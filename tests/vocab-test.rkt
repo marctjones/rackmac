@@ -21,6 +21,8 @@
 (define-runtime-path library-sidebar "../rackmac/library/sidebar.rkt")
 (define-runtime-path feature-templates "../rackmac/templates.rkt")     ; #353
 (define-runtime-path feature-preview "../rackmac/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
+(define-runtime-path feature-pollen "../rackmac/lang-pollen.rkt")      ; #428
+(define-runtime-path feature-pollen-server "../rackmac/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
 
 (define golden-names
   '(about close-tab close-other-tabs close-tabs-to-right command-palette copy copy-tab-path
@@ -61,12 +63,15 @@
     table-insert-column-left table-insert-column-right table-delete-column           ; #414
     table-sort-column                                                                ; #415
     scribble-newline                                                                 ; #419
-    preview-document))                                                               ; #420
+    preview-document                                                                 ; #420
+    get-pollen start-pollen-server stop-pollen-server))                              ; #428
 
 (test-case "feature command names are stable, with help and aliases"
   (dynamic-require library-sidebar #f)
   (dynamic-require feature-templates #f)
   (dynamic-require feature-preview #f)
+  (dynamic-require feature-pollen #f)
+  (dynamic-require feature-pollen-server #f)
   (for ([n feature-command-names])
     (define c (find-command n))
     (check-not-false c (format "~a still resolves" n))
