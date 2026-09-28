@@ -24,11 +24,34 @@ names the `#lang`s themselves.
    (time and memory limits), and asks before running a file from an untrusted location. Never auto-run on open.
 5. **No new dependency without asking.** Scribble, Slideshow and pict ship with Racket and are already installed.
    Pollen is not installed and is a separate package: detect it like pandoc (#278), never bundle it.
+6. **A built preview must not reach the network** (#431). In its sandbox a document can still read its own folder and
+   Library folder and write what it read into its HTML. So once the worker has exited, Rackmac itself rewrites the
+   output (`rackmac/preview-sanitize.rkt`): each page is re-written from allow-lists with a strict
+   Content-Security-Policy first in `<head>`; only same-folder links, images, fonts and style sheets survive; web links
+   keep their text and lose their address; meta refresh, `<base>`, frames, objects, forms, prefetch hints and event
+   handlers go; scripts are only Scribble's own files, recognized by the SHA-256 of reviewed versions; CSS has no
+   escapes, unknown functions or remote `url()`; every other file is deleted. That guarantees what the *HTML* can do:
+   nothing in it names a place outside its folder, and the policy tells the engine to refuse a load a script builds.
+   It cannot guarantee what the *viewer* does:
+   - **(a) The default browser** is outside Rackmac's control: extensions that read pages, the browser's own
+     prefetching and sync, and whatever a person does with text they copy. Scribble's scripts still run there, and a
+     policy does not govern navigation (`location = ...`); ours are safe by review, not by the browser. The policy's
+     `'unsafe-hashes'` and `file:` sources are standard but have not been checked in a real browser. So a browser
+     preview of an untrusted document is not a promise Rackmac can make.
+   - **(b) The embedded view** (#423, `WKWebView`) is Rackmac's: a navigation delegate that cancels every non-`file:`
+     navigation (web links are *not* forwarded to the browser for a build from outside the Library), a
+     `WKContentRuleList` that blocks every non-`file:` load, JavaScript off for untrusted builds, and read access
+     limited to the build folder, kept outside `$TMPDIR` (the spike found WebKit ignores that limit inside it, and
+     `preview-output-root` defaults to the temporary folder). The engine enforces these whatever the HTML says.
+
+   **Rule:** the embedded view is the preview. The default browser is offered only for a document inside a Library
+   folder, after an explicit confirmation that the page will open with the browser's full abilities; never for one
+   from outside the Library. Sanitizing applies to both.
 
 ## Order
 
 1. **M1 Scribble** as a Language, with a Preview command. First preview is the built HTML in the default browser,
-   rebuilt on save. In parallel, a **spike** on an embedded web view (WKWebView through `ffi/unsafe/objc`, the route
+   rebuilt on save, for Library documents only (principle 6). In parallel, a **spike** on an embedded web view (WKWebView through `ffi/unsafe/objc`, the route
    `rackmac/pasteboard.rkt` already uses). The embedded pane follows only if the spike says go.
 2. **M2 Slideshow** as a Language, after a **spike** on capturing a slide file's picts to draw natively on a Rackmac
    canvas. Slide sorter and present mode come after.

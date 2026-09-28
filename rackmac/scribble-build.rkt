@@ -13,13 +13,16 @@
 ;;     enforce RLIMIT_AS);
 ;;   - the worker's stdout and stderr are drained into capped buffers, so a chatty document
 ;;     cannot fill a pipe and look like a hang.
+;; After the worker exits, the output is sanitized here (#431, rackmac/preview-sanitize.rkt) so
+;; that nothing the document wrote can load or navigate to anything outside the folder.
 ;; HTML only: Scribble's PDF path needs LaTeX, which is not a dependency.
 ;;
 ;; Pure: no GUI, never raises for a bad document. The result is a `scribble-built` (the output
-;; folder and its entry file) or a `scribble-failed` (a kind, a message, and the source file and
-;; line when Racket reports one). The Preview command (rackmac/scribble-preview.rkt) reports it.
+;; folder, its entry file and what sanitizing removed) or a `scribble-failed` (a kind, a message,
+;; and the source file and line when Racket reports one). The Preview command (rackmac/scribble-preview.rkt) reports it.
 (require racket/file racket/list racket/path racket/port racket/string racket/runtime-path
-         (only-in compiler/find-exe find-exe))
+         (only-in compiler/find-exe find-exe)
+         "preview-sanitize.rkt")
 (provide build-scribble scrbl-path?
          (struct-out scribble-built) (struct-out scribble-failed)
          scribble-racket-candidates find-scribble-racket scribble-worker-path
@@ -27,7 +30,9 @@
          preview-output-root
          racket-install-hint)
 
-(struct scribble-built (dir entry) #:transparent)                  ; paths; entry is inside dir
+;; dir and entry are paths, entry inside dir; removed lists, in plain words, what sanitizing took
+;; out of the output (links to the web, scripts that are not Scribble's own, ...).
+(struct scribble-built (dir entry removed) #:transparent)
 (struct scribble-failed (kind message source line) #:transparent)  ; kind: time memory error setup
 
 (define (scrbl-path? p)
@@ -188,6 +193,22 @@
     (environment-variables-set! env name (environment-variables-ref src name)))
   env)
 
+;; The document could read files and write them into its output, so the output is sanitized
+;; before anyone sees it (#431, rackmac/preview-sanitize.rkt), here in Rackmac's own process and
+;; only once the worker has exited. When that fails, nothing unchecked is left behind.
+(define (sanitized out entry)
+  (define name (path->string (file-name-from-path entry)))
+  (define check
+    (with-handlers ([exn:fail? (lambda (e) (preview-check #f (exn-message e) '()))])
+      (sanitize-preview-folder! out name)))
+  (cond
+    [(preview-check-ok? check) (scribble-built out entry (preview-check-notes check))]
+    [else
+     (with-handlers ([exn:fail? void]) (clear-folder! out))
+     (scribble-failed 'error (format "the preview could not be checked for safety, so it was not kept (~a)"
+                                     (preview-check-problem check))
+                      #f #f)]))
+
 (define (run-worker racket src dir out secs mb read-roots)
   (define-values (sp stdout stdin stderr)
     (parameterize ([current-directory dir]
@@ -231,7 +252,7 @@
        [(eq? (car r) 'ok)
         (define entry (checked-entry out (cadr r)))
         (if entry
-            (scribble-built out entry)
+            (sanitized out entry)
             (scribble-failed 'setup (format "the preview's page ~a is missing" (cadr r)) #f #f))]
        [else
         (define-values (kind msg source line) (apply values (cdr r)))

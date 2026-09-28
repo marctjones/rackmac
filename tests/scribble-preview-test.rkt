@@ -79,6 +79,23 @@
       (delete-directory/files (path-only (cadr m2)))))
   (close-all!))
 
+(test-case "a preview whose web links were turned off says so, and none is left in the page (#431)"
+  (define p (doc! lib "linked.scrbl" "#lang scribble/base\n@title{Linked}\nSee @hyperlink[\"https://example.com/x\"]{the site}.\n"))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (define mark (string-length (activity)))
+  (parameterize ([confirm-run-untrusted-preview never-ask]) (check-not-false (preview-and-wait! b)))
+  (define log (activity-since mark))
+  (check-regexp-match #rx"The preview of linked.scrbl has 1 item turned off or removed" log)
+  (define m (regexp-match #rx"Preview of linked.scrbl is ready: ([^\n]+)" log))
+  (check-not-false m log)
+  (when m
+    (define html (file->string (cadr m)))
+    (check-regexp-match #rx"Content-Security-Policy" html)
+    (check-false (regexp-match? #rx"href=\"https:" html))
+    (delete-directory/files (path-only (cadr m))))
+  (close-all!))
+
 (test-case "a document outside the Library asks first; declining runs nothing"
   (define p (doc! outside "downloaded.scrbl" good))
   (define b (open-file! p))
