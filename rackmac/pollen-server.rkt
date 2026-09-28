@@ -191,7 +191,11 @@
        [(and (not inside?) (eq? (publish-setting 'publish-outside-library b) 'never))
         (message "Your Publishing settings do not allow running projects outside your Library, so ~a was not started." name)
         #f]
-       [(not (or inside? (hash-ref approved key #f)
+       ;; Asked for every project, inside the Library or not: unlike a Scribble build (sandboxed), the
+       ;; server runs the project's own pollen.rkt with the person's full file and network access, so a
+       ;; folder that synced or was shared into the Library is not a reason to trust it. One yes per
+       ;; project until Rackmac quits.
+       [(not (or (hash-ref approved key #f)
                  (and ((confirm-run-untrusted-pollen) project)
                       (begin (hash-set! approved key #t) #t))))
         (message "Cancelled; nothing in ~a was run." name) #f]

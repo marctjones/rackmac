@@ -78,7 +78,9 @@
      (reset-pollen!) (refresh-pollen-languages!)
      (forget-pollen-approvals!))))
 
-(define (never-ask p) (error 'test "asked about ~a, which is in the Library" p))
+(define (never-ask p) (error 'test "asked about ~a, which should not have been asked about" p))
+(define asked '())
+(define (say-yes p) (set! asked (cons p asked)) #t)
 
 ;; ---- the project folder -------------------------------------------------------------------------
 
@@ -159,7 +161,7 @@
     (check-false (command-enabled? (find-command 'stop-pollen-server)) "nothing is running")
     (close-all!)))
 
-(test-case "a project in the Library starts without asking, in its folder, reports the address, and Stop kills the process group"
+(test-case "a project in the Library asks once (the server is not sandboxed), runs in its folder, reports the address, and Stop kills the process group"
   (with-pollen #t
     (define site (build-path lib "site"))
     (file! site "pollen.rkt" "#lang racket/base\n")
@@ -169,8 +171,10 @@
     (set! spawns 0)
     (define mark (string-length (activity)))
     (define s
-      (parameterize ([pollen-server-command fake-server] [confirm-run-untrusted-pollen never-ask])
-        (start-pollen-server! b)))
+      (parameterize ([pollen-server-command fake-server] [confirm-run-untrusted-pollen say-yes])
+        (set! asked '())
+        (begin0 (start-pollen-server! b)
+                (check-equal? (length asked) 1 "asked exactly once, even though the project is in the Library"))))
     (check-not-false s)
     (check-equal? spawns 1)
     (check-true (wait-for (lambda () (regexp-match? #rx"running at http://localhost:8123" (activity-since mark)))))
