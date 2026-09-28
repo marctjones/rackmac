@@ -135,7 +135,9 @@ above). No crash in any run after the fixes below.
    once and reuse it; building one per call leaks 48 bytes and a callback each time. Every WebKit callback gets
    `#:async-apply`.
 3. **Navigation policy.** Allow `file:` inside the build directory; send `http(s):` and `mailto:` to the default browser
-   (`NSWorkspace openURL:`) and cancel. Without this a clicked link replaces the preview.
+   (`NSWorkspace openURL:`) and cancel. Without this a clicked link replaces the preview. _Superseded for builds
+   from outside the Library by docs/PUBLISHING-DESIGN.md principle 6 (#431): cancel non-`file:` navigation, never
+   forward it._
 4. **Lifecycle.** Remove the message handler, clear delegates, `removeFromSuperview` and `release` when the pane
    closes, when its tab closes and when the window closes; hiding is not enough. One pane per window, reused
    across rebuilds rather than recreated.
@@ -148,7 +150,8 @@ above). No crash in any run after the fixes below.
 8. **Safety** (docs/PUBLISHING-DESIGN.md principle 4). The HTML is the output of running a document's code; the
    page itself runs JavaScript in WebKit's sandboxed content process. Keep the read-access directory to the build
    output, outside `$TMPDIR`, and consider turning JavaScript off for untrusted builds (the script-based features
-   above then fall back to `loadFileURL:` alone).
+   above then fall back to `loadFileURL:` alone). Principle 6 (#431) makes these requirements, adds a
+   `WKContentRuleList` blocking every non-`file:` load, and says what the build's sanitizing already removes.
 9. **Tests.** The dealloc-counting subclass and the numeric checks here port directly to `raco test` with
    `tests/no-front.rkt`; keep the 20-cycle loop.
 10. **Live check** by the owner: a real click into the page and back, trackpad scrolling, text selection and copy

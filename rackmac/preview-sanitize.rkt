@@ -32,7 +32,7 @@
          (only-in file/sha1 bytes->hex-string))
 (provide sanitize-preview-folder! (struct-out preview-check)
          sanitize-page sanitize-css classify-url preview-csp reviewed-scripts
-         allowed-handler? stub-page clear-folder! preview-max-files)
+         allowed-handler? stub-page clear-folder! preview-max-files preview-max-bytes)
 
 ;; ---- the policy --------------------------------------------------------------------------------
 
@@ -444,8 +444,10 @@
   (for ([f (in-list (find-files (lambda (p) (or (link-exists? p) (file-exists? p))) dir #:follow-links? #f))])
     (delete-file f)))
 
-;; A parameter so a test can reach the limit without writing thousands of files.
+;; This runs in Rackmac's own process on what a document wrote, so it has limits of its own:
+;; beyond them the build fails. Parameters, so a test can reach them without writing gigabytes.
 (define preview-max-files (make-parameter 5000))
+(define preview-max-bytes (make-parameter (* 256 1024 1024)))   ; all files together
 (define max-file-bytes (* 64 1024 1024))
 
 (define (magic-ok? ext bs)
@@ -471,15 +473,17 @@
   (define notes '())
   (define (note! fmt . args) (set! notes (cons (apply format fmt args) notes)))
   (define count 0)
+  (define total 0)
   ;; Pass 1: delete links and unknown files, check style sheets, scripts, images and fonts, and
-  ;; collect the pages. -> list of (segments . path), or 'too-many.
+  ;; collect the pages. -> list of (segments . path), or a string saying which limit was passed.
   (define pages
     (let/ec escape
       (let walk ([d dir] [segs '()])
         (append*
          (for/list ([name (in-list (sort (directory-list d) path<?))])
            (set! count (add1 count))
-           (when (> count (preview-max-files)) (escape 'too-many))
+           (when (> count (preview-max-files))
+             (escape (format "the build wrote more than ~a files" (preview-max-files))))
            (define p (build-path d name))
            (define rel (append segs (list (path->string name))))
            (define rel-s (string-join rel "/"))
@@ -488,6 +492,8 @@
              [(link-exists? p) (delete-file p) (note! "removed the link ~a" rel-s) '()]
              [(directory-exists? p) (walk p rel)]
              [(not (file-exists? p)) '()]
+             [(begin (set! total (+ total (file-size p))) (> total (preview-max-bytes)))
+              (escape (format "the build wrote more than ~a MB" (quotient (preview-max-bytes) (* 1024 1024))))]
              [(> (file-size p) max-file-bytes) (delete-file p) (note! "removed ~a (too large)" rel-s) '()]
              [(equal? ext "html") (list (cons rel p))]
              [(equal? ext "css")
@@ -506,9 +512,9 @@
               '()]
              [else (delete-file p) (note! "removed the file ~a" rel-s) '()]))))))
   (cond
-    [(eq? pages 'too-many)
+    [(string? pages)
      (clear-folder! dir)
-     (preview-check #f (format "the build wrote more than ~a files" (preview-max-files)) (reverse notes))]
+     (preview-check #f pages (reverse notes))]
     [else
      (define entry-ok?
        (for/fold ([ok? #f]) ([pg (in-list pages)])

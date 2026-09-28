@@ -367,6 +367,16 @@
   (delete-directory/files d)
   (delete-directory/files elsewhere))
 
+(test-case "too many bytes in all fail the folder and clear it"
+  (define d (tmp))
+  (display-to-file (page "" "x") (build-path d "doc.html"))
+  (call-with-output-file* (build-path d "big.png") (lambda (o) (write-bytes png-bytes o) (write-bytes (make-bytes (* 2 1024 1024) 0) o)))
+  (define check (parameterize ([preview-max-bytes (* 1024 1024)]) (sanitize-preview-folder! d "doc.html")))
+  (check-false (preview-check-ok? check))
+  (check-regexp-match #rx"more than 1 MB" (preview-check-problem check))
+  (check-equal? (find-files file-exists? d) '())
+  (delete-directory/files d))
+
 ;; ---- through the real build ---------------------------------------------------------------------
 
 (define root (make-temporary-directory "rackmac-sanitize-build-~a"))
