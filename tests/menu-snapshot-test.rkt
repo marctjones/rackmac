@@ -68,7 +68,7 @@
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
      "---" "Start Recording" "Stop Recording")                     ; #121
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
-     "Shortcuts as Text" "---" "About Rackmac")))
+     "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
 
 ;; A code document: the same menus without Format.
 (define golden-code
@@ -92,7 +92,7 @@
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
      "---" "Start Recording" "Stop Recording")                     ; #121
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
-     "Shortcuts as Text" "---" "About Rackmac")))
+     "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
 
 (test-case "the menu bar matches the golden snapshot for a prose document"
   (define b (new-buffer! "prose.md" #:mode 'markdown-mode))
