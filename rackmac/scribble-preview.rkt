@@ -77,6 +77,10 @@
      (hash-set! last-output key (scribble-built-dir r))
      (when (and old (not (equal? old (scribble-built-dir r))))
        (with-handlers ([exn:fail? void]) (delete-directory/files old)))
+     (define removed (length (scribble-built-removed r)))
+     (unless (zero? removed)
+       (message "The preview of ~a has ~a item~a turned off or removed (web links, outside scripts or files), so the page points nowhere outside its folder."
+                name removed (if (= removed 1) "" "s")))
      (message "Preview of ~a is ready: ~a~a" name (path->string (scribble-built-entry r))
               (if stale? " (built from the saved file; save to include your latest changes)" ""))]
     [else (report-error! 'Preview (format-preview-failure name r))]))
