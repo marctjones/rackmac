@@ -168,9 +168,10 @@ _Changed 2026-09-25: the prose measure is a page, not 80 columns; sidebar width 
   filter row), `radius-md` (4) on buttons (the start screen's action boxes, the letter tile), rules and rows
   square; nothing pill-shaped. Keyboard focus is one `focus-width` (2 px, the brand's `stroke-focus`) accent
   ring on every painted surface (list rows, status segments, start-screen boxes), drawn inside the item. These
-  are where the HIG, Fluent and the brand agree: Fluent rounds in-page controls at 4 px and draws a 2 px
-  focus visual; macOS fields are rounded and lists show focus by highlight; the HIG's macOS hit target is
-  28×28 pt default, 20×20 minimum (the rows and segments clear 20).
+  are where the HIG, Fluent and the brand agree: Windows 11 rounds in-page controls at 4 px and its focus
+  visual's primary border is 2 px; the HIG shows focus by a ring on fields and a highlight on lists, and sets the
+  macOS hit target at 28×28 pt default, 20×20 minimum (the rows and segments clear 20); macOS fields are rounded
+  by convention (observed, not a stated HIG rule).
 
 ### 1.5 Icons
 
@@ -278,8 +279,8 @@ text on a `bench-hover` fill with a 2 px `accent` marker at the sidebar's left e
 keyboard, the 2 px `accent` focus ring as well (focus is a change of shape; 1 px before 2026-10-10).
 _Platform alignment (2026-10-10):_ the filter row is a rounded (`radius-sm`) field with the Workbench
 `search` glyph before "Find a note", as a search field reads on both platforms; section labels are the small
-UI font at a **medium** weight (the HIG sets sidebar group headers heavier than rows, Fluent uses Body Strong,
-the brand says weight 500 and never 700); row metrics are `layout.rkt`'s (§1.4). Not done, for the owner:
+UI font at a **medium** weight (macOS sidebars show group headers heavier than rows by convention, Fluent names
+Body Strong for section headers, the brand says weight 500 and never 700); row metrics are `layout.rkt`'s (§1.4). Not done, for the owner:
 the brand's "hover darkens text" on rows, since macOS sidebars do not react to pointer hover and macOS is the
 release target (a `windows?`-gated hover fill is the Fluent-side option). Disclosure chevrons are the Workbench
 `chevron-right` / `chevron-down` drawn as vectors in `bench-text`, `accent` while the pointer is on the row (the
