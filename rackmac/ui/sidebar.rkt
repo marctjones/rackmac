@@ -21,7 +21,7 @@
 ;; lists are painted like the start screen (rackmac/ui/start-screen.rkt): one canvas% per list,
 ;; rows from a pure layout function, the height taken from that same layout.
 (require racket/class racket/gui/base racket/list racket/string
-         "tokens.rkt" "icons.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt")
+         "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt")
 (provide filter-row% section-header% bench-list% rule-column% bench-row%
          draw-filter-row draw-section-header
          layout-bench-rows draw-bench-list (struct-out bench-slot)
@@ -83,12 +83,12 @@
   (define text (if collapsed? (string-append label " (hidden)") label))
   (define-values (tw th) (text-extent dc text))
   (send dc set-text-foreground (token 'bench-text))
-  (send dc draw-text text 12 (- h th 4)))
+  (send dc draw-text text list-inset (- h th 4)))
 
 (define filter-row%
   (class canvas%
     (init-field [on-activate void])
-    (super-new [min-height 36] [stretchable-height #f])
+    (super-new [min-height filter-row-height] [stretchable-height #f])
     (inherit get-client-size get-dc refresh has-focus?)
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
@@ -102,7 +102,7 @@
   (class canvas%
     (init-field label [rule? #t] [on-toggle void])
     (field [collapsed? #f])
-    (super-new [style '(no-focus)] [min-height 26] [stretchable-height #f])
+    (super-new [style '(no-focus)] [min-height section-header-height] [stretchable-height #f])
     (inherit get-client-size get-dc refresh)
     (define/public (set-collapsed! on?) (set! collapsed? on?) (refresh))
     (define/override (on-paint)
@@ -177,12 +177,13 @@
 ;; label as drawn (truncated with "…" to fit, or wrapped for a row that wraps).
 (struct bench-slot (row depth rect text-x lines) #:transparent)
 
-(define row-pad 4)          ; above and below a row's text
-(define list-pad 4)         ; above the first row and below the last
-(define indent 14)          ; per folder level
-(define chevron-size 16)
-(define chevron-left 6)
-(define marker-width 2)
+;; The metrics live in layout.rkt (one set for every painted list, with the platform's row
+;; density); these are the names this module and ui/outline.rkt use for them.
+(define (row-pad) (list-row-pad))
+(define indent list-indent)
+(define chevron-size list-chevron)
+(define chevron-left list-chevron-left)
+(define marker-width list-marker)
 
 (define (text-width dc s)
   (define-values (w h d a) (send dc get-text-extent s row-font))
@@ -214,7 +215,7 @@
            (loop words "" (cons line out)))])))
 
 (define (text-left depth flat?)
-  (if flat? 12 (+ chevron-left (* depth indent) chevron-size 4)))
+  (if flat? list-inset (+ chevron-left (* depth indent) chevron-size list-chevron-gap)))
 
 ;; roots: the top rows. Returns the slots of every visible row (the children of open folders
 ;; included), in paint order, and the height of the whole list.
@@ -229,7 +230,7 @@
       (define lines (if (send r wraps?)
                         (wrap-to dc (send r get-label) room)
                         (list (truncate-to dc (send r get-label) room))))
-      (define h (+ (* (max 1 (length lines)) lh) (* 2 row-pad)))
+      (define h (+ (* (max 1 (length lines)) lh) (* 2 (row-pad))))
       (set! slots (cons (bench-slot r depth (list 0 y w h) tx lines) slots))
       (set! y (+ y h))
       (when (and (send r is-folder?) (send r is-open?))
@@ -280,11 +281,11 @@
         (send dc set-brush c 'solid)
         (send dc set-smoothing 'smoothed)
         (send dc draw-path p (+ chevron-left (* (bench-slot-depth s) indent))
-              (+ y row-pad (/ (- lh chevron-size) 2)) 'winding)
+              (+ y (row-pad) (/ (- lh chevron-size) 2)) 'winding)
         (send dc set-smoothing 'aligned))
       (send dc set-text-foreground (if sel? (token 'bench-heading) (token 'bench-text)))
       (for ([line (in-list (bench-slot-lines s))] [i (in-naturals)])
-        (send dc draw-text line (bench-slot-text-x s) (+ y row-pad (* i lh))))))
+        (send dc draw-text line (bench-slot-text-x s) (+ y (row-pad) (* i lh))))))
   ;; a thin bench-rule thumb while the rows overflow (no native scrollbar: its gutter is light)
   (when (> total h 0)
     (define th (max 16 (* h (/ h total))))

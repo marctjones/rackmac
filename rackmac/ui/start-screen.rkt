@@ -17,7 +17,7 @@
 ;; Get Started as a link in `accent`. Keyboard focus is a 2 px `accent` outline (a box or the
 ;; link) or a 2 px `accent` marker at a row's left edge -- a change of shape, not only color.
 (require racket/class racket/gui/base racket/list
-         "tokens.rkt" "../theme.rkt")
+         "tokens.rkt" "layout.rkt" "../theme.rkt")
 (provide start-view% (struct-out start-model) (struct-out sv-item)
          layout-start-view draw-start-view focusable-items
          empty-recent-text)
@@ -46,11 +46,13 @@
 
 ;; ---- layout -------------------------------------------------------------------------------
 
-(define column-max 520)
-(define action-h 32)
-(define action-gap 12)
-(define row-h 28)
-(define side 32)
+;; The metrics are layout.rkt's (start-*), beside the sidebar's, so the two painted surfaces
+;; share one scale.
+(define column-max start-column-max)
+(define action-h start-action-height)
+(define action-gap start-action-gap)
+(define row-h start-row-height)
+(define side start-side)
 
 ;; Returns every item in paint order. Recent rows that would run into the link are left off.
 (define (layout-start-view model w h dc)
