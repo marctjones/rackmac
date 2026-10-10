@@ -123,6 +123,23 @@
   (define inset (/ width 2))
   (send dc draw-rectangle (+ x inset) (+ y inset) (- w width) (- h width)))
 
+;; The action boxes are buttons, so they take the brand's radius-md (4 px, the same radius
+;; Windows 11 gives in-page controls); the rest of the screen stays square-ruled.
+(define (fill-box! dc color x y w h)
+  (send dc set-smoothing 'smoothed)
+  (send dc set-pen color 1 'transparent)
+  (send dc set-brush color 'solid)
+  (send dc draw-rounded-rectangle x y w h radius-md)
+  (send dc set-smoothing 'aligned))
+
+(define (outline-box! dc color width x y w h)
+  (send dc set-smoothing 'smoothed)
+  (send dc set-pen color width 'solid)
+  (send dc set-brush color 'transparent)
+  (define inset (/ width 2))
+  (send dc draw-rounded-rectangle (+ x inset) (+ y inset) (- w width) (- h width) radius-md)
+  (send dc set-smoothing 'aligned))
+
 (define (draw-text! dc s font color x y)
   (send dc set-font font)
   (send dc set-text-foreground color)
@@ -141,10 +158,10 @@
       [(title) (draw-text! dc (sv-item-label it) title-font (token 'heading) x y)]
       [(subtitle) (draw-text! dc (sv-item-label it) body-font (token 'text-2) x y)]
       [(action)
-       (fill-rect! dc (if hovered? (token 'line-highlight) (token 'surface)) x y iw ih)
+       (fill-box! dc (if hovered? (token 'line-highlight) (token 'surface)) x y iw ih)
        (if focused?
-           (outline! dc (token 'accent) 2 x y iw ih)
-           (outline! dc (token 'stroke) 1 x y iw ih))
+           (outline-box! dc (token 'accent) focus-width x y iw ih)
+           (outline-box! dc (token 'stroke) 1 x y iw ih))
        (define-values (lw lh) (extent dc (sv-item-label it) body-font))
        (draw-text! dc (sv-item-label it) body-font (token 'text) (+ x (/ (- iw lw) 2)) (+ y (/ (- ih lh) 2)))]
       [(heading)
@@ -175,7 +192,7 @@
        (define detail (sv-item-detail it))
        (when detail
          (draw-text! dc (link-detail-text detail) body-font (token 'text-2) (+ x iw) y))
-       (when focused? (outline! dc (token 'accent) 2 (- x 6) (- y 4) (+ iw 12) (+ ih 8)))]
+       (when focused? (outline! dc (token 'accent) focus-width (- x 6) (- y 4) (+ iw 12) (+ ih 8)))]
       [else (void)])))
 
 ;; ---- the canvas ---------------------------------------------------------------------------

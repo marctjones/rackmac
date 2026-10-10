@@ -4,7 +4,7 @@
 ;; workbench-icons.rktd (tools/workbench-icons.rkt). They are filled into bitmaps at the
 ;; display's backing scale so they are crisp on Retina and 200% Windows displays.
 ;; docs/UI-DESIGN.md section 1.5.
-(require racket/class racket/draw racket/math racket/list racket/runtime-path)
+(require racket/class racket/draw racket/math racket/list racket/runtime-path "layout.rkt")
 (provide icon-bitmap letter-tile-bitmap icon-names icon-name? icon-source path->dc-path icon-dc-path)
 
 (define-runtime-path data-path "workbench-icons.rktd")
@@ -136,7 +136,7 @@
                          (send dc set-scale (/ size 16) (/ size 16))
                          (send dc set-pen (new pen% [color color] [width 1] [cap 'projecting] [join 'miter]))
                          (send dc set-brush "white" 'transparent)
-                         (send dc draw-rounded-rectangle 1.5 1.5 13 13 2)
+                         (send dc draw-rounded-rectangle 1.5 1.5 13 13 radius-sm)
                          (send dc set-font (make-font #:size 9 #:weight 'bold #:size-in-pixels? #t))
                          (send dc set-text-foreground color)
                          (define-values (w h d a) (send dc get-text-extent letter))

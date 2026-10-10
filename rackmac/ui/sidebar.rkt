@@ -52,9 +52,13 @@
   (send dc set-pen (token 'bench) 1 'solid)
   (send dc set-brush (token 'bench) 'solid)
   (send dc draw-rectangle 0 0 w h)
+  ;; the field's box: a 1 px bench-rule outline with the brand's radius-sm corners (inputs are
+  ;; rounded on both platforms: macOS fields, Windows 11's 4 px TextBox), nothing pill-shaped
+  (send dc set-smoothing 'smoothed)
   (send dc set-pen (token 'bench-rule) 1 'solid)
   (send dc set-brush (token 'bench) 'transparent)
-  (send dc draw-rectangle 8 6 (max 0 (- w 16)) (max 0 (- h 12)))
+  (send dc draw-rounded-rectangle 8.5 6.5 (max 0 (- w 17)) (max 0 (- h 13)) radius-sm)
+  (send dc set-smoothing 'aligned)
   (when focused?
     (send dc set-pen (token 'accent) 1 'transparent)
     (send dc set-brush (token 'accent) 'solid)
