@@ -225,3 +225,29 @@
   (define dc (new bitmap-dc% [bitmap (make-bitmap 10 10)]))
   (check-false (memq 'heading (map sv-item-kind (layout-start-view (sample-model #f) 800 560 dc))))
   (check-not-false (memq 'heading (map sv-item-kind (layout-start-view (sample-model '()) 800 560 dc)))))
+
+;; ---- platform alignment (2026-10-10): rounded action boxes with rest, hover and pressed states ----
+
+(test-case "an action box is rounded (radius-md) and shows hover and pressed fills, the label darkened"
+  (define model (sample-model #f))
+  (define dc (new bitmap-dc% [bitmap (make-bitmap 10 10)]))
+  (define actions (filter (lambda (it) (eq? (sv-item-kind it) 'action)) (layout-start-view model 800 560 dc)))
+  (define (rect-of id) (apply values (sv-item-rect (findf (lambda (it) (equal? (sv-item-id it) id)) actions))))
+  (define bm (render-bitmap 800 560 (lambda (dc) (draw-start-view dc 800 560 model
+                                                                  #:hover 'add-library-folder #:pressed 'open-file))))
+  (define-values (nx ny nw nh) (rect-of 'new-note))
+  (check-equal? (bitmap-pixel-hex bm (inexact->exact (floor nx)) (inexact->exact (floor ny))) (token-hex 'surface)
+                "the corner pixel is paper: the box is rounded")
+  (check-equal? (bitmap-pixel-hex bm (inexact->exact (floor nx)) (inexact->exact (floor (+ ny (/ nh 2))))) (token-hex 'stroke)
+                "its edge is the 1 px stroke")
+  (define-values (hx hy hw hh) (rect-of 'add-library-folder))
+  (check-equal? (bitmap-pixel-hex bm (inexact->exact (floor (+ hx 8))) (inexact->exact (floor (+ hy 6)))) (token-hex 'line-highlight)
+                "hover fills one step off the paper")
+  (define-values (px py pw ph) (rect-of 'open-file))
+  (check-equal? (bitmap-pixel-hex bm (inexact->exact (floor (+ px 8))) (inexact->exact (floor (+ py 6)))) (token-hex 'stroke)
+                "pressed fills one step deeper")
+  (define box (render-bitmap (inexact->exact (floor (- pw 8))) (inexact->exact (floor (- ph 8)))
+                             (lambda (dc) (send dc set-origin (- (+ px 4)) (- (+ py 4)))
+                               (draw-start-view dc 800 560 model #:pressed 'open-file))))
+  (check-true (>= (ink-contrast box (token-hex 'stroke)) 4.5) "the label stays readable on the pressed fill")
+  (check-false (send (panel) current-pressed-id) "nothing is pressed until a button goes down"))
