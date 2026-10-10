@@ -26,7 +26,7 @@
          draw-filter-row draw-section-header
          layout-bench-rows draw-bench-list (struct-out bench-slot)
          add-bench-row! set-bench-row-label! bench-row-label bench-row-data
-         row-font header-font row-text-color marker-width
+         row-font header-font row-text-color marker-width focus-ring!
          ;; shared with rackmac/ui/outline.rkt (#298), a painted list of its own (headings are
          ;; depth-indented, never foldable, so it does not fit bench-list%'s folder model)
          text-width line-height truncate-to wrap-to double-click-ms wheel-step)
@@ -244,6 +244,14 @@
   (send dc set-brush color 'solid)
   (send dc draw-rectangle x y w h))
 
+;; The keyboard focus ring: a `focus-width` accent outline just inside (x y w h), the one
+;; shape every painted surface uses for focus (the brand's stroke-focus; docs/UI-DESIGN.md 1.4).
+(define (focus-ring! dc x y w h)
+  (define inset (/ focus-width 2))
+  (send dc set-pen (token 'accent) focus-width 'solid)
+  (send dc set-brush (token 'accent) 'transparent)
+  (send dc draw-rectangle (+ x inset) (+ y inset) (max 1 (- w focus-width)) (max 1 (- h focus-width))))
+
 ;; The list's rows on the bench. selected / hover: rows (or #f). focused?: the list has the
 ;; keyboard. scroll: how far the content is scrolled up, in pixels.
 ;; layout: (cons slots total) already computed for this width, or #f to compute it here.
@@ -265,13 +273,11 @@
       (when sel?
         ;; the selection (brand: a moss left marker plus a sunk fill): a bench-hover fill, the
         ;; 2 px accent marker at the sidebar's edge and the label in bench-heading; with the
-        ;; keyboard in the list, a 1 px accent ring as well (a change of shape, not only color)
+        ;; keyboard in the list, the 2 px accent focus ring as well (a change of shape, not
+        ;; only color), drawn inside the row so it never bleeds into its neighbours
         (fill-rect! dc (token 'bench-hover) 0 y w rh)
         (fill-rect! dc (token 'accent) 0 y marker-width rh)
-        (when focused?
-          (send dc set-pen (token 'accent) 1 'solid)
-          (send dc set-brush (token 'accent) 'transparent)
-          (send dc draw-rectangle marker-width y (max 1 (- w marker-width)) rh)))
+        (when focused? (focus-ring! dc marker-width y (- w marker-width) rh)))
       (when (send r is-folder?)
         (define p (icon-dc-path (if (send r is-open?) "chevron-down" "chevron-right") chevron-size))
         ;; bench-text at rest; accent while the pointer is on the row (brand: hover turns nav

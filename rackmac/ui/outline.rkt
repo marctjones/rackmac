@@ -18,7 +18,7 @@
 (require racket/class racket/gui/base racket/list
          "tokens.rkt" "layout.rkt"
          (only-in "sidebar.rkt" row-font row-text-color marker-width text-width line-height
-                  truncate-to wrap-to double-click-ms wheel-step))
+                  truncate-to wrap-to double-click-ms wheel-step focus-ring!))
 (provide (struct-out outline-row) heading-row empty-outline-row
          outline-list% layout-outline-rows draw-outline-rows (struct-out outline-slot))
 
@@ -83,13 +83,10 @@
       (define sel? (eq? r selected))
       (when sel?
         ;; the same selection brand as the bench: a sunk fill, the 2 px accent marker at the
-        ;; sidebar's edge, and (with the keyboard in the list) a 1 px accent ring
+        ;; sidebar's edge, and (with the keyboard in the list) the 2 px accent focus ring
         (fill-rect! dc (token 'bench-hover) 0 y w rh)
         (fill-rect! dc (token 'accent) 0 y marker-width rh)
-        (when focused?
-          (send dc set-pen (token 'accent) 1 'solid)
-          (send dc set-brush (token 'accent) 'transparent)
-          (send dc draw-rectangle marker-width y (max 1 (- w marker-width)) rh)))
+        (when focused? (focus-ring! dc marker-width y (- w marker-width) rh)))
       (send dc set-text-foreground (if sel? (token 'bench-heading) (row-text-color)))
       (for ([line (in-list (outline-slot-lines s))] [i (in-naturals)])
         (send dc draw-text line (outline-slot-text-x s) (+ y (row-pad) (* i lh))))))

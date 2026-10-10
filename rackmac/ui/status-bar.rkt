@@ -117,10 +117,13 @@
     (when hover?
       (send dc set-pen (token 'accent) 1 'solid)
       (send dc draw-line tx (+ ty th 1) (+ tx tw) (+ ty th 1)))
+    ;; keyboard focus: the same 2 px accent ring the painted lists draw (layout.rkt's
+    ;; focus-width), inside the segment's clickable box; a dashed 1 px box read as a relic
     (when focused?
-      (send dc set-pen (token 'accent) 1 'long-dash)
+      (define inset (/ focus-width 2))
+      (send dc set-pen (token 'accent) focus-width 'solid)
       (send dc set-brush "black" 'transparent)
-      (send dc draw-rectangle (+ x 0.5) (+ y 0.5) (- w 1) (- h 1)))))
+      (send dc draw-rectangle (+ x inset) (+ y inset) (- w focus-width) (- h focus-width)))))
 
 ;; model: (compute-segments message). hover/focused: the hovered/keyboard-focused segment's
 ;; name, or #f. A pure function of its inputs, so tests draw it to a bitmap-dc%.
