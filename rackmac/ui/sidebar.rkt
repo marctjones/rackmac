@@ -34,7 +34,13 @@
 ;; ---- fonts and colors ---------------------------------------------------------------------
 
 (define row-font (ui-font normal-control-font))
-(define header-font (ui-font small-control-font))
+;; Section labels at the small size in a medium weight: the HIG sets sidebar group headers
+;; in a heavier weight than rows and Fluent uses "Body Strong"; the design system sets
+;; names at weight 500 and never 700, so medium is the weight all three agree on.
+(define header-font
+  (let ([f (ui-font small-control-font)])
+    (make-font #:face (send f get-face) #:family (send f get-family) #:size (send f get-size)
+               #:size-in-pixels? (send f get-size-in-pixels) #:weight 'medium)))
 
 (define (row-text-color) (token 'bench-text))
 
