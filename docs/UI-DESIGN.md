@@ -160,6 +160,17 @@ _Changed 2026-09-25: the prose measure is a page, not 80 columns; sidebar width 
   bar 24 (macOS 22); InfoBar one line of `ui` + 16.
 - **Motion:** none required. State changes are instant; caret blink is the editor's own. A reduced-motion
   setting exists from day one so anything added later (a status message fade) has an off switch.
+- **Painted lists, shape and focus** _(added 2026-10-10, platform alignment)_: `layout.rkt` holds one set of
+  metrics for every painted list (the Library's Recent and Folders, the Outline, the start screen's Recent):
+  a row is its text plus `list-row-pad` above and below (4 on macOS, about 24 px rows; 6 on Windows, whose
+  lists and navigation panes sit taller), the chevron gutter 8, a tree level 16, flat text and section labels
+  at 12 (the brand's `space-3`), all on the 4 px grid. The brand's shapes: `radius-sm` (3) on inputs (the
+  filter row), `radius-md` (4) on buttons (the start screen's action boxes, the letter tile), rules and rows
+  square; nothing pill-shaped. Keyboard focus is one `focus-width` (2 px, the brand's `stroke-focus`) accent
+  ring on every painted surface (list rows, status segments, start-screen boxes), drawn inside the item. These
+  are where the HIG, Fluent and the brand agree: Fluent rounds in-page controls at 4 px and draws a 2 px
+  focus visual; macOS fields are rounded and lists show focus by highlight; the HIG's macOS hit target is
+  28×28 pt default, 20×20 minimum (the rows and segments clear 20).
 
 ### 1.5 Icons
 
@@ -264,7 +275,13 @@ open. The first build used `mrlib/hierlist` and was replaced because none of thi
 its selected-row fill was the OS highlight and its outline and disclosure arrows were blue, and its reported
 height disagreed with its layout, so Recent cut its last row in half. Now: the selected row is `bench-heading`
 text on a `bench-hover` fill with a 2 px `accent` marker at the sidebar's left edge; while the list has the
-keyboard, a 1 px `accent` ring as well (focus is a change of shape). Disclosure chevrons are the Workbench
+keyboard, the 2 px `accent` focus ring as well (focus is a change of shape; 1 px before 2026-10-10).
+_Platform alignment (2026-10-10):_ the filter row is a rounded (`radius-sm`) field with the Workbench
+`search` glyph before "Find a note", as a search field reads on both platforms; section labels are the small
+UI font at a **medium** weight (the HIG sets sidebar group headers heavier than rows, Fluent uses Body Strong,
+the brand says weight 500 and never 700); row metrics are `layout.rkt`'s (§1.4). Not done, for the owner:
+the brand's "hover darkens text" on rows, since macOS sidebars do not react to pointer hover and macOS is the
+release target (a `windows?`-gated hover fill is the Fluent-side option). Disclosure chevrons are the Workbench
 `chevron-right` / `chevron-down` drawn as vectors in `bench-text`, `accent` while the pointer is on the row (the
 design system's rest color for nav chevrons is `bench-rule`; `bench-text` was chosen here for contrast). Long
 names end in "…". Recent is exactly as tall as its rows (up to 10), from the same layout that paints them, and
@@ -511,7 +528,9 @@ setting skips the screen and opens the last note instead.
 _As built (2026-09-26, after the first live look):_ one painted `canvas%` (`rackmac/ui/start-screen.rkt`, drawn by a
 pure function so tests render it headless), not native controls: racket/gui panels cannot be colored, so the
 buttons and list sat on the grey OS panel color with a white `list-box%` and read as a dialog. Now it is on the paper
-(`surface`) like a document: title and subtitle centered, the three actions as 1 px `stroke` boxes, Recent as ruled
+(`surface`) like a document: title and subtitle centered, the three actions as 1 px `stroke` boxes (rounded at
+`radius-md` since 2026-10-10, with rest, hover and pressed states: hover fills `line-highlight` and darkens the
+label to `heading`, a held button fills `stroke`), Recent as ruled
 rows (name in `text`, folder in `text-2`), and **Get Started** as an underlined `accent` link. Keyboard: New Note
 has the focus first; Tab/Shift+Tab and the arrows move through the items and wrap; Return or Space activates; the
 focus is a 2 px `accent` outline (or a row's left marker), a change of shape and not only of color; ⌘ shortcuts
@@ -528,7 +547,8 @@ _Unchanged._ **Title bar and menus** (native; title carries name and modified do
 **Tabs** (`tab-panel%` `'no-border 'flat-portable 'can-reorder 'can-close 'new-button`, right-click menu,
 "• " prefix). **Find row** (native, in-layout, between tabs and editor; count doubles as wrap indicator; Advanced
 discloses regex and In selection; Esc closes). **Status bar** (one `canvas%`; message segment left; clickable
-segments right; hover underline in `accent`; keyboard reachable). **Command palette** (`dialog%` 640 × 440 over the
+segments right; hover underline in `accent`; keyboard reachable, the focused segment ringed by the 2 px
+`accent` focus ring of §1.4 since 2026-10-10, a 1 px dashed box before). **Command palette** (`dialog%` 640 × 440 over the
 top third, Command · Category · Shortcut, recents first, `#:help` footer, empty-state row; the "Emacs:" footer line
 leaves the default product). **Dialogs** (native; plain wording, platform button order). **Context menus** (native
 `popup-menu%` from the registry). **Notifications** (status message for info; InfoBar row with native icon, one
