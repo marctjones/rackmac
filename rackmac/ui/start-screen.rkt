@@ -145,8 +145,11 @@
   (send dc set-text-foreground color)
   (send dc draw-text s x y))
 
-;; focus / hover: the focused and hovered item ids (or #f).
-(define (draw-start-view dc w h model #:focus [focus #f] #:hover [hover #f])
+;; focus / hover / pressed: the focused, hovered and pressed item ids (or #f). An action box
+;; has the three states a button has on both platforms: rest (paper, stroke outline), hover
+;; (line-highlight fill, the label darkened to `heading`: the brand's hover), pressed
+;; (stroke fill, one step deeper, while the mouse button is down on it).
+(define (draw-start-view dc w h model #:focus [focus #f] #:hover [hover #f] #:pressed [pressed #f])
   (send dc set-smoothing 'aligned)
   (fill-rect! dc (token 'surface) 0 0 w h)
   (for ([it (in-list (layout-start-view model w h dc))])
@@ -154,16 +157,19 @@
     (define id (sv-item-id it))
     (define focused? (and id (equal? id focus)))
     (define hovered? (and id (equal? id hover)))
+    (define pressed? (and id (equal? id pressed)))
     (case (sv-item-kind it)
       [(title) (draw-text! dc (sv-item-label it) title-font (token 'heading) x y)]
       [(subtitle) (draw-text! dc (sv-item-label it) body-font (token 'text-2) x y)]
       [(action)
-       (fill-box! dc (if hovered? (token 'line-highlight) (token 'surface)) x y iw ih)
+       (fill-box! dc (cond [pressed? (token 'stroke)] [hovered? (token 'line-highlight)] [else (token 'surface)])
+                  x y iw ih)
        (if focused?
            (outline-box! dc (token 'accent) focus-width x y iw ih)
            (outline-box! dc (token 'stroke) 1 x y iw ih))
        (define-values (lw lh) (extent dc (sv-item-label it) body-font))
-       (draw-text! dc (sv-item-label it) body-font (token 'text) (+ x (/ (- iw lw) 2)) (+ y (/ (- ih lh) 2)))]
+       (draw-text! dc (sv-item-label it) body-font (if (or hovered? pressed?) (token 'heading) (token 'text))
+                   (+ x (/ (- iw lw) 2)) (+ y (/ (- ih lh) 2)))]
       [(heading)
        (draw-text! dc (sv-item-label it) small-font (token 'text-2) x y)
        (send dc set-pen (token 'stroke) 1 'solid)
@@ -208,6 +214,7 @@
 
     (define focus-id #f)
     (define hover-id #f)
+    (define pressed-id #f)       ; the action under a held mouse button
 
     (define/public (current-items [w #f] [h #f])
       (define-values (cw ch) (get-client-size))
@@ -247,7 +254,9 @@
       (define-values (w h) (get-client-size))
       ;; the focus shows only while the canvas has the keyboard
       (draw-start-view (get-dc) w h (model-getter)
-                       #:focus (and (send this has-focus?) focus-id) #:hover hover-id))
+                       #:focus (and (send this has-focus?) focus-id) #:hover hover-id
+                       #:pressed pressed-id))
+    (define/public (current-pressed-id) pressed-id)
 
     (define/override (on-focus on?) (refresh))
     (define/override (on-size w h) (refresh))
@@ -258,9 +267,9 @@
       (case (send e get-event-type)
         [(motion enter)
          (unless (equal? id hover-id) (set! hover-id id) (refresh))]
-        [(leave) (set! hover-id #f) (refresh)]
-        [(left-down) (when id (set! focus-id id)) (focus) (refresh)]
-        [(left-up) (when it (on-activate it))]
+        [(leave) (set! hover-id #f) (set! pressed-id #f) (refresh)]
+        [(left-down) (when id (set! focus-id id)) (set! pressed-id id) (focus) (refresh)]
+        [(left-up) (set! pressed-id #f) (refresh) (when it (on-activate it))]
         [else (void)]))
 
     ;; Tab / Shift+Tab and the arrow keys move between items; Return or Space activates;
