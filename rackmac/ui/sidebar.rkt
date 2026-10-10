@@ -63,10 +63,19 @@
     (send dc set-pen (token 'accent) 1 'transparent)
     (send dc set-brush (token 'accent) 'solid)
     (send dc draw-rectangle 0 0 2 h))
+  ;; the Workbench search glyph inside the box, as a search field carries one on both
+  ;; platforms; it takes the label's color, like an icon beside text in the design system
+  (define ink (if focused? (token 'bench-heading) (token 'bench-text)))
+  (define glyph 14)
+  (send dc set-pen ink 1 'transparent)
+  (send dc set-brush ink 'solid)
+  (send dc set-smoothing 'smoothed)
+  (send dc draw-path (icon-dc-path "search" glyph) 16 (/ (- h glyph) 2) 'winding)
+  (send dc set-smoothing 'aligned)
   (send dc set-font row-font)
   (define-values (lw lh) (text-extent dc "Find a note"))
-  (send dc set-text-foreground (if focused? (token 'bench-heading) (token 'bench-text)))
-  (send dc draw-text "Find a note" 16 (/ (- h lh) 2))
+  (send dc set-text-foreground ink)
+  (send dc draw-text "Find a note" (+ 16 glyph 6) (/ (- h lh) 2))
   (when shortcut
     (send dc set-font header-font)
     (define-values (sw sh) (text-extent dc shortcut))
