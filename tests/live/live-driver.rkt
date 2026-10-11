@@ -440,6 +440,11 @@
            (check! "⌥⌘S toggled the Library" (wait-for-command a 'toggle-library))
            (keystroke! (app-pid a) "s" '(command option))
            (wait-for-command a 'toggle-library #:after 1)
+           ;; Showing the Library moves keyboard focus to its filter field (library/sidebar.rkt):
+           ;; from there ⌘-keys still dispatch (its on-subwindow-char), but plain keys and arrows
+           ;; go to the field -- run 4 lost End/⌘↓/⌥→ exactly here. Escape hands focus back.
+           (key! (app-pid a) 'escape)
+           (sleep 0.3)
            (skip! "click a Library item" "the sidebar lists are painted canvases with no accessibility rows to target; a blind click at coordinates cannot be verified")))
 
        ;; -- 10. a drag selection ---------------------------------------------------------------
@@ -447,10 +452,10 @@
               "System Events has no mouse drag (only `click at`); needs cliclick or a CGEvent helper, neither installed. Covered in-process by tests/workflow-test.rkt")
 
        ;; -- 10b. navigation keys: which of them the editor receives at all --------------------
-       ;; Run 3 (2026-10-11): `key code 125 using {command down}` (⌘↓, Document End) produced
-       ;; no KEY line and no command, while every letter shortcut did. Reported, not yet
-       ;; explained (tests/live/README.md); the probe keeps measuring it.
-       (scenario "navigation keys reach the editor"
+       ;; Runs 3 and 4 (2026-10-11): after ⌥⌘S showed the Library, End, ⌘→, ⌘↓ and ⌥→ produced
+       ;; no KEY line while ⌘-letters still did -- focus was in the sidebar's filter field (see
+       ;; the Escape above). The probe stays: it also proves Escape gave the document focus back.
+       (scenario "navigation keys reach the editor (focus back from the sidebar)"
          (lambda ()
            (define (probe label thunk name)
              (define before (count (lambda (c) (equal? c (symbol->string name))) (commands-ran a)))

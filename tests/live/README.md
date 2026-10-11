@@ -102,11 +102,13 @@ first run; what did not, and why:
    shortcuts itself (`library/start-screen.rkt`'s `shortcut!`); not exercised here.
 5. **`special-option-key` does not matter**: it is off, so ⌥ combos arrive as the Option
    character (ß) with the plain letter recoverable from the other code; see 1.
-6. **Open: ⌘↓ (`key code 125 using {command down}`) produced no `KEY` line and no command in
-   run 3**, while the letter shortcuts around it did; the paste that followed therefore replaced
-   the still-selected word. Not explained yet (a Cocoa-level handling of Cmd+arrow before the
-   canvas sees it, or the way System Events synthesizes it); the "navigation keys" probe
-   measures End, ⌘→, ⌘↓ and ⌥→ on every run.
+6. **Showing the Library moves keyboard focus into the sidebar.** In runs 3 and 4, after ⌥⌘S
+   had shown the Library, End, ⌘→, ⌘↓ and ⌥→ produced no `KEY` line while ⌘V still pasted. Not a
+   lost key: `toggle-library` focuses the sidebar's filter field when it shows the panel
+   (`library/sidebar.rkt`), whose `on-subwindow-char` still dispatches ⌘-keys to the current
+   document but lets plain keys and arrows go to the field. Escape there hands focus back
+   (run 5: all four navigation keys ran their commands). Worth knowing for anyone writing a
+   live scenario: focus is state, and a step can move it.
 7. **Dialogs**: `dialog%` with a parent is a sheet of the main window to System Events
    (Settings: `sheet 1 of window 1`, buttons "Edit as Code", "Close"); the palette, which places
    itself, is a second top-level window named "Command Palette". The Settings sheet is taller
