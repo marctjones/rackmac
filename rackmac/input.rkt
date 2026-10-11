@@ -21,6 +21,20 @@
     [(f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20) s]
     [else #f]))       ; 'release, bare modifiers, wheel events, ...: not ours
 
+;; The "other" key codes of a real macOS key event (what the key would have typed without
+;; Shift, or without Option) come from gui-lib's keyboard-layout translation with every other
+;; modifier still held. With Command held that translation yields ASCII control characters,
+;; not letters: a real ⇧⌘Z arrives with other-shift-key-code #\u001A, a real ⌥⌘S (key code ß
+;; on a US layout) with other-altgr-key-code #\u0013 (tests/live/, run 2026-10-11, and
+;; gui-lib/mred/private/wx/cocoa/window.rkt's `alternative`). ^A..^Z is the letter itself; any
+;; other control character is no key at all. Synthetic events in tests carry plain letters
+;; here and pass through unchanged.
+(define (usable-other-code c)
+  (cond [(not (char? c)) #f]
+        [(<= 1 (char->integer c) 26) (integer->char (+ 96 (char->integer c)))]
+        [(char<? c #\space) #f]
+        [else c]))
+
 ;; How racket/gui reports modifiers (see the key-event% docs):
 ;;   macOS:   meta-down = Command, alt-down = Option, control-down = Control.
 ;;   Windows: meta-down = Alt (alt-down is never set), control-down = Ctrl; AltGr arrives
@@ -32,8 +46,8 @@
   (define alt? (if (mac?) (send ev get-alt-down) (or (send ev get-meta-down) (send ev get-alt-down))))
   (define cmd? (and (mac?) (send ev get-meta-down)))
   (define altgr? (and (not (mac?)) ctrl? alt? (send ev get-control+meta-is-altgr)))
-  (define altgr-code (send ev get-other-altgr-key-code))
-  (define shift-code (send ev get-other-shift-key-code))
+  (define altgr-code (usable-other-code (send ev get-other-altgr-key-code)))
+  (define shift-code (usable-other-code (send ev get-other-shift-key-code)))
   (define base
     (cond
       [(char? code)
@@ -90,9 +104,10 @@
 ;; Returns #t when the event was consumed.
 (define (dispatch-key-event buf ev)
   (define k (event->key ev))
-  (keylog "KEY code=~s ctrl=~a alt=~a meta=~a shift=~a -> ~a\n" (send ev get-key-code)
-          (send ev get-control-down) (send ev get-alt-down) (send ev get-meta-down)
-          (send ev get-shift-down) (and k (key->string k)))
+  (keylog "KEY code=~s ctrl=~a alt=~a meta=~a shift=~a other-shift=~s other-alt=~s -> ~a\n"
+          (send ev get-key-code) (send ev get-control-down) (send ev get-alt-down) (send ev get-meta-down)
+          (send ev get-shift-down) (send ev get-other-shift-key-code) (send ev get-other-altgr-key-code)
+          (and k (key->string k)))
   (cond
     [(not k) #f]
     [describe-pending?
