@@ -504,3 +504,56 @@
   (check-not-false (memq 'heading (start-kinds)) "with the sidebar hidden, the start screen has it")
   (run-command 'toggle-library)
   (check-false (memq 'heading (start-kinds))))
+
+;; ---- platform alignment (2026-10-10): the brand's 2 px focus, rounded field, header weight ----
+;; docs/UI-DESIGN.md 1.4: one set of list metrics in layout.rkt, denser on macOS than Windows.
+
+(require (only-in "../rackmac/ui/layout.rkt" focus-width list-inset list-chevron-left list-chevron
+                  list-chevron-gap list-indent list-row-pad)
+         (only-in "../rackmac/platform.rkt" current-platform))
+
+(test-case "the keyboard focus ring is 2 px (the brand's stroke-focus), inside the row"
+  (define fl (folders))
+  (send fl select-quietly! (row-for fl "Agenda.md"))
+  (define-values (x y w h) (apply values (bench-slot-rect (slot-for fl (send fl get-selected)))))
+  (define bm (render-bitmap 240 200 (lambda (dc) (send fl paint-to-dc dc 240 200 #:focused? #t))))
+  (check-equal? focus-width 2)
+  (for ([dy (in-range focus-width)])
+    (check-equal? (bitmap-pixel-hex bm 120 (+ y dy)) (token-hex 'accent) (format "row ~a of the ring" dy)))
+  (check-equal? (bitmap-pixel-hex bm 120 (+ y focus-width)) (token-hex 'bench-hover) "then the fill: no thicker"))
+
+(test-case "the filter row is a rounded field with the search glyph before its label"
+  (define bm (render-bitmap 240 36 (lambda (dc) (draw-filter-row dc 240 36 #:shortcut "⇧⌘O"))))
+  (check-equal? (bitmap-pixel-hex bm 8 6) (token-hex 'bench) "the box's corner is rounded away")
+  (check-equal? (bitmap-pixel-hex bm 8 18) (token-hex 'bench-rule) "its left edge is the rule")
+  ;; the glyph's box only (between the field's edge and the label), at 2x so strokes land
+  (define glyph (render-bitmap 14 14 #:scale 2.0
+                               (lambda (dc) (send dc set-origin -16 -11) (draw-filter-row dc 240 36 #:shortcut "⇧⌘O"))))
+  (check-true (>= (ink-contrast glyph (token-hex 'bench)) 4.5) "something is drawn there, in readable ink"))
+
+(test-case "section labels are the small UI font in a medium weight, never bold"
+  (check-eq? (send header-font get-weight) 'medium)
+  (check-equal? (send header-font get-size) (send small-control-font get-size)))
+
+(test-case "list metrics come from layout.rkt: flat text at the inset, tree text after the chevron gutter"
+  (define rl (recent))
+  (define fl (folders))
+  (define flat (car (send rl current-slots 240)))
+  (check-equal? (bench-slot-text-x flat) list-inset)
+  (define root (slot-for fl (row-for fl "Notes")))
+  (check-equal? (bench-slot-text-x root) (+ list-chevron-left list-chevron list-chevron-gap))
+  (define child (slot-for fl (row-for fl "Clients")))
+  (check-equal? (- (bench-slot-text-x child) (bench-slot-text-x root)) list-indent "one level deeper")
+  (for ([s (in-list (send fl current-slots 240))])
+    (check-equal? (modulo (bench-slot-text-x s) 4) 0 (format "~a sits on the 4 px grid" (bench-row-label (bench-slot-row s))))))
+
+(test-case "rows are denser on macOS than on Windows, from the same layout"
+  (define dc (new bitmap-dc% [bitmap (make-bitmap 10 10)]))
+  (define (row-height)
+    (define-values (slots total) (layout-bench-rows (send (recent) get-items) 240 dc #:flat? #t))
+    (cadddr (bench-slot-rect (car slots))))
+  (define mac (parameterize ([current-platform 'mac]) (row-height)))
+  (define win (parameterize ([current-platform 'windows]) (row-height)))
+  (check-equal? (parameterize ([current-platform 'mac]) (list-row-pad)) 4)
+  (check-equal? (parameterize ([current-platform 'windows]) (list-row-pad)) 6)
+  (check-= (- win mac) 4 0 "4 px taller on Windows (2 px above and below)"))

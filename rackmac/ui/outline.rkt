@@ -16,9 +16,9 @@
 ;; rows from the current document's headings (rackmac/headings.rkt) and says what activating a
 ;; row does (move the caret there).
 (require racket/class racket/gui/base racket/list
-         "tokens.rkt"
+         "tokens.rkt" "layout.rkt"
          (only-in "sidebar.rkt" row-font row-text-color marker-width text-width line-height
-                  truncate-to wrap-to double-click-ms wheel-step))
+                  truncate-to wrap-to double-click-ms wheel-step focus-ring!))
 (provide (struct-out outline-row) heading-row empty-outline-row
          outline-list% layout-outline-rows draw-outline-rows (struct-out outline-slot))
 
@@ -35,13 +35,11 @@
 ;; starts. lines: the label as drawn (truncated with "…", or wrapped for the empty state).
 (struct outline-slot (row depth rect text-x lines) #:transparent)
 
-(define row-pad 4)          ; above and below a row's text
-(define list-pad 4)         ; above the first row and below the last
-(define left-margin 12)
-(define indent 14)          ; per heading level
+;; The metrics are layout.rkt's, the same ones Recent and Folders use.
+(define (row-pad) (list-row-pad))
 
 (define (depth-of r) (max 0 (sub1 (outline-row-level r))))
-(define (text-left depth) (+ left-margin (* depth indent)))
+(define (text-left depth) (+ list-inset (* depth list-indent)))
 
 ;; Every row's slot, in paint order, and the height of the whole list.
 (define (layout-outline-rows rows w dc)
@@ -55,7 +53,7 @@
     (define lines (if (outline-row-wrap? r)
                       (wrap-to dc (outline-row-label r) room)
                       (list (truncate-to dc (outline-row-label r) room))))
-    (define h (+ (* (max 1 (length lines)) lh) (* 2 row-pad)))
+    (define h (+ (* (max 1 (length lines)) lh) (* 2 (row-pad))))
     (set! slots (cons (outline-slot r depth (list 0 y w h) tx lines) slots))
     (set! y (+ y h)))
   (values (reverse slots) (+ y list-pad)))
@@ -85,16 +83,13 @@
       (define sel? (eq? r selected))
       (when sel?
         ;; the same selection brand as the bench: a sunk fill, the 2 px accent marker at the
-        ;; sidebar's edge, and (with the keyboard in the list) a 1 px accent ring
+        ;; sidebar's edge, and (with the keyboard in the list) the 2 px accent focus ring
         (fill-rect! dc (token 'bench-hover) 0 y w rh)
         (fill-rect! dc (token 'accent) 0 y marker-width rh)
-        (when focused?
-          (send dc set-pen (token 'accent) 1 'solid)
-          (send dc set-brush (token 'accent) 'transparent)
-          (send dc draw-rectangle marker-width y (max 1 (- w marker-width)) rh)))
+        (when focused? (focus-ring! dc marker-width y (- w marker-width) rh)))
       (send dc set-text-foreground (if sel? (token 'bench-heading) (row-text-color)))
       (for ([line (in-list (outline-slot-lines s))] [i (in-naturals)])
-        (send dc draw-text line (outline-slot-text-x s) (+ y row-pad (* i lh))))))
+        (send dc draw-text line (outline-slot-text-x s) (+ y (row-pad) (* i lh))))))
   ;; a thin bench-rule thumb while the rows overflow (no native scrollbar: its gutter is light)
   (when (> total h 0)
     (define th (max 16 (* h (/ h total))))

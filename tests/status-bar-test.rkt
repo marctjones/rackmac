@@ -332,3 +332,26 @@
   (check-false (start-screen-shown?))
   (check-equal? (seg-text 'words) "2 words" "a document brings them back")
   (check-not-false (seg-text 'zoom)))
+
+;; ---- platform alignment (2026-10-10): keyboard focus is the 2 px accent ring, not a dashed box ----
+
+(test-case "a focused segment is ringed in accent, 2 px, inside its box"
+  (define w 400) (define h status-bar-height)
+  (define dc (new bitmap-dc% [bitmap (make-bitmap w h #t)]))
+  (define model (list (seg-view 'message "" #f #f 0) (seg-view 'lang "Markdown" 'set-language #f 10)))
+  (send dc set-font (font-for-width w))
+  (define r (second (layout-segments model w dc h)))
+  (define x (inexact->exact (floor (first r))))
+  (define mid (quotient h 2))
+  ;; the segment's x is a text measurement, so scan a few columns around it for the ring
+  (define (accent-columns) (for/list ([cx (in-range (- x 1) (+ x 5))]
+                                      #:when (equal? (pixel-hex dc cx mid) (token-hex 'accent)))
+                             cx))
+  (render-status dc w h model #f 'lang)
+  (define cols (accent-columns))
+  (check-equal? (length cols) 2 "the ring's left edge is 2 px wide, no wider")
+  (check-equal? (- (cadr cols) (car cols)) 1 "and contiguous")
+  (for ([cx (in-range (+ x 6) (+ x 30))])
+    (check-equal? (pixel-hex dc cx 1) (token-hex 'accent) "its top edge is solid, not dashed"))
+  (render-status dc w h model #f #f)
+  (check-equal? (accent-columns) '() "no ring without focus"))

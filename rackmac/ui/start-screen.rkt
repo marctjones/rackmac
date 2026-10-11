@@ -17,7 +17,7 @@
 ;; Get Started as a link in `accent`. Keyboard focus is a 2 px `accent` outline (a box or the
 ;; link) or a 2 px `accent` marker at a row's left edge -- a change of shape, not only color.
 (require racket/class racket/gui/base racket/list
-         "tokens.rkt" "../theme.rkt")
+         "tokens.rkt" "layout.rkt" "../theme.rkt")
 (provide start-view% (struct-out start-model) (struct-out sv-item)
          layout-start-view draw-start-view focusable-items
          empty-recent-text)
@@ -46,11 +46,13 @@
 
 ;; ---- layout -------------------------------------------------------------------------------
 
-(define column-max 520)
-(define action-h 32)
-(define action-gap 12)
-(define row-h 28)
-(define side 32)
+;; The metrics are layout.rkt's (start-*), beside the sidebar's, so the two painted surfaces
+;; share one scale.
+(define column-max start-column-max)
+(define action-h start-action-height)
+(define action-gap start-action-gap)
+(define row-h start-row-height)
+(define side start-side)
 
 ;; Returns every item in paint order. Recent rows that would run into the link are left off.
 (define (layout-start-view model w h dc)
@@ -121,13 +123,33 @@
   (define inset (/ width 2))
   (send dc draw-rectangle (+ x inset) (+ y inset) (- w width) (- h width)))
 
+;; The action boxes are buttons, so they take the brand's radius-md (4 px, the same radius
+;; Windows 11 gives in-page controls); the rest of the screen stays square-ruled.
+(define (fill-box! dc color x y w h)
+  (send dc set-smoothing 'smoothed)
+  (send dc set-pen color 1 'transparent)
+  (send dc set-brush color 'solid)
+  (send dc draw-rounded-rectangle x y w h radius-md)
+  (send dc set-smoothing 'aligned))
+
+(define (outline-box! dc color width x y w h)
+  (send dc set-smoothing 'smoothed)
+  (send dc set-pen color width 'solid)
+  (send dc set-brush color 'transparent)
+  (define inset (/ width 2))
+  (send dc draw-rounded-rectangle (+ x inset) (+ y inset) (- w width) (- h width) radius-md)
+  (send dc set-smoothing 'aligned))
+
 (define (draw-text! dc s font color x y)
   (send dc set-font font)
   (send dc set-text-foreground color)
   (send dc draw-text s x y))
 
-;; focus / hover: the focused and hovered item ids (or #f).
-(define (draw-start-view dc w h model #:focus [focus #f] #:hover [hover #f])
+;; focus / hover / pressed: the focused, hovered and pressed item ids (or #f). An action box
+;; has the three states a button has on both platforms: rest (paper, stroke outline), hover
+;; (line-highlight fill, the label darkened to `heading`: the brand's hover), pressed
+;; (stroke fill, one step deeper, while the mouse button is down on it).
+(define (draw-start-view dc w h model #:focus [focus #f] #:hover [hover #f] #:pressed [pressed #f])
   (send dc set-smoothing 'aligned)
   (fill-rect! dc (token 'surface) 0 0 w h)
   (for ([it (in-list (layout-start-view model w h dc))])
@@ -135,16 +157,19 @@
     (define id (sv-item-id it))
     (define focused? (and id (equal? id focus)))
     (define hovered? (and id (equal? id hover)))
+    (define pressed? (and id (equal? id pressed)))
     (case (sv-item-kind it)
       [(title) (draw-text! dc (sv-item-label it) title-font (token 'heading) x y)]
       [(subtitle) (draw-text! dc (sv-item-label it) body-font (token 'text-2) x y)]
       [(action)
-       (fill-rect! dc (if hovered? (token 'line-highlight) (token 'surface)) x y iw ih)
+       (fill-box! dc (cond [pressed? (token 'stroke)] [hovered? (token 'line-highlight)] [else (token 'surface)])
+                  x y iw ih)
        (if focused?
-           (outline! dc (token 'accent) 2 x y iw ih)
-           (outline! dc (token 'stroke) 1 x y iw ih))
+           (outline-box! dc (token 'accent) focus-width x y iw ih)
+           (outline-box! dc (token 'stroke) 1 x y iw ih))
        (define-values (lw lh) (extent dc (sv-item-label it) body-font))
-       (draw-text! dc (sv-item-label it) body-font (token 'text) (+ x (/ (- iw lw) 2)) (+ y (/ (- ih lh) 2)))]
+       (draw-text! dc (sv-item-label it) body-font (if (or hovered? pressed?) (token 'heading) (token 'text))
+                   (+ x (/ (- iw lw) 2)) (+ y (/ (- ih lh) 2)))]
       [(heading)
        (draw-text! dc (sv-item-label it) small-font (token 'text-2) x y)
        (send dc set-pen (token 'stroke) 1 'solid)
@@ -173,7 +198,7 @@
        (define detail (sv-item-detail it))
        (when detail
          (draw-text! dc (link-detail-text detail) body-font (token 'text-2) (+ x iw) y))
-       (when focused? (outline! dc (token 'accent) 2 (- x 6) (- y 4) (+ iw 12) (+ ih 8)))]
+       (when focused? (outline! dc (token 'accent) focus-width (- x 6) (- y 4) (+ iw 12) (+ ih 8)))]
       [else (void)])))
 
 ;; ---- the canvas ---------------------------------------------------------------------------
@@ -189,6 +214,7 @@
 
     (define focus-id #f)
     (define hover-id #f)
+    (define pressed-id #f)       ; the action under a held mouse button
 
     (define/public (current-items [w #f] [h #f])
       (define-values (cw ch) (get-client-size))
@@ -228,7 +254,9 @@
       (define-values (w h) (get-client-size))
       ;; the focus shows only while the canvas has the keyboard
       (draw-start-view (get-dc) w h (model-getter)
-                       #:focus (and (send this has-focus?) focus-id) #:hover hover-id))
+                       #:focus (and (send this has-focus?) focus-id) #:hover hover-id
+                       #:pressed pressed-id))
+    (define/public (current-pressed-id) pressed-id)
 
     (define/override (on-focus on?) (refresh))
     (define/override (on-size w h) (refresh))
@@ -239,9 +267,9 @@
       (case (send e get-event-type)
         [(motion enter)
          (unless (equal? id hover-id) (set! hover-id id) (refresh))]
-        [(leave) (set! hover-id #f) (refresh)]
-        [(left-down) (when id (set! focus-id id)) (focus) (refresh)]
-        [(left-up) (when it (on-activate it))]
+        [(leave) (set! hover-id #f) (set! pressed-id #f) (refresh)]
+        [(left-down) (when id (set! focus-id id)) (set! pressed-id id) (focus) (refresh)]
+        [(left-up) (set! pressed-id #f) (refresh) (when it (on-activate it))]
         [else (void)]))
 
     ;; Tab / Shift+Tab and the arrow keys move between items; Return or Space activates;

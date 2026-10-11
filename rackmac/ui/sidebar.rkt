@@ -21,12 +21,12 @@
 ;; lists are painted like the start screen (rackmac/ui/start-screen.rkt): one canvas% per list,
 ;; rows from a pure layout function, the height taken from that same layout.
 (require racket/class racket/gui/base racket/list racket/string
-         "tokens.rkt" "icons.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt")
+         "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt")
 (provide filter-row% section-header% bench-list% rule-column% bench-row%
          draw-filter-row draw-section-header
          layout-bench-rows draw-bench-list (struct-out bench-slot)
          add-bench-row! set-bench-row-label! bench-row-label bench-row-data
-         row-font header-font row-text-color marker-width
+         row-font header-font row-text-color marker-width focus-ring!
          ;; shared with rackmac/ui/outline.rkt (#298), a painted list of its own (headings are
          ;; depth-indented, never foldable, so it does not fit bench-list%'s folder model)
          text-width line-height truncate-to wrap-to double-click-ms wheel-step)
@@ -34,7 +34,13 @@
 ;; ---- fonts and colors ---------------------------------------------------------------------
 
 (define row-font (ui-font normal-control-font))
-(define header-font (ui-font small-control-font))
+;; Section labels at the small size in a medium weight: the HIG sets sidebar group headers
+;; in a heavier weight than rows and Fluent uses "Body Strong"; the design system sets
+;; names at weight 500 and never 700, so medium is the weight all three agree on.
+(define header-font
+  (let ([f (ui-font small-control-font)])
+    (make-font #:face (send f get-face) #:family (send f get-family) #:size (send f get-size)
+               #:size-in-pixels? (send f get-size-in-pixels) #:weight 'medium)))
 
 (define (row-text-color) (token 'bench-text))
 
@@ -52,17 +58,30 @@
   (send dc set-pen (token 'bench) 1 'solid)
   (send dc set-brush (token 'bench) 'solid)
   (send dc draw-rectangle 0 0 w h)
+  ;; the field's box: a 1 px bench-rule outline with the brand's radius-sm corners (inputs are
+  ;; rounded on both platforms: macOS fields, Windows 11's 4 px TextBox), nothing pill-shaped
+  (send dc set-smoothing 'smoothed)
   (send dc set-pen (token 'bench-rule) 1 'solid)
   (send dc set-brush (token 'bench) 'transparent)
-  (send dc draw-rectangle 8 6 (max 0 (- w 16)) (max 0 (- h 12)))
+  (send dc draw-rounded-rectangle 8.5 6.5 (max 0 (- w 17)) (max 0 (- h 13)) radius-sm)
+  (send dc set-smoothing 'aligned)
   (when focused?
     (send dc set-pen (token 'accent) 1 'transparent)
     (send dc set-brush (token 'accent) 'solid)
     (send dc draw-rectangle 0 0 2 h))
+  ;; the Workbench search glyph inside the box, as a search field carries one on both
+  ;; platforms; it takes the label's color, like an icon beside text in the design system
+  (define ink (if focused? (token 'bench-heading) (token 'bench-text)))
+  (define glyph 14)
+  (send dc set-pen ink 1 'transparent)
+  (send dc set-brush ink 'solid)
+  (send dc set-smoothing 'smoothed)
+  (send dc draw-path (icon-dc-path "search" glyph) 16 (/ (- h glyph) 2) 'winding)
+  (send dc set-smoothing 'aligned)
   (send dc set-font row-font)
   (define-values (lw lh) (text-extent dc "Find a note"))
-  (send dc set-text-foreground (if focused? (token 'bench-heading) (token 'bench-text)))
-  (send dc draw-text "Find a note" 16 (/ (- h lh) 2))
+  (send dc set-text-foreground ink)
+  (send dc draw-text "Find a note" (+ 16 glyph 6) (/ (- h lh) 2))
   (when shortcut
     (send dc set-font header-font)
     (define-values (sw sh) (text-extent dc shortcut))
@@ -83,12 +102,12 @@
   (define text (if collapsed? (string-append label " (hidden)") label))
   (define-values (tw th) (text-extent dc text))
   (send dc set-text-foreground (token 'bench-text))
-  (send dc draw-text text 12 (- h th 4)))
+  (send dc draw-text text list-inset (- h th 4)))
 
 (define filter-row%
   (class canvas%
     (init-field [on-activate void])
-    (super-new [min-height 36] [stretchable-height #f])
+    (super-new [min-height filter-row-height] [stretchable-height #f])
     (inherit get-client-size get-dc refresh has-focus?)
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
@@ -102,7 +121,7 @@
   (class canvas%
     (init-field label [rule? #t] [on-toggle void])
     (field [collapsed? #f])
-    (super-new [style '(no-focus)] [min-height 26] [stretchable-height #f])
+    (super-new [style '(no-focus)] [min-height section-header-height] [stretchable-height #f])
     (inherit get-client-size get-dc refresh)
     (define/public (set-collapsed! on?) (set! collapsed? on?) (refresh))
     (define/override (on-paint)
@@ -177,12 +196,13 @@
 ;; label as drawn (truncated with "…" to fit, or wrapped for a row that wraps).
 (struct bench-slot (row depth rect text-x lines) #:transparent)
 
-(define row-pad 4)          ; above and below a row's text
-(define list-pad 4)         ; above the first row and below the last
-(define indent 14)          ; per folder level
-(define chevron-size 16)
-(define chevron-left 6)
-(define marker-width 2)
+;; The metrics live in layout.rkt (one set for every painted list, with the platform's row
+;; density); these are the names this module and ui/outline.rkt use for them.
+(define (row-pad) (list-row-pad))
+(define indent list-indent)
+(define chevron-size list-chevron)
+(define chevron-left list-chevron-left)
+(define marker-width list-marker)
 
 (define (text-width dc s)
   (define-values (w h d a) (send dc get-text-extent s row-font))
@@ -214,7 +234,7 @@
            (loop words "" (cons line out)))])))
 
 (define (text-left depth flat?)
-  (if flat? 12 (+ chevron-left (* depth indent) chevron-size 4)))
+  (if flat? list-inset (+ chevron-left (* depth indent) chevron-size list-chevron-gap)))
 
 ;; roots: the top rows. Returns the slots of every visible row (the children of open folders
 ;; included), in paint order, and the height of the whole list.
@@ -229,7 +249,7 @@
       (define lines (if (send r wraps?)
                         (wrap-to dc (send r get-label) room)
                         (list (truncate-to dc (send r get-label) room))))
-      (define h (+ (* (max 1 (length lines)) lh) (* 2 row-pad)))
+      (define h (+ (* (max 1 (length lines)) lh) (* 2 (row-pad))))
       (set! slots (cons (bench-slot r depth (list 0 y w h) tx lines) slots))
       (set! y (+ y h))
       (when (and (send r is-folder?) (send r is-open?))
@@ -242,6 +262,14 @@
   (send dc set-pen color 1 'transparent)
   (send dc set-brush color 'solid)
   (send dc draw-rectangle x y w h))
+
+;; The keyboard focus ring: a `focus-width` accent outline just inside (x y w h), the one
+;; shape every painted surface uses for focus (the brand's stroke-focus; docs/UI-DESIGN.md 1.4).
+(define (focus-ring! dc x y w h)
+  (define inset (/ focus-width 2))
+  (send dc set-pen (token 'accent) focus-width 'solid)
+  (send dc set-brush (token 'accent) 'transparent)
+  (send dc draw-rectangle (+ x inset) (+ y inset) (max 1 (- w focus-width)) (max 1 (- h focus-width))))
 
 ;; The list's rows on the bench. selected / hover: rows (or #f). focused?: the list has the
 ;; keyboard. scroll: how far the content is scrolled up, in pixels.
@@ -264,13 +292,11 @@
       (when sel?
         ;; the selection (brand: a moss left marker plus a sunk fill): a bench-hover fill, the
         ;; 2 px accent marker at the sidebar's edge and the label in bench-heading; with the
-        ;; keyboard in the list, a 1 px accent ring as well (a change of shape, not only color)
+        ;; keyboard in the list, the 2 px accent focus ring as well (a change of shape, not
+        ;; only color), drawn inside the row so it never bleeds into its neighbours
         (fill-rect! dc (token 'bench-hover) 0 y w rh)
         (fill-rect! dc (token 'accent) 0 y marker-width rh)
-        (when focused?
-          (send dc set-pen (token 'accent) 1 'solid)
-          (send dc set-brush (token 'accent) 'transparent)
-          (send dc draw-rectangle marker-width y (max 1 (- w marker-width)) rh)))
+        (when focused? (focus-ring! dc marker-width y (- w marker-width) rh)))
       (when (send r is-folder?)
         (define p (icon-dc-path (if (send r is-open?) "chevron-down" "chevron-right") chevron-size))
         ;; bench-text at rest; accent while the pointer is on the row (brand: hover turns nav
@@ -280,11 +306,11 @@
         (send dc set-brush c 'solid)
         (send dc set-smoothing 'smoothed)
         (send dc draw-path p (+ chevron-left (* (bench-slot-depth s) indent))
-              (+ y row-pad (/ (- lh chevron-size) 2)) 'winding)
+              (+ y (row-pad) (/ (- lh chevron-size) 2)) 'winding)
         (send dc set-smoothing 'aligned))
       (send dc set-text-foreground (if sel? (token 'bench-heading) (token 'bench-text)))
       (for ([line (in-list (bench-slot-lines s))] [i (in-naturals)])
-        (send dc draw-text line (bench-slot-text-x s) (+ y row-pad (* i lh))))))
+        (send dc draw-text line (bench-slot-text-x s) (+ y (row-pad) (* i lh))))))
   ;; a thin bench-rule thumb while the rows overflow (no native scrollbar: its gutter is light)
   (when (> total h 0)
     (define th (max 16 (* h (/ h total))))
