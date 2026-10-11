@@ -75,16 +75,24 @@
                    (not (and (memq 'ctrl mods) (memq 'alt mods) (char? (key-base k))))  ; AltGr
                    #t)]))
 
-;; Returns #t when the event was consumed.
-(define keylog? (and (getenv "RACKMAC_KEYLOG") #t))   ; RACKMAC_KEYLOG=1: log key events to stderr
+;; RACKMAC_KEYLOG=1: log to stderr every key event the editor receives ("KEY ...") and every
+;; command that ran, however it was started ("CMD <name>": a key, a menu item, the palette, a
+;; toolbar button). A driver outside the process (tests/live/) reads these lines to tell
+;; "the keystroke arrived and ran its command" from "it was swallowed before the editor saw it".
+(define keylog? (and (getenv "RACKMAC_KEYLOG") #t))
+(define (keylog fmt . args)
+  (when keylog?
+    (apply eprintf fmt args)
+    (flush-output (current-error-port))))
+(when keylog?
+  (add-hook! 'after-command (lambda (name) (keylog "CMD ~a\n" name))))
 
+;; Returns #t when the event was consumed.
 (define (dispatch-key-event buf ev)
   (define k (event->key ev))
-  (when keylog?
-    (eprintf "KEY code=~s ctrl=~a alt=~a meta=~a shift=~a -> ~a\n" (send ev get-key-code)
-             (send ev get-control-down) (send ev get-alt-down) (send ev get-meta-down)
-             (send ev get-shift-down) (and k (key->string k)))
-    (flush-output (current-error-port)))
+  (keylog "KEY code=~s ctrl=~a alt=~a meta=~a shift=~a -> ~a\n" (send ev get-key-code)
+          (send ev get-control-down) (send ev get-alt-down) (send ev get-meta-down)
+          (send ev get-shift-down) (and k (key->string k)))
   (cond
     [(not k) #f]
     [describe-pending?
