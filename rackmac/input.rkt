@@ -132,8 +132,11 @@
      (case kind
        [(command)
         (set-pending! '())
-        (run-command/safe name)
-        #t]
+        ;; #398: a command whose #:when says it does not apply here is not run by its key
+        ;; (menus and the palette already dim it); the key then behaves as unbound.
+        (define c (find-command name))
+        (cond [(or (not c) (command-enabled? c)) (run-command/safe name) #t]
+              [else (swallow-unbound? k)])]
        [(prefix) (set-pending! (cons k pending)) #t]
        [else
         (cond

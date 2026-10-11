@@ -426,13 +426,12 @@
   (check-regexp-match #rx"^Save" (send item get-label))
   (check-regexp-match (regexp (regexp-quote (command-shortcut 'save))) (send item get-label)))
 
-;; ---- 11. #398: key dispatch does not honor #:when ------------------------------------------
+;; ---- 11. #398: key dispatch honors #:when ---------------------------------------------------
 ;; Toggle Comment is `#:when code-language?`, so its menu item is disabled and the palette dims
-;; it in a note; the key binding runs it regardless (input.rkt's dispatch never consults
-;; command-enabled?). This pins the CURRENT behavior so the suite stays green while #398 is
-;; open; when #398 is fixed, the two marked checks invert and this test must be updated.
+;; it in a note; its key binding must not run it there either (input.rkt consults
+;; command-enabled? and treats the key as unbound). In a code file it still runs.
 
-(test-case "KNOWN BUG #398: ⌘/ in a note still runs Toggle Comment, although its #:when says it does not apply"
+(test-case "#398: ⌘/ in a note does not run Toggle Comment, because its #:when says it does not apply"
   (close-all!)
   (press #\n #:cmd #t)
   (define b (current-buffer))
@@ -441,9 +440,8 @@
   (check-false (send (menu-item-for 'toggle-comment) is-enabled?) "the menu item is disabled in a note")
   (check-false (command-enabled? (find-command 'toggle-comment)))
   (define ran (commands-run (lambda () (press #\/ #:cmd #t))))
-  (check-equal? ran '(toggle-comment) "#398 (expected to fail once fixed): the key ran a disabled command")
-  (check-equal? (text b) "a note line" "Markdown has no comment syntax, so the text at least survives")
-  (printf "known bug #398: ⌘/ in a note ran ~a (menu item disabled); key dispatch ignores #:when\n" ran))
+  (check-equal? ran '() "the key ran nothing")
+  (check-equal? (text b) "a note line" "and the note is unchanged (⌘ combos insert no stray characters)"))
 
 ;; ---- 12. key events exactly as macOS delivers them --------------------------------------------
 ;; Recorded by tests/live/ (RACKMAC_KEYLOG, 2026-10-11) from real System Events keystrokes into
