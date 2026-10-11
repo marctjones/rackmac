@@ -355,3 +355,20 @@
     (check-equal? (pixel-hex dc cx 1) (token-hex 'accent) "its top edge is solid, not dashed"))
   (render-status dc w h model #f #f)
   (check-equal? (accent-columns) '() "no ring without focus"))
+
+;; ---- Tools > Word Count (toolbar-menus audit, 2026-10-11) -----------------------------------------
+
+(test-case "Word Count reports the document, or the selection when there is one"
+  (define b (new-buffer! "wc.md" #:mode 'markdown-mode))
+  (set-current-buffer! b)
+  (send b insert "one two three\nfour five")
+  (send b set-position 0)
+  (check-equal? (word-count-text b) "5 words, 23 characters, 2 lines")
+  (send b set-position 0 3)
+  (check-equal? (word-count-text b) "Selection: 1 word, 3 characters, 1 line")
+  (define echoed #f)
+  (define (spy s) (set! echoed s))
+  (add-hook! 'echo spy)
+  (run-command 'show-word-count)
+  (remove-hook! 'echo spy)
+  (check-equal? echoed "Selection: 1 word, 3 characters, 1 line"))

@@ -6,7 +6,7 @@
 ;; the same in the Formatted and Markdown Source views (md-doc.rkt's `current-md-document`), and
 ;; only apply to prose documents (`#:when markdown-document?`), which is also what shows the
 ;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!).
-(require racket/class
+(require racket/class racket/string
          "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-checkbox.rkt"
          "md-heading-state.rkt" "../rackmac-markdown/main.rkt")
 
@@ -98,6 +98,61 @@
        (apply-md-edits! b (list (edit s e (string-append "[" label "](" ")"))))
        (define caret (+ s (string-length label) 3))     ; after "[label](" -- inside the empty URL
        (send b set-position caret caret)])))
+
+;; ---- insert a block: horizontal rule, table ---------------------------------------------------
+;; (toolbar-menus audit, 2026-10-11; Word and Pages have both under Insert, Notes has a table
+;; button.) A block goes on its own lines: after the current line when that line has text, in
+;; place of it when it is blank, always with a blank line above -- "---" directly under a
+;; paragraph would be a setext heading, not a rule -- and a blank line below unless one is there.
+;; Returns the position where the block's text starts, so the caller can place the caret.
+
+(define (line-text* b p)
+  (send b document-text (send b paragraph-start-position p) (send b paragraph-end-position p) #:keep-positions? #t))
+(define (blank-line? s) (string=? (string-trim s) ""))
+
+(define (insert-block! b block)
+  (define p (send b position-paragraph (send b get-start-position)))
+  (define ps (send b paragraph-start-position p))
+  (define pe (send b paragraph-end-position p))
+  (define last-p (send b last-paragraph))
+  (define prev-blank? (or (= p 0) (blank-line? (line-text* b (sub1 p)))))
+  ;; The current line's own newline already separates the block from the next line, so one more
+  ;; makes the blank line below; none when a blank line is already there; one at the document's end.
+  (define after (cond [(= p last-p) "\n"]
+                      [(blank-line? (line-text* b (add1 p))) ""]
+                      [else "\n"]))
+  (cond
+    [(blank-line? (line-text* b p))
+     (define before (if prev-blank? "" "\n"))
+     (apply-md-edits! b (list (edit ps pe (string-append before block after))))
+     (+ ps (string-length before))]
+    [else
+     (define before "\n\n")
+     (apply-md-edits! b (list (edit pe pe (string-append before block after))))
+     (+ pe (string-length before))]))
+
+(define-command (insert-horizontal-rule)
+  #:title "Insert Horizontal Rule" #:menu "Format" #:menu-order 21
+  #:aliases ("horizontal rule" "horizontal line" "divider" "separator line" "thematic break")
+  #:help "Insert a horizontal rule (a line across the page) below the current line."
+  #:when markdown-document?
+  (define b (current-buffer))
+  (when (markdown-document? b)
+    (define start (insert-block! b "---"))
+    (define caret (+ start 4))              ; the start of the blank line after the rule
+    (send b set-position caret caret)))
+
+(define table-template "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |")
+
+(define-command (insert-table)
+  #:title "Insert Table" #:menu "Format" #:menu-order 22
+  #:aliases ("insert table" "new table" "add table" "table")
+  #:help "Insert a two-column table below the current line, with the first heading selected."
+  #:when markdown-document?
+  (define b (current-buffer))
+  (when (markdown-document? b)
+    (define start (insert-block! b table-template))
+    (send b set-position (+ start 2) (+ start 10))))   ; "Column 1" selected: typing names it
 
 ;; ---- headings and body text -----------------------------------------------------------------
 

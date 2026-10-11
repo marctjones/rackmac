@@ -219,3 +219,41 @@
     (sel! b2 0 1)
     (send b2 on-char (kev #\l #:cmd #t #:shift #t))
     (check-equal? (text b2) "- [ ] x" "Shift+Cmd+L")))
+
+;; ---- Insert Horizontal Rule and Insert Table (toolbar-menus audit, 2026-10-11) ------------------
+
+(test-case "Insert Horizontal Rule after a paragraph keeps a blank line above (never a setext heading)"
+  (define b (note "para one\npara two"))
+  (send b set-position 3)
+  (run-command 'insert-horizontal-rule)
+  (check-equal? (text b) "para one\n\n---\n\npara two")
+  (check-equal? (sel b) (cons 14 14) "the caret sits on the blank line after the rule")
+  (send b undo)
+  (check-equal? (text b) "para one\npara two" "one undo step"))
+
+(test-case "Insert Horizontal Rule on a blank line uses that line and does not double the blanks"
+  (define b (note "above\n\nbelow"))
+  (send b set-position 6)
+  (run-command 'insert-horizontal-rule)
+  (check-equal? (text b) "above\n\n---\n\nbelow"))
+
+(test-case "Insert Horizontal Rule at the end of the document"
+  (define b (note "last line"))
+  (send b set-position 9)
+  (run-command 'insert-horizontal-rule)
+  (check-equal? (text b) "last line\n\n---\n"))
+
+(test-case "Insert Table puts a two-column table below the line with the first heading selected"
+  (define b (note "intro"))
+  (send b set-position 2)
+  (run-command 'insert-table)
+  (check-equal? (text b) "intro\n\n| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n")
+  (check-equal? (send b document-text (send b get-start-position) (send b get-end-position)) "Column 1"))
+
+(test-case "Insert Horizontal Rule and Insert Table are prose commands (dimmed for code)"
+  (define b (new-buffer! "code.rkt" #:mode 'racket-mode))
+  (set-current-buffer! b)
+  (check-false (command-enabled? (find-command 'insert-horizontal-rule)))
+  (check-false (command-enabled? (find-command 'insert-table)))
+  (note "x")
+  (check-true (command-enabled? (find-command 'insert-table))))

@@ -1,9 +1,10 @@
 #lang racket/base
 ;; The default status-bar segments: position, word/selection count, encoding, line ending,
 ;; Language and zoom. Registered through the same registry extensions use (rackmac/status.rkt).
-(require racket/class "status.rkt" "editor.rkt" "mode.rkt" "hook.rkt" "theme.rkt" "fileio.rkt"
+(require racket/class racket/string "status.rkt" "editor.rkt" "mode.rkt" "hook.rkt" "theme.rkt" "fileio.rkt"
+         "command.rkt"                            ; Tools > Word Count
          "md-view.rkt" "md-view-commands.rkt")   ; the view segment and the command it runs
-(provide word-count word-count-scans reset-word-count-scans!)   ; test instrumentation
+(provide word-count word-count-scans reset-word-count-scans! word-count-text)   ; test instrumentation
 
 ;; ---- word count: cached per buffer, invalidated on edits ------------------
 ;; Re-scanning the whole document on every cursor move would make typing feel slow in a
@@ -27,6 +28,37 @@
         [else (define n (count-words (send b document-text)))
               (hash-set! cache b (cons gen n))
               n]))
+
+;; Tools > Word Count (toolbar-menus audit, 2026-10-11): what Word's Tools > Word Count and
+;; Pages' Show Word Count give, as a status message rather than a dialog (docs/PRODUCT.md,
+;; "Calm and safe"). The selection when there is one, else the whole document; the whole-document
+;; word count is the cached one the status bar shows. Lives here because this module owns the
+;; count; any document, not only notes (a reviewer wants the size of a script too).
+(define (with-thousands n)
+  (define s (number->string n))
+  (define parts (let loop ([s s] [acc '()])
+                  (if (<= (string-length s) 3) (cons s acc)
+                      (loop (substring s 0 (- (string-length s) 3)) (cons (substring s (- (string-length s) 3)) acc)))))
+  (string-join parts ","))
+
+(define (plural n word) (format "~a ~a~a" (with-thousands n) word (if (= n 1) "" "s")))
+
+(define (word-count-text b)
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (define text (if (> e s) (send b document-text s e) (send b document-text)))
+  (define words (if (> e s) (count-words text) (word-count b)))
+  (define lines (add1 (for/sum ([c (in-string text)]) (if (char=? c #\newline) 1 0))))
+  (format "~a~a, ~a, ~a" (if (> e s) "Selection: " "") (plural words "word") (plural (string-length text) "character")
+          (plural lines "line")))
+
+(define-command (show-word-count)
+  #:icon "info"
+  #:aliases ("word count" "count words" "character count" "document statistics" "how many words")
+  #:help "Show how many words, characters and lines the document (or the selection) has."
+  #:title "Word Count" #:menu "Tools" #:menu-order 50 #:category "Tools"
+  #:doc "Counts the selection when there is one, otherwise the whole document. Notes also show their word count in the status bar."
+  (message "~a" (word-count-text (current-buffer))))
 
 ;; A "prose" Language is one whose chain includes text-mode (so Markdown counts, Racket does not).
 (define (prose-mode? mode-sym) (and (memq 'text-mode (map mode-name (mode-chain mode-sym))) #t))

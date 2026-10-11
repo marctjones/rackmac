@@ -59,7 +59,7 @@
      ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
      "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
      "Indent Lines" "Outdent Lines")
-    ("Format" "Bold" "Italic" "Inline Code" "Strikethrough" "---" "Insert Link…" "---"
+    ("Format" "Bold" "Italic" "Inline Code" "Strikethrough" "---" "Insert Link…" "Insert Horizontal Rule" "Insert Table" "---"
      "Heading 1" "Heading 2" "Heading 3" "Body Text" "---"
      "Bulleted List" "Numbered List" "Checklist" "Quote" "---" "Mark Done" "---"
      ;; #414, #415: table structure commands (menu-order 60-66)
@@ -71,7 +71,7 @@
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
-     "---" "Start Recording" "Stop Recording")                     ; #121
+     "---" "Start Recording" "Stop Recording" "---" "Word Count")  ; #121; toolbar-menus audit
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
      "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
 
@@ -96,7 +96,7 @@
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
-     "---" "Start Recording" "Stop Recording")                     ; #121
+     "---" "Start Recording" "Stop Recording" "---" "Word Count")  ; #121; toolbar-menus audit
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
      "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
 
