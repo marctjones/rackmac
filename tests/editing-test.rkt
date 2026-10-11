@@ -125,7 +125,7 @@
 
 (test-case "Windows Alt bindings dispatch (Alt+Down moves the line)"
   (parameterize ([current-platform 'windows])
-    (define b (fresh! "one\ntwo" #:sel '(0 . 0)))
+    (define b (fresh! "one\ntwo" #:sel '(0 . 0) #:mode 'racket-mode))   ; Move Line is code-only (its #:when)
     (keymap-bind! global-keymap "Alt-Down" 'move-line-down)
     (check-true (dispatch-key-event b (wkev 'down #:alt #t)))
     (check-equal? (text b) "two\none")))

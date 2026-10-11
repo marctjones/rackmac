@@ -652,13 +652,13 @@ TEMPLATE
   #:icon "arrow-up"
   #:aliases ("swap line up")
   #:help "Move the current line up by one."
-  #:title "Move Line Up" #:menu "Edit" #:menu-order 83 #:keys ("Alt-Up")
+  #:title "Move Line Up" #:menu "Edit" #:menu-order 83 #:keys ("Alt-Up") #:when code-language?
   (move-lines! -1))
 (define-command (move-line-down)
   #:icon "arrow-down"
   #:aliases ("swap line down")
   #:help "Move the current line down by one."
-  #:title "Move Line Down" #:menu "Edit" #:menu-order 84 #:keys ("Alt-Down")
+  #:title "Move Line Down" #:menu "Edit" #:menu-order 84 #:keys ("Alt-Down") #:when code-language?
   (move-lines! 1))
 
 (define (indent-string b) (send b local-ref 'indent-string "  "))
@@ -845,7 +845,7 @@ TEMPLATE
   #:icon "theme"
   #:aliases ("dark mode" "light mode" "appearance")
   #:help "Switch between the dark and light color themes."
-  #:title "Toggle Dark/Light Theme" #:menu "View" #:menu-order 31
+  #:title "Toggle Dark/Light Theme"   ; palette only: the Editor Theme setting is the menu-level control
   ;; Records an explicit choice in the Editor Theme setting (#254), which restyles through
   ;; appearance.rkt; the opposite of what is showing now, whatever the setting was.
   (setting-set! 'editor-theme (if (eq? (current-theme-name) 'dark) 'light 'dark)))

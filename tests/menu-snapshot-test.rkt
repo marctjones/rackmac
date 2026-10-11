@@ -67,7 +67,7 @@
      "Delete Row" "Delete Column" "Sort Table by Column")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "---"
-     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Dark/Light Theme" "Toggle Full Screen" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
@@ -92,7 +92,7 @@
      "Indent Lines" "Outdent Lines")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "---"
-     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Dark/Light Theme" "Toggle Full Screen" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
@@ -102,10 +102,11 @@
 
 ;; The Edit items that are for code only: the same set of names in both documents (the HIG's
 ;; "disable the action instead of hiding it"), dimmed in a note and lit in a code file. Sort
-;; Lines and Change Case are not in it: Word has both, so a note keeps them.
+;; Lines and Change Case are not in it: Word has both, so a note keeps them. The theme toggle is
+;; palette-only (the Editor Theme submenu is the menu-level control).
 (define code-only-edit-items
   '(goto-line toggle-comment duplicate-line delete-line indent-lines outdent-lines
-    wrap-to-width trim-trailing-whitespace swap-words swap-lines))
+    wrap-to-width trim-trailing-whitespace swap-words swap-lines move-line-up move-line-down))
 (define (edit-item-enabled? name)
   (send (menu-for-title "Edit") on-demand)
   (send (menu-item-for name) is-enabled?))
@@ -114,7 +115,7 @@
   (define note (new-buffer! "prose2.md" #:mode 'markdown-mode))
   (set-current-buffer! note)
   (for ([n code-only-edit-items]) (check-false (edit-item-enabled? n) (format "~a dimmed in a note" n)))
-  (for ([n '(sort-lines move-line-up move-line-down select-line)])
+  (for ([n '(sort-lines select-line)])
     (check-true (edit-item-enabled? n) (format "~a stays available in a note" n)))
   (define code (new-buffer! "code2.rkt" #:mode 'racket-mode))
   (set-current-buffer! code)
