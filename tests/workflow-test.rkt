@@ -444,3 +444,38 @@
   (check-equal? ran '(toggle-comment) "#398 (expected to fail once fixed): the key ran a disabled command")
   (check-equal? (text b) "a note line" "Markdown has no comment syntax, so the text at least survives")
   (printf "known bug #398: ⌘/ in a note ran ~a (menu item disabled); key dispatch ignores #:when\n" ran))
+
+;; ---- 12. key events exactly as macOS delivers them --------------------------------------------
+;; Recorded by tests/live/ (RACKMAC_KEYLOG, 2026-10-11) from real System Events keystrokes into
+;; the live window. With Command held, gui-lib fills the "other" key codes from a keyboard-layout
+;; translation that yields ASCII control characters (⌘Z -> other-shift #\u001A), and Option+Cmd
+;; makes the key code the Option character (⌥⌘S -> #\ß on a US layout). Before input.rkt
+;; normalized these, every ⇧⌘ and ⌥⌘ shortcut was dead in the live window while the synthetic
+;; tests (which carry letters in those slots) kept passing: issue #283's "no dispatch".
+
+(define (os-key code #:cmd [cmd? #f] #:shift [shift? #f] #:alt [alt? #f] #:other [other #f])
+  (define e (new key-event% [key-code code] [shift-down shift?] [alt-down alt?] [meta-down (and cmd? (mac?))]
+                 [control-down (and cmd? (not (mac?)))]))
+  (when other (send e set-other-shift-key-code other) (send e set-other-altgr-key-code other))
+  (send canvas on-char e))
+
+(test-case "real macOS key events (from the live keylog): ⇧⌘Z, ⇧⌘P and ⌥⌘S reach their commands"
+  (when (mac?)
+    (close-all!)
+    (press #\n #:cmd #t)
+    (define b (current-buffer))
+    (type! "ab")
+    (check-equal? (commands-run (lambda () (os-key #\z #:cmd #t #:other #\u001A))) '(undo) "⌘Z as logged")
+    (check-equal? (text b) "")
+    (check-equal? (commands-run (lambda () (os-key #\z #:cmd #t #:shift #t #:other #\u001A))) '(redo) "⇧⌘Z as logged")
+    (check-equal? (text b) "ab")
+    (check-equal? (commands-run (lambda () (os-key #\ß #:cmd #t #:alt #t #:other #\u0013))) '(toggle-library)
+                  "⌥⌘S as logged (the key code is Option+s's ß)")
+    (os-key #\ß #:cmd #t #:alt #t #:other #\u0013)                       ; and back
+    ;; ⇧⌘P opens the modal palette: Escape it, and the command is what ran.
+    (check-equal? (commands-run (lambda () (run-dialog (lambda () (os-key #\p #:cmd #t #:shift #t #:other #\u0010))
+                                                      (lambda (d) (dialog-key! d 'escape)))))
+                  '(command-palette) "⇧⌘P as logged")
+    (check-equal? (commands-run (lambda () (os-key (quote left) #:alt #t #:shift #t #:other #\u001C))) '(word-left)
+                  "⌥⇧← as logged extends the selection")
+    (check-equal? (sel b) '(0 . 2))))
