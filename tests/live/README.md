@@ -83,9 +83,16 @@ first run; what did not, and why:
    `code=#\ß alt=#t meta=#t other-altgr=#\u0013` (Option+s is ß on a US layout). `event->key`
    preferred the other-shift / other-altgr code, downcased a control character, and found
    nothing bound. Synthetic events in tests set those slots to letters (`#\d` for ⇧⌘D), so
-   they never showed it. Fixed in `rackmac/input.rkt` (`usable-other-code`: ^A..^Z is the
-   letter, any other control character is no code); run 3 confirms ⇧⌘Z, ⇧⌘P and ⌥⌘S live, and
-   `tests/workflow-test.rkt` replays the recorded events through the canvas.
+   they never showed it. The mechanism, probed directly against gui-lib's `key-translate`:
+   `window.rkt` shifts the Cocoa modifier flags right by 8 to make Carbon ones, and Command's
+   bit (1<<20) lands on Carbon's Control bit (1<<12), so every "other" code is computed as if
+   Control were held (`z` → 0x1A, `[` → 0x1B, `]` → 0x1D, `-` → 0x1F). The same path serves a
+   physical keyboard. Fixed in `rackmac/input.rkt` (`usable-other-code`, applied only while
+   Command is down: ^A..^Z is the letter, ^[ ^\ ^] ^^ ^_ the key below it, anything else no
+   code; without Command the codes pass through unchanged, since a real Shift+Tab carries
+   `#\tab` there and must still outdent). Run 3 confirms ⇧⌘Z, ⇧⌘P and ⌥⌘S live;
+   `tests/workflow-test.rkt` replays the recorded events (and Shift+Tab, ⇧⌘[, ⇧⌘]) through the
+   canvas. Not yet pressed live: Shift+Tab, ⇧⌘[ / ⇧⌘].
 2. **`RACKMAC_NO_FRONT=1` is the most likely cause of "no dispatch at all".** docs/DEVELOPMENT.md
    told maintainers to launch visual checks with it; `rackmac/no-front.rkt` registers
    `Racket-GUI-no-front`, so the window never becomes frontmost, and System Events keystrokes go

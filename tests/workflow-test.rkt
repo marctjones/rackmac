@@ -479,3 +479,26 @@
     (check-equal? (commands-run (lambda () (os-key (quote left) #:alt #t #:shift #t #:other #\u001C))) '(word-left)
                   "⌥⇧← as logged extends the selection")
     (check-equal? (sel b) '(0 . 2))))
+
+;; Without Command the other codes are ordinary characters (a real Shift+Tab carries #\tab in
+;; other-shift); only Command turns them into control characters. A ⇧⌘[ / ⇧⌘] carries the Ctrl
+;; codes of the brackets (#\u001B, #\u001D), per gui-lib's key-translate with the bit Command
+;; lands on (tests/live/README.md, finding 1).
+(test-case "real macOS key events: Shift+Tab outdents a list item; ⇧⌘[ and ⇧⌘] switch tabs"
+  (when (mac?)
+    (close-all!)
+    (press #\n #:cmd #t)
+    (define one (send (current-buffer) get-name))
+    (press #\n #:cmd #t)
+    (define b (current-buffer))
+    (type! "- a\nb")                                                ; Enter continued the list: "- b"
+    (check-equal? (text b) "- a\n- b")
+    (os-key #\tab #:other #\tab)                                   ; Tab as logged: nests b under a
+    (check-equal? (text b) "- a\n  - b" "Tab with other-shift #\\tab still indents")
+    (check-equal? (commands-run (lambda () (os-key #\tab #:shift #t #:other #\tab))) '(table-shift-tab markdown-outdent)
+                  "Shift+Tab as macOS delivers it")
+    (check-equal? (text b) "- a\n- b" "and it outdented")
+    (check-equal? (commands-run (lambda () (os-key #\[ #:cmd #t #:shift #t #:other #\u001B))) '(previous-tab) "⇧⌘[")
+    (check-equal? (send (current-buffer) get-name) one)
+    (check-equal? (commands-run (lambda () (os-key #\] #:cmd #t #:shift #t #:other #\u001D))) '(next-tab) "⇧⌘]")
+    (check-eq? (current-buffer) b)))

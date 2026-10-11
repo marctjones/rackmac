@@ -22,16 +22,20 @@
     [else #f]))       ; 'release, bare modifiers, wheel events, ...: not ours
 
 ;; The "other" key codes of a real macOS key event (what the key would have typed without
-;; Shift, or without Option) come from gui-lib's keyboard-layout translation with every other
-;; modifier still held. With Command held that translation yields ASCII control characters,
-;; not letters: a real ⇧⌘Z arrives with other-shift-key-code #\u001A, a real ⌥⌘S (key code ß
-;; on a US layout) with other-altgr-key-code #\u0013 (tests/live/, run 2026-10-11, and
-;; gui-lib/mred/private/wx/cocoa/window.rkt's `alternative`). ^A..^Z is the letter itself; any
-;; other control character is no key at all. Synthetic events in tests carry plain letters
-;; here and pass through unchanged.
-(define (usable-other-code c)
+;; Shift, or without Option) come from gui-lib's keyboard-layout translation
+;; (mred/private/wx/cocoa/window.rkt, `alternative`), which shifts the Cocoa modifier flags
+;; into Carbon's -- and Command's bit lands on Carbon's Control bit. So with Command held the
+;; translation yields the Ctrl characters: a real ⇧⌘Z arrives with other-shift-key-code #\u001A,
+;; a real ⌥⌘S (key code ß on a US layout) with other-altgr-key-code #\u0013, ⇧⌘[ with #\u001B
+;; (tests/live/, run 2026-10-11; key-translate probed with the control bit). ^A..^Z is the letter,
+;; ^[ ^\ ^] ^^ ^_ the key below it, anything else no code. Without Command the codes are the
+;; plain characters (Shift+Tab carries #\tab) and pass through unchanged, as do the letters
+;; synthetic events carry in tests.
+(define (usable-other-code c cmd?)
   (cond [(not (char? c)) #f]
+        [(not cmd?) c]
         [(<= 1 (char->integer c) 26) (integer->char (+ 96 (char->integer c)))]
+        [(<= 27 (char->integer c) 31) (string-ref "[\\]^_" (- (char->integer c) 27))]
         [(char<? c #\space) #f]
         [else c]))
 
@@ -46,8 +50,8 @@
   (define alt? (if (mac?) (send ev get-alt-down) (or (send ev get-meta-down) (send ev get-alt-down))))
   (define cmd? (and (mac?) (send ev get-meta-down)))
   (define altgr? (and (not (mac?)) ctrl? alt? (send ev get-control+meta-is-altgr)))
-  (define altgr-code (usable-other-code (send ev get-other-altgr-key-code)))
-  (define shift-code (usable-other-code (send ev get-other-shift-key-code)))
+  (define altgr-code (usable-other-code (send ev get-other-altgr-key-code) cmd?))
+  (define shift-code (usable-other-code (send ev get-other-shift-key-code) cmd?))
   (define base
     (cond
       [(char? code)
