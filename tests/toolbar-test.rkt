@@ -19,9 +19,9 @@
 
 ;; ---- registry ----------------------------------------------------------------------
 
-(test-case "default toolbar: file, history, clipboard, find, then Search commands at the end"
+(test-case "default toolbar: file, edit, then Search commands at the end (three groups at most, HIG)"
   (check-equal? (names (toolbar-items-for 'text-mode))
-                '((new-note open-file save) (undo redo) (cut copy paste) (find) (command-palette))))
+                '((new-note open-file save) (undo redo cut copy paste find) (command-palette))))
 
 (test-case "Language items appear only for that Language and its children"
   (check-not-false (member '(run-selection) (names (toolbar-items-for 'racket-mode))) "Run for Racket")
