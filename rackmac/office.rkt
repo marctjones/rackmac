@@ -87,7 +87,7 @@
   #:icon "save-as"
   #:aliases ("docx" "save as word" "export docx" "send to word")
   #:help "Save a copy of this note as a Word document (.docx), using pandoc."
-  #:title "Export to Word…" #:menu "File" #:menu-order 27
+  #:title "Export to Word…" #:menu "File" #:menu-order 25
   (define b (current-buffer))
   (define out ((ask-export-path) (default-name b #".docx") (docs-dir-of b)))
   (when out

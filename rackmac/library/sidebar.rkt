@@ -541,7 +541,7 @@
   #:icon "book"
   #:aliases ("show library" "hide library" "show sidebar" "hide sidebar" "show folders" "library")
   #:help "Show or hide the Library beside your documents."
-  #:title "Show Library" #:menu "View" #:menu-order 24 #:keys/mac ("Mod-Alt-s")
+  #:title "Show Library" #:menu "View" #:menu-order 21 #:keys/mac ("Mod-Alt-s")
   #:checked sidebar-shown?
   (define on? (not (sidebar-shown?)))
   (setting-set! 'show-library on?)

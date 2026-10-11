@@ -171,7 +171,7 @@
   #:icon "save"
   #:aliases ("write file" "save document")
   #:help "Save the document to its file (asks for a name the first time)."
-  #:title "Save" #:menu "File" #:menu-order 20 #:keys ("Mod-s")
+  #:title "Save" #:menu "File" #:menu-order 22 #:keys ("Mod-s")
   #:doc "Write the document to its file, asking for a name if it has none."
   (save-buffer! (t)))
 
@@ -179,14 +179,14 @@
   #:icon "save-as"
   #:aliases ("save a copy" "rename file")
   #:help "Save the document under a new name or location."
-  #:title "Save As…" #:menu "File" #:menu-order 21 #:keys ("Mod-Shift-s") #:keys/windows ("F12")
+  #:title "Save As…" #:menu "File" #:menu-order 23 #:keys ("Mod-Shift-s") #:keys/windows ("F12")
   (save-buffer-as! (t)))
 
 (define-command (close-tab)
   #:icon "close"
   #:aliases ("close document" "close file")
   #:help "Close this tab, asking to save unsaved changes first."
-  #:title "Close Tab" #:menu "File" #:menu-order 22 #:keys ("Mod-w") #:keys/windows ("Ctrl-F4")
+  #:title "Close Tab" #:menu "File" #:menu-order 20 #:keys ("Mod-w") #:keys/windows ("Ctrl-F4")
   #:doc "Close the current document, offering to save unsaved changes."
   (define b (t))
   (when (confirm-close-buffer? b) (kill-buffer! b)))
@@ -291,7 +291,7 @@
   #:icon "history"
   #:aliases ("revert" "reload file" "discard changes")
   #:help "Read the document again from its file, discarding unsaved changes."
-  #:title "Reload from Disk" #:menu "File" #:menu-order 24
+  #:title "Reload from Disk" #:menu "File" #:menu-order 27   ; the HIG's "Revert To" slot, after Export
   (define b (t))
   (cond
     [(not (send b get-path)) (message "~a has not been saved to a file yet." (send b get-name))]
@@ -333,7 +333,7 @@
   #:icon "save"
   #:aliases ("save everything" "save all documents")
   #:help "Save every open document that has unsaved changes."
-  #:title "Save All" #:menu "File" #:menu-order 26   ; ⌥⌘S is Show Library now (#273, REPLAN S9)
+  #:title "Save All" #:menu "File" #:menu-order 24   ; ⌥⌘S is Show Library now (#273, REPLAN S9)
   (define bs (unsaved-buffers))
   (define saved (for/sum ([b bs]) (if (save-buffer! b) 1 0)))
   (message (if (null? bs) "Nothing to save." (format "Saved ~a of ~a document~a." saved (length bs) (if (= 1 (length bs)) "" "s")))))
@@ -342,7 +342,7 @@
   #:icon "history"
   #:aliases ("undo close tab" "restore tab" "reopen tab")
   #:help "Open the tab you closed most recently again."
-  #:title "Reopen Closed Tab" #:menu "File" #:menu-order 23 #:keys ("Mod-Shift-t")
+  #:title "Reopen Closed Tab" #:menu "File" #:menu-order 21 #:keys ("Mod-Shift-t")
   (unless (reopen-closed-tab!) (message "No closed tabs to reopen.")))
 
 ;; Cmd/Ctrl+1 ... 8 go to that tab, and 9 to the last one, as in Chrome.
@@ -362,7 +362,7 @@
   #:icon "print"
   #:aliases ("print" "printout")
   #:help "Print the document."
-  #:title "Print…" #:menu "File" #:menu-order 25 #:keys ("Mod-p")
+  #:title "Print…" #:menu "File" #:menu-order 28 #:keys ("Mod-p")   ; last of the group, as in every macOS File menu
   (send (t) print #t #t 'standard (ui-parent)))
 
 (define init-template #<<TEMPLATE
@@ -819,7 +819,7 @@ TEMPLATE
   #:icon "wrap"
   #:aliases ("line wrap")
   #:help "Wrap long lines to fit the window, or let them run off the edge."
-  #:title "Toggle Word Wrap" #:menu "View" #:menu-order 20 #:keys/windows ("Alt-z")
+  #:title "Word Wrap" #:menu "View" #:menu-order 23 #:keys/windows ("Alt-z")   ; a checked item needs no "Toggle"
   #:checked (lambda () (and (send (t) auto-wrap) #t))
   (define b (t))
   (send b auto-wrap (not (send b auto-wrap))))
@@ -828,7 +828,7 @@ TEMPLATE
   #:aliases ("show toolbar" "hide toolbar")
   #:help "Show or hide the row of buttons above the tabs."
   #:icon "more"
-  #:title "Show Toolbar" #:menu "View" #:menu-order 23
+  #:title "Show Toolbar" #:menu "View" #:menu-order 20
   #:checked toolbar-shown?
   (set-toolbar-shown! (not (toolbar-shown?))))
 
@@ -836,7 +836,7 @@ TEMPLATE
   #:icon "maximize"
   #:aliases ("fullscreen" "maximize")
   #:help "Fill the whole screen with the window, or return to normal."
-  #:title "Toggle Full Screen" #:menu "View" #:menu-order 22
+  #:title "Toggle Full Screen" #:menu "View" #:menu-order 32
   #:keys/mac ("Ctrl-Mod-f") #:keys/windows ("F11")
   (define f (main-frame))
   (when f (send f fullscreen (not (send f is-fullscreened?)))))
@@ -845,7 +845,7 @@ TEMPLATE
   #:icon "theme"
   #:aliases ("dark mode" "light mode" "appearance")
   #:help "Switch between the dark and light color themes."
-  #:title "Toggle Dark/Light Theme" #:menu "View" #:menu-order 21
+  #:title "Toggle Dark/Light Theme" #:menu "View" #:menu-order 31
   ;; Records an explicit choice in the Editor Theme setting (#254), which restyles through
   ;; appearance.rkt; the opposite of what is showing now, whatever the setting was.
   (setting-set! 'editor-theme (if (eq? (current-theme-name) 'dark) 'light 'dark)))
@@ -854,7 +854,7 @@ TEMPLATE
   #:icon "activity"
   #:aliases ("messages" "show messages" "log" "errors")
   #:help "Open the log of messages and errors."
-  #:title "Show Activity Log" #:menu "View" #:menu-order 30
+  #:title "Show Activity Log" #:menu "View" #:menu-order 40
   #:doc "Open the Activity log. Errors from commands, hooks and extensions land here."
   (show-messages!))
 
@@ -876,7 +876,7 @@ TEMPLATE
   #:icon "palette"
   #:aliases ("run command" "search commands")
   #:help "Search every command by name and run it."
-  #:title "Command Palette…" #:menu "View" #:menu-order 40 #:keys ("Mod-Shift-p") #:keys/windows ("Alt-q")
+  #:title "Command Palette…" #:menu "View" #:menu-order 50 #:keys ("Mod-Shift-p") #:keys/windows ("Alt-q")
   #:doc "Search every command by its name, an alias or its shortcut. Recently used commands come first."
   (define choice (palette-pick "Command Palette" (palette-items)))
   (run-hook 'focus-editor)
@@ -886,7 +886,7 @@ TEMPLATE
   #:icon "language"
   #:aliases ("language mode" "change language" "syntax")
   #:help "Choose what kind of document this is, for coloring and shortcuts."
-  #:title "Set Language…" #:menu "View" #:menu-order 41
+  #:title "Set Language…" #:menu "View" #:menu-order 51
   (define items (for/list ([m (all-modes 'major)])
                   (list (mode-display-name (mode-name m)) (mode-doc m) (mode-name m)
                         (symbol->string (mode-name m)))))

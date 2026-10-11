@@ -59,4 +59,4 @@
     (new checkable-menu-item% [label (cdr choice+label)] [parent m] [checked (eq? choice current)]
          [callback (lambda (i e) (setting-set! 'editor-theme choice))])))
 
-(register-submenu! "Editor Theme" #:menu "View" #:menu-order 22 populate!)
+(register-submenu! "Editor Theme" #:menu "View" #:menu-order 30 populate!)

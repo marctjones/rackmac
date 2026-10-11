@@ -180,7 +180,7 @@
   #:icon "save-as"
   #:aliases ("pdf" "save as pdf" "export pdf" "print to pdf")
   #:help "Save a copy of this note as a PDF, formatted as it looks here, on Letter or A4 paper."
-  #:title "Export as PDF…" #:menu "File" #:menu-order 28
+  #:title "Export as PDF…" #:menu "File" #:menu-order 26
   (define b (current-buffer))
   (define out ((ask-pdf-path) (path-replace-extension (string->path (send b get-name)) #".pdf") (docs-dir-of b)))
   (when out

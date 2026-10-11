@@ -40,12 +40,14 @@
   (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))])
     (cons (send m get-label) (snapshot-menu m))))
 
-;; A prose (Markdown) document: every menu, the Format menu included.
+;; A prose (Markdown) document: every menu, the Format menu included. File and View follow the
+;; HIG's order for the standard items (Close before Save, Export before Revert/Print; Show
+;; Toolbar, Show Library and Full Screen in View), with Rackmac's own items grouped around them.
 (define golden-prose
   '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
-     "Add Folder…" "Import Word Document…" "Remove Folder…" "---"
-     "Save" "Save As…" "Close Tab" "Reopen Closed Tab" "Reload from Disk" "Print…" "Save All"
-     "Export to Word…" "Export as PDF…" "---"
+     "Import Word Document…" "Add Folder…" "Remove Folder…" "---"
+     "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
+     "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
     ;; Edit follows the HIG's order (Undo | Clipboard | Find | Spelling), then the groups a note
     ;; writer uses; the code editor's line commands come last, dimmed in a note (#:when code).
@@ -63,9 +65,10 @@
      ;; #414, #415: table structure commands (menu-order 60-66)
      "Insert Row Above" "Insert Row Below" "Insert Column Left" "Insert Column Right"
      "Delete Row" "Delete Column" "Sort Table by Column")
-    ("View" "Zoom In" "Zoom Out" "Actual Size" "---" "Toggle Word Wrap" "Toggle Dark/Light Theme"
-     "Toggle Full Screen" ("Editor Theme" "Use System Setting" "Light" "Dark") "Show Toolbar" "Show Library"
-     "Show Markdown Source" "---" "Show Activity Log" "---" "Command Palette…" "Set Language…")
+    ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
+     "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Dark/Light Theme" "Toggle Full Screen" "---"
+     "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
      "---" "Start Recording" "Stop Recording")                     ; #121
@@ -75,9 +78,9 @@
 ;; A code document: the same menus without Format.
 (define golden-code
   '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
-     "Add Folder…" "Import Word Document…" "Remove Folder…" "---"
-     "Save" "Save As…" "Close Tab" "Reopen Closed Tab" "Reload from Disk" "Print…" "Save All"
-     "Export to Word…" "Export as PDF…" "---"
+     "Import Word Document…" "Add Folder…" "Remove Folder…" "---"
+     "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
+     "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
     ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "---"
@@ -87,9 +90,10 @@
      ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
      "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
      "Indent Lines" "Outdent Lines")
-    ("View" "Zoom In" "Zoom Out" "Actual Size" "---" "Toggle Word Wrap" "Toggle Dark/Light Theme"
-     "Toggle Full Screen" ("Editor Theme" "Use System Setting" "Light" "Dark") "Show Toolbar" "Show Library"
-     "Show Markdown Source" "---" "Show Activity Log" "---" "Command Palette…" "Set Language…")
+    ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
+     "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Dark/Light Theme" "Toggle Full Screen" "---"
+     "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
      "---" "Start Recording" "Stop Recording")                     ; #121

@@ -86,7 +86,7 @@
   #:icon "book"
   #:aliases ("add folder" "add library folder" "new library folder" "add notes folder")
   #:help "Add a folder to your Library."
-  #:title "Add Folder…" #:menu "File" #:menu-order 14
+  #:title "Add Folder…" #:menu "File" #:menu-order 15
   #:doc "Choose a folder -- a plain folder, or one a OneDrive/SharePoint/iCloud Drive sync client already keeps up to date -- and add it to your Library."
   (define p ((pick-folder-directory)))
   (when p
@@ -114,7 +114,7 @@
   #:icon "book"
   #:aliases ("remove folder" "remove library folder" "delete library folder")
   #:help "Remove a folder from your Library (its files are not touched)."
-  #:title "Remove Folder…" #:menu "File" #:menu-order 15
+  #:title "Remove Folder…" #:menu "File" #:menu-order 16
   #:doc "Choose one of your Library folders to remove. The folder and its files are left alone on disk."
   (define choice ((pick-folder-to-remove)))
   (when choice
