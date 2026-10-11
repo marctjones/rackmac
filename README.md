@@ -12,7 +12,7 @@ design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
 ## Run
 
     racket main.rkt [file ...]
-    raco test tests            # 266 tests
+    raco test tests            # 1,000+ tests (tests/pollen-server-test.rkt can hang under a sandboxed shell)
 
 Needs Racket 9.x with the GUI libraries (the standard distribution).
 
@@ -32,12 +32,19 @@ when the app is started from Finder. Inside the app, extensions may require `rac
 libraries the app itself contains (`racket/base`, `racket/list`, `racket/string`, `racket/date`,
 `racket/gui/base`, ...), not other installed collections.
 
-What is verified: the 266 automated tests (commands, keymaps, key-event normalization, the picker
-dialog driven by timers, startup, the extension loader, find/replace matching), and a launch on macOS (Apple Silicon)
-that renders correctly. **What is not verified:** that real keystrokes in the live window reach the
-buffer and run commands (one attempt with synthetic OS-level keystrokes produced no dispatch, and the
-cause is unresolved), and anything on a real Windows machine (the Windows key mapping is unit-tested
-with a simulated platform only).
+What is verified: the automated tests (commands, keymaps, key-event normalization, the picker
+dialog driven by timers, startup, the extension loader, find/replace matching, and end-to-end
+workflows on the real main window in `tests/workflow-test.rkt`), and a launch on macOS (Apple
+Silicon) that renders correctly. Real keystrokes in the live window were exercised on 2026-10-11
+with the opt-in OS-level driver `tests/live/live-driver.rkt` (`RACKMAC_LIVE=1`; see
+`tests/live/README.md`): typing, Cmd+S, Cmd+B, Cmd+Z, Shift+Cmd+P palette, Cmd+F, Cmd+N/W, menu
+click, Cmd+, and paste reached the buffer and ran commands (24 checks passed, 2 skipped). That run
+found and fixed the cause of the earlier "no dispatch" report: every Shift+Cmd and Option+Cmd
+shortcut was dead because the GUI library reports Command as a Control character in the event's
+alternate key codes (`rackmac/input.rkt`). **What is not verified live:** Shift+Tab, Shift+Cmd+[ and
+] by real keypress, mouse drag, clicking a Library item, the start-screen focus path, the built
+`Rackmac.app`, and anything on a real Windows machine (the Windows key mapping is unit-tested with
+a simulated platform only).
 
 The command palette (`rackmac/ui/palette.rkt`) sits over the top third of the main window with
 Command, Category and Shortcut columns, a footer showing the highlighted command's help text,

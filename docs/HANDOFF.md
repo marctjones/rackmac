@@ -1,5 +1,13 @@
 # Handoff
 
+> **Update 2026-10-11 (owner-directed live run):** #283's root cause was found and fixed. Shift+Cmd and
+> Option+Cmd shortcuts were dead in the live window because Command arrives as a Control character in the
+> event's other key codes (`rackmac/input.rkt`, `usable-other-code`). `tests/live/live-driver.rkt` (opt-in,
+> `RACKMAC_LIVE=1`) drove the real app with OS input: 24 pass, 0 fail, 2 skip. Remaining owner check before the
+> `v0.3.0` tag: a short manual try, plus the items README lists under "not verified live". The Emacs
+> compatibility preset (E13) is dropped by owner decision; no preset is planned.
+
+
 _Kept current by long-running sessions after every tag (docs/DEVELOPMENT.md). A fresh session reads this first._
 
 ## State (2026-09-27, end of session)
