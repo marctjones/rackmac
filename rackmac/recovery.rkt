@@ -191,7 +191,13 @@
 ;; changes, as in Word and Pages. A document closed while still modified without that answer
 ;; (never through the UI today) keeps its snapshot, the safe default.
 (define (on-before-close b) (unless (send b is-modified?) (forget-buffer-snapshot! b)))
-(define (on-changes-discarded b) (forget-buffer-snapshot! b))
+;; The debounced timer the last keystroke started is still pending here; left running, it would
+;; find the closed document still marked modified and write the backup back a moment later, so
+;; the next launch offers a document the person chose not to keep (tests/workflow-test.rkt).
+(define (on-changes-discarded b)
+  (define t (hash-ref timers b #f))
+  (when t (send t stop))
+  (forget-buffer-snapshot! b))
 
 (define (enable-autosave-recovery!)
   (add-hook! 'text-changed on-text-changed)
