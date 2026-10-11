@@ -861,9 +861,15 @@ TEMPLATE
 ;; Each item: (list title shortcut name search-fields category). `category` (RM-030) sits
 ;; last, past what pick-item-fields searches, so it never skews ranking (see command.rkt's
 ;; command-category-label); ui/palette.rkt's #:cells reorders it for display.
+;; Order: recents, then the commands that apply to the current document, then the ones whose
+;; #:when says they do not (Toggle Comment in a note). fuzzy-filter* sorts stably by score, so
+;; this order also settles ties once a query is typed; nothing is left out, every command can
+;; still be found and read about by name.
 (define (palette-items)
   (define recents (filter values (map find-command (recent-commands))))
-  (define ordered (append recents (filter (lambda (c) (not (memq c recents))) (all-commands))))
+  (define others (filter (lambda (c) (not (memq c recents))) (all-commands)))
+  (define-values (enabled disabled) (partition command-enabled? others))
+  (define ordered (append recents enabled disabled))
   (for/list ([c (in-list ordered)])
     (list (command-title c) (or (command-shortcut (command-name c)) "") (command-name c)
           (command-search-fields c) (command-category-label c))))
