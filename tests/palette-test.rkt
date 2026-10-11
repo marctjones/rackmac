@@ -67,6 +67,25 @@
   (run-command 'select-all)
   (check-equal? (caddr (car (palette-items))) 'select-all))
 
+;; toolbar-menus audit: after the recents, commands that apply to the current document rank
+;; above those whose #:when says they do not, so a note writer's palette leads with what works
+;; in a note; the code-only commands stay listed, further down.
+(test-case "commands that apply to the document rank above the ones that do not"
+  (define b (new-buffer! "palette-rank.md" #:mode 'markdown-mode))
+  (set-current-buffer! b)
+  (define names (map caddr (palette-items)))
+  (define (index-of* n) (let loop ([l names] [i 0]) (cond [(null? l) #f] [(eq? (car l) n) i] [else (loop (cdr l) (add1 i))])))
+  (check-false (command-enabled? (find-command 'toggle-comment)))
+  (check-true (command-enabled? (find-command 'zoom-in)))
+  (check-true (< (index-of* 'zoom-in) (index-of* 'toggle-comment)) "Zoom In before the dimmed Toggle Comment")
+  (check-not-false (index-of* 'toggle-comment) "the dimmed command is still listed")
+  (define first-disabled (for/first ([n names] [i (in-naturals)]
+                                     #:when (and (not (memq n (recent-commands))) (not (command-enabled? (find-command n)))))
+                           i))
+  (for ([n names] [i (in-naturals)] #:when (> i first-disabled))
+    (check-false (and (command-enabled? (find-command n)) (not (memq n (recent-commands))))
+                 (format "~a (enabled) ranks after a disabled command" n))))
+
 ;; ---- the dialog itself -------------------------------------------------------
 
 (test-case "the palette's columns are Command, Category, Shortcut"

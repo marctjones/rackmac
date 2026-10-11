@@ -43,6 +43,7 @@
 
 (test-case "a shortcut through the canvas runs its command (Mod+Shift+D duplicates the line)"
   (define b (doc "line"))
+  (send b set-mode! 'racket-mode)             ; Duplicate Line is for code documents (its #:when)
   (define ran #f)
   (define (spy n) (set! ran n))
   (local-require "../rackmac/hook.rkt")

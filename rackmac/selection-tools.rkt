@@ -9,13 +9,20 @@
 ;; outline-structure.rkt use) so each is one undo step and plays well with the incremental
 ;; restyler, rather than poking the buffer's `insert` directly.
 ;;
-;; Menu-order 70+ is a fresh tens-decade after the "Spelling" submenu (60, spell.rkt) so the
-;; group gets its own separator (frame.rkt: a new tens digit adds one). Change Case has three
+;; Menu-order 70+ is a fresh tens-decade after Insert Date (50, insert-date.rkt) so the group
+;; gets its own separator (frame.rkt: a new tens digit adds one). Change Case has three
 ;; variants, so it is its own submenu (the same register-submenu! shape as "Spelling"); its
 ;; items carry no #:menu of their own, so they are exempt from icons-test.rkt's "every menu
 ;; command needs an icon" rule the same way Check Spelling While Typing/Check Document Now are.
 (require racket/class racket/gui/base racket/list racket/string
-         "command.rkt" "editor.rkt" "frame.rkt" "settings.rkt" "md-doc.rkt" "../rackmac-markdown/main.rkt")
+         "command.rkt" "editor.rkt" "frame.rkt" "settings.rkt" "md-doc.rkt" "mode.rkt" "../rackmac-markdown/main.rkt")
+
+;; Sort Lines and Change Case are for anyone (Word has both); Wrap to Width, Trim Trailing
+;; Whitespace and Swap Words/Lines are code-editor habits with no office-app counterpart, so they
+;; are `#:when code-language?`: dimmed in a note, their keys inert (#398), lit in a code file. The
+;; predicate mirrors commands.rkt's (private) `code-language?`: a Language under prog-mode.
+(define (code-language?)
+  (and (memq 'prog-mode (map mode-name (mode-chain (send (current-buffer) get-mode)))) #t))
 
 (define-setting wrap-width
   #:contract exact-positive-integer?
@@ -132,6 +139,7 @@
        (cons j (let loop ([k j]) (if (and (< k len) (word-char? (string-ref text k))) (loop (add1 k)) k)))))
 
 (define-command (swap-words)
+  #:when code-language?
   #:icon "run-all"
   #:title "Swap Words" #:menu "Edit" #:menu-order 73
   #:aliases ("transpose words" "swap word" "exchange words")
@@ -154,6 +162,7 @@
     (send b set-position caret caret)))
 
 (define-command (swap-lines)
+  #:when code-language?
   #:icon "arrow-down"
   #:title "Swap Lines" #:menu "Edit" #:menu-order 74
   #:aliases ("transpose lines" "swap line" "exchange lines")
@@ -233,6 +242,7 @@
       [else (loop (add1 p) (cons p cur) groups)])))
 
 (define-command (wrap-to-width)
+  #:when code-language?
   #:icon "wrap"   ; the pilcrow (¶) glyph behind "wrap" already means "paragraph" here
   #:title "Wrap to Width" #:menu "Edit" #:menu-order 71
   #:aliases ("wrap text" "wrap paragraph" "hard wrap" "fill paragraph" "reflow paragraph")
@@ -270,6 +280,7 @@
   (let loop ([i (string-length text)]) (if (and (> i 0) (char-whitespace? (string-ref text (sub1 i)))) (loop (sub1 i)) i)))
 
 (define-command (trim-trailing-whitespace)
+  #:when code-language?
   #:icon "delete-line"
   #:title "Trim Trailing Whitespace" #:menu "Edit" #:menu-order 72
   #:aliases ("trim whitespace" "trim trailing spaces" "remove trailing spaces" "clean up whitespace")

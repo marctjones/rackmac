@@ -132,7 +132,7 @@
 
 (test-case "dispatch: a bound key runs its command and is consumed"
   (parameterize ([current-platform 'mac])
-    (define b (fresh! "a\nb" #:sel '(0 . 0)))
+    (define b (fresh! "a\nb" #:sel '(0 . 0) #:mode 'racket-mode))   ; Duplicate Line is code-only (its #:when)
     (keymap-bind! global-keymap "Mod-Shift-d" 'duplicate-line)
     (check-true (dispatch-key-event b (kev #\D #:cmd #t #:shift #t #:other-shift #\d)))
     (check-equal? (text b) "a\na\nb")))
@@ -165,7 +165,7 @@
 
 (test-case "dispatch: chords wait for the second key and undefined chords are reported"
   (parameterize ([current-platform 'mac])
-    (define b (fresh! "x"))
+    (define b (fresh! "x" #:mode 'racket-mode))   ; Duplicate Line is code-only (its #:when)
     (define echoed '())
     (define (spy s) (set! echoed (cons s echoed)))
     (add-hook! 'echo spy)

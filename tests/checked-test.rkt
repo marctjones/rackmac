@@ -37,7 +37,7 @@
   (check-false (command-checked? (find-command 'checked-broken)))
   (open-view!))
 
-(test-case "Show Toolbar and Toggle Word Wrap show their state"
+(test-case "Show Toolbar and Word Wrap show their state"
   (define tb (menu-item-for 'toggle-toolbar))
   (open-view!)
   (check-true (send tb is-checked?))

@@ -414,7 +414,13 @@ _Changed 2026-09-25 (new)._
 The toolbar is one row (as built). For prose Languages the registry adds a **Format** group via
 `add-toolbar-item! #:mode 'markdown-mode` (the same `#:mode` scoping that already shows Run only for Racket):
 
-`New Open Save | Undo Redo | Cut Copy Paste | Find | B I 🔗 | H▾ • 1. ☑ | Export▾ Source/Formatted ⟨spacer⟩ Search commands`
+`New Open Save | Undo Redo Cut Copy Paste Find | B I 🔗 H▾ • 1. ☑ Export▾ Source/Formatted ⟨spacer⟩ Search commands`
+
+_Changed 2026-10-11 (toolbar-menus audit):_ three groups at most -- file, edit, and the Language's own (Format for
+notes, Run for Racket) -- following the HIG's toolbar guidance ("aim for a maximum of three", grouped "by function and
+frequency of use"); Undo/Redo, the clipboard and Find were three groups before. The button set is the one
+[PRODUCT.md](PRODUCT.md) names and is unchanged; removals (Cut/Copy/Paste as in Pages and Notes, Save under
+autosave, the Source toggle) are the owner's call and are listed in the audit, and user customization is E2.M2.
 
 `H▾` opens a `popup-menu%` (Heading 1, 2, 3, Body Text); `Export▾` opens PDF…, Word…, Markdown (copy); the last
 button toggles Formatted / Markdown Source (§2.2.1) and swaps its icon and title to name the other view. The menu
@@ -515,7 +521,11 @@ _Changed 2026-09-25 (revised from "editor" and "gutter")._ A document whose Lang
 - **Review (read-only)** toggle (v0.5): locks the text, shows a lock badge in the status bar, disables Save; **Add Note
   About This Line** creates or appends to a note with a `file:` link `path#L12` that ⌘-click follows back.
 - Status bar shows Ln/Col, encoding, line ending, Language, zoom (all as built); prose hides the first three.
-- Toggle Comment, Indent/Outdent Lines, Go to Line stay as built and are `#:when` code.
+- Toggle Comment, Indent/Outdent Lines, Go to Line stay as built and are `#:when` code. _Since 2026-10-11_ so are
+  Duplicate Line, Delete Line, Trim Trailing Whitespace, Swap Words, Swap Lines and Wrap to Width: the Edit menu
+  shows them dimmed in a note and lit in a code file (§2.10). Move Line Up/Down stay available in notes, where ⌥↑/⌥↓
+  run Move Section on a heading and fall through to them elsewhere (§2.4); Sort Lines and Change Case stay too (Word
+  has both).
 
 ### 2.8 Start screen
 
@@ -554,6 +564,32 @@ top third, Command · Category · Shortcut, recents first, `#:help` footer, empt
 leaves the default product). **Dialogs** (native; plain wording, platform button order). **Context menus** (native
 `popup-menu%` from the registry). **Notifications** (status message for info; InfoBar row with native icon, one
 sentence, Details, one action, dismiss; no floating toasts).
+
+### 2.10 Menus
+
+_New 2026-10-11 (toolbar-menus audit; `tests/menu-snapshot-test.rkt` holds the full golden list)._ The menu bar is
+generated from `#:menu` / `#:menu-order` (`frame.rkt`): a new tens digit in the order adds a separator, submenus come
+from `register-submenu!`, and every item's label carries its shortcut as text (no native key equivalent, so a key
+never fires twice). Three rules, from Apple's menu-bar guidance:
+
+1. **Disable, do not hide.** An item whose `#:when` fails is dimmed, never removed ("Always show the same set of menu
+   items. If a menu bar item isn't actionable, disable the action instead of hiding it"). The same predicate dims the
+   toolbar button, the context-menu item, ranks the command after the applicable ones in the palette, and since #398
+   makes its key do nothing. The one deliberate exception is the **Format** menu itself, which is absent for a code
+   document (#335): the HIG lets an app leave Format out when the document is not formatted text.
+2. **Standard order, standard names.** File: New…, Open…, Open Recent, Import; then Close Tab, Reopen Closed Tab, Save,
+   Save As…, Save All, Export…, Reload from Disk (the "Revert To" slot), Print… last; tabs; Settings…; Quit (the last
+   two belong in the App menu on macOS -- an owner decision, see the audit). Edit: Undo/Redo; clipboard and Select;
+   Find; Spelling; Insert Date; Sort/Wrap/Trim/Swap/Change Case; the code editor's line commands last, dimmed in
+   notes. View: Zoom; Show Toolbar, Show Library, Show Markdown Source, Word Wrap (the HIG's own View items, checked
+   rather than "Toggle"); Editor Theme, the theme toggle, Full Screen; Activity Log; Command Palette…, Set Language….
+   Tools (the app-specific menu, between View and Help as the HIG places it): Run, Scratch Pad, Templates, New Code
+   File…, Extensions ▸, Recording, Word Count.
+3. **Ellipsis means a dialog follows** (Open…, Save As…, Insert Link…, Settings…); none on items that act at once.
+
+Not yet: a Window menu (HIG: "Provide a Window menu even if your app has only one window"; #67), Enter/Exit Full
+Screen as a changing title, Settings…/About in the macOS App menu (`application-preferences-handler` /
+`application-about-handler` are available in racket/gui; needs the live check).
 
 ## 3. Modern UX practices, applied
 

@@ -9,7 +9,7 @@
 (define (markdown-document? [b (current-buffer)]) (eq? (send b get-mode) 'markdown-mode))
 
 (define-command (toggle-markdown-view)
-  #:title "Show Markdown Source" #:menu "View" #:menu-order 24
+  #:title "Show Markdown Source" #:menu "View" #:menu-order 22
   #:icon "keyboard" #:checked-title "Show Formatted" #:checked-icon "book"
   #:aliases ("view source" "markdown source" "raw markdown" "formatted view" "show formatted")
   #:help "Switch this note between its formatted view and its Markdown source."

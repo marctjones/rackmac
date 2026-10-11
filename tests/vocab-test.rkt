@@ -23,6 +23,7 @@
 (define-runtime-path feature-preview "../rackmac/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
 (define-runtime-path feature-pollen "../rackmac/lang-pollen.rkt")      ; #428
 (define-runtime-path feature-pollen-server "../rackmac/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
+(define-runtime-path feature-status "../rackmac/status-defaults.rkt")    ; Tools > Word Count
 
 (define golden-names
   '(about close-tab close-other-tabs close-tabs-to-right command-palette copy copy-tab-path
@@ -64,7 +65,8 @@
     table-sort-column                                                                ; #415
     scribble-newline                                                                 ; #419
     preview-document                                                                 ; #420
-    get-pollen start-pollen-server stop-pollen-server))                              ; #428
+    get-pollen start-pollen-server stop-pollen-server                                 ; #428
+    show-word-count insert-horizontal-rule insert-table))                         ; toolbar-menus audit
 
 (test-case "feature command names are stable, with help and aliases"
   (dynamic-require library-sidebar #f)
@@ -72,6 +74,7 @@
   (dynamic-require feature-preview #f)
   (dynamic-require feature-pollen #f)
   (dynamic-require feature-pollen-server #f)
+  (dynamic-require feature-status #f)
   (for ([n feature-command-names])
     (define c (find-command n))
     (check-not-false c (format "~a still resolves" n))

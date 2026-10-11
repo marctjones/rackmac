@@ -188,10 +188,10 @@ everything, including commands without a shortcut.
 | File | New Note | ⌘N, ⌘T | Ctrl+N, Ctrl+T |
 | File | Open… | ⌘O | Ctrl+O |
 | File | Quick Open… | ⇧⌘O | Ctrl+Shift+O |
-| File | Save | ⌘S | Ctrl+S |
-| File | Save As… | ⇧⌘S | Ctrl+Shift+S, F12 |
 | File | Close Tab | ⌘W | Ctrl+W, Ctrl+F4 |
 | File | Reopen Closed Tab | ⇧⌘T | Ctrl+Shift+T |
+| File | Save | ⌘S | Ctrl+S |
+| File | Save As… | ⇧⌘S | Ctrl+Shift+S, F12 |
 | File | Print… | ⌘P | Ctrl+P |
 | File | Next Tab | ⌃⇥, ⌥⌘→, ⇧⌘] | Ctrl+Tab, Ctrl+PgDn |
 | File | Previous Tab | ⌃⇧⇥, ⌥⌘←, ⇧⌘[ | Ctrl+Shift+Tab, Ctrl+PgUp |
@@ -209,6 +209,7 @@ everything, including commands without a shortcut.
 | Edit | Find Next | ⌘G | F3 |
 | Edit | Find Previous | ⇧⌘G | Shift+F3 |
 | Edit | Go to Line… | ⌃G | Ctrl+G |
+| Edit | Insert Date | ⌃⇧D | Alt+Shift+D |
 | Edit | Toggle Comment | ⌘/ | Ctrl+/ |
 | Edit | Duplicate Line | ⇧⌘D | Ctrl+Shift+D |
 | Edit | Delete Line | ⇧⌘K | Ctrl+Shift+K |
@@ -216,7 +217,6 @@ everything, including commands without a shortcut.
 | Edit | Move Line Down | ⌥↓ | Alt+Down |
 | Edit | Indent Lines | ⌘] | Ctrl+] |
 | Edit | Outdent Lines | ⌘[, ⇧⇥ | Ctrl+[, Shift+Tab |
-| Edit | Insert Date | ⌃⇧D | Alt+Shift+D |
 | Format | Bold | ⌘B | Ctrl+B |
 | Format | Italic | ⌘I | Ctrl+I |
 | Format | Inline Code | ⇧⌘C | Ctrl+Shift+C |
@@ -233,10 +233,10 @@ everything, including commands without a shortcut.
 | View | Zoom In | ⌘=, ⇧⌘= | Ctrl+=, Ctrl+Shift+= |
 | View | Zoom Out | ⌘- | Ctrl+- |
 | View | Actual Size | ⌘0 | Ctrl+0 |
-| View | Toggle Word Wrap | — | Alt+Z |
-| View | Toggle Full Screen | ⌃⌘F | F11 |
 | View | Show Library | ⌥⌘S | — |
 | View | Show Markdown Source | ⌥⌘U | — |
+| View | Word Wrap | — | Alt+Z |
+| View | Toggle Full Screen | ⌃⌘F | F11 |
 | View | Command Palette… | ⇧⌘P | Ctrl+Shift+P, Alt+Q |
 | Tools | Run Selection | ⌘↩ | Ctrl+Enter |
 | Tools | Run Document | ⇧⌘↩ | Ctrl+Shift+Enter |
