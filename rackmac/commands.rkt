@@ -533,7 +533,10 @@ TEMPLATE
   #:keys/mac ("Mod-Shift-g") #:keys/windows ("Shift-F3")
   (find! 'backward))
 
+;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
+;; bar's Ln/Col segment, which opens this, already shows for code documents only).
 (define-command (goto-line)
+  #:when code-language?
   #:icon "goto"
   #:aliases ("jump to line" "line number" "go to line")
   #:help "Move the cursor to a line number."
@@ -544,13 +547,19 @@ TEMPLATE
     (goto-line! n)))
 
 ;; Lines --------------------------------------------------------------------
+;; The code editor's line commands. They are the last group of the Edit menu (menu-order 80+),
+;; after the groups a note writer uses (Find, Spelling, Insert Date, the text tools), and the
+;; ones that mean nothing in a note are `#:when code-language?`: shown but dimmed there, as the
+;; HIG asks ("disable the action instead of hiding it"), their keys inert (#398), and lit again
+;; in a Python or Racket file. Move Line Up/Down stay available in notes: ⌥↑/⌥↓ there run Move
+;; Section Up/Down (outline-structure.rkt), which fall through to these off a heading line.
 
 (define-command (toggle-comment)
   #:when code-language?
   #:icon "comment"
   #:aliases ("uncomment")
   #:help "Turn the selected lines into comments, or back into code."
-  #:title "Toggle Comment" #:menu "Edit" #:menu-order 40 #:keys ("Mod-/")
+  #:title "Toggle Comment" #:menu "Edit" #:menu-order 80 #:keys ("Mod-/")
   #:doc "Comment or uncomment the selected lines using the mode's comment syntax."
   (define b (t))
   (define cs (send b local-ref 'comment-start #f))
@@ -583,10 +592,11 @@ TEMPLATE
            [else (send b insert (string-append cs " ") (+ start indent))])))]))
 
 (define-command (duplicate-line)
+  #:when code-language?
   #:icon "duplicate"
   #:aliases ("copy line" "duplicate")
   #:help "Copy the current line (or the selected lines) just below."
-  #:title "Duplicate Line" #:menu "Edit" #:menu-order 41 #:keys ("Mod-Shift-d")
+  #:title "Duplicate Line" #:menu "Edit" #:menu-order 81 #:keys ("Mod-Shift-d")
   (define b (t))
   (define-values (p1 p2) (selected-lines b))
   (define a (send b paragraph-start-position p1))
@@ -596,10 +606,11 @@ TEMPLATE
   (send b set-position (+ e 1)))
 
 (define-command (delete-line)
+  #:when code-language?
   #:icon "delete-line"
   #:aliases ("remove line" "delete this line")
   #:help "Delete the current line (or the selected lines)."
-  #:title "Delete Line" #:menu "Edit" #:menu-order 42 #:keys ("Mod-Shift-k")
+  #:title "Delete Line" #:menu "Edit" #:menu-order 82 #:keys ("Mod-Shift-k")
   (define b (t))
   (define-values (p1 p2) (selected-lines b))
   (define last (send b last-paragraph))
@@ -641,13 +652,13 @@ TEMPLATE
   #:icon "arrow-up"
   #:aliases ("swap line up")
   #:help "Move the current line up by one."
-  #:title "Move Line Up" #:menu "Edit" #:menu-order 43 #:keys ("Alt-Up")
+  #:title "Move Line Up" #:menu "Edit" #:menu-order 83 #:keys ("Alt-Up")
   (move-lines! -1))
 (define-command (move-line-down)
   #:icon "arrow-down"
   #:aliases ("swap line down")
   #:help "Move the current line down by one."
-  #:title "Move Line Down" #:menu "Edit" #:menu-order 44 #:keys ("Alt-Down")
+  #:title "Move Line Down" #:menu "Edit" #:menu-order 84 #:keys ("Alt-Down")
   (move-lines! 1))
 
 (define (indent-string b) (send b local-ref 'indent-string "  "))
@@ -676,7 +687,7 @@ TEMPLATE
   #:icon "indent"
   #:aliases ("indent region")
   #:help "Indent the selected lines."
-  #:title "Indent Lines" #:menu "Edit" #:menu-order 45 #:keys ("Mod-]")
+  #:title "Indent Lines" #:menu "Edit" #:menu-order 85 #:keys ("Mod-]")
   (indent-selected-lines!))
 
 (define-command (outdent-lines)
@@ -684,7 +695,7 @@ TEMPLATE
   #:icon "outdent"
   #:aliases ("unindent" "dedent")
   #:help "Remove one level of indent from the selected lines."
-  #:title "Outdent Lines" #:menu "Edit" #:menu-order 46 #:keys ("Mod-[" "Shift-Tab")
+  #:title "Outdent Lines" #:menu "Edit" #:menu-order 86 #:keys ("Mod-[" "Shift-Tab")
   (define b (t))
   (define ind (indent-string b))
   (define-values (p1 p2) (selected-lines b))

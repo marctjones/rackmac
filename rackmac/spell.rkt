@@ -396,4 +396,6 @@
                [callback (lambda (i e) (run-command/safe name))])))
     (send item enable (command-enabled? c))))
 
-(register-submenu! "Spelling" #:menu "Edit" #:menu-order 60 populate!)
+;; Menu-order 40: its own group right after Find, where the HIG's Edit menu puts Spelling and
+;; Grammar (the code editor's line commands follow at 80+, commands.rkt).
+(register-submenu! "Spelling" #:menu "Edit" #:menu-order 40 populate!)

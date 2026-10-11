@@ -47,14 +47,16 @@
      "Save" "Save As…" "Close Tab" "Reopen Closed Tab" "Reload from Disk" "Print…" "Save All"
      "Export to Word…" "Export as PDF…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
+    ;; Edit follows the HIG's order (Undo | Clipboard | Find | Spelling), then the groups a note
+    ;; writer uses; the code editor's line commands come last, dimmed in a note (#:when code).
     ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "---"
-     "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
-     "Indent Lines" "Outdent Lines" "---"
-     "Insert Date" "Insert Date and Time" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
+     "Insert Date" "Insert Date and Time" "---"
      "Sort Lines" "Wrap to Width" "Trim Trailing Whitespace" "Swap Words" "Swap Lines"
-     ("Change Case" "UPPERCASE" "lowercase" "Title Case"))
+     ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
+     "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
+     "Indent Lines" "Outdent Lines")
     ("Format" "Bold" "Italic" "Inline Code" "Strikethrough" "---" "Insert Link…" "---"
      "Heading 1" "Heading 2" "Heading 3" "Body Text" "---"
      "Bulleted List" "Numbered List" "Checklist" "Quote" "---" "Mark Done" "---"
@@ -79,12 +81,12 @@
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
     ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "---"
-     "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
-     "Indent Lines" "Outdent Lines" "---"
-     "Insert Date" "Insert Date and Time" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
+     "Insert Date" "Insert Date and Time" "---"
      "Sort Lines" "Wrap to Width" "Trim Trailing Whitespace" "Swap Words" "Swap Lines"
-     ("Change Case" "UPPERCASE" "lowercase" "Title Case"))
+     ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
+     "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
+     "Indent Lines" "Outdent Lines")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---" "Toggle Word Wrap" "Toggle Dark/Light Theme"
      "Toggle Full Screen" ("Editor Theme" "Use System Setting" "Light" "Dark") "Show Toolbar" "Show Library"
      "Show Markdown Source" "---" "Show Activity Log" "---" "Command Palette…" "Set Language…")
@@ -93,6 +95,26 @@
      "---" "Start Recording" "Stop Recording")                     ; #121
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
      "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
+
+;; The Edit items that are for code only: the same set of names in both documents (the HIG's
+;; "disable the action instead of hiding it"), dimmed in a note and lit in a code file. Sort
+;; Lines and Change Case are not in it: Word has both, so a note keeps them.
+(define code-only-edit-items
+  '(goto-line toggle-comment duplicate-line delete-line indent-lines outdent-lines
+    wrap-to-width trim-trailing-whitespace swap-words swap-lines))
+(define (edit-item-enabled? name)
+  (send (menu-for-title "Edit") on-demand)
+  (send (menu-item-for name) is-enabled?))
+
+(test-case "the code editor's Edit items are dimmed in a note and lit in a code file"
+  (define note (new-buffer! "prose2.md" #:mode 'markdown-mode))
+  (set-current-buffer! note)
+  (for ([n code-only-edit-items]) (check-false (edit-item-enabled? n) (format "~a dimmed in a note" n)))
+  (for ([n '(sort-lines move-line-up move-line-down select-line)])
+    (check-true (edit-item-enabled? n) (format "~a stays available in a note" n)))
+  (define code (new-buffer! "code2.rkt" #:mode 'racket-mode))
+  (set-current-buffer! code)
+  (for ([n code-only-edit-items]) (check-true (edit-item-enabled? n) (format "~a lit in a code file" n))))
 
 (test-case "the menu bar matches the golden snapshot for a prose document"
   (define b (new-buffer! "prose.md" #:mode 'markdown-mode))

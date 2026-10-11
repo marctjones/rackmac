@@ -443,6 +443,18 @@
   (check-equal? ran '() "the key ran nothing")
   (check-equal? (text b) "a note line" "and the note is unchanged (⌘ combos insert no stray characters)"))
 
+;; The same rule for the other code-only Edit items (toolbar-menus audit, 2026-10-11): Duplicate
+;; Line (⇧⌘D) and Delete Line (⇧⌘K) are dimmed in a note, so their keys run nothing there.
+(test-case "⇧⌘D and ⇧⌘K in a note run nothing: Duplicate Line and Delete Line are code only"
+  (close-all!)
+  (press #\n #:cmd #t)
+  (define b (current-buffer))
+  (type! "keep this line")
+  (check-false (command-enabled? (find-command 'duplicate-line)))
+  (check-false (command-enabled? (find-command 'delete-line)))
+  (check-equal? (commands-run (lambda () (press #\d #:cmd #t #:shift #t) (press #\k #:cmd #t #:shift #t))) '())
+  (check-equal? (text b) "keep this line"))
+
 ;; ---- 12. key events exactly as macOS delivers them --------------------------------------------
 ;; Recorded by tests/live/ (RACKMAC_KEYLOG, 2026-10-11) from real System Events keystrokes into
 ;; the live window. With Command held, gui-lib fills the "other" key codes from a keyboard-layout
