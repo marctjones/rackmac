@@ -58,7 +58,8 @@ table of who owns which file); REPLAN follows.
 A `.docx` is written only on an explicit Save, never by autosave (which writes recovery copies elsewhere); Save
 refuses to overwrite a file that changed on disk since it was read (the #79 watcher) and offers Save a Copy instead;
 a document with Word's owner file beside it (`~$…`, verify) opens read-only, through the shared read-only-with-a-reason
-state, whose reasons already include "a `.docx` open in Word" (foundations item 7). Merging a co-author's concurrent
+state, whose reasons already include "a `.docx` open in Word" (foundations item 7): `buffer%`'s `read-only-reason`
+and `set-read-only!` in Track 0, not the older `file-note` local. Merging a co-author's concurrent
 changes is out of scope.
 
 **Recommendation:** run the two spikes of §7 first (about two weeks), decide gate A with their results, and decide
@@ -540,8 +541,14 @@ direct formatting, with the toggle rule of ECMA-376 §17.7.3) is built, and §7.
 - Accept All takes 14 ms, numbering 85 ms, and resolving every run's formatting 59 ms.
 
 The model now also keeps paragraph IDs unique when a file repeats a `w14:paraId`. Track 0's bytes codec is on branch
-`docling-mode` at `684262e`, not yet on main. `rd-open` and `rd-save` will be based on it when they start; they wait
-on `rd-view-read`, which waits on Track 3's panel API.
+`docling-mode` at `900c303` (on top of `684262e`), not yet on main:
+- `define-mode #:codec (codec load save)`, where the load half takes the file's bytes and the save half returns them;
+- `#:sniff` on the first 4,096 bytes, before decoding, so a claimed zip is never locked as binary;
+- recovery that stores the save half's bytes and restores through the load half.
+
+One ordering rule comes with it: a `#lang` first line still beats a Language that claims the file by `#:files`.
+`rd-open` and `rd-save` will be based on `900c303` when they start. They wait on `rd-view-read`, which waits on Track
+3's panel API, now being built.
 
 **Phase 0, spikes, before any gate** (about 1.5 to 2 weeks):
 
