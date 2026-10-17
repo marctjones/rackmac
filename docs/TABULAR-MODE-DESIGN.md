@@ -10,6 +10,76 @@ CS, headless (scripts summarized at the end). Numbers that are estimates rather 
 decision recorded here: a generic table model owns a table, and every file format is a serializer of it (§0).
 Decisions still open are in §10._
 
+## Status and next steps (2026-10-17)
+
+_For the session that continues this work from `main`._
+
+**Done.** This design, in three commits on `tabular-mode-design`:
+- 229d816 is the first draft, in which the CSV text was the owner. It is superseded.
+- 50ddf70 is the revision for the owner's decision: one table model, formats as serializers, Docling tables as a
+  host.
+- e08a262 records the agreements below.
+
+No app code was written.
+
+Where the other tracks stand:
+- **Track 0 (in Track 2's session):** done.
+  - The one-pass line-ending count is in 684262e.
+  - e67ec8f skips the normalization pass without a CR and exports `decode-text`, which per-row line endings need.
+  - Windows-1252 is the one request left, and it waits for the owner (below).
+- **Track 2:** agreed to all four points of §2.7.
+  - `dl-table-edit` builds on `table/model.rkt` and `table/ops.rkt`, and an edit replaces the table snip.
+  - `table/docling.rkt` uses `docling/json.rkt` read-only (its API is listed in §3.4).
+  - Their oracle checks the tables this writes.
+  - Save As Docling output opens in Docling mode.
+- **Track 1:** asked, not yet answered. The one request is that `rd-surface` lets `frame.rkt` show a document view
+  that is not an `editor-canvas%`. `document<%>` as built needs no change.
+- **Track 3:** asked, not yet answered:
+  - `store.rkt` for column types and widths, as it is;
+  - the shared annotation panel for suggestions;
+  - a scope choice in the find bar.
+
+**Next, in order** (sizes as in §8):
+1. `tab-spike-grid` (L), first, since the grid is the main risk. It is one script, `docs/spikes/table-grid.rkt`,
+   with one PASS or FAIL line per check (§9).
+   - A1–A10 test the painted grid: paint budget, scrolling, the overlay editor, focus and keys, menus while
+     editing, input methods, hit-testing inside merges, goldens, minimum VoiceOver, release.
+   - B1–B7 test the `NSTableView` comparator: hosting, large data, editing, rectangular selection and merges, keys
+     while first responder, VoiceOver, release.
+   - The verdict: GO painted on A1, A3, A4, A5, A7 and A10; the cell bar if only A3 or A4 fails; `NSTableView` if A1
+     fails and B1–B5 and B7 pass.
+2. `tab-corpus` (S), alongside the spike: real Excel, Numbers and Sheets files. It answers which bytes Excel writes
+   for a line break inside a cell.
+3. `tab-model` (L), then `tab-delimited` (M), `tab-docling` (M) and `tab-markdown` (M), then `tab-formats` (S).
+   `tab-model` and `tab-docling` must exist before Track 2 starts `dl-table-edit`.
+4. Phase 1:
+   - `tab-codec` (S) and `tab-grid` (L) can start after phase 0.
+   - `tab-surface` (M) needs Track 1's `rd-surface`.
+   - `tab-cell-edit` (M), `tab-text-view` (M) and `tab-bench` (S) follow it.
+5. Phase 2, the commands: `tab-rows-cols`, `tab-clipboard`, `tab-fill`, `tab-sort-filter`, then `tab-find`,
+   `tab-dedupe`, `tab-split-merge`, `tab-types` and `tab-hosts`.
+
+**Open for the owner:**
+- **Approval of this design**, including §10's open decisions 2–13 and 15. The grid choice (3) is settled by the
+  spike.
+- **Windows-1252** (§2.7, request d). It changes what every non-UTF-8 file decodes to. The five undefined bytes map
+  to U+0081 and so on (WHATWG).
+- **The ownership rows** of §2.7, to be written into DESIGN.md §1, which only the owner edits.
+
+**Gotchas.**
+- **Compile before testing.** Run `raco make` over the changed modules before `raco test` (DEVELOPMENT.md's
+  "Run everything" line). New `rackmac/table/*.rkt` files must be added to that `raco make` list, as `docling-mode`
+  added `rackmac/docling/*.rkt`.
+- **`document<%>` selections are cell ranges.** `document<%>` is offset-based (`get-start-position`,
+  `set-position`). A table's positions are offsets into its `document-text`, the cells tab-separated with a line
+  per row. A rectangular cell selection is not a contiguous offset range there, so the grid keeps the cell range
+  itself and answers `copy` and `find-string` in cell terms. Code that maps an offset selection back to cells
+  must not assume the two are the same shape.
+- **A `text%` turns every CR into a line break.** Nothing that must keep a file's bytes may pass through one (§2.1).
+- **Track 0's code is on `docling-mode`** (684262e, e67ec8f) until the owner's merge brings it to `main`.
+- **The measurement scripts lived in this session's scratchpad and are not saved.** The list at the end of §11 says
+  what each one did, and `tab-bench` and `tab-docling` rebuild them as tests.
+
 ## 0. The short version
 
 People use Excel to bulk-edit CSV files and to keep tracking lists. Lawyers keep closing checklists, issues lists,
