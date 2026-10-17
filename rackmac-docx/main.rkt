@@ -1,14 +1,15 @@
 #lang racket/base
 ;; Public API of rackmac-docx (docs/RICH-DOCUMENTS-DESIGN.md §2): open a .docx into the model,
-;; read its text in each revision view, accept and reject tracked changes (§3.3), compare two
-;; versions into a redline (§1), save it with the round-trip guarantee of §2.3. Structs
+;; read its text in each revision view, its numbering labels (§3.2) and comments, accept and
+;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
+;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt")
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt")
 
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          (struct-out x) (struct-out xcomment) (struct-out xpi)
-         rev-author rev-date rev-id (struct-out revision)
+         rev-author rev-date rev-id (struct-out revision) (struct-out label) (struct-out comment)
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
           [docx-with-body (-> docx? list? docx?)]
@@ -27,4 +28,8 @@
           [normalize-blocks (-> list? list?)]
           [compare-docx (->* ((or/c docx? path-string? bytes?) (or/c docx? path-string? bytes?))
                              (#:author string? #:date string?) docx?)]
-          [compare-files (->* (path-string? path-string? path-string?) (#:author string?) void?)]))
+          [compare-files (->* (path-string? path-string? path-string?) (#:author string?) void?)]
+          [docx-numbering-labels (->* (docx?) (#:view (or/c 'accepted 'original)) hash?)]
+          [format-number (-> exact-integer? string? (or/c string? #f))]
+          [docx-comments (-> docx? (listof comment?))]
+          [comment-threads (-> (listof comment?) (listof (cons/c comment? (listof comment?))))]))

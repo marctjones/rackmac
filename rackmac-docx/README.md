@@ -16,6 +16,9 @@ What is built so far:
 - `diff.rkt`, `compare.rkt`: compare two versions into a redline `.docx` with real tracked
   changes; accepting all of them gives the revised document, rejecting all gives the original.
 - `normalize.rkt`: the comparison view the tests check that property with.
+- `numbering.rkt`: numbering labels (Article I, Section 1.01, (a), (i)) from `numbering.xml`
+  and styles; anything not modelled is labelled "?", never guessed.
+- `comments.rkt`: comments with authors, anchors, reply threads and resolved state (read only).
 
 Compare from the command line (the author defaults to your full name):
 
