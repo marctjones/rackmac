@@ -1,0 +1,211 @@
+#lang racket/base
+;; The read view's projection (docs/RICH-DOCUMENTS-DESIGN.md §4.2, rd-view-read): what the view
+;; shows, as plain data, so the Cocoa side only turns spans into text attributes and the
+;; annotation provider only wraps comments and suggestions. Nothing here touches the model.
+;;
+;; A paragraph projects to its text as the All Markup view shows it -- deleted text included --
+;; with spans of resolved formatting and revision status, its numbering label (drawn, not text),
+;; and its paragraph properties. Offsets everywhere (spans, comment anchors, suggestions) count
+;; the characters of that text, where every run item that is not text is exactly one character:
+;; a tab "\t", a line break U+2028, a page or column break U+000C, and U+FFFC for an object (a
+;; drawing, a note reference, an equation). Field codes are not shown; field results are.
+;; Zero-width markers (bookmarks, comment ranges) take no characters.
+;;
+;; Suggestions are the tracked changes as the shared panel lists them (foundations item 6): one
+;; per stretch of consecutive changed text by one author at one time, anchored on the whole
+;; stretch as shown, with the text it reads as once accepted. Paragraph-mark, paragraph-format
+;; and table-row revisions are suggestions of their own.
+(require racket/list racket/string "xml.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt")
+(provide (struct-out para-view) (struct-out table-view) (struct-out island-view) (struct-out span)
+         (struct-out projection) (struct-out anchored-comment) (struct-out suggestion)
+         docx-projection projection-paragraphs object-char line-break-char page-break-char)
+
+(struct para-view (id label props text spans mark) #:transparent)    ; mark: #f or (list kind author date)
+(struct table-view (rows) #:transparent)                             ; rows: (listof (listof (listof view)))
+(struct island-view (name text) #:transparent)                       ; a block the model keeps verbatim
+;; status: 'normal 'ins 'del 'moveFrom 'moveTo; author/date of that revision or #f; change: #f or
+;; (cons author date) of a w:rPrChange; kind: 'text 'tab 'break 'page 'object; link: #f or the
+;; hyperlink's r:id / anchor.
+(struct span (start end props status author date change kind link) #:transparent)
+(struct anchored-comment (comment start end) #:transparent)          ; start/end: (block-id . offset) or #f
+(struct suggestion (id start end author date replacement detail) #:transparent)
+(struct projection (blocks comments suggestions) #:transparent)
+
+(define object-char (string (integer->char #xFFFC)))
+(define line-break-char (string (integer->char #x2028)))
+(define page-break-char (string (integer->char #x0C)))
+
+(define marker-names '(w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd w:moveFromRangeStart
+                       w:moveFromRangeEnd w:moveToRangeStart w:moveToRangeEnd w:customXmlInsRangeStart
+                       w:customXmlInsRangeEnd w:customXmlDelRangeStart w:customXmlDelRangeEnd))
+
+(define (rev-info r) (list (rev-kind r) (rev-author r) (rev-date r)))
+
+;; ---- one paragraph ---------------------------------------------------------------------------
+
+;; Walks a paragraph's inlines. Comment markers are reported to `on-comment` with the offset.
+(define (project-para f p label on-comment)
+  (define out (open-output-string))
+  (define pos 0)
+  (define spans '())
+  (define field-stack '())                ; 'code or 'result per open field, innermost first
+  (define (hidden?) (and (pair? field-stack) (eq? (car field-stack) 'code)))
+  (define (emit! s props rev change kind link)
+    (unless (or (string=? s "") (hidden?))
+      (write-string s out)
+      (define n (string-length s))
+      (set! spans (cons (span pos (+ pos n) props (if rev (car rev) 'normal) (and rev (cadr rev)) (and rev (caddr rev))
+                              change kind link)
+                        spans))
+      (set! pos (+ pos n))))
+  (define (item! it props rev change link)
+    (case (x-name it)
+      [(w:t w:delText) (emit! (x-text it) props rev change 'text link)]
+      [(w:tab w:ptab) (emit! "\t" props rev change 'tab link)]
+      [(w:br) (emit! (if (member (x-attr it 'w:type) '("page" "column")) page-break-char line-break-char)
+                     props rev change (if (member (x-attr it 'w:type) '("page" "column")) 'page 'break) link)]
+      [(w:cr) (emit! line-break-char props rev change 'break link)]
+      [(w:noBreakHyphen w:softHyphen w:sym) (emit! (item-text it) props rev change 'text link)]
+      [(w:drawing w:pict w:object w:footnoteReference w:endnoteReference)
+       (emit! object-char props rev change 'object link)]
+      [(w:fldChar)
+       (case (x-attr it 'w:fldCharType)
+         [("begin") (set! field-stack (cons 'code field-stack))]
+         [("separate") (when (pair? field-stack) (set! field-stack (cons 'result (cdr field-stack))))]
+         [("end") (when (pair? field-stack) (set! field-stack (cdr field-stack)))])]
+      [(w:commentReference) (on-comment 'reference (x-attr it 'w:id) pos)]
+      [else (void)]))                     ; instrText, lastRenderedPageBreak, annotationRef...
+  (let walk ([kids (para-kids p)] [rev #f] [link #f])
+    (for ([i (in-list kids)])
+      (cond
+        [(run? i)
+         (define props (run-format f p i))
+         (define rpr (run-rpr i))
+         (define ch (and rpr (x-kid rpr 'w:rPrChange)))
+         (define change (and ch (cons (x-attr ch 'w:author) (x-attr ch 'w:date))))
+         (for ([it (in-list (run-items i))] #:when (x? it)) (item! it props rev change link))]
+        [(rev? i) (walk (rev-kids i) (rev-info i) link)]
+        [(wrap? i)
+         (define l (and (eq? (wrap-name i) 'w:hyperlink)
+                        (let ([a (assq 'r:id (wrap-attrs i))] [b (assq 'w:anchor (wrap-attrs i))]) (cond [a (cdr a)] [b (string-append "#" (cdr b))] [else #f]))))
+         (walk (wrap-kids i) rev (or l link))]
+        [(and (x? i) (memq (x-name i) '(w:commentRangeStart w:commentRangeEnd)))
+         (on-comment (if (eq? (x-name i) 'w:commentRangeStart) 'start 'end) (x-attr i 'w:id) pos)]
+        [(and (x? i) (memq (x-name i) marker-names)) (void)]
+        [(and (x? i) (eq? (x-name i) 'w:sdt))
+         ;; An inline content control is preserve-only: its text shows, as an island span.
+         (emit! (island-text i) (hasheq) rev #f 'text link)]
+        [(x? i) (emit! object-char (hasheq) rev #f 'object link)]   ; equations and other inline islands
+        [else (void)])))
+  (define ppr (para-ppr p))
+  (define mark-el (let ([rpr (and ppr (x-kid ppr 'w:rPr))])
+                    (and rpr (for/first ([k (in-list (x-kids rpr))] #:when (and (x? k) (memq (x-name k) '(w:ins w:del w:moveFrom w:moveTo)))) k))))
+  (para-view (para-id p) label (paragraph-format f p) (get-output-string out) (reverse spans)
+             (and mark-el (list (string->symbol (substring (symbol->string (x-name mark-el)) 2)) (x-attr mark-el 'w:author) (x-attr mark-el 'w:date)))))
+
+(define (island-text e)
+  (cond [(and (x? e) (memq (x-name e) '(w:t w:delText))) (x-text e)]
+        [(x? e) (string-append* (map island-text (x-kids e)))]
+        [else ""]))
+
+;; ---- suggestions within a paragraph ----------------------------------------------------------
+
+(define (span-change-key s)
+  (cond [(not (eq? (span-status s) 'normal)) (cons (span-author s) (span-date s))]
+        [(span-change s) (span-change s)]
+        [else #f]))
+
+(define (paragraph-suggestions pv next-id!)
+  (define id (para-view-id pv))
+  (define text (para-view-text pv))
+  (define groups
+    (let loop ([ss (para-view-spans pv)] [cur #f] [acc '()])
+      (cond
+        [(null? ss) (reverse (if cur (cons (reverse cur) acc) acc))]
+        [else
+         (define s (car ss))
+         (define k (span-change-key s))
+         (cond
+           [(not k) (loop (cdr ss) #f (if cur (cons (reverse cur) acc) acc))]
+           [(and cur (equal? k (span-change-key (car cur))) (= (span-end (car cur)) (span-start s))) (loop (cdr ss) (cons s cur) acc)]
+           [else (loop (cdr ss) (list s) (if cur (cons (reverse cur) acc) acc))])])))
+  (define runs
+    (for/list ([g (in-list groups)])
+      (define kinds (remove-duplicates (for/list ([s g]) (if (eq? (span-status s) 'normal) 'formatting (span-status s)))))
+      (define replacement (string-append* (for/list ([s g] #:unless (memq (span-status s) '(del moveFrom)))
+                                            (substring text (span-start s) (span-end s)))))
+      (define detail
+        (cond [(equal? kinds '(formatting)) "Formatting"]
+              [(and (memq 'ins kinds) (memq 'del kinds)) "Replacement"]
+              [(memq 'moveTo kinds) "Moved here"] [(memq 'moveFrom kinds) "Moved from here"]
+              [(memq 'ins kinds) "Insertion"] [(memq 'del kinds) "Deletion"]
+              [else "Change"]))
+      (define k (span-change-key (car g)))
+      (suggestion (next-id!) (cons id (span-start (car g))) (cons id (span-end (last g))) (car k) (cdr k) replacement detail)))
+  (append runs
+          (let ([m (para-view-mark pv)])
+            (if m
+                (list (suggestion (next-id!) (cons id (string-length text)) (cons id (string-length text)) (cadr m) (caddr m) ""
+                                  (case (car m) [(ins moveTo) "Paragraph break inserted"] [else "Paragraph break deleted"])))
+                '()))))
+
+;; ---- the document ----------------------------------------------------------------------------
+
+(define (docx-projection d)
+  (define f (docx-formatting d))
+  (define labels (numbering-labels (docx-body d) (formatting-numbering f) (part-root d "styles")))
+  (define starts (make-hash))
+  (define ends (make-hash))
+  (define refs (make-hash))
+  (define counter 0)
+  (define (next-id!) (set! counter (add1 counter)) (format "s~a" counter))
+  (define suggestions '())
+  (define (add-suggestions! ss) (set! suggestions (append suggestions ss)))
+  (define (project-blocks bs)
+    (filter values
+            (for/list ([b (in-list bs)])
+              (cond
+                [(para? b)
+                 (define id (para-id b))
+                 (define pv (project-para f b (hash-ref labels id #f)
+                                          (lambda (what cid off)
+                                            (define h (case what [(start) starts] [(end) ends] [else refs]))
+                                            (unless (hash-has-key? h cid) (hash-set! h cid (cons id off))))))
+                 (add-suggestions! (paragraph-suggestions pv next-id!))
+                 (let ([pc (and (para-ppr b) (x-kid (para-ppr b) 'w:pPrChange))])
+                   (when pc
+                     (add-suggestions! (list (suggestion (next-id!) (cons id 0) (cons id (string-length (para-view-text pv)))
+                                                         (x-attr pc 'w:author) (x-attr pc 'w:date) (para-view-text pv) "Paragraph formatting")))))
+                 pv]
+                [(tbl? b)
+                 (table-view
+                  (for/list ([r (in-list (tbl-kids b))] #:when (row? r))
+                    (define cells (for/list ([c (in-list (row-kids r))] #:when (cell? c)) (project-blocks (cell-kids c))))
+                    (define trpr (for/first ([k (in-list (row-kids r))] #:when (and (x? k) (eq? (x-name k) 'w:trPr))) k))
+                    (define m (and trpr (for/first ([k (in-list (x-kids trpr))] #:when (and (x? k) (memq (x-name k) '(w:ins w:del)))) k)))
+                    (when m
+                      (define ps (append* (for/list ([c cells]) (filter para-view? c))))
+                      (when (pair? ps)
+                        (add-suggestions! (list (suggestion (next-id!) (cons (para-view-id (first ps)) 0)
+                                                            (cons (para-view-id (last ps)) (string-length (para-view-text (last ps))))
+                                                            (x-attr m 'w:author) (x-attr m 'w:date) ""
+                                                            (if (eq? (x-name m) 'w:ins) "Row inserted" "Row deleted"))))))
+                    cells))]
+                [(and (x? b) (memq (x-name b) '(w:sectPr w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd))) #f]
+                [(x? b) (island-view (x-name b) (island-text b))]
+                [else #f]))))
+  (define blocks (project-blocks (docx-body d)))
+  (define comments
+    (for/list ([c (in-list (docx-comments d))])
+      (define id (comment-id c))
+      (define s (hash-ref starts id #f))
+      (define e (hash-ref ends id #f))
+      (define r (hash-ref refs id #f))
+      (anchored-comment c (or s r) (or e s r))))
+  (projection blocks comments suggestions))
+
+(define (projection-paragraphs bs)
+  (append* (for/list ([b (in-list bs)])
+             (cond [(para-view? b) (list b)]
+                   [(table-view? b) (append* (for*/list ([row (table-view-rows b)] [cell row]) (projection-paragraphs cell)))]
+                   [else '()]))))

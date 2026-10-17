@@ -540,7 +540,17 @@ direct formatting, with the toggle rule of ECMA-376 §17.7.3) is built, and §7.
 - writing it back takes 0.66 s, and the round trip stays exact;
 - Accept All takes 14 ms, numbering 85 ms, and resolving every run's formatting 59 ms.
 
-The model now also keeps paragraph IDs unique when a file repeats a `w14:paraId`. Track 0's bytes codec is on branch
+The model now also keeps paragraph IDs unique when a file repeats a `w14:paraId`.
+
+The read view's projection is built too (`projection.rkt`). It is plain data the Cocoa view and the panel provider
+only translate:
+- each paragraph's text as All Markup shows it, with every non-text run item one character and field codes hidden;
+- spans of resolved formatting and revision status, and the numbering label, which is drawn rather than stored as
+  text;
+- comment anchors as `(block-id . offset)` pairs;
+- tracked changes grouped into the shared panel's suggestions, each with what it reads as once accepted.
+
+Dropping the deleted spans of any corpus paragraph gives exactly the model's accepted text. Track 0's bytes codec is on branch
 `docling-mode` at `900c303` (on top of `684262e`), not yet on main:
 - `define-mode #:codec (codec load save)`, where the load half takes the file's bytes and the save half returns them;
 - `#:sniff` on the first 4,096 bytes, before decoding, so a claimed zip is never locked as binary;

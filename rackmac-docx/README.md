@@ -21,6 +21,9 @@ What is built so far:
 - `comments.rkt`: comments with authors, anchors, reply threads and resolved state (read only).
 - `styles.rkt`: effective paragraph and run formatting from defaults, style chains, numbering and
   direct formatting, with the specification's toggle rule for bold, italic and the like.
+- `projection.rkt`: what the read view shows, as data: each paragraph's text with deleted text,
+  spans of formatting and revision status, numbering labels, comment anchors as
+  `(block-id . offset)` pairs, and tracked changes grouped into the panel's suggestions.
 
 `racket rackmac-docx/tests/bench.rkt` times a 10 MB `document.xml` through the model.
 

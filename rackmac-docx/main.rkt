@@ -4,13 +4,16 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt")
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt")
 
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          (struct-out x) (struct-out xcomment) (struct-out xpi)
          rev-author rev-date rev-id (struct-out revision) (struct-out label) (struct-out comment)
          (struct-out formatting) toggle-props
+         (struct-out projection) (struct-out para-view) (struct-out table-view) (struct-out island-view)
+         (struct-out span) (struct-out anchored-comment) (struct-out suggestion)
+         object-char line-break-char page-break-char
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
           [docx-with-body (-> docx? list? docx?)]
@@ -36,4 +39,6 @@
           [comment-threads (-> (listof comment?) (listof (cons/c comment? (listof comment?))))]
           [docx-formatting (-> docx? formatting?)]
           [paragraph-format (-> formatting? para? hash?)]
-          [run-format (-> formatting? para? run? hash?)]))
+          [run-format (-> formatting? para? run? hash?)]
+          [docx-projection (-> docx? projection?)]
+          [projection-paragraphs (-> list? (listof para-view?))]))
