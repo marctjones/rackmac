@@ -20,8 +20,12 @@
 ;;   paragraph after it (end of a cell or body, or a table that stays), the mark stays and only
 ;;   the revision is cleared.
 ;; - Row revisions (w:trPr/w:ins, w:trPr/w:del): accept or reject the whole row.
-;; - Moves are preserve-only (design §3.1): Accept All and Reject All skip them and count them.
-;;   Cell insertions and deletions are skipped the same way.
+;; - Moves: w:moveFrom resolves like a deletion and w:moveTo like an insertion, so accepting a move
+;;   leaves the text only at its destination and rejecting it only at its origin; a moved paragraph
+;;   mark resolves like a deleted or inserted one; and the move's range markers
+;;   (w:moveFromRangeStart/End, w:moveToRangeStart/End) go once the move is resolved, an end found
+;;   by its start's w:id since ends carry no author. Cell insertions and deletions are skipped and
+;;   counted.
 ;;
 ;; Selection is by author, never by w:id: ids need not be unique across kinds (pandoc writes
 ;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
@@ -83,7 +87,28 @@
           [(reject) (if inserted? '() (map unwrap-deleted inner))]
           [else (list (struct-copy rev i [kids inner]))])]
        [(wrap? i) (list (struct-copy wrap i [kids (resolve-inlines (wrap-kids i) decide)]))]
+       [(resolved-range-marker? i) '()]
        [else (list i)]))))
+
+;; The w:ids of move ranges whose move this resolution resolves (set by resolve-revisions).
+(define resolved-move-ranges (make-parameter (hash)))
+(define range-starts '((w:moveFromRangeStart . moveFrom) (w:moveToRangeStart . moveTo)))
+(define range-markers '(w:moveFromRangeStart w:moveFromRangeEnd w:moveToRangeStart w:moveToRangeEnd))
+(define (resolved-range-marker? i)
+  (and (x? i) (memq (x-name i) range-markers) (hash-ref (resolved-move-ranges) (x-attr i 'w:id) #f)))
+(define (move-ranges-resolved bs decide)
+  (define h (make-hash))
+  (define (look i)
+    (cond
+      [(and (x? i) (assq (x-name i) range-starts))
+       => (lambda (p) (when (decide (cdr p) (x-attrs i)) (hash-set! h (x-attr i 'w:id) #t)))]
+      [(rev? i) (for-each look (rev-kids i))]
+      [(wrap? i) (for-each look (wrap-kids i))]
+      [(para? i) (for-each look (para-kids i))]
+      [(tbl? i) (for* ([r (in-list (tbl-kids i))] #:when (row? r) [c (in-list (row-kids r))] #:when (cell? c)) (for-each look (cell-kids c)))]
+      [else (void)]))
+  (for-each look bs)
+  h)
 
 ;; ---- paragraphs and the mark ---------------------------------------------------------------
 
@@ -118,7 +143,7 @@
   (define m (mark-element ppr1))
   (define kind (and m (cdr (assq (x-name m) mark-kinds))))
   (define d (and m (decide kind (x-attrs m))))
-  (define goes? (or (and (eq? kind 'mark-del) (eq? d 'accept)) (and (eq? kind 'mark-ins) (eq? d 'reject))))
+  (define goes? (or (and (memq kind '(mark-del moveFrom)) (eq? d 'accept)) (and (memq kind '(mark-ins moveTo)) (eq? d 'reject))))
   (define ppr (if (memq d '(accept reject)) (clear-mark ppr1) ppr1))
   (values (struct-copy para p [ppr ppr] [kids (resolve-inlines (para-kids p) decide)]) goes?))
 
@@ -196,6 +221,7 @@
 ;; A table whose rows were all removed goes too (a w:tbl needs a w:tr), and a pending join
       ;; passes over it: in that view the paragraphs on either side are neighbours.
       [(tbl? b) (let ([t (resolve-table b decide)]) (when (ormap row? (tbl-kids t)) (flush!) (emit! t)))]
+      [(resolved-range-marker? b) (void)]
       [(and (x? b) (memq (x-name b) pass-over)) (emit! b)]
       [(and (x? b) (eq? (x-name b) 'w:sectPr))
        (flush!) (emit! (resolve-prop-change b decide '(w:headerReference w:footerReference)))]
@@ -210,15 +236,16 @@
     (define d (decide kind attrs))
     (unless d (set! skipped (add1 skipped)))
     d)
-  (define result (resolve-blocks bs counting))
+  (define result (parameterize ([resolved-move-ranges (move-ranges-resolved bs decide)])
+                   (resolve-blocks bs counting)))
   (values result skipped))
 
-(define (all-but-moves d) (lambda (kind attrs) (if (memq kind '(moveFrom moveTo cell)) #f d)))
+(define (all-but-cells d) (lambda (kind attrs) (if (eq? kind 'cell) #f d)))
 (define (by-author who d)
-  (lambda (kind attrs) (and (not (memq kind '(moveFrom moveTo cell))) (equal? (attr attrs 'w:author) who) d)))
+  (lambda (kind attrs) (and (not (eq? kind 'cell)) (equal? (attr attrs 'w:author) who) d)))
 
-(define (accept-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-moves 'accept))]) r))
-(define (reject-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-moves 'reject))]) r))
+(define (accept-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-cells 'accept))]) r))
+(define (reject-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-cells 'reject))]) r))
 (define (accept-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'accept))]) r))
 (define (reject-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'reject))]) r))
 

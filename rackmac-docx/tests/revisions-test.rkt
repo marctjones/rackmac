@@ -89,7 +89,24 @@
   (check-equal? (txt (reject-all b)) "keep\nremoved\nend\n")
   (check-equal? (list-revisions (accept-all b)) '()))
 
-(test-case "moves are skipped and counted"
+(test-case "moves: accepting leaves the text at its destination, rejecting at its origin; range markers go"
+  (define (mv kind text) (format "<w:~aRangeStart w:id=\"10\" w:name=\"move1\" w:author=\"A\" w:date=\"2026-10-01T00:00:00Z\"/>~a<w:~aRangeEnd w:id=\"10\"/>"
+                                 kind
+                                 (format "<w:~a w:id=\"11\" w:author=\"A\" w:date=\"2026-10-01T00:00:00Z\">~a</w:~a>" kind
+                                         (if (equal? kind "moveFrom") (format "<w:r><w:delText>~a</w:delText></w:r>" text) (r text)) kind)
+                                 kind))
+  (define b (body (string-append (p (r "First. ") (mv "moveFrom" "Moved clause.")) (p (r "Second. ") (mv "moveTo" "Moved clause.")))))
+  (check-equal? (txt (accept-all b)) "First. \nSecond. Moved clause.\n")
+  (check-equal? (txt (reject-all b)) "First. Moved clause.\nSecond. \n")
+  (for ([out (list (accept-all b) (reject-all b))])
+    (check-false (regexp-match? #rx"move(From|To)Range" (x->string (car (blocks->x out)))) "no range markers left")
+    (check-equal? (list-revisions out) '()))
+  (check-equal? (txt (accept-by-author b "A")) "First. \nSecond. Moved clause.\n" "by author too")
+  ;; A moved paragraph mark resolves like a deleted or inserted one.
+  (define m (body (string-append (p #:ppr (mark "moveFrom") (r "joined ")) (p (r "next")))))
+  (check-equal? (txt (accept-all m)) "joined next\n"))
+
+(test-case "a decision that leaves moves alone skips and counts them"
   (define b (body (p "<w:moveFrom w:id=\"1\" w:author=\"A\" w:date=\"2026-10-01T00:00:00Z\">" (dr "moved") "</w:moveFrom>"
                      (ins (r " kept")))))
   (define-values (out skipped) (resolve-revisions b (lambda (kind attrs) (if (memq kind '(moveFrom moveTo)) #f 'accept))))

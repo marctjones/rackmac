@@ -99,10 +99,44 @@
                                 [k (para-kids p)] #:when (run? k))
                      (run-format cf p k)))
   (check-equal? (and body-run (hash-ref body-run 'size)) 24 "body text keeps the default 12 pt")
-  (check-equal? (and body-run (hash-ref body-run 'font)) '(theme . "minorHAnsi"))
+  (check-equal? (and body-run (hash-ref body-run 'font)) "Aptos" "the theme's minor font, resolved")
+  (check-equal? (and body-run (hash-ref body-run 'font-theme)) "minorHAnsi")
   (define note-ref (for*/first ([p cps] [k (para-kids p)]
                                 #:when (and (run? k) (ormap (lambda (it) (and (x? it) (eq? (x-name it) 'w:footnoteReference))) (run-items k))))
                      (run-format cf p k)))
   (check-equal? (and note-ref (hash-ref note-ref 'vert-align)) "superscript" "the footnote reference style raises it")
   (for* ([p cps] [k (para-kids p)] #:when (run? k))     ; and every run of the corpus resolves
     (check-true (hash? (run-format cf p k)))))
+
+(test-case "theme fonts and colours, tab stops, borders and shading"
+  (define theme-xml
+    (string-append "<?xml version=\"1.0\"?><a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:themeElements>"
+                   "<a:clrScheme name=\"x\"><a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1>"
+                   "<a:dk2><a:srgbClr val=\"0E2841\"/></a:dk2><a:lt2><a:srgbClr val=\"E8E8E8\"/></a:lt2><a:accent1><a:srgbClr val=\"156082\"/></a:accent1></a:clrScheme>"
+                   "<a:fontScheme name=\"x\"><a:majorFont><a:latin typeface=\"Garamond\"/></a:majorFont><a:minorFont><a:latin typeface=\"Book Antiqua\"/></a:minorFont></a:fontScheme>"
+                   "</a:themeElements></a:theme>"))
+  (define st (string-append "<?xml version=\"1.0\"?><w:styles " wml-namespaces ">"
+                            "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme=\"minorHAnsi\" w:hAnsiTheme=\"minorHAnsi\"/></w:rPr></w:rPrDefault></w:docDefaults>"
+                            "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:pPr><w:tabs><w:tab w:val=\"left\" w:pos=\"720\"/>"
+                            "<w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"9360\"/></w:tabs></w:pPr></w:style>"
+                            "<w:style w:type=\"paragraph\" w:styleId=\"Title\"><w:basedOn w:val=\"Normal\"/><w:rPr><w:rFonts w:asciiTheme=\"majorHAnsi\"/></w:rPr></w:style>"
+                            "</w:styles>"))
+  (define bd (string-append
+              "<w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr><w:r><w:rPr><w:color w:val=\"156082\" w:themeColor=\"accent1\"/></w:rPr><w:t>T</w:t></w:r></w:p>"
+              "<w:p><w:pPr><w:tabs><w:tab w:val=\"clear\" w:pos=\"720\"/><w:tab w:val=\"center\" w:pos=\"4680\"/></w:tabs>"
+              "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:color=\"auto\"/><w:top w:val=\"nil\"/></w:pBdr><w:shd w:val=\"clear\" w:fill=\"D9D9D9\"/></w:pPr>"
+              "<w:r><w:rPr><w:color w:themeColor=\"text2\"/><w:shd w:val=\"clear\" w:fill=\"FFFF00\"/></w:rPr><w:t>Signature</w:t></w:r></w:p>"))
+  (define d (open-docx (make-package (doc-xml bd) #:parts (list (cons "word/styles.xml" st) (cons "word/theme/theme1.xml" theme-xml)))))
+  (define f (docx-formatting d))
+  (define ps (all-paragraphs (docx-body d)))
+  (define (run-of i) (run-format f (list-ref ps i) (car (filter run? (para-kids (list-ref ps i))))))
+  (check-equal? (hash-ref (run-of 0) 'font) "Garamond" "the heading's major theme font")
+  (check-equal? (hash-ref (run-of 1) 'font) "Book Antiqua" "the defaults' minor theme font")
+  (check-equal? (hash-ref (run-of 0) 'color) "156082")
+  (check-equal? (hash-ref (run-of 1) 'color) "0E2841" "text2 maps to dark2 without a mapping in settings")
+  (check-equal? (hash-ref (run-of 1) 'shading) "FFFF00")
+  (define pp (paragraph-format f (list-ref ps 1)))
+  (check-equal? (hash-ref pp 'tabs) '(("center" 4680 #f) ("right" 9360 "dot")) "inherited stops kept, 720 cleared, 4680 added")
+  (check-equal? (hash-ref (paragraph-format f (list-ref ps 0)) 'tabs) '(("left" 720 #f) ("right" 9360 "dot")))
+  (check-equal? (hash-ref pp 'borders) (hasheq 'bottom '("single" 6 "auto")) "a nil border is no border")
+  (check-equal? (hash-ref pp 'shading) "D9D9D9"))

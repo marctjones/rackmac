@@ -17,14 +17,22 @@
 ;; default: so a bold character style inside a bold heading is not bold. Whether Word toggles
 ;; within a basedOn chain too is to be checked against Word (§7.2); this follows the reading most
 ;; implementations take. Table styles' conditional formatting is not applied.
+;;
+;; Theme fonts and colours (w:asciiTheme="minorHAnsi", w:themeColor="accent1") resolve through the
+;; theme part and settings.xml's colour mapping; tints and shades are not applied. Tab stops merge
+;; across the layers, each layer adding stops or clearing inherited ones (w:val="clear").
 (require racket/list racket/string "xml.rkt" "model.rkt" "numbering.rkt")
 (provide (struct-out style) (struct-out styles) (struct-out formatting)
          parse-styles style-display-name paragraph-props run-props ppr->props rpr->props
-         docx-formatting paragraph-format run-format toggle-props)
+         docx-formatting paragraph-format run-format toggle-props (struct-out theme) parse-theme)
 
 (struct style (id type name based-on default? ppr rpr) #:transparent)
 (struct styles (table default-ppr default-rpr default-para) #:transparent)
-(struct formatting (styles numbering) #:transparent)    ; numbering: the numbering part's root or #f
+;; numbering: the numbering part's root or #f; theme: a theme or #f.
+(struct formatting (styles numbering theme) #:transparent)
+;; fonts: hash 'major / 'minor -> typeface; colors: hash scheme name ("accent1", "dark1"...) -> hex;
+;; mapping: hash w:themeColor name ("text1", "background1", "accent1"...) -> scheme name.
+(struct theme (fonts colors mapping) #:transparent)
 
 (define toggle-props '(bold italic caps small-caps strike dstrike vanish))
 
@@ -55,6 +63,14 @@
         [(w:pageBreakBefore) (hash-set! h 'page-break-before (on? k))]
         [(w:widowControl) (hash-set! h 'widow-control (on? k))]
         [(w:outlineLvl) (hash-set! h 'outline-level (int (x-attr k 'w:val)))]
+        [(w:tabs)
+         (hash-set! h 'tabs (for/list ([t (in-list (x-kids-named k 'w:tab))])
+                              (list (x-attr t 'w:val) (int (x-attr t 'w:pos)) (x-attr t 'w:leader))))]
+        [(w:pBdr)
+         (hash-set! h 'borders (for/hasheq ([b (in-list (x-elements k))] #:unless (member (x-attr b 'w:val) '("nil" "none")))
+                                 (values (string->symbol (substring (symbol->string (x-name b)) 2))
+                                         (list (x-attr b 'w:val) (int (x-attr b 'w:sz)) (x-attr b 'w:color)))))]
+        [(w:shd) (let ([f (shading k)]) (when f (hash-set! h 'shading f)))]
         [(w:numPr)
          (define id (val k 'w:numId))
          (define lv (int (val k 'w:ilvl)))
@@ -78,13 +94,28 @@
         [(w:u) (hash-set! h 'underline (or (x-attr k 'w:val) "single"))]
         [(w:vertAlign) (hash-set! h 'vert-align (x-attr k 'w:val))]
         [(w:highlight) (hash-set! h 'highlight (x-attr k 'w:val))]
-        [(w:color) (hash-set! h 'color (x-attr k 'w:val))]
+        [(w:color)
+         (hash-set! h 'color (x-attr k 'w:val))
+         (when (x-attr k 'w:themeColor) (hash-set! h 'theme-color (x-attr k 'w:themeColor)))]
+        [(w:shd) (let ([f (shading k)]) (when f (hash-set! h 'shading f)))]
         [(w:sz) (hash-set! h 'size (int (x-attr k 'w:val)))]
         [(w:rFonts)
          (define name (or (x-attr k 'w:ascii) (x-attr k 'w:hAnsi)))
          (define theme (or (x-attr k 'w:asciiTheme) (x-attr k 'w:hAnsiTheme)))
          (cond [name (hash-set! h 'font name)] [theme (hash-set! h 'font (cons 'theme theme))])])))
   h)
+
+;; The colour a w:shd paints: its fill, or for a solid pattern its colour; #f for none or auto.
+(define (shading k)
+  (define fill (if (equal? (x-attr k 'w:val) "solid") (x-attr k 'w:color) (x-attr k 'w:fill)))
+  (and fill (not (member fill '("auto" ""))) fill))
+
+;; Tab stops: a later layer's stop replaces one at the same position; "clear" removes it.
+(define (merge-tabs old new)
+  (define kept (for/fold ([acc old]) ([t (in-list new)])
+                 (define others (filter (lambda (o) (not (equal? (cadr o) (cadr t)))) acc))
+                 (if (equal? (car t) "clear") others (cons t others))))
+  (sort kept < #:key (lambda (t) (or (cadr t) 0))))
 
 ;; ---- styles.xml ------------------------------------------------------------------------------
 
@@ -111,7 +142,11 @@
     (define s (and id (not (member id seen)) (hash-ref (styles-table sts) id #f)))
     (if s (loop (style-based-on s) (cons s acc) (cons id seen)) acc)))
 
-(define (override! dst src) (for ([(k v) (in-hash src)]) (hash-set! dst k v)))
+(define (override! dst src)
+  (for ([(k v) (in-hash src)])
+    (if (eq? k 'tabs)
+        (hash-set! dst 'tabs (merge-tabs (hash-ref dst 'tabs '()) v))
+        (hash-set! dst k v))))
 
 ;; A style chain's resolved properties: inheritance, each style overriding the one it is based on.
 (define (chain-props sts id get parse)
@@ -156,13 +191,60 @@
   (when csid (hash-set! h 'style csid))
   h)
 
+;; ---- the theme -----------------------------------------------------------------------------
+
+(define (local e) (let* ([s (symbol->string (x-name e))] [m (regexp-match #rx"[^:]*$" s)]) (car m)))
+(define (kids-local e name) (filter (lambda (k) (equal? (local k) name)) (x-elements e)))
+(define (find-local e path)
+  (for/fold ([e e]) ([name (in-list path)]) (and e (let ([ks (kids-local e name)]) (and (pair? ks) (car ks))))))
+
+(define (parse-theme root settings-root)
+  (define scheme (find-local root '("themeElements" "clrScheme")))
+  (define colors
+    (for/hash ([c (in-list (if scheme (x-elements scheme) '()))])
+      (define v (for/first ([k (in-list (x-elements c))]) k))
+      (values (local c) (and v (or (x-attr v 'val) (x-attr v 'lastClr))))))
+  (define fonts
+    (for/hasheq ([which '(major minor)])
+      (define latin (find-local root (list "themeElements" "fontScheme" (format "~aFont" which) "latin")))
+      (values which (and latin (x-attr latin 'typeface)))))
+  (define m (and settings-root (x-kid settings-root 'w:clrSchemeMapping)))
+  (define defaults '(("background1" . "light1") ("text1" . "dark1") ("background2" . "light2") ("text2" . "dark2")))
+  (define mapping
+    (for/hash ([pr (in-list '(("background1" . w:bg1) ("text1" . w:t1) ("background2" . w:bg2) ("text2" . w:t2)))])
+      (values (car pr) (or (and m (x-attr m (cdr pr))) (cdr (assoc (car pr) defaults))))))
+  (theme fonts colors mapping))
+
+(define (theme-font th name)
+  (and th (let ([m (regexp-match #rx"^(major|minor)" name)])
+            (and m (hash-ref (theme-fonts th) (string->symbol (cadr m)) #f)))))
+;; w:themeColor and the settings' mapping say "dark1", "light2", "hyperlink"; the theme part's
+;; elements are a:dk1, a:lt2, a:hlink.
+(define scheme-element '(("dark1" . "dk1") ("light1" . "lt1") ("dark2" . "dk2") ("light2" . "lt2")
+                         ("hyperlink" . "hlink") ("followedHyperlink" . "folHlink")))
+(define (theme-color th name)
+  (define mapped (if th (hash-ref (theme-mapping th) name name) name))
+  (define element (cond [(assoc mapped scheme-element) => cdr] [else mapped]))
+  (and th (hash-ref (theme-colors th) element #f)))
+
 ;; ---- for a document ------------------------------------------------------------------------
 
 (define (docx-formatting d)
-  (formatting (parse-styles (part-root d "styles")) (part-root d "numbering")))
+  (define th (part-root d "theme"))
+  (formatting (parse-styles (part-root d "styles")) (part-root d "numbering")
+              (and th (parse-theme th (part-root d "settings")))))
 
 (define (paragraph-format f p)
   (paragraph-props (formatting-styles f) (para-ppr p)
                    #:numbering-ppr (lambda (id lv) (level-ppr (formatting-numbering f) id lv))))
 
-(define (run-format f p r) (run-props (formatting-styles f) (para-ppr p) (run-rpr r)))
+(define (run-format f p r)
+  (define h (run-props (formatting-styles f) (para-ppr p) (run-rpr r)))
+  (define th (formatting-theme f))
+  (define fnt (hash-ref h 'font #f))
+  (when (and (pair? fnt) (eq? (car fnt) 'theme))
+    (define name (theme-font th (cdr fnt)))
+    (when name (hash-set! h 'font name) (hash-set! h 'font-theme (cdr fnt))))
+  (define tc (hash-ref h 'theme-color #f))
+  (when tc (let ([c (theme-color th tc)]) (when c (hash-set! h 'color c))))
+  h)
