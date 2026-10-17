@@ -1,0 +1,49 @@
+#lang racket/base
+;; The names every kind of document shares (DESIGN.md §1, Shared foundations items 3, 4 and 6).
+;;
+;; `document<%>` is what commands use to edit the current document, whatever owns it: selection,
+;; insert, delete, undo, find, copy, the visible text (word count reads it), save, modified state
+;; and focus, plus the edit version and read-only reason. `buffer%` implements it first (a text%
+;; owns the document); the `.docx` view implements it later (a model owns the document).
+;;
+;; `text-projection<%>` is the read-only text that a surface which is not a document (the
+;; picker, Library lists, the outline) gives to Copy, Select All, Find and Open as Document.
+;;
+;; An `anchor` is a place in a document that outlives edits only while nothing has changed: the
+;; document, its edit version when the anchor was made, and a locator -- an offset range
+;; (start . end) in documents a text% owns, (block-id . offset) in documents a model owns. An
+;; anchor whose version no longer matches is stale.
+;;
+;; `author-name` is the one setting both editors write comments and revisions under.
+(require racket/class "settings.rkt")
+(provide document<%> text-projection<%>
+         (struct-out anchor) make-anchor anchor-stale?)
+
+(define document<%>
+  (interface ()
+    get-start-position get-end-position set-position     ; selection
+    insert delete undo redo                              ; editing
+    find-string                                          ; find
+    copy                                                 ; copy
+    document-text                                        ; the visible text (word count, copy, find)
+    file-bytes save-to!                                  ; save: what the file holds, and writing it
+    is-modified? set-modified                            ; modified state
+    take-focus!                                          ; focus
+    edit-version                                         ; changes with every edit (anchors)
+    read-only-reason))                                   ; #f, or why the document cannot be edited
+
+(define text-projection<%>
+  (interface ()
+    projection-text                                      ; the surface's text, as Copy and Find see it
+    projection-title))                                   ; what Open as Document names the new document
+
+(struct anchor (document version locator) #:transparent)
+
+(define (make-anchor doc locator) (anchor doc (send doc edit-version) locator))
+
+(define (anchor-stale? a)
+  (not (= (anchor-version a) (send (anchor-document a) edit-version))))
+
+(define-setting author-name
+  #:contract string? #:default "" #:category "Editing"
+  #:doc "Your name, as it appears on comments and changes you make in Word and Docling documents.")
