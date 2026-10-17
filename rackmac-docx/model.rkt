@@ -253,7 +253,7 @@
          (when (mark-present? b view) (write-string "\n" out))]
         [(tbl? b)
          (for ([r (in-list (tbl-kids b))] #:when (row? r))
-           (for ([c (in-list (row-kids r))] [i (in-naturals)] #:when (cell? c))
+           (for ([c (in-list (filter cell? (row-kids r)))] [i (in-naturals)])
              (unless (zero? i) (write-string "\t" out))
              (write-string (string-trim (blocks-text (cell-kids c) #:view view) "\n" #:left? #f) out))
            (write-string "\n" out))]

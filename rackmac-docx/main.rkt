@@ -1,13 +1,14 @@
 #lang racket/base
 ;; Public API of rackmac-docx (docs/RICH-DOCUMENTS-DESIGN.md §2): open a .docx into the model,
-;; read its text in each revision view, save it with the round-trip guarantee of §2.3. Structs
+;; read its text in each revision view, accept and reject tracked changes (§3.3), save it with
+;; the round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt")
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt")
 
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          (struct-out x) (struct-out xcomment) (struct-out xpi)
-         rev-author rev-date rev-id
+         rev-author rev-date rev-id (struct-out revision)
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
           [docx-with-body (-> docx? list? docx?)]
@@ -16,4 +17,11 @@
           [document-text (->* (docx?) (#:view (or/c 'accepted 'original 'all)) string?)]
           [para-text (->* (para?) (#:view (or/c 'accepted 'original 'all)) string?)]
           [para-mark-revision (-> para? (or/c #f 'ins 'del 'moveFrom 'moveTo))]
-          [all-paragraphs (-> list? (listof para?))]))
+          [all-paragraphs (-> list? (listof para?))]
+          [accept-all (-> list? list?)]
+          [reject-all (-> list? list?)]
+          [accept-by-author (-> list? string? list?)]
+          [reject-by-author (-> list? string? list?)]
+          [resolve-revisions (-> list? (-> symbol? list? (or/c 'accept 'reject #f)) (values list? exact-nonnegative-integer?))]
+          [list-revisions (-> list? (listof revision?))]
+          [normalize-blocks (-> list? list?)]))

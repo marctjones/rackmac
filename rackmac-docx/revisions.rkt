@@ -1,0 +1,261 @@
+#lang racket/base
+;; Accepting and rejecting tracked changes as pure functions over the model
+;; (docs/RICH-DOCUMENTS-DESIGN.md §1, §3.3 rule 8). One resolver serves Accept All, Reject All and
+;; Accept or Reject by author: it asks a `decide` function about every revision it meets and gets
+;; back 'accept, 'reject or #f (leave it as it is).
+;;
+;; The rules, for each kind:
+;; - w:ins / w:moveTo: accept unwraps, reject removes. w:del / w:moveFrom: accept removes, reject
+;;   unwraps and turns w:delText back into w:t (w:delInstrText into w:instrText). Children are
+;;   resolved before their wrapper, so a deletion nested in someone else's insertion behaves as
+;;   in Word: accepting both removes the text, rejecting both removes it too.
+;; - w:rPrChange (in a run's or a paragraph mark's w:rPr): accept drops it; reject puts back the
+;;   properties it holds. w:pPrChange: the same, keeping the current mark formatting (w:rPr) and
+;;   section properties (w:sectPr), which a w:pPrChange never contains. Any other *PrChange
+;;   (tables, rows, cells, sections): accept drops it, reject restores its properties.
+;; - A paragraph-mark revision (w:pPr/w:rPr/w:ins or w:del): when the mark goes (an accepted
+;;   deletion, a rejected insertion) the paragraph joins the one after it, and the joined
+;;   paragraph keeps the following paragraph's properties, because its mark is the one that
+;;   survives. With no paragraph after it (end of a cell or body, or a table next), the mark
+;;   stays and only the revision is cleared.
+;; - Row revisions (w:trPr/w:ins, w:trPr/w:del): accept or reject the whole row.
+;; - Moves are preserve-only (design §3.1): Accept All and Reject All skip them and count them.
+;;   Cell insertions and deletions are skipped the same way.
+;;
+;; Selection is by author, never by w:id: ids need not be unique across kinds (pandoc writes
+;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
+(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt")
+(provide resolve-revisions accept-all reject-all accept-by-author reject-by-author
+         resolve-docx (struct-out revision) list-revisions)
+
+(struct revision (kind author date text) #:transparent)
+
+(define (attr attrs name) (cond [(assq name attrs) => cdr] [else #f]))
+
+;; ---- inlines -------------------------------------------------------------------------------
+
+(define (del->text e)
+  (cond
+    [(x? e)
+     (define name (case (x-name e) [(w:delText) 'w:t] [(w:delInstrText) 'w:instrText] [else (x-name e)]))
+     (x name (x-attrs e) (map del->text (x-kids e)))]
+    [else e]))
+
+(define (unwrap-deleted i)
+  (cond
+    [(run? i) (struct-copy run i [items (map del->text (run-items i))])]
+    [(rev? i) (struct-copy rev i [kids (map unwrap-deleted (rev-kids i))])]
+    [(wrap? i) (struct-copy wrap i [kids (map unwrap-deleted (wrap-kids i))])]
+    [else i]))
+
+(define change-names '(w:rPrChange w:pPrChange w:tblPrChange w:trPrChange w:tcPrChange
+                       w:sectPrChange w:tblGridChange w:tblPrExChange))
+
+;; keep: names of the current element's children that the change element never holds.
+(define (resolve-prop-change e decide keep)
+  (cond
+    [(not (x? e)) e]
+    [else
+     (define ch (for/first ([k (in-list (x-kids e))] #:when (and (x? k) (memq (x-name k) change-names))) k))
+     (define d (and ch (decide (string->symbol (substring (symbol->string (x-name ch)) 2)) (x-attrs ch))))
+     (case d
+       [(accept) (struct-copy x e [kids (remq ch (x-kids e))])]
+       [(reject)
+        (define old (for/first ([k (in-list (x-kids ch))] #:when (x? k)) k))
+        (define kept (filter (lambda (k) (and (x? k) (memq (x-name k) keep))) (x-kids e)))
+        (struct-copy x e [kids (append (if old (x-kids old) '()) kept)])]
+       [else e])]))
+
+(define (resolve-rpr rpr decide)
+  (and rpr (resolve-prop-change rpr decide '())))
+
+(define (resolve-inlines kids decide)
+  (append*
+   (for/list ([i (in-list kids)])
+     (cond
+       [(run? i) (list (struct-copy run i [rpr (resolve-rpr (run-rpr i) decide)]))]
+       [(rev? i)
+        (define inner (resolve-inlines (rev-kids i) decide))
+        (define inserted? (memq (rev-kind i) '(ins moveTo)))
+        (case (decide (rev-kind i) (rev-attrs i))
+          [(accept) (if inserted? inner '())]
+          [(reject) (if inserted? '() (map unwrap-deleted inner))]
+          [else (list (struct-copy rev i [kids inner]))])]
+       [(wrap? i) (list (struct-copy wrap i [kids (resolve-inlines (wrap-kids i) decide)]))]
+       [else (list i)]))))
+
+;; ---- paragraphs and the mark ---------------------------------------------------------------
+
+(define mark-kinds '((w:ins . mark-ins) (w:del . mark-del) (w:moveFrom . moveFrom) (w:moveTo . moveTo)))
+
+(define (mark-element ppr)
+  (define rpr (and ppr (x-kid ppr 'w:rPr)))
+  (and rpr (for/first ([k (in-list (x-kids rpr))] #:when (and (x? k) (assq (x-name k) mark-kinds))) k)))
+
+(define (clear-mark ppr)
+  (define rpr (x-kid ppr 'w:rPr))
+  (define rpr2 (struct-copy x rpr [kids (filter (lambda (k) (not (and (x? k) (assq (x-name k) mark-kinds)))) (x-kids rpr))]))
+  (struct-copy x ppr [kids (if (null? (x-kids rpr2))
+                               (remq rpr (x-kids ppr))
+                               (for/list ([k (in-list (x-kids ppr))]) (if (eq? k rpr) rpr2 k)))]))
+
+;; -> (values paragraph mark-goes?)
+(define (resolve-para p decide)
+  (define ppr0 (para-ppr p))
+  (define ppr1 (and ppr0
+                    (let* ([e (resolve-prop-change ppr0 decide '(w:rPr w:sectPr))]
+                           [rpr (x-kid e 'w:rPr)]
+                           [e (if rpr
+                                  (struct-copy x e [kids (for/list ([k (in-list (x-kids e))])
+                                                           (if (eq? k rpr) (resolve-rpr rpr decide) k))])
+                                  e)]
+                           [sect (x-kid e 'w:sectPr)])
+                      (if sect
+                          (struct-copy x e [kids (for/list ([k (in-list (x-kids e))])
+                                                   (if (eq? k sect) (resolve-prop-change sect decide '(w:headerReference w:footerReference)) k))])
+                          e))))
+  (define m (mark-element ppr1))
+  (define kind (and m (cdr (assq (x-name m) mark-kinds))))
+  (define d (and m (decide kind (x-attrs m))))
+  (define goes? (or (and (eq? kind 'mark-del) (eq? d 'accept)) (and (eq? kind 'mark-ins) (eq? d 'reject))))
+  (define ppr (if (memq d '(accept reject)) (clear-mark ppr1) ppr1))
+  (values (struct-copy para p [ppr ppr] [kids (resolve-inlines (para-kids p) decide)]) goes?))
+
+;; ---- blocks --------------------------------------------------------------------------------
+
+(define (row-mark r)
+  (define trpr (for/first ([k (in-list (row-kids r))] #:when (and (x? k) (eq? (x-name k) 'w:trPr))) k))
+  (define m (and trpr (for/first ([k (in-list (x-kids trpr))] #:when (and (x? k) (memq (x-name k) '(w:ins w:del)))) k)))
+  (values trpr m))
+
+(define (resolve-row r decide)
+  (define-values (trpr m) (row-mark r))
+  (define kind (and m (if (eq? (x-name m) 'w:ins) 'row-ins 'row-del)))
+  (define d (and m (decide kind (x-attrs m))))
+  (cond
+    [(or (and (eq? kind 'row-del) (eq? d 'accept)) (and (eq? kind 'row-ins) (eq? d 'reject))) '()]
+    [else
+     (list
+      (struct-copy row r
+                   [kids (for/list ([k (in-list (row-kids r))])
+                           (cond
+                             [(eq? k trpr)
+                              (define cleared (if d (struct-copy x trpr [kids (remq m (x-kids trpr))]) trpr))
+                              (resolve-prop-change cleared decide '())]
+                             [(cell? k) (struct-copy cell k [kids (resolve-blocks (cell-kids k) decide)])]
+                             [(x? k) (resolve-prop-change k decide '())]
+                             [else k]))]))]))
+
+(define (resolve-table t decide)
+  (struct-copy tbl t [kids (append* (for/list ([k (in-list (tbl-kids t))])
+                                      (cond [(row? k) (resolve-row k decide)]
+                                            [(x? k) (list (resolve-prop-change k decide '()))]
+                                            [else (list k)])))]))
+
+;; Islands a paragraph join may pass over: they mark positions, not content.
+(define pass-over '(w:bookmarkStart w:bookmarkEnd w:commentRangeStart w:commentRangeEnd w:proofErr
+                    w:permStart w:permEnd w:moveFromRangeStart w:moveFromRangeEnd
+                    w:moveToRangeStart w:moveToRangeEnd))
+
+(define (resolve-blocks bs decide)
+  ;; carry: #f, or (cons inlines carrier) -- paragraphs whose mark went, waiting to join the next.
+  (define out '())
+  (define (emit! b) (set! out (cons b out)))
+  (define carry #f)
+  (define (flush!)
+    (when carry
+      (define carrier (cdr carry))
+      (emit! (struct-copy para carrier [ppr (let ([pp (para-ppr carrier)]) (if (mark-element pp) (clear-mark pp) pp))]
+                          [kids (car carry)]))
+      (set! carry #f)))
+  (for ([b (in-list bs)])
+    (cond
+      [(para? b)
+       (define-values (p goes?) (resolve-para b decide))
+       (define joined (if carry (struct-copy para p [kids (append (car carry) (para-kids p))]) p))
+       (set! carry #f)
+       (if goes? (set! carry (cons (para-kids joined) joined)) (emit! joined))]
+      [(tbl? b) (flush!) (emit! (resolve-table b decide))]
+      [(and (x? b) (memq (x-name b) pass-over)) (emit! b)]
+      [(and (x? b) (eq? (x-name b) 'w:sectPr))
+       (flush!) (emit! (resolve-prop-change b decide '(w:headerReference w:footerReference)))]
+      [else (flush!) (emit! b)]))
+  (flush!)
+  (reverse out))
+
+;; -> (values blocks skipped), skipped counting the revisions `decide` left in place.
+(define (resolve-revisions bs decide)
+  (define skipped 0)
+  (define (counting kind attrs)
+    (define d (decide kind attrs))
+    (unless d (set! skipped (add1 skipped)))
+    d)
+  (define result (resolve-blocks bs counting))
+  (values result skipped))
+
+(define (all-but-moves d) (lambda (kind attrs) (if (memq kind '(moveFrom moveTo cell)) #f d)))
+(define (by-author who d)
+  (lambda (kind attrs) (and (not (memq kind '(moveFrom moveTo cell))) (equal? (attr attrs 'w:author) who) d)))
+
+(define (accept-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-moves 'accept))]) r))
+(define (reject-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-moves 'reject))]) r))
+(define (accept-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'accept))]) r))
+(define (reject-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'reject))]) r))
+
+;; The whole document: the body, and the paragraphs of footnotes, endnotes, comments, headers
+;; and footers. -> (values docx parts skipped), parts being (name . xdoc) to pass to
+;; docx->package #:parts.
+(define story-parts #rx"^word/(footnotes|endnotes|comments|header[0-9]*|footer[0-9]*)[.]xml$")
+(define story-containers '(w:footnote w:endnote w:comment))
+
+(define (resolve-docx d decide)
+  (define-values (body skipped) (resolve-revisions (docx-body d) decide))
+  (define total skipped)
+  (define (resolve-kids kids)
+    (define-values (r n) (resolve-revisions (x->blocks kids) decide))
+    (set! total (+ total n))
+    (blocks->x r))
+  (define parts
+    (for/list ([name (in-list (package-names (docx-pkg d)))] #:when (regexp-match? story-parts name))
+      (define xd (package-xdoc (docx-pkg d) name))
+      (define root (xdoc-root xd))
+      (define new-root
+        (if (memq (x-name root) '(w:hdr w:ftr))
+            (struct-copy x root [kids (resolve-kids (x-kids root))])
+            (struct-copy x root [kids (for/list ([k (in-list (x-kids root))])
+                                        (if (and (x? k) (memq (x-name k) story-containers))
+                                            (struct-copy x k [kids (resolve-kids (x-kids k))])
+                                            k))])))
+      (cons name (struct-copy xdoc xd [root new-root]))))
+  (values (docx-with-body d body) parts total))
+
+;; ---- listing -------------------------------------------------------------------------------
+
+(define (list-revisions bs)
+  (define out '())
+  (define (add! kind attrs text) (set! out (cons (revision kind (attr attrs 'w:author) (attr attrs 'w:date) text) out)))
+  (define (scan-props e)
+    (when (x? e)
+      (for ([k (in-list (x-kids e))] #:when (and (x? k) (memq (x-name k) change-names)))
+        (add! (string->symbol (substring (symbol->string (x-name k)) 2)) (x-attrs k) ""))))
+  (define (scan-inlines kids)
+    (for ([i (in-list kids)])
+      (cond
+        [(run? i) (scan-props (run-rpr i))]
+        [(rev? i) (add! (rev-kind i) (rev-attrs i) (para-text (para #f '() #f (list i)) #:view 'all))
+                  (scan-inlines (rev-kids i))]
+        [(wrap? i) (scan-inlines (wrap-kids i))])))
+  (let scan ([bs bs])
+    (for ([b (in-list bs)])
+      (cond
+        [(para? b)
+         (scan-props (para-ppr b))
+         (define m (mark-element (para-ppr b)))
+         (when m (add! (cdr (assq (x-name m) mark-kinds)) (x-attrs m) ""))
+         (scan-inlines (para-kids b))]
+        [(tbl? b)
+         (for ([r (in-list (tbl-kids b))] #:when (row? r))
+           (define-values (trpr m) (row-mark r))
+           (when m (add! (if (eq? (x-name m) 'w:ins) 'row-ins 'row-del) (x-attrs m) ""))
+           (for ([c (in-list (row-kids r))] #:when (cell? c)) (scan (cell-kids c))))])))
+  (reverse out))
