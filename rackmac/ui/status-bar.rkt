@@ -5,7 +5,8 @@
 ;; area. Layout and drawing are pure functions of their inputs (docs/UI-DESIGN.md 5.3/5.4),
 ;; so tests render to a bitmap-dc% instead of a real window.
 (require racket/class racket/gui/base racket/list
-         "../status.rkt" "../hook.rkt" "../command.rkt" "../theme.rkt" "tokens.rkt" "layout.rkt")
+         "../status.rkt" "../hook.rkt" "../command.rkt" "../theme.rkt" "tokens.rkt" "layout.rkt"
+         "definition-menu.rkt")
 (provide status-bar% layout-segments render-status font-for-width truncate-to-width
          (struct-out seg-view) compute-segments)
 
@@ -206,6 +207,12 @@
         [(motion enter) (set-hover! (hit-test (send e get-x) (send e get-y)))]
         [(leave) (set-hover! #f)]
         [(left-down) (activate! (hit-test (send e get-x) (send e get-y)))]
+        ;; right-click on a segment: Show Definition, of the line that added it
+        [(right-down)
+         (define s (hit-test (send e get-x) (send e get-y)))
+         (unless (and s (popup-definition-menu! this (list (cons 'status-segment (seg-view-name s)))
+                                                (send e get-x) (send e get-y)))
+           (super on-event e))]
         [else (super on-event e)]))
 
     (define/override (on-char e)

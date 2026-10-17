@@ -10,7 +10,8 @@
 ;; `make-main-frame`), so tests can inspect and drive its controls headless; the `open-settings`
 ;; command below is the only caller that shows it for real.
 (require racket/class racket/gui/base racket/list racket/string
-         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "layout.rkt")
+         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "layout.rkt"
+         "definition-menu.rkt")
 (provide make-settings-dialog)
 
 (define (friendly-title name) (default-title name))
@@ -65,7 +66,21 @@
 ;; the check-box%/choice%/text-field% for that registered setting (or #f).
 (define (make-settings-dialog)
   (define controls (make-hasheq))
-  (define dlg (new dialog% [label "Settings…"] [parent (ui-parent)]
+  ;; Right-click on a row: Show Definition, of the define-setting behind it.
+  (define (setting-of control)
+    (for/first ([(name c) (in-hash controls)] #:when (eq? c control)) name))
+  (define dlg (new (class dialog%
+                     (define/override (on-subwindow-event receiver e)
+                       (define name (and (send e button-down? 'right) (setting-of receiver)))
+                       (cond
+                         [name
+                          (define-values (sx sy) (send receiver client->screen (send e get-x) (send e get-y)))
+                          (define-values (x y) (send this screen->client sx sy))
+                          (or (popup-definition-menu! this (list (cons 'setting name)) x y)
+                              (super on-subwindow-event receiver e))]
+                         [else (super on-subwindow-event receiver e)]))
+                     (super-new))
+                   [label "Settings…"] [parent (ui-parent)]
                    [width 480] [style '(resize-border)]))
   (define body (new vertical-panel% [parent dlg] [border dialog-border] [spacing dialog-spacing]
                     [alignment '(left top)]))

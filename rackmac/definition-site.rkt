@@ -14,7 +14,8 @@
 ;; which then records only the file of the extension loading (`extension-site`). Existing
 ;; extensions keep working either way.
 (require syntax/location (for-syntax racket/base) "owner.rkt")
-(provide set-site! restore-site! definition-site define-site-alias extension-site)
+(provide set-site! restore-site! definition-site define-site-alias extension-site
+         definition-opener first-definition-site)
 
 (define sites (make-hash))   ; (cons kind name) -> srcloc
 
@@ -44,3 +45,13 @@
     (syntax-case stx ()
       [(_ . args) (quasisyntax (proc #:site (quote-srcloc (unsyntax stx)) . args))]
       [id (identifier? #'id) #'proc])))
+
+;; What Show Definition does with a srcloc: set by rackmac/show-definition.rkt, which opens the file
+;; at the line; a parameter so the painted and native surfaces in ui/ offer it without requiring
+;; the editor.
+(define definition-opener (make-parameter (lambda (loc) (void))))
+
+;; The first recorded site among candidates, each (cons kind name): a toolbar button's command
+;; before the line that put the button there.
+(define (first-definition-site candidates)
+  (for/or ([k+n (in-list candidates)]) (definition-site (car k+n) (cdr k+n))))

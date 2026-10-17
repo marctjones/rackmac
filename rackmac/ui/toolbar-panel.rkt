@@ -4,7 +4,8 @@
 ;; says it does not apply; hovering shows the command and its shortcut in the status bar.
 ;; With no document showing (the start screen), document tools are left off the row.
 (require racket/class racket/gui/base racket/list racket/string
-         "../toolbar.rkt" "../command.rkt" "../hook.rkt" "icons.rkt" "layout.rkt" "context-menu.rkt")
+         "../toolbar.rkt" "../command.rkt" "../hook.rkt" "icons.rkt" "layout.rkt" "context-menu.rkt"
+         "definition-menu.rkt")
 (provide toolbar-panel% toolbar-hint)
 
 (define (toolbar-hint name)
@@ -22,6 +23,7 @@
     ;; from a panel one by one, but a whole panel can be.
     (define row #f)
     (define buttons (make-hasheq))          ; button% -> command name
+    (define button-items (make-hasheq))     ; button% -> its toolbar-item (for Show Definition)
     (define shown-mode #f)
     (define shown-document? 'unset)
 
@@ -90,6 +92,7 @@
                                         [else (run-command/safe name) (run-hook 'focus-editor)]))])])
              (when popup (hash-set! popups name popup))
              (hash-set! buttons b name)
+             (hash-set! button-items b it)
              (hash-set! shown-checked b (cons on? end?))
              b)))
 
@@ -98,6 +101,7 @@
       (set! shown-mode mode)
       (set! shown-document? document?)
       (hash-clear! buttons)
+      (hash-clear! button-items)
       (hash-clear! popups)
       (define new-row (new horizontal-panel% [parent this] [style '(deleted)] [spacing toolbar-spacing]
                            [alignment '(left center)] [stretchable-height #f]))
@@ -135,6 +139,8 @@
       (and b (car (hash-ref shown-checked b (cons #f #f)))))
 
     ;; Hover hint: the command and its shortcut in the status bar (there is no tooltip API).
+    ;; Hover shows the hint; a right-click offers Show Definition, of the command the button runs
+    ;; (what a person asking "where is this?" wants), else of the line that put it on the toolbar.
     (define/override (on-subwindow-event receiver e)
       (define name (hash-ref buttons receiver #f))
       (when name
@@ -142,4 +148,13 @@
           [(enter) (run-hook 'echo (toolbar-hint name))]
           [(leave) (run-hook 'echo "")]
           [else (void)]))
-      (super on-subwindow-event receiver e))))
+      (cond
+        [(and name (send e button-down? 'right))
+         (define it (hash-ref button-items receiver #f))
+         (define-values (sx sy) (send receiver client->screen (send e get-x) (send e get-y)))
+         (define-values (x y) (send this screen->client sx sy))
+         (popup-definition-menu! this (list (cons 'command name)
+                                            (cons 'toolbar-item (cons name (and it (toolbar-item-mode it)))))
+                                 x y)
+         #t]
+        [else (super on-subwindow-event receiver e)]))))
