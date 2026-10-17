@@ -19,6 +19,10 @@ What is built so far:
 - `numbering.rkt`: numbering labels (Article I, Section 1.01, (a), (i)) from `numbering.xml`
   and styles; anything not modelled is labelled "?", never guessed.
 - `comments.rkt`: comments with authors, anchors, reply threads and resolved state (read only).
+- `styles.rkt`: effective paragraph and run formatting from defaults, style chains, numbering and
+  direct formatting, with the specification's toggle rule for bold, italic and the like.
+
+`racket rackmac-docx/tests/bench.rkt` times a 10 MB `document.xml` through the model.
 
 Compare from the command line (the author defaults to your full name):
 

@@ -19,7 +19,7 @@
 ;; body), and a paragraph whose numbering uses anything modelled here not at all gets the label
 ;; "?" with `unsupported?` set, never a guessed number.
 (require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt")
-(provide (struct-out label) numbering-labels format-number docx-numbering-labels)
+(provide (struct-out label) numbering-labels format-number docx-numbering-labels level-ppr part-root)
 
 (struct label (text suffix level num-id unsupported?) #:transparent) ; suffix: 'tab 'space 'nothing
 (struct lvl (start fmt text restart legal? suffix) #:transparent)
@@ -215,6 +215,21 @@
                   (label text (lvl-suffix L) ilvl num-id #f))])]))
       (when (para-id p) (hash-set! out (para-id p) lab))))
   out)
+
+;; The paragraph properties a numbering level gives its paragraphs (the w:lvl's own w:pPr, usually
+;; its indents), or #f: from the w:num's level override when it has a w:lvl, else the abstract
+;; definition. Abstract definitions reached through w:numStyleLink are not followed here.
+(define (level-ppr numbering-root num-id ilvl)
+  (define kids (if numbering-root (x-elements numbering-root) '()))
+  (define num (for/first ([e (in-list kids)] #:when (and (eq? (x-name e) 'w:num) (equal? (x-attr e 'w:numId) num-id))) e))
+  (define (lvl-in e) (for/first ([l (in-list (x-kids-named e 'w:lvl))] #:when (equal? (int (x-attr l 'w:ilvl) 0) ilvl)) l))
+  (define override
+    (and num (for/first ([o (in-list (x-kids-named num 'w:lvlOverride))] #:when (equal? (int (x-attr o 'w:ilvl) 0) ilvl))
+               (x-kid o 'w:lvl))))
+  (define abs-id (and num (val num 'w:abstractNumId)))
+  (define abstract (and abs-id (for/first ([e (in-list kids)] #:when (and (eq? (x-name e) 'w:abstractNum) (equal? (x-attr e 'w:abstractNumId) abs-id))) e)))
+  (define l (or override (and abstract (lvl-in abstract))))
+  (and l (x-kid l 'w:pPr)))
 
 (define (docx-numbering-labels d #:view [view 'accepted])
   (numbering-labels (if (eq? view 'accepted) (accept-all (docx-body d)) (reject-all (docx-body d)))

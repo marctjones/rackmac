@@ -531,7 +531,17 @@ a mark survives Accept All when its paragraph is kept or inserted and Reject All
 survival of each view's segment moves onto the segment's last paragraph, and a mark surviving neither view is a join;
 500 random document pairs check that Accept All gives the revised document and Reject All the original. Not yet
 checked: Word opening our files and the numbering oracle (§7.2, checks 3 and 4), since Word is not installed on the
-development Mac. `rd-spike-view` is done: GO with conditions (§4.2, `docs/spikes/docx-view.md`).
+development Mac. `rd-spike-view` is done: GO with conditions (§4.2, `docs/spikes/docx-view.md`). Effective
+formatting for the read view (`styles.rkt`: defaults, paragraph and character style chains, numbering indents and
+direct formatting, with the toggle rule of ECMA-376 §17.7.3) is built, and §7.2's check 2 is measured
+(`rackmac-docx/tests/bench.rkt`). For a generated 10 MB `document.xml` of 17,000 paragraphs with revisions:
+- opening the model takes about 1.5 s, about half of it the `xml` reader;
+- writing it back takes 0.66 s, and the round trip stays exact;
+- Accept All takes 14 ms, numbering 85 ms, and resolving every run's formatting 59 ms.
+
+The model now also keeps paragraph IDs unique when a file repeats a `w14:paraId`. Track 0's bytes codec is on branch
+`docling-mode` at `684262e`, not yet on main. `rd-open` and `rd-save` will be based on it when they start; they wait
+on `rd-view-read`, which waits on Track 3's panel API.
 
 **Phase 0, spikes, before any gate** (about 1.5 to 2 weeks):
 
@@ -550,7 +560,7 @@ development Mac. `rd-spike-view` is done: GO with conditions (§4.2, `docs/spike
 | `rd-numbering` | Numbering engine (§3.2), with the "?" label for anything unmodelled | L | labels equal Word's PDF on the oracle set and on the corpus | `rd-read` |
 | `rd-revisions` | Revisions model: every revision kind read; accept and reject (one, all, by author) as pure functions | M | accept-all and reject-all equal Word's own accepted and rejected copies of corpus files | `rd-read` |
 | `rd-comments` | Comments: `comments.xml` and `commentsExtended.xml` (the newer parts kept consistent): threads, replies, resolved | M | threads and resolved state equal what Word shows on corpus files | `rd-read` |
-| `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
+| `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when`. Selection, copy, find and insert do not assume offset ranges: Track 4's tables are a second implementer that is not a `text%`, with cell-range selections, and `frame.rkt` must show a view that is not an `editor-canvas%` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
 | `rd-view-read` | Read-only `.docx` pane: `NSTextView` hosting from the spike, projection of the subset, numbering labels, islands, revisions colored by author, markup choices | L | goldens of a sample document at 1× and 2×; release on close tested; the 200-page fixture opens under 2 s | `rd-spike-view`, `rd-numbering`, `rd-revisions`, `rd-surface` |
 | `rd-comments-pane` | The document's comments in the shared annotation panel (Track 3, foundations item 6), read-only: threads, state, selection in sync | M | selecting a thread selects its range, and the reverse; tests through the panel | `rd-view-read`, `rd-comments`, Track 3's panel |
 | `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library) through the Track 0 codec (foundations item 2): `#:sniff` on the file's first 4 KB of bytes, the load half from bytes to the core model; its text in Library search (`DESIGN.md:589`). Today a `.docx` cannot reach its Language: `load-path!` decodes before choosing one (`rackmac/buffer.rkt:186`) and a null byte locks the file as binary (`rackmac/fileio.rkt:83`, `buffer.rkt:202`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read`, Track 0's codec |

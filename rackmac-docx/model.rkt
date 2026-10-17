@@ -50,7 +50,11 @@
 (define revision-kinds '((w:ins . ins) (w:del . del) (w:moveFrom . moveFrom) (w:moveTo . moveTo)))
 (define wrapper-names '(w:hyperlink w:fldSimple w:smartTag w:customXml w:bdo w:dir))
 
+;; Paragraph IDs while a document is read: w14:paraId when the file has one that is not taken yet
+;; (copied paragraphs can repeat an ID), otherwise a fresh "rdN", which no w14:paraId (eight hex
+;; digits) can equal.
 (define id-counter (make-parameter #f))
+(define ids-seen (make-parameter #f))
 (define (fresh-id!)
   (define b (id-counter))
   (set-box! b (add1 (unbox b)))
@@ -67,7 +71,13 @@
 (define (x->para e)
   (define kids (structural (x-kids e)))
   (define ppr (for/first ([k (in-list kids)] #:when (and (x? k) (eq? (x-name k) 'w:pPr))) k))
-  (para (or (x-attr e 'w14:paraId) (if (id-counter) (fresh-id!) #f))
+  (define pid (x-attr e 'w14:paraId))
+  (define seen (ids-seen))
+  (para (cond
+          [(and pid seen (not (hash-ref seen pid #f))) (hash-set! seen pid #t) pid]
+          [(and pid (not seen)) pid]
+          [(id-counter) (fresh-id!)]
+          [else #f])
         (x-attrs e)
         ppr
         (for/list ([k (in-list kids)] #:unless (eq? k ppr)) (x->inline k))))
@@ -162,7 +172,7 @@
   (define rename (and (not (string=? prefix "w")) prefix))
   (define root (if rename (rename-prefix (xdoc-root d) rename "w") (xdoc-root d)))
   (define body-x (or (x-kid root 'w:body) (x 'w:body '() '())))
-  (define body (parameterize ([id-counter (box 0)]) (x->blocks (x-kids body-x))))
+  (define body (parameterize ([id-counter (box 0)] [ids-seen (make-hash)]) (x->blocks (x-kids body-x))))
   (docx pk main d body body (x-attrs body-x) rename))
 
 (define (docx-with-body d body) (struct-copy docx d [body body]))

@@ -65,6 +65,10 @@
   (define d (open-body (string-append "<w:p w14:paraId=\"1A2B3C4D\">" (r "x") "</w:p>" (p (r "y")) (p (r "z")))))
   (check-equal? (map para-id (docx-body d)) '("1A2B3C4D" "rd1" "rd2")))
 
+(test-case "a repeated w14:paraId is not reused: IDs stay unique"
+  (define d (open-body (string-append "<w:p w14:paraId=\"0000AAAA\">" (r "x") "</w:p>" "<w:p w14:paraId=\"0000AAAA\">" (r "y") "</w:p>")))
+  (check-equal? (map para-id (docx-body d)) '("0000AAAA" "rd1")))
+
 (test-case "an unedited document saves as it was read; an edited one changes only document.xml"
   (define pk (make-package (doc-xml (p (r "x")))))
   (define d (open-docx pk))
