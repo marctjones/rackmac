@@ -31,8 +31,11 @@ conventions.
 
 Rackmac keeps the architecture and replaces the surface:
 
-- **Architecture from Emacs:** everything is a command, everything is a buffer, modes
-  compose, the running editor is scriptable and redefinable, documentation is built in.
+- **Architecture from Emacs:** everything is a command, modes compose, the running editor is
+  scriptable and redefinable, documentation is built in. Only documents are buffers: every other
+  surface (palette, settings, toolbar, menus, status bar, sidebar) is a registry drawn by native
+  controls, the same registries an extension uses (`docs/PRODUCT.md`, "How the programming power
+  stays available without being in the way").
 - **Conventions from modern apps:** `Cmd/Ctrl+S`, `Cmd/Ctrl+Z`, `Cmd/Ctrl+P`, multi-cursor,
   command palette, native menus, tabs, dark mode, drag-and-drop, session restore.
 - **Language:** Racket. It is the closest living relative of Lisp with the tools Emacs Lisp
@@ -54,6 +57,82 @@ Rackmac keeps the architecture and replaces the surface:
 5. **One data model per concern.** One text model, one command model, one keymap model, one
    mode model. Packages extend them; they don't invent parallel ones.
 6. **Discoverability.** Every command, variable, and mode has a docstring and shows up in the palette and help.
+
+### Shared foundations (approved by the owner, 2026-10-17)
+
+_Principle 5 applied to documents. Three tracks build on these and none builds its own: Track 1, the `.docx`
+editor (`docs/RICH-DOCUMENTS-DESIGN.md`); Track 2, the Docling editor (`docs/DOCLING-MODE-DESIGN.md`); Track 3,
+text-first surfaces and small languages (`docs/TEXT-FIRST-SURFACES-DESIGN.md`). Track 0 is this section plus the
+one small change that builds items 2 to 4 and 7._
+
+1. **One owner per document.** Every open document has exactly one in-memory owner of its state. Undo lives with
+   the owner, and every other representation is derived from it and never edited on its own.
+
+   | Kind | Owner | Derived from it |
+   |---|---|---|
+   | Markdown, plain text, code | the `text%` (`buffer%`) | the file, the parse tree, the Formatted view's styles |
+   | Docling JSON | the `text%` plus its item-head snips | the Docling model, built at save; the file |
+   | `.docx` | the core model (`rackmac-docx`) | the view's text storage; the file |
+   | Text-first files (settings, shortcuts) | the file's text | the parsed objects; the native controls that show them |
+
+2. **Load and save through a codec that works on bytes.** A Language may supply a codec with two halves: bytes to
+   editor content on load, and document to bytes on save. The default is today's path (`decode-file` then insert;
+   `encode-text` of `document-text`), so Markdown, plain text and code don't change. Detection also runs on bytes,
+   before decoding: a Language's `#:sniff` sees the first 4 KB of the file, beside `#:files` and `#:first-line`. Today
+   `load-path!` decodes first (`rackmac/buffer.rkt:186`), and a null byte locks the file as binary
+   (`rackmac/fileio.rkt:83`, `buffer.rkt:202`), so a zip never reaches its Language. Recovery goes through the same
+   codec: a snapshot stores the bytes the save half produces and is restored through the load half, instead of
+   inserting text straight into the buffer (`rackmac/recovery.rkt:251-254` today).
+
+3. **Names.** `document<%>` is the interface commands use to edit the current document: selection, insert,
+   delete, undo, find, copy, word count, save, modified state, focus. `buffer%` implements it first and the `.docx`
+   view later; it is the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`).
+   `text-projection<%>` is the read-only text that a surface which is not a document (the picker, Library lists, the
+   outline) gives to Copy, Select All, Find and Open as Document. "Surface" stays the name of the paper color token.
+
+4. **One anchor.** A place in a document is `(anchor document version locator)`. The locator is an offset range in
+   documents the `text%` owns, and `(block-id . offset)` in documents a model owns. An anchor whose version no longer
+   matches is stale. `buffer%` gains the edit-version counter that `docs/ASSISTANT-DESIGN.md` already assumes for
+   `propose_edit`, and positions are carried across patches with `map-position`.
+
+5. **One patch library.** `rackmac-markdown/edits.rkt` (`edit`, `apply-edits`, `map-position`) does not depend on
+   Markdown. A small app module re-exports it as the general patch library (for example `rackmac/patch.rkt`), so a
+   settings language doesn't depend on the Markdown library.
+
+6. **One annotation model, one native panel.** A comment or suggestion is `{anchor, author, time, text, kind
+   (comment, or suggestion with a replacement), state (open, resolved or outdated), replies}`. One native panel on
+   the right shows them for every kind of document. Storage depends on the format: the notes layer in Docling,
+   `comments.xml` in `.docx`, and never the file for Markdown (the panel and Save Review as Note only). One
+   `author-name` setting serves both editors.
+
+7. **Shared painting and state.** One strikethrough painter on `'paint-document`, extracted from `paint-cancelled!`
+   (`rackmac/md-checkbox.rkt:205`) and fed by each document (Markdown's `~~strike~~` spans and cancelled tasks,
+   Docling's struck runs), so Markdown strikethrough finally renders. Subscript and superscript live in the same
+   module. "Read-only, with a reason" is one piece of buffer state (a binary file, a newer Docling schema, a `.docx`
+   open in Word, Review mode).
+
+8. **Decision for the owner: comments and tracked changes in files.** `docs/PRODUCT.md`'s "no tracked changes or
+   comments" is currently bent three ways: the `.docx` proposal's pending line, the Docling design's exception, and
+   the assistant's Suggestions panel. Proposed single wording: _"Rackmac never writes a comment or tracked change
+   into a Markdown note. In formats that carry them natively (.docx, Docling) it shows them faithfully and, where
+   editing is enabled, writes them only as that format's own attributed revisions and comments."_ Until this is
+   decided, the `.docx` core and Docling's viewing and text-editing phases go ahead; `rd-ops` and
+   `dl-comments-edit` wait.
+
+**Who owns the shared files.**
+
+| Files | Owner | Others |
+|---|---|---|
+| `buffer.rkt`, `mode.rkt`, `fileio.rkt`, `recovery.rkt`, `doc-text.rkt`, the strike module | Track 2's session, as Track 0, in one small commit before Docling phase 1 | Track 1 reuses the codec at `rd-open` and `rd-save` |
+| `command.rkt`, `settings.rkt`, `store.rkt`, `ui/settings-dialog.rkt`, Activity in `editor.rkt`, the panel API and the annotation panel | Track 3 | Tracks 1 and 2 show their comments in the shared panel |
+| `commands.rkt`, `frame.rkt`, `current-document` in `editor.rkt` | Track 1, at `rd-surface`, after Track 3's panel API | — |
+| `headings.rkt`, `library/outline.rkt` | Track 3 makes headings a Language capability | Track 2 implements it for Docling |
+| `modes.rkt`, `app.rkt` | whichever track lands first; one `require` line per track | — |
+| `DESIGN.md` §1, `docs/PRODUCT.md` | the owner | — |
+
+**Order.** (1) The owner approved this section on 2026-10-17; item 8 is still open. (2) Track 0 lands as one small commit. (3) The
+`.docx` core proceeds in parallel; it touches no app file until `rd-surface`. (4) Docling phase 1, on the codec.
+(5) Track 3. (6) The `.docx` editing view, on `document<%>` and the shared panel.
 
 ## 2. Why Racket fits
 

@@ -158,8 +158,8 @@
    "  3. Come back to Rackmac and choose Help > Get Pollen again. Rackmac will notice Pollen, and "
    "Pollen files will open with their own Language.\n\n"
    "A Pollen project is a program. Starting its server runs the project's code, so Rackmac asks "
-   "first when the project is outside your Library folders. Nothing starts when you open or save a "
-   "file.\n"))
+   "first, once for each project until you quit, even inside your Library folders. Nothing starts "
+   "when you open or save a file.\n"))
 
 (define (show-note! name text)
   (define b (or (for/first ([x (all-buffers)] #:when (equal? (send x get-name) name)) x)

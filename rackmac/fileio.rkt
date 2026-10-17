@@ -54,10 +54,20 @@
 
 ;; ---- line endings -------------------------------------------------------
 
+;; Counted in one pass, without building a list of every position: a large file (a Docling
+;; document can be megabytes of JSON) has hundreds of thousands of line endings.
 (define (detect-eol s)
-  (define crlf (length (regexp-match-positions* #rx"\r\n" s)))
-  (define cr (- (length (regexp-match-positions* #rx"\r" s)) crlf))
-  (define lf (- (length (regexp-match-positions* #rx"\n" s)) crlf))
+  (define n (string-length s))
+  (define-values (lf crlf cr)
+    (let loop ([i 0] [lf 0] [crlf 0] [cr 0])
+      (cond
+        [(= i n) (values lf crlf cr)]
+        [(char=? (string-ref s i) #\return)
+         (if (and (< (add1 i) n) (char=? (string-ref s (add1 i)) #\newline))
+             (loop (+ i 2) lf (add1 crlf) cr)
+             (loop (add1 i) lf crlf (add1 cr)))]
+        [(char=? (string-ref s i) #\newline) (loop (add1 i) (add1 lf) crlf cr)]
+        [else (loop (add1 i) lf crlf cr)])))
   (define kinds (filter (lambda (p) (> (cdr p) 0)) (list (cons "\n" lf) (cons "\r\n" crlf) (cons "\r" cr))))
   (cond [(null? kinds) (values "\n" #f)]
         [(null? (cdr kinds)) (values (car (car kinds)) #f)]

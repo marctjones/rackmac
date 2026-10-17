@@ -12,7 +12,8 @@
          menu-for-title menu-item-for refresh-menu-enabled! tab-context-menu-groups
          register-submenu!
          register-start-screen! main-start-panel start-screen-shown? show-start-screen!
-         register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!)
+         register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
+         register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!)
 
 (define frame #f)
 (define (main-frame) frame)
@@ -35,7 +36,8 @@
   ;; and it is shown) beside the document area (the tabs, or the start screen).
   (send body change-children
         (lambda (cs) (append (if (and sidebar show-sidebar?) (list sidebar) '())
-                             (list (if show-start-screen? start-panel tabs))))))
+                             (list (if show-start-screen? start-panel tabs))
+                             (if (right-slot-shown?) (list right-slot) '())))))
 
 ;; ---- Library sidebar (#273 lib-sidebar) -------------------------------------
 ;; Built by rackmac/library/sidebar.rkt through `register-sidebar!` (a builder, like the start
@@ -54,6 +56,21 @@
   (when frame
     (layout-rows!)
     (send start-panel refresh)))   ; the start screen lists Recent only while the sidebar is hidden
+
+;; ---- right-hand slot (DESIGN.md §1, Shared foundations item 6) ----------------
+;; Built by rackmac/panels.rkt through `register-right-slot!`, the same way as the sidebar (the
+;; builder returns the panel and whether it starts shown): frame.rkt only places it right of the
+;; document area and shows or hides it. What it holds (registered panels: comments today, the
+;; assistant later) is decided there.
+(define right-slot #f)
+(define (main-right-slot) right-slot)
+(define right-slot-builder #f)
+(define (register-right-slot! builder) (set! right-slot-builder builder))
+(define show-right-slot? #f)
+(define (right-slot-shown?) (and right-slot show-right-slot? #t))
+(define (set-right-slot-shown! on?)
+  (set! show-right-slot? (and on? #t))
+  (when frame (layout-rows!)))
 (define menu-bar #f)
 (define tabs #f)
 (define canvas #f)
@@ -239,6 +256,10 @@
     (define-values (panel shown?) (sidebar-builder body))
     (set! sidebar panel)
     (set! show-sidebar? (and shown? #t)))
+  (when right-slot-builder
+    (define-values (panel shown?) (right-slot-builder body))
+    (set! right-slot panel)
+    (set! show-right-slot? (and shown? #t)))
   (build-status-bar!)
 
   (add-hook! 'buffers-changed refresh-tabs!)

@@ -54,3 +54,7 @@
   (if measure
       (max editor-inset-x (quotient (- view-width (inexact->exact (ceiling measure))) 2))
       editor-inset-x))
+
+;; The right-hand slot (rackmac/panels.rkt): 320 px, mirroring the Library on the left
+;; (docs/ASSISTANT-DESIGN.md §1.1 sizes the assistant panel that will share it).
+(define right-slot-width 320)
