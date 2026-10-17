@@ -62,6 +62,23 @@ state, whose reasons already include "a `.docx` open in Word" (foundations item 
 and `set-read-only!` in Track 0, not the older `file-note` local. Merging a co-author's concurrent
 changes is out of scope.
 
+**Restrictions a document carries, and overriding them** (`rackmac-docx/protection.rkt`, built). Word's Restrict
+Editing (read only, comments only, tracked changes only, forms only), Mark as Final and "recommend read-only" are flags
+in the file, not encryption, and Word itself lets them be stopped. Rackmac shows them in the banner and honours them by
+default. The person can override them in one of two deliberate ways:
+- **Edit anyway, keeping the restriction in the saved file.** This is a session decision and writes nothing. For
+  "tracked changes only", Rackmac simply edits in track mode, as Word does.
+- **Remove protection…** This is a separate command that rewrites `settings.xml` and the Mark as Final property. For
+  "tracked changes only" it shows the override warning first. Sending back changes the other side cannot see can be
+  taken as misleading them, so the action is recorded in the Activity log and a banner stays while it is in effect.
+
+Three related cases:
+- A password on a restriction is detected and reported; verifying it is later work.
+- Word's own "track changes on" setting is ordinary: it turns track mode on when the file opens, and it can be turned
+  off without any override.
+- A digitally signed document is broken by any save, so its protection is never removed. A file encrypted with a
+  password to open, like an old binary `.doc`, is refused at opening with a plain message.
+
 **Recommendation:** run the two spikes of §7 first (about two weeks), decide gate A with their results, and decide
 gates B and C with the read view in hand.
 
@@ -158,6 +175,23 @@ the writer puts back exactly what was read. This is the idea behind `source-snip
 positions and saving stay right. Islands make "preserve-only" in §3 cheap. Preserving is the default for everything,
 and a feature moves from island to model only when it becomes editable.
 
+**Nothing is hidden silently** (built: `objects.rkt`, `content.rkt`, `report.rkt`). Every run item, inline element
+and block the projection cannot show as text is classified, labelled and given one of three statuses:
+- `read-only`: shown, not editable (a picture, a content control's text).
+- `placeholder`: a labelled placeholder stands in and the content is not shown (a chart, a text box, an OLE object
+  named by its program, an equation, a check-box form field).
+- `not-shown`: nothing appears (imported altChunk content).
+
+An element the classifier does not know becomes an "Unsupported item" placeholder that names the element; it is
+never dropped. The content report lists every such item with where it is and a snippet of its text, so a text box's
+"DRAFT — Privileged" is readable from the list. It also lists hidden text, headers and footers (shown read-only),
+unusual page layout, revisions the core cannot resolve, the document's restrictions and its stale fields.
+
+The view opens with a banner whenever the report has anything a reader does not see as editable text (placeholder,
+not shown, hidden, restricted or stale): "4 things in this document need your attention", with Show Details and Open
+in Word. Every item is kept unchanged when saved. `racket rackmac-docx/report.rkt file.docx` prints the same report
+from the command line today.
+
 ## 3. The legal subset
 
 ### 3.1 What is in
@@ -182,21 +216,25 @@ placeholder in the view, with the element kept in the file as an island.
 | Keep with next | `w:keepNext` | editable |
 | Page break before | `w:pageBreakBefore` | editable |
 | Bullets and multilevel numbering (Article I / Section 1.01 / (a) / (i)) | `w:numPr` against `numbering.xml` (§3.2) | editable |
+| Tab stops and leaders (signature lines, captions) | `w:tabs`, merged across style layers (built) | editable |
+| Font, size and colour, including theme fonts and colours | `w:rFonts`, `w:sz`, `w:color`, through the theme (built) | editable |
+| Paragraph borders and shading, run shading | `w:pBdr`, `w:shd` (built) | shown; editing later |
+| Endnotes | `w:endnoteReference`, `endnotes.xml`, like footnotes (projected, built) | editable |
 | Footnotes | `w:footnoteReference`, `footnotes.xml` | editable |
-| Simple tables | `w:tbl` without merged or nested cells: text, rows, columns. In other tables cell text is editable and the structure preserve-only | editable |
+| Simple tables | `w:tbl` without merged or nested cells: text, rows, columns. Merged cells (`w:gridSpan`, `w:vMerge`) are projected and shown (built); in such tables cell text is editable and the structure preserve-only | editable |
 | Page breaks | `w:br w:type="page"` | editable |
 | Links | `w:hyperlink` with a relationship or an anchor | editable |
 | Tracked insertions, deletions and formatting changes | `w:ins`, `w:del` with `w:delText`, `w:rPrChange`, `w:pPrChange`, paragraph-mark revisions | shown at gate A, editable at gate C |
 | Comments with replies and resolved state | `comments.xml` plus `commentsExtended.xml` (`w15:commentEx`, `w15:paraIdParent`, `w15:done`). Newer Word versions also write `commentsIds.xml` and `commentsExtensible.xml`, which are kept consistent (verify in the core spike) | shown at gate A, editable at gate C |
 | Accept and reject: one, all, by author | model functions (§3.3) | gate C |
 | Compare | §1 | gate A |
-| Headers and footers | `header*.xml`, `footer*.xml` | preserve-only |
+| Headers and footers | `header*.xml`, `footer*.xml`: projected per section as read-only stories (built); editing their text is planned | preserve-only, to become editable |
 | Sections, page size, margins | `w:sectPr` | preserve-only |
-| Fields and cross-references | `w:fldSimple`, `w:fldChar` and `w:instrText`; the cached result is shown | preserve-only |
-| Table of contents | a field or content control; the cached result is shown | preserve-only |
+| Fields and cross-references | `w:fldSimple`, `w:fldChar` and `w:instrText`; the stored result is shown, every field is checked, and stale cross-references and SEQ numbers are updated where unambiguous (built, §3.4) | shown, checked, updated where safe |
+| Table of contents | a field or content control; the stored result is shown and reported as Word's to rebuild | preserve-only |
 | Content controls | `w:sdt` | preserve-only |
 | Images | inline `w:drawing`: shown, not resized | preserve-only |
-| Moves | `w:moveFrom`, `w:moveTo`: shown as moved text; Accept All and Reject All skip them and say so | preserve-only |
+| Moves | `w:moveFrom`, `w:moveTo`: shown as moved text; accepted and rejected like deletions and insertions, range markers removed (built) | editable at gate C, accepted and rejected now |
 | Text boxes, shapes, equations, charts, SmartArt, embedded objects, legacy form fields, columns | | out |
 | `.doc` (binary), `.docm` (macros), encrypted or rights-managed files, Strict OOXML | | out: refused with a plain message |
 
@@ -247,6 +285,38 @@ behavior, so a counterparty sees what they expect:
 
 With track mode off, operations edit the text directly and existing revisions are left alone. An untracked edit
 inside someone's revision splits it; how Word attributes such an edit is checked on the corpus.
+
+### 3.4 Fields: checked, and updated only where it cannot be wrong
+
+A renumbered contract whose "Section 2.01" references were not updated says something it does not mean. Word stores
+each field's last result, and `rackmac-docx/fields.rkt` (built) checks every one. Each field gets one of these
+statuses:
+- **current:** the stored result is still right.
+- **stale:** a REF to a renumbered paragraph or to bookmarked text that changed, or an out-of-order SEQ number.
+- **missing-target:** the field refers to a bookmark that is gone.
+- **page-dependent:** PAGE, NUMPAGES, PAGEREF. Rackmac does not paginate, and Word updates these when it prints.
+- **word-updates:** TOC, TOA, INDEX, which Word rebuilds.
+- **not-checked:** anything else.
+
+Following the numbering engine's rule, nothing is guessed. A numbered cross-reference counts as stale only when its
+stored text is recognisably a label of the target's numbering level: the whole label ("Section 1.01") or its number
+alone ("1.01"). `update-fields` changes only stale REF and SEQ results of that kind, each into the same form it had,
+optionally as tracked changes. It touches only fields whose begin, separator and end sit in runs of their own at the
+top level of one paragraph, with no tracked change in the result. Every other stale field is listed in the banner
+for the person to fix or to update in Word. Still to verify against Word: what `\n` and `\w` produce, which are left
+not-checked meanwhile.
+
+### 3.5 Before sending
+
+`rackmac-docx/scrub.rkt` (built) makes the copy that leaves the firm, and each removal is chosen and reported:
+- **Tracked changes:** kept, accepted or rejected; kept is the default, because nothing changes the text unless asked.
+- **Comments:** removed, with their ranges, references and reply parts.
+- **Author names:** replaced with "Author" on whatever revisions and comments remain.
+- **Personal properties:** author, last-modified-by, company and manager cleared.
+- **Editing-session identifiers (rsids):** removed.
+- **Custom properties:** kept unless asked, because a firm's document-management ID lives there.
+
+Hidden text is reported, not removed: the person decides.
 
 ## 4. The view
 
@@ -617,6 +687,20 @@ rows: only `rd-compare-ui` needs the view.
 |---|---|---|---|---|
 | `rd-odt` | ODF reader and writer into the same model: out-of-line changes mapped (§5.2), `mimetype` first and stored | L | round trip on an ODT corpus (canonical `content.xml`); LibreOffice opens our files with revisions and comments as written | `rd-write`, `rd-revisions`, `rd-comments` |
 | `rd-pages-import` | Import a `.pages` through Pages' export to Word (§5.3) | S | with Pages installed, a `.pages` arrives as a `.docx` copy and opens; without Pages the message explains what to do; the Automation prompt is handled | `rd-open` |
+
+**Added 2026-10-17 after reviewing the subset against how lawyers work.** The core of each row below is built
+(`d57ca98`, `639f133`, `41a02a2`); what remains is the view and its commands, after `rd-view-read`:
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-banner` | The content report as the view's banner, with Show Details (each item and where it is) and Open in Word; placeholders drawn with their labels | M | a document with each kind of unsupported content opens with the banner listing it; clicking an item selects its place | `rd-view-read` |
+| `rd-protection-ui` | Restrictions honoured (read-only with the reason; track mode forced for "tracked changes only"); Edit Anyway for the session; Remove Protection… with the override warning, an Activity log entry and a lasting banner; Word's track-changes setting opens in track mode | M | each restriction kind behaves as §0 says; the warning is shown before tracked-changes protection is removed; signed documents refuse | `rd-view-read`, `rd-surface` |
+| `rd-fields-ui` | Stale and broken cross-references in the banner; Update Cross-References (tracked in track mode); page fields and TOCs labelled as Word's | S | the corpus and test documents update as `fields-test` expects, through the command | `rd-banner` |
+| `rd-scrub-ui` | File > Prepare to Send…: the scrub's choices in a dialog, a copy written beside the original, the report shown | S | the dialog's choices map one to one to `scrub-package`'s; the original is never changed | `rd-open` |
+| `rd-stories-view` | Headers and footers in a pane per section, notes in a pane below, read-only; then their text editable | M | the stories project as `projection-test` expects; editing a header saves into its own part | `rd-view-read`, `rd-ops` for editing |
+| `rd-tabs-view` | Tab stops with leaders, borders and shading, merged cells drawn (NSTextTab, NSTextTableBlock spans) | M | goldens of a signature block, a pleading caption and a schedule with merged cells | `rd-view-read` |
+| `rd-page-estimate` | Page breaks drawn and an approximate page count; page-exact output through Word or its PDF | S | the estimate is labelled approximate; nothing claims Word's pagination | `rd-view-read` |
+| `rd-protection-password` | Verify a restriction's password (the hash Word stores, SHA-512 with salt and spin count) | S | Word-made test files verify; a wrong password is refused | — |
 
 ## 9. Risks
 
