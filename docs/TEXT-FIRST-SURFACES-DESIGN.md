@@ -1,10 +1,10 @@
 # Text-first surfaces: design
 
 _Proposal for the owner and maintainer, 2026-10-17, revised the same day. This is **Track 3** of the four tracks in
-the draft "Shared foundations" subsection of DESIGN.md §1 (in the owner's checkout, awaiting review): text-first
+the "Shared foundations" subsection of DESIGN.md §1, approved by the owner on 2026-10-17 (main, db866ab): text-first
 surfaces and small languages. It addresses the weaknesses of the approach in DESIGN.md §1 and docs/PRODUCT.md:96,
 where only documents are buffers (`text%`) and every other surface is a registry drawn by native controls, and it
-designs the shared pieces Track 3 owns (§0.1). **Nothing here is decided, no code has changed, and implementation
+designs the shared pieces Track 3 owns (§0.1). **Nothing proposed here is decided yet, no code has changed, and implementation
 waits for the owner's go-ahead.** The owner is asked to decide: (1) whether durable configuration becomes text
 first, changed only by positional patches (§2); (2) whether settings move to a `#lang rackmac/settings` file, which
 **reverses REPLAN §6's recorded decision to use `put-preferences`** (docs/REPLAN.md:226) for settings (§3.1);
@@ -35,7 +35,7 @@ is right for an office app and costs four things:
    use site; `define-setting` (rackmac/settings.rkt:84) and `define-mode` (rackmac/mode.rkt:30) are
    `define-syntax-rule`s with the same result; `add-toolbar-item!`, `add-context-item!` and `add-status-segment!`
    are plain functions (rackmac/toolbar.rkt:31, rackmac/context-menu.rkt:25, rackmac/status.rkt:22). DESIGN.md §7
-   promises `find-definition` reading "metadata straight from the registries" (DESIGN.md:318); that metadata is not
+   promises `find-definition` reading "metadata straight from the registries" (DESIGN.md:397); that metadata is not
    recorded.
 4. **Each native surface costs its own widget code.** The sidebar paints its own list (rackmac/ui/sidebar.rkt, 516
    lines) because mrlib/hierlist's selection color, disclosure arrows and row heights are not reachable through its
@@ -61,7 +61,7 @@ is right for an office app and costs four things:
 
 ### 0.1 Where this sits among the tracks
 
-The Shared foundations draft gives Track 3 these pieces, each designed here:
+The approved Shared foundations give Track 3 these pieces, each designed here:
 
 | Foundations item | Here | Track 3 builds | Needs from another track |
 |---|---|---|---|
@@ -637,7 +637,7 @@ overrides are wanted, S).
    natural owner of the registries and the list renderers; the owner decides.
 10. **For the owner: two DESIGN.md passages now contradict the new §1 line** ("Only documents are buffers"). This
     document does not edit DESIGN.md.
-    - §14.3's Sidebar row (DESIGN.md:874 on main; line 953 in the owner's draft) says the panels are "built on the
+    - §14.3's Sidebar row (DESIGN.md:953) says the panels are "built on the
       same buffer/panel machinery". Proposed: built on the panel descriptions of this document's §6.
     - §14.1's vocabulary row maps a buffer to Document, with "`*Messages*` becomes **Activity**", which makes
       Activity a buffer. REPLAN §6 already removes it "as a pseudo-document" (docs/REPLAN.md:221); once Activity is
@@ -655,4 +655,4 @@ extensions. The proposal keeps native controls everywhere a person looks, and ge
 the file underneath a durable surface, or the projection of an ephemeral one.
 
 _The pointer to this document from DESIGN.md §1's principle line will be added when this branch is merged, on top
-of the owner's pending rewrite of that line (the Shared foundations draft already names this document)._
+of that line as db866ab rewrote it (the approved Shared foundations already name this document)._
