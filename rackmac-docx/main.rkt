@@ -1,9 +1,9 @@
 #lang racket/base
 ;; Public API of rackmac-docx (docs/RICH-DOCUMENTS-DESIGN.md §2): open a .docx into the model,
-;; read its text in each revision view, accept and reject tracked changes (§3.3), save it with
-;; the round-trip guarantee of §2.3. Structs
+;; read its text in each revision view, accept and reject tracked changes (§3.3), compare two
+;; versions into a redline (§1), save it with the round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt")
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt")
 
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
@@ -24,4 +24,7 @@
           [reject-by-author (-> list? string? list?)]
           [resolve-revisions (-> list? (-> symbol? list? (or/c 'accept 'reject #f)) (values list? exact-nonnegative-integer?))]
           [list-revisions (-> list? (listof revision?))]
-          [normalize-blocks (-> list? list?)]))
+          [normalize-blocks (-> list? list?)]
+          [compare-docx (->* ((or/c docx? path-string? bytes?) (or/c docx? path-string? bytes?))
+                             (#:author string? #:date string?) docx?)]
+          [compare-files (->* (path-string? path-string? path-string?) (#:author string?) void?)]))

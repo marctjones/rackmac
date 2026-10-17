@@ -16,8 +16,9 @@
 ;; - A paragraph-mark revision (w:pPr/w:rPr/w:ins or w:del): when the mark goes (an accepted
 ;;   deletion, a rejected insertion) the paragraph joins the one after it, and the joined
 ;;   paragraph keeps the following paragraph's properties, because its mark is the one that
-;;   survives. With no paragraph after it (end of a cell or body, or a table next), the mark
-;;   stays and only the revision is cleared.
+;;   survives. A join passes over a table that the same resolution removes entirely. With no
+;;   paragraph after it (end of a cell or body, or a table that stays), the mark stays and only
+;;   the revision is cleared.
 ;; - Row revisions (w:trPr/w:ins, w:trPr/w:del): accept or reject the whole row.
 ;; - Moves are preserve-only (design §3.1): Accept All and Reject All skip them and count them.
 ;;   Cell insertions and deletions are skipped the same way.
@@ -152,6 +153,16 @@
                                             [(x? k) (list (resolve-prop-change k decide '()))]
                                             [else (list k)])))]))
 
+;; True for an inline that shows nothing: a position marker, or a run, revision or container
+;; holding only empty text.
+(define (marker-only? i)
+  (cond
+    [(run? i) (for/and ([it (in-list (run-items i))]) (and (x? it) (memq (x-name it) '(w:t w:delText)) (string=? (x-text it) "")))]
+    [(rev? i) (andmap marker-only? (rev-kids i))]
+    [(wrap? i) (andmap marker-only? (wrap-kids i))]
+    [(x? i) (and (memq (x-name i) pass-over) #t)]
+    [else #t]))
+
 ;; Islands a paragraph join may pass over: they mark positions, not content.
 (define pass-over '(w:bookmarkStart w:bookmarkEnd w:commentRangeStart w:commentRangeEnd w:proofErr
                     w:permStart w:permEnd w:moveFromRangeStart w:moveFromRangeEnd
@@ -162,11 +173,18 @@
   (define out '())
   (define (emit! b) (set! out (cons b out)))
   (define carry #f)
+  ;; A pending join with nowhere to go: if nothing visible is left, the paragraph was inserted
+  ;; or deleted whole and goes entirely (its zero-width markers stay, at block level);
+  ;; otherwise it stays, with its mark revision cleared.
   (define (flush!)
     (when carry
       (define carrier (cdr carry))
-      (emit! (struct-copy para carrier [ppr (let ([pp (para-ppr carrier)]) (if (mark-element pp) (clear-mark pp) pp))]
-                          [kids (car carry)]))
+      (cond
+        [(andmap marker-only? (car carry))
+         (for ([m (in-list (car carry))] #:when (x? m)) (emit! m))]
+        [else
+         (emit! (struct-copy para carrier [ppr (let ([pp (para-ppr carrier)]) (if (mark-element pp) (clear-mark pp) pp))]
+                             [kids (car carry)]))])
       (set! carry #f)))
   (for ([b (in-list bs)])
     (cond
@@ -175,7 +193,9 @@
        (define joined (if carry (struct-copy para p [kids (append (car carry) (para-kids p))]) p))
        (set! carry #f)
        (if goes? (set! carry (cons (para-kids joined) joined)) (emit! joined))]
-      [(tbl? b) (flush!) (emit! (resolve-table b decide))]
+;; A table whose rows were all removed goes too (a w:tbl needs a w:tr), and a pending join
+      ;; passes over it: in that view the paragraphs on either side are neighbours.
+      [(tbl? b) (let ([t (resolve-table b decide)]) (when (ormap row? (tbl-kids t)) (flush!) (emit! t)))]
       [(and (x? b) (memq (x-name b) pass-over)) (emit! b)]
       [(and (x? b) (eq? (x-name b) 'w:sectPr))
        (flush!) (emit! (resolve-prop-change b decide '(w:headerReference w:footerReference)))]
