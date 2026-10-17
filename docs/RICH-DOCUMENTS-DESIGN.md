@@ -395,6 +395,7 @@ An illustration of the Markdown form (the syntax is decided with `rd-assistant`)
 The projection can also take Docling's JSON shape or DocLang. That choice is decision 7 in §10. The recommendation is
 Markdown with IDs first, because it is the cheapest for the model to read and for us to test; Docling-shaped JSON can
 be added if an outside tool needs it.
+A separate proposal, [DOCLING-MODE-DESIGN.md](DOCLING-MODE-DESIGN.md), opens and edits Docling files themselves as a Language, using only what Docling can express.
 
 The assistant writes back **only** through `propose_edit` and `add_comment` (`ASSISTANT-DESIGN.md:129`, `:131`). In a
 `.docx` these become real tracked changes and comments authored "Assistant", with the time. They are always tracked,
