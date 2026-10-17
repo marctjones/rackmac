@@ -66,8 +66,8 @@ The approved Shared foundations give Track 3 these pieces, each designed here:
 | Foundations item | Here | Track 3 builds | Needs from another track |
 |---|---|---|---|
 | 1, one owner per document: for text-first files the owner is the file's text | §2 | the text-first loop | — |
-| 3, names: `text-projection<%>` for surfaces that are not documents | §4 | the interface and its three implementations | Track 1 routes Copy, Select All, Find and Save to it in commands.rkt, with `document<%>` at `rd-surface` |
-| 4, one anchor | §7 | carrying anchors across patches with `map-position` | Track 0: `anchor` and `buffer%`'s edit-version counter |
+| 3, names: `text-projection<%>` for surfaces that are not documents | §4 | `list-projection<%>` over Track 0's `text-projection<%>` (rackmac/document.rkt), and its three implementations | Track 1 routes Copy, Select All, Find and Save to it in commands.rkt, with `document<%>` at `rd-surface` |
+| 4, one anchor | §7 | carrying anchors across patches with `map-position` | Track 0, landed in 684262e on `docling-mode`: `anchor`, `make-anchor`, `anchor-stale?` (rackmac/document.rkt) and `buffer%`'s `edit-version` |
 | 5, one patch library | §2.4 | `rackmac/patch.rkt` | — |
 | 6, one annotation model, one native panel | §7 | the model and the panel | Tracks 1 and 2 store comments in their formats; the assistant writes suggestions |
 | Who owns the shared files: headings as a Language capability | §8 | the provider registry and Markdown's provider | Track 2 implements Docling's (`dl-outline-source`) |
@@ -347,40 +347,47 @@ cap is set in `tfs-activity-log`.
 
 ## 4. Ephemeral surfaces: `text-projection<%>`
 
-Documents implement `document<%>` (foundations item 3; Track 1 introduces it at `rd-surface`). Every surface that is
-not a document implements `text-projection<%>`: the read-only text it gives Copy, Select All, Find and Open as
-Document. The name avoids "surface", which is the paper color token (`color-token 'surface`,
-rackmac/md-checkbox.rkt:106).
+Both interfaces exist: Track 0 landed them in `rackmac/document.rkt` (684262e, on `docling-mode`). Documents
+implement `document<%>`, and `buffer%` already does; Track 1 ports the commands to it at `rd-surface`. Every surface
+that is not a document implements `text-projection<%>`, whose two methods are `projection-text` (the surface's
+text, as Copy and Find see it) and `projection-title` (what Open as Document names the new document). The name
+avoids "surface", which is the paper color token (`color-token 'surface`, rackmac/md-checkbox.rkt:106).
+
+Those two methods cover Open as Document and copying a whole surface. A list also has a selection, so Track 3 adds an
+interface that extends Track 0's, in a Track 3 module, leaving document.rkt as it landed:
 
 ```racket
-(define text-projection<%>
-  (interface ()
-    projection-title          ; -> string: "Recent", "Outline"; the title Open as Document uses
-    projection-text           ; -> string: every row, one line each, columns joined by a tab
-    projection-selected-text  ; -> (or/c string #f): the selected rows, same format
+(define list-projection<%>
+  (interface (text-projection<%>)   ; projection-text, projection-title: rackmac/document.rkt
+    projection-selected-text  ; -> (or/c string #f): the selected rows, in projection-text's format
     projection-select-all!    ; -> void
     projection-find!))        ; string (or/c 'forward 'backward) -> boolean: select the next matching row
 ```
 
-A tab between columns means a paste into Word or Excel makes a table. `(focused-text-projection)` returns the focus
-owner when it implements the interface, else `#f`. The behavior it enables:
+Folding the three methods into `text-projection<%>` itself is the alternative, if the owner prefers one interface;
+it would be a change to Track 0's file. A list's `projection-text` is every row, one line each, columns joined by a
+tab, so a paste into Word or Excel makes a table. `(focused-text-projection)` returns the focus owner when it
+implements `text-projection<%>`, else `#f`. The behavior it enables:
 
-- **Copy** and **Select All**: on a focused projection, act on it; otherwise on the current document. `#:when`
+- **Copy** and **Select All**: on a focused `list-projection<%>`, the selected rows (Select All selects every row);
+  on a focused plain `text-projection<%>`, the whole `projection-text`; otherwise the current document. `#:when`
   follows the same rule, so Copy is enabled by the list's selection, not the document's.
-- **Find** (⌘F, ⌘G): the find bar searches the focused projection's rows instead of the document.
+- **Find** (⌘F, ⌘G): on a focused `list-projection<%>`, the find bar searches its rows instead of the document; on a
+  plain projection Find is disabled, with Open as Document as its help.
 - **Save** on a projection: disabled, its help saying "A list is not a file. Use Open as Document to save a copy."
   Durable surfaces are files, so Save saves the backing file (§2).
 - **Open as Document** (new, on the surfaces' right-click menu and in the palette): a new untitled document whose
   text is `projection-text`, which can then be saved, printed or exported like any note.
 
 **The seam with Track 1.** Copy, Select All, Find and Save are defined in commands.rkt, which is Track 1's. Track 3
-delivers the interface, `focused-text-projection`, the three implementations and the Open as Document command (in a
-Track 3 module). The dispatch, a focused projection first and then the current `document<%>`, goes into those four
+delivers `list-projection<%>`, `focused-text-projection`, the three implementations and the Open as Document
+command (in a Track 3 module). The dispatch, a focused projection first and then the current `document<%>`, goes into those four
 commands when Track 1 ports them to `document<%>` at `rd-surface`.
 
 The three implementations: the picker's list (rackmac/picker.rkt; the picker is a modal dialog, so it handles ⌘C and
 ⌘A in its own `on-subwindow-char` at :80 rather than relying on the menu bar), `bench-list%`
-(rackmac/ui/sidebar.rkt) and the outline list (rackmac/ui/outline.rkt). Every renderer in §6 inherits it.
+(rackmac/ui/sidebar.rkt) and the outline list (rackmac/ui/outline.rkt), each a `list-projection<%>`. Every renderer
+in §6 inherits it.
 
 ## 5. Source locations and Show Definition
 
@@ -397,7 +404,7 @@ Track 0 records it.
 - **`define-setting`**: from `define-syntax-rule` to `define-syntax` with the same pattern, so the use site is in
   hand, then `#:site` as above.
 - **`define-mode`** (rackmac/mode.rkt:30) needs the same change, in Track 0's file: a request to Track 0, not part of
-  Track 3's work. Until then a mode has no site and Show Definition is not offered for it.
+  Track 3's work. It is still a `define-syntax-rule` after Track 0's 684262e (mode.rkt:49 there). Until then a mode has no site and Show Definition is not offered for it.
 - **`add-toolbar-item!`, `add-context-item!`, `add-status-segment!`, `setting-set!`, `bind-key!`**: each registry
   gets the split the command registry already has, a macro people write and a function it calls. The exported name
   becomes a macro: an application expands to the function plus `#:site (quote-srcloc …)`; a bare identifier expands
@@ -416,9 +423,10 @@ Track 0 records it.
 
 Show Definition has exactly two outcomes:
 
-- **The file is on disk**: it opens **locked**, the way a binary file already opens (rackmac/buffer.rkt:202), at the
-  line, with the definition selected. This is always the case for init.rkt and `ext/*.rkt`, so whatever a person or
-  an extension defined can always be opened.
+- **The file is on disk**: it opens at the line, with the definition selected. Rackmac's own source opens
+  read-only with a reason ("Part of Rackmac"), through `set-read-only!`, the one piece of read-only state Track 0
+  gave `buffer%` (684262e). init.rkt and `ext/*.rkt` are always on disk and open as ordinary documents, so whatever
+  a person or an extension defined can always be opened and edited.
 - **It is not**: in the built app every library is embedded in the executable (rackmac/eval.rkt:33–37), so the
   path `quote-srcloc` recorded at build time names nothing. Show Definition then shows "Built into Rackmac
   (rackmac/commands.rkt, line 479)" as text, with no jump and never an error.
@@ -477,13 +485,15 @@ three use one model and one panel, which Track 3 builds; none builds its own.
 (struct reply (author time text) #:transparent)
 ```
 
-`author` comes from one `author-name` setting, shared by both editors and defined in annotations.rkt, the way each
-setting is defined where it is used (`autosave-interval` in rackmac/recovery.rkt:24, `editor-theme` in
-rackmac/appearance.rkt:17).
+`author` comes from the one `author-name` setting, shared by both editors, which Track 0 already defines in
+rackmac/document.rkt (684262e).
 
-**Anchors** are foundations item 4's `(anchor document version locator)`, from Track 0. In a document the `text%`
-owns, every edit's positions are carried with `map-position` (§2.4), so a comment stays on its words as text is
-typed around it. Two rules decide `outdated`, and both are deterministic:
+**Anchors** are Track 0's `anchor` (rackmac/document.rkt): `(anchor document version locator)`, made with
+`make-anchor`, and stale by `anchor-stale?` as soon as the document's `edit-version` moves, which is after every
+edit. So an annotation does not keep one anchor for life. In a document the `text%` owns, the store listens to
+`'text-edited` (rackmac/buffer.rkt:384, which spell checking already uses; it reports the start, old end and new
+length of each edit), carries the locator through the edit with `map-position` (§2.4), and makes a fresh anchor at
+the new version, so a comment stays on its words as text is typed around it. Two rules decide `outdated`, and both are deterministic:
 
 - a **comment** becomes outdated only when its whole range is deleted;
 - a **suggestion** becomes outdated when any edit touches its range, because its replacement was written against
@@ -593,11 +603,11 @@ files no track has yet as _owner to assign_.
 | `tfs-lens-laws` | The shared helper (§9) | S | a deliberately broken `put` that drops a comment fails GetPut and reports its seed; the settings, `dl-sync` and `rd-ops` suites can each be written with it | — | `rackmac-markdown/lens-laws.rkt` or its own package: _owner to decide_ |
 | `tfs-srcloc` | rackmac/definition-site.rkt; `#:site` on the command, setting, toolbar, context and status registries; `define-setting` as `define-syntax`; the registry functions, `setting-set!` and `bind-key!` exported as macros with an identifier fallback (§5.1) | S | a test loads a temporary extension that defines a command, a setting and a toolbar item and reads back each site's file and line; unloading removes them; every `define-command` at startup has a site | — | command.rkt, settings.rkt; toolbar.rkt, context-menu.rkt, status.rkt, api.rkt: _owner to assign_; requests: `define-mode` to Track 0, the Go to Tab loop's `#:site` to Track 1 |
 | `tfs-headings` | The headings provider registry (§8), Markdown's provider, the Outline reading through it | S | the Outline's existing tests green; a test registers a provider for a test Language, and the Outline shows its headings, refreshes on its hook, and empties when it unloads | — (Track 2 then implements Docling's) | headings.rkt, library/outline.rkt |
-| `tfs-show-definition` | Show Definition on toolbar buttons, status segments and Settings rows; `site-label` and `show-definition!`; opens locked; the built-in fallback (§5.2) | S | each entry point opens the right file at the right line, headless through tests/ui-harness.rkt; a site whose file is missing shows the fallback text and never raises | `tfs-srcloc` | ui/settings-dialog.rkt; ui/toolbar-panel.rkt, ui/status-bar.rkt: _owner to assign_; request: the Explain a Command and palette-footer lines to Track 1 |
-| `tfs-projection` | `text-projection<%>` (§4) and `focused-text-projection`; the picker, `bench-list%` and the outline list implement it; Open as Document | S/M | headless: each implementation's text, selected text and find match its rows; Open as Document's text equals `projection-text`; with Track 1's dispatch: ⌘C on the focused sidebar copies its rows and leaves the document's selection alone, ⌘F finds a row, Save is disabled with its reason, Copy verified in the modal picker on macOS | — ; the dispatch lands with Track 1's `rd-surface` | picker.rkt, ui/sidebar.rkt, ui/outline.rkt: _owner to assign_; request: the four commands' dispatch to Track 1 |
+| `tfs-show-definition` | Show Definition on toolbar buttons, status segments and Settings rows; `site-label` and `show-definition!`; Rackmac's own source opens read-only with a reason; the built-in fallback (§5.2) | S | each entry point opens the right file at the right line, headless through tests/ui-harness.rkt; a site whose file is missing shows the fallback text and never raises | `tfs-srcloc` | ui/settings-dialog.rkt; ui/toolbar-panel.rkt, ui/status-bar.rkt: _owner to assign_; request: the Explain a Command and palette-footer lines to Track 1 |
+| `tfs-projection` | `list-projection<%>` over Track 0's `text-projection<%>` (§4) and `focused-text-projection`; the picker, `bench-list%` and the outline list implement it; Open as Document | S/M | headless: each implementation's text, selected text and find match its rows; Open as Document's text equals `projection-text`; with Track 1's dispatch: ⌘C on the focused sidebar copies its rows and leaves the document's selection alone, ⌘F finds a row, Save is disabled with its reason, Copy verified in the modal picker on macOS | — ; the dispatch lands with Track 1's `rd-surface` | picker.rkt, ui/sidebar.rkt, ui/outline.rkt: _owner to assign_; request: the four commands' dispatch to Track 1 |
 | `tfs-settings-lang` | `#lang rackmac/settings`: reader, pure grammar with the comment rule (§2.3), registry check, object edits as `edit` lists, dialog write-back, migration from settings.rktd (§3.1); the REPLAN §6 row replaced once the owner agrees | M | the five properties of §2.2 through `lens-law-failures` over 10,000 seeded files and edit sequences; no second edit struct, normalizer or applier; a hand-commented file survives every dialog action byte for byte outside the edited value; an unregistered name survives a load and save; migration runs once and keeps settings.rktd.migrated | `tfs-patch`, `tfs-lens-laws` | settings.rkt, store.rkt, ui/settings-dialog.rkt; `rackmac/settings/` (new) |
 | `tfs-settings-provenance` | `setting-set!` from code is session-only and `setting-save!` patches the file; read-only rows with "Set by init.rkt, line N" (§3.2) | S | a value set in init.rkt shows read-only with the right line and cannot be changed in the dialog; no launch reverts a dialog change | `tfs-srcloc`, `tfs-settings-lang` | settings.rkt, ui/settings-dialog.rkt |
-| `tfs-annotation-model` | The model, anchors carried by `map-position`, the two outdated rules, the store functions and hook, Markdown's in-memory store, `author-name` (§7) | S/M | random edits around anchors keep each comment on the same words and mark every touched suggestion outdated; a comment whose range is deleted is outdated; Markdown annotations never reach the file | `tfs-patch`; Track 0's `anchor` and edit-version counter | `rackmac/annotations.rkt` (new) |
+| `tfs-annotation-model` | The model, anchors re-made after each edit through `'text-edited` and `map-position`, the two outdated rules, the store functions and hook, Markdown's in-memory store (§7) | S/M | random edits around anchors keep each comment on the same words, with no annotation's anchor stale after any edit, and mark every touched suggestion outdated; a comment whose range is deleted is outdated; Markdown annotations never reach the file | `tfs-patch`; Track 0's `anchor` and `edit-version` (684262e) | `rackmac/annotations.rkt` (new) |
 | `tfs-panels` | `define-panel` and the five views (§6), renderers generalized from `bench-list%`, the picker and the Settings dialog, a painted table for the sidebar; exported from `rackmac/api`. **Track 1's `rd-surface` waits on it** | M/L | an example extension in ext/ adds a Deadlines sidebar table and a form dialog without requiring `racket/gui`; unloading removes both; Copy, Find and Show Definition work on them with no extension code; Recent, Folders and the outline are drawn by the same renderers with their existing tests green | `tfs-projection`, `tfs-srcloc` | the panel API (new), ui/settings-dialog.rkt; ui/sidebar.rkt, ui/outline.rkt, picker.rkt, api.rkt: _owner to assign_ |
 | `tfs-annotation-panel` | The right-hand panel (§7): threads as a `tree-view`, selection in sync both ways, Reply, Resolve, Reopen, Accept, Reject, Save Review as Note | M | selecting a thread selects its range and the reverse; Accept is one undo step and Undo restores the text; Save Review as Note gives a Markdown note with every thread; formats stay read-only until foundations item 8 is decided | `tfs-panels`, `tfs-annotation-model`; `document<%>` (Track 1) for documents a model owns | the annotation panel (new) |
 
@@ -624,8 +634,8 @@ overrides are wanted, S).
 5. **Freezing the panel API.** Once in `rackmac/api` at version 1 it is a promise. Mitigation: five views, growth by
    keywords rather than new views. **Open:** ship it at API 1 or as experimental until a second extension uses it.
    Either way Track 1 waits on it.
-6. **Open: who sees Show Definition.** It is a programmer's feature in an office app (docs/PRODUCT.md). It opens
-   locked and is out of the way on right-click and in Explain output; the owner may prefer it to appear only when a
+6. **Open: who sees Show Definition.** It is a programmer's feature in an office app (docs/PRODUCT.md). Rackmac's
+   own source opens read-only, and the item is out of the way on right-click and in Explain output; the owner may prefer it to appear only when a
    "Show developer items" setting is on.
 7. **Open: literal values only.** The settings grammar refuses expressions so the file can never run code. A person
    who wants a computed value writes it in init.rkt and sees it read-only in the dialog. The owner may disagree.
