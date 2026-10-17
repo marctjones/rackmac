@@ -35,6 +35,13 @@
   #:codec (codec (lambda (doc bs) (send doc erase) (send doc insert (format "~a bytes" (bytes-length bs))))
                  (lambda (doc) #"ZIPX\0\0")))
 
+;; Claims files by name only, the way the .docx Language claims *.docx.
+(define-mode named-codec-test-mode
+  #:label "Named (test)"
+  #:files '("*.upr")
+  #:codec (codec (lambda (doc bs) (send doc erase) (send doc insert "through the codec"))
+                 (lambda (doc) #"")))
+
 (define (write-file name bs)
   (define p (build-path dir name))
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-bytes bs o)))
@@ -67,6 +74,16 @@
   (send b save-to! p)
   (check-equal? (file->bytes p) #"UPPER:HELLO")
   (check-false (send b is-modified?)))
+
+(test-case "opening: a #lang first line still beats a codec Language that claims the name"
+  (define b (new-buffer! "named"))
+  (send b load-path! (write-file "manual.upr" #"#lang scribble/manual\n@title{Hi}\n"))
+  (check-eq? (send b get-mode) 'scribble-mode)
+  (check-equal? (send b document-text) "#lang scribble/manual\n@title{Hi}\n" "decoded and inserted, not loaded by the codec")
+  (define c (new-buffer! "named2"))
+  (send c load-path! (write-file "other.upr" #"anything"))
+  (check-eq? (send c get-mode) 'named-codec-test-mode "without a #lang line the name decides")
+  (check-equal? (send c document-text) "through the codec"))
 
 (test-case "a file full of null bytes that a Language claims is not locked as binary"
   (define b (new-buffer! "z"))
