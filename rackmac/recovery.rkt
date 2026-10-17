@@ -40,6 +40,9 @@
 ;; a second running Rackmac never offers (or discards) the first one's live backups.
 ;; Snapshots written before these two fields existed have 7 fields; read-snapshot upgrades them
 ;; with file-mtime 'unknown and owner #f (see stale-reason for what 'unknown means).
+;; `text` is the document's text, or, for a Language whose file is not its text, the bytes its
+;; codec's save half made (buffer% `backup-contents`, DESIGN.md §1, Shared foundations item 2);
+;; a restore hands it back through the same Language (`restore-backup!`).
 (struct snapshot (id path name mode cursor saved-at text file-mtime owner) #:prefab)
 
 (define (recovery-dir) (build-path (config-dir) "recovery"))
@@ -92,7 +95,7 @@
        (equal? (path->string (file-name-from-path p)) (format "~a.rktd" id))
        (or (not path) (and (string? path) (absolute-path? path)))
        (string? name) (symbol? mode) (exact-nonnegative-integer? cursor) (real? saved-at)
-       (string? text)
+       (or (string? text) (bytes? text))
        (or (not file-mtime) (eq? file-mtime 'unknown) (exact-integer? file-mtime))
        (or (not owner) (exact-positive-integer? owner))))
 
@@ -141,7 +144,7 @@
   (define p (send b get-path))
   (write-snapshot!
    (snapshot id (and p (path->string p)) (send b get-name) (send b get-mode)
-             (send b get-start-position) (current-seconds) (send b document-text)
+             (send b get-start-position) (current-seconds) (send b backup-contents)
              (and p (file-seconds p)) (getpid)))
   (hash-set! ids b id))
 
@@ -248,10 +251,7 @@
                 (new-buffer! (snapshot-display-name s) #:mode (snapshot-language s))))
   (unless (eq? (send b get-mode) (snapshot-language s)) (send b set-mode! (snapshot-language s)))
   (hash-set! ids b (snapshot-id s))          ; keep autosaving to the file it came from
-  (send b begin-edit-sequence)
-  (send b erase)
-  (send b insert (snapshot-text s))
-  (send b end-edit-sequence)
+  (send b restore-backup! (snapshot-text s))  ; through the Language's codec, if it has one
   (send b set-position (min (snapshot-cursor s) (send b last-position)))
   (send b set-modified #t)
   (set-current-buffer! b)

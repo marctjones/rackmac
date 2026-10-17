@@ -12,7 +12,7 @@
 ;; view and other Languages have none. A click, like Mark Done (⇧⌘U), toggles the marker with
 ;; an ordinary edit, one undo step; the restyle then puts a new snip in.
 (require racket/class racket/gui/base racket/list
-         "doc-text.rkt" "hook.rkt" "md-style.rkt" "md-view.rkt" "md-doc.rkt" "markdown-lib.rkt"
+         "doc-text.rkt" "hook.rkt" "md-style.rkt" "md-view.rkt" "md-doc.rkt" "markdown-lib.rkt" "strike.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide checkbox-snip% checkbox-snip? toggle-task-at! widen-edits-to-snips
          sync-checkboxes! remove-checkboxes! checkbox-size)
@@ -200,28 +200,13 @@
 (add-hook! 'mode-changed (lambda (b) (unless (formatted? b) (remove-checkboxes! b))))
 
 ;; ---- cancelled items: struck through --------------------------------------------------------
-;; style-delta% has no strikethrough, so the line through a cancelled item's text is painted
-;; after the text (buffer%'s 'paint-document hook), from the box to the end of its paragraph.
-(define (paint-cancelled! b dc left top right bottom dx dy)
-  (when (formatted? b)
-    (define from (send b line-start-position (send b find-line top)))
-    (define to (send b line-end-position (send b find-line bottom)))
-    (define spacing (send b get-line-spacing))
-    (for ([h (in-list (checkboxes-in b from to))] #:when (eq? (send (cdr h) state) 'cancelled))
-      (define start (+ (car h) 3))
-      (define para-end (send b paragraph-end-position (send b position-paragraph (car h))))
-      (define old-pen (send dc get-pen))
-      (send dc set-pen (color-token 'text-disabled) 1 'solid)
-      (let loop ([s (min para-end (add1 start))])        ; after the space that follows the box
-        (when (< s para-end)
-          (define line (send b position-line s))
-          (define le (min para-end (send b line-end-position line)))
-          (define x0 (box 0.0)) (define y0 (box 0.0)) (define x1 (box 0.0)) (define y1 (box 0.0))
-          (send b position-location s x0 y0 #t)
-          (send b position-location le x1 y1 #f)
-          (define y (+ dy (unbox y0) (* 0.58 (- (unbox y1) (unbox y0) spacing))))
-          (send dc draw-line (+ dx (unbox x0)) y (+ dx (unbox x1)) y)
-          (unless (= le para-end) (loop (send b line-start-position (add1 line))))))
-      (send dc set-pen old-pen))))
+;; The shared strikethrough painter (strike.rkt) draws the line through a cancelled item's text,
+;; from after the space that follows the box to the end of its paragraph.
+(define (cancelled-ranges b from to)
+  (if (formatted? b)
+      (for/list ([h (in-list (checkboxes-in b from to))] #:when (eq? (send (cdr h) state) 'cancelled))
+        (define para-end (send b paragraph-end-position (send b position-paragraph (car h))))
+        (cons (min para-end (+ (car h) 4)) para-end))
+      '()))
 
-(add-hook! 'paint-document paint-cancelled!)
+(add-strike-source! cancelled-ranges #:color 'text-disabled)

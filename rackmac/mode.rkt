@@ -2,11 +2,27 @@
 ;; Major and minor modes. A mode bundles a keymap, buffer-local defaults, file
 ;; patterns, enable/disable hooks and a highlighter. Modes inherit through `parent`.
 ;; Pure (no GUI).
+;;
+;; A Language whose file is not its text supplies a codec (DESIGN.md §1, Shared foundations item
+;; 2): `load` fills the document from the file's bytes, `save` makes the bytes from the document.
+;; Save, Save As and recovery go through it; without one, a document is its decoded text. Such a
+;; Language is often recognized by `#:sniff`, which sees the file's first bytes before anything
+;; decodes them, so a zip is not mistaken for a binary file and a Docling JSON file is not
+;; mistaken for any other .json.
 (require racket/list racket/string "keymap.rkt" "hook.rkt" "owner.rkt")
-(provide (struct-out mode) define-mode register-mode! find-mode all-modes mode-display-name
-         mode-chain mode-keymaps mode-local find-highlighter mode-for-path mode-user-keymap)
+(provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
+         mode-display-name mode-chain mode-keymaps mode-local find-highlighter mode-codec
+         mode-for-path mode-user-keymap sniff-size)
 
-(struct mode (name kind parent keymap files locals on-enable on-disable highlighter doc label first-line))
+(struct mode (name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
+                   sniff file-codec))
+;; load: (document bytes) -> void: the document, already set to the Language, now shows the file
+;; (opening gives it an empty document; restoring a backup, one that holds something);
+;; save: (document) -> bytes.
+(struct codec (load save))
+
+;; How many of a file's first bytes `#:sniff` sees.
+(define sniff-size 4096)
 
 (define modes (make-hasheq))
 
@@ -21,9 +37,12 @@
                         #:highlighter [highlighter #f]   ; (buffer) -> void
                         #:doc [doc ""]
                         #:label [label #f]             ; what users see, e.g. "Plain Text"
-                        #:first-line [first-line #f])  ; regexp: a document whose first line matches is this Language
+                        #:first-line [first-line #f]   ; regexp: a document whose first line matches is this Language
+                        #:sniff [sniff #f]             ; byte regexp or (bytes -> any), on the file's first bytes
+                        #:codec [codec #f])            ; a codec: the file is not the document's text
   (define old (hash-ref modes name #f))
-  (hash-set! modes name (mode name kind parent keymap files locals on-enable on-disable highlighter doc label first-line))
+  (hash-set! modes name (mode name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
+                              sniff codec))
   (register-undo! 'mode (lambda () (if old (hash-set! modes name old) (hash-remove! modes name))))
   (run-hook 'mode-registered name))
 
@@ -66,6 +85,10 @@
 (define (find-highlighter name)
   (for/or ([m (in-list (mode-chain name))]) (mode-highlighter m)))
 
+;; The Language's codec (its own or an ancestor's), or #f: the file is the decoded text.
+(define (mode-codec name)
+  (for/or ([m (in-list (mode-chain name))]) (mode-file-codec m)))
+
 (define (glob->regexp g)
   (regexp (string-append
            "^"
@@ -75,14 +98,21 @@
            "$")))
 
 ;; The Language for a file: one whose #:first-line pattern matches the document's first line
-;; (a `#lang` line names its language better than the file name does), else one whose #:files
-;; pattern matches the name. `first-line` is #f when the text is not at hand.
-(define (mode-for-path path [first-line #f])
+;; (a `#lang` line names its language better than the file name does), else one whose #:sniff
+;; recognizes the file's first bytes (`head`, up to `sniff-size` of them, undecoded), else one whose
+;; #:files pattern matches the name. `first-line` and `head` are #f when the file is not at hand.
+(define (mode-for-path path [first-line #f] [head #f])
   (define file (let-values ([(base name dir?) (split-path path)]) (path->string name)))
   (define majors (all-modes 'major))
   (or (and first-line
            (for/or ([m (in-list majors)])
              (and (mode-first-line m) (regexp-match? (mode-first-line m) first-line) (mode-name m))))
+      (and head
+           (for/or ([m (in-list majors)])
+             (define sniff (mode-sniff m))
+             (and sniff
+                  (if (procedure? sniff) (sniff head) (regexp-match? sniff head))
+                  (mode-name m))))
       (for/or ([m (in-list majors)])
         (and (for/or ([g (in-list (mode-files m))]) (regexp-match? (glob->regexp g) file))
              (mode-name m)))))
