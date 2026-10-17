@@ -567,7 +567,8 @@
    ;; The Outline (#298): rebuilds after every restyle -- the whole document (open, Language
    ;; change) or just the edited region (md-restyle-region) -- and when the current document
    ;; changes; its selection follows the caret on every move.
-   (add-hook! 'document-restyled (lambda (b s e) (when (eq? b (current-buffer)) (send panel refresh-outline!))))
+   ;; 'headings-changed relays each Language's own headings hook (rackmac/headings.rkt).
+   (add-hook! 'headings-changed (lambda (b) (when (eq? b (current-buffer)) (send panel refresh-outline!))))
    (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-outline!)))
    (add-hook! 'status-changed (lambda () (send panel follow-caret!)))
    (add-hook! 'setting-changed (lambda (name)

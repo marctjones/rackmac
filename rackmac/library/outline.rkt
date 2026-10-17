@@ -15,11 +15,14 @@
 
 (define empty-outline-text "No headings yet. Start a line with # to make one.")
 
-;; The headings of `b`'s parsed document -- empty for a document with none, or with no parser
-;; yet (a non-Markdown Language, or a large file, where syntax coloring and this are both off).
-(define (buffer-headings b)
+;; Markdown's headings provider (headings are a Language capability, rackmac/headings.rkt): the
+;; headings of `b`'s parsed document -- empty for a document with none, or with no parser yet (a
+;; large file, where syntax coloring and this are both off). Other Languages register their own;
+;; one without a provider has an empty Outline. Asked again after every restyle.
+(define (markdown-buffer-headings b)
   (define doc (markdown-parser-document b))
   (if doc (document-headings doc) '()))
+(register-headings-provider! 'markdown-mode markdown-buffer-headings #:refresh-on 'document-restyled)
 
 ;; A blank heading ("#" with nothing after it) still needs a label to click.
 (define (heading-label h) (define t (doc-heading-text h)) (if (string=? t "") "(untitled heading)" t))

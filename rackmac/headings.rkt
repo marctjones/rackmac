@@ -9,8 +9,46 @@
 ;; Outline sidebar (rackmac/library/outline.rkt) -- anything else that wants "the headings in
 ;; this document" (a heading picker, promote/demote commands, a table of contents export) can
 ;; require this module instead of re-walking the tree.
-(require racket/list racket/string "markdown-lib.rkt")
-(provide (struct-out doc-heading) document-headings inlines->text)
+;;
+;; Headings are also a Language capability (docs/TEXT-FIRST-SURFACES-DESIGN.md §8; DESIGN.md §1,
+;; who owns the shared files): a Language registers a provider, a function from a document to its
+;; `doc-heading`s, found through the Language's chain, so a child Language inherits its parent's.
+;; Markdown's is this walk (registered by rackmac/library/outline.rkt, which has the parse); the
+;; Docling mode registers its own. Each provider names the hook after which its headings may have
+;; changed (its first argument the document); when it runs, so does 'headings-changed, which the
+;; Outline listens to whatever the Language.
+(require racket/class racket/list racket/string "markdown-lib.rkt" "mode.rkt" "hook.rkt" "owner.rkt")
+(provide (struct-out doc-heading) document-headings inlines->text
+         register-headings-provider! headings-provider-for buffer-headings)
+
+;; ---- the capability ---------------------------------------------------------------------------
+
+(define providers (make-hasheq))   ; Language name -> provider (document -> (listof doc-heading))
+
+(define (register-headings-provider! lang provider #:refresh-on [refresh-on 'document-restyled])
+  (unless (symbol? lang) (raise-argument-error 'register-headings-provider! "symbol?" lang))
+  (unless (procedure? provider) (raise-argument-error 'register-headings-provider! "procedure?" provider))
+  (define old (hash-ref providers lang #f))
+  (define relay (lambda (doc . _) (run-hook 'headings-changed doc)))
+  (hash-set! providers lang provider)
+  (add-hook! refresh-on relay)
+  (register-undo! 'headings-provider
+                  (lambda ()
+                    (if old (hash-set! providers lang old) (hash-remove! providers lang))
+                    (remove-hook! refresh-on relay)))
+  (void))
+
+;; The provider of a Language or its nearest ancestor that has one, else #f.
+(define (headings-provider-for lang)
+  (and lang (for/or ([m (in-list (mode-chain lang))]) (hash-ref providers (mode-name m) #f))))
+
+;; A document whose Language changes has another provider, or none.
+(add-hook! 'mode-changed (lambda (doc) (run-hook 'headings-changed doc)))
+
+;; A document's headings from its Language's provider; '() when its Language has none.
+(define (buffer-headings doc)
+  (define p (headings-provider-for (send doc get-mode)))
+  (if p (p doc) '()))
 
 ;; level: 1-6. start/end: the heading block's span, as offsets into the document text --
 ;; the same numbers `send buffer set-position` and `document-restyled` use. text: the heading's
