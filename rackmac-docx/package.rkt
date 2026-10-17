@@ -18,7 +18,16 @@
 (struct pkg (parts) #:transparent)
 (struct rel (id type target mode) #:transparent) ; target as written; mode: "External" or #f
 
+;; A Word file with a password to open is an OLE compound file (encrypted), as is an old binary
+;; .doc; neither is a zip. Refuse both plainly rather than with a zip error.
+(define ole-signature #"\320\317\21\340\241\261\32\341")
+(define (head-bytes src n)
+  (if (bytes? src) (subbytes src 0 (min n (bytes-length src))) (call-with-input-file src (lambda (in) (let ([b (read-bytes n in)]) (if (eof-object? b) #"" b))))))
+
 (define (read-package src)
+  (when (equal? (head-bytes src 8) ole-signature)
+    (raise-user-error 'read-package
+                      "this file is a password-protected (encrypted) Word document or an old binary .doc; Rackmac does not open these, so open it in Word"))
   (define parts '())
   (define (reader name dir? in)
     (unless dir?

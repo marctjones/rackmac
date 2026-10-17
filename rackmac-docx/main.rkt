@@ -4,7 +4,7 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt")
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt")
 
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
@@ -14,6 +14,7 @@
          (struct-out projection) (struct-out para-view) (struct-out table-view) (struct-out island-view)
          (struct-out span) (struct-out anchored-comment) (struct-out suggestion)
          object-char line-break-char page-break-char
+         (struct-out content-item) (struct-out protection) override-warning
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
           [docx-with-body (-> docx? list? docx?)]
@@ -41,4 +42,12 @@
           [paragraph-format (-> formatting? para? hash?)]
           [run-format (-> formatting? para? run? hash?)]
           [docx-projection (-> docx? projection?)]
-          [projection-paragraphs (-> list? (listof para-view?))]))
+          [projection-paragraphs (-> list? (listof para-view?))]
+          [docx-report (-> docx? (listof content-item?))]
+          [report-warnings (-> (listof content-item?) (listof content-item?))]
+          [content-item-message (-> content-item? string?)]
+          [docx-protection (-> docx? protection?)]
+          [protection-reasons (-> protection? (listof string?))]
+          [remove-protection-parts (->* (docx?) (#:track-revisions (or/c 'keep 'on 'off)) list?)]
+          [track-revisions-parts (-> docx? boolean? list?)]
+          [docx->package (->* (docx?) (#:force? boolean? #:parts list?) pkg?)]))

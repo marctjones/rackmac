@@ -19,7 +19,12 @@
   '(("word/numbering.xml" "numbering" "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml")
     ("word/styles.xml" "styles" "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml")
     ("word/comments.xml" "comments" "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml")
-    ("word/commentsExtended.xml" "commentsExtended" "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml")))
+    ("word/commentsExtended.xml" "commentsExtended" "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml")
+    ("word/header1.xml" "header" "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml")
+    ("word/footnotes.xml" "footnotes" "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml")
+    ("word/endnotes.xml" "endnotes" "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml")
+    ("word/settings.xml" "settings" "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml")
+    ("word/theme/theme1.xml" "theme" "application/vnd.openxmlformats-officedocument.theme+xml")))
 
 (define (content-types names)
   (string-append

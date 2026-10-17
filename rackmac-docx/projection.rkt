@@ -15,18 +15,21 @@
 ;; per stretch of consecutive changed text by one author at one time, anchored on the whole
 ;; stretch as shown, with the text it reads as once accepted. Paragraph-mark, paragraph-format
 ;; and table-row revisions are suggestions of their own.
-(require racket/list racket/string "xml.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt")
+(require racket/list racket/string "xml.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt")
 (provide (struct-out para-view) (struct-out table-view) (struct-out island-view) (struct-out span)
          (struct-out projection) (struct-out anchored-comment) (struct-out suggestion)
          docx-projection projection-paragraphs object-char line-break-char page-break-char)
 
 (struct para-view (id label props text spans mark) #:transparent)    ; mark: #f or (list kind author date)
 (struct table-view (rows) #:transparent)                             ; rows: (listof (listof (listof view)))
-(struct island-view (name text) #:transparent)                       ; a block the model keeps verbatim
+;; A block the model keeps verbatim: its element name, (cons what detail) from objects.rkt, and the
+;; text it shows (only when its status is 'read-only; "" for a placeholder or nothing shown).
+(struct island-view (name what text) #:transparent)
 ;; status: 'normal 'ins 'del 'moveFrom 'moveTo; author/date of that revision or #f; change: #f or
 ;; (cons author date) of a w:rPrChange; kind: 'text 'tab 'break 'page 'object; link: #f or the
-;; hyperlink's r:id / anchor.
-(struct span (start end props status author date change kind link) #:transparent)
+;; hyperlink's r:id / anchor; object: #f, or (cons what detail) from objects.rkt for a placeholder or a
+;; read-only stretch (what names it, detail is a snippet, a ProgID, a note id or an element name).
+(struct span (start end props status author date change kind link object) #:transparent)
 (struct anchored-comment (comment start end) #:transparent)          ; start/end: (block-id . offset) or #f
 (struct suggestion (id start end author date replacement detail) #:transparent)
 (struct projection (blocks comments suggestions) #:transparent)
@@ -50,12 +53,12 @@
   (define spans '())
   (define field-stack '())                ; 'code or 'result per open field, innermost first
   (define (hidden?) (and (pair? field-stack) (eq? (car field-stack) 'code)))
-  (define (emit! s props rev change kind link)
+  (define (emit! s props rev change kind link [object #f])
     (unless (or (string=? s "") (hidden?))
       (write-string s out)
       (define n (string-length s))
       (set! spans (cons (span pos (+ pos n) props (if rev (car rev) 'normal) (and rev (cadr rev)) (and rev (caddr rev))
-                              change kind link)
+                              change kind link object)
                         spans))
       (set! pos (+ pos n))))
   (define (item! it props rev change link)
@@ -66,15 +69,20 @@
                      props rev change (if (member (x-attr it 'w:type) '("page" "column")) 'page 'break) link)]
       [(w:cr) (emit! line-break-char props rev change 'break link)]
       [(w:noBreakHyphen w:softHyphen w:sym) (emit! (item-text it) props rev change 'text link)]
-      [(w:drawing w:pict w:object w:footnoteReference w:endnoteReference)
-       (emit! object-char props rev change 'object link)]
       [(w:fldChar)
        (case (x-attr it 'w:fldCharType)
-         [("begin") (set! field-stack (cons 'code field-stack))]
+         [("begin")
+          ;; A legacy check-box form field has no text of its own: show a labelled placeholder.
+          (define ff (x-kid it 'w:ffData))
+          (when (and ff (x-kid ff 'w:checkBox)) (emit! object-char props rev change 'object link (cons 'form-checkbox #f)))
+          (set! field-stack (cons 'code field-stack))]
          [("separate") (when (pair? field-stack) (set! field-stack (cons 'result (cdr field-stack))))]
          [("end") (when (pair? field-stack) (set! field-stack (cdr field-stack)))])]
       [(w:commentReference) (on-comment 'reference (x-attr it 'w:id) pos)]
-      [else (void)]))                     ; instrText, lastRenderedPageBreak, annotationRef...
+      [else
+       ;; Everything else that shows is one labelled character; nothing is dropped silently.
+       (define c (classify-run-item it))
+       (when c (emit! object-char props rev change 'object link c))]))
   (let walk ([kids (para-kids p)] [rev #f] [link #f])
     (for ([i (in-list kids)])
       (cond
@@ -93,9 +101,13 @@
          (on-comment (if (eq? (x-name i) 'w:commentRangeStart) 'start 'end) (x-attr i 'w:id) pos)]
         [(and (x? i) (memq (x-name i) marker-names)) (void)]
         [(and (x? i) (eq? (x-name i) 'w:sdt))
-         ;; An inline content control is preserve-only: its text shows, as an island span.
-         (emit! (island-text i) (hasheq) rev #f 'text link)]
-        [(x? i) (emit! object-char (hasheq) rev #f 'object link)]   ; equations and other inline islands
+         ;; An inline content control is preserve-only: its text shows, read-only, or a placeholder
+         ;; when it has none.
+         (define t (island-text i))
+         (if (string=? t "")
+             (emit! object-char (hasheq) rev #f 'object link (classify-inline i))
+             (emit! t (hasheq) rev #f 'text link (classify-inline i)))]
+        [(x? i) (emit! object-char (hasheq) rev #f 'object link (classify-inline i))]   ; equations and the like
         [else (void)])))
   (define ppr (para-ppr p))
   (define mark-el (let ([rpr (and ppr (x-kid ppr 'w:rPr))])
@@ -191,8 +203,8 @@
                                                             (x-attr m 'w:author) (x-attr m 'w:date) ""
                                                             (if (eq? (x-name m) 'w:ins) "Row inserted" "Row deleted"))))))
                     cells))]
-                [(and (x? b) (memq (x-name b) '(w:sectPr w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd))) #f]
-                [(x? b) (island-view (x-name b) (island-text b))]
+                [(and (x? b) (classify-block b))
+                 => (lambda (c) (island-view (x-name b) c (if (eq? (what-status (car c)) 'read-only) (island-text b) "")))]
                 [else #f]))))
   (define blocks (project-blocks (docx-body d)))
   (define comments
