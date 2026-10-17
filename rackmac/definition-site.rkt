@@ -7,7 +7,14 @@
 ;; their use with quote-srcloc. Each registry records and restores sites inside its own
 ;; register-undo! thunk, so unloading an extension removes its sites without adding a kind of its
 ;; own to the extension's counts.
-(provide set-site! restore-site! definition-site)
+;;
+;; A registry that is a function (add-toolbar-item!, setting-set!, bind-key!) gets the split the
+;; command registry has: `define-site-alias` makes its exported name a macro, so a call records
+;; the srcloc of the call, while the name used as a value (map, apply) is still the plain function,
+;; which then records only the file of the extension loading (`extension-site`). Existing
+;; extensions keep working either way.
+(require syntax/location (for-syntax racket/base) "owner.rkt")
+(provide set-site! restore-site! definition-site define-site-alias extension-site)
 
 (define sites (make-hash))   ; (cons kind name) -> srcloc
 
@@ -23,3 +30,17 @@
 
 ;; The srcloc recorded for kind/name, or #f.
 (define (definition-site kind name) (hash-ref sites (cons kind name) #f))
+
+;; The loading extension's file as a srcloc without a line, or #f outside extension loading.
+(define (extension-site)
+  (define e (current-extension))
+  (define p (and e (extension-path e)))
+  (and p (srcloc p #f #f #f #f)))
+
+;; (define-site-alias name proc): `name` called is (proc #:site <its srcloc> arg ...); `name` as a
+;; value is proc. proc takes #:site, #f when unknown.
+(define-syntax-rule (define-site-alias name proc)
+  (define-syntax (name stx)
+    (syntax-case stx ()
+      [(_ . args) (quasisyntax (proc #:site (quote-srcloc (unsyntax stx)) . args))]
+      [id (identifier? #'id) #'proc])))

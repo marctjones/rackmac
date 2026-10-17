@@ -3,7 +3,7 @@
 ;; menu draws them for the current Language. Mirrors rackmac/toolbar.rkt: grouped (a
 ;; separator between groups), can be limited to a Language (and its children, via
 ;; mode-chain), and unloaded with the extension that added them.
-(require racket/list "owner.rkt" "hook.rkt" "mode.rkt")
+(require racket/list "owner.rkt" "hook.rkt" "mode.rkt" "definition-site.rkt")
 (provide (struct-out context-item) add-context-item! remove-context-item!
          context-items context-items-for context-groups
          add-context-provider! context-provider-groups)
@@ -22,7 +22,9 @@
 (define (changed!) (run-hook 'context-menu-changed))
 
 ;; Adding the same command again (for the same mode) replaces it rather than duplicating.
-(define (add-context-item! command #:group [group 'main] #:mode [mode #f])
+;; add-context-item! is a macro over add-context-item!* (definition-site.rkt): a call records where
+;; it was written; used as a value it is the function.
+(define (add-context-item!* command #:group [group 'main] #:mode [mode #f] #:site [site #f])
   (unless (symbol? command) (raise-argument-error 'add-context-item! "symbol?" command))
   (define old items)
   (define old-groups groups)
@@ -32,8 +34,12 @@
                               items)
                       (list it)))
   (unless (memq group groups) (set! groups (append groups (list group))))
-  (register-undo! 'context-item (lambda () (set! items old) (set! groups old-groups) (changed!)))
+  (define key (cons command mode))
+  (define old-site (set-site! 'context-item key (or site (extension-site))))
+  (register-undo! 'context-item (lambda () (restore-site! 'context-item key old-site)
+                                  (set! items old) (set! groups old-groups) (changed!)))
   (changed!))
+(define-site-alias add-context-item! add-context-item!*)
 
 (define (remove-context-item! command #:mode [mode #f])
   (define old items)

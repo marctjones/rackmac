@@ -2,7 +2,7 @@
 ;; The toolbar registry (no GUI). Items name commands; the window draws them as buttons.
 ;; Items are grouped (a gap between groups), can be limited to a Language (and its
 ;; children, like keymaps), and are unloaded with the extension that added them.
-(require racket/list "owner.rkt" "hook.rkt" "mode.rkt")
+(require racket/list "owner.rkt" "hook.rkt" "mode.rkt" "definition-site.rkt")
 (provide (struct-out toolbar-item) add-toolbar-item! remove-toolbar-item!
          toolbar-items toolbar-items-for toolbar-groups)
 
@@ -28,8 +28,11 @@
 (define (changed!) (run-hook 'toolbar-changed))
 
 ;; Adding the same command again (for the same mode) replaces it rather than duplicating.
-(define (add-toolbar-item! command #:group [group 'main] #:mode [mode #f] #:end? [end? #f]
-                            #:items [popup-items #f] #:label [label #f] #:document? [document? #t])
+;; add-toolbar-item! is a macro over add-toolbar-item!* (definition-site.rkt): a call records where
+;; it was written, for Show Definition; used as a value it is the function.
+(define (add-toolbar-item!* command #:group [group 'main] #:mode [mode #f] #:end? [end? #f]
+                            #:items [popup-items #f] #:label [label #f] #:document? [document? #t]
+                            #:site [site #f])
   (unless (symbol? command) (raise-argument-error 'add-toolbar-item! "symbol?" command))
   (define old items)
   (define old-groups groups)
@@ -39,8 +42,12 @@
                               items)
                       (list it)))
   (unless (memq group groups) (set! groups (append groups (list group))))
-  (register-undo! 'toolbar (lambda () (set! items old) (set! groups old-groups) (changed!)))
+  (define key (cons command mode))
+  (define old-site (set-site! 'toolbar-item key (or site (extension-site))))
+  (register-undo! 'toolbar (lambda () (restore-site! 'toolbar-item key old-site)
+                             (set! items old) (set! groups old-groups) (changed!)))
   (changed!))
+(define-site-alias add-toolbar-item! add-toolbar-item!*)
 
 (define (remove-toolbar-item! command #:mode [mode #f])
   (define old items)

@@ -3,7 +3,7 @@
 ;; order they were added; #:priority says which are dropped first when the bar is too
 ;; narrow to show them all (lower drops first). Unloaded with the extension that added
 ;; them, the same way `rackmac/toolbar.rkt` items are.
-(require "owner.rkt" "hook.rkt")
+(require "owner.rkt" "hook.rkt" "definition-site.rkt")
 (provide (struct-out status-segment) add-status-segment! remove-status-segment! status-segments)
 
 ;; name: a symbol identifying the segment (unique; adding the same name again replaces it).
@@ -19,13 +19,19 @@
 
 (define (changed!) (run-hook 'status-segments-changed))
 
-(define (add-status-segment! name thunk #:command [command #f] #:hint [hint #f] #:priority [priority 0])
+;; add-status-segment! is a macro over add-status-segment!* (definition-site.rkt): a call records
+;; where it was written; used as a value it is the function.
+(define (add-status-segment!* name thunk #:command [command #f] #:hint [hint #f] #:priority [priority 0]
+                              #:site [site #f])
   (unless (symbol? name) (raise-argument-error 'add-status-segment! "symbol?" name))
   (define old segments)
   (set! segments (append (filter (lambda (s) (not (eq? (status-segment-name s) name))) segments)
                         (list (status-segment name thunk command hint priority))))
-  (register-undo! 'status-segment (lambda () (set! segments old) (changed!)))
+  (define old-site (set-site! 'status-segment name (or site (extension-site))))
+  (register-undo! 'status-segment (lambda () (restore-site! 'status-segment name old-site)
+                                    (set! segments old) (changed!)))
   (changed!))
+(define-site-alias add-status-segment! add-status-segment!*)
 
 (define (remove-status-segment! name)
   (define old segments)
