@@ -620,15 +620,15 @@ only translate:
 - comment anchors as `(block-id . offset)` pairs;
 - tracked changes grouped into the shared panel's suggestions, each with what it reads as once accepted.
 
-Dropping the deleted spans of any corpus paragraph gives exactly the model's accepted text. Track 0's bytes codec is on branch
-`docling-mode` at `900c303` (on top of `684262e`), not yet on main:
+Dropping the deleted spans of any corpus paragraph gives exactly the model's accepted text. Track 0's bytes codec (`900c303`, on top of `684262e`) is on main since `28d2e4b`, with Track 3's panel API and
+Comments panel since `de558ad`; this branch merged main at `09e798a`:
 - `define-mode #:codec (codec load save)`, where the load half takes the file's bytes and the save half returns them;
 - `#:sniff` on the first 4,096 bytes, before decoding, so a claimed zip is never locked as binary;
 - recovery that stores the save half's bytes and restores through the load half.
 
 One ordering rule comes with it: a `#lang` first line still beats a Language that claims the file by `#:files`.
-`rd-open` and `rd-save` will be based on `900c303` when they start. They wait on `rd-view-read`, which waits on Track
-3's panel API, now being built.
+`rd-open` and `rd-save` build on it. `rd-view-read` can start now. The .docx annotation provider waits for Track 3's
+`de853d1` (dates that may be missing, reply IDs, `#:ids-at-selection`, `detail` and `outcome`) to reach main.
 
 **Phase 0, spikes, before any gate** (about 1.5 to 2 weeks):
 
@@ -650,7 +650,7 @@ One ordering rule comes with it: a `#lang` first line still beats a Language tha
 | `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when`. Selection, copy, find and insert do not assume offset ranges: Track 4's tables are a second implementer that is not a `text%`, with cell-range selections, and `frame.rkt` must show a view that is not an `editor-canvas%` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
 | `rd-view-read` | Read-only `.docx` pane: `NSTextView` hosting from the spike, projection of the subset, numbering labels, islands, revisions colored by author, markup choices | L | goldens of a sample document at 1× and 2×; release on close tested; the 200-page fixture opens under 2 s | `rd-spike-view`, `rd-numbering`, `rd-revisions`, `rd-surface` |
 | `rd-comments-pane` | The document's comments in the shared annotation panel (Track 3, foundations item 6), read-only: threads, state, selection in sync | M | selecting a thread selects its range, and the reverse; tests through the panel | `rd-view-read`, `rd-comments`, Track 3's panel |
-| `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library) through the Track 0 codec (foundations item 2): `#:sniff` on the file's first 4 KB of bytes, the load half from bytes to the core model; its text in Library search (`DESIGN.md:589`). Today a `.docx` cannot reach its Language: `load-path!` decodes before choosing one (`rackmac/buffer.rkt:186`) and a null byte locks the file as binary (`rackmac/fileio.rkt:83`, `buffer.rkt:202`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read`, Track 0's codec |
+| `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library) through the Track 0 codec (foundations item 2): `#:sniff` on the file's first 4 KB of bytes, the load half from bytes to the core model; its text in Library search (`DESIGN.md:589`). Since Track 0 (merged into this branch at `09e798a`) `load-path!` hands the first bytes to `#:sniff` before decoding and a Language with a codec gets the bytes themselves, so a zip is no longer locked as binary (`rackmac/buffer.rkt:234-240`; `define-mode #:sniff #:codec`, `rackmac/mode.rkt:41-42`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read`, Track 0's codec |
 
 **Phase 2, compare (gate A):** a redline `.docx` or PDF (about 1 to 1.5 weeks). It can run before Phase 1's view
 rows: only `rd-compare-ui` needs the view.
