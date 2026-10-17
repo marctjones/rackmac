@@ -2,7 +2,8 @@
 
 _Proposal for the owner, 2026-10-17. Track 4 of the reorganized work, design only: no app code changes with this
 document. It builds on DESIGN.md §1 "Shared foundations" (approved 2026-10-17, commit db866ab), and on Track 0 as
-built (commit 684262e on `docling-mode`: the codec, `document<%>`, anchors). It has the shape of
+built (commits 684262e and e67ec8f on `docling-mode`: the codec, `document<%>`, anchors, `decode-text`). Track 2
+agreed on 2026-10-17 to build Docling table editing on this model (§2.5). It has the shape of
 [MARKDOWN-DESIGN.md](MARKDOWN-DESIGN.md): decisions, measured facts, work items with sizes and acceptance criteria,
 PASS/FAIL spike checks, open questions. Measurements are from this session on macOS 27.0.1, Apple M5, Racket 9.3
 CS, headless (scripts summarized at the end). Numbers that are estimates rather than measurements say so. Owner
@@ -124,8 +125,10 @@ Most of `decode-file`'s time on `main` is line-ending bookkeeping. Profiled on a
 | `normalize-eol`, `regexp-replace*` (`:68`), even when the file has no CR | 183–210 ms |
 | the same counts in one pass with `in-string` | 14 ms |
 
-Track 0's commit 684262e already counts line endings in one pass; its message reports a 7 MB file going from
-5.5 s to 0.3 s with the codec. `normalize-eol` still runs on every file (§2.7, request b).
+Track 0 has since fixed both on `docling-mode`. 684262e counts line endings in one pass, and e67ec8f skips the
+normalization pass when the text has no CR and makes it one pass otherwise. Track 2 reports `decode-file` on 11 MB
+of CSV-like text at 0.10 s with LF and 0.27 s with CRLF, about ten times faster than the 1.2 s above. Those are
+their measurements, not re-run here.
 
 ## 2. The table model and who owns what
 
@@ -181,7 +184,7 @@ save of an unchanged row is verbatim again.
 
 This replaces the first draft's two-class line-ending scheme. Because each row keeps its own ending, a file that
 mixes LF and CRLF line by line round-trips exactly too, so the "This file mixes line endings" note never applies
-to a table. The one prerequisite is the decoded text before normalization (§2.7, request c).
+to a table. It needs the decoded text before normalization, which Track 0 now provides as `decode-text` (e67ec8f).
 
 Docling cells carry their original JSON object in `extra` (Track 2's ordered association list with number
 lexemes), so an untouched cell is written back key for key. Markdown cells keep their source text, so an untouched
@@ -226,10 +229,12 @@ Moving a table between hosts is **always a copy into a new document**, never a s
 - **Save As Markdown** writes a note containing the pipe table. Reopening it opens a note. Each format decides
   which host opens the file next time.
 
-Track 2's work items are theirs. `dl-table-view` is built on its own `cell` struct today
-(`rackmac/docling/model.rkt`, `struct cell (row col end-row end-col text column-header row-header)`). The request
-is that `dl-table-edit` adopt `table/model.rkt` and `table/docling.rkt` instead of growing a second set of table
-operations (§2.7).
+**Agreed by Track 2 (2026-10-17).** `dl-table-edit` will build on this model rather than a second set of table
+operations. When it starts, `table-snip%` carries a value from `table/model.rkt` and runs `table/ops.rkt`. Each edit
+replaces the snip, so `text%`'s undo stays the one undo. Untouched cells and an untouched `data` are written from
+their lexemes, and spans are kept but never created. Until then, the read-only Phase 1 snip (bb19807) keeps reading
+the `cell` struct of `rackmac/docling/model.rkt`, and Track 2 switches it over at `dl-table-edit`. Track 4 doesn't
+wait on that.
 
 ### 2.6 The anchor for a cell
 
@@ -263,23 +268,30 @@ For "Who owns the shared files":
 
 Requests, none of which this document makes:
 
-- **Track 0 (`fileio.rkt`, Track 2's session).** (a) ~~Count line endings in one pass~~: done in 684262e.
-  (b) Skip `normalize-eol` when the text has no CR (183–210 ms at 11 MB). (c) Export the encoding step on its own
-  (BOM, UTF-16, the NUL check, UTF-8, the fallback), so a codec gets the decoded text **before** normalization;
-  per-row line endings (§2.3) need it. (d) Decode as Windows-1252 rather than Latin-1 when a non-UTF-8 file has bytes
-  0x80–0x9F. Excel's ANSI CSV with curly quotes and a € decodes today to the control characters U+0093, U+0094 and
-  U+0080 (measured). The round trip is byte-exact either way, but the display is wrong. The five bytes Windows-1252
-  leaves undefined map to the same C1 code points, so the round trip stays exact. If (c) or (d) is declined, the
-  table codec does them itself, in its own module.
+- **Track 0 (`fileio.rkt`, Track 2's session).**
+  - (a) Count line endings in one pass: **done** in 684262e.
+  - (b) Skip `normalize-eol` when the text has no CR: **done** in e67ec8f.
+  - (c) Export the encoding step on its own, so a codec gets the decoded text **before** normalization: **done** in
+    e67ec8f as `decode-text`, bytes to `(values text encoding note)`. It makes the same encoding choice and leaves
+    the line endings as the file has them, which per-row line endings (§2.3) need.
+  - (d) Decode as Windows-1252 rather than Latin-1 when a non-UTF-8 file has bytes 0x80–0x9F: **waits for the
+    owner's approval of this proposal**, because it changes what non-UTF-8 files of every kind decode to. Excel's
+    ANSI CSV with curly quotes and a € decodes today to the control characters U+0093, U+0094 and U+0080
+    (measured). The round trip is byte-exact either way, but the display is wrong. The five bytes Windows-1252
+    leaves undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D) map to U+0081 and so on, as the WHATWG encoding standard
+    does, so the round trip stays exact.
 - **Track 1 (`rd-surface`).** The grid tab needs `frame.rkt` to show a document view that is not an
   `editor-canvas%`. That's all. `document<%>` as built (`rackmac/document.rkt`) already fits:
   - Its positions are offsets into the table's `document-text`, which is the cells with tabs between them and a
     line per row, the same text Track 2's table snip gives (`table-plain-text`, `rackmac/docling-table.rkt`).
   - `copy` and `find-string` are separate methods, so the table answers them in cell terms.
-- **Track 2 (Docling).** (1) Adopt the table model in `table-snip%` when `dl-table-edit` starts, with edits by snip
-  replacement. (2) `table/docling.rkt` reads and writes through `rackmac/docling/json.rkt` (ordered association
-  lists, number lexemes), read-only use of their module. (3) Their oracle checks the tables this writes (§3.4).
-  (4) A DoclingDocument written by Save As Docling opens in their mode like any other.
+- **Track 2 (Docling): all four agreed on 2026-10-17.**
+  1. `table-snip%` adopts the table model when `dl-table-edit` starts, with edits by snip replacement.
+  2. `table/docling.rkt` reads and writes through `rackmac/docling/json.rkt`, read-only use of their module, whose
+     API Track 2 calls stable (§3.4).
+  3. Their oracle checks the tables this writes.
+  4. A DoclingDocument written by Save As Docling opens in their mode, because Docling is detected by `#:sniff` on
+     its first bytes.
 - **Track 3 (`store.rkt`, the annotation panel, the panel API).** Column-type overrides and column widths use
   `store-ref` and `store-set!` as they are. Suggestions on cells use the shared panel. The find bar gets a scope
   choice (§5.5).
@@ -354,8 +366,8 @@ sense: `(codec load save)` (`rackmac/mode.rkt` on `docling-mode`), whose load ha
 file's bytes and whose save half makes the bytes.
 
 **Reading.**
-1. **Encoding**, through Track 0's encoding step (request c): BOM, UTF-16, the NUL check, UTF-8, then
-   Windows-1252 or Latin-1.
+1. **Encoding**, through Track 0's `decode-text` (e67ec8f): BOM, UTF-16, the NUL check, UTF-8, then Latin-1
+   (Windows-1252 once request d is approved). The text keeps its line endings as the file has them.
 2. **Dialect**, from up to the first 100 records:
    - The delimiter is whichever of `,` `;` tab `|` occurs the same number of times outside quotes on most
      records, with the extension as a tie-breaker (`.tsv` and `.tab` mean tab).
@@ -411,7 +423,10 @@ files have tables:
 3. New cells use the class's field order, as Track 2's writer does for new items.
 4. `grid` is regenerated whenever any cell changed, with spans repeated in every slot they cover.
 5. The bytes go through `rackmac/docling/json.rkt`, so indentation, separators, `\uXXXX` escapes and the final
-   newline follow the file.
+   newline follow the file. Track 2 calls its API stable: `jobj` (fields as an ordered association list), `jref`,
+   `jref*`, `jset`, `jnum` (a value with its source text), `jnumber`, `string->jdoc`, `jdoc->string` and
+   `json-value->string`. `jset` keeps key order, replacing in place or appending. A replaced string is escaped in
+   the file's style, and untouched strings keep their spelling.
 
 **Unverified, so they are checks rather than claims:**
 - How `docling-core` fills a `grid` slot that no cell covers. Both corpus tables cover every slot.
@@ -667,7 +682,7 @@ Budgets, measured against the fixtures of `tab-bench`:
 
 | | 100,000 rows (12 MB) | 1,000,000 rows (120 MB) |
 |---|---|---|
-| open to first paint | under 1 s (UTF-8 decode 27–36 ms and the record scan 26 ms, measured; normalization skipped, request b) | under 5 s |
+| open to first paint | under 1 s (`decode-text` without a line-ending pass, e67ec8f; the record scan 26 ms, measured) | under 5 s |
 | a cell edit (operation, repaint) | under 16 ms | under 16 ms |
 | scrolling | every frame under 16 ms (paint 4–10 ms measured) | the same: paint reads only visible rows |
 | sort, filter, find in a column, duplicates | under 300 ms (measured 11–51 ms per step, plus parsing one column, estimated at well under the full parse's 244 ms) | under 2 s, with a progress note |
@@ -682,7 +697,7 @@ Budgets, measured against the fixtures of `tab-bench`:
 | [rackmac/md-table-model.rkt](../rackmac/md-table-model.rkt) | pure pipe-table model: find the table at the caret, `render-table` (`:144`), row and column inserts and deletes (`:199-235`), `sort-by-column` and its direction toggle (`:245-256`) | the structural operations move to `table/ops.rkt` over the table model, and `md-table-model.rkt` becomes a thin adapter (read the pipe table into a model, run the operation, render it back), so the note's Format-menu commands and the grid run the same code; `md-tables-test` must stay green. The typed and natural comparator of §5.4 comes with it, so Sort Table by Column in a note sorts "PRIV-9" before "PRIV-10" too |
 | [rackmac/md-tables.rkt](../rackmac/md-tables.rkt) | Format-menu commands over the model, one undo step each | unchanged in behavior; the grid's commands share their titles and help text (§5.1); Edit Table in Grid is added |
 | [rackmac/paste-table.rkt](../rackmac/paste-table.rkt) | `html->table-rows`, `tsv->table-rows`, `parse-tsv` (`:164`, private), `clipboard-table-rows` (`:219`, private), `table-rows->markdown`, the note converter | the pure readers move to `table/clipboard.rkt` with `#:min-rows`, `#:min-cols` and `#:trim?` (the note converter passes today's 2, 2 and `#t`); `table-rows->markdown` becomes the Markdown serializer's simple case; `paste-table.rkt` re-exports what it provides today, so nothing that requires it changes |
-| `rackmac/docling/model.rkt`, `docling-table.rkt` (Track 2, on `docling-mode`) | a `cell` struct with offsets, text and two header flags; a table snip that lays out spans and wraps cell text | Track 2's to change: the request is that `dl-table-edit` hold a `table` value and run `table/ops.rkt`; `table/docling.rkt` reads `data` into the model and writes it back (§3.4) |
+| `rackmac/docling/model.rkt`, `docling-table.rkt` (Track 2, on `docling-mode`) | a `cell` struct with offsets, text and two header flags; a table snip that lays out spans and wraps cell text | agreed by Track 2: at `dl-table-edit` the snip holds a `table` value and runs `table/ops.rkt`; `table/docling.rkt` reads `data` into the model and writes it back (§3.4) |
 | `rackmac/docling/json.rkt` (Track 2) | an order- and lexeme-keeping JSON reader and writer; all 218 ground-truth files round-trip | used read-only by `table/docling.rkt` |
 | `rackmac-markdown/edits.rkt` via §1 item 5's patch module | `edit`, `apply-edits`, `map-position`; `normalize-edits` private (`:34`) | the note host writes its pipe table back as one `edit`; Track 3 already asks for `normalize-edits` to be exported |
 | [rackmac/ui/sidebar.rkt](../rackmac/ui/sidebar.rkt) | painted lists: `text-width`, `truncate-to`, `line-height`, `focus-ring!`, `wheel-step`, `double-click-ms` exported for the outline | `ui/grid.rkt` uses the same helpers and the same pattern: a pure layout, a pure painter over a dc, a thin `canvas%` |
@@ -758,7 +773,7 @@ Sizes as in REPLAN (`S` under half a day, `M` one to two days, `L` three to five
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `tab-codec` | the `table-mode` Language and codec, recovery, the refusals and their reasons (§3.3) | S | open and save with no edits is byte-identical for the whole corpus; recovery restores through the load half; the four refusals show their reasons | Track 0 (684262e), `tab-formats` |
+| `tab-codec` | the `table-mode` Language and codec, recovery, the refusals and their reasons (§3.3) | S | open and save with no edits is byte-identical for the whole corpus; recovery restores through the load half; the four refusals show their reasons | Track 0 (684262e, e67ec8f), `tab-formats` |
 | `tab-grid` | `ui/grid.rkt`: pure layout and painter (merges, header flags, sections), a thin `canvas%`, header, gutter, cell bar, selection, scrolling, keys of §5.2 without editing, tokens light and dark | L | goldens at 1× and 2× in light and dark, the corpus's Docling table with spans among them; hit-testing is pure and tested at column edges after resizes and inside merges; 1 M rows scroll with every frame under 16 ms on the bench machine | `tab-spike-grid`, `tab-model` |
 | `tab-surface` | the grid as a tab: `table-document%` implements `document<%>`; Save, Save As, Export, Close, Reload; the Table menu; status segments; the Format menu absent | M | `menu-snapshot-test`, `shortcuts-test` and `vocab-test` updated; opening each corpus file shows the right columns; `document-text` equals the tab-separated projection | `tab-grid`, `tab-codec`, Track 1's `rd-surface` |
 | `tab-cell-edit` | the cell editor of §5.3 (or the cell bar, per the spike), ⌘Return, commit as one undo step | M | spike checks A3, A4 and A6 as tests; editing a cell in a quoted column keeps the file's quoting; IME live check with the owner | `tab-surface` |
@@ -876,7 +891,7 @@ runs before `tab-model`, plus the corpus's 6 × 8 Docling table for merges.
 | 11 | Concordance `.dat` | later dialect / out | later dialect, after litigation features return |
 | 12 | The text view of delimited files | a `text%` mirror whose edits are forwarded to the owner (undo kept across both views) / a hand-over that makes a plain `buffer%` the owner while text is shown (undo history cut at each switch) | the mirror. A `text%` cannot refuse an edit and take it back safely, so the mirror applies the keystroke and forwards it in the same edit sequence. The model stays the one owner (§5.11, risk 5) |
 | 13 | Save As to a format that can't hold everything | confirm with the list of what is lost / refuse / save silently | confirm with the list (§3.2) |
-| 14 | Docling table edits inside a Docling document (Track 2's call) | a new table value and a snip replacement per edit / `add-undo` with the operation's inverse | snip replacement: it is Track 2's existing pattern, and Docling tables are small |
+| 14 | Docling table edits inside a Docling document | **agreed with Track 2, 2026-10-17:** a new table value and a snip replacement per edit | — (recorded; §2.5) |
 | 15 | Where the model lives | `rackmac/table/` inside the app / a sibling package `rackmac-table/` now | inside the app, by Track 2's rule for `rackmac/docling/`; a package when a consumer outside the app appears |
 
 ## 11. Risks and open questions
@@ -898,9 +913,9 @@ runs before `tab-model`, plus the corpus's 6 × 8 Docling table for merges.
 6. **Docling's derived `grid` and new cell kinds.** How `docling-core` fills an uncovered slot, and whether rich
    table cells appear in files people have, are unverified (§3.4). Mitigation: `tab-docling` checks them against
    `docling-core` 2.101.1 through Track 2's oracle before anything writes a Docling table.
-7. **Two table implementations in Docling mode for a while.** Track 2's read-only snip uses its own `cell` struct
-   today. If `dl-table-edit` doesn't adopt the model, Docling tables grow a second set of operations. Mitigation:
-   the request in §2.7, before `dl-table-edit` starts.
+7. **Two table representations in Docling mode for a while.** Track 2's read-only snip uses its own `cell` struct
+   until `dl-table-edit`, when Track 2 has agreed to switch it to the model (§2.5). What remains is timing:
+   `table/model.rkt` and `table/docling.rkt` should exist before `dl-table-edit` starts.
 8. **Wrong dialect.** A comma CSV whose text is full of semicolons could be read as semicolon-separated.
    Mitigation: consistency across 100 records, the extension as a prior, and the format segment to re-read; a wrong
    guess never rewrites the file.
