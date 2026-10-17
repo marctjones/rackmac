@@ -25,6 +25,22 @@ What is built so far:
   spans of formatting and revision status, numbering labels, comment anchors as
   `(block-id . offset)` pairs, and tracked changes grouped into the panel's suggestions.
 
+- `objects.rkt`, `content.rkt`: nothing is hidden silently. Every kind of content Rackmac does not
+  edit (pictures, charts, text boxes, OLE objects, equations, fields...) is a labelled placeholder
+  in the projection and an entry in the content report.
+- `protection.rkt`: Word's editing restrictions, Mark as Final, track changes on, signatures;
+  removing protection is an explicit, warned operation.
+- `fields.rkt`: every field checked (cross-references, SEQ, page fields, TOC); stale
+  cross-references updated only when the update is unambiguous.
+- `scrub.rkt`: remove comments, author names, properties and rsids before sending.
+
+See what a document holds that Rackmac does not show as editable text, its restrictions and its
+fields:
+
+```bash
+racket rackmac-docx/report.rkt contract.docx
+```
+
 `racket rackmac-docx/tests/bench.rkt` times a 10 MB `document.xml` through the model.
 
 Compare from the command line (the author defaults to your full name):

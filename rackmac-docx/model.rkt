@@ -13,7 +13,7 @@
 (require racket/list racket/string "xml.rkt" "package.rkt")
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
-         open-docx docx-with-body docx->package docx->bytes save-docx!
+         open-docx docx-with-body docx->package docx->bytes save-docx! read-story-blocks
          x->blocks blocks->x block->x x->inline inline->x
          run-text item-text para-text blocks-text document-text
          para-mark-revision all-paragraphs map-paragraphs
@@ -55,10 +55,11 @@
 ;; digits) can equal.
 (define id-counter (make-parameter #f))
 (define ids-seen (make-parameter #f))
+(define id-prefix (make-parameter "rd"))
 (define (fresh-id!)
   (define b (id-counter))
   (set-box! b (add1 (unbox b)))
-  (format "rd~a" (unbox b)))
+  (format "~a~a" (id-prefix) (unbox b)))
 
 (define (x->blocks kids)
   (for/list ([k (in-list (structural kids))])
@@ -104,6 +105,12 @@
                         (cell (x-attrs c) (x->blocks (x-kids c)))
                         c)))
              k))))
+
+;; The blocks of a header, footer or note, with IDs of their own: a paragraph without a
+;; w14:paraId gets "<prefix>N", so a story's IDs never collide with the body's "rdN".
+(define (read-story-blocks kids prefix)
+  (parameterize ([id-counter (box 0)] [ids-seen (make-hash)] [id-prefix prefix])
+    (x->blocks kids)))
 
 ;; ---- writing -------------------------------------------------------------------------------
 

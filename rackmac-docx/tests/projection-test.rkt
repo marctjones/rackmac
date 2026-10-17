@@ -2,7 +2,7 @@
 ;; The read view's projection: its invariants on every corpus document, and each kind of span,
 ;; anchor and suggestion on a document made for the purpose.
 (require racket/list racket/runtime-path racket/string rackunit
-         "../model.rkt" "../comments.rkt" "../numbering.rkt" "../projection.rkt" "build.rkt")
+         "../package.rkt" "../model.rkt" "../comments.rkt" "../numbering.rkt" "../projection.rkt" "build.rkt")
 
 (define-runtime-path corpus-dir "corpus")
 
@@ -108,3 +108,55 @@
                 `(("A" "Insertion" "new ") ("B" "Deletion" "") ("C" "Formatting" "styled")
                   ("E" "Paragraph break deleted" "") ("D" "Paragraph formatting" ,(string-append "two\ta" line-break-char "b" page-break-char object-char "7 link")) ("F" "Row inserted" ""))))
 
+
+(test-case "headers, footers and notes are read-only stories; notes number in order of reference"
+  (define body (string-append
+                "<w:p><w:r><w:t>Second note first</w:t></w:r><w:r><w:footnoteReference w:id=\"7\"/></w:r>"
+                "<w:r><w:t xml:space=\"preserve\"> then </w:t></w:r><w:r><w:footnoteReference w:id=\"3\"/></w:r>"
+                "<w:r><w:endnoteReference w:id=\"2\"/></w:r></w:p>"
+                "<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"2\"/><w:vMerge w:val=\"restart\"/></w:tcPr><w:p><w:r><w:t>wide</w:t></w:r></w:p></w:tc></w:tr>"
+                "<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"
+                "<w:p/><w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId20\"/><w:footerReference w:type=\"first\" r:id=\"rId21\"/></w:sectPr>"))
+  (define header (string-append "<?xml version=\"1.0\"?><w:hdr " wml-namespaces "><w:p><w:r><w:t>Doe v. Roe</w:t></w:r>"
+                                "<w:r><w:pict><v:shape><v:textbox><w:txbxContent><w:p><w:r><w:t>DRAFT</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p></w:hdr>"))
+  (define footer (string-append "<?xml version=\"1.0\"?><w:ftr " wml-namespaces "><w:p><w:r><w:t>Page </w:t></w:r>"
+                                "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>"
+                                "<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:ftr>"))
+  (define (note kind id text [type #f])
+    (format "<w:~a w:id=\"~a\"~a><w:p><w:r><w:~aRef/></w:r><w:r><w:t xml:space=\"preserve\"> ~a</w:t></w:r></w:p></w:~a>"
+            kind id (if type (format " w:type=\"~a\"" type) "") kind text kind))
+  (define footnotes (string-append "<?xml version=\"1.0\"?><w:footnotes " wml-namespaces ">" (note "footnote" "-1" "" "separator") (note "footnote" "0" "" "continuationSeparator")
+                                   (note "footnote" "3" "Third id, second reference.") (note "footnote" "7" "Seventh id, first reference.") "</w:footnotes>"))
+  (define endnotes (string-append "<?xml version=\"1.0\"?><w:endnotes " wml-namespaces ">" (note "endnote" "2" "An endnote.") "</w:endnotes>"))
+  (define pk (make-package (doc-xml body) #:parts (list (cons "word/header1.xml" header) (cons "word/footnotes.xml" footnotes) (cons "word/endnotes.xml" endnotes))))
+  ;; build.rkt names the header part's relationship rId14 and has no footer: point the sectPr at it.
+  (define rels (bytes->string/utf-8 (package-ref pk "word/_rels/document.xml.rels")))
+  (define rid (cadr (regexp-match #rx"Id=\"(rId[0-9]+)\" Type=\"[^\"]*/header\"" rels)))
+  (define pk2 (package-set (package-set pk "word/document.xml" (string->bytes/utf-8 (doc-xml (regexp-replace "rId20" body rid))))
+                           "word/footer1.xml" (string->bytes/utf-8 footer)))
+  (define pk3 (package-set pk2 "word/_rels/document.xml.rels"
+                           (string->bytes/utf-8 (regexp-replace "</Relationships>" rels "<Relationship Id=\"rId21\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/></Relationships>"))))
+  (define pr (docx-projection (open-docx pk3)))
+  (define stories (projection-stories pr))
+  (check-equal? (map (lambda (s) (list (story-view-kind s) (story-view-type s) (story-view-read-only? s))) stories)
+                '((header "default" #t) (footer "first" #t)))
+  (check-equal? (para-view-text (car (story-view-blocks (car stories)))) (string-append "Doe v. Roe" object-char))
+  (check-equal? (para-view-text (car (story-view-blocks (cadr stories)))) "Page 1" "the footer's PAGE field shows its last result")
+  (check-true (string-prefix? (para-view-id (car (story-view-blocks (car stories)))) "word/header1.xml:") "story IDs never collide with the body's")
+  (define notes (projection-notes pr))
+  (check-equal? (map (lambda (n) (list (note-view-kind n) (note-view-id n) (note-view-label n))) notes)
+                '((footnote "7" "1") (footnote "3" "2") (endnote "2" "i")) "numbered by first reference; separators skipped; endnotes in roman")
+  (check-equal? (para-view-text (car (note-view-blocks (car notes)))) (string-append object-char " Seventh id, first reference."))
+  (define cells (car (table-view-rows (findf table-view? (projection-blocks pr)))))
+  (check-equal? (list (cell-view-grid-span (car cells)) (cell-view-v-merge (car cells))) '(2 restart))
+  (check-equal? (cell-view-v-merge (car (cadr (table-view-rows (findf table-view? (projection-blocks pr)))))) 'continue)
+  ;; The watermark in the header is in the content report.
+  (local-require "../content.rkt")
+  (define tb (findf (lambda (i) (eq? (content-item-what i) 'text-box)) (docx-content-report (open-docx pk3))))
+  (check-equal? (and tb (cdr (car (content-item-examples tb)))) "DRAFT"))
+
+(test-case "the corpus contract's footnote"
+  (define pr (docx-projection (open-docx (path->string (build-path corpus-dir "pandoc-contract.docx")))))
+  (define n (car (projection-notes pr)))
+  (check-equal? (note-view-label n) "1")
+  (check-regexp-match #rx"The Effective Date is the later of the two signature dates" (para-view-text (car (note-view-blocks n)))))

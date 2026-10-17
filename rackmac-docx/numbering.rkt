@@ -21,7 +21,10 @@
 (require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt")
 (provide (struct-out label) numbering-labels format-number docx-numbering-labels level-ppr part-root)
 
-(struct label (text suffix level num-id unsupported?) #:transparent) ; suffix: 'tab 'space 'nothing
+;; suffix: 'tab 'space 'nothing. template: the level's w:lvlText ("Section %1.%2") or #f; number:
+;; the label from its first placeholder to its last ("1.01" of "Section 1.01"), what a
+;; cross-reference without its context shows -- used to recognise cached cross-reference text.
+(struct label (text suffix level num-id unsupported? template number) #:transparent)
 (struct lvl (start fmt text restart legal? suffix) #:transparent)
 (struct numdef (abstract overrides) #:transparent) ; overrides: hash ilvl -> (cons start-or-#f lvl-or-#f)
 
@@ -181,7 +184,7 @@
       (define L (and levels (effective-lvl num-id levels ilvl)))
       (define lab
         (cond
-          [(not L) (label "?" 'tab ilvl num-id #t)]
+          [(not L) (label "?" 'tab ilvl num-id #t #f #f)]
           [else
            (define cs (hash-ref! counters abs-id (lambda () (make-vector 10 #f))))
            (define nd (hash-ref nums num-id))
@@ -199,20 +202,24 @@
              (when (cond [(not r) #t] [(zero? r) #f] [else (< ilvl r)])
                (vector-set! cs m #f)))
            (cond
-             [(equal? (lvl-fmt L) "bullet") (label (bullet-text (lvl-text L)) (lvl-suffix L) ilvl num-id #f)]
+             [(equal? (lvl-fmt L) "bullet") (label (bullet-text (lvl-text L)) (lvl-suffix L) ilvl num-id #f #f #f)]
              [else
               (define unsupported? #f)
-              (define text
-                (regexp-replace* #rx"%([1-9])" (or (lvl-text L) "")
+              (define (substitute template)
+                (regexp-replace* #rx"%([1-9])" template
                                  (lambda (all k)
                                    (define j (sub1 (string->number k)))
                                    (define Lj (effective-lvl num-id levels j))
                                    (define n (or (vector-ref cs j) (and Lj (lvl-start Lj)) 1))
                                    (define fmt (if (and (lvl-legal? L) (< j ilvl)) "decimal" (if Lj (lvl-fmt Lj) "decimal")))
                                    (or (format-number n fmt) (begin (set! unsupported? #t) "?")))))
+              (define template (or (lvl-text L) ""))
+              (define text (substitute template))
+              (define span (regexp-match-positions #rx"%[1-9](?:.*%[1-9])?" template))
+              (define number (and span (substitute (substring template (caar span) (cdar span)))))
               (if unsupported?
-                  (label "?" (lvl-suffix L) ilvl num-id #t)
-                  (label text (lvl-suffix L) ilvl num-id #f))])]))
+                  (label "?" (lvl-suffix L) ilvl num-id #t #f #f)
+                  (label text (lvl-suffix L) ilvl num-id #f template number))])]))
       (when (para-id p) (hash-set! out (para-id p) lab))))
   out)
 

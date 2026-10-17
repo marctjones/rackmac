@@ -13,8 +13,11 @@
 (define (docx-content-report d #:projection [pr (docx-projection d)] #:extra [extra '()])
   (define found (make-hash))              ; what -> (listof (location . detail)), newest first
   (define (add! what loc detail) (hash-update! found what (lambda (l) (cons (cons loc detail) l)) '()))
-  ;; Placeholders, read-only stretches and hidden text in the paragraphs.
-  (let walk ([bs (projection-blocks pr)])
+  ;; Placeholders, read-only stretches and hidden text in the paragraphs: the body's, and the
+  ;; headers', footers' and notes' (a watermark is a drawing in a header).
+  (let walk ([bs (append (projection-blocks pr)
+                         (append* (map story-view-blocks (projection-stories pr)))
+                         (append* (map note-view-blocks (projection-notes pr))))])
     (for ([b (in-list bs)])
       (cond
         [(para-view? b)
@@ -25,7 +28,7 @@
              (add! (car o) (cons (para-view-id b) (span-start s)) (cdr o)))
            (when (and (hash-ref (span-props s) 'vanish #f) (not o))
              (add! 'hidden (cons (para-view-id b) (span-start s)) (snippet (substring t (span-start s) (span-end s))))))]
-        [(table-view? b) (for* ([row (in-list (table-view-rows b))] [cell (in-list row)]) (walk cell))]
+        [(table-view? b) (for* ([row (in-list (table-view-rows b))] [cell (in-list row)]) (walk (cell-view-blocks cell)))]
         [(island-view? b) (add! (car (island-view-what b)) #f (cdr (island-view-what b)))])))
   ;; Legacy text form fields show their result text, read-only.
   (for ([p (in-list (all-paragraphs (docx-body d)))])
@@ -69,7 +72,7 @@
 
 ;; What the banner lists: the items whose content a reader does not see as text.
 (define (report-warnings items)
-  (filter (lambda (i) (memq (content-item-status i) '(placeholder not-shown hidden restricted))) items))
+  (filter (lambda (i) (memq (content-item-status i) '(placeholder not-shown hidden restricted stale))) items))
 
 (define (content-item-message i)
   (define n (content-item-count i))
@@ -81,6 +84,7 @@
                   [(hidden) "hidden text, shown only when hidden text is on"]
                   [(read-only) "shown, but not editable here"]
                   [(restricted) "a restriction on this document"]
+                  [(stale) "its text may be out of date"]
                   [else "shown"]))
   (format "~a: ~a~a. Kept unchanged when saved." label shown
           (if (null? examples) "" (format " (~a)" (string-join (map (lambda (e) (format "~a" e)) examples) "; ")))))

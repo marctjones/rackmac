@@ -15,13 +15,16 @@
 ;; per stretch of consecutive changed text by one author at one time, anchored on the whole
 ;; stretch as shown, with the text it reads as once accepted. Paragraph-mark, paragraph-format
 ;; and table-row revisions are suggestions of their own.
-(require racket/list racket/string "xml.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt")
-(provide (struct-out para-view) (struct-out table-view) (struct-out island-view) (struct-out span)
+(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt")
+(provide (struct-out para-view) (struct-out table-view) (struct-out cell-view) (struct-out island-view) (struct-out span)
          (struct-out projection) (struct-out anchored-comment) (struct-out suggestion)
+         (struct-out story-view) (struct-out note-view)
          docx-projection projection-paragraphs object-char line-break-char page-break-char)
 
 (struct para-view (id label props text spans mark) #:transparent)    ; mark: #f or (list kind author date)
-(struct table-view (rows) #:transparent)                             ; rows: (listof (listof (listof view)))
+(struct table-view (rows) #:transparent)                             ; rows: (listof (listof cell-view))
+;; grid-span: columns the cell spans (w:gridSpan); v-merge: #f, 'restart or 'continue (w:vMerge).
+(struct cell-view (blocks grid-span v-merge) #:transparent)
 ;; A block the model keeps verbatim: its element name, (cons what detail) from objects.rkt, and the
 ;; text it shows (only when its status is 'read-only; "" for a placeholder or nothing shown).
 (struct island-view (name what text) #:transparent)
@@ -32,7 +35,12 @@
 (struct span (start end props status author date change kind link object) #:transparent)
 (struct anchored-comment (comment start end) #:transparent)          ; start/end: (block-id . offset) or #f
 (struct suggestion (id start end author date replacement detail) #:transparent)
-(struct projection (blocks comments suggestions) #:transparent)
+;; Headers, footers and notes are separate stories, shown read-only: their paragraphs are never the
+;; body's, and nothing edits them yet. kind: 'header or 'footer; type: "default" "first" "even".
+(struct story-view (kind type part blocks read-only?) #:transparent)
+;; kind: 'footnote or 'endnote; label: its number as shown ("1", "ii").
+(struct note-view (kind id label blocks read-only?) #:transparent)
+(struct projection (blocks comments suggestions stories notes) #:transparent)
 
 (define object-char (string (integer->char #xFFFC)))
 (define line-break-char (string (integer->char #x2028)))
@@ -79,6 +87,7 @@
          [("separate") (when (pair? field-stack) (set! field-stack (cons 'result (cdr field-stack))))]
          [("end") (when (pair? field-stack) (set! field-stack (cdr field-stack)))])]
       [(w:commentReference) (on-comment 'reference (x-attr it 'w:id) pos)]
+      [(w:footnoteRef w:endnoteRef) (emit! object-char props rev change 'object link (cons 'note-mark #f))]
       [else
        ;; Everything else that shows is one labelled character; nothing is dropped silently.
        (define c (classify-run-item it))
@@ -192,11 +201,18 @@
                 [(tbl? b)
                  (table-view
                   (for/list ([r (in-list (tbl-kids b))] #:when (row? r))
-                    (define cells (for/list ([c (in-list (row-kids r))] #:when (cell? c)) (project-blocks (cell-kids c))))
+                    (define cells
+                      (for/list ([c (in-list (row-kids r))] #:when (cell? c))
+                        (define tcpr (for/first ([k (in-list (cell-kids c))] #:when (and (x? k) (eq? (x-name k) 'w:tcPr))) k))
+                        (define gs (and tcpr (x-kid tcpr 'w:gridSpan)))
+                        (define vm (and tcpr (x-kid tcpr 'w:vMerge)))
+                        (cell-view (project-blocks (cell-kids c))
+                                   (or (and gs (string->number (or (x-attr gs 'w:val) "1"))) 1)
+                                   (and vm (if (equal? (x-attr vm 'w:val) "restart") 'restart 'continue)))))
                     (define trpr (for/first ([k (in-list (row-kids r))] #:when (and (x? k) (eq? (x-name k) 'w:trPr))) k))
                     (define m (and trpr (for/first ([k (in-list (x-kids trpr))] #:when (and (x? k) (memq (x-name k) '(w:ins w:del)))) k)))
                     (when m
-                      (define ps (append* (for/list ([c cells]) (filter para-view? c))))
+                      (define ps (append* (for/list ([c cells]) (filter para-view? (cell-view-blocks c)))))
                       (when (pair? ps)
                         (add-suggestions! (list (suggestion (next-id!) (cons (para-view-id (first ps)) 0)
                                                             (cons (para-view-id (last ps)) (string-length (para-view-text (last ps))))
@@ -214,10 +230,72 @@
       (define e (hash-ref ends id #f))
       (define r (hash-ref refs id #f))
       (anchored-comment c (or s r) (or e s r))))
-  (projection blocks comments suggestions))
+  (define-values (stories notes) (project-stories d f project-blocks))
+  (projection blocks comments suggestions stories notes))
+
+;; ---- headers, footers, notes ---------------------------------------------------------------
+
+(define (roman n) (let loop ([n n] [ps '((1000 . "m") (900 . "cm") (500 . "d") (400 . "cd") (100 . "c") (90 . "xc") (50 . "l") (40 . "xl") (10 . "x") (9 . "ix") (5 . "v") (4 . "iv") (1 . "i"))] [acc ""])
+                    (cond [(null? ps) acc] [(>= n (caar ps)) (loop (- n (caar ps)) ps (string-append acc (cdar ps)))] [else (loop n (cdr ps) acc)])))
+(define (note-number n fmt)
+  (case fmt
+    [("lowerRoman") (roman n)] [("upperRoman") (string-upcase (roman n))]
+    [("lowerLetter") (string (integer->char (+ 96 (add1 (modulo (sub1 n) 26)))))]
+    [("upperLetter") (string (integer->char (+ 64 (add1 (modulo (sub1 n) 26)))))]
+    [else (number->string n)]))
+
+(define (project-stories d f project-blocks)
+  (define pk (docx-pkg d))
+  (define main (docx-main d))
+  (define rels (part-rels pk main))
+  (define (target id) (let ([r (for/first ([r (in-list rels)] #:when (equal? (rel-id r) id)) r)]) (and r (resolve-target main (rel-target r)))))
+  (define sects (append (for*/list ([p (in-list (all-paragraphs (docx-body d)))] [ppr (in-value (para-ppr p))] #:when (and ppr (x-kid ppr 'w:sectPr)))
+                          (x-kid ppr 'w:sectPr))
+                        (for/list ([b (in-list (docx-body d))] #:when (and (x? b) (eq? (x-name b) 'w:sectPr))) b)))
+  (define seen (make-hash))
+  (define stories
+    (for*/list ([s (in-list sects)] [ref (in-list (x-elements s))]
+                #:when (memq (x-name ref) '(w:headerReference w:footerReference))
+                [name (in-value (target (x-attr ref 'r:id)))]
+                #:when (and name (not (hash-ref seen name #f)) (package-ref pk name)))
+      (hash-set! seen name #t)
+      (define root (xdoc-root (package-xdoc pk name)))
+      (story-view (if (eq? (x-name ref) 'w:headerReference) 'header 'footer) (or (x-attr ref 'w:type) "default") name
+                  (project-blocks (read-story-blocks (x-kids root) (format "~a:" name))) #t)))
+  ;; Notes, numbered in the order the body first refers to them, in the settings' format.
+  (define settings (let ([r (for/first ([r (in-list rels)] #:when (regexp-match? #rx"/settings$" (or (rel-type r) ""))) r)])
+                     (and r (package-xdoc pk (resolve-target main (rel-target r))))))
+  (define (note-format kind default)
+    (define pr (and settings (x-kid (xdoc-root settings) (if (eq? kind 'footnote) 'w:footnotePr 'w:endnotePr))))
+    (define nf (and pr (x-kid pr 'w:numFmt)))
+    (or (and nf (x-attr nf 'w:val)) default))
+  (define order (make-hash))
+  (let walk ([e (xdoc-root (docx-xdoc d))])
+    (when (x? e)
+      (when (memq (x-name e) '(w:footnoteReference w:endnoteReference))
+        (define k (cons (if (eq? (x-name e) 'w:footnoteReference) 'footnote 'endnote) (x-attr e 'w:id)))
+        (unless (hash-ref order k #f)
+          (hash-set! order k (add1 (for/sum ([(kk v) (in-hash order)]) (if (eq? (car kk) (car k)) 1 0))))))
+      (for-each walk (x-kids e))))
+  (define notes
+    (append*
+     (for/list ([kind '(footnote endnote)] [suffix '("footnotes" "endnotes")] [default '("decimal" "lowerRoman")])
+       (define r (for/first ([r (in-list rels)] #:when (regexp-match? (pregexp (string-append "/" suffix "$")) (or (rel-type r) ""))) r))
+       (define xd (and r (package-xdoc pk (resolve-target main (rel-target r)))))
+       (define fmt (note-format kind default))
+       (sort
+        (for/list ([n (in-list (if xd (x-elements (xdoc-root xd)) '()))]
+                   #:when (memq (x-name n) '(w:footnote w:endnote))
+                   #:unless (member (x-attr n 'w:type) '("separator" "continuationSeparator" "continuationNotice"))
+                   #:when (hash-ref order (cons kind (x-attr n 'w:id)) #f))
+          (define num (hash-ref order (cons kind (x-attr n 'w:id))))
+          (note-view kind (x-attr n 'w:id) (note-number num fmt)
+                     (project-blocks (read-story-blocks (x-kids n) (format "~a~a:" kind (x-attr n 'w:id)))) #t))
+        < #:key (lambda (nv) (hash-ref order (cons kind (note-view-id nv))))))))
+  (values stories notes))
 
 (define (projection-paragraphs bs)
   (append* (for/list ([b (in-list bs)])
              (cond [(para-view? b) (list b)]
-                   [(table-view? b) (append* (for*/list ([row (table-view-rows b)] [cell row]) (projection-paragraphs cell)))]
+                   [(table-view? b) (append* (for*/list ([row (table-view-rows b)] [cell row]) (projection-paragraphs (cell-view-blocks cell))))]
                    [else '()]))))
