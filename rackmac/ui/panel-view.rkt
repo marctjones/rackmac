@@ -1,0 +1,214 @@
+#lang racket/base
+;; The generic renderer for panel descriptions (rackmac/panel.rkt; docs/TEXT-FIRST-SURFACES-DESIGN.md
+;; §6). A panel-view% draws one description with native controls, for the paper-colored places
+;; (the right-hand slot today; dialogs later), where native controls look right:
+;;
+;;   a title, the rows (a list-box%: one column for a list view, headed columns for a table or a
+;;   tree, a tree's children indented under their parent), the selected row's detail (a read-only
+;;   multi-line field), a note line, and one button per action, enabled for the selected row.
+;;
+;; The rows are a `list-projection<%>` (rackmac/projection.rkt), so Copy, Select All, Find and Open
+;; as Document can reach them without any code in the panel's owner. The view asks for its rows
+;; again after each hook its description names, and removes those hooks when it is disposed, so a
+;; panel that unloads with its extension leaves nothing behind.
+(require racket/class racket/gui/base racket/list racket/string
+         "../panel.rkt" "../hook.rkt" "../projection.rkt")
+(provide panel-view% panel-list%)
+
+;; ---- the rows -------------------------------------------------------------------------------
+
+(define panel-list%
+  (class* list-box% (list-projection<%>)
+    (init parent)
+    (init-field view title [on-change void] [on-default void])
+    (define entries '())     ; (listof (cons depth row)) in display order; '() when empty
+    (define ncols (length (view-columns view)))
+
+    (super-new [parent parent] [label #f] [choices '()]
+               [columns (if (eq? (view-kind view) 'list) (list title) (view-columns view))]
+               [style (if (eq? (view-kind view) 'list) '(extended) '(extended column-headers))]
+               [callback (lambda (lb e)
+                           (case (send e get-event-type)
+                             [(list-box-dclick) (on-default)]
+                             [else (on-change)]))])
+    (inherit set get-selections select set-first-visible-item get-number)
+
+    ;; Asks the view for its rows and shows them, keeping the selection on the same keys.
+    (define/public (reload!)
+      (define kept (map (lambda (d+r) (row-key (cdr d+r))) (selected-entries)))
+      (set! entries (flatten-rows ((view-rows view))))
+      (cond
+        [(null? entries)
+         (send/apply this set (list (view-empty view)) (build-list (sub1 ncols) (lambda (_) (list ""))))]
+        [else
+         (define (cells d+r)
+           (define cs (row-cells (cdr d+r)))
+           (for/list ([k (in-range ncols)])
+             (define c (if (< k (length cs)) (list-ref cs k) ""))
+             (if (= k 0) (string-append (make-string (* 4 (car d+r)) #\space) c) c)))
+         (define rows (map cells entries))
+         (send/apply this set (for/list ([k (in-range ncols)]) (map (lambda (r) (list-ref r k)) rows)))
+         (for ([d+r (in-list entries)] [i (in-naturals)]
+               #:when (member (row-key (cdr d+r)) kept))
+           (select i #t))]))
+
+    (define (selected-entries)
+      (if (null? entries)
+          '()
+          (for/list ([i (in-list (get-selections))] #:when (< i (length entries))) (list-ref entries i))))
+
+    ;; The first selected row, or #f.
+    (define/public (selected-row)
+      (define es (selected-entries))
+      (and (pair? es) (cdr (car es))))
+
+    (define/public (row-count) (length entries))
+    (define/public (rows) (map cdr entries))
+
+    ;; Selects the row with `key` alone (programmatically: no on-change), or clears the
+    ;; selection for #f or a key that is not shown. #t when a row was selected.
+    (define/public (select-key! key)
+      (clear-selection!)
+      (define i (and key (index-where entries (lambda (d+r) (equal? (row-key (cdr d+r)) key)))))
+      (when i (select i #t) (set-first-visible-item (max 0 (- i 3))))
+      (and i #t))
+
+    (define (clear-selection!)
+      (for ([i (in-list (get-selections))]) (select i #f)))
+
+    (define (line d+r) (row-line (cdr d+r) (car d+r)))
+
+    ;; ---- text-projection<%> and list-projection<%> ----
+    (define/public (projection-title) title)
+    (define/public (projection-text) (string-join (map line entries) "\n"))
+    (define/public (projection-selected-text)
+      (define es (selected-entries))
+      (and (pair? es) (string-join (map line es) "\n")))
+    (define/public (projection-select-all!)
+      (unless (null? entries)
+        (for ([i (in-range (length entries))]) (select i #t))
+        (on-change)))
+    (define/public (projection-find! query [dir 'forward])
+      (define n (length entries))
+      (define q (string-foldcase query))
+      (define start (let ([sel (get-selections)]) (if (pair? sel) (car sel) (if (eq? dir 'forward) -1 n))))
+      (define hit
+        (and (> n 0) (not (string=? q ""))
+             (for/first ([k (in-range 1 (add1 n))]
+                         #:when (let ([i (modulo (if (eq? dir 'forward) (+ start k) (- start k)) n)])
+                                  (string-contains? (string-foldcase (line (list-ref entries i))) q)))
+               (modulo (if (eq? dir 'forward) (+ start k) (- start k)) n))))
+      (cond [hit (clear-selection!) (select hit #t) (set-first-visible-item (max 0 (- hit 3))) (on-change) #t]
+            [else #f]))))
+
+;; ---- the panel ------------------------------------------------------------------------------
+
+(define (chunk xs n)
+  (if (<= (length xs) n) (if (null? xs) '() (list xs)) (cons (take xs n) (chunk (drop xs n) n))))
+
+(define title-font
+  (make-font #:size (send normal-control-font get-size) #:family 'system #:weight 'semibold))
+
+(define panel-view%
+  (class vertical-panel%
+    (init-field panel)
+    (super-new [spacing 6] [border 8] [alignment '(left top)])
+    (define v (panel-view panel))
+    (define actions (panel-actions panel))
+
+    (define header (new message% [parent this] [label (panel-title panel)] [font title-font]
+                        [stretchable-width #t]))
+    (define lst (new panel-list% [parent this] [view v] [title (panel-title panel)]
+                     [on-change (lambda () (selection-changed!))]
+                     [on-default (lambda () (run-default!))]))
+    (define detail
+      (and (view-detail v)
+           (new text-field% [parent this] [label #f] [style '(multiple)] [min-height 96]
+                [stretchable-height #f])))
+    (when detail (send (send detail get-editor) lock #t))
+    (define note
+      (and (view-note v)
+           (new message% [parent this] [label ""] [stretchable-width #t] [auto-resize #f])))
+    ;; Rows of at most three buttons: a 320 px slot holds three short labels side by side.
+    (define buttons
+      (append*
+       (for/list ([group (in-list (chunk actions 3))])
+         (define row-panel (new horizontal-panel% [parent this] [stretchable-height #f]
+                                [alignment '(left center)] [spacing 6]))
+         (for/list ([a (in-list group)])
+           (cons a (new button% [parent row-panel] [label (panel-action-label a)]
+                        [callback (lambda (b e) (run-action! a))]))))))
+
+    ;; ---- hooks ----
+    (define hooked
+      (for/list ([name (in-list (view-refresh-on v))])
+        (define h (lambda args (refresh!)))
+        (add-hook! name h)
+        (cons name h)))
+    (define/public (dispose!)
+      (for ([n+h (in-list hooked)]) (remove-hook! (car n+h) (cdr n+h))))
+
+    ;; ---- state ----
+    (define/public (get-list) lst)
+    (define/public (get-panel) panel)
+    (define/public (selected-row) (send lst selected-row))
+    (define/public (detail-text) (and detail (send detail get-value)))
+    (define/public (note-text) (and note (send note get-label)))
+
+    (define/public (refresh!)
+      (send lst reload!)
+      (update-chrome!))
+
+    ;; Selects the row with `key` without telling the description (the caller is following
+    ;; something else, e.g. the caret, so nothing must move back).
+    (define/public (select-key! key)
+      (send lst select-key! key)
+      (update-chrome!))
+
+    (define (selection-changed!)
+      (update-chrome!)
+      (define on-select (view-on-select v))
+      (define r (send lst selected-row))
+      (when (and on-select r) (on-select r)))
+
+    (define (update-chrome!)
+      (define r (send lst selected-row))
+      (when detail
+        (define e (send detail get-editor))
+        (send e lock #f)
+        (send detail set-value (if r ((view-detail v) r) ""))
+        (send e lock #t))
+      (when note
+        (define s ((view-note v)))
+        (send note set-label (or s "")))
+      (for ([a+b (in-list buttons)])
+        (send (cdr a+b) enable (and ((panel-action-enabled? (car a+b)) r) #t))))
+
+    (define/public (action-enabled? label)
+      (define a (findf (lambda (a) (equal? (panel-action-label a) label)) actions))
+      (and a ((panel-action-enabled? a) (send lst selected-row)) #t))
+
+    ;; Runs the action named `label` (tests, and anything that wants a panel's own action).
+    (define/public (run-action-named! label)
+      (define a (findf (lambda (a) (equal? (panel-action-label a) label)) actions))
+      (unless a (raise-argument-error 'run-action-named! "the label of one of the panel's actions" label))
+      (run-action! a))
+
+    (define (run-action! a)
+      (define r (send lst selected-row))
+      (when ((panel-action-enabled? a) r)
+        ((panel-action-proc a) r)
+        (refresh!)))
+
+    (define (run-default!)
+      (define a (findf panel-action-default? actions))
+      (when a (run-action! a)))
+
+    (define/override (on-subwindow-char receiver e)
+      (cond
+        [(and (eq? receiver lst) (memv (send e get-key-code) '(#\return #\newline numpad-enter)))
+         (run-default!)
+         #t]
+        [else (super on-subwindow-char receiver e)]))
+
+    (refresh!)))

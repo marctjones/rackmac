@@ -39,6 +39,7 @@
          "publish-settings.rkt"          ; #424: output folder, preview target, refresh, build outside Library
          "scribble-preview.rkt"          ; #420: Preview builds a .scrbl to HTML in a sandboxed process
          "lang-pollen.rkt" "pollen-server.rkt"   ; #428: Pollen, only if installed: Language, Get Pollen, Start/Stop Server
+         "annotation-panel.rkt"          ; Shared foundations item 6: the Comments panel in the right-hand slot
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main)
