@@ -12,7 +12,10 @@
 ;; again after each hook its description names, and removes those hooks when it is disposed, so a
 ;; panel that unloads with its extension leaves nothing behind.
 (require racket/class racket/gui/base racket/list racket/string
-         "../panel.rkt" "../hook.rkt" "../projection.rkt")
+         "../panel.rkt" "../hook.rkt" "../projection.rkt" "../patch.rkt" "../text-first.rkt")
+
+;; A document view reads an open tab before the file, as the settings file does.
+(document-text-reader text-first-read)
 (provide panel-view% panel-list%)
 
 ;; ---- the rows -------------------------------------------------------------------------------
@@ -126,9 +129,36 @@
       (and (pair? filters)
            (new choice% [parent this] [label #f] [choices (map car filters)] [stretchable-width #t]
                 [callback (lambda (c e) (choose-filter! (send c get-selection)))])))
-    (define lst (new panel-list% [parent this] [view v] [title (panel-title panel)]
-                     [on-change (lambda () (selection-changed!))]
-                     [on-default (lambda () (run-default!))]))
+    (define form? (eq? (view-kind v) 'form))
+    (define lst (and (not form?)
+                     (new panel-list% [parent this] [view v] [title (panel-title panel)]
+                          [on-change (lambda () (selection-changed!))]
+                          [on-default (lambda () (run-default!))])))
+    ;; A form's controls, native: a check box, a choice, or a field applied on Return.
+    (define (shown-value x) (if (string? x) x (format "~a" x)))
+    (define form-controls
+      (for/list ([f (in-list (view-fields v))])
+        (define set (field-set! f))
+        (define ctl
+          (case (field-kind f)
+            [(check) (new check-box% [parent this] [label (field-label f)] [value (and ((field-get f)) #t)]
+                          [callback (lambda (c e) (set (send c get-value)) (refresh!))])]
+            [(choice)
+             (define vals (map car (field-choices f)))
+             (new choice% [parent this] [label (field-label f)] [choices (map cdr (field-choices f))]
+                  [selection (or (index-of vals ((field-get f))) 0)]
+                  [callback (lambda (c e) (set (list-ref vals (send c get-selection))) (refresh!))])]
+            [else
+             (new text-field% [parent this] [label (field-label f)] [init-value (shown-value ((field-get f)))]
+                  [callback (lambda (t e)
+                              (when (eq? (send e get-event-type) 'text-field-enter)
+                                (define raw (send t get-value))
+                                (define val (if (eq? (field-kind f) 'number) (string->number raw) raw))
+                                (when val (set val))
+                                (refresh!)))])]))
+        (cons f ctl)))
+    (define/public (control-for key)
+      (for/first ([f+c (in-list form-controls)] #:when (equal? (field-key (car f+c)) key)) (cdr f+c)))
     (define detail
       (and (view-detail v)
            (new text-field% [parent this] [label #f] [style '(multiple)] [min-height 96]
@@ -160,34 +190,40 @@
     (define/public (get-list) lst)
     ;; Shows only the rows the i-th filter keeps (the choice above the list does this).
     (define/public (choose-filter! i)
-      (when filter-choice
+      (when (and filter-choice lst)
         (send filter-choice set-selection i)
         (send lst set-filter! (cdr (list-ref filters i)))
         (refresh!)))
     (define/public (filter-label) (and filter-choice (send filter-choice get-string-selection)))
     (define/public (get-panel) panel)
-    (define/public (selected-row) (send lst selected-row))
+    (define/public (selected-row) (and lst (send lst selected-row)))
     (define/public (detail-text) (and detail (send detail get-value)))
     (define/public (note-text) (and note (send note get-label)))
 
     (define/public (refresh!)
-      (send lst reload!)
+      (when lst (send lst reload!))
+      (for ([f+c (in-list form-controls)])
+        (define f (car f+c)) (define c (cdr f+c)) (define now ((field-get f)))
+        (case (field-kind f)
+          [(check) (send c set-value (and now #t))]
+          [(choice) (let ([i (index-of (map car (field-choices f)) now)]) (when i (send c set-selection i)))]
+          [else (send c set-value (shown-value now))]))
       (update-chrome!))
 
     ;; Selects the row with `key` without telling the description (the caller is following
     ;; something else, e.g. the caret, so nothing must move back).
     (define/public (select-key! key)
-      (send lst select-key! key)
+      (when lst (send lst select-key! key))
       (update-chrome!))
 
     (define (selection-changed!)
       (update-chrome!)
       (define on-select (view-on-select v))
-      (define r (send lst selected-row))
+      (define r (selected-row))
       (when (and on-select r) (on-select r)))
 
     (define (update-chrome!)
-      (define r (send lst selected-row))
+      (define r (selected-row))
       (when detail
         (define e (send detail get-editor))
         (send e lock #f)
@@ -201,7 +237,7 @@
 
     (define/public (action-enabled? label)
       (define a (findf (lambda (a) (equal? (panel-action-label a) label)) actions))
-      (and a ((panel-action-enabled? a) (send lst selected-row)) #t))
+      (and a ((panel-action-enabled? a) (selected-row)) #t))
 
     ;; Runs the action named `label` (tests, and anything that wants a panel's own action).
     (define/public (run-action-named! label)
@@ -209,10 +245,19 @@
       (unless a (raise-argument-error 'run-action-named! "the label of one of the panel's actions" label))
       (run-action! a))
 
+    ;; A document view's rows are read again first, so an action sees the text as it is now (an edit
+    ;; in the open tab, a sync); a list of edits it returns is that text's patch, normalized and
+    ;; written to the tab or the file (rackmac/text-first.rkt).
     (define (run-action! a)
-      (define r (send lst selected-row))
+      (when (and lst (view-path v)) (send lst reload!))
+      (define r (selected-row))
       (when ((panel-action-enabled? a) r)
-        ((panel-action-proc a) r)
+        (define result ((panel-action-proc a) r))
+        (when (and (view-path v) (pair? result) (andmap edit? result))
+          (define path ((view-path v)))
+          (define text (or (text-first-read path) ""))
+          (define es (normalize-edits text result))
+          (unless (null? es) (text-first-write! path (apply-edits text es) es)))
         (refresh!)))
 
     (define (run-default!)

@@ -3,10 +3,32 @@
 ;; docs/TEXT-FIRST-SURFACES-DESIGN.md §6): the place panels registered with #:place 'right appear,
 ;; each drawn by rackmac/ui/panel-view.rkt. frame.rkt only places the slot and shows or hides it;
 ;; this module decides what is in it. A panel shows once something asks for it (its own View
-;; command, usually); the slot is shown exactly while at least one of its panels is.
+;; command, usually); the slot is shown exactly while at least one of its panels is. A panel
+;; registered with #:place 'dialog opens in a dialog of its own instead (show-panel-dialog!).
 (require racket/class racket/gui/base racket/list
-         "panel.rkt" "hook.rkt" "frame.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt")
-(provide panel-shown? set-panel-shown! panel-view-for shown-panel-names)
+         "panel.rkt" "hook.rkt" "frame.rkt" "editor.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt")
+(provide panel-shown? set-panel-shown! panel-view-for shown-panel-names
+         make-panel-dialog show-panel-dialog!)
+
+;; ---- 'dialog panels ----------------------------------------------------------------------------
+
+;; A 'dialog panel in a dialog% of its own, with Close, unshown (tests drive it): (values dialog view).
+(define (make-panel-dialog name)
+  (define p (find-panel name))
+  (unless (and p (eq? (panel-place p) 'dialog))
+    (raise-argument-error 'make-panel-dialog "the name of a registered 'dialog panel" name))
+  (define dlg (new dialog% [label (panel-title p)] [parent (ui-parent)] [width 420] [style '(resize-border)]))
+  (define v (new panel-view% [parent dlg] [panel p]))
+  (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]
+                       [border dialog-border]))
+  (new button% [label "Close"] [parent buttons] [style '(border)] [callback (lambda (b e) (send dlg show #f))])
+  (values dlg v))
+
+;; Shows it until the person closes it.
+(define (show-panel-dialog! name)
+  (define-values (dlg v) (make-panel-dialog name))
+  (send dlg show #t)
+  (send v dispose!))
 
 (define shown '())          ; names of the panels asked for, in the order asked
 (define slot #f)            ; the slot's inner column, once the window exists

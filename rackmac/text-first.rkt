@@ -1,0 +1,31 @@
+#lang racket/base
+;; Reading and patching a text-first file (docs/TEXT-FIRST-SURFACES-DESIGN.md §2): the file is the
+;; truth, but when it is open in a tab, the tab is the text a change is computed from and the place
+;; the patch goes, as one undo step, so a change from a dialog or a panel never fights an edit the
+;; person is making there. A tab with no unsaved changes is saved at once, so the change applies
+;; immediately and the tab does not suddenly show as unsaved; one with unsaved edits waits for the
+;; person's Save. Used by the settings file (rackmac/ui/settings-dialog.rkt) and panels' document
+;; views (rackmac/ui/panel-view.rkt).
+(require racket/class racket/file "editor.rkt" "patch.rkt")
+(provide text-first-read text-first-write! text-first-tab)
+
+(define (text-first-tab path) (find-buffer-by-path (simplify-path (path->complete-path path))))
+
+;; The text now: the tab's if the file is open, else the file's, else #f.
+(define (text-first-read path)
+  (define b (text-first-tab path))
+  (cond [b (send b document-text)]
+        [(file-exists? path) (file->string path)]
+        [else #f]))
+
+;; Puts the patch where text-first-read will find it: into the tab, else the file, atomically.
+(define (text-first-write! path new-text edits)
+  (define b (text-first-tab path))
+  (cond
+    [b (define clean? (not (send b is-modified?)))
+       (apply-edits! b edits)
+       (when clean? (send b save-to! (send b get-path)))]
+    [else
+     (define-values (dir name d?) (split-path (path->complete-path path)))
+     (make-directory* dir)
+     (call-with-atomic-output-file path (lambda (out tmp) (write-string new-text out) (void)))]))

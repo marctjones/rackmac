@@ -32,9 +32,10 @@
          ;; a panel- prefix so they never collide with an existing extension's own definitions
          define-panel register-panel! unregister-panel! panel-action
          (rename-out [list-view panel-list-view] [table-view panel-table-view] [tree-view panel-tree-view]
+                     [form-view panel-form-view] [document-view panel-document-view]
                      [row panel-row] [row-key panel-row-key] [row-cells panel-row-cells]
                      [row-data panel-row-data] [row-children panel-row-children])
-         panel-shown? set-panel-shown!)
+         panel-field panel-shown? set-panel-shown! show-panel-dialog!)
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
 ;; (bind-key! "Mod-b" 'my-command #:mode 'racket-mode)       ; only in one mode
