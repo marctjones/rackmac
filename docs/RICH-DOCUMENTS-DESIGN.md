@@ -307,8 +307,17 @@ Its costs are real, and they are why the spike comes first:
    as first responder. Menu shortcuts go through the menu bar, but whether ⌘S and ⌘W reach racket/gui's menus while
    a foreign view has focus is still open: the web-view spike left it as a live check (its item 6), and this spike
    checks it too.
-5. **Tables.** `NSTextTable` belongs to TextKit 1, and a text view that contains one runs in TextKit 1 (verify on
-   macOS 26). Editing inside a cell, Tab between cells and adding rows are done by the core, not by the text system.
+5. **Tables.** `NSTextTable` belongs to TextKit 1, so the view builds its TextKit 1 stack explicitly (storage, layout
+   manager, container), as the spike does, rather than relying on a fallback. Editing inside a cell, Tab between
+   cells and adding rows are done by the core, not by the text system.
+
+**Spike result (`rd-spike-view`, 2026-10-17, macOS 27.0.1): GO, with conditions.** `docs/spikes/docx-view.md` has
+the numbers. All ten checks pass on the automated side, and real input methods plus menu shortcuts while the view has
+focus are left for a live check. Three findings bind the production view:
+- every stretch of Cocoa calls runs atomically in its own autorelease pool, which is racket/gui's own rule and the
+  cause of the spike's two crashes;
+- command keys that no menu takes arrive in the view's `keyDown:`;
+- small caps need synthesizing for fonts that lack the feature, Times New Roman among them.
 
 ### 4.3 The fallback: `WKWebView` with ProseMirror
 
@@ -522,7 +531,7 @@ a mark survives Accept All when its paragraph is kept or inserted and Reject All
 survival of each view's segment moves onto the segment's last paragraph, and a mark surviving neither view is a join;
 500 random document pairs check that Accept All gives the revised document and Reject All the original. Not yet
 checked: Word opening our files and the numbering oracle (§7.2, checks 3 and 4), since Word is not installed on the
-development Mac.
+development Mac. `rd-spike-view` is done: GO with conditions (§4.2, `docs/spikes/docx-view.md`).
 
 **Phase 0, spikes, before any gate** (about 1.5 to 2 weeks):
 
