@@ -615,6 +615,21 @@ which they already write.
 
 ## 11. Work items
 
+_Status, 2026-10-17 (branch claude/frosty-haslett-f6d254), after the owner's go-ahead and file assignments:_
+
+| Key | State |
+|---|---|
+| `tfs-patch` | built (bbdf036): rackmac/patch.rkt; rackmac-markdown only exports `normalize-edits` (the base-only split was outside "exports only", so patch.rkt still loads the inline parser) |
+| `tfs-lens-laws` | built (30f0e95): the package `rackmac-lens` |
+| `tfs-srcloc` | built (b67e2c8, a03dacc); still requests: `define-mode` (Track 0), the Go to Tab loop's `#:site` (Track 1) |
+| `tfs-headings` | built (1b8f6bc) |
+| `tfs-show-definition` | built (001ba0a); the Explain a Command and palette-footer lines are Track 1's (commands.rkt) |
+| `tfs-projection` | built (3f216c0); the Copy, Select All, Find and Save dispatch is Track 1's, at `rd-surface` |
+| `tfs-settings-lang` | built (5455b4f), recorded in REPLAN §6 as the owner's decision |
+| `tfs-settings-provenance` | built (a7697c7) |
+| `tfs-annotation-model`, `tfs-annotation-panel` | built (602a5f6, ad7a4c8, de853d1) |
+| `tfs-panels` | partly (602a5f6, 5dea8e1): `'right` and `'dialog`, list, table, tree, form and document views; the `'sidebar` place and Recent, Folders and the Outline on the renderers wait on library/sidebar.rkt |
+
 Sizes as in REPLAN and docs/MARKDOWN-DESIGN.md §6.3: `S` under half a day, `M` one to two days, `L` three to five.
 Smallest first. `tfs-patch`, `tfs-lens-laws`, `tfs-srcloc` and `tfs-headings` depend on nothing and can start in
 any order once the owner says go. **Files** marks Track 3's own files plainly, other tracks' files as requests, and
