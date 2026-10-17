@@ -110,7 +110,7 @@
   (check-regexp-match #rx"From \\[\\[Memo\\]\\]" text)
   (check-regexp-match #rx"- \\*\\*Comment\\*\\* by Pat Lee" text)
   (check-regexp-match #rx"  - Reply by Pat Lee, [0-9-]+ [0-9:]+: Yes, it is[.]" text)
-  (check-regexp-match #rx"[(]resolved[)]: suggested “red”[.]" text)
+  (check-regexp-match #rx"[(]accepted[)]: suggested “red”[.]" text)
   (define p2 (save-review-as-note! memo))
   (check-equal? (path->string (file-name-from-path p2)) "Memo — Review 2.md")
   (check-equal? (file->string p1) text "the first review is untouched"))
@@ -147,7 +147,8 @@
   (define d (new-buffer! "Contract" #:mode 'comments-test-mode))
   (set-current-buffer! d)
   (send d insert "Clause one." 0)
-  (session-store-set! store d (list (annotation "x1" (make-anchor d (cons 0 6)) "Ann" 1 "From the file" 'comment #f 'open '())))
+  (session-store-set! store d (list (make-annotation #:id "x1" #:anchor (make-anchor d (cons 0 6)) #:author "Ann"
+                                                     #:time 1 #:text "From the file")))
   (check-equal? (send (view) note-text) "Comments in this format are read-only for now.")
   (send (view) select-key! "x1")
   (check-false (send (view) action-enabled? "Reply…"))
@@ -171,3 +172,42 @@
   (check-false (view))
   (check-false (memq (main-right-slot) (send (main-body) get-children)))
   (check-equal? (shown-panel-names) '()))
+
+;; ---- the kind filter, capabilities, outcomes ------------------------------------------------
+
+(test-case "the filter shows comments, or suggestions and changes, or all"
+  (run-command 'toggle-comments)
+  (set-current-buffer! memo)
+  (define (kinds) (map (lambda (r) (annotation-kind (row-data r))) (send (lst) rows)))
+  (check-equal? (send (view) filter-label) "All")
+  (check-not-false (memq 'suggestion (kinds)))
+  (send (view) choose-filter! 1)
+  (check-equal? (remove-duplicates (kinds)) '(comment))
+  (send (view) choose-filter! 2)
+  (check-equal? (remove-duplicates (kinds)) '(suggestion))
+  (send (view) choose-filter! 0))
+
+(test-case "an accepted suggestion says so"
+  (define s (findf (lambda (a) (eq? (annotation-kind a) 'suggestion)) (document-annotations memo)))
+  (send (view) select-key! (annotation-id s))
+  (check-equal? (cadr (row-cells (send (view) selected-row))) "Pat Lee · Accepted"))
+
+(register-mode! 'comments-only-mode #:parent 'text-mode #:label "Comments only")
+(test-case "a format without replies or resolved state: those actions are off, New Comment is on"
+  (define store (make-session-store))
+  (register-annotation-provider!
+   'comments-only-mode
+   (make-annotation-provider #:list (annotation-provider-list store) #:add! (annotation-provider-add! store)
+                             #:update! (annotation-provider-update! store)
+                             #:capabilities (lambda (d) '(add edit delete))))
+  (define d (new-buffer! "Docling" #:mode 'comments-only-mode))
+  (set-current-buffer! d)
+  (send d insert "Item one." 0)
+  (send d set-position 0 4)
+  (check-true (enabled? 'new-comment))
+  (parameterize ([ask-comment-text (lambda (title) "A note")]) (run-command 'new-comment))
+  (check-equal? (send (lst) row-count) 1)
+  (check-false (send (view) action-enabled? "Reply…"))
+  (check-false (send (view) action-enabled? "Resolve"))
+  (set-current-buffer! memo)
+  (run-command 'toggle-comments))

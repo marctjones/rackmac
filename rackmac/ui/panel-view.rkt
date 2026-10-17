@@ -23,6 +23,8 @@
     (init-field view title [on-change void] [on-default void])
     (define entries '())     ; (listof (cons depth row)) in display order; '() when empty
     (define ncols (length (view-columns view)))
+    (define keep? (if (pair? (view-filters view)) (cdr (car (view-filters view))) (lambda (r) #t)))
+    (define/public (set-filter! pred) (set! keep? pred))
 
     (super-new [parent parent] [label #f] [choices '()]
                [columns (if (eq? (view-kind view) 'list) (list title) (view-columns view))]
@@ -36,7 +38,7 @@
     ;; Asks the view for its rows and shows them, keeping the selection on the same keys.
     (define/public (reload!)
       (define kept (map (lambda (d+r) (row-key (cdr d+r))) (selected-entries)))
-      (set! entries (flatten-rows ((view-rows view))))
+      (set! entries (flatten-rows (filter keep? ((view-rows view)))))
       (cond
         [(null? entries)
          (send/apply this set (list (view-empty view)) (build-list (sub1 ncols) (lambda (_) (list ""))))]
@@ -118,6 +120,11 @@
 
     (define header (new message% [parent this] [label (panel-title panel)] [font title-font]
                         [stretchable-width #t]))
+    (define filters (view-filters v))
+    (define filter-choice
+      (and (pair? filters)
+           (new choice% [parent this] [label #f] [choices (map car filters)] [stretchable-width #t]
+                [callback (lambda (c e) (choose-filter! (send c get-selection)))])))
     (define lst (new panel-list% [parent this] [view v] [title (panel-title panel)]
                      [on-change (lambda () (selection-changed!))]
                      [on-default (lambda () (run-default!))]))
@@ -150,6 +157,13 @@
 
     ;; ---- state ----
     (define/public (get-list) lst)
+    ;; Shows only the rows the i-th filter keeps (the choice above the list does this).
+    (define/public (choose-filter! i)
+      (when filter-choice
+        (send filter-choice set-selection i)
+        (send lst set-filter! (cdr (list-ref filters i)))
+        (refresh!)))
+    (define/public (filter-label) (and filter-choice (send filter-choice get-string-selection)))
     (define/public (get-panel) panel)
     (define/public (selected-row) (send lst selected-row))
     (define/public (detail-text) (and detail (send detail get-value)))

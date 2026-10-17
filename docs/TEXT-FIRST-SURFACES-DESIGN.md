@@ -528,8 +528,14 @@ _As built (2026-10-17):_ rackmac/annotations.rkt holds the model, the providers
 Language and found through `mode-chain`) and the session store (`make-session-store`, `session-store-set!`), which
 carries offset-range anchors on `'text-edited`. rackmac/annotation-panel.rkt is the Comments panel, View > Show
 Comments, Edit > New Comment… and Save Review as Note (`<title> — Review.md` beside the file, never over an
-earlier one; an untitled document's review opens as a new note). One gap in the model: Accept and Reject both end
-in `resolved`, so a review cannot say which happened, and a resolved suggestion is reported as what it suggested.
+earlier one; an untitled document's review opens as a new note). After Tracks 1 and 2 reviewed the interface:
+two optional fields beyond the foundations' model, `detail` (a formatting change's "Bold, Heading 2") and `outcome`
+(`'accepted`, `'rejected` or `#f`, so a review says which); `time` may be `#f`; replies carry an optional `id`;
+build both with `make-annotation` and `make-reply`. Providers add `#:capabilities` (what the format can store: a
+Docling comment has no replies, resolved state or suggestions) and `#:ids-at-selection` (a model-owned view knows
+its own selection). The panel filters All, Comments, or Suggestions and changes; a `list-box%` holds 10,000 rows in
+about 1 ms (measured, hidden window), so hundreds of tracked changes need no lazy list. `session-store-set!`
+replaces a document's annotations outright, which is what a Docling re-render needs.
 
 **Phasing.** The model, the panel and read-only display go ahead. Anything that writes a comment or suggestion into
 a file waits on the owner's decision on foundations item 8 (`rd-comments-edit`, `dl-comments-edit`).

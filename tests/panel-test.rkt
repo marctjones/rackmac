@@ -162,3 +162,21 @@
   (set! rows-now (list (row 'x '("X" "9") 'X) (row 'y '("Y" "9") 'Y)))
   (run-hook 'test-panel-rows-changed)
   (check-equal? (send lst row-count) 1 "a disposed view no longer refreshes"))
+
+(test-case "a view's filters: a choice above the rows, the first one chosen to begin with"
+  (define fp (register-panel! 'test-filters #:title "Filtered"
+                              #:view (table-view #:columns '("Name")
+                                                 #:rows (lambda () (list (row 1 '("one") 'odd) (row 2 '("two") 'even)
+                                                                         (row 3 '("three") 'odd)))
+                                                 #:filters (list (cons "All" (lambda (r) #t))
+                                                                 (cons "Odd" (lambda (r) (eq? (row-data r) 'odd)))))))
+  (define fv (new panel-view% [parent fr] [panel fp]))
+  (check-equal? (send fv filter-label) "All")
+  (check-equal? (send (send fv get-list) row-count) 3)
+  (send fv choose-filter! 1)
+  (check-equal? (send fv filter-label) "Odd")
+  (check-equal? (send (send fv get-list) projection-text) "one\nthree")
+  (check-false (send pv filter-label) "a view without filters has no choice")
+  (check-exn exn:fail:contract? (lambda () (list-view #:rows (lambda () '()) #:filters '(("x" . 1)))))
+  (send fv dispose!)
+  (unregister-panel! 'test-filters))

@@ -13,7 +13,7 @@
          panel? panel-name panel-title panel-place panel-view panel-actions panel-site
          list-view table-view tree-view
          view? view-kind view-columns view-rows view-detail view-note view-empty view-refresh-on
-         view-on-select
+         view-on-select view-filters
          row row? row-key row-cells row-data row-children
          panel-action panel-action? panel-action-label panel-action-proc panel-action-default?
          panel-action-enabled?
@@ -29,29 +29,36 @@
 ;; or #f. note: a thunk returning a line shown above the actions (a read-only reason, a count),
 ;; or #f. empty: what the list says when there are no rows. refresh-on: hook names after which
 ;; the rows are asked for again. on-select: row -> void, called when the person selects a row.
-(struct view (kind columns rows detail note empty refresh-on on-select) #:transparent)
+;; filters: (listof (cons label predicate)), shown as a choice above the rows, the first chosen
+;; to begin with; a predicate keeps the top-level rows it accepts (with their children).
+(struct view (kind columns rows detail note empty refresh-on on-select filters) #:transparent)
 
-(define (make-view kind columns rows detail note empty refresh-on on-select)
+(define (make-view kind columns rows detail note empty refresh-on on-select filters)
   (unless (procedure? rows) (raise-argument-error 'panel-view "a thunk returning rows" rows))
   (unless (and (list? refresh-on) (andmap symbol? refresh-on))
     (raise-argument-error 'panel-view "a list of hook names" refresh-on))
-  (view kind columns rows detail note empty refresh-on on-select))
+  (unless (and (list? filters) (andmap (lambda (f) (and (pair? f) (string? (car f)) (procedure? (cdr f)))) filters))
+    (raise-argument-error 'panel-view "a list of (cons label predicate)" filters))
+  (view kind columns rows detail note empty refresh-on on-select filters))
 
 (define (list-view #:rows rows #:title [title ""] #:detail [detail #f] #:note [note #f]
-                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
-  (make-view 'list (list title) rows detail note empty refresh-on on-select))
+                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f]
+                   #:filters [filters '()])
+  (make-view 'list (list title) rows detail note empty refresh-on on-select filters))
 
 (define (table-view #:columns columns #:rows rows #:detail [detail #f] #:note [note #f]
-                    #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+                    #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f]
+                    #:filters [filters '()])
   (unless (and (pair? columns) (andmap string? columns))
     (raise-argument-error 'table-view "a non-empty list of column titles" columns))
-  (make-view 'table columns rows detail note empty refresh-on on-select))
+  (make-view 'table columns rows detail note empty refresh-on on-select filters))
 
 (define (tree-view #:columns columns #:rows rows #:detail [detail #f] #:note [note #f]
-                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f]
+                   #:filters [filters '()])
   (unless (and (pair? columns) (andmap string? columns))
     (raise-argument-error 'tree-view "a non-empty list of column titles" columns))
-  (make-view 'tree columns rows detail note empty refresh-on on-select))
+  (make-view 'tree columns rows detail note empty refresh-on on-select filters))
 
 ;; key: stable across refreshes (equal?), so the selection survives one. cells: the strings
 ;; drawn, one per column. data: what actions receive. children: rows under this one (tree only).
