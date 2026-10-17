@@ -1,0 +1,209 @@
+#lang racket/base
+;; The Comments panel (DESIGN.md §1, Shared foundations item 6; docs/TEXT-FIRST-SURFACES-DESIGN.md
+;; §7): the one native panel, in the window's right-hand slot, that shows the comments and
+;; suggestions of the current document, whatever stores them (rackmac/annotations.rkt). It is a
+;; panel description like any extension's (rackmac/panel.rkt): threads are rows, replies are rows
+;; under them, and the actions work on the selected thread.
+;;
+;; Selecting a thread selects its text in the document; moving the caret into commented text
+;; selects its thread. View > Show Comments shows the panel, Edit > New Comment… adds a comment on
+;; the selection, and Save Review as Note keeps the review on record as a Markdown note beside
+;; the document (the only way a Markdown note's comments outlive the session).
+(require racket/class racket/gui/base racket/list racket/string racket/path racket/file
+         "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
+         "fileio.rkt" "insert-date.rkt")
+(provide ask-comment-text ask-reply-text panel-document save-review-as-note!
+         annotation-summary annotation-detail)
+
+;; Dialogs that ask something are parameters, so tests answer them.
+(define ask-comment-text
+  (make-parameter (lambda (title) (get-text-from-user title "Comment:" (ui-parent) ""))))
+(define ask-reply-text
+  (make-parameter (lambda (title) (get-text-from-user title "Reply:" (ui-parent) ""))))
+
+;; The document the panel shows: the current one, or #f when none is open (asking for the
+;; current buffer then would make a placeholder document).
+(define (panel-document) (and (not (no-document-open?)) (current-buffer)))
+
+;; ---- what a thread says ---------------------------------------------------------------------
+
+(define (first-line s)
+  (define l (car (append (string-split s "\n") '(""))))
+  (if (> (string-length l) 120) (string-append (substring l 0 119) "…") l))
+
+(define (who s) (if (string=? (string-trim s) "") "No name" s))
+
+;; The list's first column: a comment's first line, or what a suggestion would change.
+(define (annotation-summary doc a)
+  (cond
+    [(and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved))
+     (format "Suggested “~a”" (first-line (annotation-replacement a)))]
+    [(eq? (annotation-kind a) 'suggestion)
+     (format "Replace “~a” with “~a”" (first-line (or (annotation-quote doc a) ""))
+             (first-line (annotation-replacement a)))]
+    [(string=? (string-trim (annotation-text a)) "") "(empty comment)"]
+    [else (first-line (annotation-text a))]))
+
+(define (state-label a)
+  (case (annotation-state a) [(resolved) "Resolved"] [(outdated) "Outdated"] [else "Open"]))
+
+(define (annotation-detail doc a)
+  (define q (annotation-quote doc a))
+  (string-join
+   (filter values
+           (list (format "~a · ~a · ~a" (who (annotation-author a)) (date-time-string (annotation-time a))
+                         (state-label a))
+                 (and q (not (string=? q "")) (format "On “~a”" (first-line q)))
+                 (and (eq? (annotation-kind a) 'suggestion)
+                      (format "Replace with “~a”" (annotation-replacement a)))
+                 (and (not (string=? (string-trim (annotation-text a)) "")) (annotation-text a))
+                 (and (pair? (annotation-replies a))
+                      (string-join (for/list ([r (in-list (annotation-replies a))])
+                                     (format "~a, ~a: ~a" (who (reply-author r)) (date-time-string (reply-time r))
+                                             (reply-text r)))
+                                   "\n"))))
+   "\n"))
+
+;; ---- the panel ------------------------------------------------------------------------------
+
+(define (thread-rows)
+  (define d (panel-document))
+  (if (not d)
+      '()
+      (for/list ([a (in-list (document-annotations d))])
+        (row (annotation-id a)
+             (list (annotation-summary d a)
+                   (if (eq? (annotation-state a) 'open)
+                       (who (annotation-author a))
+                       (format "~a · ~a" (who (annotation-author a)) (state-label a))))
+             a
+             #:children (for/list ([r (in-list (annotation-replies a))] [i (in-naturals)])
+                          (row (list (annotation-id a) i) (list (first-line (reply-text r)) (who (reply-author r)))
+                               a))))))
+
+(define (note-line)
+  (define d (panel-document))
+  (cond
+    [(not d) #f]
+    [else
+     (define e (annotations-editable d))
+     (cond
+       [(string? e) e]
+       [else
+        (define as (document-annotations d))
+        (define open (count (lambda (a) (eq? (annotation-state a) 'open)) as))
+        (if (null? as) "" (format "~a open, ~a resolved or outdated" open (- (length as) open)))])]))
+
+(define (editable? d) (and d (eq? (annotations-editable d) #t)))
+(define (thread r) (and r (row-data r)))
+(define (state-of r) (and (thread r) (annotation-state (thread r))))
+(define (suggestion? r) (and (thread r) (eq? (annotation-kind (thread r)) 'suggestion)))
+
+(define (with-document proc) (lambda (r) (define d (panel-document)) (when (and d r) (proc d (thread r)))))
+
+(define-panel comments
+  #:title "Comments"
+  #:place 'right
+  #:view (tree-view #:columns '("Comment" "By")
+                    #:rows thread-rows
+                    #:detail (lambda (r) (define d (panel-document)) (if d (annotation-detail d (thread r)) ""))
+                    #:note note-line
+                    #:empty "No comments yet. Select text, then choose Edit > New Comment…"
+                    #:refresh-on '(annotations-changed current-buffer-changed buffers-changed)
+                    #:on-select (lambda (r) (define d (panel-document)) (when d (reveal-annotation! d (thread r)))))
+  #:actions
+  (list (panel-action "Reply…"
+                      (with-document (lambda (d a)
+                                       (define s ((ask-reply-text) "Reply"))
+                                       (when (and s (not (string=? (string-trim s) ""))) (reply-to! d a s))))
+                      #:when (lambda (r) (and r (editable? (panel-document)))))
+        (panel-action "Resolve" (with-document resolve-annotation!)
+                      #:when (lambda (r) (and (eq? (state-of r) 'open) (editable? (panel-document)))))
+        (panel-action "Reopen" (with-document reopen-annotation!)
+                      #:when (lambda (r) (and (eq? (state-of r) 'resolved) (editable? (panel-document)))))
+        (panel-action "Accept" (with-document accept-suggestion!)
+                      #:when (lambda (r) (define d (panel-document))
+                               (and d (suggestion? r) (can-accept? d (thread r)))))
+        (panel-action "Reject" (with-document reject-suggestion!)
+                      #:when (lambda (r) (and (suggestion? r) (eq? (state-of r) 'open) (editable? (panel-document)))))
+        (panel-action "Save Review as Note"
+                      (lambda (r) (define d (panel-document)) (when d (save-review-as-note! d)))
+                      #:when (lambda (r) (define d (panel-document)) (and d (pair? (document-annotations d)))))))
+
+;; Moving the caret into commented text selects its thread (without revealing it again).
+(add-hook! 'status-changed
+           (lambda ()
+             (define v (panel-view-for 'comments))
+             (define d (panel-document))
+             (when (and v d)
+               (define a (annotation-at d (send d get-start-position)))
+               (define sel (send v selected-row))
+               (when (and a (not (and sel (equal? (annotation-id (row-data sel)) (annotation-id a)))))
+                 (send v select-key! (annotation-id a))))))
+
+;; ---- Save Review as Note --------------------------------------------------------------------
+
+(define (document-title doc)
+  (define p (send doc get-path))
+  (define name (if p (path->string (file-name-from-path p)) (send doc get-name)))
+  (regexp-replace #rx"[.][^.]*$" name ""))
+
+(define (unused-path dir name)
+  (define base (regexp-replace #rx"[.]md$" name ""))
+  (let loop ([n 1])
+    (define p (build-path dir (if (= n 1) name (format "~a ~a.md" base n))))
+    (if (or (file-exists? p) (directory-exists? p)) (loop (add1 n)) p)))
+
+;; Writes the review beside the document as "<title> — Review.md" (never over an existing file),
+;; or, for a document that has no file yet, opens it as a new untitled note. Returns the path
+;; written, or the new document.
+(define (save-review-as-note! doc)
+  (define title (document-title doc))
+  (define md (review->markdown title (document-annotations doc) (lambda (a) (annotation-quote doc a))))
+  (define p (send doc get-path))
+  (cond
+    [p
+     (define target (unused-path (path-only (path->complete-path p)) (review-note-name title)))
+     (safe-write-bytes! target (string->bytes/utf-8 md))
+     (message "Saved the review as ~a." (path->string (file-name-from-path target)))
+     target]
+    [else
+     (define b (new-buffer! (review-note-name title) #:mode 'markdown-mode))
+     (send b insert md)
+     (send b set-position 0)
+     (set-current-buffer! b)
+     b]))
+
+;; ---- commands -------------------------------------------------------------------------------
+
+(define-command (toggle-comments)
+  #:icon "comment"
+  #:aliases ("show comments" "hide comments" "comments" "review comments" "suggestions" "comments panel")
+  #:help "Show or hide the comments and suggestions on this document."
+  #:title "Show Comments" #:menu "View" #:menu-order 24
+  #:checked (lambda () (panel-shown? 'comments))
+  (set-panel-shown! 'comments (not (panel-shown? 'comments))))
+
+(define-command (new-comment)
+  #:icon "comment"
+  #:aliases ("add comment" "insert comment" "comment on selection" "annotate")
+  #:help "Comment on the selected text."
+  #:title "New Comment…" #:menu "Edit" #:menu-order 55
+  #:when (lambda ()
+           (define d (panel-document))
+           (and d (< (send d get-start-position) (send d get-end-position)) (editable? d)))
+  (define d (panel-document))
+  (define s ((ask-comment-text) "New Comment"))
+  (when (and s (not (string=? (string-trim s) "")))
+    (define a (new-comment! d (send d get-start-position) (send d get-end-position) s))
+    (set-panel-shown! 'comments #t)
+    (define v (panel-view-for 'comments))
+    (when v (send v select-key! (annotation-id a)))))
+
+(define-command (save-review-as-note)
+  #:icon "save"
+  #:aliases ("save comments" "export comments" "review note" "save review")
+  #:help "Save this document's comments and suggestions as a new note beside it."
+  #:title "Save Review as Note" #:menu #f
+  #:when (lambda () (define d (panel-document)) (and d (pair? (document-annotations d))))
+  (save-review-as-note! (panel-document)))

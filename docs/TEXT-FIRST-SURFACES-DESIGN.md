@@ -467,6 +467,15 @@ The sidebar's Recent and Folders lists and the outline become the first three pa
 the renderers are proved and how weakness 4 shrinks: one list renderer instead of one per surface. The annotation
 panel (§7) is the first new one.
 
+_As built (first slice, 2026-10-17):_ rackmac/panel.rkt is the pure registry (`define-panel` records its
+`quote-srcloc` site; registrations unload with their extension; `'panels-changed` runs on every change), and
+rackmac/ui/panel-view.rkt the native renderer for `'right`, the only place so far. `list-view`, `table-view` and
+`tree-view` are drawn by one `list-box%` (a tree's children indented under their parent), with a read-only detail
+field, a `#:note` line, and the actions as buttons in rows of three. The rows implement `list-projection<%>`
+(rackmac/projection.rkt). rackmac/panels.rkt fills the right-hand slot that frame.rkt now places right of the
+document area (`register-right-slot!`, built like the sidebar). Still to come in `tfs-panels`: the `'sidebar` and
+`'dialog` places, `form-view`, `document-view`, and Recent, Folders and the outline moved onto the renderers.
+
 **Prior art: gui-easy** (in the catalog as "A declarative API on top of racket/gui"), where a view is a value and
 state changes re-render it. It is not in the main distribution, so it is not a dependency. What is borrowed is the
 idea that a view is data; refresh uses the hooks Rackmac already has instead of a new state mechanism.
@@ -513,6 +522,14 @@ through the document's owner: a patch through `rackmac/patch.rkt` as one undo st
 operation in `.docx`. The panel implements `text-projection<%>` like every panel, and **Save Review as Note** writes
 that projection as a new Markdown note (a heading per thread, the anchored text quoted, each comment a list item),
 which is how a Markdown review is kept without touching the note itself.
+
+_As built (2026-10-17):_ rackmac/annotations.rkt holds the model, the providers
+(`make-annotation-provider` with `#:list #:add! #:update! #:editable #:reveal! #:accept! #:reject!`, registered per
+Language and found through `mode-chain`) and the session store (`make-session-store`, `session-store-set!`), which
+carries offset-range anchors on `'text-edited`. rackmac/annotation-panel.rkt is the Comments panel, View > Show
+Comments, Edit > New Comment… and Save Review as Note (`<title> — Review.md` beside the file, never over an
+earlier one; an untitled document's review opens as a new note). One gap in the model: Accept and Reject both end
+in `resolved`, so a review cannot say which happened, and a resolved suggestion is reported as what it suggested.
 
 **Phasing.** The model, the panel and read-only display go ahead. Anything that writes a comment or suggestion into
 a file waits on the owner's decision on foundations item 8 (`rd-comments-edit`, `dl-comments-edit`).

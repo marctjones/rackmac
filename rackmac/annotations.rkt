@@ -1,0 +1,318 @@
+#lang racket/base
+;; Comments and suggestions, one model for every kind of document (DESIGN.md §1, Shared foundations
+;; item 6; docs/TEXT-FIRST-SURFACES-DESIGN.md §7). The .docx and Docling modes show comments, and
+;; the assistant offers suggestions; all of them use this model and the one native panel
+;; (rackmac/annotation-panel.rkt), and none builds its own.
+;;
+;; Storage belongs to the document's owner (foundations item 1): each Language may register a
+;; provider that supplies and stores its own annotations (.docx in comments.xml, Docling in its
+;; notes layer). A document whose Language registers none uses the session store: memory only,
+;; never the file, which is Markdown's case (Save Review as Note keeps a review on record).
+;;
+;; Anchors are Track 0's (rackmac/document.rkt): stale as soon as the document's edit-version
+;; moves. A session store therefore re-makes each anchor after every edit ('text-edited from
+;; buffer.rkt), carrying offset ranges with map-position, so a comment stays on its words. Two
+;; rules decide `outdated`: a comment, only when its whole range is deleted; a suggestion, when any
+;; edit touches its range, because its replacement was written against the old text.
+(require racket/class racket/list racket/string
+         "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "insert-date.rkt"
+         (only-in "markdown-lib.rkt" edit edit-start edit-end map-position))
+(provide (struct-out annotation) (struct-out reply)
+         make-annotation-provider annotation-provider?
+         annotation-provider-list annotation-provider-add! annotation-provider-update!
+         annotation-provider-editable annotation-provider-reveal! annotation-provider-accept!
+         annotation-provider-reject!
+         register-annotation-provider! annotation-provider-for
+         make-session-store session-store? session-store-set! session-annotations
+         offset-range? annotation-range annotation-quote
+         document-annotations find-annotation annotations-editable annotation-at
+         new-comment! new-suggestion! reply-to! resolve-annotation! reopen-annotation!
+         can-accept? accept-suggestion! reject-suggestion! reveal-annotation!
+         review->markdown review-note-name)
+
+;; id: any equal?-comparable value the store picks. anchor: document.rkt's anchor; its locator is
+;; an offset range (start . end) in a document a text% owns, and anything its provider chooses in
+;; one a model owns. time: seconds. kind: 'comment or 'suggestion. replacement: a suggestion's new
+;; text, else #f. state: 'open, 'resolved or 'outdated.
+(struct annotation (id anchor author time text kind replacement state replies) #:transparent)
+(struct reply (author time text) #:transparent)
+
+(define (offset-range? loc)
+  (and (pair? loc) (exact-nonnegative-integer? (car loc)) (exact-nonnegative-integer? (cdr loc))
+       (<= (car loc) (cdr loc))))
+
+;; (values start end) for an offset-range anchor, else (values #f #f).
+(define (annotation-range a)
+  (define loc (anchor-locator (annotation-anchor a)))
+  (if (offset-range? loc) (values (car loc) (cdr loc)) (values #f #f)))
+
+;; The anchored text, for an offset range; #f for a locator only its provider understands.
+(define (annotation-quote doc a)
+  (define-values (s e) (annotation-range a))
+  (and s (send doc document-text s e)))
+
+;; ---- providers ------------------------------------------------------------------------------
+
+;; list: doc -> (listof annotation), anchors current for the document's edit-version.
+;; add!: doc annotation -> the annotation as stored (the store may assign the id).
+;; update!: doc annotation -> void, replacing the one with the same id.
+;; editable: doc -> #t, or a string saying why annotations cannot be changed (shown in the panel).
+;; reveal!, accept!, reject!: doc annotation -> void. The defaults handle offset ranges: reveal
+;; selects the range, accept replaces it by the replacement as one undo step, reject changes
+;; nothing in the document.
+(struct annotation-provider (list add! update! editable reveal! accept! reject!))
+
+(define (make-annotation-provider #:list lister #:add! add! #:update! update!
+                                  #:editable [editable (lambda (doc) #t)]
+                                  #:reveal! [reveal! default-reveal!]
+                                  #:accept! [accept! default-accept!]
+                                  #:reject! [reject! (lambda (doc a) (void))])
+  (annotation-provider lister add! update! editable reveal! accept! reject!))
+
+(define (default-reveal! doc a)
+  (define-values (s e) (annotation-range a))
+  (when s (send doc set-position s e)))
+
+(define (default-accept! doc a)
+  (define-values (s e) (annotation-range a))
+  (unless s
+    (raise-argument-error 'accept-suggestion! "an offset-range anchor (a model's provider supplies #:accept!)"
+                          (anchor-locator (annotation-anchor a))))
+  (send doc begin-edit-sequence)
+  (send doc insert (annotation-replacement a) s e)
+  (send doc end-edit-sequence))
+
+(define providers (make-hasheq))   ; mode name -> provider
+
+(define (register-annotation-provider! mode-name p)
+  (unless (symbol? mode-name) (raise-argument-error 'register-annotation-provider! "symbol?" mode-name))
+  (unless (annotation-provider? p) (raise-argument-error 'register-annotation-provider! "annotation-provider?" p))
+  (define old (hash-ref providers mode-name #f))
+  (hash-set! providers mode-name p)
+  (register-undo! 'annotation-provider
+                  (lambda () (if old (hash-set! providers mode-name old) (hash-remove! providers mode-name))))
+  (void))
+
+(define (document-mode doc)
+  (and (object? doc) (object-method-arity-includes? doc 'get-mode 0) (send doc get-mode)))
+
+;; The provider of doc's Language or the nearest ancestor that has one, else the session store.
+(define (annotation-provider-for doc)
+  (define m (document-mode doc))
+  (or (and m (for/or ([md (in-list (mode-chain m))]) (hash-ref providers (mode-name md) #f)))
+      session-annotations))
+
+;; ---- the session store ----------------------------------------------------------------------
+
+(define store-tables (make-ephemeron-hasheq))   ; provider -> (doc -> annotations)
+
+;; A provider that keeps annotations in memory and carries offset-range anchors across edits.
+;; Reusable: a Language whose text% owns its documents (Docling) can fill one at load with
+;; session-store-set! and read it back at save.
+(define (make-session-store)
+  (define table (make-ephemeron-hasheq))
+  (define (get doc) (hash-ref table doc '()))
+  (define p
+    (make-annotation-provider
+     #:list get
+     #:add! (lambda (doc a) (hash-set! table doc (append (get doc) (list a))) a)
+     #:update! (lambda (doc a)
+                 (hash-set! table doc (for/list ([x (in-list (get doc))])
+                                        (if (equal? (annotation-id x) (annotation-id a)) a x))))))
+  (hash-set! store-tables p table)
+  (add-hook! 'text-edited (lambda (doc s old-end new-len) (carry-all! table doc s old-end new-len)))
+  p)
+
+(define (session-store? p) (and (hash-ref store-tables p #f) #t))
+
+(define (session-store-set! p doc as)
+  (define table (hash-ref store-tables p (lambda () (raise-argument-error 'session-store-set! "a session store" p))))
+  (hash-set! table doc as)
+  (run-hook 'annotations-changed doc))
+
+;; After an edit of [s, old-end) into new-len characters: every annotation of doc re-anchored at
+;; the new edit-version. 'annotations-changed runs only when a state changed, not on every key.
+(define (carry-all! table doc s old-end new-len)
+  (define as (hash-ref table doc '()))
+  (when (pair? as)
+    (define e (edit s old-end (make-string new-len #\space)))   ; map-position reads only the length
+    (define carried (for/list ([a (in-list as)]) (carry a doc e)))
+    (hash-set! table doc carried)
+    (unless (equal? (map annotation-state as) (map annotation-state carried))
+      (run-hook 'annotations-changed doc))))
+
+(define (carry a doc e)
+  (define loc (anchor-locator (annotation-anchor a)))
+  (cond
+    [(not (offset-range? loc)) a]           ; a model's locator: its provider keeps it current
+    [else
+     (define start (car loc))
+     (define end (cdr loc))
+     ;; text typed at either edge stays outside the range
+     (define ns (map-position (list e) start 'after))
+     (define ne (if (= start end) ns (max ns (map-position (list e) end 'before))))
+     (define state
+       (cond [(not (eq? (annotation-state a) 'open)) (annotation-state a)]
+             [(and (eq? (annotation-kind a) 'suggestion) (edit-touches? e start end)) 'outdated]
+             [(and (eq? (annotation-kind a) 'comment) (< start end) (= ns ne)) 'outdated]
+             [else 'open]))
+     (struct-copy annotation a [anchor (make-anchor doc (cons ns ne))] [state state])]))
+
+;; Does edit e remove characters of [start, end), or insert strictly inside it?
+(define (edit-touches? e start end)
+  (define s (edit-start e))
+  (define en (edit-end e))
+  (or (and (< s en) (< s end) (> en start))
+      (< start s end)))
+
+;; The store every document without a provider of its own uses.
+(define session-annotations (make-session-store))
+
+;; ---- reading --------------------------------------------------------------------------------
+
+(define (document-annotations doc) ((annotation-provider-list (annotation-provider-for doc)) doc))
+
+(define (find-annotation doc id)
+  (findf (lambda (a) (equal? (annotation-id a) id)) (document-annotations doc)))
+
+;; #t, or why annotations of doc cannot be changed now.
+(define (annotations-editable doc) ((annotation-provider-editable (annotation-provider-for doc)) doc))
+
+;; The open annotation whose range holds pos, the narrowest if several do; #f if none.
+(define (annotation-at doc pos)
+  (define hits
+    (for/list ([a (in-list (document-annotations doc))]
+               #:when (eq? (annotation-state a) 'open)
+               #:when (let-values ([(s e) (annotation-range a)]) (and s (<= s pos e))))
+      a))
+  (and (pair? hits)
+       (argmin (lambda (a) (let-values ([(s e) (annotation-range a)]) (- e s))) hits)))
+
+;; ---- changing -------------------------------------------------------------------------------
+
+(define id-counter 0)
+(define (next-id) (set! id-counter (add1 id-counter)) (format "rackmac-~a" id-counter))
+(define (now) ((current-clock)))
+(define (me) (setting-ref 'author-name))
+
+(define (check-editable who doc)
+  (define e (annotations-editable doc))
+  (unless (eq? e #t) (raise-user-error who "~a" e)))
+
+(define (add! doc a)
+  (define stored ((annotation-provider-add! (annotation-provider-for doc)) doc a))
+  (run-hook 'annotations-changed doc)
+  stored)
+
+(define (update! doc a)
+  ((annotation-provider-update! (annotation-provider-for doc)) doc a)
+  (run-hook 'annotations-changed doc)
+  a)
+
+;; The stored version of a (its anchor may have moved since the caller read it).
+(define (current doc a)
+  (or (find-annotation doc (annotation-id a))
+      (raise-argument-error 'annotations "an annotation of this document" a)))
+
+(define (new-comment! doc start end text)
+  (check-editable 'new-comment! doc)
+  (add! doc (annotation (next-id) (make-anchor doc (cons start end)) (me) (now) text 'comment #f 'open '())))
+
+(define (new-suggestion! doc start end replacement [text ""])
+  (check-editable 'new-suggestion! doc)
+  (add! doc (annotation (next-id) (make-anchor doc (cons start end)) (me) (now) text 'suggestion replacement
+                        'open '())))
+
+(define (reply-to! doc a text)
+  (check-editable 'reply-to! doc)
+  (define c (current doc a))
+  (update! doc (struct-copy annotation c [replies (append (annotation-replies c) (list (reply (me) (now) text)))])))
+
+(define (resolve-annotation! doc a)
+  (check-editable 'resolve-annotation! doc)
+  (update! doc (struct-copy annotation (current doc a) [state 'resolved])))
+
+(define (reopen-annotation! doc a)
+  (check-editable 'reopen-annotation! doc)
+  (define c (current doc a))
+  (unless (eq? (annotation-state c) 'resolved)
+    (raise-user-error 'reopen-annotation! "only a resolved comment or suggestion can be reopened"))
+  (update! doc (struct-copy annotation c [state 'open])))
+
+;; An open suggestion whose anchor is current, in a document whose annotations can change.
+(define (can-accept? doc a)
+  (define c (find-annotation doc (annotation-id a)))
+  (and c (eq? (annotation-kind c) 'suggestion) (eq? (annotation-state c) 'open)
+       (not (anchor-stale? (annotation-anchor c)))
+       (eq? (annotations-editable doc) #t)))
+
+;; Applies the replacement through the document's owner, then marks the suggestion resolved over
+;; the new text (in a session store the replacement's own edit has just marked it outdated).
+(define (accept-suggestion! doc a)
+  (unless (can-accept? doc a)
+    (raise-user-error 'accept-suggestion! "this suggestion is outdated or cannot be changed now"))
+  (define c (current doc a))
+  (define-values (s e) (annotation-range c))
+  ((annotation-provider-accept! (annotation-provider-for doc)) doc c)
+  (define after (or (find-annotation doc (annotation-id c)) c))
+  (update! doc (struct-copy annotation after
+                            [state 'resolved]
+                            [anchor (if s
+                                        (make-anchor doc (cons s (+ s (string-length (annotation-replacement c)))))
+                                        (annotation-anchor after))])))
+
+(define (reject-suggestion! doc a)
+  (check-editable 'reject-suggestion! doc)
+  (define c (current doc a))
+  ((annotation-provider-reject! (annotation-provider-for doc)) doc c)
+  (update! doc (struct-copy annotation (current doc c) [state 'resolved])))
+
+(define (reveal-annotation! doc a)
+  ((annotation-provider-reveal! (annotation-provider-for doc)) doc (current doc a)))
+
+;; ---- Save Review as Note --------------------------------------------------------------------
+
+(define (review-note-name title) (format "~a — Review.md" title))
+
+(define (one-line s [limit 80])
+  (define flat (string-normalize-spaces s))
+  (if (> (string-length flat) limit) (string-append (substring flat 0 (sub1 limit)) "…") flat))
+
+(define (author-label s) (if (string=? (string-trim s) "") "no name" s))
+
+(define (indented text) ; continuation lines of a list item
+  (string-join (for/list ([l (in-list (string-split text "\n" #:trim? #f))]) (string-append "  " l)) "\n"))
+
+;; A review as a Markdown note (docs/ASSISTANT-DESIGN.md §1.3): each comment or suggestion a
+;; list item, its quoted text and replies under it, linking back to the document with [[title]].
+;; quote-of: annotation -> the anchored text, or #f.
+(define (review->markdown title annotations quote-of #:date [secs (now)])
+  (define (item a)
+    (define q (quote-of a))
+    (define head
+      (string-append
+       (if (eq? (annotation-kind a) 'suggestion) "- **Suggestion**" "- **Comment**")
+       (format " by ~a, ~a" (author-label (annotation-author a)) (date-time-string (annotation-time a)))
+       (if (eq? (annotation-state a) 'open) "" (format " (~a)" (annotation-state a)))
+       (cond
+         ;; a resolved suggestion's anchor sits on whatever the text is now, so only the
+         ;; suggested text is reported for it
+         [(and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved))
+          (format ": suggested “~a”." (one-line (annotation-replacement a)))]
+         [(eq? (annotation-kind a) 'suggestion)
+          (format ": replace “~a” with “~a”." (one-line (or q "")) (one-line (annotation-replacement a)))]
+         [q (format ", on “~a”:" (one-line q))]
+         [else ":"])))
+    (define body (if (string=? (string-trim (annotation-text a)) "") '() (list (indented (annotation-text a)))))
+    (define replies
+      (for/list ([r (in-list (annotation-replies a))])
+        (format "  - Reply by ~a, ~a: ~a" (author-label (reply-author r)) (date-time-string (reply-time r))
+                (one-line (reply-text r) 400))))
+    (string-join (append (list head) body replies) "\n"))
+  (string-append
+   (string-join
+    (append (list (format "# Review of ~a" title) ""
+                  (format "From [[~a]], ~a." title (date-time-string secs)) "")
+            (if (null? annotations) (list "No comments.") (map item annotations)))
+    "\n")
+   "\n"))

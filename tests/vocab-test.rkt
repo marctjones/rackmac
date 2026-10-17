@@ -24,6 +24,7 @@
 (define-runtime-path feature-pollen "../rackmac/lang-pollen.rkt")      ; #428
 (define-runtime-path feature-pollen-server "../rackmac/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
 (define-runtime-path feature-status "../rackmac/status-defaults.rkt")    ; Tools > Word Count
+(define-runtime-path feature-comments "../rackmac/annotation-panel.rkt")  ; Shared foundations item 6
 
 (define golden-names
   '(about close-tab close-other-tabs close-tabs-to-right command-palette copy copy-tab-path
@@ -66,7 +67,8 @@
     scribble-newline                                                                 ; #419
     preview-document                                                                 ; #420
     get-pollen start-pollen-server stop-pollen-server                                 ; #428
-    show-word-count insert-horizontal-rule insert-table))                         ; toolbar-menus audit
+    show-word-count insert-horizontal-rule insert-table                           ; toolbar-menus audit
+    toggle-comments new-comment save-review-as-note))                             ; the Comments panel
 
 (test-case "feature command names are stable, with help and aliases"
   (dynamic-require library-sidebar #f)
@@ -75,6 +77,7 @@
   (dynamic-require feature-pollen #f)
   (dynamic-require feature-pollen-server #f)
   (dynamic-require feature-status #f)
+  (dynamic-require feature-comments #f)
   (for ([n feature-command-names])
     (define c (find-command n))
     (check-not-false c (format "~a still resolves" n))
