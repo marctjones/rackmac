@@ -27,6 +27,8 @@ jobs:
         run: raco test tests
       - name: Markdown library tests
         run: raco test rackmac-markdown
+      - name: Word core tests
+        run: raco test rackmac-docx
       # After the checkout tests, which run uninstalled. The checkout root is not a package (#285):
       # rackmac/ (the app) and rackmac-markdown/ (the library) are, installed side by side.
       - name: App and Markdown library install as packages
