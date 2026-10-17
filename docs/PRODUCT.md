@@ -82,6 +82,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 
 - **Not a Word replacement.** No page layout, styles galleries, tracked changes or comments. Word stays the
   drafting and negotiation tool; Rackmac hands documents to it and takes them back.
+  _Pending proposal to revisit this: [RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md); until the owner decides, this stands._
 - **Not an IDE, in this iteration.** Coloring, a gutter, read-only review, compare and a Run for Racket scripts;
   no debugger, terminal, language server or project system. The community may build an IDE on the extension API
   later; the default product does not become one.
