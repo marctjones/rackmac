@@ -13,6 +13,7 @@
          "../rackmac/md-view-commands.rkt" "../rackmac/pdf-export.rkt" "../rackmac/spell.rkt"
          "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
          "../rackmac/outline-structure.rkt" "../rackmac/md-tables.rkt" "../rackmac/lang-scribble.rkt"
+         "../rackmac/lang-docling.rkt"
          "../rackmac/record-actions.rkt" "../rackmac/selection-tools.rkt"
          racket/runtime-path)
 ;; Loaded only once the tests run (below): requiring rackmac/library/*.rkt statically changes the
@@ -64,6 +65,7 @@
     table-insert-column-left table-insert-column-right table-delete-column           ; #414
     table-sort-column                                                                ; #415
     scribble-newline                                                                 ; #419
+    toggle-docling-labels toggle-docling-furniture                                   ; Docling documents
     preview-document                                                                 ; #420
     get-pollen start-pollen-server stop-pollen-server                                 ; #428
     show-word-count insert-horizontal-rule insert-table))                         ; toolbar-menus audit
