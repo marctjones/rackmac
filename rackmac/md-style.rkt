@@ -59,7 +59,7 @@
     [(tag) (with #:fg 'accent)]
     [(quote html task-done) (with #:fg 'text-2)]
     [(task-cancelled) (with #:fg 'text-disabled)]
-    [else f]))                                    ; link-dest, strike, date: markup only
+    [else f]))                ; link-dest, date: markup only; strike: painted (md-strike.rkt)
 
 (define (stack->fx roles) (for/fold ([f plain]) ([r (in-list roles)]) (apply-role f r)))
 

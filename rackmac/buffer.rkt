@@ -4,7 +4,7 @@
 ;; the keymap layers before text% sees them.
 (require racket/class racket/gui/base racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "input.rkt" "theme.rkt" "fileio.rkt" "platform.rkt"
-         "doc-text.rkt" "paste-dispatch.rkt")
+         "doc-text.rkt" "paste-dispatch.rkt" "document.rkt")
 (provide buffer% large-file-threshold)
 
 ;; Documents longer than this many characters open without syntax coloring (it re-lexes the
@@ -27,13 +27,15 @@
 ;; Shown over a link while ⌘ (Ctrl) is held: the click will follow it.
 (define hand-cursor (make-object cursor% 'hand))
 
+;; buffer% is the first `document<%>` (document.rkt): a document whose text% owns it.
 (define buffer%
-  (class text%
+  (class* text% (document<%>)
     (init [name "untitled"] [path #f])
     (field [buf-name name] [buf-path path] [major 'text-mode] [minors '()]
            [locals (make-hasheq)] [shown? #t] [highlight-timer #f]
            [click-pos -1] [click-time 0] [click-count 0]
-           [decorating? #f] [last-caret 0] [replaying? #f] [deferred '()])
+           [decorating? #f] [last-caret 0] [replaying? #f] [deferred '()]
+           [version 0] [read-only-why #f])
     (super-new)
     (send this set-style-list editor-style-list)
     (send this set-max-undo-history 'forever)
@@ -98,6 +100,53 @@
     ;; work in editor positions, each position of a foreign snip is U+FFFC instead.
     (define/public (document-text [start 0] [end 'eof] #:keep-positions? [keep? #f])
       (text-source this start end #:keep-positions? keep?))
+
+    ;; ---- the file, backups, read-only, version (DESIGN.md §1, Shared foundations) --
+    ;; What Save and Save As write (item 2). A Language whose file is not its text (a Docling
+    ;; document is JSON shown as a page) supplies a codec (mode.rkt) whose save half makes the
+    ;; bytes; otherwise the visible text is encoded the way the file was read.
+    (define/public (file-bytes)
+      (define c (mode-codec major))
+      (if c
+          ((codec-save c) this)
+          (encode-text (document-text) (local-ref 'encoding 'utf-8) (local-ref 'eol "\n"))))
+    ;; What a backup holds and how it comes back: with a codec, the bytes its save half makes,
+    ;; restored through its load half; otherwise the text itself, as always. (Not the encoded
+    ;; file: a Latin-1 file holding a character Latin-1 lacks cannot be saved until it is fixed,
+    ;; and its backup must not fail for the same reason.)
+    (define/public (backup-contents)
+      (if (mode-codec major) (file-bytes) (document-text)))
+    (define/public (restore-backup! contents)
+      (define c (mode-codec major))
+      (cond
+        [(and c (bytes? contents)) ((codec-load c) this contents)]
+        [else (send this begin-edit-sequence)
+              (send this erase)
+              (send this insert (if (bytes? contents) (bytes->string/utf-8 contents #\?) contents))
+              (send this end-edit-sequence)]))
+
+    ;; Read-only, with a reason (item 7): a binary file, a newer Docling schema, a .docx open in
+    ;; Word, Review mode. One piece of state, so what shows it and what honors it agree.
+    (define/public (read-only-reason) read-only-why)
+    (define/public (set-read-only! reason)
+      (set! read-only-why reason)
+      (send this lock (and reason #t))
+      (run-hook 'read-only-changed this))
+    ;; Runs `thunk` with the document writable (a Language restyling or re-rendering a read-only
+    ;; document), then puts the lock back as it was.
+    (define/public (call-with-write-access thunk)
+      (define was (send this is-locked?))
+      (send this lock #f)
+      (dynamic-wind void thunk (lambda () (send this lock was))))
+
+    ;; Bumped by every change to the document's text, never by a decoration swap or by styling
+    ;; (item 4): an anchor made at one version is stale at another (document.rkt).
+    (define/public (edit-version) version)
+
+    ;; Focus, for `document<%>`: the canvas showing this document, if any.
+    (define/public (take-focus!)
+      (define c (send this get-canvas))
+      (when c (send c focus)))
 
     ;; ---- decoration snips (#293, docs/UI-DESIGN.md §5.3) -------------------
     ;; A view swaps source characters for a source snip of the same count (a checkbox for
@@ -182,29 +231,42 @@
              (begin (send snip click this) #t))))
 
     ;; ---- files -----------------------------------------------------------
+    ;; The file's first bytes go to the Languages' `#:sniff` (and its name to `#:files`) before
+    ;; anything decodes it (Shared foundations item 2). A Language with a codec gets the bytes
+    ;; themselves: the document is set to it while empty and the codec's load half fills it, so
+    ;; a zip is never locked as binary and a Docling file is never inserted as megabytes of JSON.
+    ;; Every other file is decoded and inserted, and its Language chosen as always (a `#lang`
+    ;; first line first); a binary one opens read-only.
     (define/public (load-path! p)
-      (define-values (text enc eol note) (decode-file (file->bytes p)))
+      (define bs (file->bytes p))
+      (define head (subbytes bs 0 (min sniff-size (bytes-length bs))))
+      (define claimed (mode-for-path p #f head))
+      (define c (and claimed (mode-codec claimed)))
+      (define-values (text enc eol note) (if c (values #f 'utf-8 "\n" #f) (decode-file bs)))
+      (define mode (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
       (local-set! 'encoding enc)
       (local-set! 'eol eol)
       (local-set! 'file-note note)
+      (set! read-only-why #f)
       (send this lock #f)
       (send this set-max-undo-history 0)
       (send this begin-edit-sequence #f)
       (send this erase)
-      (send this insert text)
+      (when text (send this insert text))
       (send this end-edit-sequence)
       (send this set-max-undo-history 'forever)
       (send this set-position 0)
       (set! buf-path p)
       (define-values (base fname dir?) (split-path p))
       (set! buf-name (path->string fname))
-      (set-mode! (or (mode-for-path p (first-line-of text)) 'text-mode))
-      (when (eq? enc 'binary) (send this lock #t))      ; never write a binary file back
+      (set-mode! mode)
+      (when c ((codec-load c) this bs))
+      (when (eq? enc 'binary) (set-read-only! note))    ; never write a binary file back
       (send this set-modified #f))
     ;; Encodes first, so an unsavable character aborts the save before anything is written;
     ;; then writes through a temp file and a rename, so a failed save leaves the original.
     (define/public (save-to! p)
-      (define bs (encode-text (document-text) (local-ref 'encoding 'utf-8) (local-ref 'eol "\n")))
+      (define bs (file-bytes))
       (safe-write-bytes! p bs)
       (set! buf-path p)
       (define-values (base fname dir?) (split-path p))
@@ -383,10 +445,10 @@
       (if f (f this s old-end new-len) (schedule-highlight!))
       (run-hook 'text-edited this s old-end new-len))
     (define/augment (after-insert s l)
-      (unless decorating? (note-edit! s s l) (run-hook 'text-changed this))
+      (unless decorating? (set! version (add1 version)) (note-edit! s s l) (run-hook 'text-changed this))
       (inner (void) after-insert s l))
     (define/augment (after-delete s l)
-      (unless decorating? (note-edit! s (+ s l) 0) (run-hook 'text-changed this))
+      (unless decorating? (set! version (add1 version)) (note-edit! s (+ s l) 0) (run-hook 'text-changed this))
       (inner (void) after-delete s l))
     (define/augment (after-edit-sequence)
       (define f (local-ref 'restyle-flush #f))
