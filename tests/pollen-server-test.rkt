@@ -3,9 +3,11 @@
 ;; installed, so the launcher is a parameter and these tests run a shell script that behaves like
 ;; the server (prints its address, starts a child, waits). What is proved here is the process
 ;; handling: runs only when asked for, in the project folder, in its own process group that Stop and
-;; quitting kill whole, with a scrubbed environment; asks first outside the Library; reports the
-;; address, a server that fails, and a missing Racket, in the Activity log and never raises. That
-;; `raco pollen start` really serves a Pollen project is NOT tested. No window is created.
+;; quitting kill whole, with a scrubbed environment; asks first for every project, saying so when it
+;; is outside the Library; reports the address, a server that fails, and a missing Racket, in the
+;; Activity log and never raises. That `raco pollen start` really serves a Pollen project is NOT
+;; tested. No window is created, and no dialog: `with-pollen` fails any test that is asked without
+;; answering.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
@@ -66,21 +68,24 @@
   (list "/bin/sh" "-c" server-script))
 (define (counting-command project) (set! spawns (add1 spawns)) (list "/bin/sh" "-c" "exit 0"))
 
+(define (never-ask p) (error 'test "asked about ~a, which should not have been asked about" p))
+(define asked '())
+(define (say-yes p) (set! asked (cons p asked)) #t)
+(define (approve p) #t)
+
+;; Inside, a test that does not answer the confirmation itself fails loudly instead of opening the
+;; real dialog on the screen and waiting for a click.
 (define-syntax-rule (with-pollen present? body ...)
   (dynamic-wind
    (lambda ()
      (pollen-candidates (if present? (list (lambda () (build-path home "pollen-collection"))) '()))
      (reset-pollen!) (refresh-pollen-languages!))
-   (lambda () body ...)
+   (lambda () (parameterize ([confirm-run-untrusted-pollen never-ask]) body ...))
    (lambda ()
      (stop-all-pollen-servers!)
      (pollen-candidates (list (lambda () #f)))
      (reset-pollen!) (refresh-pollen-languages!)
      (forget-pollen-approvals!))))
-
-(define (never-ask p) (error 'test "asked about ~a, which should not have been asked about" p))
-(define asked '())
-(define (say-yes p) (set! asked (cons p asked)) #t)
 
 ;; ---- the project folder -------------------------------------------------------------------------
 
@@ -239,6 +244,20 @@
     (delete-directory/files proj)
     (close-all!)))
 
+(test-case "the question says \"not in your Library\" only for a project outside it"
+  ;; real project folders exist (each is a document's folder), so these are made first
+  (define in-lib (build-path lib "w1"))
+  (make-directory* in-lib)
+  (make-directory* (build-path outside "elsewhere"))
+  (define inside-text (confirm-run-pollen-text in-lib))
+  (check-regexp-match #rx"^Start the Pollen server for “w1”\\?" inside-text)
+  (check-false (regexp-match? #rx"not in your Library" inside-text))
+  (check-regexp-match #rx"^Start the Pollen server for “Library”\\?" (confirm-run-pollen-text lib)
+                      "the Library folder itself is inside")
+  (check-regexp-match #rx"^“elsewhere” is not in your Library\\."
+                      (confirm-run-pollen-text (build-path outside "elsewhere")))
+  (check-regexp-match #rx"runs the code in this project" inside-text))
+
 (test-case "the Publishing setting can forbid running projects outside the Library"
   (with-pollen #t
     (define proj (build-path outside "proj2"))
@@ -260,7 +279,8 @@
     (set-current-buffer! b)
     (define mark (string-length (activity)))
     (parameterize ([pollen-server-command
-                    (lambda (p) (list "/bin/sh" "-c" "echo 'raco: unknown command pollen' >&2; exit 3"))])
+                    (lambda (p) (list "/bin/sh" "-c" "echo 'raco: unknown command pollen' >&2; exit 3"))]
+                   [confirm-run-untrusted-pollen approve])
       (start-pollen-server! b))
     (check-true (wait-for (lambda () (regexp-match? #rx"stopped \\(exit status 3\\)" (activity-since mark)))))
     (check-regexp-match #rx"Pollen: The Pollen server for s4 stopped \\(exit status 3\\)\\. It said:\nraco: unknown command pollen"
@@ -273,7 +293,7 @@
     (define b (open-file! (file! (build-path lib "s5") "a.pmd" "x")))
     (set-current-buffer! b)
     (define mark (string-length (activity)))
-    (parameterize ([scribble-racket-candidates '()])
+    (parameterize ([scribble-racket-candidates '()] [confirm-run-untrusted-pollen approve])
       (check-false (start-pollen-server! b)))
     (check-regexp-match #rx"Pollen: Starting Pollen needs Racket installed|Pollen: Preview needs Racket installed"
                         (activity-since mark))
@@ -292,7 +312,8 @@
     (set-current-buffer! b)
     (define mark (string-length (activity)))
     (parameterize ([pollen-url-wait 0.2]
-                   [pollen-server-command (lambda (p) (list "/bin/sh" "-c" "echo hello; sleep 30"))])
+                   [pollen-server-command (lambda (p) (list "/bin/sh" "-c" "echo hello; sleep 30"))]
+                   [confirm-run-untrusted-pollen approve])
       (check-not-false (start-pollen-server! b)))
     (check-true (wait-for (lambda () (regexp-match? #rx"did not say where" (activity-since mark)))))
     (check-regexp-match #rx"http://localhost:8080" (activity-since mark))
@@ -307,7 +328,8 @@
     (define mark (string-length (activity)))
     (check-equal? (stop-pollen-server! a) 0)
     (check-regexp-match #rx"No Pollen server is running" (activity-since mark))
-    (parameterize ([pollen-server-command fake-server]) (start-pollen-server! a))
+    (parameterize ([pollen-server-command fake-server] [confirm-run-untrusted-pollen approve])
+      (start-pollen-server! a))
     (check-true (pollen-server-running?))
     (check-false (pollen-server-running? (build-path lib "s8")))
     (check-true (pollen-server-running? (build-path lib "s7")))
@@ -320,7 +342,8 @@
     (define site (build-path lib "s9"))
     (define a (open-file! (file! site "a.pmd" "x")))
     (set-current-buffer! a)
-    (parameterize ([pollen-server-command fake-server]) (start-pollen-server! a))
+    (parameterize ([pollen-server-command fake-server] [confirm-run-untrusted-pollen approve])
+      (start-pollen-server! a))
     (check-true (wait-for (lambda () (file-exists? (build-path site "child.pid")))))
     (define child (read-pid (build-path site "child.pid")))
     (define pids (for/list ([s (in-list (pollen-servers-running))]) s))
