@@ -1,13 +1,18 @@
 # Docling mode: a native viewer and editor for DoclingDocument files
 
-_Proposal for the owner, 2026-10-17. **Not a plan of record.** It answers the owner's request for "a mode that can only
-read and write docling using only the features that docling supports, so a human could see exactly what a docling
-document is supposed to communicate": a native, WYSIWYG view of a `DoclingDocument` JSON file that can also edit it,
-with nothing added that Docling cannot express. It does not depend on the `.docx` proposal and is much smaller:
-[RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md) edits Word files with redlining and explains (§6) why Docling is
-not a native format for that. This mode adds no Docling features and no redlining. It reverses one standing rule, and
-only if the owner wants comments editable ([PRODUCT.md](PRODUCT.md)`:83`, decision 2 in §9). Owner decisions recorded
-here: none yet._
+_Track 2's design, 2026-10-17. It answers the owner's request for "a mode that can only read and write docling using
+only the features that docling supports, so a human could see exactly what a docling document is supposed to
+communicate": a native, WYSIWYG view of a `DoclingDocument` JSON file that can also edit it, with nothing added that
+Docling cannot express. It builds on the **Shared foundations** that the owner approved on 2026-10-17
+([DESIGN.md](../DESIGN.md) §1): one owner per document, the bytes-first codec, `document<%>`, one anchor, one
+annotation panel, one strikethrough painter. It does not depend on the `.docx` editor (Track 1,
+[RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md), whose §6 explains why Docling is not a native format for
+redlining). This mode adds no Docling features and no redlining. Editing comments waits on the owner's decision about
+[PRODUCT.md](PRODUCT.md)`:83` (Shared foundations item 8).
+
+Owner decisions recorded here: build Docling mode, Phase 1 first (2026-10-17, "use this session for implementing the
+docling mode"); the Shared foundations (2026-10-17). **Status:** Phase 1's read-only viewer is built on branch
+`docling-mode` on top of Track 0 (README, "Built vs. deferred")._
 
 **The short version.** A Docling file becomes a new Language, like Markdown. It opens in the existing `buffer%`, which
 is a `text%`, and the file stays exactly what Docling wrote, byte for byte, unless the person edits it. What the
@@ -63,26 +68,34 @@ The facts below come from `docling-core` v2.101.1 (schema `CURRENT_VERSION = "1.
 
 ## 1. File, Language and save path
 
-### 1.1 Detection
+### 1.1 Detection, on bytes
 
-`mode-for-path` matches a Language's `#:first-line` regexp against the document's first line and otherwise its file
-pattern (`rackmac/mode.rkt:80-85`); `first-line-of` caps that line at 200 characters (`rackmac/buffer.rkt:16-17`).
-A Docling file's first line is `{`, and its name is usually just `.json`. So `define-mode` gains a `#:head` pattern
-matched against the first 4 KB of the text, which `load-path!` passes beside the first line (`buffer.rkt:201`).
-`docling-mode` matches `"schema_name": "DoclingDocument"` there. Any other `.json` stays Plain Text.
+A Docling file's first line is `{` and its name is usually just `.json`, so neither `#:first-line` nor `#:files` can
+tell it apart. Track 0 (Shared foundations item 2) gives `define-mode` a `#:sniff`: a byte regexp, or a procedure,
+that sees the first 4 KB of the file **before it is decoded**, checked after `#:first-line` and before `#:files`.
+Sniffing bytes rather than text is what lets the `.docx` mode claim a zip before `decode-file` locks it as binary.
+`docling-mode` sniffs `{ "schema_name": "DoclingDocument"` at the start. Any other `.json` stays Plain Text. A file
+written with `sort_keys=True` puts `schema_name` far from the start and is not sniffed; Set Language reaches it.
 
-### 1.2 The first Language whose file is not its text
+### 1.2 The first Language whose file is not its text: the codec
 
-Every Language so far saves what the editor holds: `save-to!` encodes `(document-text)` (`buffer.rkt:206-207`), and
-the recovery snapshot stores the same text (`rackmac/recovery.rkt:144`). A Docling buffer shows a rendering, so both
-must go through a serializer. The one `buffer%` change this mode needs is a `file-bytes` method: by default the
-encoded `document-text`, overridden by Docling mode to serialize the model. Save and the recovery snapshot call it;
-restoring a snapshot goes back through the mode's loader. `document-text` keeps meaning the visible text, which is
-what copy (`buffer.rkt:221-226`), find, word count and spelling want.
+Every Language before this one saved what the editor holds. A Docling buffer shows a rendering, so its file goes
+through the **codec** of Shared foundations item 2, a pair the Language supplies:
 
-A file whose version is newer than the mode knows (major differs, or minor above 10) opens read-only. That reuses the
-lock that keeps binary files from being written back (`buffer.rkt:202`), with an information bar saying why. A file
-that fails to parse opens as Plain Text with the reason in the bar.
+- **load**, bytes to editor content: decode the UTF-8 JSON, read it losslessly (§1.3), render it (§2). `load-path!`
+  sets the Language on an empty editor and hands the codec the file's bytes, so the editor never holds megabytes of
+  JSON only to give them back.
+- **save**, document to bytes: the model (§4) written in the file's own style.
+
+Languages without a codec keep today's path (`decode-file`, insert, `encode-text` of `document-text`). Save and Save
+As write the save half's bytes. **Recovery goes through the same codec**: a snapshot stores the save half's bytes and
+is restored through the load half, so a backup of a Docling document is its JSON and never the rendering.
+`document-text` keeps meaning the visible text, which is what copy, find, word count and spelling want.
+
+A file whose version is newer than the mode knows (major differs, or minor above 10) opens **read-only, with a
+reason**, the one piece of buffer state that Shared foundations item 7 gives binary files, newer schemas, a `.docx`
+open in Word and Review mode alike. A file that sniffs as Docling but fails to parse opens as text, with the reason in
+the Activity log.
 
 ### 1.3 Reader and writer
 
@@ -92,9 +105,12 @@ has no hook for numbers: `2.50` comes back as `2.5`, and `1e-05` is written agai
 The mode therefore has a small reader of its own (`dl-json`). It keeps each object as an ordered association list,
 each number as its source lexeme, and each value's source span.
 
-The writer follows the file's own style: indent 2, Python's `": "` and `","` separators, `\uXXXX` escapes when the
-file has no raw non-ASCII characters (Racket's `write-json #:encode 'all` produces exactly Python's escapes,
-surrogate pairs included, checked on 2026-10-17), and the trailing newline or its absence as found.
+The writer follows the file's own style: indent 2, Python's `": "` and `","` separators, `\uXXXX` escapes (lowercase
+hex, surrogate pairs) when the file has no raw non-ASCII characters, and the trailing newline or its absence as found.
+A string whose spelling differs from what Python would write keeps its own spelling until it is edited: one file in
+Docling's corpus (`xbrl/groundtruth/mlac-20251231.xml.json`) mixes `’` escapes with a raw `●`, so it was written
+in more than one pass. Built as `rackmac/docling/json.rkt`: all 218 ground-truth files in Docling's repository
+round-trip byte for byte (`RACKMAC_DOCLING_CORPUS`, `tests/docling-json-test.rkt`).
 
 The float problem disappears by construction: this mode never **creates** a float. Provenance, boxes, pages and
 confidences are preserve-only, and the only numbers it writes are integers (`level`, character spans). An untouched
@@ -108,29 +124,39 @@ Block order is reading order, a depth-first walk from `body`. The view puts one 
 item (or per inline group) and draws everything else as **decoration snips**, which `rackmac/doc-text.rkt` already
 separates from text: they contribute nothing to `document-text` (`doc-text.rkt:36-39`).
 
+**Positions are not file offsets here.** UI-DESIGN §5.3 (`docs/UI-DESIGN.md:734-742`) promises that a `text%`
+position is always a source offset, which is why the Markdown parser, find, Go to Line, clickbacks and the index need
+no offset map. A Docling document breaks that promise: a position is an offset in the rendering, and the file is
+JSON. So anything that turns a position into a place in the file goes through the Language: find, spelling and the
+Formatted-view consumers read `document-text` with `#:keep-positions?` and stay in rendering offsets, and a place
+that must survive saving (an assistant proposal, a comment's target) is an **anchor** (Shared foundations item 4)
+whose locator is `(block-id . offset)`, not a position.
+
 | Docling | Shown as |
 |---|---|
 | `title`, `section_header` (`level` n) | the Title and Heading n styles of the notes view |
 | `text`, `paragraph` | body text |
 | `inline` group | one paragraph of runs, each with its own formatting and link; the joining space is a decoration, not text |
-| `list_item` | indented by depth, with the stored `marker` as a decoration (an empty marker shows nothing) |
+| `list_item` | indented by depth, with the stored `marker` as a decoration; an empty marker on an unnumbered item shows a bullet, which Docling's own Markdown writer also adds |
 | `code`, `formula` | monospace, with `code_language` in the label gutter |
 | `caption`, `footnote` | smaller, below their table or picture |
 | `checkbox_selected`, `checkbox_unselected` | a checkbox decoration before the text |
 | `table` | a grid snip with row and column spans and header cells marked (§2.1) |
-| `picture` | the embedded image (a `data:` URI) or the referenced file, or a placeholder naming the label |
-| furniture layer (page headers and footers) | dimmed, behind View > Show Furniture |
-| `invisible` and `background` layers | hidden, behind View > Show Hidden Text |
-| `notes` layer comments | a margin beside the commented item: author, initials, time and text, parsed from the prefix |
+| `picture` | the embedded image (a `data:` URI) or the referenced file beside the JSON, decoded only when first drawn and sized meanwhile from the document's `image.size`; a placeholder when there is none |
+| furniture layer (page headers and footers) | dimmed, behind Show Page Headers and Footers (command palette) |
+| `background` layer (watermarks) | dimmed, with the page headers and footers |
+| `invisible` layer | hidden (a Show Hidden Text toggle is not built yet) |
+| `notes` layer comments | the shared native annotation panel (Shared foundations item 6, built by Track 3): author, initials, time and text, parsed from the prefix. Until the panel exists, Phase 1 shows each comment as a line under the paragraph it annotates |
 | `key_value_items`, `form_items` | read-only blocks of key and value |
 | a change of `prov` page number | a page divider, as Docling's own DocLang serializer marks page breaks (`transforms/serializer/doclang.py:134-160`) |
 
 **Formatting.** Bold, italic and underline are `style-delta%` attributes. Strikethrough is not one
-(`snip-lib/racket/snip/private/style.rkt:148-171`; the notes view treats it as markup only,
-`rackmac/md-style.rkt:62`), so a `'paint-document` listener draws it over the runs, the way spelling underlines are
-drawn (`buffer.rkt:411-420`). Sub- and superscript are a smaller size with `style-delta%`'s `top`/`bottom`
-alignment (`style.rkt:181-182`): an approximation, not a baseline shift. Links use the existing ⌘-click
-(`link-at`, `rackmac/modes.rkt:59-60`).
+(`snip-lib/racket/snip/private/style.rkt:148-171`), so it is drawn by the **one shared strikethrough painter** of
+Shared foundations item 7 (`rackmac/strike.rkt`, extracted from `md-checkbox.rkt`'s `paint-cancelled!`): each
+document feeds it ranges, Docling its struck runs and Markdown its `~~strike~~` spans and cancelled tasks. Sub- and
+superscript come from the same module: a smaller size with `style-delta%`'s `top`/`bottom` alignment
+(`style.rkt:181-182`), an approximation, not a baseline shift. Links use the existing ⌘-click (`link-at`,
+`rackmac/modes.rkt:59-60`).
 
 **The label gutter.** As Word's style area does, each block's label (`section_header 2`, `list_item`, `caption`,
 `furniture`) is named in the left margin, so a reader sees the structure Docling assigned, not only its looks. No
@@ -141,10 +167,11 @@ listener in space that `set-paragraph-margins` reserves.
 (RICH-DOCUMENTS-DESIGN §4.1), but Docling has neither, so the existing `buffer%` is enough and no native text view is
 needed.
 
-**Reused pieces.** The Outline sidebar (`rackmac/library/outline.rkt`) lists `title` and `section_header` items; it
-reads headings from `rackmac/headings.rkt`, which walks the Markdown tree, so the Language supplies its own headings
-list. ⌥⌘U (`toggle-markdown-view`, `rackmac/md-view-commands.rkt:11-17`, today `#:when markdown-document?`) shows the
-raw JSON, read-only (decision 5). The checkbox borrows `md-checkbox.rkt`'s drawing, but `checkbox-snip%` is a
+**Reused pieces.** The Outline sidebar (`rackmac/library/outline.rkt`) reads headings from `rackmac/headings.rkt`,
+which walks the Markdown tree. Track 3 makes headings a **Language capability** (Shared foundations, file table); this
+mode implements it, listing `title` and `section_header` items. ⌥⌘U (`toggle-markdown-view`,
+`rackmac/md-view-commands.rkt:11-18`) is `#:when markdown-document?` today; it needs generalizing to "a Language that
+has a source view" before it can show the raw JSON, read-only (decision 5). The checkbox borrows `md-checkbox.rkt`'s drawing, but `checkbox-snip%` is a
 `clickable-snip<%>` (`md-checkbox.rkt:29-30`), which is a source snip (`doc-text.rkt:20`) whose text is Markdown
 `[ ]`. `snip-click-at!` only clicks those (`buffer.rkt:173-182`). A Docling checkbox is a label, not text, so
 `doc-text.rkt` gains a clickable decoration kind.
@@ -179,8 +206,9 @@ Editing changes only what Docling can say:
    Markdown outline. The tree stays as Docling built it until the person moves something.
 8. **Tables**: cell text, adding and deleting rows and columns; spans are kept and are not created.
 9. **Comments**: add, edit and delete in Docling's own layout (a `comment_section` group in the `notes` layer, the
-   `[author: …, time: …]: ` prefix, a reference in the item's `comments`), with the author from the person's name
-   setting (decision 2).
+   `[author: …, time: …]: ` prefix, a reference in the item's `comments`), from the shared annotation panel, with the
+   author from the shared `author-name` setting (Shared foundations item 6). This waits on the owner's decision about
+   `PRODUCT.md:83` (item 8); until then comments are shown, never written.
 10. **Decorations are guarded.** Backspace only special-cases source snips (`buffer.rkt:168-171`), so the mode
     augments `can-delete?` and `can-insert?` to keep markers, gutter labels, joining spaces and page dividers from
     being deleted or typed into.
@@ -193,12 +221,17 @@ box is then the paragraph's for every run, an honest limit listed in §6. Mergin
 
 ## 4. Model, undo and references
 
-The model follows the editor paragraph by paragraph, so there is **one undo stack, `text%`'s**. Text edits are
-`text%` edits already. Edits that are not text (label, level, marker, layer, moves) are made undoable by carrying each
-item's metadata in the decoration snip at the start of its paragraph: the **item-head snip** holds the label, level,
-marker, layer, parent ID and the untouched fields (for an `inline` group, each run's too). Changing a label replaces that snip, which is an ordinary `text%`
+**One owner: the `text%` plus its item-head snips** (Shared foundations item 1). There is **one undo stack,
+`text%`'s**, and no model that is updated beside it. Text edits are `text%` edits already. Edits that are not text
+(label, level, marker, layer, moves) are made undoable by carrying each item's metadata in the decoration snip at the
+start of its paragraph: the **item-head snip** holds the label, level, marker, layer, parent ID and the untouched
+fields (for an `inline` group, each run's too). Changing a label replaces that snip, which is an ordinary `text%`
 edit, so ⌘Z undoes it. This is the `source-snip<%>` pattern (`doc-text.rkt:17`) applied to a decoration. The
 alternative, registering custom undoers with `editor<%>`'s `add-undo`, is kept in reserve.
+
+**The Docling model is derived, at save.** The codec's save half walks the paragraphs, reads each item-head snip and
+the runs after it, and builds the Docling items from them; an item whose snip and text are unchanged is written from
+the fields it was read with. Nothing keeps a second copy in step while the person types.
 
 Items get **stable internal IDs** when the file is read; `#/…` references exist only in the file. On save the writer
 walks the tree, assigns positions, and rewrites every reference: `parent`, `children`, `captions`, `footnotes`,
@@ -207,10 +240,14 @@ way Docling itself renumbers after a deletion.
 
 ## 5. The package
 
-The reader, writer, model and validator are pure Racket and need no GUI, so they belong in a sibling package beside
-`rackmac-markdown`: `rackmac-docling` (`deps '("base")`), tested headless (decision 3). The `.docx` proposal's
-assistant projection (RICH-DOCUMENTS-DESIGN §6.2) could write Docling-shaped JSON through it. The view, Language,
-commands and snips stay in the app (`rackmac/docling/`).
+**Settled (decision 3): inside the app, in `rackmac/docling/`.** The reader, writer and model (`json.rkt`,
+`model.rkt`) are pure Racket with no GUI and are tested headless (`tests/docling-json-test.rkt`,
+`tests/docling-model-test.rkt`), which was the main reason for a sibling package. A package would also need a
+sibling-or-collection loader like `rackmac/markdown-lib.rkt`, an entry in `rackmac/info.rkt` and in
+`tools/build-mac-app.rkt`'s embedded libraries, all shared build files, for a single consumer. If a second consumer
+appears (the `.docx` assistant projection, RICH-DOCUMENTS-DESIGN §6.2), the two modules move to `rackmac-docling/`
+unchanged: they require nothing from the app. The view, Language, commands and snips are app modules
+(`rackmac/docling-view.rkt`, `docling-table.rkt`, `docling-picture.rkt`, `lang-docling.rkt`).
 
 ## 6. Honest limits
 
@@ -247,28 +284,31 @@ one line per check, nothing judged by looking.
   writes its original bytes back), including files saved with `ensure_ascii=False`;
 - `unit_test_formatting.docx.json` renders its runs with their formatting and the joining spaces;
 - `docx_comments.docx.json` anchors its three comments to the right items;
-- a generated 300-page Docling JSON opens and renders in under 1 s;
-- a label change through an item-head snip undoes in one ⌘Z, and decorations survive Backspace and Delete.
+- a generated 300-page Docling JSON opens and renders in under 1 s (measured on the built viewer: the largest corpus
+  files, 4 to 7 MB, open in 0.2 to 0.3 s once `decode-file`'s line-ending count no longer builds position lists);
+- Save, Save As, a backup, switching Language and back, and reloading all leave the file byte-identical.
+
+Phase 1 as built is read-only: the document is locked once styled. Item-head snips arrive with `dl-sync`, together
+with the Phase 2 check that a label change undoes in one ⌘Z and decorations survive Backspace and Delete.
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `dl-pkg` | `rackmac-docling/` sibling package: `info.rkt`, `main.rkt` with contracts, ground-truth corpus layout | S | installs without `gui-lib`; `raco test` runs; CI installs it | — |
-| `dl-json` | Order- and lexeme-preserving JSON reader; writer in the file's own style (§1.3) | M | byte-identical round trip of every ground-truth file; `\uXXXX` and literal styles both kept; integers up to 2⁶⁴−1 kept | `dl-pkg` |
-| `dl-model` | Items, stable IDs, tree, reading order, version gate, references rewritten on save | M | an unedited round trip touches nothing; a deletion renumbers exactly as Docling's `_delete_items` does on the same file | `dl-json` |
-| `dl-detect` | `#:head` for `define-mode`, passed from `load-path!`; `docling-mode` registered | S | Docling JSON opens in Docling mode, other `.json` in Plain Text; existing Language tests pass | — |
-| `dl-file-bytes` | `buffer%` `file-bytes` seam used by save and recovery; restore through the loader (§1.2) | S | saving and recovering a Docling buffer write JSON, not the rendering; Markdown and code unchanged | — |
-| `dl-render` | The projection of §2: styles, runs, markers, layers, toggles, page dividers, label gutter, item-head snips, guarded decorations, strikethrough painting | L | goldens of three samples at 1× and 2×; `document-text` equals the items' texts in reading order; the 300-page check | `dl-model`, `dl-detect`, `dl-file-bytes` |
-| `dl-table-view` | Table snip: grid, spans, header cells, captions (read-only) | M | the ground-truth tables with spans draw their cells in the right places (geometry checked numerically) | `dl-render` |
-| `dl-pictures` | Embedded and referenced images, placeholders | S | `data:` images decode; a missing file shows the placeholder | `dl-render` |
-| `dl-comments-view` | Comments in the margin, parsed from the prefix | M | the three-comment check; a comment whose prefix does not parse shows its raw text | `dl-render` |
-| `dl-outline-source` | Outline from headings; ⌥⌘U read-only JSON view | S | the Outline lists the title and section headers; ⌥⌘U shows the file's text and back | `dl-render` |
+| Track 0 | Shared foundations items 2 to 4 and 7: the bytes-first codec and `#:sniff`, recovery through the codec, `document<%>` and `text-projection<%>`, the anchor and edit-version counter, read-only with a reason, the strike module, the `author-name` setting | M | Markdown, plain text and code open, save and recover exactly as before; a stand-in Language with a codec saves and recovers its bytes; the existing suite passes | — |
+| `dl-json` | Order- and lexeme-preserving JSON reader; writer in the file's own style (§1.3) | M | byte-identical round trip of every ground-truth file; `\uXXXX` and literal styles both kept; integers up to 2⁶⁴−1 kept | — |
+| `dl-model` | Items, tree, reading order, layers, comments, tables, pictures (reading); version gate; references rewritten on save (Phase 2) | M | every ground-truth file walks without error; an unedited round trip touches nothing; a deletion renumbers exactly as Docling's `_delete_items` does on the same file | `dl-json` |
+| `dl-detect` | `docling-mode` registered with `#:sniff` and its codec | S | Docling JSON opens in Docling mode, other `.json` in Plain Text; existing Language tests pass | Track 0 |
+| `dl-render` | The projection of §2: styles, runs, markers, layers, toggles, page dividers, label gutter, item-head snips, guarded decorations; struck runs fed to the shared strike module | L | goldens of three samples at 1× and 2×; `document-text` equals the items' texts in reading order; the 300-page check | `dl-model`, `dl-detect` |
+| `dl-table-view` | Table snip: grid, spans, header cells, captions (read-only), always fitting its line | M | the ground-truth tables with spans draw their cells in the right places (geometry checked numerically); the grid survives line wrapping at any window width | `dl-render` |
+| `dl-pictures` | Embedded and referenced images, decoded when first drawn; placeholders | S | `data:` images decode; a missing file shows the placeholder; a referenced path never leaves the document's folder | `dl-render` |
+| `dl-comments-view` | Comments in the shared annotation panel, parsed from the prefix (inline lines until the panel exists) | M | the three-comment check; a comment whose prefix does not parse shows its raw text | `dl-render`, Track 3's panel API |
+| `dl-outline-source` | Headings capability for the Outline; ⌥⌘U read-only JSON view once the toggle is generalized | S | the Outline lists the title and section headers; ⌥⌘U shows the file's text and back | `dl-render`, Track 3's headings capability |
 
 **Phase 2, text editing and formatting runs** (about 1 to 1.5 weeks). Checks: bolding one word of a paragraph saves
 as a three-item `inline` group; unbolding it saves as one item again; both files pass the `docling-core` oracle.
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `dl-sync` | Model follows the editor paragraph by paragraph: `text` and `orig`, run splits and merges, `prov` rule | L | property test: random edits, save, reload equals the editor's text and runs; undo restores the previous file | `dl-render` |
+| `dl-sync` | The codec's save half derives the model from the `text%` and its item-head snips (§4): `text` and `orig`, run splits and merges, `prov` rule; nothing updated beside `text%`'s undo | L | property test: random edits, save, reload equals the editor's text and runs; undo restores the previous file | `dl-render` |
 | `dl-format` | ⌘B, ⌘I, ⌘U, strikethrough, super- and subscript, ⌘K on runs | M | the Phase 2 checks; each command toggles cleanly across run boundaries | `dl-sync` |
 | `dl-oracle` | The optional `docling-core` validation of saved files (§7) | S | runs when installed, skips cleanly otherwise | `dl-sync` |
 
@@ -281,7 +321,7 @@ markers; a moved heading takes its children; every result passes the oracle.
 | `dl-structure` | Enter and Backspace, Paragraph Type, Move Up and Down, Move to Furniture or Body, tree rules (§3, rules 3, 4, 6, 7) | L | the Phase 3 checks; each operation one undo step | `dl-sync` |
 | `dl-lists` | List items, suggested markers, Renumber List | M | markers follow the list's pattern; no marker changes without the command | `dl-structure` |
 | `dl-table-edit` | Cell text, rows and columns in the table snip | L | edited tables keep their spans; the oracle accepts them | `dl-table-view`, `dl-sync` |
-| `dl-comments-edit` | Add, edit and delete comments in Docling's layout (decision 2) | M | new comments reload with author, initials and time; deleting one removes its group and its reference | `dl-comments-view`, `dl-structure` |
+| `dl-comments-edit` | Add, edit and delete comments in Docling's layout from the shared panel, author from `author-name` (decision 2) | M | new comments reload with author, initials and time; deleting one removes its group and its reference | `dl-comments-view`, `dl-structure`, the owner's decision on `PRODUCT.md:83` (Shared foundations item 8) |
 
 **Phase 4, later** (about half a week): Open with Docling… (`dl-open-with`, S, the item absent
 without the command, a sample PDF converting and opening) and a **source-page pane** (`dl-source-page`, M) that shows
@@ -291,11 +331,11 @@ the embedded page image and outlines the selected item's `prov` box on it.
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| 1 | Build Docling mode | yes / no | Yes, Phase 1 first: about two to three weeks for a faithful viewer, and the rest only if it is used |
-| 2 | Comments editable in Docling files | edit them (an exception to `PRODUCT.md:83`'s "no … comments", for Docling files only) / show them read-only | Edit them, since Docling has comments and the request is to edit what Docling supports; the exception is one line in PRODUCT.md |
-| 3 | Where the core lives | sibling package `rackmac-docling` / inside the app | Sibling package: headless tests, and the `.docx` proposal can reuse it |
+| 1 | Build Docling mode | yes / no | **Decided 2026-10-17: yes**, Phase 1 first |
+| 2 | Comments editable in Docling files | edit them / show them read-only | Now Shared foundations item 8, one wording for `.docx` and Docling: "writes them only as that format's own attributed revisions and comments" |
+| 3 | Where the core lives | sibling package `rackmac-docling` / inside the app | **Settled: inside the app** (§5); it moves to a sibling package unchanged if a second consumer appears |
 | 4 | `orig` when text is edited | set it to the new text / leave the original | Set it, as Docling's own `add_*` methods do; untouched items keep theirs |
 | 5 | The ⌥⌘U JSON view | read-only / editable | Read-only: a hand-edited reference can break the tree, and Phase 1 has no validator in the app |
 | 6 | Newer schema versions | read-only with an information bar / refuse to open | Read-only |
 | 7 | The space between runs | show it, as Docling's serializers do / hide it | Show it: the mode exists to show what the file communicates |
-| 8 | Release slot for E24 | after v0.4 / with E23 / later | After v0.4; it is independent of E23 and touches `buffer%` only at `file-bytes` |
+| 8 | Release slot for E24 | after v0.4 / with E23 / later | After v0.4; it is independent of E23. It needs Track 0 (the codec, sniffing, recovery through the codec, read-only with a reason and the strike module) to land first |
