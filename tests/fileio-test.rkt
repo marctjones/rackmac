@@ -2,7 +2,7 @@
 ;; Files must round-trip byte-for-byte when nothing was edited, whatever their encoding
 ;; and line endings, and saving must never corrupt or half-write a file.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/class racket/string "../rackmac/fileio.rkt")
+(require rackunit racket/file racket/class racket/string "../rackmac/fileio.rkt" "timing.rkt")
 
 (define (round-trip bs)
   (define-values (text enc eol note) (decode-file bs))
@@ -83,3 +83,30 @@
   (file-or-directory-permissions dir #o700)
   (check-equal? (file->string f) "original")
   (delete-directory/files dir))
+
+(test-case "decode-text picks the encoding and leaves the line endings as the file has them"
+  (define-values (text enc note) (decode-text #"one\r\ntwo\rthree\n"))
+  (check-equal? text "one\r\ntwo\rthree\n")
+  (check-eq? enc 'utf-8)
+  (check-false note)
+  (define-values (t2 e2 n2) (decode-text #"caf\351\r\n"))
+  (check-equal? (list t2 e2) (list "café\r\n" 'latin-1))
+  (check-true (string? n2) "the Latin-1 fallback still says so")
+  (define-values (t3 e3 n3) (decode-text (bytes 1 0 2)))
+  (check-eq? e3 'binary))
+
+(test-case "a large file with no CR is decoded without a line-ending rewrite"
+  ;; 11 MB of LF-only lines, the size of the CSV Track 4 measured (TABULAR-MODE-DESIGN §2.7)
+  (define line #"alpha,beta,gamma,12345,2026-10-17,a longer cell of text\n")
+  (define bs (apply bytes-append (for/list ([i (in-range (quotient (* 11 1024 1024) (bytes-length line)))]) line)))
+  (collect-garbage)
+  (define-values (r cpu real gc) (time-apply (lambda () (decode-file bs)) '()))
+  (define-values (text enc eol note) (apply values r))
+  (check-equal? (list enc eol note) '(utf-8 "\n" #f))
+  (check-equal? (string-length text) (bytes-length bs))
+  (check-true (< real (budget 600)) (format "decode-file took ~a ms" real)))
+
+(test-case "line endings normalize to LF exactly, whatever the mix"
+  (for ([bs (list #"" #"\r" #"\r\n" #"a\r" #"\r\r\n" #"a\nb" #"a\r\nb\rc\n\r" #"x\r\n\r\n\ry")])
+    (define-values (text enc eol note) (decode-file bs))
+    (check-equal? text (regexp-replace* #rx"\r\n?" (bytes->string/utf-8 bs) "\n") (format "~s" bs))))
