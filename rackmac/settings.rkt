@@ -14,7 +14,8 @@
 ;; issue asks for them to survive a restart, and persisting per-document overrides would mean
 ;; writing to the settings file on every document's worth of state; a later issue can add that
 ;; deliberately.
-(require racket/list "owner.rkt" "hook.rkt" "platform.rkt" "store.rkt")
+(require racket/list syntax/location (for-syntax racket/base)
+         "owner.rkt" "hook.rkt" "platform.rkt" "store.rkt" "definition-site.rkt")
 (provide define-setting setting-ref setting-set! find-setting all-settings
          setting-name setting-doc setting-category setting-scope setting-default setting-contract
          setting-choices setting-label settings-file-path)
@@ -48,7 +49,8 @@
 (define (register-setting! name #:contract pred #:default default #:doc [doc ""]
                            #:category [category "General"] #:scope [scope 'global]
                            #:choices [choices #f]
-                           #:label [label #f])
+                           #:label [label #f]
+                           #:site [site #f])      ; where it was defined (define-setting records it)
   (unless (and (procedure? pred) (procedure-arity-includes? pred 1))
     (raise-argument-error 'define-setting "(-> any/c boolean?)" pred))
   (unless (memq scope '(global document))
@@ -75,13 +77,18 @@
                                         (format "~a: stored value ~v does not satisfy its contract; using the default ~v"
                                                 name loaded default))
                          default]))
+  (define old-site (set-site! 'setting name site))
   (register-undo! 'setting
                   (lambda ()
+                    (restore-site! 'setting name old-site)
                     (if old (hash-set! registry name old) (hash-remove! registry name))
                     (hash-remove! global-values name)))
   (run-hook 'setting-registered name))
 
-(define-syntax-rule (define-setting name kw ...) (register-setting! 'name kw ...))
+;; A macro (not a rule) so the use site is in hand for Show Definition.
+(define-syntax (define-setting stx)
+  (syntax-case stx ()
+    [(_ name kw ...) #`(register-setting! 'name kw ... #:site (quote-srcloc #,stx))]))
 
 (define (find-setting name) (hash-ref registry name #f))
 (define (all-settings) (sort (hash-values registry) symbol<? #:key setting-name))

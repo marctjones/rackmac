@@ -8,7 +8,7 @@
 ;; register-undo!, so a panel unloads with the extension that added it. This first slice draws
 ;; panels in the window's right-hand slot only; 'sidebar and 'dialog come with the rest of
 ;; tfs-panels (the design's §11).
-(require racket/list racket/string syntax/location (for-syntax racket/base) "owner.rkt" "hook.rkt")
+(require racket/list racket/string syntax/location (for-syntax racket/base) "owner.rkt" "hook.rkt" "definition-site.rkt")
 (provide define-panel register-panel! unregister-panel! find-panel all-panels panels-for-place
          panel? panel-name panel-title panel-place panel-view panel-actions panel-site
          list-view table-view tree-view
@@ -94,8 +94,10 @@
   (define p (panel name title place v actions site))
   (hash-set! registry name p)
   (unless old (set! order (append order (list name))))
+  (define old-site (set-site! 'panel name site))
   (register-undo! 'panel
                   (lambda ()
+                    (restore-site! 'panel name old-site)
                     (if old (hash-set! registry name old) (hash-remove! registry name))
                     (set! order old-order)
                     (run-hook 'panels-changed)))
