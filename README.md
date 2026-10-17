@@ -12,7 +12,7 @@ design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
 ## Run
 
     racket main.rkt [file ...]
-    raco test tests            # 1,000+ tests (tests/pollen-server-test.rkt can hang under a sandboxed shell)
+    raco test tests            # 1,000+ tests; none opens a dialog or waits for a click
 
 Needs Racket 9.x with the GUI libraries (the standard distribution).
 

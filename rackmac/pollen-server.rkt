@@ -7,10 +7,11 @@
 ;;     pollen start` in the project folder, which is what the `raco` launcher itself runs, so no
 ;;     separate `raco` has to be found. That process leads its own process group, so Stop kills the
 ;;     server and anything it started;
-;;   - a project outside every Library folder asks first, with the same kind of answerable
-;;     parameter Preview uses (rackmac/scribble-preview.rkt); declining runs nothing, and the
-;;     Publishing setting "Build files outside the Library" may forbid it altogether. A yes lasts
-;;     for that project until Rackmac quits and is never saved;
+;;   - every project asks first, inside a Library folder or not (the server is not sandboxed, so a
+;;     folder that synced or was shared into the Library is no reason to trust it), with the same
+;;     kind of answerable parameter Preview uses (rackmac/scribble-preview.rkt); declining runs
+;;     nothing, and the Publishing setting "Build files outside the Library" may forbid projects
+;;     outside it altogether. A yes lasts for that project until Rackmac quits and is never saved;
 ;;   - the process gets a scrubbed environment (only what Racket needs to find its libraries), so
 ;;     the app's secrets are not handed to the project's code;
 ;;   - quitting Rackmac stops every server it started (a flush callback on the plumber that `exit`
@@ -33,7 +34,7 @@
 (provide start-pollen-server! stop-pollen-server! stop-all-pollen-servers!
          pollen-server-running? pollen-servers-running
          pollen-project-folder pollen-server-command pollen-server-url-in
-         confirm-run-untrusted-pollen forget-pollen-approvals!
+         confirm-run-untrusted-pollen confirm-run-pollen-text forget-pollen-approvals!
          pollen-url-wait)
 
 ;; ---- what to run ---------------------------------------------------------------------------
@@ -54,17 +55,25 @@
   (define m (regexp-match #px"https?://[^\\s)\"'<>]+" line))
   (and m (car m)))
 
-;; "X is not in your Library. Start it?" -> #t to start. A parameter so tests can answer.
+;; "Start the Pollen server for X?" -> #t to start. Asked for every project; the first line says
+;; when the project is also outside the Library. A parameter so tests can answer.
+(define (confirm-run-pollen-text project)
+  (define name (let-values ([(base name dir?) (split-path (path->directory-path project))])
+                 (if (path? name) (path->string name) (path->string project))))
+  ;; Checked with a path inside the project: normalizing the folder itself drops its trailing
+  ;; separator, so a project that IS a Library folder would not match that folder's prefix.
+  (string-append
+   (if (enclosing-library-folder (build-path project "pollen.rkt"))
+       (format "Start the Pollen server for “~a”?\n\n" name)
+       (format "“~a” is not in your Library.\n\n" name))
+   "Starting the server runs the code in this project, with your access to files and the "
+   "network. Only start servers for projects you trust."))
+
 (define confirm-run-untrusted-pollen
   (make-parameter
    (lambda (project)
      (eq? 1 (message-box/custom
-             "Rackmac"
-             (format (string-append "“~a” is not in your Library.\n\n"
-                                    "Starting the Pollen server runs the code in this project. "
-                                    "Only start servers for projects you trust.")
-                     (let-values ([(base name dir?) (split-path (path->directory-path project))])
-                       (if (path? name) (path->string name) (path->string project))))
+             "Rackmac" (confirm-run-pollen-text project)
              "Start Server" "Cancel" #f (ui-parent) '(caution default=2) 2)))))
 
 ;; ---- the project folder --------------------------------------------------------------------
@@ -279,7 +288,7 @@
   #:aliases ("pollen start" "start pollen" "run pollen server" "pollen preview" "serve pollen project")
   #:help "Start Pollen's preview server for this document's project, in a separate process."
   #:title "Start Pollen Server"
-  #:doc "Runs `raco pollen start` in this document's project folder (the nearest folder with a pollen.rkt, else the document's own folder) in a separate process, and says its web address in the Activity log. The project's code runs, so a project outside your Library asks first. Stop it with Stop Pollen Server; quitting Rackmac stops it too."
+  #:doc "Runs `raco pollen start` in this document's project folder (the nearest folder with a pollen.rkt, else the document's own folder) in a separate process, and says its web address in the Activity log. The project's code runs, so Rackmac asks first, once per project until you quit. Stop it with Stop Pollen Server; quitting Rackmac stops it too."
   (void (start-pollen-server! (current-buffer))))
 
 (define-command (stop-pollen-server)
