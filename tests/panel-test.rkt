@@ -1,0 +1,164 @@
+#lang racket/base
+;; Panel descriptions (rackmac/panel.rkt) and their native renderer (rackmac/ui/panel-view.rkt):
+;; the registry and its unloading, the text a view projects, and a panel-view% driven headless --
+;; rows, the detail and note, actions enabled by the selection, the selection kept across a
+;; refresh, Find, Select All, the default action on Return, and hooks removed on dispose.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
+(require rackunit racket/class racket/gui/base racket/list racket/string
+         "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
+         "../rackmac/projection.rkt" "../rackmac/ui/panel-view.rkt")
+
+(test-case "a view checks its parts"
+  (check-exn exn:fail:contract? (lambda () (table-view #:columns '() #:rows (lambda () '()))))
+  (check-exn exn:fail:contract? (lambda () (list-view #:rows '())))
+  (check-exn exn:fail:contract? (lambda () (list-view #:rows (lambda () '()) #:refresh-on '("x"))))
+  (check-exn exn:fail:contract? (lambda () (row 'k '(1 2))))
+  (check-equal? (view-kind (list-view #:rows (lambda () '()) #:title "T")) 'list)
+  (check-equal? (view-columns (list-view #:rows (lambda () '()) #:title "T")) '("T")))
+
+(test-case "rows flatten in display order; a line is its cells joined by a tab, indented by depth"
+  (define rs (list (row 'a '("Alpha" "1"))
+                   (row 'b '("Beta" "2") #:children (list (row 'b1 '("Beta one" "3"))))))
+  (check-equal? (map (lambda (d+r) (cons (car d+r) (row-key (cdr d+r)))) (flatten-rows rs))
+                '((0 . a) (0 . b) (1 . b1)))
+  (check-equal? (view-lines (tree-view #:columns '("Name" "N") #:rows (lambda () rs)))
+                '("Alpha\t1" "Beta\t2" "  Beta one\t3")))
+
+(define (a-view) (list-view #:rows (lambda () '())))
+
+(test-case "registering, replacing and unloading a panel"
+  (define changes 0)
+  (define (count!) (set! changes (add1 changes)))
+  (add-hook! 'panels-changed count!)
+  (define ext (make-extension "panels"))
+  (parameterize ([current-extension ext])
+    (register-panel! 'test-reg #:title "First" #:view (a-view)))
+  (check-equal? (panel-title (find-panel 'test-reg)) "First")
+  (check-not-false (memq (find-panel 'test-reg) (panels-for-place 'right)))
+  (register-panel! 'test-reg #:title "Second" #:view (a-view))     ; replaces, keeps its place
+  (check-equal? (panel-title (find-panel 'test-reg)) "Second")
+  (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'test-reg)) (all-panels))) 1)
+  (unregister-panel! 'test-reg)
+  (check-false (find-panel 'test-reg))
+  (parameterize ([current-extension ext])
+    (register-panel! 'test-ext #:title "Extension's" #:view (a-view)))
+  (unload-extension! ext)
+  (check-false (find-panel 'test-ext) "an extension's panel unloads with it")
+  (check-true (>= changes 4))
+  (remove-hook! 'panels-changed count!))
+
+(test-case "a panel goes in a known place, with a view and actions"
+  (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:place 'sidebar #:view (a-view))))
+  (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:view 'nope)))
+  (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:view (a-view) #:actions '(1))))
+  (check-false (find-panel 'bad)))
+
+(test-case "define-panel records where it was written"
+  (define-panel test-site #:title "Site" #:view (a-view))
+  (define site (panel-site (find-panel 'test-site)))
+  (check-true (srcloc? site))
+  (check-regexp-match #rx"panel-test[.]rkt$" (format "~a" (srcloc-source site)))
+  (check-true (exact-positive-integer? (srcloc-line site)))
+  (unregister-panel! 'test-site))
+
+;; ---- the renderer ---------------------------------------------------------------------------
+
+(define rows-now
+  (list (row 'a '("Alpha" "1") 'A)
+        (row 'b '("Beta" "2") 'B #:children (list (row 'b1 '("Beta one" "3") 'B1)))))
+(define selected-log '())
+(define ran '())
+(define p
+  (register-panel! 'test-view
+                   #:title "Things"
+                   #:view (tree-view #:columns '("Name" "N")
+                                     #:rows (lambda () rows-now)
+                                     #:detail (lambda (r) (format "detail ~a" (row-data r)))
+                                     #:note (lambda () "a note")
+                                     #:empty "Nothing here"
+                                     #:refresh-on '(test-panel-rows-changed)
+                                     #:on-select (lambda (r) (set! selected-log (cons (row-key r) selected-log))))
+                   #:actions (list (panel-action "Open" (lambda (r) (set! ran (cons (row-key r) ran))) #:default? #t)
+                                   (panel-action "Always" void #:when (lambda (r) #t)))))
+(define fr (new frame% [label "panel test"] [width 320] [height 500]))   ; never shown
+(define pv (new panel-view% [parent fr] [panel p]))
+(define lst (send pv get-list))
+
+(test-case "the rows are a list projection"
+  (check-true (is-a? lst list-projection<%>))
+  (check-true (is-a? lst text-projection<%>))
+  (check-equal? (send lst projection-title) "Things")
+  (check-equal? (send lst projection-text) "Alpha\t1\nBeta\t2\n  Beta one\t3")
+  (check-equal? (send lst row-count) 3)
+  (check-equal? (send lst get-string 2) "    Beta one" "a child is drawn indented under its parent"))
+
+(test-case "nothing selected: no detail, the row action off, a row-less action on, the note shown"
+  (send pv select-key! #f)
+  (check-false (send pv selected-row))
+  (check-false (send lst projection-selected-text))
+  (check-equal? (send pv detail-text) "")
+  (check-equal? (send pv note-text) "a note")
+  (check-false (send pv action-enabled? "Open"))
+  (check-true (send pv action-enabled? "Always")))
+
+(test-case "selecting by key follows something else: the description is not told"
+  (set! selected-log '())
+  (send pv select-key! 'b)
+  (check-equal? (row-key (send pv selected-row)) 'b)
+  (check-equal? (send pv detail-text) "detail B")
+  (check-true (send pv action-enabled? "Open"))
+  (check-equal? selected-log '()))
+
+(test-case "Find selects the next matching row, wraps, and goes backward"
+  (set! selected-log '())
+  (send pv select-key! 'a)
+  (check-true (send lst projection-find! "beta one"))
+  (check-equal? (row-key (send pv selected-row)) 'b1)
+  (check-equal? selected-log '(b1) "a row the person found is a row the person selected")
+  (check-true (send lst projection-find! "alpha"))          ; wraps past the end
+  (check-equal? (row-key (send pv selected-row)) 'a)
+  (check-true (send lst projection-find! "BETA" 'backward)) ; case-insensitive, backward, wraps
+  (check-equal? (row-key (send pv selected-row)) 'b1)
+  (check-false (send lst projection-find! "zebra"))
+  (check-equal? (row-key (send pv selected-row)) 'b1 "a failed Find leaves the selection alone")
+  (check-false (send lst projection-find! "")))
+
+(test-case "Select All selects every row"
+  (send lst projection-select-all!)
+  (check-equal? (send lst projection-selected-text) (send lst projection-text)))
+
+(test-case "a refresh asks again and keeps the selection on the same key"
+  (send pv select-key! 'b)
+  (set! rows-now (list (row 'c '("Gamma" "4") 'C) (row 'b '("Beta" "2") 'B)))
+  (run-hook 'test-panel-rows-changed)
+  (check-equal? (send lst row-count) 2)
+  (check-equal? (row-key (send pv selected-row)) 'b)
+  (check-equal? (send lst get-string 0) "Gamma"))
+
+(test-case "the empty state is a label, never a row"
+  (set! rows-now '())
+  (send pv refresh!)
+  (check-equal? (send lst row-count) 0)
+  (check-equal? (send lst get-number) 1)
+  (check-equal? (send lst get-string 0) "Nothing here")
+  (send lst select 0 #t)
+  (check-false (send pv selected-row))
+  (check-equal? (send lst projection-text) ""))
+
+(test-case "actions run on the selected row; Return runs the default"
+  (set! rows-now (list (row 'a '("Alpha" "1") 'A)))
+  (send pv refresh!)
+  (send pv select-key! 'a)
+  (set! ran '())
+  (send pv run-action-named! "Open")
+  (check-equal? ran '(a))
+  (send pv on-subwindow-char lst (new key-event% [key-code #\return]))
+  (check-equal? ran '(a a))
+  (check-exn exn:fail:contract? (lambda () (send pv run-action-named! "No such action"))))
+
+(test-case "dispose! removes the view's hooks"
+  (send pv dispose!)
+  (set! rows-now (list (row 'x '("X" "9") 'X) (row 'y '("Y" "9") 'Y)))
+  (run-hook 'test-panel-rows-changed)
+  (check-equal? (send lst row-count) 1 "a disposed view no longer refreshes"))
