@@ -1,15 +1,27 @@
 # Rich documents (.docx, .odt, .pages): design
 
-_Proposal for the owner, 2026-10-17. **Not a plan of record.** It answers two questions the owner asked: how Rackmac
-could edit Word, OpenDocument and Pages documents natively, covering the formatting lawyers use most plus redlining
-and comments; and whether IBM's Docling could be the native format for human and AI collaboration. Adopting it would
-reverse three standing decisions, which stand until the owner decides (§0, §10): [PRODUCT.md](PRODUCT.md)`:83`
+_Proposal for the owner, 2026-10-17; since the owner's reorganization of the work the same day, the design of
+Track 1, the `.docx` editor (status below). It answers two questions the owner asked: how Rackmac could edit Word,
+OpenDocument and Pages documents natively, covering the formatting lawyers use most plus redlining and comments; and
+whether IBM's Docling could be the native format for human and AI collaboration. Adopting it reverses three standing
+decisions, whose text stands until the owner records the decisions there (§0, §10): [PRODUCT.md](PRODUCT.md)`:83`
 ("Not a Word replacement. No page layout, styles galleries, tracked changes or comments"),
-[DESIGN.md](../DESIGN.md)`:516` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
+[DESIGN.md](../DESIGN.md)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
 [REPLAN.md](REPLAN.md)`:344` (#225 "Word read, index, compare" in the icebox). Downstream it would change
 `REPLAN.md:98` (`import-docx` accepts tracked changes and drops comments) and the Assistant's rule that comments are
 never written into a file ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md)`:79-80` and `:131`), which exists only because
-of PRODUCT.md:83. Owner decisions recorded here: none yet._
+of PRODUCT.md:83. Owner decisions recorded here: build the `.docx` editor as Track 1, on the Shared foundations
+(both 2026-10-17); comments and tracked changes written into files wait on foundations item 8. DESIGN.md line numbers
+here are main's as of `db866ab`._
+
+**Status (2026-10-17).** This design follows the Shared foundations the owner approved on 2026-10-17
+([DESIGN.md](../DESIGN.md) §1, "Shared foundations", main at `db866ab`) and does not repeat them: one owner per
+document (for a `.docx`, the core model), the bytes-first codec for load, save, detection and recovery, the names
+`document<%>` and `text-projection<%>`, one anchor, one patch library, one annotation model and native panel, one
+`author-name` setting, shared painting and the read-only-with-a-reason state, and who owns which shared file. Where
+an earlier draft of this document said otherwise, the foundations win, and the sections below now say so. Still open:
+foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
+`rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
 **The short answers.** (1) Yes, as a second kind of document beside notes: a pure-Racket core package that reads,
 models and writes `.docx` (later `.odt`), and a native Cocoa text view in front of it. It is larger than the Markdown
@@ -31,21 +43,23 @@ after it.
 
 | Gate | What it allows | What it reverses |
 |---|---|---|
-| **A. Read and compare** | Open a `.docx` read-only with its redline, comments and numbering visible; compare two versions into a **new** redline `.docx` or PDF (§1) | Only the icebox entry for #225 (`REPLAN.md:344`). `DESIGN.md:510` and `:513` already describe both features, and `DESIGN.md:516` allows generated documents ("Generated documents are new files"). PRODUCT.md:83 is untouched: nothing is authored in an existing file. |
-| **B. Edit the subset** | Edit and save a `.docx` in place, within the subset of §3 | `DESIGN.md:516` ("Rackmac never writes to a `.docx` you're editing") and, in part, the "Not a Word replacement" half of PRODUCT.md:83: still no page layout and no styles gallery |
+| **A. Read and compare** | Open a `.docx` read-only with its redline, comments and numbering visible; compare two versions into a **new** redline `.docx` or PDF (§1) | Only the icebox entry for #225 (`REPLAN.md:344`). `DESIGN.md:589` and `:592` already describe both features, and `DESIGN.md:595` allows generated documents ("Generated documents are new files"). PRODUCT.md:83 is untouched: nothing is authored in an existing file. |
+| **B. Edit the subset** | Edit and save a `.docx` in place, within the subset of §3 | `DESIGN.md:595` ("Rackmac never writes to a `.docx` you're editing") and, in part, the "Not a Word replacement" half of PRODUCT.md:83: still no page layout and no styles gallery |
 | **C. Review in the file** | Tracked changes and comments authored in Rackmac, and the Assistant's edits and comments written into the file as revisions authored "Assistant" (§6) | The "tracked changes or comments" half of PRODUCT.md:83, `ASSISTANT-DESIGN.md:79-80` and `:131`. `REPLAN.md:98` stays true for Import Word Document…, which still makes a Markdown note. |
 
 What does not change at any gate: notes are Markdown files and the notes experience is untouched; Word stays the
 tool for page layout, section setup, editing styles and anything outside §3; nothing talks to Microsoft 365 through
 an API (PRODUCT.md, "What it is not"). "The file is the truth" (`PRODUCT.md:65-66`) carries over, but "round-trips
 byte for byte" cannot hold for a zip that is rewritten; §2.3 proposes the equivalent the owner is asked to accept.
-If a gate is taken, PRODUCT.md, DESIGN.md §10.0 and REPLAN are edited to match in the same change.
+Recording a gate in PRODUCT.md and DESIGN.md is the owner's (both files are the owner's under the foundations'
+table of who owns which file); REPLAN follows.
 
-`DESIGN.md:516`'s reason for the rule is real and stays a requirement at gate B: Rackmac must not clobber a co-author.
+`DESIGN.md:595`'s reason for the rule is real and stays a requirement at gate B: Rackmac must not clobber a co-author.
 A `.docx` is written only on an explicit Save, never by autosave (which writes recovery copies elsewhere); Save
 refuses to overwrite a file that changed on disk since it was read (the #79 watcher) and offers Save a Copy instead;
-a document with Word's owner file beside it (`~$…`, verify) opens read-only. Merging a co-author's concurrent changes
-is out of scope.
+a document with Word's owner file beside it (`~$…`, verify) opens read-only, through the shared read-only-with-a-reason
+state, whose reasons already include "a `.docx` open in Word" (foundations item 7). Merging a co-author's concurrent
+changes is out of scope.
 
 **Recommendation:** run the two spikes of §7 first (about two weeks), decide gate A with their results, and decide
 gates B and C with the read view in hand.
@@ -56,7 +70,7 @@ Lawyers say "redline" for two different things:
 
 - **Live tracked changes.** Edits are recorded as they are typed, with author and time, and the other side accepts or
   rejects them. Gate C.
-- **Compare.** Two versions (ours and the one that came back) produce a redline. `DESIGN.md:513`: "Two versions
+- **Compare.** Two versions (ours and the one that came back) produce a redline. `DESIGN.md:592`: "Two versions
   produce a **redline**: output is a `.docx` with real tracked changes, or a PDF." Gate A.
 
 In the file they are the same thing: `w:ins` and `w:del` around runs, `w:delText` for deleted text, `w:rPrChange` and
@@ -67,9 +81,9 @@ into revisions. Accept and reject are pure functions over the model and serve bo
 Compare needs a reader, a diff and a writer; it needs no view and no editor, which is why it can ship first. The diff
 aligns paragraphs by an LCS over their text (the same core as the pure diff module planned for `compare-view`,
 `REPLAN.md:191`), then diffs aligned pairs word by word and compares run properties to find formatting-only changes.
-Moved-text detection (`w:moveFrom`/`w:moveTo`, named in `DESIGN.md:513`) comes later; until then a move is a
-deletion plus an insertion. The result is a new file whose revisions carry a configurable author (default: the
-person's name) and the compare time. The PDF form is the read view printed. If the view spike slips, compare can
+Moved-text detection (`w:moveFrom`/`w:moveTo`, named in `DESIGN.md:592`) comes later; until then a move is a
+deletion plus an insertion. The result is a new file whose revisions carry the shared `author-name` setting (foundations
+item 6) and the compare time. The PDF form is the read view printed. If the view spike slips, compare can
 still ship alone: it writes the redline and reveals it in Finder for Word to open.
 
 ## 2. Core and view
@@ -87,7 +101,9 @@ user input into core operations (§4). Neither half knows the other's types. The
 (paragraphs of attributed runs, with stable IDs) and sends operations: `insert-text`, `delete-range`,
 `split-paragraph`, `join-paragraphs`, `set-run-property`, `set-paragraph-property`, `apply-style`, `set-list-level`,
 `add-comment`, `accept`, `reject`. The core applies each one, writes revisions when track mode is on, and answers
-with the paragraphs to re-project. Every operation is one undo step in the core's log.
+with the paragraphs to re-project. Every operation is one undo step in the core's log. This is foundations item 1
+for a `.docx`: the core model is the document's one owner, undo lives with it, and the view's text storage and the
+file are derived from it and never edited on their own.
 
 ### 2.2 Model, reader and writer
 
@@ -125,6 +141,11 @@ parses (`styles.xml`, `numbering.xml`, the comment parts, `footnotes.xml`) when 
 The test is about our writer, not Word's. Word rewrites `w:rsid*` attributes and settings on its own saves, so a
 file that Word saved and then we saved is compared with Word's copy, not with an older original. This is the `.docx`
 form of `PRODUCT.md:66`'s byte-for-byte test (decision 5 in §10).
+
+These checks, here, in §7.2 and in `rd-write`, run through the one shared lens-law test helper that Track 3 defines
+for every format with a codec (load then save without an edit gives the file back; an edit, saved and loaded again,
+reads back as made). `rackmac-docx/tests/roundtrip-test.rkt` is the `.docx` instance today and moves onto the helper
+when it exists.
 
 ### 2.4 Islands
 
@@ -262,11 +283,12 @@ explicitly on close, because hiding frees nothing.
 
 Its costs are real, and they are why the spike comes first:
 
-1. **A document-surface protocol.** Commands, keymaps, toolbars, the status bar, the find row and context menus all
-   assume the current document is a `text%`: `current-buffer` appears 107 times in 26 files of `rackmac/` (counted on
-   2026-10-17). A `.docx` tab needs a `document-surface<%>` interface: selection, insert, delete, undo, find, copy,
-   select all, word count, print, modified state, save, focus. `buffer%` implements it by delegating to itself and
-   `docx-surface%` implements it over the core. Commands that apply to both are ported to it; the rest say they do
+1. **`document<%>`.** Commands, keymaps, toolbars, the status bar, the find row and context menus all assume the
+   current document is a `text%`: `current-buffer` appears 107 times in 26 files of `rackmac/` (counted on
+   2026-10-17). A `.docx` tab needs the `document<%>` interface of foundations item 3: selection, insert, delete,
+   undo, find, copy, select all, word count, print, modified state, save, focus. It is the interface behind REPLAN
+   §6's `current-document` (`docs/REPLAN.md:223`). `buffer%` implements it first, by delegating to itself, and
+   `docx-document%` implements it over the core. Commands that apply to both are ported to it; the rest say they do
    not apply through their existing `#:when` thunks. This is the largest change outside the core and it touches the
    app's busiest files, so it is split by area (§8).
 2. **The Racket model is the truth, and `NSTextStorage` is a projection.** The view's delegate answers
@@ -299,9 +321,10 @@ owner decides this only if the spike says FAIL (§10).
 
 ### 4.4 UI that needs designing whichever view wins
 
-- **Comments**: a side panel beside the document showing threads, replies, author and time, with Resolve. Its
-  selection stays in sync with the commented range, which is highlighted in the text. Word's margin balloons are not
-  needed for v0.x.
+- **Comments**: the one native annotation panel on the right that every kind of document shares (foundations item
+  6, built by Track 3), showing threads, replies, author and time, with Resolve. A `.docx` stores what the panel
+  shows in `comments.xml` and `commentsExtended.xml`; the commented range is highlighted in the text, and selection
+  stays in sync both ways. Word's margin balloons are not needed for v0.x.
 - **Footnotes**: the reference mark in the text, and the note's text in an editable pane below the document, as in
   Word's Draft view.
 - **Revisions**: one color per author; toolbar and Edit menu items named as Word names them (Track Changes, Next
@@ -401,8 +424,10 @@ The assistant writes back **only** through `propose_edit` and `add_comment` (`AS
 `.docx` these become real tracked changes and comments authored "Assistant", with the time. They are always tracked,
 even when the person's own track mode is off, so every machine edit shows in the redline and in Word, and accepting or
 rejecting is the same gesture for a colleague's change and the model's. For `.docx` documents, `propose_edit`'s range
-becomes a pair of (paragraph ID, offset) anchors; staleness by version and one undo step per proposal stay as
-`as-tools-edit` specifies (`ASSISTANT-DESIGN.md:449`). For Markdown notes nothing changes: comments stay in the panel
+is the shared anchor of foundations item 4, `(anchor document version locator)`, whose locator in a model-owned
+document is `(block-id . offset)`, the block id being the paragraph's stable ID (§2.2); an anchor whose version no
+longer matches is stale. One undo step per proposal stays as `as-tools-edit` specifies (`ASSISTANT-DESIGN.md:449`),
+and comments and suggestions are the shared annotation model (item 6). For Markdown notes nothing changes: comments stay in the panel
 and in Save Review as Note (`ASSISTANT-DESIGN.md:79-80`).
 
 ## 7. Spikes
@@ -452,7 +477,8 @@ with the owner.
    for the web, Pages, LibreOffice, Google Docs and pandoc, plus public court and agency filings. The owner's own
    documents are read from a local folder and are never committed or uploaded, since they are client-confidential.
    Open, then save without edits: `document.xml` is canonically equal (§2.3), every other part is byte-identical, and
-   the part list, order and content types are unchanged.
+   the part list, order and content types are unchanged. The check runs through the shared lens-law test helper
+   (§2.3).
 2. **The `xml` reader on a 10 MB `document.xml`.** Time and peak memory for `read-xml` and for writing back, recorded
    against a target of under 1 s each. Whitespace in `w:t` and under `xml:space="preserve"` survives; prefixes
    (`w:`, `w14:`, `w15:`, `mc:`) and `mc:AlternateContent` survive; character references and non-ASCII text survive;
@@ -480,6 +506,24 @@ below add up to roughly **10 to 17 weeks** for one maintainer, and several `L` r
 split when filed. Gate A alone (phases 0 to 2) is about 6 to 10 weeks. The phases are ordered so that each one ends in
 something a lawyer can use, and so that the work can stop cheaply at any gate.
 
+**Order** (the foundations' own): the `rackmac-docx/` core goes ahead in parallel and touches no app file until
+`rd-surface`. Track 0's codec (built by Track 2's session) comes before `rd-open` and `rd-save`; Track 3's panel API
+comes before `rd-surface` and `rd-comments-pane`; the `.docx` editing view comes last, on `document<%>` and the shared
+panel. At `rd-surface` Track 1 owns `commands.rkt`, `frame.rkt` and `current-document` in `editor.rkt`; it never edits
+`buffer.rkt`, `mode.rkt`, `fileio.rkt`, `recovery.rkt` or `doc-text.rkt` (Track 0), `command.rkt`, `settings.rkt`,
+`store.rkt`, `ui/settings-dialog.rkt` or Activity (Track 3), or `DESIGN.md` (the owner).
+
+**As built** (2026-10-17, branch `claude/lucid-torvalds-848f21`, 61 tests in `raco test rackmac-docx`):
+`rd-pkg`, `rd-read` and `rd-write` in `00f52a9` (the round trip on a public corpus generated by pandoc and macOS
+`textutil`, with pandoc as an independent reader; `RACKMAC_DOCX_CORPUS` runs it on a local folder); `rd-revisions` in
+`550f774`; `rd-diff` and `rd-compare` in `adbc37c`, with a command line (`racket rackmac-docx/compare.rkt original
+revised redline`); `rd-numbering` and `rd-comments` (reading) in `4fc9304`. Compare decides paragraph marks per view:
+a mark survives Accept All when its paragraph is kept or inserted and Reject All when kept or deleted, the last
+survival of each view's segment moves onto the segment's last paragraph, and a mark surviving neither view is a join;
+500 random document pairs check that Accept All gives the revised document and Reject All the original. Not yet
+checked: Word opening our files and the numbering oracle (§7.2, checks 3 and 4), since Word is not installed on the
+development Mac.
+
 **Phase 0, spikes, before any gate** (about 1.5 to 2 weeks):
 
 | Key | Title | Size | Acceptance | Depends |
@@ -497,10 +541,10 @@ something a lawyer can use, and so that the work can stop cheaply at any gate.
 | `rd-numbering` | Numbering engine (§3.2), with the "?" label for anything unmodelled | L | labels equal Word's PDF on the oracle set and on the corpus | `rd-read` |
 | `rd-revisions` | Revisions model: every revision kind read; accept and reject (one, all, by author) as pure functions | M | accept-all and reject-all equal Word's own accepted and rejected copies of corpus files | `rd-read` |
 | `rd-comments` | Comments: `comments.xml` and `commentsExtended.xml` (the newer parts kept consistent): threads, replies, resolved | M | threads and resolved state equal what Word shows on corpus files | `rd-read` |
-| `rd-surface` | `document-surface<%>` (§4.2, cost 1); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when` | L | every existing test passes; for a non-`text%` surface the palette lists only commands that apply; tests through a stub surface | — |
+| `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
 | `rd-view-read` | Read-only `.docx` pane: `NSTextView` hosting from the spike, projection of the subset, numbering labels, islands, revisions colored by author, markup choices | L | goldens of a sample document at 1× and 2×; release on close tested; the 200-page fixture opens under 2 s | `rd-spike-view`, `rd-numbering`, `rd-revisions`, `rd-surface` |
-| `rd-comments-pane` | Comments side panel, read-only: threads, state, selection in sync | M | selecting a thread selects its range, and the reverse; tests through the pane | `rd-view-read`, `rd-comments` |
-| `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library); its text in Library search (`DESIGN.md:510`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read` |
+| `rd-comments-pane` | The document's comments in the shared annotation panel (Track 3, foundations item 6), read-only: threads, state, selection in sync | M | selecting a thread selects its range, and the reverse; tests through the panel | `rd-view-read`, `rd-comments`, Track 3's panel |
+| `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library) through the Track 0 codec (foundations item 2): `#:sniff` on the file's first 4 KB of bytes, the load half from bytes to the core model; its text in Library search (`DESIGN.md:589`). Today a `.docx` cannot reach its Language: `load-path!` decodes before choosing one (`rackmac/buffer.rkt:186`) and a null byte locks the file as binary (`rackmac/fileio.rkt:83`, `buffer.rkt:202`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read`, Track 0's codec |
 
 **Phase 2, compare (gate A):** a redline `.docx` or PDF (about 1 to 1.5 weeks). It can run before Phase 1's view
 rows: only `rd-compare-ui` needs the view.
@@ -508,27 +552,27 @@ rows: only `rd-compare-ui` needs the view.
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
 | `rd-diff` | Paragraph alignment and word diff (§1), sharing the LCS with `compare-view`'s module | L | on corpus pairs, applying the diff to A gives B; formatting-only changes found; property test on random edits | `rd-read` |
-| `rd-compare` | Redline writer: `w:ins`, `w:del`, `w:rPrChange`, author and time, always a new file | M | our accept-all gives B and reject-all gives A; Word shows the same redline, and its accept-all and reject-all agree | `rd-diff`, `rd-write`, `rd-revisions` |
+| `rd-compare` | Redline writer: `w:ins`, `w:del`, `w:rPrChange`, the shared `author-name` and the time, always a new file | M | our accept-all gives B and reject-all gives A; Word shows the same redline, and its accept-all and reject-all agree | `rd-diff`, `rd-write`, `rd-revisions` |
 | `rd-compare-ui` | File > Compare Documents…: pick two files, write the redline, open it in the read view (or reveal it, before Phase 1), Export PDF from the view | S | works on the corpus pairs; the PDF shows the colors | `rd-compare` (`rd-view-read` for opening and PDF) |
 
 **Phase 3, editing the subset (gate B)** (about 2.5 to 4 weeks):
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `rd-ops` | The core operations of §2.1, with the undo log | L | property test: random operations, then save and reload, equal the model; undoing each gives the previous model; untouched parts still round-trip | `rd-write` |
+| `rd-ops` | The core operations of §2.1, with the undo log. Waits on foundations item 8 (`PRODUCT.md:83`): its operations include adding comments and accepting or rejecting revisions | L | property test: random operations, then save and reload, equal the model; undoing each gives the previous model; untouched parts still round-trip | `rd-write` |
 | `rd-view-edit` | Interception, re-projection, marked text and core undo (§4.2, costs 2 and 3) | L | spike checks 6 to 8 as tests; IME live check with the owner | `rd-ops`, `rd-view-read` |
-| `rd-surface-edit` | Editing commands on the `.docx` surface: ⌘B, ⌘I, ⌘U, alignment, indents, spacing, lists and levels, the Styles popup, links; a `.docx` Format toolbar group | L | each command writes the right property; shortcuts pass `shortcuts-test`; menus show only what applies | `rd-view-edit`, `rd-surface` |
+| `rd-surface-edit` | Editing commands on the `.docx` document: ⌘B, ⌘I, ⌘U, alignment, indents, spacing, lists and levels, the Styles popup, links; a `.docx` Format toolbar group | L | each command writes the right property; shortcuts pass `shortcuts-test`; menus show only what applies | `rd-view-edit`, `rd-surface` |
 | `rd-footnotes` | Footnote insertion and editing in a pane below the document | M | Word shows the footnotes; note numbers follow | `rd-view-edit` |
 | `rd-tables` | Simple table editing: cell text, adding and deleting rows and columns | M | Word opens the result; tables with merged cells keep their structure | `rd-view-edit` |
-| `rd-save` | The save rules of §0: explicit Save only; refusal with Save a Copy when the file changed on disk; read-only when Word's owner file exists; recovery copies outside the document's folder | M | a test for each refusal; a crash loses at most the last autosave interval; autosave never writes the original | `rd-ops` |
+| `rd-save` | The save rules of §0 through the Track 0 codec's save half (model to bytes): explicit Save only; refusal with Save a Copy when the file changed on disk; read-only, with the reason, when Word's owner file exists (foundations item 7); recovery through the codec, a snapshot holding the bytes the save half makes and restored through the load half, never the document's own folder | M | a test for each refusal; a crash loses at most the last autosave interval; autosave never writes the original | `rd-ops`, Track 0's codec |
 
-**Phase 4, tracked changes and comments (gate C)** (about 1 to 2 weeks):
+**Phase 4, tracked changes and comments (gate C)** (about 1 to 2 weeks). Waits on foundations item 8, like `rd-ops`.
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
 | `rd-track` | Track mode and the rules of §3.3 | L | a test per rule; Word shows each as authored; accepting and rejecting in Word give the same text as ours | `rd-view-edit`, `rd-revisions` |
 | `rd-review-ui` | Track Changes toolbar group and menu items (§4.4): next and previous, accept and reject, markup choice | M | every command works from the menu, the toolbar and the palette; tests through the commands | `rd-track` |
-| `rd-comments-edit` | Add, reply to, resolve, reopen and delete comments, written to `comments.xml` and `commentsExtended.xml` | M | Word shows the threads and resolved state as written | `rd-comments-pane`, `rd-ops` |
+| `rd-comments-edit` | Add, reply to, resolve, reopen and delete comments from the shared panel, written to `comments.xml` and `commentsExtended.xml` | M | Word shows the threads and resolved state as written | `rd-comments-pane`, `rd-ops` |
 | `rd-assistant` | The projection with stable IDs (§6.2); `propose_edit` and `add_comment` on a `.docx` become tracked changes and comments authored "Assistant", always tracked | M | a scripted assistant session's edits appear in Word as Assistant's revisions; stale proposals refused; no projection ever shows a pending change as accepted | `rd-track`, `rd-comments-edit`, `as-tools-edit` |
 
 **Phase 5, ODT and Pages import** (about 1 week):
@@ -544,7 +588,7 @@ rows: only `rd-compare-ui` needs the view.
    NO-GO, and the fallback (§4.3) costs a dependency and native feel.
 2. **Numbering fidelity** (§3.2). A wrong section number in a contract is worse than none. Mitigation: the oracle
    test, and the "?" label instead of a guess.
-3. **The surface refactor collides with notes work.** `rd-surface` touches the command and frame modules every notes
+3. **The `document<%>` refactor collides with notes work.** `rd-surface` touches the command and frame modules every notes
    issue touches. Mitigation: no slot before the notes releases settle (decision 8), and one issue per area.
 4. **Confidential corpus.** The best test documents are client documents. They stay in a local folder passed as an
    argument, never in the repository, a log, an issue or a request.
@@ -555,6 +599,11 @@ rows: only `rd-compare-ui` needs the view.
 
 ## 10. Decisions for the owner
 
+Since this table was written: the owner's direction of 2026-10-17 to build the `.docx` editor as Track 1 settles
+decisions 2 and 3 in substance (recording them in PRODUCT.md and DESIGN.md is the owner's). The Shared foundations
+settle 8 (their order), 9 (the read-only-with-a-reason state) and 10 (the one `author-name` setting). Decision 4 is
+foundations item 8, still open.
+
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
 | 1 | Run the two spikes (§7) | yes / no | Yes: about two weeks, and every later decision is better with their results |
@@ -564,6 +613,6 @@ rows: only `rd-compare-ui` needs the view.
 | 5 | What round trip means for `.docx` | §2.3's definition / byte for byte | §2.3: byte for byte is impossible for a rewritten zip, and the definition is testable |
 | 6 | The view | `NSTextView` (no new dependency) / `WKWebView` with ProseMirror (vendored JavaScript, `DEVELOPMENT.md:41`) | `NSTextView`; the fallback only on a spike FAIL |
 | 7 | The assistant's projection | Markdown with IDs / Docling-shaped JSON / DocLang | Markdown with IDs first |
-| 8 | Release slot for E23 | after v0.5 / after v0.6 Assistant / later | Spikes any time. Gate A no earlier than after v0.5, so the notes releases are not delayed and the surface refactor lands after the notes work settles |
+| 8 | Release slot for E23 | after v0.5 / after v0.6 Assistant / later | Spikes any time. Gate A no earlier than after v0.5, so the notes releases are not delayed and the `document<%>` refactor lands after the notes work settles |
 | 9 | Co-authoring rule (§0) | refuse and offer Save a Copy / last writer wins | Refuse and offer Save a Copy |
-| 10 | Author of compare revisions | the person's name / "Compare" | The person's name, as a setting |
+| 10 | Author of compare revisions | the person's name / "Compare" | The person's name: the shared `author-name` setting (foundations item 6) |
