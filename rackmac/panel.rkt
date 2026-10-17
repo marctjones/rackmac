@@ -1,0 +1,132 @@
+#lang racket/base
+;; Panel descriptions (docs/TEXT-FIRST-SURFACES-DESIGN.md §6; DESIGN.md §1, Shared foundations
+;; item 6): an extension or a Language describes a panel as data -- a title, where it goes, a view
+;; of rows, and actions on the selected row -- and rackmac/ui/panel-view.rkt draws it with native
+;; controls. rackmac/ui/* stays private: the description is the API, not the widgets.
+;;
+;; Pure (no GUI), so a description can be built and checked headless. Registrations go through
+;; register-undo!, so a panel unloads with the extension that added it. This first slice draws
+;; panels in the window's right-hand slot only; 'sidebar and 'dialog come with the rest of
+;; tfs-panels (the design's §11).
+(require racket/list racket/string syntax/location (for-syntax racket/base) "owner.rkt" "hook.rkt")
+(provide define-panel register-panel! unregister-panel! find-panel all-panels panels-for-place
+         panel? panel-name panel-title panel-place panel-view panel-actions panel-site
+         list-view table-view tree-view
+         view? view-kind view-columns view-rows view-detail view-note view-empty view-refresh-on
+         view-on-select
+         row row? row-key row-cells row-data row-children
+         panel-action panel-action? panel-action-label panel-action-proc panel-action-default?
+         panel-action-enabled?
+         panel-places flatten-rows row-line view-lines)
+
+;; Where a panel can go in this slice.
+(define panel-places '(right))
+
+(struct panel (name title place view actions site) #:transparent)
+
+;; kind: 'list (one column), 'table (columns), or 'tree (columns; rows with children, drawn
+;; indented). rows: a thunk returning the rows now. detail: row -> string shown below the rows,
+;; or #f. note: a thunk returning a line shown above the actions (a read-only reason, a count),
+;; or #f. empty: what the list says when there are no rows. refresh-on: hook names after which
+;; the rows are asked for again. on-select: row -> void, called when the person selects a row.
+(struct view (kind columns rows detail note empty refresh-on on-select) #:transparent)
+
+(define (make-view kind columns rows detail note empty refresh-on on-select)
+  (unless (procedure? rows) (raise-argument-error 'panel-view "a thunk returning rows" rows))
+  (unless (and (list? refresh-on) (andmap symbol? refresh-on))
+    (raise-argument-error 'panel-view "a list of hook names" refresh-on))
+  (view kind columns rows detail note empty refresh-on on-select))
+
+(define (list-view #:rows rows #:title [title ""] #:detail [detail #f] #:note [note #f]
+                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+  (make-view 'list (list title) rows detail note empty refresh-on on-select))
+
+(define (table-view #:columns columns #:rows rows #:detail [detail #f] #:note [note #f]
+                    #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+  (unless (and (pair? columns) (andmap string? columns))
+    (raise-argument-error 'table-view "a non-empty list of column titles" columns))
+  (make-view 'table columns rows detail note empty refresh-on on-select))
+
+(define (tree-view #:columns columns #:rows rows #:detail [detail #f] #:note [note #f]
+                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+  (unless (and (pair? columns) (andmap string? columns))
+    (raise-argument-error 'tree-view "a non-empty list of column titles" columns))
+  (make-view 'tree columns rows detail note empty refresh-on on-select))
+
+;; key: stable across refreshes (equal?), so the selection survives one. cells: the strings
+;; drawn, one per column. data: what actions receive. children: rows under this one (tree only).
+(struct row* (key cells data children) #:transparent)
+(define (row key cells [data #f] #:children [children '()])
+  (unless (and (list? cells) (andmap string? cells)) (raise-argument-error 'row "a list of strings" cells))
+  (row* key cells data children))
+(define row? row*?)
+(define row-key row*-key)
+(define row-cells row*-cells)
+(define row-data row*-data)
+(define row-children row*-children)
+
+;; proc: row-or-#f -> any, run on the selected row. default?: what a double-click or Return runs.
+;; enabled?: row-or-#f -> boolean; by default an action needs a selected row.
+(struct panel-action* (label proc default? enabled?) #:transparent)
+(define (panel-action label proc #:default? [default? #f] #:when [enabled? (lambda (r) (and r #t))])
+  (panel-action* label proc default? enabled?))
+(define panel-action? panel-action*?)
+(define panel-action-label panel-action*-label)
+(define panel-action-proc panel-action*-proc)
+(define panel-action-default? panel-action*-default?)
+(define panel-action-enabled? panel-action*-enabled?)
+
+;; ---- the registry ---------------------------------------------------------------------------
+
+(define registry (make-hasheq))    ; name -> panel
+(define order '())                 ; names, first registration first
+
+(define (register-panel! name #:title title #:place [place 'right] #:view v
+                         #:actions [actions '()] #:site [site #f])
+  (unless (symbol? name) (raise-argument-error 'register-panel! "symbol?" name))
+  (unless (memq place panel-places)
+    (raise-argument-error 'register-panel! (format "one of ~a" panel-places) place))
+  (unless (view? v) (raise-argument-error 'register-panel! "a view (list-view, table-view, tree-view)" v))
+  (unless (and (list? actions) (andmap panel-action? actions))
+    (raise-argument-error 'register-panel! "a list of panel-action" actions))
+  (define old (hash-ref registry name #f))
+  (define old-order order)
+  (define p (panel name title place v actions site))
+  (hash-set! registry name p)
+  (unless old (set! order (append order (list name))))
+  (register-undo! 'panel
+                  (lambda ()
+                    (if old (hash-set! registry name old) (hash-remove! registry name))
+                    (set! order old-order)
+                    (run-hook 'panels-changed)))
+  (run-hook 'panels-changed)
+  p)
+
+(define-syntax (define-panel stx)
+  (syntax-case stx ()
+    [(_ name kw ...) #`(void (register-panel! 'name kw ... #:site (quote-srcloc #,stx)))]))
+
+(define (unregister-panel! name)
+  (when (hash-ref registry name #f)
+    (hash-remove! registry name)
+    (set! order (remq name order))
+    (run-hook 'panels-changed)))
+
+(define (find-panel name) (hash-ref registry name #f))
+(define (all-panels) (for/list ([n (in-list order)] #:when (hash-ref registry n #f)) (hash-ref registry n)))
+(define (panels-for-place place) (filter (lambda (p) (eq? (panel-place p) place)) (all-panels)))
+
+;; ---- the text a view shows (its projection, pure) -------------------------------------------
+
+;; Every row with its depth, in display order (children follow their parent).
+(define (flatten-rows rows [depth 0])
+  (append* (for/list ([r (in-list rows)])
+             (cons (cons depth r) (flatten-rows (row-children r) (add1 depth))))))
+
+;; One row as a line of text: two spaces per level, then the cells joined by a tab, so a paste
+;; into Word or Excel makes a table.
+(define (row-line r [depth 0])
+  (string-append (make-string (* 2 depth) #\space) (string-join (row-cells r) "\t")))
+
+(define (view-lines v)
+  (for/list ([d+r (in-list (flatten-rows ((view-rows v))))]) (row-line (cdr d+r) (car d+r))))
