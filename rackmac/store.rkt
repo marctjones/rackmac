@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A corruption-safe wrapper around racket/file's get-preference/put-preferences ("settings-
-;; store" #271): settings.rktd and recents.rktd are each a plain preference file, one entry
-;; per name (docs/REPLAN.md S6: "Zero code to write; human-readable"). put-preferences already
+;; store" #271): recents.rktd is a plain preference file, one entry per name, and so was
+;; settings.rktd, which is now only read once, to migrate it to settings.rkt (rackmac/settings.rkt) (docs/REPLAN.md S6: "Zero code to write; human-readable"). put-preferences already
 ;; writes atomically (temp file + rename, under a lock file); this module adds the one thing it
 ;; doesn't do -- a file that isn't readable as a preferences file is renamed aside and reported
 ;; through the Activity log (report-error!, hook.rkt), instead of silently reading as empty

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; define-setting/setting-ref/setting-set! (#270): resolution order, contracts reported
 ;; instead of raised, per-Language overrides, and extension unload. Persistence to
-;; settings.rktd (#271) is tested at the bottom: restart survival and a corrupt file.
+;; The settings file (settings.rkt; settings.rktd before 2026-10-17) is tested at the bottom: restart
+;; survival, an unreadable file, and a corrupt settings.rktd met during migration.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/runtime-path
          "../rackmac/settings.rkt" "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
@@ -87,7 +88,7 @@
 
 ;; ---- persistence (#271: settings-store) -----------------------------------------------
 
-(test-case "a global value survives a simulated restart (reload from settings.rktd)"
+(test-case "a global value survives a simulated restart (reload from settings.rkt)"
   (define ext (make-extension "persist-ext"))
   (parameterize ([current-extension ext])
     (define-setting st-persist #:contract string? #:default "a" #:doc "d"))
@@ -96,11 +97,26 @@
   (define ext2 (make-extension "persist-ext"))  ; a fresh load, as Reload Extensions would do
   (parameterize ([current-extension ext2])
     (define-setting st-persist #:contract string? #:default "a" #:doc "d"))
-  (check-equal? (setting-ref 'st-persist) "b" "the value came back from settings.rktd")
+  (check-equal? (setting-ref 'st-persist) "b" "the value came back from settings.rkt")
   (unload-extension! ext2))
 
-(test-case "a corrupt settings.rktd is quarantined and reported, never fatal"
+(test-case "a settings.rkt that cannot be read is reported, never fatal, and left where it is"
   (define path (settings-file-path))
+  (make-directory* (let-values ([(base n d?) (split-path path)]) base))
+  (display-to-file "#lang rackmac/settings\n(st-unreadable \"unfinished\n" path #:exists 'truncate)
+  (define reports '())
+  (parameterize ([error-reporter (lambda (who e) (set! reports (cons (list who e) reports)))])
+    (define-setting st-unreadable #:contract string? #:default "fallback" #:doc "d"))
+  (check-equal? (setting-ref 'st-unreadable) "fallback" "never raised; the default is used")
+  (check-true (ormap (lambda (r) (regexp-match? #rx"settings[.]rkt, line 2: could not be read" (cadr r))) reports))
+  (check-true (file-exists? path) "a person's text file is never moved aside")
+  (delete-file path))
+
+(test-case "a corrupt settings.rktd is quarantined and reported when it would be migrated, never fatal"
+  ;; a config folder of its own: migration looks at each folder once per run
+  (define home (getenv "RACKMAC_HOME"))
+  (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-legacy~a" 'directory)))
+  (define path (legacy-settings-file-path))
   (make-directory* (let-values ([(base n d?) (split-path path)]) base))
   (display-to-file "(this is not )) a valid preferences file(" path #:exists 'truncate)
   (define reports '())
@@ -112,7 +128,9 @@
   (define dir* (let-values ([(base n d?) (split-path path)]) base))
   (check-true (ormap (lambda (p) (regexp-match? #rx"settings[.]rktd[.]corrupt-" (path->string p)))
                      (directory-list dir*))
-             "the corrupt file was renamed aside"))
+             "the corrupt file was renamed aside")
+  (check-false (file-exists? (settings-file-path)) "nothing was migrated from it")
+  (putenv "RACKMAC_HOME" home))
 
 ;; ---- usable from #lang rackmac (carried over from #90) ---------------------------------
 

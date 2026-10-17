@@ -8,17 +8,25 @@
 ;; both explicitly, which keeps this module beneath buffer.rkt/editor.rkt so v0.4 can migrate
 ;; #:locals onto it later without a require cycle.
 ;;
-;; The global value persists to settings.rktd in the config dir ("settings-store" #271), via
-;; rackmac/store.rkt: get-preference/put-preferences with their filename argument, made
-;; corruption-safe there. Document and Language overrides are session-only for v0.3 -- no
-;; issue asks for them to survive a restart, and persisting per-document overrides would mean
-;; writing to the settings file on every document's worth of state; a later issue can add that
-;; deliberately.
-(require racket/list syntax/location (for-syntax racket/base)
-         "owner.rkt" "hook.rkt" "platform.rkt" "store.rkt" "definition-site.rkt")
+;; The global value persists to <config>/settings.rkt, a `#lang rackmac/settings` file
+;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.1; the owner's decision of 2026-10-17 reversing REPLAN §6's
+;; put-preferences for settings). It is parsed, never evaluated (rackmac/settings/grammar.rkt), and
+;; changed only by patching the value that changed, so a person's comments, blank lines and order
+;; survive; an entry for a setting no extension registers now is left exactly as it is. A file that
+;; cannot be read whole is never written: the change holds for the session and the Activity log says
+;; why. The first time, settings.rktd (the put-preferences file) is migrated: its values become
+;; settings.rkt, it is copied to settings.rktd.backup, and it stays where it was, unchanged, so an
+;; older Rackmac still reads it. Document and Language overrides are session-only, as before.
+;;
+;; Reading and writing the file go through two parameters, so the Settings dialog's module can
+;; patch the open tab instead when settings.rkt is open there (rackmac/ui/settings-dialog.rkt).
+(require racket/list racket/file racket/string syntax/location (for-syntax racket/base)
+         "owner.rkt" "hook.rkt" "platform.rkt" "store.rkt" "definition-site.rkt" "patch.rkt"
+         "settings/grammar.rkt")
 (provide define-setting setting-ref setting-set! find-setting all-settings
          setting-name setting-doc setting-category setting-scope setting-default setting-contract
-         setting-choices setting-label settings-file-path)
+         setting-choices setting-label settings-file-path legacy-settings-file-path
+         stored-setting-value settings-text-reader settings-file-writer settings-file-parse)
 
 ;; contract: a plain predicate (any/c -> boolean?), not a racket/contract value -- consistent
 ;; with #:when elsewhere in this codebase (command.rkt), and simple enough that a bad value can
@@ -38,7 +46,92 @@
 ;; hash means a closed document's overrides do not keep it alive or leak.
 (define document-overrides (make-weak-hasheq))   ; document -> hasheq(name -> value)
 
-(define (settings-file-path) (build-path (config-dir) "settings.rktd"))
+(define (settings-file-path) (build-path (config-dir) "settings.rkt"))
+(define (legacy-settings-file-path) (build-path (config-dir) "settings.rktd"))
+(define (legacy-backup-path) (build-path (config-dir) "settings.rktd.backup"))
+
+;; ---- the file ----------------------------------------------------------------------------------
+
+;; path -> the file's current text, or #f when there is none.
+(define settings-text-reader
+  (make-parameter (lambda (path) (and (file-exists? path) (file->string path)))))
+;; path old-text new-text edits -> void: puts the patched text where the reader will find it.
+(define settings-file-writer
+  (make-parameter (lambda (path old-text new-text edits) (write-text-atomically! path new-text))))
+
+(define (write-text-atomically! path text)
+  (make-directory* (config-dir))
+  (call-with-atomic-output-file path (lambda (out tmp) (write-string text out) (void))))
+
+(define cache #f)                ; (cons text parsed): the last parse, reused while the text is the same
+(define reported (make-hash))    ; path -> the text whose problems were last reported
+
+;; The settings file as it is now, parsed (after migrating settings.rktd, the first time); its
+;; problems are reported once for each version of the text.
+(define (settings-file-parse)
+  (migrate-if-needed!)
+  (define path (settings-file-path))
+  (define text (or (with-handlers ([exn:fail:filesystem? (lambda (e) (report-error! (path->string path) e) #f)])
+                     ((settings-text-reader) path))
+                   ""))
+  (unless (and cache (string=? (car cache) text)) (set! cache (cons text (parse-settings text))))
+  (define p (cdr cache))
+  (unless (equal? (hash-ref reported path #f) text)
+    (hash-set! reported path text)
+    (for ([pr (in-list (parsed-problems p))])
+      (report-error! 'settings (format "settings.rkt, line ~a: ~a" (line-number text (problem-start pr))
+                                       (problem-message pr)))))
+  p)
+
+(define (line-number text pos)
+  (add1 (for/sum ([c (in-string text 0 (min pos (string-length text)))]) (if (char=? c #\newline) 1 0))))
+
+;; The value the file holds for name, or default.
+(define (stored-setting-value name [default #f]) (parsed-ref (settings-file-parse) name default))
+
+;; Writes name's new value into the file as a patch of that value (or a new entry).
+(define (store-global! name val)
+  (define p (settings-file-parse))
+  (cond
+    [(not (parsed-ok? p))
+     (report-error! 'settings (format "settings.rkt could not be read whole, so ~a = ~s holds for now but is not saved; fix the file and change it again"
+                                      name val))]
+    [else
+     (define edits (set-value-edits p name val))
+     (unless (null? edits)
+       (define new-text (apply-edits (parsed-text p) edits))
+       (with-handlers ([exn:fail? (lambda (e) (report-error! (path->string (settings-file-path)) e))])
+         ((settings-file-writer) (settings-file-path) (parsed-text p) new-text edits)))]))
+
+;; ---- migration from settings.rktd ------------------------------------------------------------
+
+(define migrated (make-hash))    ; config dirs already looked at in this run
+
+(define (migrate-if-needed!)
+  (define dir (path->string (config-dir)))
+  (unless (hash-ref migrated dir #f)
+    (hash-set! migrated dir #t)
+    (define new (settings-file-path))
+    (define old (legacy-settings-file-path))
+    (when (and (not (file-exists? new)) (file-exists? old) (not (file-exists? (legacy-backup-path))))
+      (define values* (legacy-values old))
+      (when values*
+        (write-text-atomically!
+         new
+         (string-append settings-file-header
+                        ";; Moved here from settings.rktd, which is kept as it was (and copied to\n"
+                        ";; settings.rktd.backup).\n\n"
+                        (string-append* (for/list ([n+v (in-list (sort values* symbol<? #:key car))])
+                                          (format "(~a ~s)\n" (car n+v) (cadr n+v))))))
+        (copy-file old (legacy-backup-path) #t)))))
+
+;; The (name value) pairs of a put-preferences file, or #f when it is not one (store.rkt then
+;; moves it aside and reports it, as it always has).
+(define (legacy-values path)
+  (define v (with-handlers ([exn:fail? (lambda (e) #f)]) (call-with-input-file path read)))
+  (cond
+    [(and (list? v) (andmap (lambda (x) (and (list? x) (= (length x) 2) (symbol? (car x)))) v)) v]
+    [else (store-ref path 'any #f) #f]))
 
 ;; Distinguishes "no override recorded" from "recorded, value is #f".
 (define no-value (gensym 'no-value))
@@ -69,13 +162,15 @@
   ;; are write-through (setting-set! saves immediately), so the file is always the source of
   ;; truth and reloading (Reload Extensions, or a real restart) picking it back up is exactly
   ;; the same read.
-  (define loaded (store-ref (settings-file-path) name no-value))
+  (define file (settings-file-parse))
+  (define en (parsed-entry file name))
   (hash-set! global-values name
-             (cond [(eq? loaded no-value) default]
-                   [(pred loaded) loaded]
+             (cond [(not en) default]
+                   [(pred (entry-value en)) (entry-value en)]
                    [else (report-error! 'define-setting
-                                        (format "~a: stored value ~v does not satisfy its contract; using the default ~v"
-                                                name loaded default))
+                                        (format "settings.rkt, line ~a: ~a: ~v does not satisfy its contract; using the default ~v"
+                                                (line-number (parsed-text file) (entry-start en))
+                                                name (entry-value en) default))
                          default]))
   (define old-site (set-site! 'setting name site))
   (register-undo! 'setting
@@ -137,5 +232,5 @@
      (run-hook 'setting-changed name)]
     [else
      (hash-set! global-values name val)
-     (store-set! (settings-file-path) name val)
+     (store-global! name val)
      (run-hook 'setting-changed name)]))
