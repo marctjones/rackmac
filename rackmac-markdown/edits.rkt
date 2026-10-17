@@ -19,7 +19,7 @@
 ;;   indent-list-edits / outdent-list-edits   move list items one level in or out
 ;;   toggle-task-edits / set-task-edits       the [ ] [x] [-] marker of a task item
 (require racket/list racket/string "ast.rkt" "inlines.rkt")
-(provide apply-edits map-position
+(provide apply-edits map-position normalize-edits
          toggle-emphasis-edits set-heading-level-edits
          toggle-list-edits toggle-quote-edits
          list-enter-edits indent-list-edits outdent-list-edits

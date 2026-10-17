@@ -16,7 +16,7 @@
 ;; edit touches its range, because its replacement was written against the old text.
 (require racket/class racket/list racket/string
          "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "insert-date.rkt"
-         (only-in "markdown-lib.rkt" edit edit-start edit-end map-position))
+         "patch.rkt")
 (provide (struct-out annotation) (struct-out reply) make-annotation make-reply
          annotation-capabilities
          make-annotation-provider annotation-provider?
