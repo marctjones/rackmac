@@ -37,6 +37,7 @@
       [(under? p (config-dir))
        (path->string (find-relative-path (simplify-path (path->complete-path (config-dir)))
                                          (simplify-path (path->complete-path p))))]
+      [(file-exists? p) (path->string (file-name-from-path p))]
       [else
        ;; a built-in recorded on another machine: the part from its "rackmac" folder down
        (define parts (map path->string (explode-path p)))

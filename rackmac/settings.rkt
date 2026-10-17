@@ -26,7 +26,8 @@
 (provide define-setting setting-ref setting-set! find-setting all-settings
          setting-name setting-doc setting-category setting-scope setting-default setting-contract
          setting-choices setting-label settings-file-path legacy-settings-file-path
-         stored-setting-value settings-text-reader settings-file-writer settings-file-parse)
+         stored-setting-value settings-text-reader settings-file-writer settings-file-parse
+         restore-global-from-file!)
 
 ;; contract: a plain predicate (any/c -> boolean?), not a racket/contract value -- consistent
 ;; with #:when elsewhere in this codebase (command.rkt), and simple enough that a bad value can
@@ -215,7 +216,10 @@
 ;; fails the contract is reported to the Activity log and leaves the setting unchanged --
 ;; never raised, so a bad value from a script or a hand-edited init file cannot crash the
 ;; editor (docs/REPLAN.md: "contract violations report to Activity").
-(define (setting-set! name val #:document [doc #f] #:language [lang #f])
+;; save?: #f for a value that holds for this session only, which is what code in init.rkt or an
+;; extension gets (rackmac/api's setting-set!): code sets it again at every launch, so writing it
+;; would only make the dialog's own changes to it revert.
+(define (setting-set! name val #:document [doc #f] #:language [lang #f] #:save? [save? #t])
   (define s (hash-ref registry name #f))
   (cond
     [(not s) (report-error! 'setting-set! (format "unknown setting ~a" name))]
@@ -232,5 +236,15 @@
      (run-hook 'setting-changed name)]
     [else
      (hash-set! global-values name val)
-     (store-global! name val)
+     (when save? (store-global! name val))
      (run-hook 'setting-changed name)]))
+
+;; Puts name's global value back to what the file holds (or the default): what code set for the
+;; session ends when the extension that set it unloads.
+(define (restore-global-from-file! name)
+  (define s (hash-ref registry name #f))
+  (when s
+    (define en (parsed-entry (settings-file-parse) name))
+    (hash-set! global-values name
+               (if (and en ((setting-contract s) (entry-value en))) (entry-value en) (setting-default s)))
+    (run-hook 'setting-changed name)))

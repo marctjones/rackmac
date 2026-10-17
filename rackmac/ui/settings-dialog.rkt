@@ -11,7 +11,7 @@
 ;; command below is the only caller that shows it for real.
 (require racket/class racket/gui/base racket/list racket/string
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../patch.rkt" "layout.rkt"
-         "definition-menu.rkt")
+         "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt")
 (provide make-settings-dialog)
 
 ;; ---- settings.rkt open in a tab ----------------------------------------------------------------
@@ -60,10 +60,17 @@
     [else (setting-set! name raw)])
   (send field set-value (format-value (setting-ref name))))
 
-;; One control for `s`, added to `parent`, and recorded in `controls` under the setting's name.
-(define (add-row! parent controls s)
+;; One control for `s`, added to `parent`, and recorded in `controls` under the setting's name. A
+;; value code set (init.rkt, an extension) is shown read-only, saying where, with a link there:
+;; code sets it again at every launch, so a change here could only be lost.
+(define (add-row! parent* controls s)
   (define name (setting-name s))
   (define label (label-for s))
+  (define code-site (definition-site 'setting-value name))
+  (define parent (if code-site
+                     (new horizontal-panel% [parent parent*] [stretchable-height #f] [alignment '(left center)]
+                          [spacing dialog-spacing])
+                     parent*))
   (define control
     (cond
       ;; A finite set of values (e.g. editor-theme): a choice%, its friendly labels from #:choices.
@@ -83,7 +90,11 @@
        (new text-field% [label label] [parent parent] [init-value (format-value (setting-ref name))]
             [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field-enter)
                                       (commit-text! s t)))])]))
-  (hash-set! controls name control))
+  (hash-set! controls name control)
+  (when code-site
+    (send control enable #f)
+    (new message% [parent parent] [label (format "Set by ~a" (site-label code-site))])
+    (new button% [parent parent] [label "Show"] [callback (lambda (b e) (show-definition! code-site))])))
 
 ;; Builds the dialog, unshown. Returns (values dialog control-for), where (control-for name) is
 ;; the check-box%/choice%/text-field% for that registered setting (or #f).
