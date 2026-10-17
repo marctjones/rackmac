@@ -40,6 +40,7 @@
          "lang-pollen.rkt" "pollen-server.rkt"   ; #428: Pollen, only if installed: Language, Get Pollen, Start/Stop Server
          "annotation-panel.rkt"          ; Shared foundations item 6: the Comments panel in the right-hand slot
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
+         "projection-commands.rkt"       ; Open as Document, for the lists that are not documents
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main)

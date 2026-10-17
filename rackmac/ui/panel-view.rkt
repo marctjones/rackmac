@@ -34,6 +34,7 @@
                              [(list-box-dclick) (on-default)]
                              [else (on-change)]))])
     (inherit set get-selections select set-first-visible-item get-number)
+    (define/override (on-focus on?) (when on? (note-projection-focus! this)) (super on-focus on?))
 
     ;; Asks the view for its rows and shows them, keeping the selection on the same keys.
     (define/public (reload!)

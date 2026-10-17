@@ -4,8 +4,34 @@
 ;; cancel. Extended per docs/UI-DESIGN.md §2/§7.3 with extra columns, a footer message% that
 ;; tracks the highlighted row, a helpful empty state, and custom placement; callers that use
 ;; none of that (Quick Open, Language, Line Endings) are unaffected.
-(require racket/class racket/gui/base racket/list "fuzzy.rkt" "editor.rkt")
-(provide pick pick-item-fields)
+(require racket/class racket/gui/base racket/list racket/string "fuzzy.rkt" "editor.rkt"
+         "platform.rkt" "projection.rkt" "ui/projection-copy.rkt")
+(provide pick pick-item-fields picker-list%)
+
+;; The picker's rows as a list-projection<%> (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): each row's
+;; columns joined by a tab. The picker is modal, so it handles ⌘C and ⌘A on its list itself
+;; rather than waiting for the menu bar (Ctrl+C and Ctrl+A on Windows).
+(define picker-list%
+  (class* list-box% (list-projection<%>)
+    (init-field title [lines (lambda () '())] [find-row! (lambda (q dir) #f)])
+    (super-new)
+    (inherit get-selection)
+    (define all-selected? #f)
+    (define/public (note-selection!) (set! all-selected? #f))
+    (define/public (projection-title) title)
+    (define/public (projection-text) (string-join (lines) "\n"))
+    (define/public (projection-selected-text)
+      (define ls (lines))
+      (define i (get-selection))
+      (cond [all-selected? (projection-text)]
+            [(and i (< i (length ls))) (list-ref ls i)]
+            [else #f]))
+    (define/public (projection-select-all!) (set! all-selected? #t))
+    (define/public (projection-find! q [dir 'forward]) (set! all-selected? #f) (find-row! q dir))))
+
+(define (shortcut? ev ch)
+  (and (eqv? (send ev get-key-code) ch)
+       (if (mac?) (send ev get-meta-down) (send ev get-control-down))))
 
 ;; items: list of (list label detail value [extras]). Returns the chosen value, or #f.
 ;; `extras` is a string or a list of strings (the palette puts the command name and its
@@ -61,7 +87,26 @@
        (when (pair? shown) (send lb select 0))])
     (update-footer!))
 
+  ;; Each shown row as a line, columns joined by a tab (the empty state shows none).
+  (define (shown-lines)
+    (for/list ([it (in-list shown)]) (string-join (cons (car it) (cells it)) "\t")))
+
+  ;; Find in the rows: the next one (wrapping) whose line contains q, ignoring case.
+  (define (find-row! q dir)
+    (define ls (shown-lines))
+    (define n (length ls))
+    (define fq (string-foldcase q))
+    (define from (or (send lb get-selection) (if (eq? dir 'forward) -1 n)))
+    (define hit
+      (and (> n 0) (not (string=? fq ""))
+           (for/first ([k (in-range 1 (add1 n))]
+                       #:when (string-contains? (string-foldcase (list-ref ls (modulo ((if (eq? dir 'forward) + -) from k) n))) fq))
+             (modulo ((if (eq? dir 'forward) + -) from k) n))))
+    (when hit (send lb select hit) (send lb set-first-visible-item (max 0 (- hit 8))) (update-footer!))
+    (and hit #t))
+
   (define (move! delta)
+    (send lb note-selection!)
     (when (pair? shown)
       (define cur (or (send lb get-selection) 0))
       (define n (max 0 (min (sub1 (length shown)) (+ cur delta))))
@@ -78,6 +123,11 @@
   (define dlg
     (new (class dialog%
            (define/override (on-subwindow-char receiver ev)
+             (cond
+               [(and (eq? receiver lb) (shortcut? ev #\c)) (copy-projection! lb (send ev get-time-stamp)) #t]
+               [(and (eq? receiver lb) (shortcut? ev #\a)) (send lb projection-select-all!) #t]
+               [else (keys receiver ev)]))
+           (define/private (keys receiver ev)
              (case (send ev get-key-code)
                [(escape) (send this show #f) #t]
                [(down) (move! 1) #t]
@@ -92,10 +142,12 @@
 
   (set! tf (new text-field% [parent dlg] [label #f] [init-value initial]
                 [callback (lambda (t e) (refresh!))]))
-  (set! lb (new list-box% [parent dlg] [label #f] [choices '()]
+  (set! lb (new picker-list% [parent dlg] [label #f] [choices '()]
                 [columns columns]
                 [style '(single column-headers)]
+                [title prompt] [lines shown-lines] [find-row! find-row!]
                 [callback (lambda (l e)
+                            (send l note-selection!)
                             (if (eq? (send e get-event-type) 'list-box-dclick) (accept!) (update-footer!)))]))
   (cond
     [(= ncols 2)

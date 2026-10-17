@@ -21,8 +21,9 @@
 ;; lists are painted like the start screen (rackmac/ui/start-screen.rkt): one canvas% per list,
 ;; rows from a pure layout function, the height taken from that same layout.
 (require racket/class racket/gui/base racket/list racket/string
-         "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt")
-(provide filter-row% section-header% bench-list% rule-column% bench-row%
+         "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt"
+         "../projection.rkt")
+(provide filter-row% section-header% bench-list% rule-column% bench-row% find-next-row
          draw-filter-row draw-section-header
          layout-bench-rows draw-bench-list (struct-out bench-slot)
          add-bench-row! set-bench-row-label! bench-row-label bench-row-data
@@ -328,16 +329,30 @@
 (define double-click-ms (send (new keymap%) get-double-click-interval))
 (define wheel-step 16)
 
+;; The next row after `from` (or the first, or last going backward) whose label contains query,
+;; ignoring case and wrapping around; #f for an empty query or no match. Shared by the painted
+;; lists' Find.
+(define (find-next-row rows from query dir label-of)
+  (define q (string-foldcase query))
+  (define n (length rows))
+  (define i (or (and from (index-of rows from eq?)) (if (eq? dir 'forward) -1 n)))
+  (and (> n 0) (not (string=? q ""))
+       (for/first ([k (in-range 1 (add1 n))]
+                   #:when (string-contains? (string-foldcase (label-of (list-ref rows (modulo ((if (eq? dir 'forward) + -) i k) n)))) q))
+         (list-ref rows (modulo ((if (eq? dir 'forward) + -) i k) n)))))
+
 (define bench-list%
-  (class canvas%
+  (class* canvas% (list-projection<%>)
     (init-field [on-activate void] [on-context void] [on-opened void] [on-closed void]
-                [on-selected void] [fit-to-rows? #f])
+                [on-selected void] [fit-to-rows? #f]
+                [title "Library"])          ; what Open as Document names its copy
     (super-new [style '(no-autoclear)])
     (inherit get-client-size get-dc refresh has-focus? focus min-height set-canvas-background)
     (set-canvas-background (token 'bench))
 
     (define roots '())
     (define selected #f)
+    (define all-selected? #f)       ; Select All on a one-row selection: Copy takes every row
     (define hover #f)
     (define scroll 0)
     (define flat? #f)
@@ -392,6 +407,7 @@
 
     ;; ---- selection ----
     (define (set-selected! r)
+      (set! all-selected? #f)
       (unless (eq? r selected)
         (set! selected r)
         (scroll-into-view! r)
@@ -413,6 +429,25 @@
 
     (define/public (restyle-selection!) (refresh))
     (define/public (refresh-colors!) (set-canvas-background (token 'bench)) (refresh))
+
+    ;; ---- list-projection<%> (rackmac/projection.rkt): the visible rows as text, for Copy, Find
+    ;; and Open as Document. A folder's contents are indented under it, two spaces per level.
+    (define (slot-line s) (string-append (make-string (* 2 (bench-slot-depth s)) #\space)
+                                         (send (bench-slot-row s) get-label)))
+    (define/public (projection-title) title)
+    (define/public (projection-text) (string-join (map slot-line (current-slots)) "\n"))
+    (define/public (projection-selected-text)
+      (cond [all-selected? (projection-text)]
+            [selected (let ([s (findf (lambda (s) (eq? (bench-slot-row s) selected)) (current-slots))])
+                        (and s (slot-line s)))]
+            [else #f]))
+    (define/public (projection-select-all!) (set! all-selected? #t) (refresh))
+    (define/public (projection-find! query [dir 'forward])
+      (define rows (filter (lambda (r) (send r get-allow-selection?)) (all-rows)))
+      (define hit (find-next-row rows selected query dir (lambda (r) (send r get-label))))
+      (when hit (set! all-selected? #f) (set-selected! hit))
+      (and hit #t))
+
 
     ;; ---- scrolling ----
     (define (max-scroll)
@@ -440,7 +475,7 @@
       (define-values (w h) (get-client-size))
       (clamp-scroll!)
       (paint-to-dc (get-dc) w h))
-    (define/override (on-focus on?) (refresh))
+    (define/override (on-focus on?) (when on? (note-projection-focus! this)) (refresh))
     (define/override (on-size w h) (set! cache #f) (clamp-scroll!) (refresh))
 
     ;; ---- mouse ----
