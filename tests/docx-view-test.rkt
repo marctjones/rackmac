@@ -13,7 +13,7 @@
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/docx-document.rkt"
          "../rackmac/docx-view.rkt" "../rackmac/docx-banner.rkt" "../rackmac/docx-render.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt"
-         (only-in "../rackmac/docx-lib.rkt" content-item open-docx))
+         (only-in "../rackmac/docx-lib.rkt" content-item open-docx docx-projection))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
 (define redline (build-path corpus "pandoc-redline.docx"))
@@ -252,7 +252,14 @@
   (check-false (regexp-match? #rx"fifty thousand" t) "deleted text is not found")
   (check-false (docx-search-text #"not a zip")))
 
-(test-case "a 200-page document opens in its view in under 2 s"
+;; rd-view-budget: the budget follows the machine's speed in this run. The same bytes are read into
+;; the model and projected three times (pure Racket, CPU-bound like the open) and timed first; the
+;; open must take under `budget-factor` times that, and never needs to beat 2 s. On a quiet Mac the
+;; open takes about 1.45 s against a calibration of about 730 ms, so the budget is 2 s there; under
+;; load both slow down together and the budget grows with them, while a regression that doubles
+;; the open's own work (drawing every label, laying out the whole document) still fails.
+(define budget-factor 2.75)
+(test-case "a 200-page document opens in its view within its budget (2 s on a quiet Mac)"
   (define para (string-append
                 "<w:p><w:pPr><w:jc w:val=\"both\"/><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>"
                 "<w:r><w:rPr><w:b/></w:rPr><w:t>Indemnity.</w:t></w:r>"
@@ -269,6 +276,12 @@
     (lambda (o) (write-bytes (docx-bytes (string-append (apply string-append (for/list ([i 4000]) para)) "<w:sectPr/>")
                                          #:parts (list (cons "word/numbering.xml" numbering)))
                              o)))
+  (define bs (file->bytes p))
+  (collect-garbage)
+  (define c0 (current-inexact-milliseconds))
+  (for ([i 3]) (void (docx-projection (open-docx bs))))
+  (define calibration (- (current-inexact-milliseconds) c0))
+  (collect-garbage)
   (define t0 (current-inexact-milliseconds))
   (define b (open! p))
   (define v (main-document-view))
@@ -283,8 +296,9 @@
   (tellv pool release)
   (end-atomic)
   (define elapsed (- (current-inexact-milliseconds) t0))
-  (printf "docx view: 4,000 paragraphs (~a characters) open and first drawn in ~a ms\n"
-          (send (current-document) last-position) (round elapsed))
-  (check-true (< elapsed 2000))
+  (define budget (max 2000 (* budget-factor calibration)))
+  (printf "docx view: 4,000 paragraphs (~a characters) open and first drawn in ~a ms; calibration ~a ms, budget ~a ms\n"
+          (send (current-document) last-position) (round elapsed) (round calibration) (round budget))
+  (check-true (< elapsed budget))
   (kill-buffer! b)
   (delete-file p))
