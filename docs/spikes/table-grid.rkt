@@ -4,7 +4,7 @@
 ;;
 ;;   racket docs/spikes/table-grid.rkt            ; all checks, window invisible (alpha 0)
 ;;   racket docs/spikes/table-grid.rkt --visible  ; same, window briefly visible (never frontmost)
-;;   racket docs/spikes/table-grid.rkt --png DIR  ; also write the painted bitmaps of A8 as PNGs
+;;   racket docs/spikes/table-grid.rkt --png DIR  ; also write the painter's bitmaps (A8) and two NSTableView captures as PNGs
 ;;   racket docs/spikes/table-grid.rkt --cycles 20
 ;;
 ;; One PASS / FAIL / NOT RUN line per check of §9 (A1-A10, B1-B7). Nothing is judged by looking:
@@ -32,7 +32,6 @@
 
 (define args (vector->list (current-command-line-arguments)))
 (define visible? (and (member "--visible" args) #t))
-(define only-b? (and (member "--nstable" args) #t))
 (define png-dir (let ([l (member "--png" args)]) (and l (pair? (cdr l)) (cadr l))))
 (define cycles (let ([l (member "--cycles" args)]) (if (and l (pair? (cdr l))) (string->number (cadr l)) 20)))
 
@@ -1672,7 +1671,10 @@
 (define painted-go? (all-pass? '("A1" "A3" "A4" "A5" "A7" "A10")))
 (define cell-bar? (and (not painted-go?) (all-pass? '("A1" "A5" "A7" "A10")) (not (and (pass? "A3") (pass? "A4")))))
 (define nstable-go? (and (not (pass? "A1")) (all-pass? '("B1" "B2" "B3" "B4" "B5" "B7"))))
-(define gating-not-run (remove-duplicates (filter (lambda (id) (member id '("A4" "A5" "A7" "B5"))) not-run-ids)))
+(define (not-run-among ids) (remove-duplicates (filter (lambda (id) (member id ids)) not-run-ids)))
+;; what the chosen branch rests on, and what decides whether the other branch stays viable
+(define gating-not-run (not-run-among (if nstable-go? '("B5") '("A4" "A5" "A7"))))
+(define other-branch-not-run (not-run-among (if nstable-go? '("A4" "A5" "A7") '("B5"))))
 (printf "\n~a PASS, ~a FAIL, ~a NOT RUN\n" (hash-ref tally 'PASS) (hash-ref tally 'FAIL) (hash-ref tally 'NOT-RUN))
 (printf "A: ~a\nB: ~a\n"
         (string-join (for/list ([id '("A1" "A2" "A3" "A4" "A5" "A6" "A7" "A8" "A9" "A10")]) (format "~a ~a" id (hash-ref by-id id "-"))) ", ")
@@ -1682,6 +1684,8 @@
               [cell-bar? "GO painted canvas, editing in the cell bar (A3 or A4 failed; A1, A5, A7, A10 pass)"]
               [nstable-go? "GO NSTableView (A1 failed; B1 to B5 and B7 pass; B4's selection and merges are in the plan)"]
               [else "neither branch of the rule is met: the question goes to the owner"])
-        (if (null? gating-not-run) "" (format "; PROVISIONAL, a gating check is NOT RUN: ~a" (string-join gating-not-run ", "))))
+        (string-append
+         (if (null? gating-not-run) "" (format "; PROVISIONAL on ~a (a half that needs a real window is NOT RUN)" (string-join gating-not-run ", ")))
+         (if (null? other-branch-not-run) "" (format "; ~a each have a NOT RUN half that decides whether the other grid stays viable" (string-join other-branch-not-run ", ")))))
 (flush-output)
 (exit (if (zero? (hash-ref tally 'FAIL)) 0 1))

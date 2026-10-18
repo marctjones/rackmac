@@ -6,17 +6,18 @@ five other Claude sessions, so timings vary from run to run; every timing below 
 
 ## Verdict by §9's rule: GO `NSTableView`, provisional
 
-The script's last line reads `VERDICT by §9's rule: GO NSTableView … PROVISIONAL, a gating check is NOT RUN: B5, A5,
-A4, A7`. 19 PASS, 1 FAIL, 8 NOT RUN, and the one FAIL is A1, the painted grid's paint budget:
+The script's last line reads `VERDICT by §9's rule: GO NSTableView … PROVISIONAL on B5 …; A4, A5, A7 each have a NOT RUN
+half that decides whether the other grid stays viable`. 19 PASS, 1 FAIL, 8 NOT RUN, and the one FAIL is A1, the painted grid's paint budget:
 
 - **A1 FAILs by the written rule**, narrowly and only on the median. A real 2× canvas paints 49 × 12 cells of the
   1,000,000-row table in a median of 9.1–10.9 ms when the machine is quiet (12–21 ms under load) against the budget of
   8 ms; the 95th percentile, 11.7–12.2 ms, is inside the 16 ms budget. A3, A4, A5, A7 and A10 pass.
 - **B1–B5 and B7 pass**, so the rule's second branch applies. B5 passes only because the subclass forwards command
   keys to racket/gui (a plain `NSTableView` delivers none), and B5's native half is NOT RUN.
-- **The verdict is provisional** for the reason in the last line: A4, A5, A7 and B5 each have a half that needs a real
-  focused window (below). If those live checks pass for the painted grid and A1 is judged a near miss, the painted
-  grid is also viable, so **the choice is the owner's**, with the numbers in "What the rule does not see".
+- **The verdict is provisional on B5**, whose native key pass needs a real focused window (below). A4, A5 and A7 each
+  have a half that needs one too; they decide whether the painted grid stays viable. If those pass and A1 is judged
+  a near miss, the painted grid is also viable, so **the choice is the owner's**, with the numbers in "What the rule
+  does not see".
 
 The four facts that matter:
 
@@ -216,8 +217,8 @@ expensive. The painted grid is not ruled out: A3–A10 all pass and A1 misses by
 
 ## Live checks for the owner (NOT RUN)
 
-Each needs a real focused window, so each stays NOT RUN until someone does it; the verdict is provisional until the
-four gating ones (A4, A5, A7, B5) are done.
+Each needs a real focused window, so each stays NOT RUN until someone does it. B5 gates the verdict; A4, A5 and A7
+decide whether the painted grid stays viable.
 
 | Check | What to do |
 |---|---|
@@ -234,5 +235,5 @@ four gating ones (A4, A5, A7, B5) are done.
 
 High that the numbers are real and the checks that ran are right: every one reads back from views, bitmaps or
 counters, and three full runs agree. Medium on the verdict: it rests on a written threshold that this measurement
-shows was optimistic, on four live checks, and on one stand-in model; and the timings move by a factor of two with the
+shows was optimistic, on B5's live key check, and on one stand-in model; and the timings move by a factor of two with the
 machine's load. Low on merged cells in `NSTableView` beyond drawing, which was not tried.

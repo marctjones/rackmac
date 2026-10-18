@@ -4,6 +4,7 @@
 ;; from Excel, Numbers or Google Sheets; that is what ../real/ is for. Run: racket generate.rkt
 ;; (writes next to this file; the output is committed, so this only matters when a shape is added).
 (require racket/runtime-path racket/file)
+(module test racket/base)   ; an empty test submodule, so `raco test tests` does not run this generator
 (define-runtime-path here ".")
 (define (out name . bs) (call-with-output-file (build-path here name) #:exists 'truncate (lambda (o) (for ([b bs]) (write-bytes b o)))))
 (define (b . strs) (apply bytes-append (map string->bytes/utf-8 strs)))

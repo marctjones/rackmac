@@ -22,15 +22,15 @@ spike and the corpus have been done; no app code exists._
 - `tab-spike-grid`, on branch `claude/busy-haibt-e86c45` (Track 4's second session): `docs/spikes/table-grid.rkt`
   (f561da4 the painted grid A1, A2, A7, A8; 404fb47 A3–A6, A9, A10; f221e32 the `NSTableView` comparator B1–B7 and the
   verdict line; cf9ebb4 an offscreen-bitmap variant of A1; 3caef80 the write-up `docs/spikes/table-grid.md`).
-  **19 PASS, 1 FAIL (A1), 8 NOT RUN. Verdict by §9's rule: GO `NSTableView`, provisional** (§9, "Result"; the
+  **19 PASS, 1 FAIL (A1), 8 NOT RUN. Verdict by §9's rule: GO `NSTableView`, provisional on B5's native key pass** (§9, "Result"; the
   write-up has the numbers and "What the rule does not see"). The choice between the grids is the owner's.
 - `tab-corpus`, same branch (4bdeeef): `tests/data/tabular/` with two real Numbers 14.4 exports and fourteen synthetic
   shapes. It answers the line-break question for Numbers and not for Excel (§3.1). Excel is not on the development
   Mac and Google Sheets needs the owner's account, so those files are missing; the README says how to add them.
 
 **Next, in order** (sizes as in §8). The first three wait on the owner; none of them is started.
-1. **The owner's decision on the grid** (§10, decision 3), after the live checks of `table-grid.md` (A4, A5, A7, B5 gate
-   the verdict; A2, A3, A6, A9 are for the painted grid's risks). `tab-grid`'s shape depends on it.
+1. **The owner's decision on the grid** (§10, decision 3), after the live checks of `table-grid.md` (B5 gates the verdict;
+   A4, A5 and A7 decide whether the painted grid stays viable; A2, A3, A6 and A9 are its other risks). `tab-grid`'s shape depends on it.
 2. **Approval of this design** (§10's decisions 2–13 and 15), the ownership rows of §2.7 for DESIGN.md §1, and
    **Windows-1252** (§2.7, request d).
 3. **Excel and Sheets files for `tests/data/tabular/real/`** (README), to answer the line-break question for Excel and to
@@ -951,8 +951,8 @@ runs before `tab-model`, plus the corpus's 6 × 8 Docling table for merges.
 | B1, B2, B3, B4, B6, B7 | PASS |
 | B5 | PASS with a `keyDown:` that forwards command keys to racket/gui; a plain `NSTableView` delivers none; the native pass is NOT RUN |
 
-**By the verdict rule: GO `NSTableView`, provisional**, because A1 fails and B1–B5 and B7 pass; A4, A5, A7 and B5 have
-a half that needs a real window. The painted grid is not ruled out: A3–A10 pass and A1 misses by 1–3 ms on the median.
+**By the verdict rule: GO `NSTableView`, provisional on B5's native key pass**, because A1 fails and B1–B5 and B7 pass;
+A4, A5 and A7 also have a half that needs a real window, and decide whether the painted grid stays viable. The painted grid is not ruled out: A3–A10 pass and A1 misses by 1–3 ms on the median.
 Facts the rule does not weigh: a 3-row wheel step costs 0.55 ms natively and about 10 ms painted, while a jump costs
 8–32 ms natively; only the native table is exposed to VoiceOver as a table; rectangular selection and merged cells
 fit in 74 lines of `NSTableView` subclass (merges as overlay views); the A1 threshold came from a bitmap-dc% on
@@ -964,7 +964,7 @@ repeated strings, which a real canvas on real data does not reach. The owner dec
 |---|---|---|---|
 | 1 | Owner of a table | **decided by the owner, 2026-10-17:** a generic table model; formats are serializers; it works with Docling tables | — (recorded; §2) |
 | 2 | Cell anchors and staleness | `((row-id . column-id) . offset)` with "resolve, then compare the old text" / the same locator with Track 0's `anchor-stale?` as is | resolve and compare: suggestions survive sorting (§2.6); this relaxes staleness for tables only |
-| 3 | The grid control | painted / `NSTableView` / `WKWebView` | **the spike ran (§9, "Result"): by the rule, `NSTableView`, provisional on four live checks.** `WKWebView` is not needed. Owner's call between the two; the write-up gives the numbers and a reading |
+| 3 | The grid control | painted / `NSTableView` / `WKWebView` | **the spike ran (§9, "Result"): by the rule, `NSTableView`, provisional on B5's live key check.** `WKWebView` is not needed. Owner's call between the two; the write-up gives the numbers and a reading |
 | 4 | ⌘D and ⌘R in tables | Fill Down and Fill Right / leave ⌘D for a future "select next occurrence" | Fill Down and Fill Right, in the table keymap only |
 | 5 | Where column-type overrides live | machine-only state / a schema file beside the table / nowhere (inference only) | machine-only state; a format that can carry types writes them when one exists |
 | 6 | Menus | a Table menu in place of Format for table documents / the commands in Format | a Table menu, as Numbers has; Format is absent, as for code |
