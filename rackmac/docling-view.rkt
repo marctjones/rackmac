@@ -6,7 +6,7 @@
 ;; list items indented with their stored marker, the runs of a paragraph with Docling's five
 ;; formatting flags and links, joined by a space as Docling's serializers join them; tables as
 ;; an aligned grid, pictures from their embedded image, page headers and footers dimmed,
-;; comments under the paragraph they annotate, and a thin "Page n" line where provenance
+;; comments in the shared Comments panel (annotations.rkt), and a thin "Page n" line where provenance
 ;; moves to another page. A gutter on the left names each block's label, so what a reader sees
 ;; and what an AI reading the file gets are visibly the same thing.
 ;;
@@ -20,13 +20,14 @@
 ;; Sequencing (buffer.rkt `set-mode!`): on-enable swaps the text, the base restyle runs, then the
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
-(require racket/class racket/gui/base racket/list racket/string racket/path
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt"
+(require racket/class racket/gui/base racket/list racket/string racket/path racket/date
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
          docling-paragraph-label docling-strike-ranges gutter-width docling-restyle-edit!
-         docling-edited-document docling-format! docling-inline-format docling-link-prompt
+         docling-edited-document docling-annotation-provider docling-headings docling-source-view?
+         docling-show-source! docling-show-page! docling-format! docling-inline-format docling-link-prompt
          (struct-out layout))
 
 ;; A Docling file says what it is in its first key (docling-core writes `schema_name` first),
@@ -53,7 +54,6 @@
 
 (define gutter-width 92)
 (define list-indent 24)
-(define comment-indent 18)
 
 (define (heading-role b)
   (case (block-label b)
@@ -80,13 +80,6 @@
           (if (run-underline r) '(docling-underline) '())
           (case (run-script r) [(super) '(docling-super)] [(sub) '(docling-sub)] [else '()])
           (if (run-link r) '(link) '())))
-
-(define (comment-line c)
-  (define who (string-join (filter values (list (comment-author c) (and (comment-time c) (substring-before (comment-time c) "T")))) ", "))
-  (string-append (if (string=? who "") "Comment: " (string-append "Comment (" who "): ")) (comment-text c)))
-(define (substring-before s sep)
-  (define m (regexp-match-positions (regexp-quote sep) s))
-  (if m (substring s 0 (caar m)) s))
 
 (define placeholder (string (integer->char #xFFFC)))
 
@@ -148,10 +141,7 @@
        (head! (hd 'other b label depth #f))
        (emit! (format "[~a]" label))
        (end-para!)])
-    (for ([c (in-list (block-comments b))])
-      (head! (hd 'comment #f "comment" depth #f))
-      (emit! (comment-line c))
-      (end-para!)))
+    (void))
   (layout (get-output-string out) (reverse snips) (if labels? gutter-width 0)))
 
 ;; ---- styles -------------------------------------------------------------------------------
@@ -164,12 +154,11 @@
   (define d (if script (script-delta script) (make-object style-delta%)))
   (define size
     (for/fold ([m (if script 0.75 1.0)]) ([r (in-list roles)])
-      (* m (case r [(docling-small docling-comment) 0.88] [(docling-divider) 0.8] [else 1.0]))))
+      (* m (case r [(docling-small) 0.88] [(docling-divider) 0.8] [else 1.0]))))
   (unless (= size 1.0) (send d set-size-mult size))
   (when (memq 'docling-underline roles) (send d set-underlined-on #t))
   (when (memq 'docling-formula roles) (send d set-style-on 'italic))
   (cond
-    [(memq 'docling-comment roles) (send d set-delta-foreground (color-token 'accent))]
     [(or (memq 'docling-dim roles) (memq 'docling-divider roles)) (send d set-delta-foreground (color-token 'text-2))]
     [else (void)])
   d)
@@ -183,6 +172,66 @@
                (if (null? own)
                    base
                    (send editor-style-list find-or-create-style base (own-delta own))))))
+
+;; ---- comments (Shared foundations item 6) ----------------------------------------------------
+
+;; Docling stores a comment in the notes layer, one text item per comment in a comment_section
+;; group that the commented items list (docs/DOCLING-MODE-DESIGN.md §0). They are read from the
+;; loaded document with the page and shown in the shared Comments panel, through Track 3's session
+;; store: filled at load and after every re-render, which clears `outdated`, and carried across
+;; edits by the store itself (an anchor is the commented paragraph's text). Not editable until the
+;; owner decides item 8 (dl-comments-edit): no capabilities, so the panel offers none, and the
+;; document's own read-only reason, if it has one, is what `editable` says. The file's notes layer
+;; is never touched, so comments save as they were read.
+(define comment-store (make-session-store))
+(define docling-annotation-provider
+  (make-annotation-provider
+   #:list (annotation-provider-list comment-store)
+   #:add! (annotation-provider-add! comment-store)
+   #:update! (annotation-provider-update! comment-store)
+   #:editable (lambda (doc) (or (send doc read-only-reason) #t))
+   #:capabilities (lambda (doc) '())))
+
+;; "2026-01-04T05:48:07.000+00:00" -> seconds since the epoch, or #f.
+(define (iso->seconds s)
+  (define m (and (string? s)
+                 (regexp-match #px"^(\\d{4})-(\\d\\d)-(\\d\\d)[T ](\\d\\d):(\\d\\d):(\\d\\d)(?:\\.\\d+)?(Z|[+-]\\d\\d:?\\d\\d)?$" s)))
+  (and m
+       (with-handlers ([exn:fail? (lambda (e) #f)])
+         (define-values (y mo d h mi sec) (apply values (map string->number (take (cdr m) 6))))
+         (define zone (list-ref m 7))
+         (define offset (if (and zone (not (equal? zone "Z")))
+                            (let* ([sign (if (char=? (string-ref zone 0) #\-) -1 1)]
+                                   [digits (regexp-replace #rx":" (substring zone 1) "")])
+                              (* sign (+ (* 3600 (string->number (substring digits 0 2))) (* 60 (string->number (substring digits 2))))))
+                            0))
+         (- (find-seconds sec mi h d mo y #f) offset))))
+
+;; The annotations of the page as it is: one for each (comment, commented item), anchored on that
+;; item's text. The id is the comment group's reference and the item's place among those that list
+;; it (a comment can name several items); a group with several texts is named by each text's own.
+(define (page-annotations b)
+  (define d (docling-document-of b))
+  (define seen (make-hash))
+  (for*/list ([p (in-range (add1 (send b last-paragraph)))]
+              [i (in-value (paragraph-info b p))]
+              #:when (and i (hd-block i))
+              [c (in-list (block-comments (hd-block i)))])
+    (define text-ref (comment-ref c))
+    (define parent (let ([x (docling-item d text-ref)]) (and x (jref (jref x "parent" #f) "$ref" #f))))
+    (define group (and parent (regexp-match? #rx"^#/groups/" parent)
+                       (let ([g (docling-item d parent)]) (and g (= 1 (length (jref g "children" '())))))
+                       parent))
+    (define key (or group text-ref))
+    (define n (hash-ref seen key 0))
+    (hash-set! seen key (add1 n))
+    (make-annotation #:id (cons key n)
+                     #:anchor (make-anchor b (cons (add1 (send b paragraph-start-position p)) (send b paragraph-end-position p)))
+                     #:author (or (comment-author c) "")
+                     #:time (iso->seconds (comment-time c))
+                     #:text (comment-text c))))
+
+(define (set-annotations! b as) (session-store-set! comment-store b as))
 
 ;; ---- view lifecycle -----------------------------------------------------------------------
 
@@ -226,7 +275,8 @@
                           #:dir (and p (path-only p))))
   (send b local-set! 'docling-layout l)
   (send b local-remove! 'docling-saved)
-  (with-write-access b (lambda () (replace-text! b (layout-text l) (layout-snips l)))))
+  (with-write-access b (lambda () (replace-text! b (layout-text l) (layout-snips l))))
+  (set-annotations! b (page-annotations b)))
 
 ;; The schema this mode reads: docling-core's CURRENT_VERSION when it was written.
 (define known-major 1)
@@ -250,6 +300,8 @@
   (cond
     [(and d (docling-document? d))
      (define why (read-only-why d))
+     (send b local-remove! 'docling-source)
+     (send b local-remove! 'document-style)
      (send b local-set! 'docling-doc d)
      (if why (send b local-set! 'file-note why) (send b local-remove! 'file-note))   ; what open-file! says on opening
      (send b set-read-only! why)
@@ -288,13 +340,65 @@
     (define json (jdoc->string (docling-edited-document b)))
     (with-write-access b (lambda () (replace-text! b json '()))))
   (send b set-read-only! #f)
+  (set-annotations! b '())
   (send b local-remove! 'docling-doc)
   (send b local-remove! 'docling-layout)
   (send b local-remove! 'docling-saved)
   (send b local-remove! 'file-note)
+  (send b local-remove! 'docling-source)
+  (send b local-remove! 'document-style)
   (for ([p (in-range (add1 (send b last-paragraph)))])
     (send b set-paragraph-margins p 0 0 0)
     (send b set-paragraph-alignment p 'left)))
+
+;; ---- the JSON view (⌥⌘U) ---------------------------------------------------------------------
+
+;; Show JSON: the editor holds the document's JSON, as the page would save it, read-only (a
+;; hand-edited reference can break the tree, and the mode has no validator: decision 5). Show Page
+;; reads it again. Undo history does not cross the switch.
+(define (docling-source-view? [b (current-buffer)]) (send b local-ref 'docling-source #f))
+
+(define source-reason "This is the document's JSON, read-only. Show Page returns to the page.")
+
+(define (docling-show-source! b)
+  (when (docling-document-of b)
+    (define json (jdoc->string (docling-edited-document b)))
+    (set-annotations! b '())
+    (send b local-remove! 'docling-doc)
+    (send b local-remove! 'docling-layout)
+    (send b local-remove! 'docling-saved)
+    (send b local-remove! 'file-note)
+    (send b local-set! 'docling-source #t)
+    (send b local-set! 'document-style "Standard")
+    (with-write-access b
+      (lambda ()
+        (replace-text! b json '())
+        (for ([p (in-range (add1 (send b last-paragraph)))])
+          (send b set-paragraph-margins p 0 0 0)
+          (send b set-paragraph-alignment p 'left))
+        (send b restyle-document!)))
+    (send b set-read-only! source-reason)))
+
+(define (docling-show-page! b)
+  (when (docling-source-view? b)
+    (define text (send b document-text))
+    (send b set-read-only! #f)
+    (cond [(show-json! b text) (docling-highlight! b)]
+          [else (send b local-remove! 'docling-source)])))
+
+;; ---- headings: the Outline (Track 3's capability, headings.rkt) -----------------------------------
+
+;; The title and section headers of the page, as the Outline lists them: a title is level 1 and a
+;; section header of level n is n + 1 (as the page draws them), the text is the paragraph's.
+(define (docling-headings b)
+  (for*/list ([p (in-range (add1 (send b last-paragraph)))]
+              [i (in-value (paragraph-info b p))]
+              #:when (and i (eq? (hd-kind i) 'text) (member (hd-label i) '("title" "section_header")))
+              [ps (in-value (send b paragraph-start-position p))]
+              [pe (in-value (send b paragraph-end-position p))])
+    (doc-heading (if (equal? (hd-label i) "title") 1 (min 6 (add1 (or (block-level (hd-block i)) 1))))
+                 (add1 ps) pe
+                 (string-trim (send b get-text (add1 ps) pe)))))
 
 ;; ---- styling, read from the snips -----------------------------------------------------------
 
@@ -310,7 +414,6 @@
          (append '(docling-dim) (block-roles blk)))]       ; "[empty table]", "[picture]"
     [(other) (append '(docling-dim) (block-roles blk))]
     [(divider) '(docling-divider)]
-    [(comment) '(docling-comment)]
     [else '()]))
 
 ;; Styles paragraph `p` from its snips: a text paragraph run by run (the head with the first run,
@@ -333,7 +436,7 @@
 (define (set-paragraph-layout! b p g)
   (define i (paragraph-info b p))
   (when i
-    (define left (+ g (* list-indent (hd-depth i)) (if (eq? (hd-kind i) 'comment) comment-indent 0)))
+    (define left (+ g (* list-indent (hd-depth i))))
     (send b set-paragraph-margins p left left 0)
     (send b set-paragraph-alignment p (if (eq? (hd-kind i) 'divider) 'center 'left))))
 
@@ -399,20 +502,40 @@
                                 [text (send b get-text (vector-ref part 1) (vector-ref part 2))])))
     (list p runs (max 0 (- s ps)) (max 0 (- e ps)))))
 
-;; Puts `new-runs` in paragraph `p` in place of the runs it has: the head and the joins are rebuilt, the
-;; paragraph's text is the same, so no position moves. Part of the caller's edit sequence.
+;; Makes paragraph `p` hold `new-runs`, whose texts joined by one space are the text it has: only the
+;; snips change, one position at a time, each replaced by what stands there now, so no text
+;; moves and the annotations on the paragraph keep their words (a join is a space that carries a
+;; run). The head when the first run's look changed; a join where a run begins, ends or changed;
+;; a space where two runs became one. Part of the caller's edit sequence.
+(define (same-run-info? a b)
+  (and a b (same-look? a b) (equal? (run-ref a) (run-ref b))))
+
 (define (rebuild-paragraph! b p new-runs)
   (define ps (send b paragraph-start-position p))
-  (define pe (send b paragraph-end-position p))
   (define info (send (paragraph-head b p) get-info))
+  (define had (for/hash ([part (in-list (cdr (paragraph-runs b p)))]) (values (sub1 (vector-ref part 1)) (vector-ref part 0))))
+  (define wanted
+    (let loop ([rs new-runs] [start (add1 ps)] [acc (hash)])
+      (cond
+        [(or (null? rs) (null? (cdr rs))) acc]
+        [else (define join (+ start (string-length (run-text (car rs)))))
+              (loop (cdr rs) (add1 join) (hash-set acc join (cadr rs)))])))
   (call-rendering
    (lambda ()
-     (send b delete ps pe)
-     (send b insert (new docling-head% [info (struct-copy hd info [run0 (car new-runs)])]) ps)
-     (define (end) (send b paragraph-end-position p))
-     (for ([r (in-list new-runs)] [k (in-naturals)])
-       (when (> k 0) (send b insert (new docling-join% [run r]) (end)))
-       (send b insert (run-text r) (end))))))
+     (for ([pos (in-list (sort (remove-duplicates (append (hash-keys had) (hash-keys wanted))) >))])
+       (define o (hash-ref had pos #f))
+       (define n (hash-ref wanted pos #f))
+       (cond
+         [(and o n) (unless (same-run-info? o n) (swap! b pos (new docling-join% [run n])))]
+         [n (swap! b pos (new docling-join% [run n]))]
+         [else (swap! b pos " ")]))
+     (unless (same-run-info? (hd-run0 info) (car new-runs))
+       (swap! b ps (new docling-head% [info (struct-copy hd info [run0 (car new-runs)])]))))))
+
+;; The one position at `pos` replaced by `what` (a snip or a string of one character).
+(define (swap! b pos what)
+  (send b delete pos (add1 pos))
+  (send b insert what pos))
 
 ;; Runs `change` ((runs a b) -> runs) over the paragraphs the selection touches, as one undo step,
 ;; and restyles what changed. The selection stays where it was. Not a toggle's decision: see

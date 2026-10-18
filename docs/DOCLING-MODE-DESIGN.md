@@ -361,6 +361,7 @@ cut from `main` at `3b80380`.
 | `bb19807` | **Docling Phase 1**: the read-only viewer. `rackmac/docling/json.rkt` and `model.rkt` (pure), `rackmac/docling-view.rkt`, `docling-table.rkt`, `docling-picture.rkt`, `lang-docling.rkt`; ten Docling sample files in `tests/data/docling/` (MIT); README, DEVELOPMENT.md and CI updated |
 | `e67ec8f` | Track 0 follow-up for Track 4: `decode-text` (no line-ending change), no normalize pass without a CR, a one-pass `normalize-eol` |
 | `c0b54d1` | `main` merged in (Track 3's panel API and Comments panel, the Pollen test fix) |
+| (next commit) | **`dl-comments-view`** and **`dl-outline-source`**: comments in the shared panel, the Outline capability, Show JSON; `docling-comments-test` 7, `docling-outline-test` 4 |
 | `9fbe975` | **`dl-format`**: `rackmac/docling/format.rkt` (pure, whole-word toggles and links), `docling-view.rkt` `docling-format!` (one undo step), Bold/Italic/Strikethrough/Insert Link through `md-format.rkt`'s new `inline-format` local, Underline (⌘U), Superscript, Subscript; `docling-format-test` 9, `docling-format-edit-test` 8, format edits in the lens-law editor test |
 | `7ad8bb6` | **`dl-sync`** (branch `track-2-docling-editor`): the page is editable. `rackmac/docling-edit.rkt` (item-head and join snips, `editor-blocks`, the edit guard, the paste converter), `rackmac/docling/sync.rkt` (pure: `blocks->jdoc`, `delete-items`, `tree-problems`), the view styling from the snips, `buffer.rkt`'s `edit-guard` local and head-snip caret rule, `doc-text.rkt`'s `head-snip<%>`; the `docling-enter` command (does nothing yet). Tests: `docling-sync-test` 10, `docling-sync-law-test` 2 and `docling-edit-law-test` 2 (rackmac-lens laws on random documents from `tests/docling-gen.rkt`), `docling-edit-test` 16 |
 
@@ -385,16 +386,12 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
 3. **`dl-oracle`** (S): **done** (`tests/docling-oracle.rkt`, `docling-oracle-test.rkt`): validates saved files with
    `docling-core` when installed; skips otherwise. **Not yet run against docling-core** (not installed on the
    development Mac): the first run where it is installed is the real check.
-4. **`dl-comments-view`** (M), can run beside 1–3: comments in the shared Comments panel instead of inline lines.
-   Needs Track 3's `de853d1` on `main` (provider capabilities and the kind filter); it was not on `main` on
-   2026-10-17. Use Track 3's session store: `make-session-store`, `session-store-set!` at load and after every
-   re-render (it clears `'outdated`), annotations built with `make-annotation` (keywords only), ids
-   `(cons group-ref target-index)` (a comment can target several items), `#:editable` returning the read-only
-   reason, `#:capabilities` `'()` until decision item 8 and `'(add edit delete)` after (no replies, resolve or
-   suggestions in Docling). Keep each comment's original notes-layer JSON by id so unedited comments save
-   byte-identical.
-5. **`dl-outline-source`** (S): implement Track 3's headings capability for Docling (title and section headers);
-   generalize ⌥⌘U (`md-view-commands.rkt`, today `#:when markdown-document?`) to "a Language with a source view".
+4. **`dl-comments-view`** (M): **done** (§10.6). 
+5. **`dl-outline-source`** (S): **done** (§10.6). The Outline lists titles and section headers; Show JSON (⌥⌘U) is
+   its own command, `toggle-docling-source`, not a generalization of `toggle-markdown-view`: that command's menu
+   title ("Show Markdown Source") is fixed text, so it cannot read right on a Docling page. If a menu entry that
+   works for every Language with a source view is wanted, it needs titles that can be computed (`command.rkt`,
+   Track 3) and a `source-view` local; the Docling command would then fold into it.
 6. **`dl-structure`** (L), Phase 3: Enter and Backspace split and merge items, Paragraph Type, Move Up and Down,
    Move to Furniture or Body (§3 rules 3, 4, 6, 7).
 7. **`dl-lists`** (M): suggested markers, Renumber List; nothing renumbers silently.
@@ -512,3 +509,19 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
 - **Not done, on purpose:** whitespace at a run boundary is never trimmed (§3 rule 2 belongs to `dl-format`, which
   creates runs); Backspace/Delete across paragraphs and heads do nothing (`dl-structure`); tables, pictures and
   comment lines are not editable.
+- **Comments** (`dl-comments-view`): no comment paragraphs in the page any more. `docling-view.rkt` builds one
+  annotation for each (comment, commented item) from the heads' blocks (`page-annotations`), anchored on that
+  item's text `(paragraph-start+1 . paragraph-end)`, id `(group-ref . n)` where n counts the items that list the
+  group in reading order (a group with several texts is named by each text's own reference). They go in Track 3's
+  session store (`set-annotations!` after every render, which clears `outdated`; cleared when the Language
+  changes) behind a provider whose `editable` says the document's read-only reason and whose capabilities are
+  none. The store carries ranges through typing; formatting keeps them because `rebuild-paragraph!` replaces
+  snips one position at a time (a join is a space that carries a run) and never deletes text. The file's notes
+  layer is never touched, so comments save as read, which also keeps each comment's original JSON for
+  `dl-comments-edit`: the loaded document is that record. A comment whose prefix does not parse shows its raw
+  text with no author; initials are in the file but not shown (the annotation has no field for them).
+- **Outline and JSON view** (`dl-outline-source`): `docling-headings` is registered with Track 3's capability
+  (title level 1, section header level n shown as n + 1, as the page draws them). Show JSON replaces the page by
+  the *edited* document's JSON, read-only, in the mono style; Show Page parses it again. Undo does not cross the
+  switch. In the JSON view the Language's `docling-doc` local is absent, so `docling-shown?` is false and
+  `docling-save` writes the editor's text, which is the same JSON.

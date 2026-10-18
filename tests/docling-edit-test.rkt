@@ -99,7 +99,7 @@
 (test-case "an edit saved and opened again reads back as the page that was edited"
   (define b (open comments))
   (send b insert "nicely " (pos-of b "attached"))
-  (send b delete (pos-of b "sample ") (+ (pos-of b "sample ") 7))
+  (send b delete (pos-of b "first ") (+ (pos-of b "first ") 6))
   (define shown (send b document-text))
   (send b save-to! (send b get-path))
   (check-false (send b is-modified?))

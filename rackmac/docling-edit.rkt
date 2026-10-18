@@ -27,9 +27,8 @@
          editor-blocks docling-edit-allowed? call-rendering rendering?
          docling-shown-in? empty-run single-paragraph-text)
 
-;; kind: 'text, 'table, 'picture, 'other, or 'divider / 'comment (page lines and comment lines,
-;; which the page shows but the file holds elsewhere). block: the block as read, its runs set aside
-;; (#f for a divider and a comment). label: the gutter's name for it. depth: list nesting. run0:
+;; kind: 'text, 'table, 'picture, 'other, or 'divider (a page line, which the page shows but the file
+;; holds as provenance). block: the block as read, its runs set aside (#f for a divider). label: the gutter's name for it. depth: list nesting. run0:
 ;; the first run as read (formatting, link, item), or #f when the block had no runs.
 (struct hd (kind block label depth run0) #:transparent)
 

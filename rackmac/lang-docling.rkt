@@ -8,13 +8,14 @@
 ;; open Docling document; they are in the command palette, not the menus (which show #:when items
 ;; dimmed in every document, and Docling is a niche), and their settings are in Settings.
 (require racket/class
-         "mode.rkt" "command.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "docling-view.rkt" "docling-edit.rkt")
+         "mode.rkt" "command.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt")
 (provide docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
 ;; "Newline and Indent".
 (define docling-keymap (make-keymap/pairs 'docling-mode (list (cons "Enter" 'docling-enter)
-                                                              (cons "Mod-u" 'docling-underline))))
+                                                              (cons "Mod-u" 'docling-underline)
+                                                              (cons "Mod-Alt-u" 'toggle-docling-source))))
 
 (define-mode docling-mode
   #:label "Docling Document"
@@ -62,6 +63,25 @@
   #:help "Lower the words the selection touches, or the word at the cursor."
   #:when docling-shown?
   (when (docling-shown?) (docling-format! (current-buffer) 'sub)))
+
+(register-headings-provider! 'docling-mode docling-headings)          ; the Outline
+(register-annotation-provider! 'docling-mode docling-annotation-provider)   ; comments in the shared panel
+
+;; Show JSON (⌥⌘U, as Show Markdown Source is on a note): the editor holds the document's JSON, read-only.
+;; Its own command, bound by the Language's keymap, because the Markdown one is titled for Markdown and
+;; menu titles are fixed; it is in the palette and has no menu entry.
+(define (docling-viewable?)
+  (define b (current-buffer))
+  (and (eq? (send b get-mode) 'docling-mode) (or (docling-shown? b) (docling-source-view? b))))
+(define-command (toggle-docling-source)
+  #:title "Show JSON" #:checked-title "Show Page"
+  #:aliases ("docling json" "show json" "document json" "show page")
+  #:help "Show a Docling document's JSON, read-only, or go back to the page."
+  #:when docling-viewable?
+  #:checked (lambda () (and (docling-viewable?) (docling-source-view? (current-buffer)) #t))
+  (define b (current-buffer))
+  (cond [(docling-source-view? b) (docling-show-page! b)]
+        [(docling-shown? b) (docling-show-source! b)]))
 
 (define (rerender-all!)
   (for ([b (in-list (all-buffers))] #:when (docling-shown? b))

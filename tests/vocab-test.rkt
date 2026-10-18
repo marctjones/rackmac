@@ -69,7 +69,7 @@
     table-sort-column                                                                ; #415
     scribble-newline                                                                 ; #419
     toggle-docling-labels toggle-docling-furniture docling-enter                    ; Docling documents
-    docling-underline docling-superscript docling-subscript
+    docling-underline docling-superscript docling-subscript toggle-docling-source
     preview-document                                                                 ; #420
     get-pollen start-pollen-server stop-pollen-server                                 ; #428
     show-word-count insert-horizontal-rule insert-table                           ; toolbar-menus audit

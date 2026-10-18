@@ -8,7 +8,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
-         "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
+         "../rackmac/editor.rkt" "../rackmac/annotations.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-edit.rkt" (only-in "../rackmac/docling/model.rkt" cell))
 
@@ -121,13 +121,13 @@
 
 ;; ---- what the page shows ------------------------------------------------------------------
 
-(test-case "comments appear under the paragraph they annotate, with author and date"
+(test-case "comments are not in the page's text: they are in the Comments panel (docling-comments-test.rkt)"
   (define b (open "docx_comments.docx.json"))
   (define lines (string-split (send b document-text) "\n"))
   (check-equal? (second lines) "This is the first paragraph that has a comment attached to it.")
-  (check-equal? (third lines) "Comment (John Reviewer, 2026-01-04): This is a sample reviewer comment on the first paragraph.")
-  (check-equal? (docling-paragraph-label b 2) "comment")
-  (check-not-false (member "Comment (2026-01-04): Anonymous feedback on this paragraph." lines) "an anonymous comment"))
+  (check-equal? (third lines) "This second paragraph also has a reviewer annotation.")
+  (check-false (for/or ([l lines]) (string-prefix? l "Comment")))
+  (check-equal? (length (document-annotations b)) 3))
 
 (test-case "labels name each block; headings use the note heading styles"
   (define b (open "text_document_01.odt.json"))

@@ -278,14 +278,16 @@ Docling documents: a `.json` file that Docling wrote (`"schema_name":
 "DoclingDocument"` as its first key) opens as a "Docling Document", shown as the page it describes
 and nothing more: titles and section headers, paragraphs with Docling's formatting flags and links,
 lists with their stored markers, tables as a grid with merged cells, pictures from their embedded
-images, page headers and footers dimmed, comments under the text they annotate, a "Page n" line
+images, page headers and footers dimmed, comments in the Comments panel (read-only for now), a "Page n" line
 where the source page changes, and each block's Docling label in the left margin. Save, Save As
 and recovery write the JSON back byte for byte (`rackmac/docling/json.rkt` keeps key order and
 number spellings; every ground-truth file in Docling's own repository round-trips). The text of a
 paragraph can be edited in place: typing, deleting, pasting and undo change only that item's `text`
 and `orig` in the saved file (`rackmac/docling/sync.rkt`); list markers, labels, tables, pictures,
 comments and the joining spaces between runs are not editable yet, and Enter does nothing until
-items can be split. A schema newer than Rackmac reads opens read-only. Show Block
+items can be split. A schema newer than Rackmac reads opens read-only. Bold, Italic, Strikethrough, Underline, Superscript, Subscript and Insert Link apply to whole words (Docling joins
+runs with a space) as one undo step; Show JSON (⌥⌘U) shows the document's JSON, read-only; the Outline lists
+titles and section headers. Show Block
 Labels and Show Page Headers and Footers are in the command palette. Code: `rackmac/docling/`,
 `rackmac/docling-*.rkt`, `rackmac/lang-docling.rkt`.
 
