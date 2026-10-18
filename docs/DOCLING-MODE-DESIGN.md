@@ -384,7 +384,8 @@ for Track 4's table model) and `dl-comments-edit` (waits for the owner's decisio
 | `79f0e51` | **`dl-lists`**: `docling/markers.rkt`, suggested markers on Enter, `docling-renumber-list`, `docling-list-numbered`, `docling-list-bulleted`; `docling-lists-test` |
 | `151f60e` | **`dl-open-with`**: `docling-open.rkt`, `docling-open-test` (a stand-in `docling`); **`dl-source-page`**: `docling-source-page.rkt`, `docling-show-source-page`, `docling-source-page-test` |
 
-Tests at `c0b54d1`: `raco test tests` passes, 1142 tests, 0 failures (the whole directory, `pollen-server-test.rkt`
+Final run on the branch tip (`19dc0dd`, compiled): 1,398 app tests, 5 rackmac-lens, 158 rackmac-markdown, 103 rackmac-docx, no
+failures (docx-view-test's 2 s budget passed on a quiet Mac). Tests at `c0b54d1`: `raco test tests` passes, 1142 tests, 0 failures (the whole directory, `pollen-server-test.rkt`
 included). At `7ad8bb6`: 1233 app tests, 158 rackmac-markdown, 5 rackmac-lens, 103 rackmac-docx, 0 failures. Docling's own tests: `docling-json-test` 10, `docling-model-test` 10, `docling-view-test` 24; Track 0's
 `codec-test` 16. All 218 ground-truth files in Docling's repository round-trip byte for byte
 (`RACKMAC_DOCLING_CORPUS=<a docling checkout> raco test tests/docling-json-test.rkt`). The largest, 4 to 7 MB, open

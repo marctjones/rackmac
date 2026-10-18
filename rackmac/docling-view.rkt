@@ -13,7 +13,8 @@
 ;; The file is the JSON, kept losslessly (docling/json.rkt); the editor holds a rendering of it.
 ;; So the Language has a codec (DESIGN.md §1, Shared foundations item 2): its load half renders
 ;; the file's bytes, its save half writes the JSON, and Save and recovery go through it, never
-;; through the rendering. This version is read-only, with a reason (buffer% `set-read-only!`).
+;; through the rendering. The page is edited in place (docling-edit.rkt); only a schema newer than the mode reads is
+;; read-only, with a reason (buffer% `set-read-only!`).
 ;; Switching to another Language puts the JSON back in the editor. Positions here are offsets in
 ;; the rendering, not in the file (docs/DOCLING-MODE-DESIGN.md §2).
 ;;
@@ -478,7 +479,7 @@
 
 ;; The Language's `restyle-edit` (buffer.rkt): after an edit, a line break that got in anyway (text
 ;; inserted by a service that skips the Enter command and the paste converter) becomes a space,
-;; since a paragraph is one item until items can be split; then the paragraph it touched is styled
+;; since a paragraph is split only by the Enter command; then the paragraph it touched is styled
 ;; again from its snips.
 (define (docling-restyle-edit! b start old-end new-len)
   (when (and (layout-of b) (not (rendering?)))      ; the view's own rendering is styled once, afterwards
