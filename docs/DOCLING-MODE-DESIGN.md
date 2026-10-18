@@ -588,8 +588,9 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
   merged into it), the item whose `prov` and layer a new item copies, and the merged-away items whose comments it takes.
   Order: patch the blocks that kept their item; create new items; move taken children; link new items into their
   parents (a parent whose children were taken resolves to its heir); delete gone blocks (promoting children nobody took);
-  re-order each ancestor's `children` by first appearance in the sequence, an item with no block under it staying in
-  front of the sibling it preceded; give an emptied host a group of its own (`protect-empty-hosts!`: a text-less item
+  re-order each ancestor's `children` by first appearance in the sequence (an item's own text group stays first; an
+  item with no block under it stays in front of the sibling it preceded, trailing ones last; an added child never takes
+  hidden siblings with it); give an emptied host a group of its own (`protect-empty-hosts!`: a text-less item
   whose first child is an inline group is *read as* that group's paragraph, the Word reader's shape). A parent's
   `children` is written only when its list differs, so an untouched document is still returned `eq?`. A label change
   sets and drops the fields the label carries (`label-fields`); an inline-group paragraph that is relabelled, or must

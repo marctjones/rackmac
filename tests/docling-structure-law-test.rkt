@@ -18,6 +18,7 @@
 
 ;; ---- the edits on the file --------------------------------------------------------------------------
 
+(provide put)
 (define (put s e)
   (define d (string->jdoc s))
   (define bs (blocks-of d))
@@ -77,3 +78,15 @@
   (check-equal? (length failures) 0)
   (for ([what '(split split-with-children split-runs merge merge-with-children move move-with-children relabel)])
     (check-true (>= (hash-ref reached what 0) 5) (format "the random edits reached ~a: ~a" what reached))))
+
+;; Longer sequences on other seeds found two bugs the first seed did not (a new item put between hidden
+;; siblings and the one they precede; a host that lost track of its own group): kept as a regression.
+(test-case "longer sequences of structural edits on other seeds satisfy the laws"
+  (for ([seed '(77 4096)])
+    (define failures
+      (lens-law-failures #:seed seed #:runs 700 #:steps 14
+                         #:source random-docling-string #:edit make-edit
+                         #:get get #:put put #:expect expect))
+    (for ([f failures])
+      (printf "~a at seed ~a, run ~a, step ~a, edit ~s\n" (lens-failure-law f) seed (lens-failure-run f) (lens-failure-step f) (lens-failure-edit f)))
+    (check-equal? (length failures) 0)))

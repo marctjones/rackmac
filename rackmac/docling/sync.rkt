@@ -58,13 +58,13 @@
 ;; added: array key -> how many items were appended; deleted: set of refs.
 ;; entry/host: block key -> the item that stands for the block in its parent's children, and the
 ;; item that holds its label and children, when patching moved them (a group took an item's place).
-(struct ws (doc vecs items added deleted entry host))
+(struct ws (doc vecs items added deleted entry host appended))
 
 (define (make-ws doc)
   (define v (jdoc-value doc))
   (ws doc
       (for/hash ([k (in-list array-keys)]) (values k (list->vector (let ([a (jref v k '())]) (if (list? a) a '())))))
-      (make-hash) (make-hash) (make-hash) (make-hash) (make-hash)))
+      (make-hash) (make-hash) (make-hash) (make-hash) (make-hash) (make-hash)))
 
 (define (get W ref)
   (or (hash-ref (ws-items W) ref #f)
@@ -459,18 +459,20 @@
   (hash-ref (ws-host W) key (lambda () (and (not (group-ref? key)) (get W key) key))))
 
 ;; The children an item can give away: all of them but the inline group that holds its text. Whether
-;; it holds one is as the document had it: an item whose text was edited to nothing still has its
-;; children (and the group of one that holds them is read from the group itself).
+;; it holds one is as the document had it (an item whose text was edited to nothing still has its
+;; children), and it is still the first child.
 (define (movable-kids W r)
   (define it (and (not (group-ref? r)) (get W r)))
   (define was (or (get-base W r) it))
+  (define g (and it (absorbed-group W was)))
   (cond [(not it) '()]
-        [(and (absorbed-group W was) (pair? (children-refs it))) (cdr (children-refs it))]
+        [(and g (pair? (children-refs it)) (equal? g (car (children-refs it)))) (cdr (children-refs it))]
         [else (children-refs it)]))
 
 (define (set-parent it parent-ref) (jset it "parent" (ref-obj parent-ref)))
 
 (define (add-child! W parent-ref child)
+  (hash-update! (ws-appended W) parent-ref (lambda (l) (append l (list child))) '())
   (update! W parent-ref (lambda (p) (let ([kids (children-refs p)]) (if (member child kids) p (set-children p (append kids (list child))))))))
 (define (remove-child! W parent-ref child)
   (update! W parent-ref (lambda (p) (set-children p (remove child (children-refs p))))))
@@ -627,18 +629,30 @@
   (for ([(k _) (in-hash parents)])
     (define it (get W k))
     (when it
-      (define kids (children-refs it))
-      (define ordered (order-units kids first-index))
-      (unless (equal? ordered kids)
+      (define appended (hash-ref (ws-appended W) k '()))
+      (define all-kids (children-refs it))
+      ;; the inline group that holds an item's own text stays first
+      (define own (and (pair? all-kids) (group-ref? (car all-kids)) (not (hash-ref index (car all-kids) #f))
+                       (let ([g (get W (car all-kids))]) (and g (equal? (jref g "label" "") "inline")))
+                       (car all-kids)))
+      (define kids (if own (cdr all-kids) all-kids))
+      (define ordered (let ([o (order-units (filter (lambda (c) (not (member c appended))) kids)
+                                            (filter (lambda (c) (member c kids)) appended)
+                                            first-index)])
+                        (if own (cons own o) o)))
+      (unless (equal? ordered all-kids)
         (update! W k (lambda (it) (set-children it ordered)))))))
 
-;; `kids` with the ones that have a place in the sequence sorted by it; the rest stay in front of the
-;; sibling they preceded (or last, when none came after them).
-(define (order-units kids first-index)
+;; `kids` with the ones that have a place in the sequence sorted by it, and `extras` (children that were
+;; added, not in the document's list) among them by their place; the other children stay in front of the
+;; sibling they preceded (or last, when none came after them). An added child never takes a hidden one
+;; with it, so a new item is never put between hidden ones and the sibling they precede.
+(define (order-units kids extras first-index)
   (let loop ([ks kids] [hidden '()] [units '()])    ; units: reversed list of lists (hidden... unit)
     (cond
       [(null? ks)
-       (define sorted (sort (reverse units) < #:key (lambda (u) (first-index (last u))) #:cache-keys? #t))
+       (define all (append (reverse units) (map list extras)))
+       (define sorted (sort all < #:key (lambda (u) (first-index (last u))) #:cache-keys? #t))
        (append (append* sorted) (reverse hidden))]
       [(first-index (car ks)) (loop (cdr ks) '() (cons (append (reverse hidden) (list (car ks))) units))]
       [else (loop (cdr ks) (cons (car ks) hidden) units)])))
