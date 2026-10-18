@@ -79,7 +79,9 @@
           'LSApplicationCategoryType "public.app-category.productivity"
           'CFBundleDocumentTypes
           (list (document-type "Markdown document" "net.daringfireball.markdown" '("md" "markdown"))
-                (document-type "Plain text document" "public.plain-text" '("txt")))
+                (document-type "Plain text document" "public.plain-text" '("txt"))
+                ;; macOS declares this type itself; Open With offers Rackmac's read view
+                (document-type "Word document" "org.openxmlformats.wordprocessingml.document" '("docx")))
           ;; Declares the Markdown type for Macs where no other app has.
           'UTImportedTypeDeclarations
           (list (hasheq 'UTTypeIdentifier "net.daringfireball.markdown"

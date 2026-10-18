@@ -239,3 +239,9 @@
   (check-true (< (abs (- (list-ref widths 6) (list-ref widths 3))) 0.01) "caps are full size")
   (kill-buffer! b)
   (delete-file p))
+
+(test-case "the text a search index holds: tracked changes accepted, deletions left out"
+  (define t (docx-search-text (file->bytes redline)))
+  (check-regexp-match #rx"one hundred thousand dollars" t)
+  (check-false (regexp-match? #rx"fifty thousand" t) "deleted text is not found")
+  (check-false (docx-search-text #"not a zip")))

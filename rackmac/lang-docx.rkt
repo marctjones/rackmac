@@ -11,8 +11,8 @@
 ;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
 (require racket/class "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
-         (only-in "docx-lib.rkt" open-docx))
-(provide docx-sniff docx-read-only-reason docx-document-of)
+         (only-in "docx-lib.rkt" open-docx [document-text docx-text]))
+(provide docx-sniff docx-read-only-reason docx-document-of docx-search-text)
 
 (define docx-read-only-reason "Read-only: editing Word documents is not available yet.")
 
@@ -36,6 +36,12 @@
             (send b set-position 0)))
     (attach-document! b d)
     (send b set-read-only! docx-read-only-reason)))
+
+;; What a search index should hold for a .docx: its text with every tracked change accepted, so a
+;; search finds what the document says and not what was deleted; #f when it cannot be read.
+(define (docx-search-text bs)
+  (with-handlers ([exn:fail? (lambda (e) #f)])
+    (docx-text (open-docx bs) #:view 'accepted)))
 
 (define (docx-save b)
   (define d (docx-document-of b))
