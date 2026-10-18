@@ -5,10 +5,12 @@
 ;; Shared foundations item 2).
 ;; The page is edited in place (docling-edit.rkt): typing, deleting and pasting inside a paragraph's
 ;; text, saved into the JSON by docs/DOCLING-MODE-DESIGN.md §3's rules. Show Block Labels and Show Page Headers and Footers apply to every
-;; open Docling document; they are in the command palette, not the menus (which show #:when items
-;; dimmed in every document, and Docling is a niche), and their settings are in Settings.
+;; open Docling document; they are in the command palette, not the menus, and their settings are in
+;; Settings. The paragraph commands (Paragraph Type, Move, layers, lists, Source Page) are in a "Paragraph"
+;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
+;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
 (require racket/class
-         "mode.rkt" "command.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
+         "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
 (provide docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -63,30 +65,36 @@
   (and (docling-shown?) (docling-editable?)
        (let ([i (docling-caret-info)]) (and i (eq? (hd-kind i) 'text)))))
 (define-command (docling-move-up)
-  #:title "Move Paragraph Up" #:aliases ("move up" "move block up" "docling move up")
-  #:help "Swap the paragraph, with the items under it, with the one before."
+  #:title "Move Paragraph Up" #:menu "Paragraph" #:menu-order 30
+  #:aliases ("move up" "move block up" "docling move up")
+  #:help "Swap the paragraph, with the items under it, with the one before (⌥↑)."
   #:when docling-on-text?
   (docling-move! (current-buffer) -1))
 (define-command (docling-move-down)
-  #:title "Move Paragraph Down" #:aliases ("move down" "move block down" "docling move down")
-  #:help "Swap the paragraph, with the items under it, with the one after."
+  #:title "Move Paragraph Down" #:menu "Paragraph" #:menu-order 31 #:aliases ("move down" "move block down" "docling move down")
+  #:help "Swap the paragraph, with the items under it, with the one after (⌥↓)."
   #:when docling-on-text?
   (docling-move! (current-buffer) 1))
 
-;; Paragraph Type: one command for each, in the palette (the Format menu is shared with every
-;; Language, and shows #:when items dimmed). Each is checked while the paragraph has that type.
+;; Paragraph Type: one command for each, in the Paragraph menu (a rule after List Item, as the list of types
+;; groups body styles and special ones) and behind the toolbar's ¶ button. Each is checked while the
+;; paragraph has that type. Titles are the type's name: the palette tells them from Markdown's Heading 1
+;; to 3 by the category it shows (the menu: Paragraph, not Format).
 (define (type-checked? label level)
   (lambda ()
     (define i (and (docling-on-text?) (docling-caret-info)))
     (and i (equal? (hd-label i) label) (equal? (block-level (hd-block i)) level))))
-(for ([t (in-list paragraph-types)])
+(define (type-command-name name)
+  (string->symbol (string-append "docling-type-" (regexp-replace* #rx" " (string-downcase name) "-"))))
+(for ([t (in-list paragraph-types)] [order (in-list '(10 11 12 13 14 15 16 17 18 20 21 22 23 24))])
   (define name (car t))
   (define label (cadr t))
   (define level (caddr t))
-  (register-command! (string->symbol (string-append "docling-type-" (regexp-replace* #rx" " (string-downcase name) "-")))
+  (register-command! (type-command-name name)
                      (lambda () (docling-set-type! (current-buffer) label level))
-                     #:title (string-append "Paragraph Type: " name)
-                     #:aliases (list (string-downcase name) (string-append "style " (string-downcase name)))
+                     #:title name #:menu "Paragraph" #:menu-order order
+                     #:aliases (list (string-downcase name) (string-append "style " (string-downcase name))
+                                     (string-append "paragraph type " (string-downcase name)))
                      #:help (format "Make the paragraph a ~a." name)
                      #:when docling-on-text?
                      #:checked (type-checked? label level)))
@@ -96,35 +104,35 @@
 (define (docling-on-list-item?)
   (and (docling-on-text?) (equal? (hd-label (docling-caret-info)) "list_item")))
 (define-command (docling-renumber-list)
-  #:title "Renumber List" #:aliases ("renumber" "number list" "fix list numbers" "docling renumber")
+  #:title "Renumber List" #:menu "Paragraph" #:menu-order 40 #:aliases ("renumber" "number list" "fix list numbers" "docling renumber")
   #:help "Count the numbered items of the list the cursor is in again, in the pattern of its first; other lists and bullets are not touched."
   #:when docling-on-list-item?
   (docling-apply! (current-buffer) renumber-list))
 (define-command (docling-list-numbered)
-  #:title "Make List Item Numbered" #:aliases ("number this item" "numbered item" "docling numbered")
+  #:title "Make List Item Numbered" #:menu "Paragraph" #:menu-order 41 #:aliases ("number this item" "numbered item" "docling numbered")
   #:help "Number this list item: the number after the numbered item before it, or 1."
   #:when docling-on-list-item?
   (docling-apply! (current-buffer) list-numbered))
 (define-command (docling-list-bulleted)
-  #:title "Make List Item Bulleted" #:aliases ("bullet this item" "bulleted item" "docling bulleted")
+  #:title "Make List Item Bulleted" #:menu "Paragraph" #:menu-order 42 #:aliases ("bullet this item" "bulleted item" "docling bulleted")
   #:help "Make this list item a bullet, with the bullet the list's other bullets use."
   #:when docling-on-list-item?
   (docling-apply! (current-buffer) list-bulleted))
 
 ;; The source page: the page the paragraph came from, with its box (docling-source-page.rkt).
 (define-command (docling-show-source-page)
-  #:title "Show Source Page" #:aliases ("source page" "page image" "provenance" "show page box")
+  #:title "Show Source Page" #:menu "Paragraph" #:menu-order 50 #:aliases ("source page" "page image" "provenance" "show page box")
   #:help "Show the page the paragraph at the cursor came from, with its box outlined, in a window that follows the cursor."
   #:when docling-shown?
   (show-source-page!))
 
 (define-command (docling-move-to-furniture)
-  #:title "Move to Furniture" #:aliases ("page header" "furniture layer" "docling furniture layer")
+  #:title "Move to Furniture" #:menu "Paragraph" #:menu-order 32 #:aliases ("page header" "furniture layer" "docling furniture layer")
   #:help "Make the paragraph part of the page furniture (a header, a footer), dimmed and apart from the body."
   #:when docling-on-text?
   (docling-set-layer! (current-buffer) "furniture"))
 (define-command (docling-move-to-body)
-  #:title "Move to Body" #:aliases ("body layer" "docling body layer")
+  #:title "Move to Body" #:menu "Paragraph" #:menu-order 33 #:aliases ("body layer" "docling body layer")
   #:help "Make the paragraph part of the body again."
   #:when docling-on-text?
   (docling-set-layer! (current-buffer) "body"))
@@ -190,3 +198,30 @@
   (setting-set! 'docling-show-furniture (not (setting-ref 'docling-show-furniture)))
   (rerender-all!))
 
+
+;; ---- the toolbar -----------------------------------------------------------------------------------
+;; A group for Docling pages only (`#:mode 'docling-mode`, as md-toolbar.rkt does for notes): Bold, Italic,
+;; Link and Underline, a Paragraph Type popup, the list buttons, Move Up and Down, and at the end the
+;; JSON toggle and the source page. Bold, Italic and Link are the Format menu's own commands (they ask the
+;; Language how to format, md-format.rkt `inline-format`).
+
+;; The popup's backing command, as heading-menu is for the Heading button (md-toolbar.rkt): it exists so
+;; the button has a title, a hover hint and a #:when to dim by; its items are the Paragraph Type commands.
+(define-command (docling-type-menu)
+  #:title "Paragraph Type" #:aliases ("paragraph type" "paragraph styles" "docling styles")
+  #:help "Choose what kind of paragraph this is: a title, a heading, text, a list item, code and so on."
+  #:when docling-on-text?
+  (message "Paragraph > Title, Heading 1 to 6, Text and the rest; or the toolbar's ¶ button."))
+
+(add-toolbar-item! 'toggle-bold #:group 'format #:mode 'docling-mode #:label "B")
+(add-toolbar-item! 'toggle-italic #:group 'format #:mode 'docling-mode #:label "I")
+(add-toolbar-item! 'docling-underline #:group 'format #:mode 'docling-mode #:label "U")
+(add-toolbar-item! 'insert-link #:group 'format #:mode 'docling-mode)
+(add-toolbar-item! 'docling-type-menu #:group 'format #:mode 'docling-mode #:label "¶▾"
+                   #:items (for/list ([t (in-list paragraph-types)]) (type-command-name (car t))))
+(add-toolbar-item! 'docling-list-bulleted #:group 'format #:mode 'docling-mode #:label "•")
+(add-toolbar-item! 'docling-list-numbered #:group 'format #:mode 'docling-mode #:label "1.")
+(add-toolbar-item! 'docling-move-up #:group 'format #:mode 'docling-mode #:label "↑")
+(add-toolbar-item! 'docling-move-down #:group 'format #:mode 'docling-mode #:label "↓")
+(add-toolbar-item! 'docling-show-source-page #:group 'format #:mode 'docling-mode #:label "▢")
+(add-toolbar-item! 'toggle-docling-source #:group 'format #:mode 'docling-mode)
