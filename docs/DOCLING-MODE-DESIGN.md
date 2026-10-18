@@ -380,7 +380,7 @@ for Track 4's table model) and `dl-comments-edit` (waits for the owner's decisio
 | `baf0fcb` | `main` merged in at `92e1668` (Track 1's read-only `.docx` view, the extension-guard fix, Track 4's spike) |
 | `7ad8bb6` | **`dl-sync`** (branch `track-2-docling-editor`): the page is editable. `rackmac/docling-edit.rkt` (item-head and join snips, `editor-blocks`, the edit guard, the paste converter), `rackmac/docling/sync.rkt` (pure: `blocks->jdoc`, `delete-items`, `tree-problems`), the view styling from the snips, `buffer.rkt`'s `edit-guard` local and head-snip caret rule, `doc-text.rkt`'s `head-snip<%>`; the `docling-enter` command (does nothing yet). Tests: `docling-sync-test` 10, `docling-sync-law-test` 2 and `docling-edit-law-test` 2 (rackmac-lens laws on random documents from `tests/docling-gen.rkt`), `docling-edit-test` 16 |
 | `d5e92cd` | **`dl-structure`, save half**: `docling/sync.rkt` writes new items, deletes merged-away ones, rewrites each parent's `children` in the page's order, relabels with the fields each label carries (§10.6, "Structure"); `docling/structure.rkt` (the pure page commands); `tests/docling-structure-law-test.rkt` and `docling-structure-model.rkt` (lens laws against a forest model) |
-| `6200e66` | **`dl-structure`, editor half**: Enter (`docling-enter`), Backspace (`docling-backspace`), Paragraph Type (one palette command per type), Move Up/Down (⌥↑ ⌥↓), Move to Furniture/Body; `docling-view.rkt` "structure"; undo/redo of a structural step keeps its line breaks. Tests `docling-structure-test` (23), `docling-structure-edit-law-test`, structural cases in `docling-oracle-test` |
+| `6200e66` | **`dl-structure`, editor half**: Enter (`docling-enter`), Backspace (`docling-backspace`), Paragraph Type (one palette command per type), Move Up/Down (⌥↑ ⌥↓), Move to Furniture/Body; `docling-view.rkt` "structure"; undo/redo of a structural step keeps its line breaks. Tests `docling-structure-test` (28), `docling-structure-edit-law-test`, structural cases in `docling-oracle-test` |
 | `79f0e51` | **`dl-lists`**: `docling/markers.rkt`, suggested markers on Enter, `docling-renumber-list`, `docling-list-numbered`, `docling-list-bulleted`; `docling-lists-test` |
 | `151f60e` | **`dl-open-with`**: `docling-open.rkt`, `docling-open-test` (a stand-in `docling`); **`dl-source-page`**: `docling-source-page.rkt`, `docling-show-source-page`, `docling-source-page-test` |
 
@@ -431,6 +431,11 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
     patch in `sync.rkt` `blocks->jdoc` (today only text blocks are patched, created and deleted).
 11. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`). Structure commands already keep a
     merged-away item's comments on the item that absorbed it (`place-absorbs`).
+
+**Changes outside Docling's files:** one, in `tests/menu-snapshot-test.rkt`: `snapshot-menu` leaves out an item
+labelled "Open with Docling…", which exists only on a Mac that has the `docling` command. Nothing else shared was
+touched (`md-format.rkt`, `commands.rkt`, `modes.rkt`, `app.rkt` are as they were; `lang-docling.rkt` is required by
+`modes.rkt` already). `buffer.rkt`, `mode.rkt` and `doc-text.rkt` are unchanged.
 
 **Things that need an owner or lead decision, left open on purpose:**
 - *Menus.* The structure and list commands, Paragraph Type, Show Source Page and the layer commands are palette

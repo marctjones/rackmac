@@ -8,7 +8,7 @@
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
-         "../rackmac/command.rkt" "../rackmac/annotations.rkt"
+         "../rackmac/command.rkt" "../rackmac/annotations.rkt" "../rackmac/input.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-structure~a" 'directory))
@@ -229,6 +229,18 @@
   (define b (open comments))
   (send b set-position (+ (pos-of b first-par) 4))
   (check-false (command-enabled? (find-command 'docling-backspace))))
+
+;; The key itself, through the dispatcher: mid-paragraph the event is not consumed, so text% deletes
+;; the character as always; at a paragraph's start the command takes it.
+(define (backspace) (new key-event% [key-code #\backspace]))
+(test-case "the Backspace key falls through in a paragraph and is the command at its start"
+  (define b (open comments))
+  (send b set-position (+ (pos-of b first-par) 4))
+  (check-false (dispatch-key-event b (backspace)) "not consumed: text% handles it")
+  (check-equal? (send b file-bytes) (original-bytes comments))
+  (send b set-position (pos-of b "This second paragraph"))
+  (check-true (dispatch-key-event b (backspace)) "consumed: the paragraphs are joined")
+  (check-equal? (length (blocks (saved b))) 4))
 
 (test-case "Backspace between two list items joins them; the sublist goes with the first"
   (define b (open odt))
