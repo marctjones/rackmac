@@ -80,9 +80,13 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 
 ## What it is not
 
-- **Not a Word replacement.** No page layout, styles galleries, tracked changes or comments. Word stays the
-  drafting and negotiation tool; Rackmac hands documents to it and takes them back.
-  _Pending proposal to revisit this: [RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md); until the owner decides, this stands._
+- **Not a Word replacement.** No page layout or styles galleries. Word stays the drafting and negotiation tool
+  for what Rackmac does not model; Rackmac opens and edits a `.docx` within a subset
+  ([RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md) §3) and hands the rest to Word.
+- **Comments and tracked changes stay in their own formats** (decided 2026-10-18, DESIGN.md §1 item 8). Rackmac
+  never writes a comment or tracked change into a Markdown note. In formats that carry them natively (.docx,
+  Docling) it shows them faithfully and, where editing is enabled, writes them only as that format's own
+  attributed revisions and comments.
 - **Not an IDE, in this iteration.** Coloring, a gutter, read-only review, compare and a Run for Racket scripts;
   no debugger, terminal, language server or project system. The community may build an IDE on the extension API
   later; the default product does not become one.
