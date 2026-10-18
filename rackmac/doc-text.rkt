@@ -11,11 +11,14 @@
 ;; where each position of a foreign snip becomes U+FFFC (OBJECT REPLACEMENT CHARACTER), so
 ;; offsets match the editor's and no "." is ever matched, spelled or parsed.
 (require racket/class racket/snip racket/string)
-(provide source-snip<%> source-snip? clickable-snip<%> text-source object-replacement remove-object-replacements)
+(provide source-snip<%> source-snip? clickable-snip<%> head-snip<%> text-source object-replacement remove-object-replacements)
 
 ;; A snip whose get-text is the source markup it draws in place of.
 (define source-snip<%> (interface ()))
 (define (source-snip? s) (is-a? s source-snip<%>))
+;; A decoration that starts a paragraph and is no text of the file (a Docling item head): one
+;; position that the caret never rests before, so the first place to type is after it.
+(define head-snip<%> (interface ()))
 ;; A source snip that does something when clicked (a checkbox toggles): `(click editor)`.
 (define clickable-snip<%> (interface (source-snip<%>) click))
 

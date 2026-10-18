@@ -3,13 +3,14 @@
 ;; docs/DOCLING-MODE-DESIGN.md). First, that the view can never destroy the file: opening shows
 ;; a rendering, while Save, Save As, a backup, switching Language and back, and reloading all
 ;; keep the JSON byte for byte. Then what the rendering shows: labels, styles, lists, tables,
-;; pictures, comments, page lines, furniture; and that the document is read-only.
+;; pictures, comments, page lines, furniture; and that a newer schema is read-only. Editing is
+;; tested in docling-edit-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
-         "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" (only-in "../rackmac/docling/model.rkt" cell))
+         "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-edit.rkt" (only-in "../rackmac/docling/model.rkt" cell))
 
 (define dir (make-temporary-file "rackmac-docling~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -87,14 +88,21 @@
   (check-true (string-prefix? (send b document-text) "Renamed Title\n"))
   (check-equal? (send b file-bytes) (string->bytes/utf-8 changed)))
 
-(test-case "the document is read-only, with a reason: typing changes nothing"
-  (define b (open "docx_comments.docx.json"))
+(test-case "a schema newer than the mode reads opens read-only, with a reason: typing changes nothing"
+  (define p (make-temporary-file "newer~a.json" #f dir))
+  (call-with-output-file p #:exists 'truncate
+    (lambda (o) (write-string (string-replace (original "docx_comments.docx.json") "\"1.10.0\"" "\"1.11.0\"") o)))
+  (define b (open-file! p))
+  (check-eq? (send b get-mode) 'docling-mode)
   (check-true (send b is-locked?))
   (check-regexp-match #rx"read-only" (send b read-only-reason))
   (define before (send b document-text))
-  (send b insert "typed" 0)
+  (send b insert "typed" 1)
   (check-equal? (send b document-text) before)
-  (check-false (send b is-modified?)))
+  (check-false (send b is-modified?))
+  (define ok (open "docx_comments.docx.json"))
+  (check-false (send ok is-locked?) "a current schema can be edited")
+  (check-false (send ok read-only-reason)))
 
 (test-case "a .json file that is not a Docling document stays text, unlocked"
   (define p (build-path dir "plain.json"))
@@ -145,16 +153,20 @@
   (define b (open "text_document_01.odt.json"))
   (laid-out! b)
   (define text (send b document-text))
-  (check-true (string-contains? text "1. numbered list 1\n"))
-  (check-true (string-contains? text "• bullet list 2.1\n") "an empty bullet marker shows a bullet")
+  (check-true (string-contains? text "numbered list 1\n"))
+  (check-false (string-contains? text "1. numbered list 1") "the marker is decoration, not text")
+  (define (glyph-of str)
+    (head-glyph (send (paragraph-head b (send b position-paragraph (pos-of b str))) get-info)))
+  (check-equal? (glyph-of "numbered list 1") "1. ")
+  (check-equal? (glyph-of "bullet list 2.1") "• " "an empty bullet marker shows a bullet")
   (define (x-of str)
     (define x (box 0))
     (send b position-location (send b paragraph-start-position (send b position-paragraph (pos-of b str))) x #f)
     (unbox x))
-  (check-true (< (x-of "Title") (x-of "1. numbered list 1")) "a list is indented")
-  (check-true (< (x-of "1. numbered list 1") (x-of "• bullet list 2.1")) "a list in a list is indented further")
-  (check-= (- (x-of "• bullet list 2.1") (x-of "1. numbered list 1"))
-           (- (x-of "• bullet list 2.2.1") (x-of "• bullet list 2.1")) 0.5 "by the same step each level"))
+  (check-true (< (x-of "Title") (x-of "numbered list 1")) "a list is indented")
+  (check-true (< (x-of "numbered list 1") (x-of "bullet list 2.1")) "a list in a list is indented further")
+  (check-= (- (x-of "bullet list 2.1") (x-of "numbered list 1"))
+           (- (x-of "bullet list 2.2.1") (x-of "bullet list 2.1")) 0.5 "by the same step each level"))
 
 (test-case "hiding the labels gives their margin back to the text; the file is unchanged"
   (define b (open "text_document_01.odt.json"))
@@ -201,7 +213,7 @@
   (check-true (string-prefix? cells "# enc-layers\t# dec-layers\tLanguage\tTEDs") "cells, tab-separated, a line per row")
   (check-true (string-contains? (send b document-text) "# enc-layers") "Find and Copy see the table's words")
   (define after (send b paragraph-start-position (add1 (send b position-paragraph (send b get-snip-position t)))))
-  (check-true (string-prefix? (send b document-text after (+ after 8)) "Table 1.") "the caption comes after the table")
+  (check-true (string-prefix? (send b document-text (add1 after) (+ after 9)) "Table 1.") "the caption comes after the table")
   (check-equal? (docling-paragraph-label b (send b position-paragraph (send b get-snip-position t))) "table"))
 
 (test-case "the grid always fits its line, so wrapping never turns it back into text"
@@ -286,13 +298,11 @@
   (send b undo)
   (check-equal? (send b document-text) (original "docx_comments.docx.json")))
 
-(test-case "a document too long to color is still read-only, and still saves its JSON"
+(test-case "a document too long to color still opens as a page, and still saves its JSON"
   (parameterize ([large-file-threshold 100])     ; every fixture's page is longer than this
     (define b (open "text_document_01.odt.json"))
     (check-true (send b large?))
-    (check-true (send b is-locked?) "the page is locked even when styling is skipped")
-    (send b insert "typed" 0)
-    (check-false (string-prefix? (send b document-text) "typed"))
+    (check-false (send b is-locked?))
     (check-equal? (send b file-bytes) (original-bytes "text_document_01.odt.json"))))
 
 (test-case "every fixture opens, renders and saves unchanged"

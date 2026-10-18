@@ -198,7 +198,20 @@
     ;; and clicks (its grapheme count is 1), so only positions set any other way (word motion,
     ;; find, a command) can land inside one; they are moved to its edge here, a selection
     ;; widened to cover it. So no edit can split a snip and delete part of its source.
+    ;; A head snip (doc-text.rkt) starts its paragraph: the caret is never put before it, but after
+    ;; it, or at the end of the paragraph before when it is moving left.
+    (define (head-start? pos)
+      (and (< pos (send this last-position))
+           (let ([sn (send this find-snip pos 'after-or-none)])
+             (and sn (is-a? sn head-snip<%>) (= (send this get-snip-position sn) pos)))))
+    (define (snap-to-heads!)
+      (define s (send this get-start-position))
+      (define e (send this get-end-position))
+      (when (head-start? s)
+        (define p (if (and (= s e) (< s last-caret) (> s 0)) (sub1 s) (add1 s)))
+        (send this set-position p (max e p) #f #f)))
     (define (snap-to-snips!)
+      (snap-to-heads!)
       (define s (send this get-start-position))
       (define e (send this get-end-position))
       (define-values (ss sp) (source-snip-around s))
@@ -211,6 +224,15 @@
         [(or ss es)
          (send this set-position (if ss sp s) (if es (snip-end es ep) e) #f #f)]
         [else (set! last-caret s)]))
+    ;; A Language whose document has parts that typing must not touch (a Docling page: item heads,
+    ;; the spaces between runs, tables) names a procedure in the local `edit-guard`, (document
+    ;; kind start length) -> boolean, kind 'insert or 'delete. Its own rendering, undo and redo, and
+    ;; decoration swaps are not asked: they are the Language and text% keeping the document whole.
+    (define (edit-allowed? kind s l)
+      (define g (and (not decorating?) (not replaying?) (local-ref 'edit-guard #f)))
+      (or (not g) (g this kind s l)))
+    (define/augment (can-insert? s l) (and (edit-allowed? 'insert s l) (inner #t can-insert? s l)))
+    (define/augment (can-delete? s l) (and (edit-allowed? 'delete s l) (inner #t can-delete? s l)))
     ;; Forward Delete at a source snip's edge removes the whole snip (text% deletes one position).
     (define/override (on-default-char ev)
       (define s (send this get-start-position))
