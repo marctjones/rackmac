@@ -21,13 +21,15 @@
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/date
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
          docling-paragraph-label docling-strike-ranges gutter-width docling-restyle-edit!
          docling-edited-document docling-annotation-provider docling-headings docling-source-view?
          docling-show-source! docling-show-page! docling-format! docling-inline-format docling-link-prompt
+         docling-split! docling-merge-back! docling-set-type! docling-move! docling-set-layer!
+         docling-editable? docling-caret-info docling-at-paragraph-start?
          (struct-out layout))
 
 ;; A Docling file says what it is in its first key (docling-core writes `schema_name` first),
@@ -46,8 +48,11 @@
 ;; text: the rendering as inserted, a placeholder character (U+FFFC) at every snip of one position
 ;; and the cells' text at a table. snips: (position . maker), in order: item heads, joins, tables
 ;; and pictures, made when inserted. gutter: the label margin's width, 0 when labels are hidden.
+;; shown: the references of the blocks the page was rendered with (so the save half can tell a
+;; block that is hidden from one that was merged away). paged?: whether the document has pages,
+;; so a "Page n" line stands where they change. dir: the document's folder, for pictures.
 ;; Nothing else is kept: styles, margins, labels and strikes are read from the snips in the editor.
-(struct layout (text snips gutter) #:transparent)
+(struct layout (text snips gutter shown paged? dir) #:transparent)
 
 (define (docling-document-of b) (send b local-ref 'docling-doc #f))
 (define (layout-of b) (send b local-ref 'docling-layout #f))
@@ -83,11 +88,12 @@
 
 (define placeholder (string (integer->char #xFFFC)))
 
-;; Builds the rendering of `d` as a layout. `dir`: the document's folder, where Docling's
-;; "referenced" pictures are. Every paragraph starts with an item-head snip (docling-edit.rkt),
-;; and a join snip stands between the runs of a paragraph.
-(define (build-layout d #:labels? labels? #:furniture? furniture? #:dir [dir #f])
-  (define blocks (docling-blocks d #:furniture? furniture?))
+;; The rendering of `es` (entries, docling/structure.rkt) as text and snips: every paragraph starts
+;; with an item-head snip (docling-edit.rkt), and a join snip stands between the runs of a paragraph.
+;; `last-page`: the page the entry before them was on; `following`: the entry after them, which a
+;; page line is drawn before when it is on another page (the line belongs to it, not to them).
+;; Returns (values text snips), the snips' positions relative to the text.
+(define (render-entries es #:labels? labels? #:paged? paged? #:dir dir #:last-page [last-page #f] #:following [following #f])
   (define out (open-output-string))
   (define pos 0)
   (define snips '())
@@ -96,27 +102,28 @@
   (define (snip! maker text) (set! snips (cons (cons pos maker) snips)) (emit! text))
   (define (head! info) (snip! (lambda () (new docling-head% [info info])) placeholder))
   (define (end-para!) (emit! "\n"))
-  (define last-page #f)
-  (define paged? (for/or ([b (in-list blocks)]) (block-page b)))
-  (for ([b (in-list blocks)])
+  (define (divider! page)
+    (head! (hd 'divider #f #f 0 #f #f))
+    (emit! (format "Page ~a" page))
+    (end-para!))
+  (for ([en (in-list es)])
+    (define b (entry-block en))
     (define page (block-page b))
-    (when (and paged? page last-page (not (= page last-page)))
-      (head! (hd 'divider #f #f 0 #f))
-      (emit! (format "Page ~a" page))
-      (end-para!))
+    (when (and paged? page last-page (not (= page last-page))) (divider! page))
     (when page (set! last-page page))
     (define label (block-label b))
     (define depth (block-depth b))
+    (define place (entry-place en))
     (case (block-kind b)
       [(text)
        (head! (hd 'text (struct-copy block b [runs '()]) label depth
-                  (and (pair? (block-runs b)) (car (block-runs b)))))
+                  (and (pair? (block-runs b)) (car (block-runs b))) place))
        (for ([r (in-list (block-runs b))] [k (in-naturals)])
          (when (> k 0) (snip! (lambda () (new docling-join% [run r])) " "))
          (emit! (run-text r)))
        (end-para!)]
       [(table)
-       (head! (hd 'table b label depth #f))
+       (head! (hd 'table b label depth #f place))
        (cond
          [(or (zero? (block-rows b)) (zero? (block-cols b))) (emit! "[empty table]")]
          [else
@@ -127,7 +134,7 @@
                  (table-plain-text rows cols cells))])
        (end-para!)]
       [(picture)
-       (head! (hd 'picture b label depth #f))
+       (head! (hd 'picture b label depth #f place))
        (define source (picture-source (block-image b) dir))
        (define size (block-image-size b))
        (cond
@@ -138,11 +145,21 @@
          [else (emit! "[picture]")])
        (end-para!)]
       [else
-       (head! (hd 'other b label depth #f))
+       (head! (hd 'other b label depth #f place))
        (emit! (format "[~a]" label))
-       (end-para!)])
-    (void))
-  (layout (get-output-string out) (reverse snips) (if labels? gutter-width 0)))
+       (end-para!)]))
+  (let ([page (and following (block-page (entry-block following)))])
+    (when (and paged? page last-page (not (= page last-page))) (divider! page)))
+  (values (get-output-string out) (reverse snips)))
+
+;; Builds the rendering of `d` as a layout. `dir`: the document's folder, where Docling's
+;; "referenced" pictures are.
+(define (build-layout d #:labels? labels? #:furniture? furniture? #:dir [dir #f])
+  (define blocks (docling-blocks d #:furniture? furniture?))
+  (define paged? (for/or ([b (in-list blocks)]) (and (block-page b) #t)))
+  (define-values (text snips)
+    (render-entries (map (lambda (b) (entry b #f)) blocks) #:labels? labels? #:paged? paged? #:dir dir))
+  (layout text snips (if labels? gutter-width 0) (map block-ref blocks) paged? dir))
 
 ;; ---- styles -------------------------------------------------------------------------------
 
@@ -276,6 +293,7 @@
   (send b local-set! 'docling-layout l)
   (send b local-remove! 'docling-saved)
   (with-write-access b (lambda () (replace-text! b (layout-text l) (layout-snips l))))
+  (send b local-set! 'docling-paragraphs (send b last-paragraph))
   (set-annotations! b (page-annotations b)))
 
 ;; The schema this mode reads: docling-core's CURRENT_VERSION when it was written.
@@ -330,7 +348,10 @@
 
 ;; The document as the page holds it now: the loaded document with the edits written in.
 (define (docling-edited-document b)
-  (blocks->jdoc (docling-document-of b) (editor-blocks b)))
+  (define es (editor-entries b))
+  (define l (layout-of b))
+  (blocks->jdoc (docling-document-of b) (entries-blocks es)
+                #:shown (and l (layout-shown l)) #:places (entries-places es)))
 
 ;; on-disable: the JSON, with the edits, goes back in the editor, unless the page was replaced
 ;; meanwhile (reloading the file empties the editor before the Language is set again).
@@ -462,14 +483,32 @@
 (define (docling-restyle-edit! b start old-end new-len)
   (when (and (layout-of b) (not (rendering?)))      ; the view's own rendering is styled once, afterwards
     (repair-line-breaks! b start new-len)
-    (define p (send b position-paragraph (min start (send b last-position))))
-    (with-write-access b (lambda () (restyle-paragraph! b p (send b default-style-name))))
-    (run-hook 'document-restyled b (send b paragraph-start-position p) (send b paragraph-end-position p))))
+    (define first (send b position-paragraph (min start (send b last-position))))
+    (define last (send b position-paragraph (min (+ start new-len) (send b last-position))))
+    (define g (layout-gutter (layout-of b)))
+    (with-write-access b
+      (lambda ()
+        (for ([p (in-range first (add1 last))])
+          (restyle-paragraph! b p (send b default-style-name))
+          (when (> last first) (set-paragraph-layout! b p g)))))
+    ;; undoing or redoing a structural command brings paragraphs and their heads back: the comments
+    ;; are anchored again when the paragraphs are not the number they were
+    (unless (eqv? (send b local-ref 'docling-paragraphs #f) (send b last-paragraph))
+      (send b local-set! 'docling-paragraphs (send b last-paragraph))
+      (when (docling-document-of b) (set-annotations! b (page-annotations b))))
+    (run-hook 'document-restyled b (send b paragraph-start-position first) (send b paragraph-end-position last))))
 
 (define (repair-line-breaks! b start new-len)
   (when (and (> new-len 0) (docling-shown-in? b))
     (define inserted (send b get-text start (min (+ start new-len) (send b last-position))))
-    (define breaks (regexp-match-positions* #rx"[\r\n]" inserted))
+    ;; a break that ends a paragraph (a head follows it, or the document ends) is a structural undo
+    ;; or redo bringing paragraphs back; any other is a stray one
+    (define (stray? at)
+      (define next (add1 at))
+      (and (< next (send b last-position))
+           (let ([sn (send b find-snip next 'after-or-none)])
+             (not (and sn (docling-head? sn) (= (send b get-snip-position sn) next))))))
+    (define breaks (filter (lambda (m) (stray? (+ start (car m)))) (regexp-match-positions* #rx"[\r\n]" inserted)))
     (unless (null? breaks)
       (call-rendering
        (lambda ()
@@ -590,6 +629,168 @@
     [(strike) (docling-format! b 'strike)]
     [(link) (docling-set-link! b)]
     [else (void)]))
+
+;; ---- structure (docs/DOCLING-MODE-DESIGN.md §3 rules 3, 4, 6; dl-structure) --------------------------
+;;
+;; Enter, Backspace at a paragraph's start, Paragraph Type, Move Up and Down and Move to Furniture
+;; or Body each read the page as entries (docling/structure.rkt), change them with one of its pure
+;; functions and write back what differs: the paragraphs from the first entry that changed to the
+;; last, replaced in one edit sequence (so one ⌘Z undoes the command), their styles and margins
+;; made again and the comments re-anchored. The caret is put back by the command.
+
+(define (docling-editable? [b (current-buffer)])
+  (and (docling-document-of b) (not (send b read-only-reason)) #t))
+
+;; The head info of the paragraph the caret is in, when the selection is a caret, or #f.
+(define (docling-caret-info [b (current-buffer)])
+  (and (docling-document-of b) (layout-of b)
+       (let ([s (send b get-start-position)])
+         (paragraph-info b (send b position-paragraph s)))))
+
+;; Whether the caret is a caret at the very start of a text paragraph's text (not the first one).
+(define (docling-at-paragraph-start? [b (current-buffer)])
+  (and (docling-editable? b)
+       (= (send b get-start-position) (send b get-end-position))
+       (let* ([s (send b get-start-position)] [p (send b position-paragraph s)] [i (paragraph-info b p)])
+         (and i (eq? (hd-kind i) 'text) (> p 0) (= s (add1 (send b paragraph-start-position p)))))))
+
+(define (insert-rendering! b at text snips)
+  (let loop ([from 0] [snips snips])
+    (cond
+      [(null? snips) (send b insert (substring text from) (+ at from))]
+      [else
+       (define pos (car (car snips)))
+       (define snip ((cdr (car snips))))
+       (send b insert (substring text from pos) (+ at from))
+       (send b insert snip (+ at pos))
+       (loop (+ pos (send snip get-count)) (cdr snips))])))
+
+;; The page made to hold `new` entries: only the paragraphs from the first entry that differs to the
+;; last are replaced.
+(define (replace-entries! b new)
+  (define l (layout-of b))
+  (define pairs (list->vector (page-entries b)))
+  (define old (for/vector ([x (in-vector pairs)]) (cdr x)))
+  (define newv (list->vector new))
+  (define n (vector-length old))
+  (define m (vector-length newv))
+  (define k (let loop ([k 0]) (if (and (< k n) (< k m) (equal? (vector-ref old k) (vector-ref newv k))) (loop (add1 k)) k)))
+  (define s (let loop ([t 0]) (if (and (< (+ k t) n) (< (+ k t) m)
+                                       (equal? (vector-ref old (- n 1 t)) (vector-ref newv (- m 1 t))))
+                                  (loop (add1 t))
+                                  t)))
+  (define (own-start j) (send b paragraph-start-position (car (vector-ref pairs j))))
+  (define (group-start j)
+    (define p (car (vector-ref pairs j)))
+    (define above (and (> p 0) (paragraph-info b (sub1 p))))
+    (send b paragraph-start-position (if (and above (eq? (hd-kind above) 'divider)) (sub1 p) p)))
+  (define start (if (< k n) (group-start k) (send b last-position)))
+  (define end (if (< (- n s) n) (own-start (- n s)) (send b last-position)))
+  (define last-page (for/or ([j (in-range (sub1 k) -1 -1)]) (block-page (entry-block (vector-ref newv j)))))
+  (define-values (text snips)
+    (render-entries (for/list ([j (in-range k (- m s))]) (vector-ref newv j))
+                    #:labels? (> (layout-gutter l) 0) #:paged? (layout-paged? l) #:dir (layout-dir l)
+                    #:last-page last-page
+                    #:following (and (< (- m s) m) (vector-ref newv (- m s)))))
+  (call-rendering
+   (lambda ()
+     (send b begin-edit-sequence)
+     (when (> end start) (send b delete start end))
+     (insert-rendering! b start text snips)
+     (define p0 (send b position-paragraph start))
+     (define lines (length (regexp-match* #rx"\n" text)))
+     (for ([p (in-range p0 (min (+ p0 lines 1) (add1 (send b last-paragraph))))])
+       (restyle-paragraph! b p (send b default-style-name))
+       (set-paragraph-layout! b p (layout-gutter l)))
+     (send b end-edit-sequence)))
+  (set-annotations! b (page-annotations b))
+  (send b local-set! 'docling-paragraphs (send b last-paragraph))
+  (run-hook 'document-restyled b start (send b last-position)))
+
+;; (values entries pairs j): the page's entries, as (cons paragraph entry), and the index of the one
+;; the paragraph `p` is, or #f.
+(define (entry-index-of pairs p) (for/first ([x (in-list pairs)] [j (in-naturals)] #:when (= (car x) p)) j))
+
+;; Where in a paragraph's runs a position is: (cons run-index offset), at a join the run on the side
+;; the position is on.
+(define (run-location b p s)
+  (for/or ([part (in-list (paragraph-runs b p))] [k (in-naturals)])
+    (and (<= (vector-ref part 1) s (vector-ref part 2)) (cons k (- s (vector-ref part 1))))))
+
+;; Enter: the paragraph is split at the caret (a selection is deleted first, inside one paragraph).
+(define (docling-split! b)
+  (when (docling-editable? b)
+    (define s0 (send b get-start-position))
+    (define e0 (send b get-end-position))
+    (define p (send b position-paragraph s0))
+    (when (and (paragraph-runs b p) (= p (send b position-paragraph e0)))
+      (send b begin-edit-sequence)
+      (when (< s0 e0) (send b delete s0 e0))
+      (define s (send b get-start-position))
+      (define loc (run-location b p s))
+      (define pairs (page-entries b))
+      (define j (entry-index-of pairs p))
+      (when (and loc j (= (send b position-paragraph s) p))
+        (replace-entries! b (split-entry (docling-document-of b) (map cdr pairs) j (car loc) (cdr loc)))
+        (define q (car (list-ref (page-entries b) (add1 j))))
+        (send b set-position (add1 (send b paragraph-start-position q))))
+      (send b end-edit-sequence))))
+
+;; Backspace at the start of a paragraph: it joins the one before when their labels allow it;
+;; otherwise the caret goes to the end of the paragraph before. #t when it did something.
+(define (docling-merge-back! b)
+  (cond
+    [(docling-at-paragraph-start? b)
+     (define p (send b position-paragraph (send b get-start-position)))
+     (define pairs (page-entries b))
+     (define j (entry-index-of pairs p))
+     (define es (map cdr pairs))
+     (cond
+       [(and j (mergeable? es j))
+        (define-values (merged before) (merge-entry es j))
+        (replace-entries! b merged)
+        (define pp (car (list-ref (page-entries b) (sub1 j))))
+        (send b set-position (+ (send b paragraph-start-position pp) 1 before))
+        #t]
+       [else
+        (send b set-position (send b paragraph-end-position (sub1 p)))
+        #t])]
+    [else #f]))
+
+;; Paragraph Type: the paragraph the caret is in gets `label` (and heading `level`).
+(define (docling-set-type! b label level)
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (define pairs (page-entries b))
+  (define j (entry-index-of pairs (send b position-paragraph s)))
+  (when (and j (docling-editable? b) (eq? (block-kind (entry-block (cdr (list-ref pairs j)))) 'text))
+    (replace-entries! b (relabel-entry (map cdr pairs) j label level))
+    (send b set-position s e)))
+
+;; Move Up (dir -1) and Move Down (+1): the paragraph with what is under it swaps with its sibling.
+(define (docling-move! b dir)
+  (define s (send b get-start-position))
+  (define p (send b position-paragraph s))
+  (define pairs (page-entries b))
+  (define j (entry-index-of pairs p))
+  (when (and j (docling-editable? b))
+    (define es (map cdr pairs))
+    (define-values (moved j2) (move-entry (docling-document-of b) es j dir))
+    (unless (equal? moved es)
+      (define off (- s (send b paragraph-start-position p)))
+      (replace-entries! b moved)
+      (define q (car (list-ref (page-entries b) j2)))
+      (send b set-position (+ (send b paragraph-start-position q) off)))))
+
+;; Move to Furniture / Move to Body: the paragraph's content layer.
+(define (docling-set-layer! b layer)
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (define pairs (page-entries b))
+  (define j (entry-index-of pairs (send b position-paragraph s)))
+  (when (and j (docling-editable? b) (eq? (block-kind (entry-block (cdr (list-ref pairs j)))) 'text))
+    (replace-entries! b (set-layer-entry (map cdr pairs) j layer))
+    (send b set-position s e)))
 
 ;; ---- the codec (Shared foundations item 2) --------------------------------------------------
 

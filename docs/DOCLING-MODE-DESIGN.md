@@ -195,17 +195,27 @@ Editing changes only what Docling can say:
    Toggling is Word's: on unless every selected word has it. Removing the formatting so that touched neighbours
    look alike again merges them, and a paragraph that is one run again is one item again. Adding or removing a link
    works the same way (`rackmac/docling/format.rkt`, `docling-view.rkt` `docling-format!`).
-3. **Changing the label** (Format > Paragraph Type: Title, Heading 1–6, Text, List Item, Code, Formula, Caption,
-   Footnote, Checkbox) changes the item's class. A `level` appears or goes for headings, `enumerated` and `marker` for
-   list items, `code_language` for code; other fields are kept.
-4. **Enter** splits an item into two of the same label; the new one becomes the next sibling with the same parent.
-   **Backspace** at the start of an item merges it into the previous one when their labels allow it (two text items,
-   two list items); otherwise it moves the caret.
+3. **Changing the label** (Paragraph Type: Title, Heading 1–6, Text, List Item, Code, Formula, Caption, Footnote,
+   Checkbox) changes the item's class. A `level` appears or goes for headings; `enumerated` and `marker` for list
+   items (a new list item has marker "" and is not enumerated, until the list commands say otherwise); a
+   `code_language` ("unknown") for code; other fields are kept. Heading n is `section_header` with `level` n, as
+   Docling's Word reader writes it. A paragraph that is an inline group gets a host item to carry the label.
+4. **Enter** splits an item into two of the same label. The first half stays the item (so does its `prov`); the
+   second is a new item that is the next sibling with the same parent, **takes over the first's children** (so the
+   page's order is the tree's order) and has runs of its own (the runs after the caret, the run at the caret cut in
+   two). A caret at the very end leaves the new item one empty run with the look of the last, so typing goes on
+   in it. **Backspace** at the start of an item merges it into the one before it on the page when their labels allow
+   it (the same label and level, or both plain text, in the same layer): the text follows without a break, the
+   later item's other runs follow with their looks, its children and comments go to the earlier one and its items
+   are deleted (references renumber as `_delete_items` does). Otherwise the caret moves to the end of the
+   paragraph before. Each is one undo step.
 5. **List markers are literal.** A new list item gets a suggested marker (the next number in the previous marker's
    pattern, or the bullet the list uses). The **Renumber List** command rewrites a list's markers. Nothing renumbers
    silently.
-6. **Moving blocks**: Move Up and Move Down (⌥↑, ⌥↓) move an item with its children; Move to Furniture and Move to
-   Body change `content_layer`.
+6. **Moving blocks**: Move Up and Move Down (⌥↑, ⌥↓) swap a block, with its children, with the sibling before or
+   after it (a sibling is a block or a group, such as a list, under the same parent; one with no blocks under it
+   stays in front of the sibling it preceded); at the first or last sibling they do nothing. Move to Furniture and
+   Move to Body change `content_layer` of the item (and, for a paragraph of runs, its group and runs).
 7. **Tree rules.** Changing a paragraph into a `section_header` does not re-parent what follows it, unlike the
    Markdown outline. The tree stays as Docling built it until the person moves something.
 8. **Tables**: cell text, adding and deleting rows and columns; spans are kept and are not created.

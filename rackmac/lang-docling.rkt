@@ -8,12 +8,15 @@
 ;; open Docling document; they are in the command palette, not the menus (which show #:when items
 ;; dimmed in every document, and Docling is a niche), and their settings are in Settings.
 (require racket/class
-         "mode.rkt" "command.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt")
+         "mode.rkt" "command.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt")
 (provide docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
 ;; "Newline and Indent".
 (define docling-keymap (make-keymap/pairs 'docling-mode (list (cons "Enter" 'docling-enter)
+                                                              (cons "Backspace" 'docling-backspace)
+                                                              (cons "Alt-Up" 'docling-move-up)
+                                                              (cons "Alt-Down" 'docling-move-down)
                                                               (cons "Mod-u" 'docling-underline)
                                                               (cons "Mod-Alt-u" 'toggle-docling-source))))
 
@@ -35,14 +38,69 @@
 (define (docling-shown? [b (current-buffer)])
   (and (eq? (send b get-mode) 'docling-mode) (docling-document-of b) #t))
 
-;; A paragraph is one item: Enter does nothing on a Docling page until items can be split. (A page
-;; that did not parse is plain text: the command is not enabled there, so the key is the usual one.)
+;; Enter splits the paragraph at the caret into two items of the same label (docling/structure.rkt).
+;; (A page that did not parse is plain text: the command is not enabled there, so the key is the
+;; usual one.)
 (define-command (docling-enter)
   #:title "New Paragraph"
-  #:aliases ("docling enter")
-  #:help "Start a new paragraph in a Docling document, once items can be split."
+  #:aliases ("docling enter" "split paragraph")
+  #:help "Split the paragraph at the cursor into two items of the same kind."
   #:when docling-shown?
-  (void))
+  (docling-split! (current-buffer)))
+
+;; Backspace at the start of a paragraph joins it to the one before when their kinds allow it, or
+;; moves the cursor there; anywhere else it is the usual Backspace (the command is not enabled).
+(define (docling-at-start?) (and (docling-shown?) (docling-at-paragraph-start? (current-buffer))))
+(define-command (docling-backspace)
+  #:title "Join with Previous Paragraph"
+  #:aliases ("docling backspace" "merge paragraph" "join paragraphs")
+  #:help "At the start of a paragraph: join it to the one before when both are the same kind of text."
+  #:when docling-at-start?
+  (docling-merge-back! (current-buffer)))
+
+;; Move Up and Down (⌥↑ ⌥↓) swap the paragraph, with what is under it, with the one before or after.
+(define (docling-on-text?)
+  (and (docling-shown?) (docling-editable?)
+       (let ([i (docling-caret-info)]) (and i (eq? (hd-kind i) 'text)))))
+(define-command (docling-move-up)
+  #:title "Move Paragraph Up" #:aliases ("move up" "move block up" "docling move up")
+  #:help "Swap the paragraph, with the items under it, with the one before."
+  #:when docling-on-text?
+  (docling-move! (current-buffer) -1))
+(define-command (docling-move-down)
+  #:title "Move Paragraph Down" #:aliases ("move down" "move block down" "docling move down")
+  #:help "Swap the paragraph, with the items under it, with the one after."
+  #:when docling-on-text?
+  (docling-move! (current-buffer) 1))
+
+;; Paragraph Type: one command for each, in the palette (the Format menu is shared with every
+;; Language, and shows #:when items dimmed). Each is checked while the paragraph has that type.
+(define (type-checked? label level)
+  (lambda ()
+    (define i (and (docling-on-text?) (docling-caret-info)))
+    (and i (equal? (hd-label i) label) (equal? (block-level (hd-block i)) level))))
+(for ([t (in-list paragraph-types)])
+  (define name (car t))
+  (define label (cadr t))
+  (define level (caddr t))
+  (register-command! (string->symbol (string-append "docling-type-" (regexp-replace* #rx" " (string-downcase name) "-")))
+                     (lambda () (docling-set-type! (current-buffer) label level))
+                     #:title (string-append "Paragraph Type: " name)
+                     #:aliases (list (string-downcase name) (string-append "style " (string-downcase name)))
+                     #:help (format "Make the paragraph a ~a." name)
+                     #:when docling-on-text?
+                     #:checked (type-checked? label level)))
+
+(define-command (docling-move-to-furniture)
+  #:title "Move to Furniture" #:aliases ("page header" "furniture layer" "docling furniture layer")
+  #:help "Make the paragraph part of the page furniture (a header, a footer), dimmed and apart from the body."
+  #:when docling-on-text?
+  (docling-set-layer! (current-buffer) "furniture"))
+(define-command (docling-move-to-body)
+  #:title "Move to Body" #:aliases ("body layer" "docling body layer")
+  #:help "Make the paragraph part of the body again."
+  #:when docling-on-text?
+  (docling-set-layer! (current-buffer) "body"))
 
 ;; Bold, Italic, Strikethrough and Insert Link (⌘B, ⌘I, ⌘K) are the Format menu's own commands,
 ;; which ask the Language how to format (md-format.rkt `inline-format`). Underline and the two
