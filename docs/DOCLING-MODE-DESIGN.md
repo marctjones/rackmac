@@ -357,6 +357,12 @@ the embedded page image and outlines the selected item's `prov` box on it.
 
 ## 10. Status and next steps (2026-10-17)
 
+> **Interim note, 2026-10-18 (session `busy-sanderson-41dd3b`, Track 2):** `dl-structure` is done and committed on
+> branch `claude/busy-sanderson-41dd3b` (`d5e92cd` the save half, `6200e66` the editor); `dl-lists`, `dl-open-with`
+> and `dl-source-page` are being built next; this section is rewritten when they are. What exists: `docling/sync.rkt`
+> (`#:shown`, `#:places`, `place`), `docling/structure.rkt` (the pure commands), `docling-view.rkt` "structure",
+> `lang-docling.rkt` (Enter, Backspace, Alt-Up/Down, Paragraph Type, layers), tests `docling-structure-*`.
+
 This section is the brief for whoever continues Track 2 (and Track 0) in a fresh session. Phase 1 and Track 0 are on
 `main` (`56a8a58`, merged from `docling-mode`). Everything from `dl-sync` on is on branch `track-2-docling-editor`,
 cut from `main` at `3b80380`.
