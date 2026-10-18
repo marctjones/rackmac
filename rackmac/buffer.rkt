@@ -199,7 +199,8 @@
     ;; find, a command) can land inside one; they are moved to its edge here, a selection
     ;; widened to cover it. So no edit can split a snip and delete part of its source.
     ;; A head snip (doc-text.rkt) starts its paragraph: the caret is never put before it, but after
-    ;; it, or at the end of the paragraph before when it is moving left.
+    ;; it, or at the end of the paragraph before when it just moved left from the place after it
+    ;; (a click or Up/Down that lands there goes after the head, like Home).
     (define (head-start? pos)
       (and (< pos (send this last-position))
            (let ([sn (send this find-snip pos 'after-or-none)])
@@ -208,7 +209,7 @@
       (define s (send this get-start-position))
       (define e (send this get-end-position))
       (when (head-start? s)
-        (define p (if (and (= s e) (< s last-caret) (> s 0)) (sub1 s) (add1 s)))
+        (define p (if (and (= s e) (= last-caret (add1 s)) (> s 0)) (sub1 s) (add1 s)))
         (send this set-position p (max e p) #f #f)))
     (define (snap-to-snips!)
       (snap-to-heads!)

@@ -32,14 +32,14 @@
 (define (docling-shown? [b (current-buffer)])
   (and (eq? (send b get-mode) 'docling-mode) (docling-document-of b) #t))
 
-;; A paragraph is one item: Enter does nothing on a Docling page until items can be split (a
-;; page that did not parse is plain text, where Enter is the usual one).
+;; A paragraph is one item: Enter does nothing on a Docling page until items can be split. (A page
+;; that did not parse is plain text: the command is not enabled there, so the key is the usual one.)
 (define-command (docling-enter)
   #:title "New Paragraph"
   #:aliases ("docling enter")
   #:help "Start a new paragraph in a Docling document, once items can be split."
   #:when docling-shown?
-  (if (docling-shown?) (void) (run-command 'newline-and-indent)))
+  (void))
 
 (define (rerender-all!)
   (for ([b (in-list (all-buffers))] #:when (docling-shown? b))

@@ -471,7 +471,10 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
   save) and patches only the differences: equal blocks keep their original objects, so an untouched document is
   returned `eq?` and a file is byte-identical. Because the base never moves, edit-then-undo gives the old file by
   construction, and a split followed by its merge restores the original item and `prov` exactly. `docling-save`
-  caches its bytes by `edit-version`.
+  caches its bytes by `edit-version`. The one exception is `docling-rerender!` (the Block Labels and Page Headers
+  toggles): it makes the edited document the new base and wipes undo, so ⌘Z goes no further back than the toggle.
+  Empty-text runs are shown now (Phase 1 hid them): a run the page cannot show cannot be edited back, so an
+  inline group with an empty run shows an extra joining space.
 - **Splits and merges** (sync.rkt, tested by the pure law test; nothing in the editor creates a join yet, `dl-format`
   will): a plain `text` item becomes an `inline` group that takes its place (the item is the first run); any other
   item (heading, list item, item with children) keeps its place with `text` "" and the group as its first child,

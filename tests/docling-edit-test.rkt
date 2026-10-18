@@ -57,7 +57,12 @@
   (send b move-position 'left)
   (check-equal? (send b get-start-position) (sub1 ps) "moving left leaves for the end of the line above")
   (send b set-position 0)
-  (check-equal? (send b get-start-position) 1))
+  (check-equal? (send b get-start-position) 1)
+  ;; arriving from further down (a click, Up, Down) is not moving left: it lands after the head
+  (send b set-position (send b last-position))
+  (send b set-position ps)
+  (check-equal? (send b get-start-position) (add1 ps) "a click above goes after the head, not to the line before")
+  )
 
 ;; ---- typing and deleting ------------------------------------------------------------------
 
@@ -156,6 +161,24 @@
   (run-command 'docling-enter)
   (check-equal? (send b document-text) text)
   (check-equal? (single-paragraph-text "one\ntwo\r\nthree\n") "one two three"))
+
+(define (press-return b)
+  (set-current-buffer! b)
+  (send b on-char (new key-event% [key-code #\return])))
+
+(test-case "Return does nothing on a page; in a file that did not parse the command is off, so Return is the usual one"
+  (define page (open comments))
+  (define text (send page document-text))
+  (send page set-position (+ (pos-of page first-par) 5))
+  (press-return page)
+  (check-equal? (send page document-text) text)
+  (check-true (command-enabled? (find-command 'docling-enter)))
+  (define p (make-temporary-file "broken~a.json" #f dir))
+  (call-with-output-file p #:exists 'truncate (lambda (o) (write-string "{\"schema_name\": \"DoclingDocument\", " o)))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (check-false (command-enabled? (find-command 'docling-enter))
+               "a key bound to a command that does not apply is the unbound key (input.rkt), which types"))
 
 (test-case "a Docling file that did not parse is plain text: anything goes"
   (define p (make-temporary-file "broken~a.json" #f dir))
