@@ -39,7 +39,8 @@
     newline-and-indent next-tab open-file customize-with-code outdent-lines page-down page-up paste
     previous-tab quick-open quit redo reload-init replace save save-as select-all select-line
     set-line-endings set-language show-cheat-sheet show-encoding show-activity-log
-    toggle-comment toggle-theme toggle-word-wrap undo word-left word-right zoom-in zoom-out zoom-reset))
+    toggle-comment toggle-theme toggle-word-wrap undo word-left word-right zoom-in zoom-out zoom-reset
+    show-command-definition))
 
 (test-case "built-in command names are stable (relabeling never renames a symbol)"
   (check-equal? (sort builtin-command-names symbol<?) (sort golden-names symbol<?))

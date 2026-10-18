@@ -205,7 +205,8 @@
   (define names (apply append (library-context-groups)))
   (check-equal? (sort names symbol<?)
                 (sort '(new-note-here new-library-folder rename-library-item trash-library-item
-                        reveal-library-item copy-library-path) symbol<?))
+                        reveal-library-item copy-library-path
+                        open-as-document) symbol<?))      ; projection-commands.rkt, loaded by commands.rkt
   (for ([m '(markdown-mode text-mode racket-mode)])
     (check-false (ormap (lambda (n) (memq n names)) (apply append (editor-menu-groups m)))
                  (format "not in the ~a document menu" m)))

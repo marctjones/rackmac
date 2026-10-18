@@ -2,8 +2,11 @@
 ;; The main window: tab bar, editor canvas, find/replace bar and status bar, plus the
 ;; menu bar generated from command metadata. Key handling lives in buffer%/input.rkt;
 ;; menus deliberately carry no shortcuts of their own, so a key never fires twice.
+;; A tab whose document has a view of its own (document-view.rkt: a .docx) shows that view in
+;; the canvas's place; the view handles its own keys and menus reach it as for any document.
 (require racket/class racket/gui/base racket/list racket/string
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
+         "document-view.rkt"
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
 (provide make-main-frame show-find-bar! hide-find-bar!
          find! replace-current! replace-all! focus-editor! main-frame main-canvas main-tabs
@@ -13,7 +16,8 @@
          register-submenu!
          register-start-screen! main-start-panel start-screen-shown? show-start-screen!
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
-         register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!)
+         register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
+         main-document-view)
 
 (define frame #f)
 (define (main-frame) frame)
@@ -87,6 +91,7 @@
 ;; and a detached canvas never receives them.
 (define (focus-editor!)
   (cond [(and show-start-screen? start-panel) (send start-panel focus-default!)]
+        [shown-view (send (current-document) take-focus!)]
         [canvas (send canvas focus)]))
 
 ;; The fallback when no feature module has called register-start-screen! (isolated tests that
@@ -263,6 +268,7 @@
   (build-status-bar!)
 
   (add-hook! 'buffers-changed refresh-tabs!)
+  (add-hook! 'buffers-changed release-closed-views!)
   (add-hook! 'buffers-changed recompute-start-screen!)
   (add-hook! 'current-buffer-changed
              (lambda (b)
@@ -305,10 +311,38 @@
 
 (define (show-buffer! b)
   (send canvas set-editor b)
-  (send canvas fit-measure!)
-  (send canvas set-canvas-background (canvas-background))
+  (define doc (buffer-document b))
+  (define view (and (is-a? doc document-view<%>) (view-for! b doc)))
+  (set! shown-view view)
+  (send tabs change-children (lambda (cs) (list (or view canvas))))
   (update-title!)
-  (send canvas focus))
+  (cond [view (send doc take-focus!)]
+        [else (send canvas fit-measure!)
+              (send canvas set-canvas-background (canvas-background))
+              (send canvas focus)]))
+
+;; ---- document views -----------------------------------------------------------
+;; One view per document, made the first time its tab shows and kept while the tab is open (a
+;; native view is costly to rebuild on every tab switch); released when the tab closes, since
+;; hiding frees nothing native (docs/spikes/docx-view.md, item 7).
+(define views (make-hasheq))          ; document -> (cons buffer view)
+(define shown-view #f)
+(define (main-document-view) shown-view)
+(define (view-for! b doc)
+  (cdr (or (hash-ref views doc #f)
+           (let ([v (cons b (send doc make-view tabs))])
+             (hash-set! views doc v)
+             v))))
+(define (release-closed-views!)
+  (define open (all-buffers))
+  (for ([(doc b+v) (in-hash (hash-copy views))])
+    (unless (and (memq (car b+v) open) (eq? (buffer-document (car b+v)) doc))
+      (hash-remove! views doc)
+      (define was-shown? (eq? shown-view (cdr b+v)))
+      (send tabs change-children (lambda (cs) (remq (cdr b+v) cs)))
+      (send doc release-view!)
+      ;; a reloaded tab has a new document: show its view in place of the old one
+      (when was-shown? (set! shown-view #f) (show-buffer! (current-buffer))))))
 
 (define (tab-label b)
   (string-append (if (send b is-modified?) "• " "") (send b get-name)))

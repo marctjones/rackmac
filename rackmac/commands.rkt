@@ -5,13 +5,32 @@
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/path
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "input.rkt"
          "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
-         "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt")
+         "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
+         "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
+         "definition-site.rkt" "show-definition.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-quit? palette-items palette-matches command-description
-         confirm-discard-changes confirm-save-changes
+         confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
          builtin-command-names reveal-argv launch! quick-open-fallback!)
 
 (define (t) (current-buffer))
+(define (d) (current-document))
 (define (ext?) (extending-selection?))
+
+;; rd-surface (docs/RICH-DOCUMENTS-DESIGN.md §4.2): `(t)` is the tab, for what belongs to the file
+;; (its path, name, Language, line endings); `(d)` is the document commands edit (document.rkt's
+;; document<%>), which is the tab itself unless a model owns the document, as in a .docx. Commands
+;; that work on a text%'s lines, words and caret apply only to a text% document: a document with a
+;; view of its own handles those keys there. Nothing here computes from a document's positions
+;; unless it is a text%, so a table, whose selection is cells, gets the same Edit commands.
+(define (text-document?) (is-a? (d) text%))
+;; Undo, Redo, Cut and Paste ask the text% when there is one; a model's document can do them
+;; whenever it is not read-only (the model keeps its own undo log).
+(define (can-edit? op)
+  (define doc (d))
+  (if (is-a? doc text%) (send doc can-do-edit-operation? op) (not (send doc read-only-reason))))
+;; The list with the keyboard, if any (Copy, Select All, Find and Save act on it first; see Copy
+;; below). A parameter so tests can stand in for the keyboard focus, which a hidden window never has.
+(define projection-in-focus (make-parameter focused-text-projection))
 
 ;; run-code-only (#288): a code Language is one whose chain includes prog-mode, the mirror of
 ;; status-defaults.rkt's `prose-mode?` (text-mode). Run Selection/Run Document, Toggle Comment
@@ -167,13 +186,13 @@
   (quick-open-fallback!))
 
 (define-command (save)
-  #:when (lambda () (or (send (t) is-modified?) (not (send (t) get-path))))
+  #:when (lambda () (and (not ((projection-in-focus))) (or (send (t) is-modified?) (not (send (t) get-path)))))
   #:icon "save"
   #:aliases ("write file" "save document")
   #:help "Save the document to its file (asks for a name the first time)."
   #:title "Save" #:menu "File" #:menu-order 22 #:keys ("Mod-s")
   #:doc "Write the document to its file, asking for a name if it has none."
-  (save-buffer! (t)))
+  (if ((projection-in-focus)) (message list-save-note) (save-buffer! (t))))
 
 (define-command (save-as)
   #:icon "save-as"
@@ -304,6 +323,7 @@
 (define eol-choices '(("\n" . "LF (Unix, macOS)") ("\r\n" . "CRLF (Windows)") ("\r" . "CR (Classic Mac)")))
 
 (define-command (set-line-endings)
+  #:when text-document?
   #:aliases ("line endings" "convert line endings" "crlf" "eol")
   #:help "Choose which line-ending characters this document is saved with."
   #:title "Line Endings…"
@@ -322,6 +342,7 @@
 ;; The status bar's encoding segment (RM-087) opens this for now; changing the encoding
 ;; from here is left for a later issue (#87 stays open for "save as UTF-8").
 (define-command (show-encoding)
+  #:when text-document?
   #:aliases ("file encoding" "character encoding")
   #:help "Show the character encoding this document is saved with."
   #:title "File Encoding"
@@ -356,14 +377,15 @@
                      #:title (if (= n 9) "Go to Last Tab" (format "Go to Tab ~a" n))
                      #:aliases (list (format "tab ~a" n) "switch tab")
                      #:help (if (= n 9) "Switch to the last tab." (format "Switch to tab number ~a." n))
-                     #:keys (list (format "Mod-~a" n))))
+                     #:keys (list (format "Mod-~a" n))
+                     #:site (quote-srcloc)))
 
 (define-command (print-document)
   #:icon "print"
   #:aliases ("print" "printout")
   #:help "Print the document."
   #:title "Print…" #:menu "File" #:menu-order 28 #:keys ("Mod-p")   ; last of the group, as in every macOS File menu
-  (send (t) print #t #t 'standard (ui-parent)))
+  (if (text-document?) (send (t) print #t #t 'standard (ui-parent)) (send (d) print-document!)))
 
 (define init-template #<<TEMPLATE
 #lang rackmac
@@ -453,50 +475,73 @@ TEMPLATE
 ;; ---- editing -------------------------------------------------------------
 
 (define-command (undo)
-  #:when (lambda () (send (t) can-do-edit-operation? 'undo))
+  #:when (lambda () (can-edit? 'undo))
   #:icon "undo"
   #:aliases ("history" "revert change")
   #:help "Undo the last change."
   #:title "Undo" #:menu "Edit" #:menu-order 10 #:keys ("Mod-z")
-  (send (t) undo))
+  (send (d) undo))
 
 (define-command (redo)
-  #:when (lambda () (send (t) can-do-edit-operation? 'redo))
+  #:when (lambda () (can-edit? 'redo))
   #:icon "redo"
   #:aliases ("redo change")
   #:help "Redo a change you undid."
   #:title "Redo" #:menu "Edit" #:menu-order 11
   #:keys/mac ("Mod-Shift-z") #:keys/windows ("Ctrl-y" "Ctrl-Shift-z")
-  (send (t) redo))
+  (send (d) redo))
+
+;; Copy, Select All, Find and Save act on the list that has the keyboard, when one has
+;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): the Library's lists, the outline, a panel. Copy takes its
+;; selected rows; Find asks for the words and selects the next row with them; Save is not offered,
+;; since a list is not a file. Otherwise they act on the current document.
+(define (can-copy?)
+  (define doc (d))
+  (if (is-a? doc text%) (send doc can-do-edit-operation? 'copy) #t))
+(define ask-find-in-list
+  (make-parameter (lambda (title) (get-text-from-user "Find" (format "Find in ~a:" title) (ui-parent) ""))))
+(define list-query #f)
+;; Find Next/Previous in the focused list with the last words searched there; #f when no list has
+;; the keyboard (the find bar handles it).
+(define (find-in-list! dir)
+  (define p ((projection-in-focus)))
+  (and p (is-a? p list-projection<%>)
+       (begin (when list-query (send p projection-find! list-query dir)) #t)))
+(define list-save-note "A list is not a file. Use Open as Document to save a copy.")
 
 (define-command (cut)
-  #:when (lambda () (send (t) can-do-edit-operation? 'cut))
+  #:when (lambda () (can-edit? 'cut))
   #:icon "cut"
   #:aliases ("cut selection")
   #:help "Remove the selected text and put it on the clipboard."
   #:title "Cut" #:menu "Edit" #:menu-order 20 #:keys ("Mod-x")
-  (send (t) cut))
+  (send (d) cut))
 (define-command (copy)
-  #:when (lambda () (send (t) can-do-edit-operation? 'copy))
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (can-copy?)))
   #:icon "copy"
   #:aliases ("copy selection")
   #:help "Copy the selected text to the clipboard."
   #:title "Copy" #:menu "Edit" #:menu-order 21 #:keys ("Mod-c")
-  (send (t) copy))
+  (define p ((projection-in-focus)))
+  (if p (copy-projection! p) (send (d) copy)))
 (define-command (paste)
-  #:when (lambda () (send (t) can-do-edit-operation? 'paste))
+  #:when (lambda () (can-edit? 'paste))
   #:icon "paste"
   #:aliases ("paste clipboard")
   #:help "Insert the clipboard contents at the cursor."
   #:title "Paste" #:menu "Edit" #:menu-order 22 #:keys ("Mod-v")
-  (send (t) paste))
+  (send (d) paste))
 (define-command (select-all)
   #:icon "select-all"
   #:aliases ("select everything")
   #:help "Select the whole document."
   #:title "Select All" #:menu "Edit" #:menu-order 23 #:keys ("Mod-a")
-  (send (t) set-position 0 (send (t) last-position)))
+  (define p ((projection-in-focus)))
+  (cond [p (when (is-a? p list-projection<%>) (send p projection-select-all!))]
+        [(text-document?) (send (d) set-position 0 (send (d) last-position))]
+        [else (send (d) select-all)]))
 (define-command (select-line)
+  #:when text-document?
   #:icon "select-all"
   #:aliases ("select current line")
   #:help "Select the current line."
@@ -511,7 +556,14 @@ TEMPLATE
   #:aliases ("search" "find in document")
   #:help "Search for text in this document."
   #:title "Find…" #:menu "Edit" #:menu-order 30 #:keys ("Mod-f")
-  (show-find-bar! #f))
+  (define p ((projection-in-focus)))
+  (cond [(not p) (show-find-bar! #f)]
+        [(is-a? p list-projection<%>)
+         (define q ((ask-find-in-list) (send p projection-title)))
+         (when (and q (not (string=? q "")))
+           (set! list-query q)
+           (unless (send p projection-find! q 'forward) (message "No rows match \"~a\"." q)))]
+        [else (message "This list cannot be searched.")]))
 (define-command (replace)
   #:icon "replace"
   #:aliases ("find and replace" "substitute")
@@ -524,14 +576,14 @@ TEMPLATE
   #:aliases ("next match" "search again")
   #:help "Jump to the next match."
   #:title "Find Next" #:menu "Edit" #:menu-order 32 #:keys/mac ("Mod-g") #:keys/windows ("F3")
-  (find! 'forward))
+  (unless (find-in-list! 'forward) (find! 'forward)))
 (define-command (find-previous)
   #:icon "arrow-up"
   #:aliases ("previous match")
   #:help "Jump to the previous match."
   #:title "Find Previous" #:menu "Edit" #:menu-order 33
   #:keys/mac ("Mod-Shift-g") #:keys/windows ("Shift-F3")
-  (find! 'backward))
+  (unless (find-in-list! 'backward) (find! 'backward)))
 
 ;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
 ;; bar's Ln/Col segment, which opens this, already shows for code documents only).
@@ -664,6 +716,7 @@ TEMPLATE
 (define (indent-string b) (send b local-ref 'indent-string "  "))
 
 (define-command (indent-or-insert)
+  #:when text-document?
   #:aliases ("tab" "insert tab" "indent")
   #:help "Indent the selected lines, or insert an indent at the cursor."
   #:title "Insert Indent" #:keys ("Tab")
@@ -710,6 +763,7 @@ TEMPLATE
              (when (> n 0) (send b delete start (+ start n)))]))))
 
 (define-command (newline-and-indent)
+  #:when text-document?
   #:aliases ("newline" "return" "enter")
   #:help "Start a new line that keeps the current indentation."
   #:title "Newline and Indent" #:keys ("Enter")
@@ -724,32 +778,38 @@ TEMPLATE
 ;; Motion (Shift extends the selection automatically; see input.rkt) ----------
 
 (define-command (word-left)
+  #:when text-document?
   #:aliases ("previous word")
   #:help "Move the cursor to the start of the previous word."
   #:title "Word Left" #:keys/mac ("Alt-Left") #:keys/windows ("Ctrl-Left")
   (send (t) move-position 'left (ext?) 'word))
 (define-command (word-right)
+  #:when text-document?
   #:aliases ("next word")
   #:help "Move the cursor to the end of the next word."
   #:title "Word Right" #:keys/mac ("Alt-Right") #:keys/windows ("Ctrl-Right")
   (send (t) move-position 'right (ext?) 'word))
 (define-command (line-start)
+  #:when text-document?
   #:aliases ("home")
   #:help "Move the cursor to the start of the line."
   #:title "Line Start" #:keys ("Home") #:keys/mac ("Mod-Left")
   (send (t) move-position 'left (ext?) 'line))
 (define-command (line-end)
+  #:when text-document?
   #:aliases ("end")
   #:help "Move the cursor to the end of the line."
   #:title "Line End" #:keys ("End") #:keys/mac ("Mod-Right")
   (send (t) move-position 'right (ext?) 'line))
 (define-command (doc-start)
+  #:when text-document?
   #:aliases ("top of document")
   #:help "Move the cursor to the start of the document."
   #:title "Document Start" #:keys/mac ("Mod-Up") #:keys/windows ("Ctrl-Home")
   (define b (t))
   (if (ext?) (send b set-position 0 (send b get-end-position)) (send b set-position 0)))
 (define-command (doc-end)
+  #:when text-document?
   #:aliases ("bottom of document")
   #:help "Move the cursor to the end of the document."
   #:title "Document End" #:keys/mac ("Mod-Down") #:keys/windows ("Ctrl-End")
@@ -758,11 +818,13 @@ TEMPLATE
       (send b set-position (send b get-start-position) (send b last-position))
       (send b set-position (send b last-position))))
 (define-command (page-up)
+  #:when text-document?
   #:aliases ("previous page")
   #:help "Move up by one screen."
   #:title "Page Up" #:keys ("PageUp")
   (send (t) move-position 'up (ext?) 'page))
 (define-command (page-down)
+  #:when text-document?
   #:aliases ("next page")
   #:help "Move down by one screen."
   #:title "Page Down" #:keys ("PageDown")
@@ -775,16 +837,19 @@ TEMPLATE
   (send b delete))
 
 (define-command (delete-word-back)
+  #:when text-document?
   #:aliases ("delete previous word")
   #:help "Delete the word before the cursor."
   #:title "Delete Word Back" #:keys/mac ("Alt-Backspace") #:keys/windows ("Ctrl-Backspace")
   (delete-by! 'left 'word))
 (define-command (delete-word-forward)
+  #:when text-document?
   #:aliases ("delete next word")
   #:help "Delete the word after the cursor."
   #:title "Delete Word Forward" #:keys/mac ("Alt-Delete") #:keys/windows ("Ctrl-Delete")
   (delete-by! 'right 'word))
 (define-command (delete-to-line-start)
+  #:when text-document?
   #:aliases ("delete to start of line")
   #:help "Delete from the cursor back to the start of the line."
   #:title "Delete to Line Start" #:keys/mac ("Mod-Backspace")
@@ -797,18 +862,21 @@ TEMPLATE
   (run-hook 'theme-changed))
 
 (define-command (zoom-in)
+  #:when text-document?
   #:icon "zoom-in"
   #:aliases ("bigger text" "increase font size")
   #:help "Make the text bigger."
   #:title "Zoom In" #:menu "View" #:menu-order 10 #:keys ("Mod-=" "Mod-Shift-=")
   (set-font-size! (add1 font-size)) (run-hook 'theme-changed))
 (define-command (zoom-out)
+  #:when text-document?
   #:icon "zoom-out"
   #:aliases ("smaller text" "decrease font size")
   #:help "Make the text smaller."
   #:title "Zoom Out" #:menu "View" #:menu-order 11 #:keys ("Mod--")
   (set-font-size! (sub1 font-size)) (run-hook 'theme-changed))
 (define-command (zoom-reset)
+  #:when text-document?
   #:icon "zoom-reset"
   #:aliases ("reset zoom" "default font size")
   #:help "Return the text to its normal size."
@@ -816,6 +884,7 @@ TEMPLATE
   (set-font-size! (default-font-size)) (run-hook 'theme-changed))
 
 (define-command (toggle-word-wrap)
+  #:when text-document?
   #:icon "wrap"
   #:aliases ("line wrap")
   #:help "Wrap long lines to fit the window, or let them run off the edge."
@@ -864,12 +933,16 @@ TEMPLATE
 ;; Order: recents, then the commands that apply to the current document, then the ones whose
 ;; #:when says they do not (Toggle Comment in a note). fuzzy-filter* sorts stably by score, so
 ;; this order also settles ties once a query is typed; nothing is left out, every command can
-;; still be found and read about by name.
-(define (palette-items)
+;; still be found and read about by name. The exception is a document that is not a text% (a
+;; .docx): most commands are about a text%'s lines and caret and never apply there, so the palette
+;; lists only what does; Explain a Command (#:all? #t) still lists everything.
+(define (palette-items #:all? [all? #f])
   (define recents (filter values (map find-command (recent-commands))))
   (define others (filter (lambda (c) (not (memq c recents))) (all-commands)))
   (define-values (enabled disabled) (partition command-enabled? others))
-  (define ordered (append recents enabled disabled))
+  (define ordered (if (or all? (text-document?))
+                      (append recents enabled disabled)
+                      (append (filter command-enabled? recents) enabled)))
   (for/list ([c (in-list ordered)])
     (list (command-title c) (or (command-shortcut (command-name c)) "") (command-name c)
           (command-search-fields c) (command-category-label c))))
@@ -889,6 +962,7 @@ TEMPLATE
   (when choice (run-command/safe choice)))
 
 (define-command (set-language)
+  #:when text-document?                ; a document a model owns keeps the Language that reads it
   #:icon "language"
   #:aliases ("language mode" "change language" "syntax")
   #:help "Choose what kind of document this is, for coloring and shortcuts."
@@ -1000,15 +1074,30 @@ TEMPLATE
    (if (string=? (command-help c) "") "" (string-append (command-help c) "\n\n"))
    (if (null? (command-aliases c)) "" (format "Also known as: ~a\n" (string-join (command-aliases c) ", ")))
    (format "Shortcut: ~a\n" (or (command-shortcut name) "none"))
+   (let ([loc (definition-site 'command name)]) (if loc (format "Defined in ~a\n" (site-label loc)) ""))
    (if (string=? (command-doc c) "") "" (string-append "\n" (command-doc c) "\n"))))
+
+;; The palette's footer names where the highlighted command was defined (ui/palette.rkt).
+(command-site-label (lambda (name) (let ([loc (definition-site 'command name)]) (and loc (site-label loc)))))
 
 (define-command (describe-command)
   #:icon "help"
   #:aliases ("describe command" "explain command" "help command")
   #:help "Read what a command does."
   #:title "Explain a Command…" #:menu "Help" #:menu-order 12
-  (define choice (palette-pick "Describe Command" (palette-items)))
+  (define choice (palette-pick "Describe Command" (palette-items #:all? #t)))
   (when choice (show-text-buffer! "Help" (command-description choice))))
+
+;; Menu items cannot carry a right-click menu, so this is a command's Show Definition
+;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §5): pick a command, open the file it was defined in at its
+;; line (Rackmac's own source read-only), or say where it is built in.
+(define-command (show-command-definition)
+  #:icon "help"
+  #:aliases ("go to command definition" "where is this command defined" "command source")
+  #:help "Open the file a command was defined in, at its line."
+  #:title "Show Definition of a Command…" #:menu #f
+  (define choice (palette-pick "Show Definition" (palette-items #:all? #t)))
+  (when choice (show-definition-of 'command choice)))
 
 (define-command (about)
   #:icon "info"
@@ -1019,4 +1108,9 @@ TEMPLATE
            (length (all-commands))))
 
 ;; Names of every command defined above; a test pins this list so a rename cannot slip through.
-(define builtin-command-names (map command-name (all-commands)))
+;; By where each was defined, since the modules required above register commands of their own.
+(define (defined-here? name)
+  (define loc (definition-site 'command name))
+  (define src (and loc (srcloc-source loc)))
+  (and (path-string? src) (equal? (file-name-from-path src) (string->path "commands.rkt"))))
+(define builtin-command-names (filter defined-here? (map command-name (all-commands))))
