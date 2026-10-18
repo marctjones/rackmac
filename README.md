@@ -283,9 +283,15 @@ where the source page changes, and each block's Docling label in the left margin
 and recovery write the JSON back byte for byte (`rackmac/docling/json.rkt` keeps key order and
 number spellings; every ground-truth file in Docling's own repository round-trips). The text of a
 paragraph can be edited in place: typing, deleting, pasting and undo change only that item's `text`
-and `orig` in the saved file (`rackmac/docling/sync.rkt`); list markers, labels, tables, pictures,
-comments and the joining spaces between runs are not editable yet, and Enter does nothing until
-items can be split. A schema newer than Rackmac reads opens read-only. Bold, Italic, Strikethrough, Underline, Superscript, Subscript and Insert Link apply to whole words (Docling joins
+and `orig` in the saved file (`rackmac/docling/sync.rkt`). Enter splits an item in two of the same label
+(the new one takes the first's children), Backspace at a paragraph's start joins it to the one before when
+both are the same kind of text, Paragraph Type (palette: Title, Heading 1–6, Text, List Item, Code, Formula,
+Caption, Footnote, Checkbox) changes the label, ⌥↑ and ⌥↓ move a paragraph with what is under it, and Move
+to Furniture / Move to Body change its layer; each is one undo step. A new list item gets the next marker in
+the pattern of the one before it, and nothing renumbers until Renumber List. Show Source Page opens a window
+that follows the cursor and outlines the paragraph's box on the page it came from; File > Open with Docling…
+(only when the `docling` command is installed) converts a PDF, Word or other file beside itself and opens it.
+Tables, pictures, comments and the joining spaces between runs are not editable yet. A schema newer than Rackmac reads opens read-only. Bold, Italic, Strikethrough, Underline, Superscript, Subscript and Insert Link apply to whole words (Docling joins
 runs with a space) as one undo step; Show JSON (⌥⌘U) shows the document's JSON, read-only; the Outline lists
 titles and section headers. Show Block
 Labels and Show Page Headers and Footers are in the command palette. Code: `rackmac/docling/`,
