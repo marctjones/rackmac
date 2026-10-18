@@ -4,9 +4,12 @@
 ;; the project's own code, so (docs/PUBLISHING-DESIGN.md principle 4):
 ;;   - it starts only when asked for: nothing here runs on open or on save;
 ;;   - it always runs in a separate process (never in Rackmac's), started as `racket -l- raco
-;;     pollen start` in the project folder, which is what the `raco` launcher itself runs, so no
-;;     separate `raco` has to be found. That process leads its own process group, so Stop kills the
-;;     server and anything it started;
+;;     pollen start --local` in the project folder, which is what the `raco` launcher itself runs,
+;;     so no separate `raco` has to be found. That process leads its own process group, so Stop
+;;     kills the server and anything it started;
+;;   - it listens on this Mac only: `--local` makes Pollen bind to 127.0.0.1. Without it Pollen
+;;     listens on every network address and says "permitting access to all clients", so anyone on
+;;     the same network could read the project's pages and run its code;
 ;;   - every project asks first, inside a Library folder or not (the server is not sandboxed, so a
 ;;     folder that synced or was shared into the Library is no reason to trust it), with the same
 ;;     kind of answerable parameter Preview uses (rackmac/scribble-preview.rkt); declining runs
@@ -45,7 +48,7 @@
   (make-parameter
    (lambda (project)
      (define racket (find-scribble-racket))
-     (and racket (list (path->string racket) "-l-" "raco" "pollen" "start")))))
+     (and racket (list (path->string racket) "-l-" "raco" "pollen" "start" "--local")))))
 
 ;; Seconds to wait for the server to say where it is before reporting that it did not.
 (define pollen-url-wait (make-parameter 15))
@@ -67,7 +70,8 @@
        (format "Start the Pollen server for “~a”?\n\n" name)
        (format "“~a” is not in your Library.\n\n" name))
    "Starting the server runs the code in this project, with your access to files and the "
-   "network. Only start servers for projects you trust."))
+   "network. Only start servers for projects you trust.\n\n"
+   "The server can be reached only from this Mac."))
 
 (define confirm-run-untrusted-pollen
   (make-parameter
@@ -288,7 +292,7 @@
   #:aliases ("pollen start" "start pollen" "run pollen server" "pollen preview" "serve pollen project")
   #:help "Start Pollen's preview server for this document's project, in a separate process."
   #:title "Start Pollen Server"
-  #:doc "Runs `raco pollen start` in this document's project folder (the nearest folder with a pollen.rkt, else the document's own folder) in a separate process, and says its web address in the Activity log. The project's code runs, so Rackmac asks first, once per project until you quit. Stop it with Stop Pollen Server; quitting Rackmac stops it too."
+  #:doc "Runs `raco pollen start --local` in this document's project folder (the nearest folder with a pollen.rkt, else the document's own folder) in a separate process, and says its web address in the Activity log. The server can be reached only from this Mac. The project's code runs, so Rackmac asks first, once per project until you quit. Stop it with Stop Pollen Server; quitting Rackmac stops it too."
   (void (start-pollen-server! (current-buffer))))
 
 (define-command (stop-pollen-server)
