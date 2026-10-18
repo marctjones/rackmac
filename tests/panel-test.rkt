@@ -49,7 +49,11 @@
   (remove-hook! 'panels-changed count!))
 
 (test-case "a panel goes in a known place, with a view and actions"
-  (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:place 'sidebar #:view (a-view))))
+  (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:place 'left #:view (a-view))))
+  (register-panel! 'test-side #:title "Side" #:place 'sidebar #:view (a-view))
+  (check-not-false (memq (find-panel 'test-side) (panels-for-place 'sidebar)) "the Library sidebar is a place")
+  (unregister-panel! 'test-side)
+  (check-exn exn:fail:contract? (lambda () (panel-action "x" void #:shown? (lambda (r) #t))) "#:shown? is a thunk")
   (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:view 'nope)))
   (check-exn exn:fail:contract? (lambda () (register-panel! 'bad #:title "x" #:view (a-view) #:actions '(1))))
   (check-false (find-panel 'bad)))

@@ -10,8 +10,9 @@
 ;; live-update hook: `document-restyled`, run by md-style.rkt for md-restyle-region (an edited
 ;; region) and for the whole document (open, Language change) -- rebuilding from it is how the
 ;; Outline "updates from md-restyle-region" (#298's acceptance criterion).
-(require racket/class "../headings.rkt" "../md-style.rkt" "../ui/outline.rkt")
-(provide empty-outline-text outline-rows-for heading-at-caret jump-to-heading!)
+(require racket/class racket/list "../headings.rkt" "../md-style.rkt" "../ui/outline.rkt" "../panel.rkt")
+(provide empty-outline-text outline-rows-for heading-at-caret jump-to-heading!
+         outline-panel-rows outline-panel-view)
 
 (define empty-outline-text "No headings yet. Start a line with # to make one.")
 
@@ -47,3 +48,40 @@
 ;; Up/Down can keep browsing the outline.
 (define (jump-to-heading! b h)
   (send b set-position (doc-heading-start h) (doc-heading-start h)))
+
+;; ---- the Outline as a panel description -------------------------------------------------------
+;; For the day the Library sidebar draws its sections with the panel renderers (docs/TEXT-FIRST-
+;; SURFACES-DESIGN.md §6, `tfs-panels`): the same headings as a tree-view, each heading under the
+;; nearest one above it with a lower level. Not registered as a panel: library/sidebar.rkt still
+;; draws the Outline with ui/outline.rkt, and a registered copy would show it twice.
+
+;; hs: headings in document order -> rows. A row's key is its level, label and how many earlier
+;; headings share both, so it stays the same across edits that leave the headings alone (and the
+;; selection survives a refresh); its data is the heading.
+(define (outline-panel-rows hs)
+  (define seen (make-hash))
+  (define keyed
+    (for/list ([h (in-list hs)])
+      (define k (list (doc-heading-level h) (heading-label h)))
+      (define n (hash-ref seen k 0))
+      (hash-set! seen k (add1 n))
+      (cons (append k (list n)) h)))
+  ;; the headings until the first one at `level` or lower, as rows; and the rest
+  (define (nest items level)
+    (let loop ([items items] [acc '()])
+      (cond
+        [(or (null? items) (<= (doc-heading-level (cdar items)) level)) (values (reverse acc) items)]
+        [else
+         (define h (cdar items))
+         (define-values (kids rest) (nest (cdr items) (doc-heading-level h)))
+         (loop rest (cons (row (caar items) (list (heading-label h)) h #:children kids) acc))])))
+  (define-values (rows rest) (nest keyed 0))
+  rows)
+
+;; document: a thunk giving the document whose headings are shown, or #f.
+(define (outline-panel-view #:document document)
+  (tree-view #:columns '("Outline")
+             #:rows (lambda () (define b (document)) (outline-panel-rows (if b (buffer-headings b) '())))
+             #:empty empty-outline-text
+             #:refresh-on '(headings-changed current-buffer-changed)
+             #:on-select (lambda (r) (define b (document)) (when b (jump-to-heading! b (row-data r))))))

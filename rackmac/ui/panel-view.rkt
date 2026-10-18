@@ -5,14 +5,21 @@
 ;;
 ;;   a title, the rows (a list-box%: one column for a list view, headed columns for a table or a
 ;;   tree, a tree's children indented under their parent), the selected row's detail (a read-only
-;;   multi-line field), a note line, and one button per action, enabled for the selected row.
+;;   multi-line field), a note line, and one button per action, enabled for the selected row and
+;;   hidden when the action's #:shown? says the document's format cannot store it.
+;;
+;; On the dark bench (#:surface 'bench, the Library sidebar's place) the rows are painted by
+;; rackmac/ui/bench-table.rkt instead, since a native list-box% draws the OS's light table there.
+;; Both row widgets have the same methods. list-box% is cell-based on macOS (an NSTableView fed by
+;; a data source), so neither builds a native view per row: hundreds of rows are cheap in both.
 ;;
 ;; The rows are a `list-projection<%>` (rackmac/projection.rkt), so Copy, Select All, Find and Open
 ;; as Document can reach them without any code in the panel's owner. The view asks for its rows
 ;; again after each hook its description names, and removes those hooks when it is disposed, so a
 ;; panel that unloads with its extension leaves nothing behind.
 (require racket/class racket/gui/base racket/list racket/string
-         "../panel.rkt" "../hook.rkt" "../projection.rkt" "../patch.rkt" "../text-first.rkt")
+         "../panel.rkt" "../hook.rkt" "../projection.rkt" "../patch.rkt" "../text-first.rkt"
+         "bench-table.rkt")
 
 ;; A document view reads an open tab before the file, as the settings file does.
 (document-text-reader text-first-read)
@@ -24,7 +31,7 @@
   (class* list-box% (list-projection<%>)
     (init parent)
     (init-field view title [on-change void] [on-default void])
-    (define entries '())     ; (listof (cons depth row)) in display order; '() when empty
+    (define entries (vector))     ; (cons depth row) in display order; empty when no rows
     (define ncols (length (view-columns view)))
     (define keep? (if (pair? (view-filters view)) (cdr (car (view-filters view))) (lambda (r) #t)))
     (define/public (set-filter! pred) (set! keep? pred))
@@ -42,9 +49,9 @@
     ;; Asks the view for its rows and shows them, keeping the selection on the same keys.
     (define/public (reload!)
       (define kept (map (lambda (d+r) (row-key (cdr d+r))) (selected-entries)))
-      (set! entries (flatten-rows (filter keep? ((view-rows view)))))
+      (set! entries (list->vector (flatten-rows (filter keep? ((view-rows view))))))
       (cond
-        [(null? entries)
+        [(zero? (vector-length entries))
          (send/apply this set (list (view-empty view)) (build-list (sub1 ncols) (lambda (_) (list ""))))]
         [else
          (define (cells d+r)
@@ -52,30 +59,30 @@
            (for/list ([k (in-range ncols)])
              (define c (if (< k (length cs)) (list-ref cs k) ""))
              (if (= k 0) (string-append (make-string (* 4 (car d+r)) #\space) c) c)))
-         (define rows (map cells entries))
+         (define rows (for/list ([d+r (in-vector entries)]) (cells d+r)))
          (send/apply this set (for/list ([k (in-range ncols)]) (map (lambda (r) (list-ref r k)) rows)))
-         (for ([d+r (in-list entries)] [i (in-naturals)]
+         (for ([d+r (in-vector entries)] [i (in-naturals)]
                #:when (member (row-key (cdr d+r)) kept))
            (select i #t))]))
 
     (define (selected-entries)
-      (if (null? entries)
-          '()
-          (for/list ([i (in-list (get-selections))] #:when (< i (length entries))) (list-ref entries i))))
+      (for/list ([i (in-list (get-selections))] #:when (< i (vector-length entries))) (vector-ref entries i)))
 
     ;; The first selected row, or #f.
     (define/public (selected-row)
       (define es (selected-entries))
       (and (pair? es) (cdr (car es))))
 
-    (define/public (row-count) (length entries))
-    (define/public (rows) (map cdr entries))
+    (define/public (row-count) (vector-length entries))
+    (define/public (rows) (for/list ([d+r (in-vector entries)]) (cdr d+r)))
 
     ;; Selects the row with `key` alone (programmatically: no on-change), or clears the
     ;; selection for #f or a key that is not shown. #t when a row was selected.
     (define/public (select-key! key)
       (clear-selection!)
-      (define i (and key (index-where entries (lambda (d+r) (equal? (row-key (cdr d+r)) key)))))
+      (define i (and key (for/first ([d+r (in-vector entries)] [i (in-naturals)]
+                                     #:when (equal? (row-key (cdr d+r)) key))
+                           i)))
       (when i (select i #t) (set-first-visible-item (max 0 (- i 3))))
       (and i #t))
 
@@ -86,23 +93,23 @@
 
     ;; ---- text-projection<%> and list-projection<%> ----
     (define/public (projection-title) title)
-    (define/public (projection-text) (string-join (map line entries) "\n"))
+    (define/public (projection-text) (string-join (for/list ([d+r (in-vector entries)]) (line d+r)) "\n"))
     (define/public (projection-selected-text)
       (define es (selected-entries))
       (and (pair? es) (string-join (map line es) "\n")))
     (define/public (projection-select-all!)
-      (unless (null? entries)
-        (for ([i (in-range (length entries))]) (select i #t))
+      (unless (zero? (vector-length entries))
+        (for ([i (in-range (vector-length entries))]) (select i #t))
         (on-change)))
     (define/public (projection-find! query [dir 'forward])
-      (define n (length entries))
+      (define n (vector-length entries))
       (define q (string-foldcase query))
       (define start (let ([sel (get-selections)]) (if (pair? sel) (car sel) (if (eq? dir 'forward) -1 n))))
       (define hit
         (and (> n 0) (not (string=? q ""))
              (for/first ([k (in-range 1 (add1 n))]
                          #:when (let ([i (modulo (if (eq? dir 'forward) (+ start k) (- start k)) n)])
-                                  (string-contains? (string-foldcase (line (list-ref entries i))) q)))
+                                  (string-contains? (string-foldcase (line (vector-ref entries i))) q)))
                (modulo (if (eq? dir 'forward) (+ start k) (- start k)) n))))
       (cond [hit (clear-selection!) (select hit #t) (set-first-visible-item (max 0 (- hit 3))) (on-change) #t]
             [else #f]))))
@@ -117,7 +124,7 @@
 
 (define panel-view%
   (class vertical-panel%
-    (init-field panel)
+    (init-field panel [surface 'paper])    ; 'paper (native rows) or 'bench (painted rows)
     (super-new [spacing 6] [border 8] [alignment '(left top)])
     (define v (panel-view panel))
     (define actions (panel-actions panel))
@@ -131,7 +138,8 @@
                 [callback (lambda (c e) (choose-filter! (send c get-selection)))])))
     (define form? (eq? (view-kind v) 'form))
     (define lst (and (not form?)
-                     (new panel-list% [parent this] [view v] [title (panel-title panel)]
+                     (new (if (eq? surface 'bench) bench-table% panel-list%)
+                          [parent this] [view v] [title (panel-title panel)]
                           [on-change (lambda () (selection-changed!))]
                           [on-default (lambda () (run-default!))])))
     ;; A form's controls, native: a check box, a choice, or a field applied on Return.
@@ -183,8 +191,11 @@
         (define h (lambda args (refresh!)))
         (add-hook! name h)
         (cons name h)))
+    (define disposed? #f)
     (define/public (dispose!)
+      (set! disposed? #t)
       (for ([n+h (in-list hooked)]) (remove-hook! (car n+h) (cdr n+h))))
+    (define/public (is-disposed?) disposed?)
 
     ;; ---- state ----
     (define/public (get-list) lst)
@@ -233,11 +244,19 @@
         (define s ((view-note v)))
         (send note set-label (or s "")))
       (for ([a+b (in-list buttons)])
-        (send (cdr a+b) enable (and ((panel-action-enabled? (car a+b)) r) #t))))
+        (define b (cdr a+b))
+        (define shown? (and ((panel-action-shown? (car a+b))) #t))
+        (unless (eq? shown? (send b is-shown?)) (send b show shown?))
+        (send b enable (and ((panel-action-enabled? (car a+b)) r) #t))))
 
     (define/public (action-enabled? label)
       (define a (findf (lambda (a) (equal? (panel-action-label a) label)) actions))
       (and a ((panel-action-enabled? a) (selected-row)) #t))
+
+    ;; Whether the action's button is shown now (#:shown?: the format may not store the action).
+    (define/public (action-shown? label)
+      (define a+b (findf (lambda (a+b) (equal? (panel-action-label (car a+b)) label)) buttons))
+      (and a+b (send (cdr a+b) is-shown?)))
 
     ;; Runs the action named `label` (tests, and anything that wants a panel's own action).
     (define/public (run-action-named! label)
@@ -251,7 +270,7 @@
     (define (run-action! a)
       (when (and lst (view-path v)) (send lst reload!))
       (define r (selected-row))
-      (when ((panel-action-enabled? a) r)
+      (when (and ((panel-action-shown? a)) ((panel-action-enabled? a) r))
         (define result ((panel-action-proc a) r))
         (when (and (view-path v) (pair? result) (andmap edit? result))
           (define path ((view-path v)))

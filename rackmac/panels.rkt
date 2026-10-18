@@ -4,11 +4,32 @@
 ;; each drawn by rackmac/ui/panel-view.rkt. frame.rkt only places the slot and shows or hides it;
 ;; this module decides what is in it. A panel shows once something asks for it (its own View
 ;; command, usually); the slot is shown exactly while at least one of its panels is. A panel
-;; registered with #:place 'dialog opens in a dialog of its own instead (show-panel-dialog!).
+;; registered with #:place 'dialog opens in a dialog of its own instead (show-panel-dialog!). A
+;; 'sidebar panel is drawn on the bench by make-sidebar-panel-view, which the Library sidebar's
+;; host calls; that host lands with library/sidebar.rkt, so today nothing calls it but tests.
 (require racket/class racket/gui/base racket/list
          "panel.rkt" "hook.rkt" "frame.rkt" "editor.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt")
 (provide panel-shown? set-panel-shown! panel-view-for shown-panel-names
-         make-panel-dialog show-panel-dialog!)
+         make-panel-dialog show-panel-dialog! make-sidebar-panel-view)
+
+;; ---- 'sidebar panels -------------------------------------------------------------------------
+
+;; A 'sidebar panel's view, its rows painted on the bench (rackmac/ui/bench-table.rkt), in parent.
+;; The caller disposes it (dispose!) when the sidebar drops it, which removes its hooks.
+(define sidebar-views (make-hasheq))   ; name -> the latest panel-view% made for it
+(define (make-sidebar-panel-view parent name)
+  (define p (find-panel name))
+  (unless (and p (eq? (panel-place p) 'sidebar))
+    (raise-argument-error 'make-sidebar-panel-view "the name of a registered 'sidebar panel" name))
+  (define v (new panel-view% [parent parent] [panel p] [surface 'bench]))
+  (hash-set! sidebar-views name v)
+  v)
+
+;; Is a 'sidebar panel drawn? Only while a sidebar view of it exists and is not disposed: until
+;; library/sidebar.rkt hosts them, a 'sidebar panel never says it is shown (a View command's tick).
+(define (sidebar-drawn? name)
+  (define v (hash-ref sidebar-views name #f))
+  (and v (not (send v is-disposed?)) (eq? (send v get-panel) (find-panel name))))
 
 ;; ---- 'dialog panels ----------------------------------------------------------------------------
 
@@ -34,7 +55,11 @@
 (define slot #f)            ; the slot's inner column, once the window exists
 (define views (make-hasheq)) ; name -> panel-view%
 
-(define (panel-shown? name) (and (memq name shown) (find-panel name) #t))
+(define (panel-shown? name)
+  (define p (find-panel name))
+  (and (memq name shown) p
+       (or (not (eq? (panel-place p) 'sidebar)) (sidebar-drawn? name))
+       #t))
 (define (shown-panel-names) (filter find-panel shown))
 (define (panel-view-for name) (hash-ref views name #f))
 

@@ -9,7 +9,8 @@
 ;; name: a symbol identifying the segment (unique; adding the same name again replaces it).
 ;; thunk: (-> (or/c string? #f)); #f hides the segment right now (e.g. no selection to show).
 ;; command: a command name (symbol) to run on click, or #f when the segment is not clickable.
-;; hint: shown in the message area on hover; #f falls back to the command's title.
+;; hint: shown in the message area on hover, a string or a thunk returning one (a hint that
+;; changes with the document); #f falls back to the command's title.
 ;; priority: lower segments are dropped first when the bar is too narrow for all of them.
 (struct status-segment (name thunk command hint priority) #:transparent)
 
