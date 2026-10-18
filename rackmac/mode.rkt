@@ -9,7 +9,8 @@
 ;; Language is often recognized by `#:sniff`, which sees the file's first bytes before anything
 ;; decodes them, so a zip is not mistaken for a binary file and a Docling JSON file is not
 ;; mistaken for any other .json.
-(require racket/list racket/string "keymap.rkt" "hook.rkt" "owner.rkt")
+(require racket/list racket/string syntax/location (for-syntax racket/base)
+         "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
          mode-display-name mode-chain mode-keymaps mode-local find-highlighter mode-codec
          mode-for-path mode-user-keymap sniff-size)
@@ -39,14 +40,21 @@
                         #:label [label #f]             ; what users see, e.g. "Plain Text"
                         #:first-line [first-line #f]   ; regexp: a document whose first line matches is this Language
                         #:sniff [sniff #f]             ; byte regexp or (bytes -> any), on the file's first bytes
-                        #:codec [codec #f])            ; a codec: the file is not the document's text
+                        #:codec [codec #f]             ; a codec: the file is not the document's text
+                        #:site [site #f])              ; where it was defined (a srcloc), for Show Definition
   (define old (hash-ref modes name #f))
+  (define old-site (set-site! 'mode name (or site (extension-site))))
   (hash-set! modes name (mode name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
                               sniff codec))
-  (register-undo! 'mode (lambda () (if old (hash-set! modes name old) (hash-remove! modes name))))
+  (register-undo! 'mode (lambda ()
+                          (restore-site! 'mode name old-site)
+                          (if old (hash-set! modes name old) (hash-remove! modes name))))
   (run-hook 'mode-registered name))
 
-(define-syntax-rule (define-mode name arg ...) (register-mode! 'name arg ...))
+;; The use records its own srcloc (definition-site.rkt), as define-command does.
+(define-syntax (define-mode stx)
+  (syntax-case stx ()
+    [(_ name arg ...) (quasisyntax (register-mode! 'name #:site (quote-srcloc #,stx) arg ...))]))
 
 (define (find-mode name) (hash-ref modes name #f))
 
