@@ -361,6 +361,7 @@ cut from `main` at `3b80380`.
 | `bb19807` | **Docling Phase 1**: the read-only viewer. `rackmac/docling/json.rkt` and `model.rkt` (pure), `rackmac/docling-view.rkt`, `docling-table.rkt`, `docling-picture.rkt`, `lang-docling.rkt`; ten Docling sample files in `tests/data/docling/` (MIT); README, DEVELOPMENT.md and CI updated |
 | `e67ec8f` | Track 0 follow-up for Track 4: `decode-text` (no line-ending change), no normalize pass without a CR, a one-pass `normalize-eol` |
 | `c0b54d1` | `main` merged in (Track 3's panel API and Comments panel, the Pollen test fix) |
+| `9fbe975` | **`dl-format`**: `rackmac/docling/format.rkt` (pure, whole-word toggles and links), `docling-view.rkt` `docling-format!` (one undo step), Bold/Italic/Strikethrough/Insert Link through `md-format.rkt`'s new `inline-format` local, Underline (⌘U), Superscript, Subscript; `docling-format-test` 9, `docling-format-edit-test` 8, format edits in the lens-law editor test |
 | `7ad8bb6` | **`dl-sync`** (branch `track-2-docling-editor`): the page is editable. `rackmac/docling-edit.rkt` (item-head and join snips, `editor-blocks`, the edit guard, the paste converter), `rackmac/docling/sync.rkt` (pure: `blocks->jdoc`, `delete-items`, `tree-problems`), the view styling from the snips, `buffer.rkt`'s `edit-guard` local and head-snip caret rule, `doc-text.rkt`'s `head-snip<%>`; the `docling-enter` command (does nothing yet). Tests: `docling-sync-test` 10, `docling-sync-law-test` 2 and `docling-edit-law-test` 2 (rackmac-lens laws on random documents from `tests/docling-gen.rkt`), `docling-edit-test` 16 |
 
 Tests at `c0b54d1`: `raco test tests` passes, 1142 tests, 0 failures (the whole directory, `pollen-server-test.rkt`
@@ -380,8 +381,10 @@ palette commands; their settings are in Settings, category Docling. Phase 1 is r
 Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
 
 1. **`dl-sync`** (L): **done at `7ad8bb6`** (§10.1, §10.6).
-2. **`dl-format`** (M): ⌘B, ⌘I, ⌘U, strikethrough, super- and subscript, ⌘K on runs, across run boundaries.
-3. **`dl-oracle`** (S): validate saved files with `docling-core` when installed; skip otherwise.
+2. **`dl-format`** (M): **done at `9fbe975`** (§3 rule 2: whole words).
+3. **`dl-oracle`** (S): **done** (`tests/docling-oracle.rkt`, `docling-oracle-test.rkt`): validates saved files with
+   `docling-core` when installed; skips otherwise. **Not yet run against docling-core** (not installed on the
+   development Mac): the first run where it is installed is the real check.
 4. **`dl-comments-view`** (M), can run beside 1–3: comments in the shared Comments panel instead of inline lines.
    Needs Track 3's `de853d1` on `main` (provider capabilities and the kind filter); it was not on `main` on
    2026-10-17. Use Track 3's session store: `make-session-store`, `session-store-set!` at load and after every
@@ -484,9 +487,12 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
   item (heading, list item, item with children) keeps its place with `text` "" and the group as its first child,
   the shape the Word reader writes for list items. New items are appended to their array; deletions renumber later
   `$ref`/`self_ref` values, as `_delete_items` does. A new run's `prov` is a copy with its `charspan` recomputed
-  as `[offset, offset+length]` in the paragraph (runs joined by one space). This was written from the design and
-  the corpus, not from docling-core's source (not installed here): append-on-add is the assumption to check
-  against `document.py` when `dl-oracle` has a checkout.
+  as `[offset, offset+length]` in the paragraph (runs joined by one space). Checked against docling-core's
+  `document.py` (main, 2026-10-17, read over the web): `add_text` appends to `self.texts` and to the parent's
+  `children` with `self_ref` `#/texts/<next>`; `_delete_items` also removes the items' descendants and shifts
+  `self_ref`, `parent`, `children`, `captions`, `footnotes`, `references`, `comments`, table-cell and graph-cell
+  references down; `add_inline_group` creates a group with `name` and no `label` argument (files in the corpus
+  carry `label: "inline"` and so do ours).
 - **Guards** (`docling-edit-allowed?`, the Language's `edit-guard` local, consulted by `buffer%`'s `can-insert?` and
   `can-delete?`, not during undo, redo or decoration swaps): typing and deleting only inside the text of a text
   paragraph, after its head and before its line break, and a deletion only of plain text (never a join). The view's

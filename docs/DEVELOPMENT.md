@@ -45,7 +45,9 @@ Rules for anyone (person or agent) changing this repository.
 - Run everything: `raco make rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt tests/*.rkt main.rkt && raco test tests`
 - Docling documents: `tests/data/docling/` holds a few of Docling's own sample files (MIT, see the README
   there). `RACKMAC_DOCLING_CORPUS=<a docling checkout> raco test tests/docling-json-test.rkt` also
-  round-trips every ground-truth JSON in Docling's repository.
+  round-trips every ground-truth JSON in Docling's repository. When Python and `docling-core` are installed,
+  `tests/docling-oracle-test.rkt` also loads saved documents with `DoclingDocument.load_from_json`; without them it
+  says so and skips.
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
 - `rackmac-lens/` (docs/TEXT-FIRST-SURFACES-DESIGN.md §9) is a tiny sibling package, `racket/base` only: the
