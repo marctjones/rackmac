@@ -6,10 +6,17 @@
 ;; landed it. Panels (rackmac/ui/panel-view.rkt) implement it; so will the picker, the Library
 ;; lists and the outline (tfs-projection).
 (require racket/class "document.rkt")
-(provide text-projection<%> list-projection<%>)
+(provide text-projection<%> list-projection<%> note-projection-focus! last-focused-projection)
 
 (define list-projection<%>
   (interface (text-projection<%>)      ; projection-text, projection-title
     projection-selected-text           ; -> (or/c string #f): the selected rows, in projection-text's format
     projection-select-all!             ; -> void
     projection-find!))                 ; string (or/c 'forward 'backward) -> boolean: select the next match
+
+;; The projection that last had the keyboard. Open as Document runs from the palette, which takes
+;; the keyboard itself, so it acts on the list the person was in before. Held weakly: a closed
+;; window's list is not kept alive by having been focused once.
+(define last-focused (make-weak-box #f))
+(define (note-projection-focus! p) (set! last-focused (make-weak-box p)))
+(define (last-focused-projection) (weak-box-value last-focused #f))

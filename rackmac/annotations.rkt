@@ -16,26 +16,55 @@
 ;; edit touches its range, because its replacement was written against the old text.
 (require racket/class racket/list racket/string
          "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "insert-date.rkt"
-         (only-in "markdown-lib.rkt" edit edit-start edit-end map-position))
-(provide (struct-out annotation) (struct-out reply)
+         "patch.rkt")
+(provide (struct-out annotation) (struct-out reply) make-annotation make-reply
+         annotation-capabilities
          make-annotation-provider annotation-provider?
          annotation-provider-list annotation-provider-add! annotation-provider-update!
          annotation-provider-editable annotation-provider-reveal! annotation-provider-accept!
-         annotation-provider-reject!
+         annotation-provider-reject! annotation-provider-capabilities annotation-provider-ids-at-selection
          register-annotation-provider! annotation-provider-for
          make-session-store session-store? session-store-set! session-annotations
          offset-range? annotation-range annotation-quote
          document-annotations find-annotation annotations-editable annotation-at
+         annotation-capable? annotation-ids-at-selection
          new-comment! new-suggestion! reply-to! resolve-annotation! reopen-annotation!
          can-accept? accept-suggestion! reject-suggestion! reveal-annotation!
          review->markdown review-note-name)
 
 ;; id: any equal?-comparable value the store picks. anchor: document.rkt's anchor; its locator is
 ;; an offset range (start . end) in a document a text% owns, and anything its provider chooses in
-;; one a model owns. time: seconds. kind: 'comment or 'suggestion. replacement: a suggestion's new
-;; text, else #f. state: 'open, 'resolved or 'outdated.
-(struct annotation (id anchor author time text kind replacement state replies) #:transparent)
-(struct reply (author time text) #:transparent)
+;; one a model owns (a .docx: ((block-id . offset) . (block-id . offset))). time: seconds, or #f
+;; when the file records none. kind: 'comment or 'suggestion. replacement: a suggestion's new text
+;; ("" to delete), else #f. state: 'open, 'resolved or 'outdated. The two optional fields, beyond
+;; the Shared foundations' model: detail, a line shown under the text (a formatting change's
+;; "Bold, Heading 2", whose replacement equals its text); outcome, how a resolved suggestion ended:
+;; 'accepted, 'rejected, or #f (a comment, or nobody said).
+;;
+;; Build them with make-annotation and make-reply: the positional constructors grow when a field
+;; is added, the keyword ones do not.
+(struct annotation (id anchor author time text kind replacement state replies detail outcome) #:transparent)
+(struct reply (author time text id) #:transparent)   ; id: the store's, or #f (a .docx reply is its own w:comment)
+
+(define (make-annotation #:id id #:anchor anchor #:text [text ""]
+                         #:author [author (me)] #:time [time (now)]
+                         #:kind [kind 'comment] #:replacement [replacement #f] #:state [state 'open]
+                         #:replies [replies '()] #:detail [detail #f] #:outcome [outcome #f])
+  (unless (anchor? anchor) (raise-argument-error 'make-annotation "anchor?" anchor))
+  (unless (memq kind '(comment suggestion)) (raise-argument-error 'make-annotation "(or/c 'comment 'suggestion)" kind))
+  (unless (memq state '(open resolved outdated))
+    (raise-argument-error 'make-annotation "(or/c 'open 'resolved 'outdated)" state))
+  (unless (memq outcome '(#f accepted rejected))
+    (raise-argument-error 'make-annotation "(or/c #f 'accepted 'rejected)" outcome))
+  (unless (or (not time) (real? time)) (raise-argument-error 'make-annotation "(or/c real? #f)" time))
+  (unless (and (string? text) (string? author)) (raise-argument-error 'make-annotation "strings for #:text and #:author" (list text author)))
+  (unless (or (not replacement) (string? replacement)) (raise-argument-error 'make-annotation "(or/c string? #f)" replacement))
+  (unless (or (not detail) (string? detail)) (raise-argument-error 'make-annotation "(or/c string? #f)" detail))
+  (unless (and (list? replies) (andmap reply? replies)) (raise-argument-error 'make-annotation "(listof reply?)" replies))
+  (annotation id anchor author time text kind replacement state replies detail outcome))
+
+(define (make-reply text #:author [author (me)] #:time [time (now)] #:id [id #f])
+  (reply author time text id))
 
 (define (offset-range? loc)
   (and (pair? loc) (exact-nonnegative-integer? (car loc)) (exact-nonnegative-integer? (cdr loc))
@@ -60,14 +89,24 @@
 ;; reveal!, accept!, reject!: doc annotation -> void. The defaults handle offset ranges: reveal
 ;; selects the range, accept replaces it by the replacement as one undo step, reject changes
 ;; nothing in the document.
-(struct annotation-provider (list add! update! editable reveal! accept! reject!))
+;; capabilities: doc -> the actions the format can store, from annotation-capabilities (a Docling
+;; comment has no replies, resolved state or suggestions); the panel offers only those. Default:
+;; all of them. editable stays the overall read-only reason.
+;; ids-at-selection: doc -> the ids of the annotations under the selection, for the panel to
+;; follow; the default reads an offset-range selection (get-start-position, get-end-position).
+(struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection))
+
+(define annotation-capabilities '(add edit delete reply resolve suggest))
 
 (define (make-annotation-provider #:list lister #:add! add! #:update! update!
                                   #:editable [editable (lambda (doc) #t)]
                                   #:reveal! [reveal! default-reveal!]
                                   #:accept! [accept! default-accept!]
-                                  #:reject! [reject! (lambda (doc a) (void))])
-  (annotation-provider lister add! update! editable reveal! accept! reject!))
+                                  #:reject! [reject! (lambda (doc a) (void))]
+                                  #:capabilities [capabilities (lambda (doc) annotation-capabilities)]
+                                  #:ids-at-selection [ids-at-selection #f])
+  (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
+                       (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))
@@ -188,6 +227,24 @@
   (and (pair? hits)
        (argmin (lambda (a) (let-values ([(s e) (annotation-range a)]) (- e s))) hits)))
 
+;; The open annotations under an offset selection (or the caret), narrowest first.
+(define (default-ids-at-selection lister doc)
+  (define s (send doc get-start-position))
+  (define e (send doc get-end-position))
+  (define hits
+    (for/list ([a (in-list (lister doc))]
+               #:when (eq? (annotation-state a) 'open)
+               #:when (let-values ([(as ae) (annotation-range a)]) (and as (<= as s) (<= e ae))))
+      a))
+  (map annotation-id (sort hits < #:key (lambda (a) (let-values ([(as ae) (annotation-range a)]) (- ae as))))))
+
+(define (annotation-ids-at-selection doc)
+  ((annotation-provider-ids-at-selection (annotation-provider-for doc)) doc))
+
+;; Can doc's format store this action? (one of annotation-capabilities)
+(define (annotation-capable? doc cap)
+  (and (memq cap ((annotation-provider-capabilities (annotation-provider-for doc)) doc)) #t))
+
 ;; ---- changing -------------------------------------------------------------------------------
 
 (define id-counter 0)
@@ -195,9 +252,11 @@
 (define (now) ((current-clock)))
 (define (me) (setting-ref 'author-name))
 
-(define (check-editable who doc)
+(define (check-editable who doc [cap #f])
   (define e (annotations-editable doc))
-  (unless (eq? e #t) (raise-user-error who "~a" e)))
+  (unless (eq? e #t) (raise-user-error who "~a" e))
+  (when (and cap (not (annotation-capable? doc cap)))
+    (raise-user-error who "this document's format cannot store that")))
 
 (define (add! doc a)
   (define stored ((annotation-provider-add! (annotation-provider-for doc)) doc a))
@@ -215,29 +274,29 @@
       (raise-argument-error 'annotations "an annotation of this document" a)))
 
 (define (new-comment! doc start end text)
-  (check-editable 'new-comment! doc)
-  (add! doc (annotation (next-id) (make-anchor doc (cons start end)) (me) (now) text 'comment #f 'open '())))
+  (check-editable 'new-comment! doc 'add)
+  (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor doc (cons start end)) #:text text)))
 
 (define (new-suggestion! doc start end replacement [text ""])
-  (check-editable 'new-suggestion! doc)
-  (add! doc (annotation (next-id) (make-anchor doc (cons start end)) (me) (now) text 'suggestion replacement
-                        'open '())))
+  (check-editable 'new-suggestion! doc 'suggest)
+  (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor doc (cons start end)) #:text text
+                             #:kind 'suggestion #:replacement replacement)))
 
 (define (reply-to! doc a text)
-  (check-editable 'reply-to! doc)
+  (check-editable 'reply-to! doc 'reply)
   (define c (current doc a))
-  (update! doc (struct-copy annotation c [replies (append (annotation-replies c) (list (reply (me) (now) text)))])))
+  (update! doc (struct-copy annotation c [replies (append (annotation-replies c) (list (make-reply text)))])))
 
 (define (resolve-annotation! doc a)
-  (check-editable 'resolve-annotation! doc)
+  (check-editable 'resolve-annotation! doc 'resolve)
   (update! doc (struct-copy annotation (current doc a) [state 'resolved])))
 
 (define (reopen-annotation! doc a)
-  (check-editable 'reopen-annotation! doc)
+  (check-editable 'reopen-annotation! doc 'resolve)
   (define c (current doc a))
   (unless (eq? (annotation-state c) 'resolved)
     (raise-user-error 'reopen-annotation! "only a resolved comment or suggestion can be reopened"))
-  (update! doc (struct-copy annotation c [state 'open])))
+  (update! doc (struct-copy annotation c [state 'open] [outcome #f])))
 
 ;; An open suggestion whose anchor is current, in a document whose annotations can change.
 (define (can-accept? doc a)
@@ -257,6 +316,7 @@
   (define after (or (find-annotation doc (annotation-id c)) c))
   (update! doc (struct-copy annotation after
                             [state 'resolved]
+                            [outcome 'accepted]
                             [anchor (if s
                                         (make-anchor doc (cons s (+ s (string-length (annotation-replacement c)))))
                                         (annotation-anchor after))])))
@@ -265,7 +325,7 @@
   (check-editable 'reject-suggestion! doc)
   (define c (current doc a))
   ((annotation-provider-reject! (annotation-provider-for doc)) doc c)
-  (update! doc (struct-copy annotation (current doc c) [state 'resolved])))
+  (update! doc (struct-copy annotation (current doc c) [state 'resolved] [outcome 'rejected])))
 
 (define (reveal-annotation! doc a)
   ((annotation-provider-reveal! (annotation-provider-for doc)) doc (current doc a)))
@@ -279,6 +339,7 @@
   (if (> (string-length flat) limit) (string-append (substring flat 0 (sub1 limit)) "…") flat))
 
 (define (author-label s) (if (string=? (string-trim s) "") "no name" s))
+(define (when-label secs) (if secs (date-time-string secs) "no date"))
 
 (define (indented text) ; continuation lines of a list item
   (string-join (for/list ([l (in-list (string-split text "\n" #:trim? #f))]) (string-append "  " l)) "\n"))
@@ -292,9 +353,12 @@
     (define head
       (string-append
        (if (eq? (annotation-kind a) 'suggestion) "- **Suggestion**" "- **Comment**")
-       (format " by ~a, ~a" (author-label (annotation-author a)) (date-time-string (annotation-time a)))
-       (if (eq? (annotation-state a) 'open) "" (format " (~a)" (annotation-state a)))
+       (format " by ~a, ~a" (author-label (annotation-author a)) (when-label (annotation-time a)))
+       (cond [(annotation-outcome a) => (lambda (o) (format " (~a)" o))]
+             [(eq? (annotation-state a) 'open) ""]
+             [else (format " (~a)" (annotation-state a))])
        (cond
+         [(annotation-detail a) => (lambda (d) (format ": ~a." (one-line d)))]
          ;; a resolved suggestion's anchor sits on whatever the text is now, so only the
          ;; suggested text is reported for it
          [(and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved))
@@ -306,7 +370,7 @@
     (define body (if (string=? (string-trim (annotation-text a)) "") '() (list (indented (annotation-text a)))))
     (define replies
       (for/list ([r (in-list (annotation-replies a))])
-        (format "  - Reply by ~a, ~a: ~a" (author-label (reply-author r)) (date-time-string (reply-time r))
+        (format "  - Reply by ~a, ~a: ~a" (author-label (reply-author r)) (when-label (reply-time r))
                 (one-line (reply-text r) 400))))
     (string-join (append (list head) body replies) "\n"))
   (string-append

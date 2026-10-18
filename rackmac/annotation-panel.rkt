@@ -13,7 +13,7 @@
          "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
          "fileio.rkt" "insert-date.rkt")
 (provide ask-comment-text ask-reply-text panel-document save-review-as-note!
-         annotation-summary annotation-detail)
+         annotation-summary annotation-detail-text)
 
 ;; Dialogs that ask something are parameters, so tests answer them.
 (define ask-comment-text
@@ -33,9 +33,11 @@
 
 (define (who s) (if (string=? (string-trim s) "") "No name" s))
 
-;; The list's first column: a comment's first line, or what a suggestion would change.
+;; The list's first column: a comment's first line, or what a suggestion would change (a
+;; formatting change says so through its detail, since its text does not change).
 (define (annotation-summary doc a)
   (cond
+    [(and (eq? (annotation-kind a) 'suggestion) (annotation-detail a)) (first-line (annotation-detail a))]
     [(and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved))
      (format "Suggested “~a”" (first-line (annotation-replacement a)))]
     [(eq? (annotation-kind a) 'suggestion)
@@ -45,21 +47,27 @@
     [else (first-line (annotation-text a))]))
 
 (define (state-label a)
-  (case (annotation-state a) [(resolved) "Resolved"] [(outdated) "Outdated"] [else "Open"]))
+  (case (annotation-outcome a)
+    [(accepted) "Accepted"]
+    [(rejected) "Rejected"]
+    [else (case (annotation-state a) [(resolved) "Resolved"] [(outdated) "Outdated"] [else "Open"])]))
 
-(define (annotation-detail doc a)
+(define (when-label secs) (if secs (date-time-string secs) "No date"))
+
+(define (annotation-detail-text doc a)
   (define q (annotation-quote doc a))
   (string-join
    (filter values
-           (list (format "~a · ~a · ~a" (who (annotation-author a)) (date-time-string (annotation-time a))
+           (list (format "~a · ~a · ~a" (who (annotation-author a)) (when-label (annotation-time a))
                          (state-label a))
                  (and q (not (string=? q "")) (format "On “~a”" (first-line q)))
-                 (and (eq? (annotation-kind a) 'suggestion)
+                 (annotation-detail a)
+                 (and (eq? (annotation-kind a) 'suggestion) (not (annotation-detail a))
                       (format "Replace with “~a”" (annotation-replacement a)))
                  (and (not (string=? (string-trim (annotation-text a)) "")) (annotation-text a))
                  (and (pair? (annotation-replies a))
                       (string-join (for/list ([r (in-list (annotation-replies a))])
-                                     (format "~a, ~a: ~a" (who (reply-author r)) (date-time-string (reply-time r))
+                                     (format "~a, ~a: ~a" (who (reply-author r)) (when-label (reply-time r))
                                              (reply-text r)))
                                    "\n"))))
    "\n"))
@@ -95,6 +103,9 @@
         (if (null? as) "" (format "~a open, ~a resolved or outdated" open (- (length as) open)))])]))
 
 (define (editable? d) (and d (eq? (annotations-editable d) #t)))
+;; Editable, and the format can store this action (a Docling comment has no replies or
+;; resolved state).
+(define (can? d cap) (and (editable? d) (annotation-capable? d cap)))
 (define (thread r) (and r (row-data r)))
 (define (state-of r) (and (thread r) (annotation-state (thread r))))
 (define (suggestion? r) (and (thread r) (eq? (annotation-kind (thread r)) 'suggestion)))
@@ -106,21 +117,26 @@
   #:place 'right
   #:view (tree-view #:columns '("Comment" "By")
                     #:rows thread-rows
-                    #:detail (lambda (r) (define d (panel-document)) (if d (annotation-detail d (thread r)) ""))
+                    #:detail (lambda (r) (define d (panel-document)) (if d (annotation-detail-text d (thread r)) ""))
                     #:note note-line
                     #:empty "No comments yet. Select text, then choose Edit > New Comment…"
                     #:refresh-on '(annotations-changed current-buffer-changed buffers-changed)
-                    #:on-select (lambda (r) (define d (panel-document)) (when d (reveal-annotation! d (thread r)))))
+                    #:on-select (lambda (r) (define d (panel-document)) (when d (reveal-annotation! d (thread r))))
+                    ;; a negotiated .docx can carry hundreds of tracked changes beside a few comments
+                    #:filters (list (cons "All" (lambda (r) #t))
+                                    (cons "Comments" (lambda (r) (eq? (annotation-kind (thread r)) 'comment)))
+                                    (cons "Suggestions and changes"
+                                          (lambda (r) (eq? (annotation-kind (thread r)) 'suggestion)))))
   #:actions
   (list (panel-action "Reply…"
                       (with-document (lambda (d a)
                                        (define s ((ask-reply-text) "Reply"))
                                        (when (and s (not (string=? (string-trim s) ""))) (reply-to! d a s))))
-                      #:when (lambda (r) (and r (editable? (panel-document)))))
+                      #:when (lambda (r) (and r (can? (panel-document) 'reply))))
         (panel-action "Resolve" (with-document resolve-annotation!)
-                      #:when (lambda (r) (and (eq? (state-of r) 'open) (editable? (panel-document)))))
+                      #:when (lambda (r) (and (eq? (state-of r) 'open) (can? (panel-document) 'resolve))))
         (panel-action "Reopen" (with-document reopen-annotation!)
-                      #:when (lambda (r) (and (eq? (state-of r) 'resolved) (editable? (panel-document)))))
+                      #:when (lambda (r) (and (eq? (state-of r) 'resolved) (can? (panel-document) 'resolve))))
         (panel-action "Accept" (with-document accept-suggestion!)
                       #:when (lambda (r) (define d (panel-document))
                                (and d (suggestion? r) (can-accept? d (thread r)))))
@@ -130,16 +146,18 @@
                       (lambda (r) (define d (panel-document)) (when d (save-review-as-note! d)))
                       #:when (lambda (r) (define d (panel-document)) (and d (pair? (document-annotations d)))))))
 
-;; Moving the caret into commented text selects its thread (without revealing it again).
+;; Moving the caret into commented text selects its thread (without revealing it again). The
+;; document's provider says which annotations are under the selection (a .docx view knows its
+;; own selection); a model-owned document runs 'status-changed when its selection moves.
 (add-hook! 'status-changed
            (lambda ()
              (define v (panel-view-for 'comments))
              (define d (panel-document))
              (when (and v d)
-               (define a (annotation-at d (send d get-start-position)))
+               (define ids (annotation-ids-at-selection d))
                (define sel (send v selected-row))
-               (when (and a (not (and sel (equal? (annotation-id (row-data sel)) (annotation-id a)))))
-                 (send v select-key! (annotation-id a))))))
+               (when (and (pair? ids) (not (and sel (member (annotation-id (row-data sel)) ids))))
+                 (send v select-key! (car ids))))))
 
 ;; ---- Save Review as Note --------------------------------------------------------------------
 
@@ -191,7 +209,7 @@
   #:title "New Comment…" #:menu "Edit" #:menu-order 55
   #:when (lambda ()
            (define d (panel-document))
-           (and d (< (send d get-start-position) (send d get-end-position)) (editable? d)))
+           (and d (< (send d get-start-position) (send d get-end-position)) (can? d 'add)))
   (define d (panel-document))
   (define s ((ask-comment-text) "New Comment"))
   (when (and s (not (string=? (string-trim s) "")))

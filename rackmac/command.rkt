@@ -2,8 +2,8 @@
 ;; The command registry: the spine of the editor. Menus, the palette, keymaps and
 ;; help all read from it. Pure (no GUI).
 (require (for-syntax racket/base syntax/parse "keymap.rkt")
-         racket/list racket/string
-         "keymap.rkt" "hook.rkt" "platform.rkt" "owner.rkt")
+         racket/list racket/string syntax/location
+         "keymap.rkt" "hook.rkt" "platform.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out command) define-command register-command!
          find-command all-commands run-command run-command/safe
          default-title command-shortcut extending-selection?
@@ -51,7 +51,8 @@
                            #:when [when-thunk #f]
                            #:checked [checked #f]
                            #:checked-title [checked-title #f]
-                           #:checked-icon [checked-icon #f])
+                           #:checked-icon [checked-icon #f]
+                           #:site [site #f])         ; where it was defined (define-command records it)
   (unless (hash-has-key? definition-order name)
     (set! counter (add1 counter))
     (hash-set! definition-order name counter))
@@ -60,8 +61,10 @@
              (command name title doc category menu
                       (or menu-order (* 1000 (hash-ref definition-order name)))
                       proc aliases help icon when-thunk checked checked-title checked-icon))
+  (define old-site (set-site! 'command name site))
   (register-undo! 'command
                   (lambda ()
+                    (restore-site! 'command name old-site)
                     (if old (hash-set! registry name old) (hash-remove! registry name))
                     (run-hook 'command-registered name)))
   ;; The declared keys are always recorded for display (cheat sheet, README, the palette's
@@ -109,9 +112,10 @@
      #:do [(check-key-strings! (attribute keys))
            (check-key-strings! (attribute keys/mac))
            (check-key-strings! (attribute keys/win))]
-     #'(begin
+     #`(begin
          (define (name) body ...)
          (register-command! 'name name
+                            #:site (quote-srcloc #,stx)
                             #:title (~? title (default-title 'name))
                             #:doc (~? doc "")
                             #:category (~? cat #f)

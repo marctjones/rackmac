@@ -11,7 +11,7 @@ first, changed only by positional patches (§2); (2) whether settings move to a 
 (3) whether Show Definition is visible to everyone or only behind a setting (§5, §12); (4) whether the panel
 description API (§6), which Track 1 waits on, joins `rackmac/api` at API version 1 or ships as experimental;
 (5) where the shared lens-law test helper lives (§9); (6) who owns the files no track has been given yet (§11).
-The work items are in §11._
+The work items are in §11; §13 is the current status and the next steps._
 
 ## 0. The problem
 
@@ -528,8 +528,14 @@ _As built (2026-10-17):_ rackmac/annotations.rkt holds the model, the providers
 Language and found through `mode-chain`) and the session store (`make-session-store`, `session-store-set!`), which
 carries offset-range anchors on `'text-edited`. rackmac/annotation-panel.rkt is the Comments panel, View > Show
 Comments, Edit > New Comment… and Save Review as Note (`<title> — Review.md` beside the file, never over an
-earlier one; an untitled document's review opens as a new note). One gap in the model: Accept and Reject both end
-in `resolved`, so a review cannot say which happened, and a resolved suggestion is reported as what it suggested.
+earlier one; an untitled document's review opens as a new note). After Tracks 1 and 2 reviewed the interface:
+two optional fields beyond the foundations' model, `detail` (a formatting change's "Bold, Heading 2") and `outcome`
+(`'accepted`, `'rejected` or `#f`, so a review says which); `time` may be `#f`; replies carry an optional `id`;
+build both with `make-annotation` and `make-reply`. Providers add `#:capabilities` (what the format can store: a
+Docling comment has no replies, resolved state or suggestions) and `#:ids-at-selection` (a model-owned view knows
+its own selection). The panel filters All, Comments, or Suggestions and changes; a `list-box%` holds 10,000 rows in
+about 1 ms (measured, hidden window), so hundreds of tracked changes need no lazy list. `session-store-set!`
+replaces a document's annotations outright, which is what a Docling re-render needs.
 
 **Phasing.** The model, the panel and read-only display go ahead. Anything that writes a comment or suggestion into
 a file waits on the owner's decision on foundations item 8 (`rd-comments-edit`, `dl-comments-edit`).
@@ -609,6 +615,21 @@ which they already write.
 
 ## 11. Work items
 
+_Status, 2026-10-17 (branch claude/frosty-haslett-f6d254), after the owner's go-ahead and file assignments:_
+
+| Key | State |
+|---|---|
+| `tfs-patch` | built (bbdf036): rackmac/patch.rkt; rackmac-markdown only exports `normalize-edits` (the base-only split was outside "exports only", so patch.rkt still loads the inline parser) |
+| `tfs-lens-laws` | built (30f0e95): the package `rackmac-lens` |
+| `tfs-srcloc` | built (b67e2c8, a03dacc); still requests: `define-mode` (Track 0), the Go to Tab loop's `#:site` (Track 1) |
+| `tfs-headings` | built (1b8f6bc) |
+| `tfs-show-definition` | built (001ba0a); the Explain a Command and palette-footer lines are Track 1's (commands.rkt) |
+| `tfs-projection` | built (3f216c0); the Copy, Select All, Find and Save dispatch is Track 1's, at `rd-surface` |
+| `tfs-settings-lang` | built (5455b4f), recorded in REPLAN §6 as the owner's decision |
+| `tfs-settings-provenance` | built (a7697c7) |
+| `tfs-annotation-model`, `tfs-annotation-panel` | built (602a5f6, ad7a4c8, de853d1) |
+| `tfs-panels` | partly (602a5f6, 5dea8e1): `'right` and `'dialog`, list, table, tree, form and document views; the `'sidebar` place and Recent, Folders and the Outline on the renderers wait on library/sidebar.rkt |
+
 Sizes as in REPLAN and docs/MARKDOWN-DESIGN.md §6.3: `S` under half a day, `M` one to two days, `L` three to five.
 Smallest first. `tfs-patch`, `tfs-lens-laws`, `tfs-srcloc` and `tfs-headings` depend on nothing and can start in
 any order once the owner says go. **Files** marks Track 3's own files plainly, other tracks' files as requests, and
@@ -680,6 +701,117 @@ Show Definition. *Export `rackmac/ui/*`*: the fastest path to new UI, but it fre
 API, and every extension would re-implement focus, Copy and Find, which is weakness 4 multiplied by the number of
 extensions. The proposal keeps native controls everywhere a person looks, and gets the buffer's powers from text:
 the file underneath a durable surface, or the projection of an ephemeral one.
+
+## 13. Status and next steps (2026-10-17)
+
+_The brief for the session that continues Track 3. Branch `claude/frosty-haslett-f6d254`, with main merged at
+55234b3 (main at de558ad); not pushed. Full suite after CI's compile line: 1,156 app tests in 88 files and 163 in
+rackmac-markdown and rackmac-lens. The one exception is a known startup crash, under Gotchas._
+
+### 13.1 Built
+
+| Area | Commits | What |
+|---|---|---|
+| Panel API and the right-hand slot | 602a5f6, 5dea8e1 | `define-panel` and the views (list, table, tree, form, document); `'right` and `'dialog` places; the native renderer; rackmac/text-first.rkt (read and patch a file, its open tab first) |
+| Annotations and the Comments panel | ad7a4c8, de853d1 | the model on Track 0's anchor and `author-name`; providers per Language (`#:capabilities`, `#:ids-at-selection` and the rest); the session store; `detail`, `outcome`, `time` may be `#f`, reply ids; the kind filter; Save Review as Note |
+| Headings as a Language capability | 1b8f6bc | `register-headings-provider!` through `mode-chain`; Markdown's provider; `'headings-changed` |
+| Sites (srcloc) | b67e2c8, a03dacc | `define-command`, `define-setting`, `define-panel`; the toolbar, context and status registries; `setting-set!` and `bind-key!` in `rackmac/api` as macros that still work as plain functions |
+| Show Definition | 001ba0a | right-click on toolbar buttons, status segments, Settings rows; the built-in fallback |
+| Text projections | 3f216c0 | Library lists, Outline, picker, panels; the picker's own ⌘C and ⌘A; Open as Document |
+| The patch library | bbdf036 | rackmac/patch.rkt; rackmac-markdown exports `normalize-edits` |
+| The lens-law helper | 30f0e95 | the package `rackmac-lens` |
+| The settings language | 5455b4f, a7697c7 | `#lang rackmac/settings`, migration, patching an open tab; values code sets are session-only and read-only in the dialog; `setting-save!` |
+| Merges | 601968c, 5c92e48, 71d4501, 55234b3 | Track 0 at 684262e and 900c303; main at cf07c97 and de558ad |
+
+### 13.2 Owner decisions applied
+
+- **Files (all four groups).** Registries and Show Definition: toolbar.rkt, context-menu.rkt, status.rkt,
+  ui/toolbar-panel.rkt, ui/status-bar.rkt. Picker, sidebar, outline: picker.rkt, ui/sidebar.rkt, ui/outline.rkt, with
+  the painting kept reusable for Track 4's grid. api.rkt, compatibly: new names carry a `panel-` prefix, and a test
+  checks that an extension defining `row` still compiles. Markdown patch files, exports only: main.rkt's contracts and
+  one name on edits.rkt's provide line; md-doc.rkt unchanged.
+- **The settings reversal, with safeguards.** Built and recorded in REPLAN §6 as the owner's decision of 2026-10-17.
+- **The lens-law helper as its own package.** `rackmac-lens`, `racket/base` only; CI runs its tests.
+
+### 13.3 Next work items, in order
+
+| Key | Size | What | Blocked on |
+|---|---|---|---|
+| `tfs-panels` (rest) | M/L | the `'sidebar` place; Recent, Folders and the Outline drawn by the panel renderers; a painted table for the bench, its cell painter shareable with Track 4's ui/grid.rkt | the owner assigning library/sidebar.rkt |
+| `tfs-startup-crash` | S | investigated (Gotchas): racket/gui's own Cocoa setup, multi-file `raco test` only, rate drifting with time; left: see whether CI's macOS runner hits it, and if so report it upstream or run test files one per invocation | — |
+| `tfs-read-only-note` | S | when a read-only indicator or Activity line is built, read buffer%'s `read-only-reason`, and drop editor.rkt's older `file-note` for read-only files so the reason is not shown twice (Track 2's note) | — |
+| `tfs-capabilities-hide` | S | Track 2 asked for actions a format cannot store to be hidden; today they are disabled, since the renderer's buttons are fixed | — |
+| `tfs-activity-log` | M | the Activity log as the sink of REPLAN's logger receiver (§3.4), persisted, with a retention cap | REPLAN's `loggers` |
+| `tfs-keymap-lang` | S/M | `<config>/shortcuts.rkt` in `#lang rackmac/keymap`; `bind-key!` rows read-only with "Set by init.rkt, line N" (sites already recorded) | a Keyboard Shortcuts pane to write it |
+| `tfs-toolbar-layout`, `tfs-saved-searches`, `tfs-settings-scopes` | M, M, S | §11's Later list | — |
+
+Requests that belong to other tracks: Track 0, a site for `define-mode` (mode.rkt:49 is still a
+`define-syntax-rule`). Track 1, three things in commands.rkt: the Go to Tab loop's `#:site`; the "Defined in … line N"
+line in Explain a Command and the palette's footer, using `site-label` and `show-definition!`; and, at `rd-surface`,
+sending Copy, Select All, Find and Save to `focused-text-projection` (rackmac/projection-commands.rkt) before the
+current document.
+
+### 13.4 Waiting on the owner
+
+- library/sidebar.rkt, which blocks the rest of `tfs-panels`. Its Outline refresh line was already changed once,
+  for `'headings-changed`.
+- Show Definition for everyone (today, on right-click) or behind a "Show developer items" setting (§12 item 6).
+- The panel API at API version 1 (today: exported, with `panel-` names) or marked experimental (§12 item 5).
+- Shared foundations item 8 (comments and tracked changes in files). The Comments panel already handles it: a
+  provider's `#:editable` reason turns the changing actions off.
+
+### 13.5 Gotchas for a fresh session
+
+- **Compile before testing, with CI's line plus the settings folders:** `raco make -v rackmac/*.rkt rackmac/ui/*.rkt
+  rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/settings/*.rkt rackmac/settings/lang/*.rkt tests/*.rkt main.rkt
+  tools/*.rkt`. api.rkt and rackmac/lang/rackmac.rkt are reached only through eval.rkt's runtime path, so compiling a
+  test does not recompile them. A stale lang/rackmac.zo makes init.rkt fail with an "unbound identifier" or a
+  linklet mismatch, reported only in the Activity log. Stale .zo files also give struct:mode mismatches. Never
+  recompile while a suite runs: the running tests load the half-built tree.
+- **Read-only state.** `read-only-reason` on buffer% (Track 0) is the one read-only state. editor.rkt's `file-note`
+  repeats it for binary and Docling files, so read `read-only-reason`.
+- **The right-hand slot in frame.rkt**, which Track 1 builds on at `rd-surface`: `register-right-slot!` (a builder,
+  parent → (values panel shown?)), `main-right-slot`, `right-slot-shown?`, `set-right-slot-shown!`. `layout-rows!`
+  puts it after the document area; rackmac/panels.rkt fills it.
+- **Settings.**
+  - `<config>/settings.rkt` is parsed, never evaluated. settings.rktd is read once, to migrate, and kept with a
+    `.backup` copy.
+  - settings.rkt's own `setting-set!` writes the file; `rackmac/api`'s is session-only, and `setting-save!` writes.
+  - Tests read stored values with `stored-setting-value`. Migration runs once per config folder per process, so a
+    migration test needs a fresh `RACKMAC_HOME`.
+- **Constructors.** Build annotations with `make-annotation` and `make-reply`, keywords only: the positional
+  constructors grow when a field is added.
+- **Sites.** `quote-srcloc` records the source as a string, not a path.
+- **Hidden frames.** A painted list in a hidden frame needs `reflow-container` before hit-testing (the status
+  bar's).
+- **Parameters for tests.** Dialogs and side effects that tests must answer are parameters: `ask-comment-text`,
+  `ask-reply-text`, `definition-popup-shower`, `projection-clipboard-writer`, `settings-text-reader`,
+  `settings-file-writer`.
+- **Known flake: racket/gui crashes during startup in multi-file `raco test` runs.** On this Mac (macOS 27.0.1,
+  Racket 9.3 CS) a test process sometimes dies with "invalid memory reference" inside
+  gui-lib/mred/private/wx/cocoa/menu-bar.rkt's module body, racket/gui's own Cocoa setup. What was measured
+  (investigated 2026-10-17):
+  - **No Rackmac or test code has run.** A marker printed to stderr (unbuffered, even on a pipe) after the file's
+    requires never appeared in a crashing run.
+  - **Only in multi-file runs.** It happens only when `raco test` is given more than one file and so starts a
+    subprocess per file. During the stretch when it crashed most, 27 of 32 such runs crashed, while every
+    single-file run of the same file stayed clean (0 of 26: plain `racket`, the compilation manager, `--direct`
+    and `--process`).
+  - **The partner file doesn't matter.** It crashed with a partner that never loads racket/gui (8 of 8), and in
+    either order.
+  - **The rate drifts over tens of minutes.** It went from 8 of 8 to 0 of 8 and stayed at 0 in every configuration,
+    with nothing changed in between. The display stayed on throughout, and no other Racket GUI process ran at the
+    times that differed.
+  - **Not reproduced on its own.** Files that only load racket/gui (with and without no-front, with up to 256 MB
+    allocated first) never crashed. The file that did crash is annotation-panel-test.rkt, which sorts first;
+    copies of it under other names, or with markers added, crashed less often or not at all.
+  - **Ruled out:** a stale .zo (raco make found it up to date), `print-as-expression` (the only thing
+    racket/runtime-config sets), the compilation manager, and allocation pressure.
+
+  It looks upstream (racket/gui on macOS 27), not Rackmac. If it gets in the way: run each test file in its own
+  invocation (`for f in tests/*-test.rkt; do raco test "$f"; done`), which never crashed here; and watch whether
+  CI's macOS runner ever hits it. An upstream report would carry the stack, the macOS and Racket versions and these
+  rates.
 
 _The pointer to this document from DESIGN.md §1's principle line will be added when this branch is merged, on top
 of that line as db866ab rewrote it (the approved Shared foundations already name this document)._

@@ -15,10 +15,11 @@
 ;; Nothing here knows about documents or Markdown: rackmac/library/outline.rkt (#298) fills the
 ;; rows from the current document's headings (rackmac/headings.rkt) and says what activating a
 ;; row does (move the caret there).
-(require racket/class racket/gui/base racket/list
+(require racket/class racket/gui/base racket/list racket/string
          "tokens.rkt" "layout.rkt"
          (only-in "sidebar.rkt" row-font row-text-color marker-width text-width line-height
-                  truncate-to wrap-to double-click-ms wheel-step focus-ring!))
+                  truncate-to wrap-to double-click-ms wheel-step focus-ring! find-next-row)
+         "../projection.rkt")
 (provide (struct-out outline-row) heading-row empty-outline-row
          outline-list% layout-outline-rows draw-outline-rows (struct-out outline-slot))
 
@@ -102,7 +103,7 @@
 ;; only move the selection, never activate. on-selected: (row-or-#f) hears every change of
 ;; selection, quiet ones included.
 (define outline-list%
-  (class canvas%
+  (class* canvas% (list-projection<%>)
     (init-field [on-activate void] [on-selected void])
     (super-new [style '(no-autoclear)])
     (inherit get-client-size get-dc refresh has-focus? focus min-height set-canvas-background)
@@ -110,6 +111,7 @@
 
     (define rows '())
     (define selected #f)
+    (define all-selected? #f)       ; Select All on a one-row selection: Copy takes every row
     (define scroll 0)
     (define last-down #f)          ; (cons row milliseconds) of the last left click on a row
 
@@ -146,6 +148,7 @@
 
     ;; ---- selection ----
     (define (set-selected! r)
+      (set! all-selected? #f)
       (unless (eq? r selected)
         (set! selected r)
         (scroll-into-view! r)
@@ -161,6 +164,23 @@
 
     (define/public (activate-selected!) (when selected (on-activate selected 'key)))
     (define/public (refresh-colors!) (set-canvas-background (token 'bench)) (refresh))
+
+    ;; ---- list-projection<%> (rackmac/projection.rkt): the headings as text, indented by level.
+    (define (row-line r) (string-append (make-string (* 2 (max 0 (sub1 (outline-row-level r)))) #\space)
+                                        (outline-row-label r)))
+    (define (heading-rows) (filter outline-row-selectable? rows))
+    (define/public (projection-title) "Outline")
+    (define/public (projection-text) (string-join (map row-line (heading-rows)) "\n"))
+    (define/public (projection-selected-text)
+      (cond [all-selected? (projection-text)]
+            [(and selected (outline-row-selectable? selected)) (row-line selected)]
+            [else #f]))
+    (define/public (projection-select-all!) (set! all-selected? #t) (refresh))
+    (define/public (projection-find! query [dir 'forward])
+      (define hit (find-next-row (heading-rows) selected query dir outline-row-label))
+      (when hit (set! all-selected? #f) (set-selected! hit))
+      (and hit #t))
+
 
     ;; ---- scrolling ----
     (define (max-scroll)
@@ -188,7 +208,7 @@
       (define-values (w h) (get-client-size))
       (clamp-scroll!)
       (paint-to-dc (get-dc) w h))
-    (define/override (on-focus on?) (refresh))
+    (define/override (on-focus on?) (when on? (note-projection-focus! this)) (refresh))
     (define/override (on-size w h) (set! cache #f) (clamp-scroll!) (refresh))
 
     ;; ---- mouse ----

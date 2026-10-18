@@ -1,0 +1,80 @@
+#lang racket/base
+;; Show Definition (docs/TEXT-FIRST-SURFACES-DESIGN.md §5.2): open the file a command, setting,
+;; toolbar item, status segment or panel was defined in, at its line, with the definition
+;; selected. It has exactly two outcomes. The file is on disk: it opens, and Rackmac's own source
+;; opens read-only, with that as its reason (init.rkt and ext/*.rkt are always on disk and open as
+;; ordinary documents). It is not, as in the built app, where every library is embedded in the
+;; executable (rackmac/eval.rkt): "Built into Rackmac (rackmac/commands.rkt, line 479)", never an
+;; error.
+(require racket/class racket/path racket/runtime-path racket/string
+         "definition-site.rkt" "editor.rkt" "platform.rkt")
+(provide site-label show-definition! show-definition-of rackmac-source?)
+
+(define-runtime-path app-dir ".")
+
+(define (site-path loc)
+  (define s (and loc (srcloc-source loc)))
+  (cond [(path? s) s] [(string? s) (string->path s)] [else #f]))
+
+(define (under? p dir)
+  (define (parts x) (explode-path (simplify-path (path->complete-path x))))
+  (define ps (parts p)) (define ds (parts dir))
+  (and (>= (length ps) (length ds)) (equal? (for/list ([x ps] [_ ds]) x) ds)))
+
+;; Is p a file of Rackmac itself (this checkout or installation)?
+(define (rackmac-source? p) (and p (under? p app-dir)))
+
+;; "rackmac/commands.rkt, line 479", "init.rkt, line 12", "ext/deadlines.rkt": a short name for the
+;; file, relative to Rackmac's own folder or the config folder, else the file name.
+(define (site-label loc)
+  (define p (site-path loc))
+  (define name
+    (cond
+      [(not p) "an unknown place"]
+      [(under? p app-dir)
+       (path->string (build-path "rackmac" (find-relative-path (simplify-path (path->complete-path app-dir))
+                                                               (simplify-path (path->complete-path p)))))]
+      [(under? p (config-dir))
+       (path->string (find-relative-path (simplify-path (path->complete-path (config-dir)))
+                                         (simplify-path (path->complete-path p))))]
+      [(file-exists? p) (path->string (file-name-from-path p))]
+      [else
+       ;; a built-in recorded on another machine: the part from its "rackmac" folder down
+       (define parts (map path->string (explode-path p)))
+       (define i (for/last ([x parts] [k (in-naturals)] #:when (string=? x "rackmac")) k))
+       (if i (string-join (drop* parts i) "/") (path->string (file-name-from-path p)))]))
+  (if (srcloc-line loc) (format "~a, line ~a" name (srcloc-line loc)) name))
+
+(define (drop* xs n) (if (zero? n) xs (drop* (cdr xs) (sub1 n))))
+
+;; Opens loc's file at its line, the definition selected; returns the document, or #f (and says
+;; where it is) when the file is not on disk.
+(define (show-definition! loc)
+  (define p (site-path loc))
+  (cond
+    [(and p (file-exists? p))
+     (define b (open-file! p))
+     (set-current-buffer! b)
+     (when (rackmac-source? p) (send b set-read-only! "Part of Rackmac, shown read-only."))
+     (define last (send b last-position))
+     (define line (srcloc-line loc))
+     (define pos (let ([q (srcloc-position loc)]) (and q (sub1 q))))
+     (define span (srcloc-span loc))
+     (cond
+       [(and pos (< pos last) (eqv? (send b get-character pos) #\())
+        (send b set-position pos (min last (+ pos (or span 0))))]
+       [line (let ([s (send b paragraph-start-position (max 0 (sub1 line)))]) (send b set-position s s))]
+       [else (send b set-position 0)])
+     b]
+    [else
+     (message "Built into Rackmac (~a)." (site-label loc))
+     #f]))
+
+;; Show Definition for kind/name: the recorded site, or a sentence saying none is known.
+(define (show-definition-of kind name)
+  (define loc (definition-site kind name))
+  (if loc
+      (show-definition! loc)
+      (begin (message "Rackmac does not know where ~a was defined." name) #f)))
+
+(definition-opener show-definition!)

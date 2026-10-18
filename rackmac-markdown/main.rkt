@@ -36,6 +36,10 @@
                                 exact-nonnegative-integer?)]
           ;; edit operations (edits.rkt): edits sorted, non-overlapping, offsets into the old text
           [apply-edits (-> string? (listof edit?) string?)]
+          ;; sorted by (start, end), insertions at one point merged, no-ops (an edit whose text
+          ;; equals what it replaces) dropped; overlap raises. Exported for the app's patch
+          ;; library (rackmac/patch.rkt), so every grammar's edits are normalized the same way.
+          [normalize-edits (-> string? (listof edit?) (listof edit?))]
           [map-position (->* ((listof edit?) exact-nonnegative-integer?) ((or/c 'after 'before))
                              exact-nonnegative-integer?)]
           [toggle-emphasis-edits (-> document? exact-nonnegative-integer? exact-nonnegative-integer?

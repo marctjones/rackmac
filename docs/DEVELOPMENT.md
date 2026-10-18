@@ -45,6 +45,9 @@ Rules for anyone (person or agent) changing this repository.
 - Run everything: `raco make rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt tests/*.rkt main.rkt && raco test tests`
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
+- `rackmac-lens/` (docs/TEXT-FIRST-SURFACES-DESIGN.md §9) is a tiny sibling package, `racket/base` only: the
+  lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
+  the app's tests require it by relative path, as they do rackmac-markdown.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`) and `rackmac-markdown/` the library package; tests/,
   tools/ and docs/ are never installed. Install both in one command from the checkout root, both

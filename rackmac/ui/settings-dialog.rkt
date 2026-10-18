@@ -10,8 +10,15 @@
 ;; `make-main-frame`), so tests can inspect and drive its controls headless; the `open-settings`
 ;; command below is the only caller that shows it for real.
 (require racket/class racket/gui/base racket/list racket/string
-         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "layout.rkt")
+         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt" "layout.rkt"
+         "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt")
 (provide make-settings-dialog)
+
+;; ---- settings.rkt open in a tab ----------------------------------------------------------------
+;; The settings file is text first (rackmac/settings.rkt): when it is open in a tab, the tab is the
+;; text a change is computed from and where its patch goes (rackmac/text-first.rkt).
+(settings-text-reader (lambda (path) (text-first-read path)))
+(settings-file-writer (lambda (path old-text new-text edits) (text-first-write! path new-text edits)))
 
 (define (friendly-title name) (default-title name))
 ;; A setting's own plain-word label (#424) when it gave one, else its name title-cased.
@@ -36,10 +43,17 @@
     [else (setting-set! name raw)])
   (send field set-value (format-value (setting-ref name))))
 
-;; One control for `s`, added to `parent`, and recorded in `controls` under the setting's name.
-(define (add-row! parent controls s)
+;; One control for `s`, added to `parent`, and recorded in `controls` under the setting's name. A
+;; value code set (init.rkt, an extension) is shown read-only, saying where, with a link there:
+;; code sets it again at every launch, so a change here could only be lost.
+(define (add-row! parent* controls s)
   (define name (setting-name s))
   (define label (label-for s))
+  (define code-site (definition-site 'setting-value name))
+  (define parent (if code-site
+                     (new horizontal-panel% [parent parent*] [stretchable-height #f] [alignment '(left center)]
+                          [spacing dialog-spacing])
+                     parent*))
   (define control
     (cond
       ;; A finite set of values (e.g. editor-theme): a choice%, its friendly labels from #:choices.
@@ -59,13 +73,31 @@
        (new text-field% [label label] [parent parent] [init-value (format-value (setting-ref name))]
             [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field-enter)
                                       (commit-text! s t)))])]))
-  (hash-set! controls name control))
+  (hash-set! controls name control)
+  (when code-site
+    (send control enable #f)
+    (new message% [parent parent] [label (format "Set by ~a" (site-label code-site))])
+    (new button% [parent parent] [label "Show"] [callback (lambda (b e) (show-definition! code-site))])))
 
 ;; Builds the dialog, unshown. Returns (values dialog control-for), where (control-for name) is
 ;; the check-box%/choice%/text-field% for that registered setting (or #f).
 (define (make-settings-dialog)
   (define controls (make-hasheq))
-  (define dlg (new dialog% [label "Settings…"] [parent (ui-parent)]
+  ;; Right-click on a row: Show Definition, of the define-setting behind it.
+  (define (setting-of control)
+    (for/first ([(name c) (in-hash controls)] #:when (eq? c control)) name))
+  (define dlg (new (class dialog%
+                     (define/override (on-subwindow-event receiver e)
+                       (define name (and (send e button-down? 'right) (setting-of receiver)))
+                       (cond
+                         [name
+                          (define-values (sx sy) (send receiver client->screen (send e get-x) (send e get-y)))
+                          (define-values (x y) (send this screen->client sx sy))
+                          (or (popup-definition-menu! this (list (cons 'setting name)) x y)
+                              (super on-subwindow-event receiver e))]
+                         [else (super on-subwindow-event receiver e)]))
+                     (super-new))
+                   [label "Settings…"] [parent (ui-parent)]
                    [width 480] [style '(resize-border)]))
   (define body (new vertical-panel% [parent dlg] [border dialog-border] [spacing dialog-spacing]
                     [alignment '(left top)]))

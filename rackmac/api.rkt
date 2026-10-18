@@ -3,7 +3,8 @@
 (require racket/class
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "eval.rkt" "theme.rkt"
          "owner.rkt" "version.rkt" "toolbar.rkt" "status.rkt" "picker.rkt" "context-menu.rkt"
-         "settings.rkt")
+         (rename-in "settings.rkt" [setting-set! settings:setting-set!])
+         "definition-site.rkt" "panel.rkt" "panels.rkt")
 (provide (all-from-out racket/class)
          define-command run-command find-command all-commands
          define-mode register-mode!
@@ -25,11 +26,42 @@
          ;; resolved document -> Language -> global; #:document and #:language are explicit
          ;; here (no default to current-buffer, so calling setting-ref for a global setting
          ;; never has the side effect of creating a Scratch Pad document).
-         define-setting setting-ref setting-set!)
+         define-setting setting-ref setting-set! setting-save!
+         ;; panels (rackmac/panel.rkt, docs/TEXT-FIRST-SURFACES-DESIGN.md §6): descriptions an
+         ;; extension registers, drawn by Rackmac's native renderer; the view and row names carry
+         ;; a panel- prefix so they never collide with an existing extension's own definitions
+         define-panel register-panel! unregister-panel! panel-action
+         (rename-out [list-view panel-list-view] [table-view panel-table-view] [tree-view panel-tree-view]
+                     [form-view panel-form-view] [document-view panel-document-view]
+                     [row panel-row] [row-key panel-row-key] [row-cells panel-row-cells]
+                     [row-data panel-row-data] [row-children panel-row-children])
+         panel-field panel-shown? set-panel-shown! show-panel-dialog!)
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
 ;; (bind-key! "Mod-b" 'my-command #:mode 'racket-mode)       ; only in one mode
-(define (bind-key! seq cmd #:mode [mode-name #f])
-  (keymap-bind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq cmd))
+;; bind-key! and setting-set! are macros over the functions below (definition-site.rkt): a call
+;; records where it was written, so the Settings dialog and Keyboard Shortcuts can say "Set by
+;; init.rkt, line 12"; used as a value (map, apply) each is still the plain function. A value code
+;; sets holds for the session (init.rkt sets it again at each launch) and shows read-only in the
+;; dialog; setting-save! is for a script that means to change the settings file itself.
+(define (bind-key!* seq cmd #:mode [mode-name #f] #:site [site #f])
+  (keymap-bind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq cmd)
+  (record-code-site! 'binding (cons seq mode-name) site))
+(define-site-alias bind-key! bind-key!*)
+
+(define (setting-set!* name val #:document [doc #f] #:language [lang #f] #:site [site #f])
+  (settings:setting-set! name val #:document doc #:language lang #:save? #f)
+  (unless (or doc lang)
+    (record-code-site! 'setting-value name site
+                       ;; when the extension unloads, the value it set ends with it
+                       #:then (lambda () (restore-global-from-file! name)))))
+(define-site-alias setting-set! setting-set!*)
+
+(define (setting-save! name val) (settings:setting-set! name val))
+
+;; The site of a value code set, unloaded with the extension that set it.
+(define (record-code-site! kind name site #:then [then void])
+  (define old (set-site! kind name (or site (extension-site))))
+  (register-undo! 'site (lambda () (restore-site! kind name old) (then))))
 (define (unbind-key! seq #:mode [mode-name #f])
   (keymap-unbind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq))

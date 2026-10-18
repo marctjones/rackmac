@@ -69,11 +69,11 @@
   (run-command 'toggle-library)
   (check-false (sidebar-shown?))
   (check-false (memq (panel) (send (main-body) get-children)))
-  (check-equal? (store-ref (settings-file-path) 'show-library 'none) #f "written to settings.rktd")
+  (check-equal? (stored-setting-value 'show-library 'none) #f "written to settings.rkt")
   (check-false (command-checked? (find-command 'toggle-library)))
   (run-command 'toggle-library)
   (check-true (sidebar-shown?))
-  (check-equal? (store-ref (settings-file-path) 'show-library 'none) #t)
+  (check-equal? (stored-setting-value 'show-library 'none) #t)
   (check-true (command-checked? (find-command 'toggle-library))))
 
 (test-case "View > Show Library, a checkable item beside Show Toolbar"

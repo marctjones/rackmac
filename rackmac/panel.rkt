@@ -5,22 +5,30 @@
 ;; controls. rackmac/ui/* stays private: the description is the API, not the widgets.
 ;;
 ;; Pure (no GUI), so a description can be built and checked headless. Registrations go through
-;; register-undo!, so a panel unloads with the extension that added it. This first slice draws
-;; panels in the window's right-hand slot only; 'sidebar and 'dialog come with the rest of
-;; tfs-panels (the design's §11).
-(require racket/list racket/string syntax/location (for-syntax racket/base) "owner.rkt" "hook.rkt")
+;; register-undo!, so a panel unloads with the extension that added it. Panels go in the window's
+;; right-hand slot ('right) or a dialog of their own ('dialog); the Library sidebar ('sidebar)
+;; needs library/sidebar.rkt to host them, which is not Track 3's file yet.
+;;
+;; Views: a list, a table or a tree of rows; a form of fields (check boxes, choices, text and
+;; number fields); or a document view, the text-first loop offered to extensions: the rows are
+;; parsed from a file, and an action that returns `edit`s (rackmac/patch.rkt) patches the file,
+;; or its open tab, and nothing else (the renderer does the writing).
+(require racket/list racket/string racket/file syntax/location (for-syntax racket/base)
+         "owner.rkt" "hook.rkt" "definition-site.rkt")
 (provide define-panel register-panel! unregister-panel! find-panel all-panels panels-for-place
          panel? panel-name panel-title panel-place panel-view panel-actions panel-site
          list-view table-view tree-view
          view? view-kind view-columns view-rows view-detail view-note view-empty view-refresh-on
-         view-on-select
+         view-on-select view-filters view-fields view-path view-parse
+         form-view document-view document-text-reader
+         panel-field panel-field? field-key field-label field-kind field-get field-set! field-choices
          row row? row-key row-cells row-data row-children
          panel-action panel-action? panel-action-label panel-action-proc panel-action-default?
          panel-action-enabled?
          panel-places flatten-rows row-line view-lines)
 
-;; Where a panel can go in this slice.
-(define panel-places '(right))
+;; Where a panel can go.
+(define panel-places '(right dialog))
 
 (struct panel (name title place view actions site) #:transparent)
 
@@ -29,29 +37,70 @@
 ;; or #f. note: a thunk returning a line shown above the actions (a read-only reason, a count),
 ;; or #f. empty: what the list says when there are no rows. refresh-on: hook names after which
 ;; the rows are asked for again. on-select: row -> void, called when the person selects a row.
-(struct view (kind columns rows detail note empty refresh-on on-select) #:transparent)
+;; filters: (listof (cons label predicate)), shown as a choice above the rows, the first chosen
+;; to begin with; a predicate keeps the top-level rows it accepts (with their children).
+;; fields: a form's fields. path, parse: a document view's file (a thunk) and grammar.
+(struct view (kind columns rows detail note empty refresh-on on-select filters fields path parse) #:transparent)
 
-(define (make-view kind columns rows detail note empty refresh-on on-select)
+(define (make-view kind columns rows detail note empty refresh-on on-select filters
+                   [fields '()] [path #f] [parse #f])
   (unless (procedure? rows) (raise-argument-error 'panel-view "a thunk returning rows" rows))
   (unless (and (list? refresh-on) (andmap symbol? refresh-on))
     (raise-argument-error 'panel-view "a list of hook names" refresh-on))
-  (view kind columns rows detail note empty refresh-on on-select))
+  (unless (and (list? filters) (andmap (lambda (f) (and (pair? f) (string? (car f)) (procedure? (cdr f)))) filters))
+    (raise-argument-error 'panel-view "a list of (cons label predicate)" filters))
+  (view kind columns rows detail note empty refresh-on on-select filters fields path parse))
 
 (define (list-view #:rows rows #:title [title ""] #:detail [detail #f] #:note [note #f]
-                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
-  (make-view 'list (list title) rows detail note empty refresh-on on-select))
+                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f]
+                   #:filters [filters '()])
+  (make-view 'list (list title) rows detail note empty refresh-on on-select filters))
 
 (define (table-view #:columns columns #:rows rows #:detail [detail #f] #:note [note #f]
-                    #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+                    #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f]
+                    #:filters [filters '()])
   (unless (and (pair? columns) (andmap string? columns))
     (raise-argument-error 'table-view "a non-empty list of column titles" columns))
-  (make-view 'table columns rows detail note empty refresh-on on-select))
+  (make-view 'table columns rows detail note empty refresh-on on-select filters))
 
 (define (tree-view #:columns columns #:rows rows #:detail [detail #f] #:note [note #f]
-                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f])
+                   #:empty [empty ""] #:refresh-on [refresh-on '()] #:on-select [on-select #f]
+                   #:filters [filters '()])
   (unless (and (pair? columns) (andmap string? columns))
     (raise-argument-error 'tree-view "a non-empty list of column titles" columns))
-  (make-view 'tree columns rows detail note empty refresh-on on-select))
+  (make-view 'tree columns rows detail note empty refresh-on on-select filters))
+
+;; A form: fields, each read with get and changed with set!. Actions apply to the form (no row).
+(define (form-view #:fields fields #:note [note #f] #:refresh-on [refresh-on '()])
+  (unless (and (list? fields) (andmap panel-field? fields))
+    (raise-argument-error 'form-view "a list of panel-field" fields))
+  (make-view 'form '() (lambda () '()) #f note "" refresh-on #f '() fields))
+
+;; A document view: rows parsed from the file `path` names (parse: text -> rows), drawn as a list,
+;; a table or a tree. Its actions may return a patch for that text.
+(define (document-view #:path path #:parse parse #:kind [kind 'table] #:columns [columns '("")]
+                       #:detail [detail #f] #:note [note #f] #:empty [empty ""]
+                       #:refresh-on [refresh-on '()] #:on-select [on-select #f] #:filters [filters '()])
+  (unless (memq kind '(list table tree)) (raise-argument-error 'document-view "(or/c 'list 'table 'tree)" kind))
+  (unless (procedure? path) (raise-argument-error 'document-view "a thunk returning the file's path" path))
+  (unless (procedure? parse) (raise-argument-error 'document-view "a function from text to rows" parse))
+  (make-view kind (if (eq? kind 'list) (list (car columns)) columns)
+             (lambda () (parse (or ((document-text-reader) (path)) "")))
+             detail note empty refresh-on on-select filters '() path parse))
+
+;; path -> the text now, or #f; the renderer makes it read an open tab first (rackmac/text-first.rkt).
+(define document-text-reader
+  (make-parameter (lambda (p) (and (file-exists? p) (file->string p)))))
+
+;; A form field. kind: 'check, 'choice (choices: (value . label) pairs), 'text or 'number.
+(struct field* (key label kind get set! choices) #:transparent)
+(define (panel-field key label #:kind [kind 'text] #:get get #:set! set! #:choices [choices '()])
+  (unless (memq kind '(check choice text number))
+    (raise-argument-error 'panel-field "(or/c 'check 'choice 'text 'number)" kind))
+  (field* key label kind get set! choices))
+(define panel-field? field*?)
+(define field-key field*-key) (define field-label field*-label) (define field-kind field*-kind)
+(define field-get field*-get) (define field-set! field*-set!) (define field-choices field*-choices)
 
 ;; key: stable across refreshes (equal?), so the selection survives one. cells: the strings
 ;; drawn, one per column. data: what actions receive. children: rows under this one (tree only).
@@ -94,8 +143,10 @@
   (define p (panel name title place v actions site))
   (hash-set! registry name p)
   (unless old (set! order (append order (list name))))
+  (define old-site (set-site! 'panel name site))
   (register-undo! 'panel
                   (lambda ()
+                    (restore-site! 'panel name old-site)
                     (if old (hash-set! registry name old) (hash-remove! registry name))
                     (set! order old-order)
                     (run-hook 'panels-changed)))
