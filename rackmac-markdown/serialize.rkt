@@ -53,7 +53,8 @@
 ;; would turn the reference into an inline link or a definition.
 (define (escape-text s ext #:line-start? line-start? #:line-end? line-end? #:flank-start? flank-start?
                      #:flank-end? flank-end? #:heading? heading? #:cell? cell? #:after-shortcut? after-shortcut?
-                     #:before-link? before-link? #:after-literal? after-literal?)
+                     #:before-link? before-link? #:after-literal? after-literal?
+                     #:raw-head [raw-head 0] #:raw-tail [raw-tail 0])
   (define n (string-length s))
   ;; positions whose character must be backslash-escaped beyond always-escape?
   (define extra (make-hasheqv))
@@ -84,6 +85,7 @@
   (define out (open-output-string))
   (for ([c (in-string s)] [i (in-naturals)])
     (cond
+      [(or (< i raw-head) (>= i (- n raw-tail))) (write-char c out)]
       [(or (< i lead-ws) (>= i trail-ws) (and stop-literal? (= i 0))) (write-string (num-entity c) out)]
       [(memv c '(#\newline #\return)) (write-string (num-entity c) out)]
       [(or (always-escape? c ext cell?) (hash-ref extra i #f) (and heading? (eqv? c #\#)))
@@ -155,7 +157,37 @@
                   #:after-shortcut? (and prev (or (link? prev) (image? prev))
                                          (eq? (if (link? prev) (link-kind prev) (image-kind prev)) 'shortcut))
                   #:before-link? (and next (link? next))
-                  #:after-literal? (and prev (link? prev) (eq? (link-kind prev) 'literal)))))
+                  #:after-literal? (and prev (link? prev) (eq? (link-kind prev) 'literal))
+                  #:raw-head (if (text? x) (leftover-run x prev content #:before? #f) 0)
+                  #:raw-tail (if (text? x) (leftover-run x next content #:before? #t) 0))))
+
+(define (emphasis? x) (or (emph? x) (strong? x) (strike? x)))
+
+;; Delimiter characters left over from a run that also opened or closed an adjacent emphasis
+;; (`***a*b*` is `*` then an emph holding an emph): in the source they are part of that run,
+;; and the run's length decides how its neighbours pair (the rule of 3), so they are written
+;; raw, as the source had them. Counts the unescaped characters of text `x` that touch
+;; emphasis `y`'s delimiter token in the source: at x's end when y follows (`before?`), at its
+;; start when y precedes.
+(define (leftover-run x y content #:before? before?)
+  (cond
+    [(not (and y (emphasis? y) (pair? (inline-tokens y)))) 0]
+    [else
+     (define t (if before? (car (inline-tokens y)) (last (inline-tokens y))))
+     (define d (string-ref content (token-start t)))
+     (define zones (inline-tokens x)) ; escapes (the backslash only) and entities inside the text
+     (define (zoned? i)
+       (for/or ([z (in-list zones)])
+         (or (and (<= (token-start z) i) (< i (token-end z)))
+             (and (eq? (token-role z) 'escape) (= (token-end z) i)))))
+     (cond
+       [(and before? (= (inline-end x) (token-start t)))
+        (let loop ([i (sub1 (inline-end x))] [k 0])
+          (if (and (>= i (inline-start x)) (eqv? (string-ref content i) d) (not (zoned? i))) (loop (sub1 i) (add1 k)) k))]
+       [(and (not before?) (= (inline-start x) (token-end t)))
+        (let loop ([i (inline-start x)] [k 0])
+          (if (and (< i (inline-end x)) (eqv? (string-ref content i) d) (not (zoned? i))) (loop (add1 i) (add1 k)) k))]
+       [else 0])]))
 
 (define (slice content x) (substring content (inline-start x) (inline-end x)))
 
@@ -166,7 +198,7 @@
 
 (define (write-inline x content ext out #:line-start? ls? #:line-end? le? #:flank-start? fs? #:flank-end? fe?
                       #:heading? heading? #:cell? cell? #:after-shortcut? after-shortcut? #:before-link? before-link?
-                      #:after-literal? after-literal?)
+                      #:after-literal? after-literal? #:raw-head raw-head #:raw-tail raw-tail)
   (define (children xs #:flank? [flank? #f])
     (write-inlines xs content ext out #:line-start? (and ls? (not flank?)) #:line-end? (and le? (not flank?))
                    #:flank? flank? #:heading? heading? #:cell? cell?))
@@ -178,7 +210,7 @@
      (write-string (escape-text (text-value x) ext #:line-start? ls? #:line-end? le? #:flank-start? fs?
                                 #:flank-end? fe? #:heading? heading? #:cell? cell?
                                 #:after-shortcut? after-shortcut? #:before-link? before-link?
-                                #:after-literal? after-literal?)
+                                #:after-literal? after-literal? #:raw-head raw-head #:raw-tail raw-tail)
                    out)]
     [(soft-break? x) (write-string "\n" out)]
     [(hard-break? x) (write-string "\\\n" out)]
@@ -284,11 +316,21 @@
         [(null? bs) (apply append (reverse acc))]
         [else
          (define b (car bs))
+         ;; `*` after a `-` list of the same kind, and first in a `-` item (`- - -` would be a
+         ;; thematic break)
          (define bullet
            (and (list-block? b)
-                (if (and prev-list (eq? (car prev-list) (list-block-ordered? b)) (eqv? (cdr prev-list) #\-))
+                (if (or (and prev-list (eq? (car prev-list) (list-block-ordered? b)) (eqv? (cdr prev-list) #\-))
+                        (and first? (eqv? first-bullet #\-) (not (list-block-ordered? b))))
                     #\* #\-)))
-         (define ls (if bullet (list-lines b bullet) (block-lines b (and first? first-bullet))))
+         ;; an HTML block keeps its own indentation, so a list before one is written with a
+         ;; content column past it, or the HTML would continue the list's last item
+         (define html-indent
+           (and (pair? (cdr bs)) (html-block? (cadr bs)) (pair? (html-block-lines (cadr bs)))
+                (string-length (car (regexp-match #rx"^ *" (line-text (car (html-block-lines (cadr bs)))))))))
+         (define ls (if bullet
+                        (list-lines b bullet #:min-width (if html-indent (add1 html-indent) 0))
+                        (block-lines b (and first? first-bullet))))
          (if (not ls)
              (loop (cdr bs) prev-list acc first?)
              (loop (cdr bs) (and bullet (cons (list-block-ordered? b) bullet))
@@ -296,7 +338,7 @@
                    #f))])))
 
   ;; `bullet` #\- writes `-` bullets or `N.` numbers, #\* writes `*` or `N)`.
-  (define (list-lines b bullet)
+  (define (list-lines b bullet #:min-width [min-width 0])
     (define ordered? (list-block-ordered? b))
     (define tight? (list-block-tight? b))
     (define start (or (list-block-start-number b) 1))
@@ -307,14 +349,15 @@
         (define task (case (list-item-task item) [(open) "[ ] "] [(done) "[x] "] [(cancelled) "[-] "] [else ""]))
         (define body (blocks-lines (list-item-children item) tight?
                                    #:first-bullet (if ordered? #f bullet)))
-        (define pad (make-string (add1 (string-length marker)) #\space))
+        (define pad (make-string (max (add1 (string-length marker)) min-width) #\space))
+        (define gap (substring pad (string-length marker)))
         (define (indent ls) (for/list ([l (in-list ls)]) (if (string=? l "") "" (string-append pad l))))
         (cond
           [(null? body) (list marker)]
           ;; content starting with whitespace (an HTML block's own indentation) would move the
           ;; item's content column, so such an item starts with an empty line
           [(regexp-match? #rx"^[ \t]" (car body)) (cons marker (indent body))]
-          [else (cons (string-append marker " " task (car body)) (indent (cdr body)))])))
+          [else (cons (string-append marker gap task (car body)) (indent (cdr body)))])))
     (apply append (if tight? items (add-between items '("")))))
 
   (define (table-lines b)

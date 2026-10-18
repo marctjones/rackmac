@@ -1,10 +1,11 @@
 #lang racket/base
 ;; The round-trip property (design §5, mdlib-serialize #327): for every CommonMark spec example,
-;; every GFM extension example, the extension corpus and the fixtures, parsing the output of
+;; every GFM extension example, the extension corpus, the fixtures and the oracle's 1,000
+;; generated documents (tests/doc-gen.rkt), parsing the output of
 ;; `document->markdown` gives the same document modulo positions (tests/skeleton.rkt), and the
 ;; output is a fixed point (serializing it again changes nothing).
 (require json racket/list racket/runtime-path racket/file rackunit
-         "../main.rkt" "skeleton.rkt" "ext-corpus.rkt")
+         "../main.rkt" "skeleton.rkt" "ext-corpus.rkt" "doc-gen.rkt")
 
 (define-runtime-path spec-path "spec/spec-0.31.2.json")
 (define-runtime-path gfm-path "spec/gfm-0.29-extensions.json")
@@ -57,6 +58,9 @@
     (cons f (file->string (build-path fixtures f)))))
 (check-corpus "fixtures, all-extensions" fixture-docs all-extensions)
 (check-corpus "fixtures, no-extensions" fixture-docs no-extensions)
+(define generated (for/list ([seed (in-range 1 1001)]) (cons (format "seed ~a" seed) (generate-document seed))))
+(check-corpus "generated documents, no-extensions" generated no-extensions)
+(check-corpus "generated documents, all-extensions" generated all-extensions)
 
 ;; Constructed cases for the escaping and layout rules in serialize.rkt: adjacent lists, a
 ;; thematic break first in an item, an HTML block's own indentation in an item, whitespace kept
