@@ -23,82 +23,120 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (2026-10-17, second session)
+## Status and next steps (2026-10-18, third session)
 
-The brief for the session that continues Track 1. Read docs/TRACKS.md and DESIGN.md §1 first.
+The brief for the session that continues Track 1: **E23.M3, `rd-view-edit` (#448), on Opus.** Read docs/TRACKS.md and
+DESIGN.md §1 first. The editing core (E23.M2) is built and tested; nothing in the view edits yet.
 
-**Built and merged to main** (`09534c5`): the `rackmac-docx` core (pure Racket, 103 tests in `raco test
-rackmac-docx`; `00f52a9` package and model, `550f774` accept/reject, `adbc37c` compare, `4fc9304` numbering and
-comments, `573490d` formatting and IDs, `e252e2e` projection, `d57ca98` report and protection, `639f133` moves,
-themes, tabs, borders, `41a02a2` stories, scrub, fields) and the view spike (`9ce21cd`, GO with conditions,
-`docs/spikes/docx-view.md`).
+**Built and merged to main** (`09534c5`, then the app side at `91f4618`): the `rackmac-docx` core (pure Racket: reader,
+writer, numbering, revisions, comments, compare, projection, report, protection, fields, scrub), the view spike
+(`docs/spikes/docx-view.md`, GO with conditions), and the read side in the app: `rd-surface` (a tab stays a `buffer%`;
+a Language whose model owns the document attaches it, `rackmac/document-view.rkt`; `current-document`), `rd-view-read`,
+`rd-banner`, `rd-open`, `rd-comments-pane` (`docx-document.rkt`, `docx-render.rkt`, `docx-view.rkt`,
+`docx-banner.rkt`, `docx-comments.rkt`, `lang-docx.rkt`; the Mac app declares `.docx`; `docx-search-text`). Details of
+those rows are in the files' headers and in `git log`.
 
-**Built on branch `claude/determined-galileo-bf4e84`** (cut from main at `3b80380`; not merged yet). At `da6287a` the
-full procedure passed: app suite 1,237 tests, rackmac-markdown 158, rackmac-lens 5, rackmac-docx 103.
-- `7872ebb` **rd-surface.** A tab stays a `buffer%`; a Language whose model owns the document attaches it
-  (`rackmac/document-view.rkt`: `attach-document!`, `buffer-document`, `document-view<%>` = document<%> plus
-  `make-view`, `release-view!`, `select-all`, `print-document!`). `current-document` (editor.rkt) is the attached
-  document or the tab. commands.rkt: the Edit commands go through it; commands about a text%'s lines, words and
-  caret are `#:when text-document?`; the palette lists only what applies to a document that is not a text% (Explain
-  a Command lists all); nothing computes from positions unless the document is a text%, so Track 4's tables fit.
-  frame.rkt shows a document's own view in the canvas's place, one per tab, released on close or replacement.
-  The find bar searches `current-document`. Track 3's three requests: Copy, Select All, Find and Save act on the
-  focused list first (`projection-in-focus`, Save off with "A list is not a file…"); the Go to Tab loop's
-  `#:site`; "Defined in … line N" in Explain a Command and the palette footer (`command-site-label` in
-  ui/palette.rkt), plus Show Definition of a Command… (palette only). Tests: tests/document-surface-test.rkt.
-- `1ae829c` **rd-view-read, rd-banner, rd-open's plumbing.** `docx-document.rkt` (the document's text is the
-  projection's lines, cells row by row; positions = storage indices; locators convert both ways),
-  `docx-render.rkt` (paragraph and run looks as plain data), `docx-view.rkt` (the NSTextView; selectable, not
-  editable; selection both ways; labels drawn in `drawRect:`; command keys to Rackmac's keymaps; caps and small
-  caps synthesized in glyph generation; released on close), `docx-banner.rkt` (read-only reason and content
-  warnings, Show Details, Open in Word), `lang-docx.rkt` (`docx-mode`: `#:files`, `#:sniff` for a zip with a
-  `word/` entry, `#:codec`; read-only; an unreadable file says why and Save keeps its bytes; the tab holds the
-  document's text as derived, locked text for word count). The app depends on rackmac-docx (info.rkt, CI's install
-  step, build-mac-app.rkt, DEVELOPMENT.md). Tests: tests/docx-view-test.rkt, tests/docx-document-test.rkt.
-- `e15e3c2` **rd-comments-pane.** `docx-comments.rkt`, the provider for `docx-mode`: threads with replies (each
-  keeping its `w:id`), resolved state, tracked changes as suggestions, `((block-id . offset) . (block-id . offset))`
-  anchors, `#:ids-at-selection`; read-only with the tab's reason. Every change has a `detail` ("Formatting",
-  "Inserted “…”", "Deleted “…”") because the panel quotes only offset ranges. Tests: tests/docx-comments-test.rkt.
-- `00e8f09` **rd-open, the rest.** The Mac app declares .docx (Open With, Alternate rank); `docx-search-text` (the
-  accepted text, for a search index).
-- `da6287a` Review fixes: labels drawn only in the dirty rectangle (a 4,000-paragraph, about 200-page document
-  opens and draws in about 1.4 s through `open-file!`, tested under 2 s); a view's key callback never evaluates
-  a `#:when` (a bound key is taken and its command queued); Set Language… is text-only.
+**Built on branch `claude/docx-editing-core-545ed8`** (cut from `claude/angry-wing-f0de99` at `d8cd58a`, which holds
+`rd-view-budget`, `0d350a2`; **not pushed, not merged**). Full procedure at `d721dea`: app suite 1,412 tests (8 of them
+new), rackmac-docx 125 (22 new), all passing. Commits: `dbaaf95` **rd-ops** (#447), `d721dea` **rd-save** (#452).
 
-**Next, in order:**
-1. The other read-side rows from §8: `rd-protection-ui` (M: restrictions in the banner; read-only with Word's
-   owner file `~$…` beside it; Remove Protection… writing a copy, with `override-warning` and an Activity line;
-   Edit Anyway waits for editing), `rd-fields-ui` (S: stale cross-references in the banner; Update Cross-References
-   writing a copy until editing), `rd-scrub-ui` (S: File > Prepare to Send…, `scrub-package`'s choices, a copy beside
-   the original), `rd-stories-view` (M: headers, footers and notes read-only, a pane below the text),
-   `rd-tabs-view` (M: NSTextTable blocks from `line-cell`, merged cells, tab leaders, borders and shading),
-   `rd-page-estimate` (S: page breaks drawn, an approximate page count), `rd-compare-ui` (S: File > Compare
-   Documents…, `compare-files` with `author-name`, open the redline; Export PDF from the view).
-2. Markup choices (All Markup is the only one): Simple Markup, No Markup and Original need hiding text the storage
-   holds; decide with the owner whether a projection per markup (with its own position map) is worth it.
-3. Editing (Phase 3): `rd-ops` first, which waits on decision 1 below; then `rd-view-edit` (the spike's
-   refuse-and-reproject delegate, marked text), `rd-surface-edit`, `rd-footnotes`, `rd-tables`, `rd-save`.
+- **rd-ops: `rackmac-docx/ops.rkt`, exported through `main.rkt` with contracts.** An immutable `edit-state` (the
+  `docx`, an anchor version counter, undo and redo stacks of earlier `docx` values, a track hook). Every operation is
+  `state args -> (values state changes)`, `changes` being `(changed removed)` paragraph ids: `insert-text`,
+  `delete-range`, `split-paragraph`, `join-paragraphs`, `set-run-property`, `set-paragraph-property`, `apply-style`,
+  `set-list-level`, `add-comment`, `accept`, `reject`; plus `undo`, `redo` (both bump the version), `edit-group` (several
+  operations as one undo step) and `merge-changes`. An operation that changes nothing returns the same state. Places
+  are `(para-id . offset)` and ranges `(start . end)` in the projection's text (`paragraph-length` counts as
+  `project-para` does; `projection.rkt` now exports `marker-names` and `island-text` for it). A refusal raises
+  `exn:fail:docx-op` with a sentence; the view should catch it, re-project and say it. Rules, fixed and documented in the
+  file's header: a position at a boundary goes to the earliest slot after the preceding text (so typing continues that
+  character's run, link and comment range) and never inside a field (inside one, or a range cutting through one, is
+  refused; a range holding a whole field deletes it); inside a `w:ins` it splits the wrapper (fresh `w:id`), inside a
+  `w:del` it goes to the nearest edge, inside a hyperlink it stays; untracked deletion removes whatever text is in the
+  range, revisions included, keeps zero-width markers, drops emptied wrappers; when paragraphs join (join, or a delete
+  across paragraphs) the **later** paragraph survives with its id and properties (as an accepted deleted mark does in
+  `revisions.rkt`); a split keeps the first half's id and gives the new paragraph a fresh `w14:paraId` (or `rdN` when the
+  document does not declare w14), the section break moving to the second half; `set-run-property`,
+  `set-paragraph-property`, `apply-style` and `set-list-level` are primitives (an element name and a value: `#f`
+  removes, `'()` adds a bare one, a string is its `w:val`, an alist its attributes; toggling against the effective
+  formatting is #449's job) and put new children in schema order; `add-comment` creates `word/comments.xml`, its
+  relationship and content type when absent. **Track mode is the other branch of `run-op`**: `set-tracking` takes a hash
+  from operation name to a handler `(state args ...) -> (values state changes)` built on `commit-docx`; an operation with
+  no handler is refused in track mode (rd-track, #497). Nothing writes `w:ins` or `w:del`.
+- **rd-ops acceptance: `rackmac-docx/tests/ops-test.rkt`.** Hand cases per operation, the offsets law (insert at every
+  offset of a rich paragraph splices the projection's text), and 60 random documents x 30 random operations
+  (generated there, in the manner of compare-test's, with a `w14:paraId` on every paragraph): after every operation save
+  and reload equal the model (`docx-body` and `docx-comments`), the reported `changed` and `removed` ids are true,
+  paragraph widths equal the projection's, each operation's text law holds; then undo of each step equals the
+  previous state, redo the next, parts the operations never touch are byte-identical and paragraphs they never touched
+  are equal and `canonical=?`. Not exercised: fields are generated only whole, drawings and tables' rows are not edited.
+- **rd-save: `lang-docx.rkt`, `docx-document.rkt`, `commands.rkt` (all Track 1's), no change to Track 0's files.** The
+  codec's save half is `docx-save` (`file-bytes` of the document's current edit state); recovery snapshots hold those
+  bytes in the config folder and restore through `docx-load!`. Save is explicit only: nothing writes the file on its
+  own, and `autosave-buffer!` leaves the original and its folder alone (tested). The refusals live in `save-buffer!`,
+  not the codec (the save half also feeds recovery and must never refuse): it asks the document's `save-refusal`
+  (set by `lang-docx.rkt` through the `docx-save-check` parameter) and, when there is one, says why and offers Save a
+  Copy (`confirm-save-a-copy`, `choose-save-path` are parameters so tests answer without dialogs); the tab then
+  continues on the copy, the original untouched. Reasons, in order: read-only with the tab's reason; Word's owner file
+  beside the file now (also checked when the file opens, where it makes the tab read-only and names who has it, and
+  that reason replaces "editing is not available yet" and stays once editing is on); the file's modify time (ns) and size
+  differ from the stamp taken at load and refreshed after each save (`'after-save` hook). `docx-editing-enabled` is a
+  parameter, off: **rd-view-edit flips its default.** The owner file is matched as `~$` plus the name, or the name
+  without its first one or two characters (Word's rule is from memory; the design said "verify"); its user name is read
+  from its length-prefixed first bytes. Tests: `tests/docx-save-test.rkt` (a test per refusal, Save a Copy, a save
+  reopened equal to the model with other parts untouched, autosave and a restore through the load half).
+- `docx-document%` now holds the edit state: `get-edit-state`, **`set-edit-state!` (the one door for operations; it
+  marks the tab modified, so the Save command's `#:when`, which reads the tab, works)**, `edit-version`,
+  `is-modified?`, `note-saved!`, `file-bytes`, `get-model` (the current model).
 
-**Requests to other owners** (not Track 1's files):
-- `library/index.rkt`: index `.docx` through `lang-docx.rkt`'s `docx-search-text` (rd-open's acceptance: search
-  finds its words and skips deleted text). Today the index skips .docx.
-- Track 3: the panel's `annotation-quote` reads only offset ranges; a provider `#:quote` would let a .docx
-  suggestion read "Replace “…” with “…”" like a note's instead of using `detail`.
-- Files outside Track 1's table edited on this branch, for the lead to check: ui/palette.rkt (Track 3's request),
-  tests/lib-sidebar-test.rkt, tests/app-icon-test.rkt, .github/workflows/test.yml, tools/build-mac-app.rkt,
-  docs/DEVELOPMENT.md, rackmac/info.rkt.
+**For rd-view-edit (#448), in order:**
+1. The document's projection is read once: `proj`, `lines`, `text`, `starts`, `by-id` in `docx-document%` are constants.
+   Make them re-derivable per changed paragraph (`changes-changed`/`changes-removed` say which; ids that now exist and
+   differ, ids that are gone, new ids after a split) and keep positions = storage indices.
+2. The view's delegate refuses the text system's own edit and sends the matching operation through `set-edit-state!`
+   (the spike's refuse-and-reproject), with marked text (IME) and dictation; `document<%>`'s `insert`, `delete`, `undo`,
+   `redo`, `cut`, `paste` are still `(void)` and become core calls (`undo`/`redo` of the state).
+3. Autosave is scheduled only from the `'text-changed` hook (recovery.rkt), which `set-edit-state!` does not run: run it
+   (or agree a better hook with Track 0) so a crash loses at most one interval; tests call `autosave-buffer!` directly.
+4. A restore from a backup builds a fresh edit state (version 0, an empty undo log): recovery.rkt marks the tab modified
+   but the document's `is-modified?` is #f until the next edit; make the restored document modified.
+5. Flip `docx-editing-enabled`; the banner's "Edit Anyway" for protected documents and the tracked-changes-only case
+   (edit in track mode) wait for rd-track.
+Then, as §8 lists: `rd-surface-edit`, `#449` (editing commands: toggles against `run-format`), `rd-track` (#497),
+`rd-comments-edit` (#499: replies, resolve; `add-comment` makes top-level comments only), `rd-footnotes`, `rd-tables`
+(row and cell operations; ops edit body and cell paragraphs only, not headers, footnotes or comment text), and the
+read-side rows still open from the earlier brief: `rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`,
+`rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`, and the Markup choices (All Markup is the only one).
+
+**Requests to other owners** (not Track 1's files): `library/index.rkt` should index `.docx` through `docx-search-text`
+(today it skips them); Track 3's panel `annotation-quote` reads only offset ranges (a provider `#:quote` would let a
+suggestion read "Replace “…” with “…”"). Files outside Track 1's table touched earlier: ui/palette.rkt,
+tests/lib-sidebar-test.rkt, tests/app-icon-test.rkt, .github/workflows/test.yml, tools/build-mac-app.rkt,
+docs/DEVELOPMENT.md, rackmac/info.rkt. This session touched none of Track 0's or Track 3's files.
 
 **Open decisions and checks for the owner:**
-1. The wording of `PRODUCT.md:83`, foundations item 8. It gates `rd-ops`, comment editing and track-changes editing.
+1. Judgement calls in rd-ops the owner may want to change (each is one rule in `ops.rkt`): the later paragraph survives
+   a join; untracked deletion removes text inside revisions; typing inside someone's insertion is outside it; a point
+   comment is allowed.
 2. Checks at the keyboard, in the real view (unverified): input methods, dictation, autocorrect and smart quotes;
-   ⌘S/⌘W while the view has focus (racket/gui's menus carry no shortcuts, so the view's `keyDown:` sends them to
-   Rackmac's keymaps: check they arrive); a real click in and out; trackpad scrolling.
-3. Checks that need Word (unverified): Word opens our saved and redlined files without a repair prompt; numbering
-   matches Word's PDF; REF's `\n` and `\w`; toggle properties within `basedOn` chains.
-4. Not checked yet: rd-view-read's goldens at 1× and 2× (the tests read storage attributes and count label draws
-   instead).
+   ⌘S/⌘W while the view has focus; a real click in and out; trackpad scrolling.
+3. **Checks that need Word** (unverified; Word is not installed on the development Mac): Word opens our saved files, and
+   a file after rd-ops edits, without a repair prompt; the schema order used for new children of `w:rPr` and `w:pPr`
+   (`rpr-order`, `ppr-order` in ops.rkt, written from the ECMA-376 sequences from memory: check them against the
+   schema); comments written by `add-comment` (a `w14:paraId` on each comment paragraph, an `annotationRef` run, no
+   `CommentText` or `CommentReference` styles) show as threads; a run holding a field's structure is never extended
+   with typed text; the owner-file name and layout; numbering matches Word's PDF; REF's `\n` and `\w`; toggle properties
+   within `basedOn` chains.
+4. Not checked yet: rd-view-read's goldens at 1× and 2×.
 
 **Gotchas:**
+- **`docx-lib.rkt` re-exports the whole core**, whose names (`insert-text`, `undo`, `redo`, `accept`, `reject`,
+  `changes`) clash with the app's (`editor.rkt` exports `insert-text`): require it with `only-in` or `prefix-in`.
+- **Compare `docx-body` (and `docx-comments`) after a save and a reload, not the `docx` struct**: its `pkg` and `body0`
+  differ by design. Paragraph ids survive a reload only when the paragraph carries a `w14:paraId`; the reader numbers
+  the rest `rdN` by reading order.
+- **Resolving revisions leaves a last paragraph's mark** (revisions.rkt: with no paragraph after it, only the mark's
+  revision is cleared), so a final newline can differ between a view's text and the resolved document's.
 - **Autorelease pools.** Cocoa work runs atomically in an autorelease pool of its own (`cocoa` in docx-view.rkt), and
   what is kept is retained (racket/gui's `cocoa/README.txt:12-16`). Cocoa callbacks (`-a` methods) run atomically:
   do quick work only and `queue-callback` anything that runs hooks, commands or `#:when` thunks.
