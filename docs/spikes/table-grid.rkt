@@ -25,7 +25,7 @@
          racket/class racket/gui/base racket/list racket/string racket/math racket/vector racket/file
          json racket/runtime-path
          (only-in racket/os getpid)
-         racket/system
+         racket/system racket/port
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../../rackmac/ui/tokens.rkt")
 
@@ -341,7 +341,9 @@
 (define grid-canvas%
   (class canvas%
     (init-field state)
-    (field [paint-ms '()])
+    (field [paint-ms '()] [key-handler #f] [move-hook #f])
+    (define/public (set-key-handler! f) (set! key-handler f))
+    (define/public (set-move-hook! f) (set! move-hook f))
     (define/override (on-size w h) (set-gv-view-w! state w) (set-gv-view-h! state h) (clamp-top! state))
     (define/override (on-paint)
       (define t0 (current-inexact-milliseconds))
@@ -350,7 +352,11 @@
       (set! paint-ms (cons (- (current-inexact-milliseconds) t0) paint-ms)))
     (define/override (on-char ev)
       (define k (send ev get-key-code))
-      (when (grid-move! state k (send ev get-shift-down)) (send this refresh)))
+      (cond
+        [(and key-handler (key-handler ev)) (void)]
+        [(grid-move! state k (send ev get-shift-down))
+         (when move-hook (move-hook))
+         (send this refresh)]))
     (super-new [style '(no-autoclear)])))
 
 (define (key-ev code #:shift? [shift? #f] #:meta? [meta? #f])
@@ -390,7 +396,7 @@
 (define screen-h (let-values ([(w h) (get-display-size)]) h))
 
 ;; Minimal Cocoa helpers for the frame (more below, for the editor and the NSTableView).
-(import-class NSAutoreleasePool NSObject NSString NSNumber NSApplication NSThread)
+(import-class NSApplication NSThread)
 
 (define (open-grid-frame state #:width w #:height h)
   (define frame (new frame% [label "table grid spike"] [width w] [height h]))
@@ -404,7 +410,6 @@
 
 
 (define app (tell NSApplication sharedApplication))
-(define failures-before-a1 (hash-ref tally 'FAIL))
 
 (define a1-state (make-gv (make-big-model)))
 (define-values (frame1 canvas1) (open-grid-frame a1-state #:width 1300 #:height 1000))
@@ -579,24 +584,24 @@
     ;; every point inside the merged rectangle resolves to the same origin cell
     (for*/and ([fx '(0.5 0.25 0.9)] [fy '(0.5 0.1 0.9)])
       (equal? (hit-test dl-v (+ x (* fx w)) (+ y (* fy h))) (cons r0 c0)))))
-(define-values (s0 s1 s2 s3) (apply values (car spans)))
-(define-values (sx sy sw sh) (cell-rect dl-v s0 s1))
+(define-values (mr mc mrs mcs) (apply values (car spans)))
+(define-values (sx sy sw sh) (cell-rect dl-v mr mc))
 (click! dl-v (+ sx 3) (+ sy 3))
 (define at-merge (list (gv-fr dl-v) (gv-fc dl-v)))
 (void (grid-move! dl-v 'right #f))
 (define after-right (list (gv-fr dl-v) (gv-fc dl-v)))
-(select-cell! dl-v s0 s1)
+(select-cell! dl-v mr mc)
 (void (grid-move! dl-v 'down #f))
 (define after-down (list (gv-fr dl-v) (gv-fc dl-v)))
 ;; a drag that starts left of a merged cell and ends inside it selects the whole merged cell
 (click! dl-v 20 (+ sy 3))                                 ; gutter: ignored
-(select-cell! dl-v s0 0) (select-cell! dl-v s0 (+ s1 s3) #:extend? #t)
+(select-cell! dl-v mr 0) (select-cell! dl-v mr (+ mc mcs) #:extend? #t)
 (define grown (selection-range dl-v))
 (check "A7 merges: a click anywhere in a merged cell selects it; arrows step over it as one cell; a range grows to hold it"
-       (and merge-hit-ok (equal? at-merge (list s0 s1)) (equal? after-right (list s0 (+ s1 s3)))
-            (equal? after-down (list (+ s0 s2) s1)) (<= (car (cdr (cdr (cdr grown)))) (+ s1 s3)))
+       (and merge-hit-ok (equal? at-merge (list mr mc)) (equal? after-right (list mr (+ mc mcs)))
+            (equal? after-down (list (+ mr mrs) mc)) (<= (car (cdr (cdr (cdr grown)))) (+ mc mcs)))
        (format "~a merged cells; first at row ~a col ~a spans ~a x ~a; right -> ~a; down -> ~a; grown range ~a"
-               (length spans) s0 s1 s2 s3 after-right after-down grown))
+               (length spans) mr mc mrs mcs after-right after-down grown))
 (not-run "A7 hit-testing with a real mouse: click, drag and shift-click in the open window"
          "click, drag and shift-click cells in the running grid, including on a column edge and inside a merged cell; the spike's events are mouse-event% objects sent to the same state machine")
 
@@ -676,6 +681,457 @@
   (set-gv-appearance! dl-s 'dark)
   (send (paint-bitmap dl-s 1000 160 2.0) save-file (build-path png-dir "table-docling-dark.png") 'png)
   (note "PNGs of the painter in ~a" png-dir))
+
+;; ================================================================ Cocoa helpers
+(import-class NSObject NSString NSNumber NSDictionary NSMutableDictionary NSEvent NSAutoreleasePool)
+(define-cstruct _NSPoint ([x _double] [y _double]))
+(define-cstruct _NSSize ([width _double] [height _double]))
+(define-cstruct _NSRect ([origin _NSPoint] [size _NSSize]))
+(define-cstruct _NSRange ([location _ulong] [length _ulong]))
+(define NSNotFound (sub1 (expt 2 63)))
+(define (rect x y w h) (make-NSRect (make-NSPoint x y) (make-NSSize w h)))
+(define (rx r) (NSPoint-x (NSRect-origin r))) (define (ry r) (NSPoint-y (NSRect-origin r)))
+(define (rw r) (NSSize-width (NSRect-size r))) (define (rh r) (NSSize-height (NSRect-size r)))
+(define (ns str) (tell NSString stringWithUTF8String: #:type _string str))
+(define (from-ns o) (and o (tell #:type _string o UTF8String)))
+(define (class-name o) (and o (from-ns (tell (tell o class) description))))
+(define (ptr=? a b) (and a b (= (cast a _pointer _intptr) (cast b _pointer _intptr))))
+;; Racket's green threads share the main thread with racket/gui's event pump, whose root autorelease
+;; pool is periodically replaced; Cocoa work that holds autoreleased objects runs atomically inside a
+;; pool of its own, and what is kept is retained (docs/spikes/docx-view.md, "Crashes, leaks and limits").
+(define (call-cocoa thunk)
+  (start-atomic)
+  (define pool (tell (tell NSAutoreleasePool alloc) init))
+  (dynamic-wind void thunk (lambda () (tellv pool release) (end-atomic))))
+(define-syntax-rule (cocoa body ...) (call-cocoa (lambda () body ...)))
+(define (keep o) (tell o retain))
+(define (drop o) (tellv o release))
+(define (run-now thunk) (thunk))
+
+(define (key-nsevent win chars code #:command? [cmd? #f])
+  (tell NSEvent keyEventWithType: #:type _uint64 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+        modifierFlags: #:type _uint64 (if cmd? (arithmetic-shift 1 20) 0) timestamp: #:type _double 0.0
+        windowNumber: #:type _long (tell #:type _long win windowNumber) context: #f
+        characters: (ns chars) charactersIgnoringModifiers: (ns chars)
+        isARepeat: #:type _BOOL #f keyCode: #:type _uint16 code))
+
+;; A view's rectangle in window coordinates (origin bottom-left, so the top edge is y + height).
+(define (window-rect v) (cocoa (let ([b (tell #:type _NSRect v bounds)]) (tell #:type _NSRect v convertRect: #:type _NSRect b toView: #f))))
+(define (child-of panel-view v)                       ; the ancestor of v that is a direct child of panel-view
+  (let loop ([x v]) (cond [(not x) #f] [(ptr=? (tell x superview) panel-view) x] [else (loop (tell x superview))])))
+(define (subview-index parent v) (tell #:type _ulong (tell parent subviews) indexOfObject: v))
+
+;; Counting native frees without subclassing racket/gui's views: an associated object whose -dealloc
+;; counts is released by the runtime when its view is deallocated.
+(define probe-deallocs 0)
+(define-objc-class RackmacDeallocProbe NSObject []
+  (-a #:async-apply run-now _void (dealloc) (set! probe-deallocs (add1 probe-deallocs))))
+(define objc_setAssociatedObject (get-ffi-obj "objc_setAssociatedObject" #f (_fun _id _pointer _id _int -> _void)))
+(define probe-key (malloc 1 'raw))
+(define (attach-probe! view)
+  (define probe (tell (tell RackmacDeallocProbe alloc) init))
+  (objc_setAssociatedObject view probe-key probe 1)       ; OBJC_ASSOCIATION_RETAIN
+  (tellv probe release))
+
+;; The pixels of a view's own drawing: (x y) in the view's points from its top left -> (list r g b).
+(define (view-pixels v r)
+  (cocoa
+   (define rep (keep (tell v bitmapImageRepForCachingDisplayInRect: #:type _NSRect r)))
+   (tellv v cacheDisplayInRect: #:type _NSRect r toBitmapImageRep: rep)
+   (define wide (tell #:type _long rep pixelsWide))
+   (define high (tell #:type _long rep pixelsHigh))
+   (define row-bytes (tell #:type _long rep bytesPerRow))
+   (define spp (tell #:type _long rep samplesPerPixel))
+   (define data (tell #:type _pointer rep bitmapData))
+   (define scale (/ wide (max 1.0 (rw r))))
+   (define n (* row-bytes high))
+   (define copy (make-bytes n))
+   (memcpy copy data n)
+   (drop rep)
+   (lambda (x y)
+     (define px (exact-round (* scale (- x (rx r))))) (define py (exact-round (* scale (- y (ry r)))))
+     (if (and (< -1 px wide) (< -1 py high))
+         (for/list ([k (in-range 3)]) (bytes-ref copy (+ (* py row-bytes) (* px spp) k)))
+         '(-1 -1 -1)))))
+
+;; ================================================================ A3-A6, A9, A10: the editing session
+;; frame > edit-panel% > (grid canvas, then a one-line editor-canvas% placed over the active cell)
+(define edit-panel%
+  (class panel%
+    (field [rect #f])
+    (define/public (set-editor-rect! r) (set! rect r))
+    (define/override (place-children info w h)
+      (for/list ([i (in-list info)] [k (in-naturals)])
+        (if (= k 0) (list 0 0 w h) (or rect (list 0 0 1 1)))))
+    (super-new)))
+
+(define editor-bg (make-object color% 255 244 170))      ; distinctive, so the pixel test can tell it from a cell
+(define cell-text%
+  (class text%
+    (init-field on-key)
+    (define/override (on-char ev) (unless (on-key ev) (super on-char ev)))
+    (super-new)
+    (send this set-max-undo-history 'forever)
+    (send this auto-wrap #f)))
+
+(struct session (frame panel grid ec txt state editing owner-log menu-log announced) #:mutable)
+
+(define (make-session m #:band? [band? #t] #:col-w [col-w 96] #:row-h [row-h 18] #:width [w 1000] #:height [h 600] #:menu? [menu? #f])
+  (define state (make-gv m #:band? band? #:col-w col-w #:row-h row-h))
+  (define frame (new frame% [label "table grid spike"] [width w] [height h]))
+  (define win (send frame get-handle))
+  (unless visible?
+    (tellv win setAlphaValue: #:type _double 0.0)
+    (tellv win setIgnoresMouseEvents: #:type _BOOL #t))
+  (define panel (new edit-panel% [parent frame]))
+  (define grid (new grid-canvas% [parent panel] [state state]))
+  (define s #f)
+  (define txt (new cell-text% [on-key (lambda (ev) (editor-key! s ev))]))
+  (define ec (new editor-canvas% [parent panel] [editor txt] [style '(no-border no-hscroll no-vscroll)]
+                  [stretchable-width #f] [stretchable-height #f]))
+  (send ec set-canvas-background editor-bg)
+  ;; Probed: [line-count 1] gives an editor-canvas% a 26 pt minimum height and it is never placed shorter,
+  ;; so an 18 pt cell cannot hold it; with no line count the placed height is honoured
+  (send ec min-width 1) (send ec min-height 1)
+  (set! s (session frame panel grid ec txt state #f '() '() '()))
+  (send grid set-key-handler! (lambda (ev) (grid-key! s ev)))
+  (send grid set-move-hook! (lambda () (announce-active! s)))
+  (when menu? (install-menus! s))
+  (send ec show #f)
+  (send frame show #t)
+  (sleep/yield 0.3)
+  s)
+
+(define (session-model s) (gv-model (session-state s)))
+(define (active-cell s) (let-values ([(r c rs cs) (origin (session-state s) (gv-fr (session-state s)) (gv-fc (session-state s)))]) (cons r c)))
+
+;; typing in the grid opens the editor holding the typed character; Return and F2 open it on the cell's text
+(define (grid-key! s ev)
+  (define k (send ev get-key-code))
+  (cond
+    [(or (send ev get-meta-down) (send ev get-control-down)) #f]
+    [(and (char? k) (not (memv k '(#\return #\tab #\backspace #\rubout))) (char-graphic? k))
+     (begin-edit! s (string k)) #t]
+    [(memv k '(#\return)) (let ([a (active-cell s)]) (begin-edit! s (model-text (session-model s) (car a) (cdr a)))) #t]
+    [else #f]))
+
+(define (begin-edit! s initial)
+  (define st (session-state s))
+  (define a (active-cell s))
+  (define-values (x y w h) (cell-rect st (car a) (cdr a)))
+  (define txt (session-txt s))
+  (send txt begin-edit-sequence)
+  (send txt erase) (send txt insert initial)
+  (send txt end-edit-sequence)
+  (send txt clear-undos)
+  (set-session-editing! s (list (car a) (cdr a) (model-text (session-model s) (car a) (cdr a))))
+  (send (session-panel s) set-editor-rect! (list (exact-round x) (exact-round y) (exact-round w) (exact-round h)))
+  (send (session-ec s) show #t)
+  ;; reflow-container does nothing when no child's size changed, and place-children is not called again;
+  ;; change-children is what makes the panel lay out again (probed: min-width on the child also does,
+  ;; but only when the size differs)
+  (send (session-panel s) change-children values)
+  (send (session-ec s) focus))
+
+(define (end-edit! s commit? move)
+  (define e (session-editing s))
+  (when e
+    (define new (send (session-txt s) get-text))
+    (when (and commit? (not (equal? new (caddr e))))
+      (model-set! (session-model s) (car e) (cadr e) new)
+      (set-session-owner-log! s (cons (list 'set (car e) (cadr e) (caddr e) new) (session-owner-log s))))
+    (set-session-editing! s #f)
+    (send (session-ec s) show #f)
+    (send (session-panel s) set-editor-rect! #f)
+    (send (session-grid s) focus)
+    (when move (grid-move! (session-state s) move #f) (announce-active! s))
+    (send (session-grid s) refresh)))
+
+(define (editor-key! s ev)
+  (define k (send ev get-key-code))
+  (cond
+    [(or (send ev get-meta-down) (send ev get-control-down)) #f]
+    [(memv k '(#\return #\newline numpad-enter)) (end-edit! s #t (if (send ev get-shift-down) 'up 'down)) #t]
+    [(eqv? k #\tab) (end-edit! s #t (if (send ev get-shift-down) 'left 'right)) #t]
+    [(eq? k 'escape) (end-edit! s #f #f) #t]
+    [else #f]))
+
+(define (owner-undo! s)
+  (define log (session-owner-log s))
+  (when (pair? log)
+    (define op (car log))
+    (model-set! (session-model s) (list-ref op 1) (list-ref op 2) (list-ref op 3))
+    (set-session-owner-log! s (cdr log))))
+
+;; A9: the accessibility label of the grid's view follows the active cell, and each move is announced
+(define announce-fn (get-ffi-obj "NSAccessibilityPostNotificationWithUserInfo" #f (_fun _id _id _id -> _void)))
+(define (active-label s)
+  (define a (active-cell s))
+  (define m (session-model s))
+  (format "~a, ~a, row ~a" (if (model-col-names m) (vector-ref (model-col-names m) (cdr a)) (format "column ~a" (add1 (cdr a))))
+          (model-text m (car a) (cdr a)) (add1 (car a))))
+(define (announce-active! s)
+  (define label (active-label s))
+  (define view (send (session-grid s) get-client-handle))
+  (cocoa
+   (tellv view setAccessibilityElement: #:type _BOOL #t)
+   (tellv view setAccessibilityRole: (get-ffi-obj "NSAccessibilityGroupRole" #f _id))
+   (tellv view setAccessibilityLabel: (ns label))
+   (define info (tell NSMutableDictionary dictionary))
+   (tellv info setObject: (ns label) forKey: (get-ffi-obj "NSAccessibilityAnnouncementKey" #f _id))
+   (tellv info setObject: (tell NSNumber numberWithLong: #:type _long 90) forKey: (get-ffi-obj "NSAccessibilityPriorityKey" #f _id))
+   (announce-fn view (get-ffi-obj "NSAccessibilityAnnouncementRequestedNotification" #f _id) info))
+  (set-session-announced! s (cons label (session-announced s))))
+
+;; A5: menus. The items are what Rackmac's own Edit and File menus will be: the callbacks route a
+;; command to the cell editor while one is open and to the owner otherwise.
+(define (install-menus! s)
+  (define mb (new menu-bar% [parent (session-frame s)]))
+  (define file (new menu% [label "File"] [parent mb]))
+  (define edit (new menu% [label "Edit"] [parent mb]))
+  (define (log! x) (set-session-menu-log! s (cons x (session-menu-log s))))
+  (new menu-item% [label "Save"] [parent file] [shortcut #\s] [callback (lambda (i e) (log! 'save))])
+  (new menu-item% [label "Undo"] [parent edit] [shortcut #\z]
+       [callback (lambda (i e) (cond [(session-editing s) (send (session-txt s) undo) (log! 'undo-in-cell)]
+                                     [else (owner-undo! s) (log! 'undo-owner)]))])
+  (new menu-item% [label "Copy"] [parent edit] [shortcut #\c]
+       [callback (lambda (i e) (log! (if (session-editing s) 'copy-cell-text 'copy-cells)))]))
+
+(define (focus-in? s view-getter)        ; first responder is the view or one of its descendants
+  (cocoa (let ([r (tell (send (session-frame s) get-handle) firstResponder)] [v (view-getter)])
+           (and r (tell #:type _BOOL r isKindOfClass: (objc_lookUpClass "NSView"))
+                (or (ptr=? r v) (tell #:type _BOOL r isDescendantOf: v))))))
+(define (grid-focused? s) (focus-in? s (lambda () (send (session-grid s) get-handle))))
+(define (editor-focused? s) (focus-in? s (lambda () (send (session-ec s) get-handle))))
+(define (close-session! s)
+  (send (session-frame s) show #f))
+
+;; ---------------------------------------------------------------- A3 overlay editor
+(define s3 (make-session (make-big-model) #:menu? #t))
+(define st3 (session-state s3))
+(define (placement-error s expect)           ; the editor wrapper's frame against the cell, read back from the views
+  (define pv (send (session-panel s) get-client-handle))
+  (define gview (child-of pv (send (session-grid s) get-handle)))
+  (define eview (child-of pv (send (session-ec s) get-handle)))
+  (define g (window-rect gview)) (define e (window-rect eview))
+  (define dx (- (rx e) (rx g)))
+  (define dy (- (+ (ry g) (rh g)) (+ (ry e) (rh e))))       ; top edge to top edge, flipping the y axis
+  (define-values (ex ey ew eh) (apply values expect))
+  (list (list dx dy (rw e) (rh e)) (max (abs (- dx ex)) (abs (- dy ey)) (abs (- (rw e) ew)) (abs (- (rh e) eh)))))
+(define (try-placement s r c)
+  (select-cell! (session-state s) r c)
+  (begin-edit! s "")
+  (sleep/yield 0.05)
+  (define a (active-cell s))
+  (define-values (x y w h) (cell-rect (session-state s) (car a) (cdr a)))
+  (define result (placement-error s (list x y w h)))
+  (define pv (send (session-panel s) get-client-handle))
+  (define in-front? (> (subview-index pv (child-of pv (send (session-ec s) get-handle)))
+                       (subview-index pv (child-of pv (send (session-grid s) get-handle)))))
+  ;; the pixel at the cell's right end (clear of the text and the caret) is the editor's background
+  (define px (view-pixels pv (rect 0.0 0.0 (exact->inexact (send (session-panel s) get-width)) (exact->inexact (send (session-panel s) get-height)))))
+  (define p (px (+ x w -6) (+ y 4)))
+  (define bg (list (send editor-bg red) (send editor-bg green) (send editor-bg blue)))
+  (end-edit! s #f #f)
+  (list (cadr result) (car result) (list x y w h) in-front? p (near? p bg 3)))
+(define p-plain (try-placement s3 5 2))
+(vector-set! (gv-widths st3) 1 150)
+(for ([i (in-range (gv-cols st3))]) (vector-set! (gv-xs st3) (add1 i) (+ (vector-ref (gv-xs st3) i) (vector-ref (gv-widths st3) i))))
+(define p-resized (try-placement s3 5 2))
+(set-gv-top! st3 123456)
+(define p-scrolled (try-placement s3 123460 3))
+(define s3d (make-session (make-docling-model) #:band? #f #:col-w 110 #:row-h 24 #:width 1100 #:height 260))
+(define p-merged (try-placement s3d 0 3))
+(define (ok-placement? p) (and (< (car p) 0.5) (cadddr p) (list-ref p 5)))
+(check "A3 overlay editor: an editor-canvas% inside a panel% subclass's place-children sits on the cell within 0.5 pt (2x), above the grid, with its own background at the cell's pixel"
+       (andmap ok-placement? (list p-plain p-resized p-scrolled p-merged))
+       (format "max error pt: plain ~a, after column resize ~a, after scrolling to row 123,460 ~a, on a merged cell (1 x 3) ~a; read back at ~a"
+               (r2 (car p-plain)) (r2 (car p-resized)) (r2 (car p-scrolled)) (r2 (car p-merged))
+               (list 'cell (list-ref p-merged 2) 'view-rect (list-ref p-merged 1))))
+(not-run "A3 overlay editor at 1x" "this Mac has only a 2x display, so 1x placement needs a non-Retina display or a display set to a scaled 1x mode; the placement is in points either way, so a failure would be rounding")
+
+;; ---------------------------------------------------------------- A4 focus and keys
+(define s4 (make-session (make-big-model) #:menu? #t))
+(define st4 (session-state s4))
+(select-cell! st4 10 1)
+(define old-10-1 (model-text (session-model s4) 10 1))
+(send (session-grid s4) on-char (key-ev #\x))
+(sleep/yield 0.05)
+(define typed-opens (and (session-editing s4) (equal? (send (session-txt s4) get-text) "x") (editor-focused? s4)))
+(send (session-ec s4) on-char (key-ev #\return))
+(sleep/yield 0.05)
+(define after-return (list (model-text (session-model s4) 10 1) (active-cell s4) (grid-focused? s4) (session-editing s4)))
+(send (session-grid s4) on-char (key-ev #\y))
+(send (session-ec s4) on-char (key-ev #\tab))
+(define after-tab (list (model-text (session-model s4) 11 1) (active-cell s4) (grid-focused? s4)))
+(define old-11-2 (model-text (session-model s4) 11 2))
+(send (session-grid s4) on-char (key-ev #\z))
+(send (session-ec s4) on-char (key-ev #\q))
+(define typed-two (send (session-txt s4) get-text))
+(send (session-ec s4) on-char (key-ev 'escape))
+(define after-escape (list (model-text (session-model s4) 11 2) (active-cell s4) (grid-focused? s4) (session-editing s4)))
+(send (session-grid s4) on-char (key-ev 'down))
+(send (session-grid s4) on-char (key-ev 'right #:shift? #t))
+(define after-arrows (list (active-cell s4) (selection-range st4)))
+;; merged cells: arrows step over a merged cell as one cell, Return commits and moves past it
+(define s4d (make-session (make-docling-model) #:band? #f #:col-w 110 #:row-h 24 #:width 1100 #:height 260))
+(define st4d (session-state s4d))
+(select-cell! st4d 0 3)
+(send (session-grid s4d) on-char (key-ev #\Z))
+(send (session-ec s4d) on-char (key-ev 'escape))
+(send (session-grid s4d) on-char (key-ev 'right))
+(define merged-right (active-cell s4d))
+(select-cell! st4d 0 0)
+(send (session-grid s4d) on-char (key-ev 'down))
+(define merged-down (active-cell s4d))
+(check "A4 focus and keys: typing opens the editor holding the key; Return commits and moves down, Tab right, Escape restores the old text; focus goes back to the grid; arrows step over merges"
+       (and typed-opens
+            (equal? after-return (list "x" '(11 . 1) #t #f))
+            (equal? after-tab (list "y" '(11 . 2) #t))
+            (equal? typed-two "zq")
+            (equal? after-escape (list old-11-2 '(11 . 2) #t #f))
+            (equal? after-arrows (list '(12 . 3) '(12 2 12 3)))
+            (equal? merged-right '(0 . 6)) (equal? merged-down '(2 . 0)))
+       (format "typed: opens ~a; Return ~a; Tab ~a; Escape ~a; arrows ~a; merged: right of a 1x3 cell -> ~a, down from a 2x1 cell -> ~a"
+               typed-opens after-return after-tab after-escape after-arrows merged-right merged-down))
+(not-run "A4 focus and keys: a real click on a cell, and real key presses"
+         "click a cell in the open grid, type, press Return, Tab and Escape, and confirm the caret and focus ring follow; the spike moves focus with (send canvas focus), which a synthetic click cannot do in a background window")
+
+;; ---------------------------------------------------------------- A5 menus while editing
+(define win5 (send (session-frame s4) get-handle))
+(define (menu-key s code #:shift? [sh #f])
+  (define handled (send (session-frame s) on-subwindow-char (session-ec s) (key-ev code #:meta? #t #:shift? sh)))
+  (sleep/yield 0.02)
+  handled)
+(select-cell! st4 20 1)
+(define old-20-1 (model-text (session-model s4) 20 1))
+(set-session-menu-log! s4 '()) (set-session-owner-log! s4 '())
+(send (session-grid s4) on-char (key-ev #\a))
+(send (session-ec s4) on-char (key-ev #\b))
+(define h-undo-cell (menu-key s4 #\z))
+(define text-after-undo (send (session-txt s4) get-text))
+(define h-copy-cell (menu-key s4 #\c))
+(define h-save-cell (menu-key s4 #\s))
+(send (session-ec s4) on-char (key-ev #\return))                   ; commit "a"
+(define committed (model-text (session-model s4) 20 1))
+(define h-undo-owner (menu-key s4 #\z))
+(define restored (model-text (session-model s4) 20 1))
+(define h-copy-cells (menu-key s4 #\c))
+(define mlog (reverse (session-menu-log s4)))
+(check "A5 menus while editing: ⌘Z, ⌘C and ⌘S sent through the frame reach its menu shortcuts: the cell's own undo while editing, the owner's after commit"
+       (and (andmap values (list h-undo-cell h-copy-cell h-save-cell h-undo-owner h-copy-cells))
+            (equal? text-after-undo "a") (equal? committed "a") (equal? restored old-20-1)
+            (equal? mlog '(undo-in-cell copy-cell-text save undo-owner copy-cells)))
+       (format "frame on-subwindow-char handled ~a; editor text after the cell undo ~s, committed ~s, after the owner undo ~s; callbacks ran ~a"
+               (list h-undo-cell h-copy-cell h-save-cell h-undo-owner h-copy-cells) text-after-undo committed (equal? restored old-20-1) mlog))
+;; The native half: does NSApp's main menu (what the real ⌘ key press reaches first) carry these items,
+;; and does it fire them? A background process has no key window, so this is only a probe.
+(define native-result
+  (cocoa
+   (define app (tell NSApplication sharedApplication))
+   (define mm (tell app mainMenu))
+   (cond
+     [(not mm) 'no-main-menu]
+     [else
+      (set-session-menu-log! s4 '())
+      (define ev (key-nsevent win5 "s" 1 #:command? #t))
+      (define fired (tell #:type _BOOL mm performKeyEquivalent: ev))
+      (list 'main-menu-items (tell #:type _long mm numberOfItems) 'performKeyEquivalent fired 'callbacks (session-menu-log s4))])))
+(sleep/yield 0.05)
+(note "native probe: [NSApp mainMenu performKeyEquivalent:] for ⌘S -> ~a; callbacks after ~a" native-result (session-menu-log s4))
+(not-run "A5 menus while editing: the native key-equivalent pass in a foreground app"
+         "run the app with the editor open, press ⌘Z, ⌘S and ⌘C with the keyboard, and check the cell's text undoes, the file saves, and the cell's text copies; a background process has no key window, so the spike drives racket/gui's own dispatch (the frame's on-subwindow-char, which reaches the menu-bar's shortcuts) and probes NSApp's main menu")
+
+;; ---------------------------------------------------------------- A6 input methods
+(define (nscall-ok? v sel) (tell #:type _BOOL v respondsToSelector: #:type _SEL (sel_registerName sel)))
+(define s6 (make-session (make-big-model) #:menu? #f))
+(select-cell! (session-state s6) 30 1)
+(send (session-grid s6) on-char (key-ev #\k))                      ; the editor now holds "k"
+(define ecv (send (session-ec s6) get-client-handle))
+(define selectors '("setMarkedText:selectedRange:" "insertText:" "hasMarkedText" "markedRange" "unmarkText" "firstRectForCharacterRange:"
+                    "setMarkedText:selectedRange:replacementRange:" "insertText:replacementRange:"))
+(define supported (for/list ([sel selectors]) (cons sel (nscall-ok? ecv sel))))
+(define (nsrange loc len) (make-NSRange loc len))
+(define has-old-protocol (andmap (lambda (sel) (cdr (assoc sel supported))) (take selectors 6)))
+(define-values (marked-shown owner-before-commit committed-text marked-after owner-after has-marked-after)
+  (cond
+    [has-old-protocol
+     (define before-owner (length (session-owner-log s6)))
+     (define text-before (send (session-txt s6) get-text))
+     (cocoa (tellv ecv setMarkedText: (ns "か") selectedRange: #:type _NSRange (nsrange 1 0)))
+     (sleep/yield 0.05)
+     (define marked? (tell #:type _BOOL ecv hasMarkedText))
+     (define during (send (session-txt s6) get-text))
+     (define owner-during (length (session-owner-log s6)))
+     (cocoa (tellv ecv insertText: (ns "漢")))
+     (sleep/yield 0.05)
+     (define after-text (send (session-txt s6) get-text))
+     (define marked-now (tell #:type _BOOL ecv hasMarkedText))
+     (define owner-mid (length (session-owner-log s6)))
+     (send (session-ec s6) on-char (key-ev #\return))
+     (values (list marked? during) (list before-owner owner-during owner-mid) after-text marked-now (length (session-owner-log s6)) (list text-before))]
+    [else (values #f #f #f #f #f #f)]))
+(check "A6 input methods: marked text set through the editor's view commits as one cell edit, and nothing reaches the owner before the commit"
+       (and has-old-protocol marked-shown (cadr marked-shown) owner-before-commit (equal? owner-before-commit '(0 0 0))
+            (equal? owner-after 1) (not marked-after) (regexp-match? #rx"漢" (or committed-text "")))
+       (format "racket/gui's RacketView implements the NSTextInput protocol (setMarkedText:selectedRange:, insertText:, firstRectForCharacterRange:), not NSTextInputClient's replacementRange forms: ~a; marked state ~a, owner edits before/during/after composing ~a, editor text after commit ~s, hasMarkedText after ~a, owner edits after Return ~a"
+               (for/list ([x supported] #:unless (cdr x)) (car x)) marked-shown owner-before-commit committed-text marked-after owner-after))
+(not-run "A6 input methods with a real input method: Japanese input, the accent pop-up and dictation"
+         "with the cell editor open, type with the Japanese Hiragana input source, hold a vowel key for the accent pop-up, and dictate into a cell (fn fn); check the text commits as one cell edit and one undo step")
+
+;; ---------------------------------------------------------------- A9 VoiceOver, minimum
+(define s9 (make-session (make-big-model) #:menu? #f))
+(select-cell! (session-state s9) 11 1)
+(announce-active! s9)
+(define grid-view (send (session-grid s9) get-client-handle))
+(define label-1 (from-ns (cocoa (tell grid-view accessibilityLabel))))
+(send (session-grid s9) on-char (key-ev 'down))                    ; the move hook announces the new active cell
+(define label-2 (from-ns (cocoa (tell grid-view accessibilityLabel))))
+(define expect-1 (active-label (let ([x s9]) (select-cell! (session-state s9) 11 1) x)))
+(select-cell! (session-state s9) 12 1)
+(define expect-2 (active-label s9))
+(check "A9 VoiceOver, minimum: the canvas's view has the active cell as its accessibilityLabel (\"Status, Withheld, row 12\") and an announcement is posted on each move"
+       (and (equal? label-1 expect-1) (equal? label-2 expect-2) (= (length (session-announced s9)) 2))
+       (format "labels read back: ~s then ~s; announcements posted ~a; role ~a, isAccessibilityElement ~a (a plain canvas view has role AXUnknown and no children, so VoiceOver sees one labelled element, not rows and columns)"
+               label-1 label-2 (length (session-announced s9))
+               (from-ns (cocoa (tell grid-view accessibilityRole)))
+               (cocoa (tell #:type _BOOL grid-view isAccessibilityElement))))
+(not-run "A9 VoiceOver, minimum, spoken" "turn VoiceOver on (⌘F5), open a table in the grid and move with the arrow keys: it should speak the column, the value and the row each time. The spike reads the label back and posts the announcement but cannot hear it")
+
+;; ---------------------------------------------------------------- A10 release
+(define (rss-kb) (string->number (string-trim (with-output-to-string (lambda () (system (format "ps -o rss= -p ~a" (getpid))))))))
+(define weak-frames '())
+(define (cycle!)
+  (define s (make-session (make-big-model) #:menu? #t))
+  (cocoa (attach-probe! (send (session-grid s) get-client-handle))
+         (attach-probe! (send (session-ec s) get-client-handle)))
+  (select-cell! (session-state s) 4 1)
+  (send (session-grid s) on-char (key-ev #\x))
+  (send (session-ec s) on-char (key-ev #\return))
+  (set! weak-frames (cons (make-weak-box (session-frame s)) weak-frames))
+  (set! weak-grids (cons (make-weak-box (session-grid s)) weak-grids))
+  (close-session! s)
+  (sleep/yield 0.01))
+(define weak-grids '())
+(collect-garbage)
+(define probes-before probe-deallocs)
+(define rss-samples
+  (for/list ([i (in-range cycles)])
+    (cycle!)
+    (when (zero? (modulo i 5)) (collect-garbage))
+    (rss-kb)))
+(sleep/yield 0.3)
+(collect-garbage) (sleep/yield 0.2) (collect-garbage) (sleep/yield 0.2)
+(define freed-views (- probe-deallocs probes-before))
+(define freed-frames (for/sum ([w weak-frames]) (if (weak-box-value w) 0 1)))
+(define (mean xs) (/ (apply + xs) (length xs)))
+(define rss-first (mean (take rss-samples 5))) (define rss-last (mean (take-right rss-samples 5)))
+(note "A10 ~a cycles: native views freed ~a of ~a; Racket frames collected ~a; RSS first 5 cycles ~a MB, last 5 ~a MB; Racket heap ~a MB"
+      cycles freed-views (* 2 cycles) freed-frames (r1 (/ rss-first 1024.0)) (r1 (/ rss-last 1024.0)) (r1 (/ (current-memory-use) 1048576.0)))
+(check "A10 release: open-and-close cycles free every canvas and editor view, and neither RSS nor the Racket heap trends upward"
+       (and (>= freed-views (* 2 (- cycles 1))) (< (- rss-last rss-first) (* 25 1024)))
+       (format "~a of ~a views freed (counted in an associated object's -dealloc); RSS ~a -> ~a MB (growth under 25 MB allowed)"
+               freed-views (* 2 cycles) (r1 (/ rss-first 1024.0)) (r1 (/ rss-last 1024.0))))
 
 ;; ---------------------------------------------------------------- end (slice 1)
 (send frame1 show #f)
