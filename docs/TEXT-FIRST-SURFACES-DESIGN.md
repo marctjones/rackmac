@@ -738,7 +738,7 @@ rackmac-markdown and rackmac-lens. The one exception is a known startup crash, u
 | Key | Size | What | Blocked on |
 |---|---|---|---|
 | `tfs-panels` (rest) | M/L | the `'sidebar` place; Recent, Folders and the Outline drawn by the panel renderers; a painted table for the bench, its cell painter shareable with Track 4's ui/grid.rkt | the owner assigning library/sidebar.rkt |
-| `tfs-startup-crash` | S | find whether racket/gui's startup crash (Gotchas) reproduces on main; proposed as a session of its own | — |
+| `tfs-startup-crash` | S | investigated (Gotchas): racket/gui's own Cocoa setup, multi-file `raco test` only, rate drifting with time; left: see whether CI's macOS runner hits it, and if so report it upstream or run test files one per invocation | — |
 | `tfs-read-only-note` | S | when a read-only indicator or Activity line is built, read buffer%'s `read-only-reason`, and drop editor.rkt's older `file-note` for read-only files so the reason is not shown twice (Track 2's note) | — |
 | `tfs-capabilities-hide` | S | Track 2 asked for actions a format cannot store to be hidden; today they are disabled, since the renderer's buttons are fixed | — |
 | `tfs-activity-log` | M | the Activity log as the sink of REPLAN's logger receiver (§3.4), persisted, with a retention cap | REPLAN's `loggers` |
@@ -787,11 +787,31 @@ current document.
 - **Parameters for tests.** Dialogs and side effects that tests must answer are parameters: `ask-comment-text`,
   `ask-reply-text`, `definition-popup-shower`, `projection-clipboard-writer`, `settings-text-reader`,
   `settings-file-writer`.
-- **Known flake.** In raco test's multi-file (subprocess) mode, the first GUI test file of a run sometimes crashes
-  inside racket/gui's Cocoa menu-bar setup ("invalid memory reference"). A marker after the file's requires was
-  never reached, so no Rackmac or test code had run. It hit four of the day's full runs, always in
-  annotation-panel-test.rkt, which sorts first, and varied from 0 to 6 in 6 when that file ran with one other; the file
-  passes alone. The cause is unknown; `tfs-startup-crash` should look on main before anyone changes code for it.
+- **Known flake: racket/gui crashes during startup in multi-file `raco test` runs.** On this Mac (macOS 27.0.1,
+  Racket 9.3 CS) a test process sometimes dies with "invalid memory reference" inside
+  gui-lib/mred/private/wx/cocoa/menu-bar.rkt's module body, racket/gui's own Cocoa setup. What was measured
+  (investigated 2026-10-17):
+  - **No Rackmac or test code has run.** A marker printed to stderr (unbuffered, even on a pipe) after the file's
+    requires never appeared in a crashing run.
+  - **Only in multi-file runs.** It happens only when `raco test` is given more than one file and so starts a
+    subprocess per file. During the stretch when it crashed most, 27 of 32 such runs crashed, while every
+    single-file run of the same file stayed clean (0 of 26: plain `racket`, the compilation manager, `--direct`
+    and `--process`).
+  - **The partner file doesn't matter.** It crashed with a partner that never loads racket/gui (8 of 8), and in
+    either order.
+  - **The rate drifts over tens of minutes.** It went from 8 of 8 to 0 of 8 and stayed at 0 in every configuration,
+    with nothing changed in between. The display stayed on throughout, and no other Racket GUI process ran at the
+    times that differed.
+  - **Not reproduced on its own.** Files that only load racket/gui (with and without no-front, with up to 256 MB
+    allocated first) never crashed. The file that did crash is annotation-panel-test.rkt, which sorts first;
+    copies of it under other names, or with markers added, crashed less often or not at all.
+  - **Ruled out:** a stale .zo (raco make found it up to date), `print-as-expression` (the only thing
+    racket/runtime-config sets), the compilation manager, and allocation pressure.
+
+  It looks upstream (racket/gui on macOS 27), not Rackmac. If it gets in the way: run each test file in its own
+  invocation (`for f in tests/*-test.rkt; do raco test "$f"; done`), which never crashed here; and watch whether
+  CI's macOS runner ever hits it. An upstream report would carry the stack, the macOS and Racket versions and these
+  rates.
 
 _The pointer to this document from DESIGN.md §1's principle line will be added when this branch is merged, on top
 of that line as db866ab rewrote it (the approved Shared foundations already name this document)._
