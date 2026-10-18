@@ -71,7 +71,7 @@ on every turn, a status section only once.
 
 | Session | Model | Effort | Why |
 |---|---|---|---|
-| Lead: coordination, merges, verification | Opus 5.5 | medium | judgment about merges and relayed decisions, little code |
+| Lead: coordination, merges, verification | Opus 5.5 | high | judgment about merges and relayed decisions; a session can start others only at its own effort or lower |
 | Track 1, `.docx` | Opus 5.5 | high | a Cocoa view through the FFI, and `document<%>` across the app's busiest files |
 | Track 2, Docling | Sonnet 5.5 | high | well-specified items with property tests; move to Opus if `dl-sync`'s laws will not hold |
 | Track 3, text-first | Opus 5.5 | medium | Racket macros and a settings file that people edit |
