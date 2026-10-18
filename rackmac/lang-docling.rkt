@@ -91,6 +91,26 @@
                      #:when docling-on-text?
                      #:checked (type-checked? label level)))
 
+;; Lists (dl-lists, §3 rule 5): markers are literal text. Enter suggests the next one; these change only
+;; what they say they change.
+(define (docling-on-list-item?)
+  (and (docling-on-text?) (equal? (hd-label (docling-caret-info)) "list_item")))
+(define-command (docling-renumber-list)
+  #:title "Renumber List" #:aliases ("renumber" "number list" "fix list numbers" "docling renumber")
+  #:help "Count the numbered items of the list the cursor is in again, in the pattern of its first; other lists and bullets are not touched."
+  #:when docling-on-list-item?
+  (docling-apply! (current-buffer) renumber-list))
+(define-command (docling-list-numbered)
+  #:title "Make List Item Numbered" #:aliases ("number this item" "numbered item" "docling numbered")
+  #:help "Number this list item: the number after the numbered item before it, or 1."
+  #:when docling-on-list-item?
+  (docling-apply! (current-buffer) list-numbered))
+(define-command (docling-list-bulleted)
+  #:title "Make List Item Bulleted" #:aliases ("bullet this item" "bulleted item" "docling bulleted")
+  #:help "Make this list item a bullet, with the bullet the list's other bullets use."
+  #:when docling-on-list-item?
+  (docling-apply! (current-buffer) list-bulleted))
+
 (define-command (docling-move-to-furniture)
   #:title "Move to Furniture" #:aliases ("page header" "furniture layer" "docling furniture layer")
   #:help "Make the paragraph part of the page furniture (a header, a footer), dimmed and apart from the body."

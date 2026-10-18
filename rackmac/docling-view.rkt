@@ -28,7 +28,7 @@
          docling-paragraph-label docling-strike-ranges gutter-width docling-restyle-edit!
          docling-edited-document docling-annotation-provider docling-headings docling-source-view?
          docling-show-source! docling-show-page! docling-format! docling-inline-format docling-link-prompt
-         docling-split! docling-merge-back! docling-set-type! docling-move! docling-set-layer!
+         docling-split! docling-merge-back! docling-set-type! docling-move! docling-set-layer! docling-apply!
          docling-editable? docling-caret-info docling-at-paragraph-start?
          (struct-out layout))
 
@@ -791,6 +791,20 @@
   (when (and j (docling-editable? b) (eq? (block-kind (entry-block (cdr (list-ref pairs j)))) 'text))
     (replace-entries! b (set-layer-entry (map cdr pairs) j layer))
     (send b set-position s e)))
+
+;; A command that is a function of the entries: `(f base entries j)` -> entries, where j is the entry the
+;; caret is in. The selection stays where it was. (Renumber List and the list item styles.)
+(define (docling-apply! b f)
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (define pairs (page-entries b))
+  (define j (entry-index-of pairs (send b position-paragraph s)))
+  (when (and j (docling-editable? b))
+    (define es (map cdr pairs))
+    (define es2 (f (docling-document-of b) es j))
+    (unless (equal? es es2)
+      (replace-entries! b es2)
+      (send b set-position s e))))
 
 ;; ---- the codec (Shared foundations item 2) --------------------------------------------------
 

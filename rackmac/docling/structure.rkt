@@ -14,11 +14,11 @@
 ;; Tree rules (§3 rule 7): nothing here re-parents a block by its label. The tree changes only where
 ;; a command says so: a split gives the new block the old one's parent, and the old one's children;
 ;; a merge gives the earlier block the later one's children; Move Up and Down swap siblings.
-(require racket/list racket/string "json.rkt" "model.rkt" "sync.rkt")
+(require racket/list racket/string "json.rkt" "model.rkt" "sync.rkt" "markers.rkt")
 (provide (struct-out entry) entries-blocks entries-places
          new-key? split-entry merge-entry mergeable? relabel-entry paragraph-types
          move-entry set-layer-entry entry-extent
-         suggest-marker)
+         suggest-marker renumber-list list-numbered list-bulleted)
 
 (struct entry (block place) #:transparent)
 
@@ -38,18 +38,13 @@
 
 ;; ---- Enter -----------------------------------------------------------------------------------
 
-;; The next list marker after `marker`: "3." -> "4.", "(b)" -> "(c)", "a)" -> "b)", a bullet the
-;; same bullet, an empty marker empty. dl-lists: a suggestion, never applied to an item that exists.
+;; The marker a new list item gets after one with `marker` (dl-lists): the next in its pattern when the
+;; item is numbered ("3." -> "4.", "(b)" -> "(c)"), the same marker for a bullet. A suggestion only:
+;; it is never applied to an item that exists.
 (define (suggest-marker marker enumerated)
-  (cond
-    [(not (string? marker)) ""]
-    [(regexp-match #px"^(\\D*)(\\d+)(\\D*)$" marker)
-     => (lambda (m) (string-append (cadr m) (number->string (add1 (string->number (caddr m)))) (cadddr m)))]
-    [(regexp-match #px"^([^a-zA-Z]*)([a-yA-Y])([^a-zA-Z]*)$" marker)
-     => (lambda (m) (string-append (cadr m)
-                                   (string (integer->char (add1 (char->integer (string-ref (caddr m) 0)))))
-                                   (cadddr m)))]
-    [else marker]))
+  (cond [(not (string? marker)) ""]
+        [enumerated (next-marker marker)]
+        [else marker]))
 
 ;; Whether some entry took over the children of the item `ref` (so it no longer has them).
 (define (children-taken? es ref)
@@ -243,3 +238,54 @@
         (define stop (add1 (last js)))
         (values (append (take es i) (take (drop es end) (- stop end)) (take (drop es i) (- end i)) (drop es stop))
                 (+ i (- stop end)))])]))
+
+;; ---- lists (dl-lists) --------------------------------------------------------------------------------
+
+(define (list-item? e) (let ([b (entry-block e)]) (and (eq? (block-kind b) 'text) (equal? (block-label b) "list_item"))))
+(define (key-at es j) (block-ref (entry-block (list-ref es j))))
+
+;; The list entry `i` is in: the indices of the list items under the same parent (a list group,
+;; or whatever holds them), in order. Items of a list under one of these items are another list.
+(define (list-members base es i)
+  (define chain (ancestry base es))
+  (define (parent-of j) (let ([c (chain (key-at es j))]) (and (pair? c) (car c))))
+  (define par (parent-of i))
+  (for/list ([e (in-list es)] [j (in-naturals)] #:when (and (list-item? e) (equal? (parent-of j) par))) j))
+
+(define (set-marker e marker enumerated)
+  (entry (struct-copy block (entry-block e) [marker marker] [enumerated enumerated]) (entry-place e)))
+
+;; Renumber List: the numbered items of the list entry `i` is in count again, from the number the
+;; first starts at, in its pattern ("1." "(a)" "iv)"); bullets in the same list are left as they are,
+;; and so is every other list. The same entries when there is nothing to change.
+(define (renumber-list base es i)
+  (define members (list-members base es i))
+  (define numbered (filter (lambda (j) (block-enumerated (entry-block (list-ref es j)))) members))
+  (cond
+    [(null? numbered) es]
+    [else
+     (define firsts (map (lambda (j) (or (block-marker (entry-block (list-ref es j))) "")) numbered))
+     (define markers (renumber-markers (car firsts) (length numbered) (ormap roman? firsts)))
+     (for/fold ([es es]) ([j (in-list numbered)] [m (in-list markers)])
+       (define e (list-ref es j))
+       (if (equal? (block-marker (entry-block e)) m) es (list-set es j (set-marker e m #t))))]))
+
+;; Make the item numbered: the next number after the numbered item before it in its list, or 1.
+(define (list-numbered base es i)
+  (define e (list-ref es i))
+  (cond
+    [(or (not (list-item? e)) (block-enumerated (entry-block e))) es]
+    [else
+     (define before (for/last ([j (in-list (list-members base es i))] #:when (and (< j i) (block-enumerated (entry-block (list-ref es j))))) j))
+     (list-set es i (set-marker e (if before (next-marker (or (block-marker (entry-block (list-ref es before))) "")) "1.") #t))]))
+
+;; Make the item a bullet: the bullet the list's other bullets use, or none.
+(define (list-bulleted base es i)
+  (define e (list-ref es i))
+  (cond
+    [(or (not (list-item? e)) (not (block-enumerated (entry-block e)))) es]
+    [else
+     (define bullet (for/last ([j (in-list (list-members base es i))]
+                               #:when (let ([b (entry-block (list-ref es j))]) (and (not (block-enumerated b)) (block-marker b) (not (equal? (block-marker b) "")))))
+                      (block-marker (entry-block (list-ref es j)))))
+     (list-set es i (set-marker e (or bullet "") #f))]))
