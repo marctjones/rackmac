@@ -49,14 +49,13 @@ dialog; the server question says "not in your Library" only when that is true).
    ⌘S and ⌘W reaching the menus while it has focus. Checks that need Word, which the development Mac lacks.
 6. **DESIGN.md:877 and §14.1** still describe surfaces "built on the same buffer/panel machinery", against §1.
 
-Proposed sessions not yet started: designing a Pollen page preview like Scribble's; fixing the extension guard on an
-uncompiled checkout.
+Proposed sessions not yet started: designing a Pollen page preview like Scribble's.
 
 ## Known issues
 
-- **Uncompiled checkout.** Run before `raco make`, 12 tests fail (tests/lang-test.rkt, settings-test.rkt:124,
-  smoke-test.rkt:49): the extension guard refuses Rackmac's own language modules when they are compiled on demand
-  ("extensions may only use rackmac/api, not the private core module version.rkt"). CI compiles first, so CI passes.
+- **Uncompiled checkout** (fixed in "Fix the extension guard refusing Rackmac's own modules"). The extension guard refused Rackmac's own language modules when they
+  were compiled on demand ("extensions may only use rackmac/api, not the private core module version.rkt"): a module
+  still being compiled is named `'rackmac[N]` to the resolver, not by its file, so the guard took it for an extension.
 - **racket/gui startup crash,** intermittent, only in multi-file `raco test` runs (TEXT-FIRST-SURFACES-DESIGN §13.5).
 - **Pollen** is installed on the development Mac since 2026-10-17 (`raco pkg install --auto pollen`). Rackmac's
   Pollen support was checked end to end with it: detection in process and through `racket`, the Language, Start
