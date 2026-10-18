@@ -5,7 +5,7 @@
 (require racket/class racket/string racket/gui/base
          "../command.rkt" "../editor.rkt" "../picker.rkt" "../cheatsheet.rkt")
 (provide dialog-placement command-palette-columns cheat-sheet-columns
-         palette-pick cheat-sheet-pick)
+         palette-pick cheat-sheet-pick command-site-label)
 
 ;; Pure placement math (docs/UI-DESIGN.md §2): center the dialog horizontally on the frame;
 ;; its top sits 15% of the way down from the frame's top ("over the top third"). Takes plain
@@ -35,14 +35,20 @@
 
 (define hint "↑↓ move · ⏎ run · esc close")
 
+;; Where a command was defined, as "rackmac/commands.rkt, line 479", or #f: set by commands.rkt
+;; from show-definition.rkt's site-label (docs/TEXT-FIRST-SURFACES-DESIGN.md §5), which this module,
+;; being below the editor, does not require.
+(define command-site-label (make-parameter (lambda (name) #f)))
+
 ;; item: (list title shortcut name search-fields category), per commands.rkt's palette-items.
-;; Footer = the command's help text plus the key hint.
+;; Footer = the command's help text, where it was defined, then the key hint.
 (define (command-footer it q)
   (cond
     [(not it) (format "No commands match '~a'. Check the spelling, or open Help > Keyboard Shortcuts." q)]
     [else
      (define c (find-command (caddr it)))
-     (string-append (if c (command-help c) "") "   " hint)]))
+     (define site ((command-site-label) (caddr it)))
+     (string-append (if c (command-help c) "") (if site (format "   Defined in ~a." site) "") "   " hint)]))
 
 ;; Used by both the Command Palette and Explain a Command, so both get the restyled columns,
 ;; placement, footer and empty state (they search the same list: commands.rkt's palette-items).

@@ -1,6 +1,6 @@
 # Parallel tracks: status board
 
-_Updated 2026-10-17 by the lead session. Read this first in any session that continues a track. Each track's design
+_Updated 2026-10-17 by the second lead session. Read this first in any session that continues a track. Each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
@@ -12,13 +12,19 @@ owner, and how the sessions work together._
 - **Branches.** Each track works on its own branch cut from `main`. The lead session merges a track into `main` as a
   merge commit, after a combined test run, and only with the owner's go-ahead; each track then merges `main` back.
   Nothing is pushed unless the owner says so.
-- **Compile before testing,** with CI's line (`.github/workflows/test.yml`, the Compile step), then run
-  `raco test tests`, `raco test rackmac-markdown`, `raco test rackmac-lens` and `raco test rackmac-docx`. Stale
-  compiled files fail with "instantiate-linklet: mismatch"; missing ones trip the extension guard (Known issues).
-  In a checkout that already has compiled files, also compile the libraries, which CI's line does not cover:
-  `raco make rackmac-markdown/*.rkt rackmac-markdown/tests/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt`.
-- **On `main` after the 2026-10-17 merges** (`d7e63d3`), compiled: the app suite 1,206 tests, rackmac-markdown 158,
-  rackmac-lens 5, rackmac-docx 103, no failures.
+- **Compile before testing,** with CI's line (`.github/workflows/test.yml`, the Compile step) plus the settings
+  folders, which CI's line lacks: `rackmac/settings/*.rkt rackmac/settings/lang/*.rkt` (and `rackmac/keymap/*.rkt`
+  once Track 3 merges). Then compile the libraries, which CI's line does not cover: `raco make
+  rackmac-markdown/*.rkt rackmac-markdown/tests/*.rkt rackmac-lens/*.rkt rackmac-lens/tests/*.rkt rackmac-docx/*.rkt
+  rackmac-docx/tests/*.rkt`. Then run `RACKMAC_NO_FRONT=1 raco test tests`, `raco test rackmac-markdown`,
+  `raco test rackmac-lens` and `raco test rackmac-docx`. Stale compiled files fail with "instantiate-linklet:
+  mismatch".
+- **Test counts.** Committed `main` at `3b80380` had 1,203 app tests (the 1,206 recorded earlier counted the owner's
+  uncommitted tests/open-clean-test.rkt). After the second round of merges (below), compiled: 1,238 app tests,
+  rackmac-markdown 158, rackmac-lens 5, rackmac-docx 103. One failure, environmental: docx-view-test.rkt:288, a 2 s
+  budget for opening a 200-page `.docx`, took 2.4–2.7 s with the machine's load average at 7–8 (other sessions'
+  suites running), and fails the same way on Track 1's own branch tip; it measured 1.4 s on a quiet machine. Count
+  the merge's own changes, not the timing, until the budget is made load-tolerant (Track 1's next session).
 - **Owner decisions** are quoted when they are relayed between sessions. Only the owner edits DESIGN.md §1 and
   docs/PRODUCT.md.
 - **Reviews.** Before a large merge, one read-only review of all the plans together (done on 2026-10-17 with Fable:
@@ -29,12 +35,13 @@ owner, and how the sessions work together._
 | Track | What | Plan (status section) | On `main` | Next, in order | Waits on the owner |
 |---|---|---|---|---|---|
 | 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding, once Track 4 is approved | Windows-1252 |
-| 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17)" | `09534c5` (cfe7471): the `rackmac-docx` core, 103 tests; the view spike, GO | `rd-surface` with `rd-view-read` (L), `rd-open` (M), `rd-comments-pane` (M), the read-side UI rows, then editing | item 8; keyboard checks; checks that need Word |
-| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f5ea1): the read-only viewer | `dl-sync` (L), `dl-format` (M), `dl-oracle` (S), `dl-comments-view` (M), `dl-outline-source` (S), then Phase 3 | item 8, for `dl-comments-edit` |
-| 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4) | `tfs-panels` (rest), `tfs-read-only-note`, `tfs-activity-log`, `tfs-keymap-lang`, then §11's later list | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
-| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design only | `tab-spike-grid` (L) with `tab-corpus` (S), then `tab-model` | approval of the design; Windows-1252; its ownership rows |
+| 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`), the markup choices, then editing | item 8; keyboard checks; checks that need Word |
+| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f5ea1): the read-only viewer; on branch `track-2-docling-editor`: `dl-sync` (ecc897d), not merged | `dl-format` (M), `dl-oracle` (S), `dl-comments-view` (M), `dl-outline-source` (S), then Phase 3 | item 8, for `dl-comments-edit` |
+| 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); on branch `claude/nostalgic-mclaren-929b7a`: items 1–5 of §13.3 (c67667c), not merged | the panel's quoted-text hook (Track 1's request), two small gaps, then §11's later list; `tfs-activity-log` waits on REPLAN's loggers | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
+| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | approval of the design and the grid choice; Windows-1252; its ownership rows |
 
-Also on `main` from 2026-10-17: `db866ab` (Shared foundations) and `cf07c97` (the Pollen tests no longer open a real
+Also on `main` from 2026-10-17: `1ff2900` (5110adc, the extension guard on an uncompiled checkout); `a2e47f9`
+(0724672, the Pollen page preview proposal in docs/PUBLISHING-DESIGN.md); `db866ab` (Shared foundations) and `cf07c97` (the Pollen tests no longer open a real
 dialog; the server question says "not in your Library" only when that is true).
 
 ## Waiting on the owner
@@ -45,19 +52,30 @@ dialog; the server question says "not in your Library" only when that is true).
 3. **Windows-1252** instead of Latin-1 for non-UTF-8 files with bytes 0x80–0x9F (Track 4's request, Track 0's code).
 4. **Track 3's three:** rackmac/library/sidebar.rkt; Show Definition for everyone or behind a setting; the panel API
    at API version 1 or marked experimental.
+7. **Files no track owns:** `library/sidebar.rkt` (item 4), `library/index.rkt` (Track 1 asks for `.docx` indexing
+   through `docx-search-text`), `ui/palette.rkt` and `cheatsheet.rkt` (Track 3's shortcuts rows in Help > Keyboard
+   Shortcuts). Track 1's merge already changed `ui/palette.rkt` and `ui/find-bar.rkt` for Track 3's requests.
+8. **The Pollen preview proposal:** remembered trust per project (it recommends option B, Preview only, never the
+   server), and whether to use an HTML parser instead of closing void elements before the strict reader.
+9. **Track 4's grid choice** after the spike: `NSTableView` by §9's rule, provisional on the live checks.
 5. **Checks at the keyboard** (Track 1): input methods, dictation, autocorrect and smart quotes in the `.docx` view;
    ⌘S and ⌘W reaching the menus while it has focus. Checks that need Word, which the development Mac lacks.
 6. **DESIGN.md:877 and §14.1** still describe surfaces "built on the same buffer/panel machinery", against §1.
 
-Proposed sessions not yet started: designing a Pollen page preview like Scribble's; fixing the extension guard on an
-uncompiled checkout.
+A Pollen page preview like Scribble's is now a proposal in docs/PUBLISHING-DESIGN.md ("Pollen page preview"),
+with one owner decision (remembered trust per project) and a follow-up fix (Start Pollen Server is open to the local
+network).
 
 ## Known issues
 
-- **Uncompiled checkout.** Run before `raco make`, 12 tests fail (tests/lang-test.rkt, settings-test.rkt:124,
-  smoke-test.rkt:49): the extension guard refuses Rackmac's own language modules when they are compiled on demand
-  ("extensions may only use rackmac/api, not the private core module version.rkt"). CI compiles first, so CI passes.
+- **Uncompiled checkout** (fixed in 5110adc, merged as `1ff2900`). The extension guard refused Rackmac's own language modules when they
+  were compiled on demand ("extensions may only use rackmac/api, not the private core module version.rkt"): a module
+  still being compiled is named `'rackmac[N]` to the resolver, not by its file, so the guard took it for an extension.
 - **racket/gui startup crash,** intermittent, only in multi-file `raco test` runs (TEXT-FIRST-SURFACES-DESIGN §13.5).
+  CI's macOS runner never hit it in 60 recorded runs (Track 3, 2026-10-17).
+- **Start Pollen Server listens on all addresses** (`pollen-server.rkt:48` passes no `--local`), so Pollen's server is
+  reachable from the local network. Found by the Pollen preview proposal; a fix is proposed, not started.
+- **Timing budgets under load.** docx-view-test.rkt's 2 s budget fails while other sessions' suites run (above).
 - **Pollen** is installed on the development Mac since 2026-10-17 (`raco pkg install --auto pollen`). Rackmac's
   Pollen support was checked end to end with it: detection in process and through `racket`, the Language, Start
   Pollen Server, the address read from Pollen's output, the rendered page, and Stop. CI does not install Pollen; its

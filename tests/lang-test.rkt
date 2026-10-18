@@ -169,6 +169,18 @@
   (clean!) (reload!)
   (check-false (find-command 'lt-meta) "and it unloads with the extension"))
 
+(test-case "the API check holds when the language modules compile on demand (no .zo files)"
+  ;; In an uncompiled checkout `#lang rackmac` compiles while the extension loads, and its
+  ;; own require of ../version.rkt must not look like an extension reaching into the core.
+  (parameterize ([use-compiled-file-paths '()])
+    (clean!)
+    (write-init! "#lang rackmac\n(define-command (lt-ondemand) (void))\n")
+    (check-regexp-match #rx"Loaded 1" (reload!))
+    (check-not-false (find-command 'lt-ondemand))
+    (clean!)
+    (write-init! "#lang rackmac\n(require (file \"" private-editor "\"))\n")
+    (check-regexp-match #rx"private core module editor.rkt" (reload!))))
+
 (test-case "the API check is not fooled by path spelling (case, .., symlink)"
   (define editor-path (build-path root "rackmac" "editor.rkt"))
   (define upper (string-upcase (path->string (simplify-path editor-path))))   ; macOS: case-insensitive FS

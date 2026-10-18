@@ -181,7 +181,11 @@
     [(mp rel stx load?)
      (define resolved (orig mp rel stx #f))                  ; resolve only; do not load yet
      (define target (module-name->path resolved))
-     (define from (module-name->path rel))
+     (define from (let ([p (module-name->path rel)])
+                    ;; A module still being compiled on demand (no .zo yet) is known to the
+                    ;; resolver by a generated name like 'rackmac[3]; the loader declares it
+                    ;; under its file.
+                    (if (path? p) p (module-name->path (current-module-declare-name)))))
      (when (and (private-core-module? target) (not (core-module? from)))
        (error 'require "extensions may only use rackmac/api, not the private core module ~a"
               (core-relative target)))

@@ -2,7 +2,7 @@
 
 _Proposal for the owner, 2026-10-17. Track 4 of the reorganized work, design only: no app code changes with this
 document. It builds on DESIGN.md §1 "Shared foundations" (approved 2026-10-17, commit db866ab), and on Track 0 as
-built (commits 684262e and e67ec8f on `docling-mode`: the codec, `document<%>`, anchors, `decode-text`). Track 2
+built (commits 684262e and e67ec8f, now on `main`: the codec, `document<%>`, anchors, `decode-text`). Track 2
 agreed on 2026-10-17 to build Docling table editing on this model (§2.5). It has the shape of
 [MARKDOWN-DESIGN.md](MARKDOWN-DESIGN.md): decisions, measured facts, work items with sizes and acceptance criteria,
 PASS/FAIL spike checks, open questions. Measurements are from this session on macOS 27.0.1, Apple M5, Racket 9.3
@@ -10,75 +10,66 @@ CS, headless (scripts summarized at the end). Numbers that are estimates rather 
 decision recorded here: a generic table model owns a table, and every file format is a serializer of it (§0).
 Decisions still open are in §10._
 
-## Status and next steps (2026-10-17)
+## Status and next steps (2026-10-17, after the spike)
 
-_For the session that continues this work from `main`._
+_For the session that continues this work from `main`. The owner has not approved this design, so only the
+spike and the corpus have been done; no app code exists._
 
-**Done.** This design, in three commits on `tabular-mode-design`:
-- 229d816 is the first draft, in which the CSV text was the owner. It is superseded.
-- 50ddf70 is the revision for the owner's decision: one table model, formats as serializers, Docling tables as a
-  host.
-- e08a262 records the agreements below.
+**Done.**
+- The design, in three commits on `tabular-mode-design` (229d816 first draft, superseded; 50ddf70 the revision for the
+  owner's decision of one table model, formats as serializers, Docling tables as a host; e08a262 the agreements),
+  merged to `main` at `d7e63d3`.
+- `tab-spike-grid`, on branch `claude/busy-haibt-e86c45` (Track 4's second session): `docs/spikes/table-grid.rkt`
+  (f561da4 the painted grid A1, A2, A7, A8; 404fb47 A3–A6, A9, A10; f221e32 the `NSTableView` comparator B1–B7 and the
+  verdict line; cf9ebb4 an offscreen-bitmap variant of A1; 3caef80 the write-up `docs/spikes/table-grid.md`).
+  **19 PASS, 1 FAIL (A1), 8 NOT RUN. Verdict by §9's rule: GO `NSTableView`, provisional on B5's native key pass** (§9, "Result"; the
+  write-up has the numbers and "What the rule does not see"). The choice between the grids is the owner's.
+- `tab-corpus`, same branch (4bdeeef): `tests/data/tabular/` with two real Numbers 14.4 exports and fourteen synthetic
+  shapes. It answers the line-break question for Numbers and not for Excel (§3.1). Excel is not on the development
+  Mac and Google Sheets needs the owner's account, so those files are missing; the README says how to add them.
 
-No app code was written.
-
-Where the other tracks stand:
-- **Track 0 (in Track 2's session):** done.
-  - The one-pass line-ending count is in 684262e.
-  - e67ec8f skips the normalization pass without a CR and exports `decode-text`, which per-row line endings need.
-  - Windows-1252 is the one request left, and it waits for the owner (below).
-- **Track 2:** agreed to all four points of §2.7.
-  - `dl-table-edit` builds on `table/model.rkt` and `table/ops.rkt`, and an edit replaces the table snip.
-  - `table/docling.rkt` uses `docling/json.rkt` read-only (its API is listed in §3.4).
-  - Their oracle checks the tables this writes.
-  - Save As Docling output opens in Docling mode.
-- **Track 1:** asked, not yet answered. The one request is that `rd-surface` lets `frame.rkt` show a document view
-  that is not an `editor-canvas%`. `document<%>` as built needs no change.
-- **Track 3:** asked, not yet answered:
-  - `store.rkt` for column types and widths, as it is;
-  - the shared annotation panel for suggestions;
-  - a scope choice in the find bar.
-
-**Next, in order** (sizes as in §8):
-1. `tab-spike-grid` (L), first, since the grid is the main risk. It is one script, `docs/spikes/table-grid.rkt`,
-   with one PASS or FAIL line per check (§9).
-   - A1–A10 test the painted grid: paint budget, scrolling, the overlay editor, focus and keys, menus while
-     editing, input methods, hit-testing inside merges, goldens, minimum VoiceOver, release.
-   - B1–B7 test the `NSTableView` comparator: hosting, large data, editing, rectangular selection and merges, keys
-     while first responder, VoiceOver, release.
-   - The verdict: GO painted on A1, A3, A4, A5, A7 and A10; the cell bar if only A3 or A4 fails; `NSTableView` if A1
-     fails and B1–B5 and B7 pass.
-2. `tab-corpus` (S), alongside the spike: real Excel, Numbers and Sheets files. It answers which bytes Excel writes
-   for a line break inside a cell.
-3. `tab-model` (L), then `tab-delimited` (M), `tab-docling` (M) and `tab-markdown` (M), then `tab-formats` (S).
-   `tab-model` and `tab-docling` must exist before Track 2 starts `dl-table-edit`.
-4. Phase 1:
-   - `tab-codec` (S) and `tab-grid` (L) can start after phase 0.
-   - `tab-surface` (M) needs Track 1's `rd-surface`.
-   - `tab-cell-edit` (M), `tab-text-view` (M) and `tab-bench` (S) follow it.
-5. Phase 2, the commands: `tab-rows-cols`, `tab-clipboard`, `tab-fill`, `tab-sort-filter`, then `tab-find`,
+**Next, in order** (sizes as in §8). The first three wait on the owner; none of them is started.
+1. **The owner's decision on the grid** (§10, decision 3), after the live checks of `table-grid.md` (B5 gates the verdict;
+   A4, A5 and A7 decide whether the painted grid stays viable; A2, A3, A6 and A9 are its other risks). `tab-grid`'s shape depends on it.
+2. **Approval of this design** (§10's decisions 2–13 and 15), the ownership rows of §2.7 for DESIGN.md §1, and
+   **Windows-1252** (§2.7, request d).
+3. **Excel and Sheets files for `tests/data/tabular/real/`** (README), to answer the line-break question for Excel and to
+   check the UTF-8 byte order mark and the "Unicode Text" shape.
+4. `tab-model` (L), then `tab-delimited` (M), `tab-docling` (M) and `tab-markdown` (M), then `tab-formats` (S).
+   `tab-model` and `tab-docling` must exist before Track 2 starts `dl-table-edit`. `tab-delimited` should take its
+   acceptance files from `tests/data/tabular/` (the Numbers shape is now a real fixture).
+5. Phase 1: `tab-codec` (S) and `tab-grid` (L) after phase 0; `tab-surface` (M) needs Track 1's `rd-surface`;
+   `tab-cell-edit` (M), `tab-text-view` (M) and `tab-bench` (S) follow it.
+6. Phase 2, the commands: `tab-rows-cols`, `tab-clipboard`, `tab-fill`, `tab-sort-filter`, then `tab-find`,
    `tab-dedupe`, `tab-split-merge`, `tab-types` and `tab-hosts`.
 
-**Open for the owner:**
-- **Approval of this design**, including §10's open decisions 2–13 and 15. The grid choice (3) is settled by the
-  spike.
-- **Windows-1252** (§2.7, request d). It changes what every non-UTF-8 file decodes to. The five undefined bytes map
-  to U+0081 and so on (WHATWG).
-- **The ownership rows** of §2.7, to be written into DESIGN.md §1, which only the owner edits.
+**Blocked on the owner:** the design's approval, the grid choice, Windows-1252, the ownership rows (DESIGN.md §1 is
+the owner's), Excel and Sheets files.
+
+**Where the other tracks stand** (unchanged): Track 0's code is on `main` (684262e, e67ec8f); only Windows-1252 waits.
+Track 2 agreed to build `dl-table-edit` on `table/model.rkt` and `table/ops.rkt` (§2.7); Tracks 1 and 3 were asked and
+have not answered (§2.7).
 
 **Gotchas.**
-- **Compile before testing.** Run `raco make` over the changed modules before `raco test` (DEVELOPMENT.md's
-  "Run everything" line). New `rackmac/table/*.rkt` files must be added to that `raco make` list, as `docling-mode`
-  added `rackmac/docling/*.rkt`.
-- **`document<%>` selections are cell ranges.** `document<%>` is offset-based (`get-start-position`,
-  `set-position`). A table's positions are offsets into its `document-text`, the cells tab-separated with a line
-  per row. A rectangular cell selection is not a contiguous offset range there, so the grid keeps the cell range
-  itself and answers `copy` and `find-string` in cell terms. Code that maps an offset selection back to cells
-  must not assume the two are the same shape.
+- **Compile before testing.** Run `raco make` over the changed modules before `raco test` (DEVELOPMENT.md's "Run
+  everything" line). New `rackmac/table/*.rkt` files must be added to that `raco make` list.
+- **`document<%>` selections are cell ranges.** `document<%>` is offset-based; a table's positions are offsets into its
+  `document-text`, the cells tab-separated with a line per row. A rectangular cell selection is not a contiguous
+  offset range there, so the grid keeps the cell range itself and answers `copy` and `find-string` in cell terms.
 - **A `text%` turns every CR into a line break.** Nothing that must keep a file's bytes may pass through one (§2.1).
-- **Track 0's code is on `docling-mode`** (684262e, e67ec8f) until the owner's merge brings it to `main`.
-- **The measurement scripts lived in this session's scratchpad and are not saved.** The list at the end of §11 says
-  what each one did, and `tab-bench` and `tab-docling` rebuild them as tests.
+- **Numbers writes the shape §3.1's one failing row describes:** CRLF between records, a bare LF inside a quoted
+  cell, no byte order mark, no final line ending, and a narrow no-break space (U+202F) before "PM" in dates.
+- **The spike's findings for the grid** (details in `docs/spikes/table-grid.md`). Painted: `[line-count 1]` makes an
+  `editor-canvas%` 26 pt tall at least; a panel lays out again only after `change-children`; wheel notches arrive as
+  `key-event%` with `'wheel-down`/`'wheel-up`; racket/gui's views implement the older `NSTextInput` protocol; a
+  painted frame costs about 10 ms whatever changed. Native: a plain `NSTableView` passes no key to racket/gui, so
+  `keyDown:` must forward command keys; merged cells are overlay views, because the table's own `drawRect:` is painted
+  under its row views; `controlTextDidEndEditing:` goes to the text field's delegate; an unrecognized selector sent
+  through the FFI aborts the process (guard with `respondsToSelector:`); a global table keyed by view address must be
+  cleared on close, or the frame lives on.
+- **Timings move by a factor of two with the machine's load** (other sessions share it). Run the spike more than once.
+- **The scratch scripts behind §1.3's numbers are not saved.** The list at the end of §11 says what each one did, and
+  `tab-bench` and `tab-docling` rebuild them as tests.
 
 ## 0. The short version
 
@@ -195,7 +186,7 @@ Most of `decode-file`'s time on `main` is line-ending bookkeeping. Profiled on a
 | `normalize-eol`, `regexp-replace*` (`:68`), even when the file has no CR | 183–210 ms |
 | the same counts in one pass with `in-string` | 14 ms |
 
-Track 0 has since fixed both on `docling-mode`. 684262e counts line endings in one pass, and e67ec8f skips the
+Track 0 has since fixed both on `docling-mode`, now merged to `main`. 684262e counts line endings in one pass, and e67ec8f skips the
 normalization pass when the text has no CR and makes it one pass otherwise. Track 2 reports `decode-file` on 11 MB
 of CSV-like text at 0.10 s with LF and 0.27 s with CRLF, about ten times faster than the 1.2 s above. Those are
 their measurements, not re-run here.
@@ -309,7 +300,7 @@ wait on that.
 ### 2.6 The anchor for a cell
 
 Track 0 built `(anchor document version locator)`, whose locator is `(block-id . offset)` in documents a model owns
-(`rackmac/document.rkt` on `docling-mode`). A table cell is `((row-id . column-id) . offset)`, with the offset
+(`rackmac/document.rkt` on `main`). A table cell is `((row-id . column-id) . offset)`, with the offset
 inside the cell's text. That fits the approved form exactly. Row and column IDs are session-only fixnums, never
 written to any file. New rows and columns get fresh IDs; moves and sorts permute them; deletions drop them; undo
 restores them.
@@ -370,7 +361,7 @@ Requests, none of which this document makes:
 **Order.**
 - Phase 0 (spike, corpus, model, delimited, Docling and Markdown formats, shared operations) touches no shared
   file and can start now.
-- The codec builds on Track 0, already on `docling-mode`.
+- The codec builds on Track 0, already on `main`.
 - The grid tab waits for Track 1's `rd-surface`.
 - Docling adoption waits for Track 2's `dl-table-edit`.
 - Suggestions wait for Track 3's panel.
@@ -400,8 +391,11 @@ compared byte for byte. `decode-file` followed by `encode-text` gave the same re
 
 So 13 of 14 shapes round-trip today because nothing parses them. The one that fails is the shape a spreadsheet
 writes when a cell holds a typed line break, and provenance (§2.3) makes it exact. A web search didn't settle which
-bytes Excel writes for a line break inside a cell, so `tab-corpus` (§8) checks real files from Excel, Numbers and
-Google Sheets.
+bytes Excel writes for a line break inside a cell, so `tab-corpus` (§8) checks real files. **Answered for Numbers**
+(`tests/data/tabular/real/numbers-synthetic.csv`, Numbers 14.4): CRLF between records and a bare LF inside the quoted
+cell, which is exactly the failing row above; also UTF-8 without a byte order mark and no final line ending.
+**Unanswered for Excel** (not on the development Mac) and for Google Sheets (needs the owner's account); the README
+of that folder says how to add them.
 
 ### 3.2 The format registry and capabilities
 
@@ -432,7 +426,7 @@ Markdown Table (Edit menu) uses the same Markdown serializer for the clipboard.
 ### 3.3 Delimited text (CSV, TSV and semicolon files)
 
 The `table-mode` Language (`#:files '("*.csv" "*.tsv" "*.tab")`, label "Table") supplies a codec in Track 0's
-sense: `(codec load save)` (`rackmac/mode.rkt` on `docling-mode`), whose load half fills the document from the
+sense: `(codec load save)` (`rackmac/mode.rkt` on `main`), whose load half fills the document from the
 file's bytes and whose save half makes the bytes.
 
 **Reading.**
@@ -473,7 +467,7 @@ snapshot's cursor is the active cell's offset in `document-text`.
 
 ### 3.4 Docling tables
 
-What Docling stores, measured in Track 2's corpus (`tests/data/docling/` on `docling-mode`, schema 1.10.0). Two
+What Docling stores, measured in Track 2's corpus (`tests/data/docling/` on `main`, schema 1.10.0). Two
 files have tables:
 
 - A PDF page (`2305.03393v1-pg9.json`) has a 6 × 8 table of 41 cells, 6 of them spanning.
@@ -541,7 +535,7 @@ racket/gui has no editable grid. Its `list-box%` cannot serve, for two independe
 | | **Painted `canvas%`** (like `bench-list%`) | **`NSTableView` in a `panel%`** (FFI) | **`WKWebView` grid** |
 |---|---|---|---|
 | Precedent | the sidebar, start screen and outline are painted ([rackmac/ui/sidebar.rkt](../rackmac/ui/sidebar.rkt)`:1-21`, decision #331); Track 2's table snip paints a grid with spans already; pure painters are tested on a `bitmap-dc%` | hosting proven by spike #422's technique ([docs/spikes/webview-embed.md](spikes/webview-embed.md)); `list-box.rkt` shows the data-source pattern; Track 1 hosts `NSTextView` the same way | hosting proven (#422) |
-| Measured paint | 45 × 10 cells at 2× on a 1600 × 1000 bitmap: 9.5 ms a frame with a clip per cell, 4.3 ms with cached widths and truncation; 450 `get-text-extent` calls 0.9 ms | not measured (spike B2) | not measured |
+| Measured paint | the first estimate: 45 × 10 cells at 2× on a bitmap, 4.3 ms with cached widths. **The spike (§9): 49 × 12 cells of a 1 M-row table on a real 2× canvas, 9.1–10.9 ms median, p95 11.7–12.2 ms (12–21 ms under load), about 10 ms for any frame**; 5.0 ms on a bitmap-dc% | **the spike: a 3-row wheel step 0.55 ms; a jump to unseen rows 8–32 ms median, p95 32–37 ms** | not measured |
 | Large files | paints only visible rows | virtual by design: the data source is asked for visible cells | virtual scrolling in JavaScript; every viewport change crosses a message channel |
 | Merged cells | ours to draw | not native: `NSTableView` has no cell spans | `colspan`, `rowspan` |
 | Rectangular selection (fill down, typing into many cells, copying a range) | ours to draw and hit-test | **not native**: rows or whole columns only (spike B4) | easy in JavaScript |
@@ -619,8 +613,10 @@ goes for ⌘R (Fill Right). Function keys are not used (DESIGN.md §5.3 rule 1).
 
 ### 5.3 Editing a cell
 
-Starting an edit places a one-line editor over the cell (spike A3). It is a small `editor-canvas%` with a `text%`,
-which should get racket/gui's input-method handling (spike A6 checks this) and the app's text keymap. Commit is one
+Starting an edit places a one-line editor over the cell (spike A3, which passed). It is a small `editor-canvas%` with a
+`text%` created without a line count (`[line-count 1]` makes it 26 pt tall at least), placed by a panel's
+`place-children` and moved with `change-children`. racket/gui's input-method handling (spike A6) works through the
+older `NSTextInput` protocol, and the app's text keymap applies. Commit is one
 `set cells` operation and one undo step. Pasting text with line breaks while editing keeps them in the cell. If A3
 fails, editing happens in the cell bar instead, with the cell showing the text live. That fallback already exists
 in every spreadsheet as the formula bar.
@@ -767,7 +763,7 @@ Budgets, measured against the fixtures of `tab-bench`:
 | [rackmac/md-table-model.rkt](../rackmac/md-table-model.rkt) | pure pipe-table model: find the table at the caret, `render-table` (`:144`), row and column inserts and deletes (`:199-235`), `sort-by-column` and its direction toggle (`:245-256`) | the structural operations move to `table/ops.rkt` over the table model, and `md-table-model.rkt` becomes a thin adapter (read the pipe table into a model, run the operation, render it back), so the note's Format-menu commands and the grid run the same code; `md-tables-test` must stay green. The typed and natural comparator of §5.4 comes with it, so Sort Table by Column in a note sorts "PRIV-9" before "PRIV-10" too |
 | [rackmac/md-tables.rkt](../rackmac/md-tables.rkt) | Format-menu commands over the model, one undo step each | unchanged in behavior; the grid's commands share their titles and help text (§5.1); Edit Table in Grid is added |
 | [rackmac/paste-table.rkt](../rackmac/paste-table.rkt) | `html->table-rows`, `tsv->table-rows`, `parse-tsv` (`:164`, private), `clipboard-table-rows` (`:219`, private), `table-rows->markdown`, the note converter | the pure readers move to `table/clipboard.rkt` with `#:min-rows`, `#:min-cols` and `#:trim?` (the note converter passes today's 2, 2 and `#t`); `table-rows->markdown` becomes the Markdown serializer's simple case; `paste-table.rkt` re-exports what it provides today, so nothing that requires it changes |
-| `rackmac/docling/model.rkt`, `docling-table.rkt` (Track 2, on `docling-mode`) | a `cell` struct with offsets, text and two header flags; a table snip that lays out spans and wraps cell text | agreed by Track 2: at `dl-table-edit` the snip holds a `table` value and runs `table/ops.rkt`; `table/docling.rkt` reads `data` into the model and writes it back (§3.4) |
+| `rackmac/docling/model.rkt`, `docling-table.rkt` (Track 2, on `main`) | a `cell` struct with offsets, text and two header flags; a table snip that lays out spans and wraps cell text | agreed by Track 2: at `dl-table-edit` the snip holds a `table` value and runs `table/ops.rkt`; `table/docling.rkt` reads `data` into the model and writes it back (§3.4) |
 | `rackmac/docling/json.rkt` (Track 2) | an order- and lexeme-keeping JSON reader and writer; all 218 ground-truth files round-trip | used read-only by `table/docling.rkt` |
 | `rackmac-markdown/edits.rkt` via §1 item 5's patch module | `edit`, `apply-edits`, `map-position`; `normalize-edits` private (`:34`) | the note host writes its pipe table back as one `edit`; Track 3 already asks for `normalize-edits` to be exported |
 | [rackmac/ui/sidebar.rkt](../rackmac/ui/sidebar.rkt) | painted lists: `text-width`, `truncate-to`, `line-height`, `focus-ring!`, `wheel-step`, `double-click-ms` exported for the outline | `ui/grid.rkt` uses the same helpers and the same pattern: a pure layout, a pure painter over a dc, a thin `canvas%` |
@@ -831,8 +827,8 @@ Sizes as in REPLAN (`S` under half a day, `M` one to two days, `L` three to five
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `tab-spike-grid` | The spike of §9: painted grid (A1–A10) and `NSTableView` (B1–B7), `docs/spikes/table-grid.rkt` and a write-up with a verdict | L | every check prints PASS or FAIL; exit 0 only on all PASS; the verdict follows §9's rule; live checks with the owner listed | — |
-| `tab-corpus` | Real files in `tests/fixtures/tables/` with a provenance README and no client data: Excel for Mac (CSV UTF-8, CSV, Tab-delimited, Unicode Text), Excel for Windows if the owner can supply one, Numbers, Google Sheets, an Outlook contacts export, a privilege-log export; plus the two Docling tables of Track 2's corpus | S | each file's bytes and dialect are recorded; the cell line-ending question of §3.1 is answered from real files | — |
+| `tab-spike-grid` | The spike of §9: painted grid (A1–A10) and `NSTableView` (B1–B7), `docs/spikes/table-grid.rkt` and a write-up with a verdict | L | every check prints PASS, FAIL or NOT RUN; exit 0 when nothing FAILs; the verdict follows §9's rule; live checks with the owner listed. **Done 2026-10-17, verdict provisional (§9, "Result")** | — |
+| `tab-corpus` | Real files in `tests/data/tabular/` with a provenance README and no client data: Excel for Mac (CSV UTF-8, CSV, Tab-delimited, Unicode Text), Excel for Windows if the owner can supply one, Numbers, Google Sheets, an Outlook contacts export, a privilege-log export; plus the two Docling tables of Track 2's corpus (referenced, in `tests/data/docling/`) | S | each file's bytes and dialect are recorded; the cell line-ending question of §3.1 is answered from real files. **Done for Numbers 2026-10-17 (two real exports, fourteen labelled synthetic shapes); Excel, Sheets, Outlook and the privilege log wait on the owner's programs** | — |
 | `tab-model` | `table/model.rkt` and `table/ops.rkt`: rows with provenance and lazy cells, merges, flags, column metadata and the column map; every operation with its inverse; version and change reports (§2.2–2.4) | L | 10,000 random operations with undo and redo restore the table exactly; merges stay valid under every row and column operation (property test); IDs follow sorts and moves; a cell edit at 1 M rows under 5 ms | — |
 | `tab-delimited` | `table/delimited.rkt`: dialect sniffing, quote-aware scan with row slices and terminators, cell decode, writing by provenance and quoting rule (§2.3, §3.3) | M | every row of §3.1's table round-trips byte-exact, the Excel shape and a line-by-line mix included; random tables in every dialect survive write then read; malformed input never raises (an unclosed quote is reported with its line); 100,000-row scan under 50 ms | `tab-model` |
 | `tab-docling` | `table/docling.rkt`: Docling `data` to the model and back through `rackmac/docling/json.rkt`, `grid` regenerated, cells' keys and lexemes kept; Save As Docling's minimal document (§3.4) | M | both corpus tables round-trip byte for byte untouched; after a cell edit, Track 2's oracle accepts the file and only that cell's `text` and its `grid` copies change; the empty-slot and rich-cell questions are answered against `docling-core` 2.101.1 | `tab-model`, Track 2's `dl-json` (built) |
@@ -883,8 +879,10 @@ Track 1's `rd-surface`, most of it parallel with the other tracks.
 ## 9. The spike: `tab-spike-grid`
 
 It follows the convention of [docs/spikes/webview-embed.md](spikes/webview-embed.md):
-- one script (`docs/spikes/table-grid.rkt`, with `--visible` and `--nstable`);
-- one `PASS` or `FAIL` line per check, and exit 0 only when all pass;
+- one script (`docs/spikes/table-grid.rkt`, with `--visible`, `--png DIR` and `--cycles N`; the planned `--nstable`
+  was not built);
+- one `PASS`, `FAIL` or `NOT RUN` line per check, and exit 0 when nothing FAILs (NOT RUN is listed and marks the
+  verdict provisional);
 - nothing judged by looking: geometry read back from views, pixels from bitmaps or `cacheDisplayInRect:`, focus
   from `firstResponder`, releases counted in `-dealloc`;
 - the no-front process global and two watchdogs;
@@ -944,13 +942,29 @@ runs before `tab-model`, plus the corpus's 6 × 8 Docling table for merges.
 - **The `WKWebView` grid** comes into question only if both fail, and then it is an owner decision (it needs a
   JavaScript grid, either ours or vendored, `DEVELOPMENT.md:41`).
 
+**Result (2026-10-17; `docs/spikes/table-grid.md` has the measurements).** 19 PASS, 1 FAIL, 8 NOT RUN.
+
+| | Result |
+|---|---|
+| A1 | **FAIL**: median 9.1–10.9 ms on a quiet machine (12–21 ms under load), budget 8; p95 11.7–12.2 ms, budget 16 |
+| A2, A3, A4, A5, A6, A7, A8, A9, A10 | PASS (A2's trackpad, A3's 1×, A4's click and keys, A5's native keys, A6's real input methods, A7's real mouse, A9's spoken VoiceOver: NOT RUN) |
+| B1, B2, B3, B4, B6, B7 | PASS |
+| B5 | PASS with a `keyDown:` that forwards command keys to racket/gui; a plain `NSTableView` delivers none; the native pass is NOT RUN |
+
+**By the verdict rule: GO `NSTableView`, provisional on B5's native key pass**, because A1 fails and B1–B5 and B7 pass;
+A4, A5 and A7 also have a half that needs a real window, and decide whether the painted grid stays viable. The painted grid is not ruled out: A3–A10 pass and A1 misses by 1–3 ms on the median.
+Facts the rule does not weigh: a 3-row wheel step costs 0.55 ms natively and about 10 ms painted, while a jump costs
+8–32 ms natively; only the native table is exposed to VoiceOver as a table; rectangular selection and merged cells
+fit in 74 lines of `NSTableView` subclass (merges as overlay views); the A1 threshold came from a bitmap-dc% on
+repeated strings, which a real canvas on real data does not reach. The owner decides (§10, decision 3).
+
 ## 10. Decisions for the owner
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
 | 1 | Owner of a table | **decided by the owner, 2026-10-17:** a generic table model; formats are serializers; it works with Docling tables | — (recorded; §2) |
 | 2 | Cell anchors and staleness | `((row-id . column-id) . offset)` with "resolve, then compare the old text" / the same locator with Track 0's `anchor-stale?` as is | resolve and compare: suggestions survive sorting (§2.6); this relaxes staleness for tables only |
-| 3 | The grid control | painted / `NSTableView` / `WKWebView` | painted, decided by the spike's verdict rule (§9) |
+| 3 | The grid control | painted / `NSTableView` / `WKWebView` | **the spike ran (§9, "Result"): by the rule, `NSTableView`, provisional on B5's live key check.** `WKWebView` is not needed. Owner's call between the two; the write-up gives the numbers and a reading |
 | 4 | ⌘D and ⌘R in tables | Fill Down and Fill Right / leave ⌘D for a future "select next occurrence" | Fill Down and Fill Right, in the table keymap only |
 | 5 | Where column-type overrides live | machine-only state / a schema file beside the table / nowhere (inference only) | machine-only state; a format that can carry types writes them when one exists |
 | 6 | Menus | a Table menu in place of Format for table documents / the commands in Format | a Table menu, as Numbers has; Format is absent, as for code |
@@ -966,10 +980,11 @@ runs before `tab-model`, plus the corpus's 6 × 8 Docling table for merges.
 
 ## 11. Risks and open questions
 
-1. **The overlay editor in racket/gui.** Overlapping siblings, z-order and focus between two racket/gui canvases
-   are unverified. Mitigation: spike A3 and A4; the cell bar is a complete fallback.
-2. **Accessibility.** A painted grid is invisible to VoiceOver without help. A9's label-and-announce is a partial
-   answer. `NSTableView` is the full answer at the cost of B4 and B5. Law firms can have accessibility obligations,
+1. **The overlay editor in racket/gui.** Verified by the spike (A3, A4 pass, with the traps in §5.3); a real click and
+   real keys are NOT RUN. The cell bar remains a complete fallback.
+2. **Accessibility.** A painted grid is invisible to VoiceOver without help. A9's label-and-announce passes but gives
+   one labelled element, not rows and columns. `NSTableView` is the full answer (B6) at the cost of B4 and B5, both of
+   which the spike showed are affordable. Law firms can have accessibility obligations,
    so the owner should weigh this in the verdict.
 3. **Memory at a million rows.** Racket CS strings use 4 bytes per character, so a 120 MB file is about 500 MB of
    source string before any column is parsed. Mitigation (reserved, not scheduled): the model keeps the UTF-8 bytes,
