@@ -46,7 +46,9 @@
 ;; dialog; setting-save! is for a script that means to change the settings file itself.
 (define (bind-key!* seq cmd #:mode [mode-name #f] #:site [site #f])
   (keymap-bind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq cmd)
-  (record-code-site! 'binding (cons seq mode-name) site))
+  (record-code-site! 'binding (cons seq mode-name) site)
+  ;; the same site by the keys parsed, so "Mod-b" and "Cmd-b" find it (rackmac/shortcuts-file.rkt)
+  (record-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name) site))
 (define-site-alias bind-key! bind-key!*)
 
 (define (setting-set!* name val #:document [doc #f] #:language [lang #f] #:site [site #f])

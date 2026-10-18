@@ -16,6 +16,10 @@
 ;; x). Positions are 0-based character offsets, half-open, like rackmac-markdown's and text%'s;
 ;; `read-syntax` and the lexer count from 1, hence the sub1s. Comments are found with racket-lexer
 ;; by position, and the text is sliced by position; the lexer's own lexeme text is not trusted.
+;;
+;; The same grammar reads `#lang rackmac/keymap` (rackmac/keymap/shape.rkt): parse-settings takes
+;; the file's #lang line and its entry shape, and the patches take how an entry is written. Names
+;; are compared with equal?, so a name may be any datum (a shortcut's is its keys and Language).
 (require racket/list racket/string syntax-color/racket-lexer "../patch.rkt" "shape.rkt")
 (provide parse-settings (struct-out entry) (struct-out problem) (struct-out parsed)
          entry-shape parsed-ref parsed-entry
@@ -36,13 +40,13 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------
 
-(define (parse-settings text)
+(define (parse-settings text #:lang-line [lang-line settings-lang-line] #:shape [shape entry-shape])
   (define body-start (lang-line-end text))
   (define lang-problems
     (if (or (string=? (string-trim text) "")
-            (string=? (string-trim (substring text 0 body-start)) settings-lang-line))
+            (string=? (string-trim (substring text 0 body-start)) lang-line))
         '()
-        (list (problem 0 body-start (format "the first line should be ~a" settings-lang-line)))))
+        (list (problem 0 body-start (format "the first line should be ~a" lang-line)))))
   (define in (open-input-string text))
   (port-count-lines! in)
   (read-string body-start in)
@@ -54,17 +58,17 @@
               ([stx (in-list forms)])
       (define s (sub1 (syntax-position stx)))
       (define e (+ s (syntax-span stx)))
-      (define-values (name value) (entry-shape stx))
+      (define-values (name value) (shape stx))
       (cond
         [name
-         (define v-stx (cadr (syntax->list stx)))
+         (define v-stx (cadr (syntax->list stx)))   ; the value: the form's second part
          (define vs (sub1 (syntax-position v-stx)))
          (define-values (as ae) (attachment text lines comments s e))
          (values (cons (entry name value s e vs (+ vs (syntax-span v-stx)) as ae) es) ps)]
         [else (values es (cons (problem s e value) ps))])))
   (define dup-problems
     (for/list ([en (in-list entries)]
-               #:when (> (count (lambda (x) (eq? (entry-name x) (entry-name en))) entries) 1)
+               #:when (> (count (lambda (x) (equal? (entry-name x) (entry-name en))) entries) 1)
                #:unless (eq? en (parsed-entry* entries (entry-name en))))
       (problem (entry-start en) (entry-end en)
                (format "~a is set again further down; the last one counts" (entry-name en)))))
@@ -140,7 +144,7 @@
   (values as (if trailing (cdr trailing) e)))
 
 ;; The entry that counts for name (the last one), or #f.
-(define (parsed-entry* entries name) (for/last ([en (in-list entries)] #:when (eq? (entry-name en) name)) en))
+(define (parsed-entry* entries name) (for/last ([en (in-list entries)] #:when (equal? (entry-name en) name)) en))
 (define (parsed-entry p name) (parsed-entry* (parsed-entries p) name))
 (define (parsed-ref p name [default #f])
   (define en (parsed-entry p name))
@@ -152,21 +156,24 @@
 
 ;; Sets name to v: the value's characters replaced when the entry exists (nothing at all when the
 ;; value is already v, so a file is never rewritten to say the same thing), else a new entry.
-(define (set-value-edits p name v)
+(define (set-value-edits p name v #:header [header settings-file-header] #:entry-line [entry-line default-entry-line])
   (define en (parsed-entry p name))
   (cond
-    [(not en) (add-entry-edits p name v)]
+    [(not en) (add-entry-edits p name v #:header header #:entry-line entry-line)]
     [(equal? (entry-value en) v) '()]
     [else (normalize-edits (parsed-text p) (list (edit (entry-value-start en) (entry-value-end en) (render-value v))))]))
 
+;; How a settings entry is written: (name value).
+(define (default-entry-line name v) (format "(~a ~a)" name (render-value v)))
+
 ;; A new (name v) on its own line after the last entry (and its trailing comment), or at the end of
-;; the file before nothing; a file with no #lang line gets the header first.
-(define (add-entry-edits p name v)
+;; the file before nothing; an empty file gets the header first. entry-line: name value -> the text.
+(define (add-entry-edits p name v #:header [header settings-file-header] #:entry-line [entry-line default-entry-line])
   (define text (parsed-text p))
-  (define line (format "(~a ~a)" name (render-value v)))
+  (define line (entry-line name v))
   (define es (parsed-entries p))
   (cond
-    [(string=? (string-trim text) "") (list (edit 0 (string-length text) (string-append settings-file-header line "\n")))]
+    [(string=? (string-trim text) "") (list (edit 0 (string-length text) (string-append header line "\n")))]
     [(pair? es)
      (define lines (line-starts text))
      (define at (line-end text lines (line-of lines (max 0 (sub1 (entry-attached-end (last es)))))))
