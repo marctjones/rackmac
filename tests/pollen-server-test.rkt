@@ -109,10 +109,11 @@
   (check-equal? (pollen-server-url-in "see (http://127.0.0.1:9000/x)") "http://127.0.0.1:9000/x")
   (check-false (pollen-server-url-in "Welcome to Pollen 3.2")))
 
-(test-case "the default launcher is racket running `raco pollen start`, and #f without Racket"
+(test-case "the default launcher is racket running `raco pollen start --local`, and #f without Racket"
   (define c ((pollen-server-command) home))
   (when (find-scribble-racket)
-    (check-equal? (cdr c) '("-l-" "raco" "pollen" "start"))
+    (check-equal? (cdr c) '("-l-" "raco" "pollen" "start" "--local"))
+    (check-not-false (member "--local" c) "the server listens on this Mac only, not on the network")
     (check-true (file-exists? (car c))))
   (parameterize ([scribble-racket-candidates '()])
     (check-false ((pollen-server-command) home))))
@@ -256,7 +257,8 @@
                       "the Library folder itself is inside")
   (check-regexp-match #rx"^“elsewhere” is not in your Library\\."
                       (confirm-run-pollen-text (build-path outside "elsewhere")))
-  (check-regexp-match #rx"runs the code in this project" inside-text))
+  (check-regexp-match #rx"runs the code in this project" inside-text)
+  (check-regexp-match #rx"can be reached only from this Mac" inside-text))
 
 (test-case "the Publishing setting can forbid running projects outside the Library"
   (with-pollen #t
