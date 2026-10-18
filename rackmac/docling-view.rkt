@@ -29,7 +29,7 @@
          docling-paragraph-label docling-strike-ranges gutter-width docling-restyle-edit!
          docling-edited-document docling-annotation-provider docling-headings docling-source-view?
          docling-show-source! docling-show-page! docling-format! docling-inline-format docling-link-prompt
-         docling-split! docling-merge-back! docling-set-type! docling-move! docling-set-layer! docling-apply!
+         docling-split! docling-insert-break! docling-merge-back! docling-set-type! docling-move! docling-set-layer! docling-apply!
          docling-editable? docling-caret-info docling-at-paragraph-start?
          (struct-out layout))
 
@@ -103,6 +103,17 @@
   (define (snip! maker text) (set! snips (cons (cons pos maker) snips)) (emit! text))
   (define (head! info) (snip! (lambda () (new docling-head% [info info])) placeholder))
   (define (end-para!) (emit! "\n"))
+  ;; an item's text: a line break inside it is a snip of one position (docling-edit.rkt), not a paragraph's end
+  (define (emit-text! text)
+    (let loop ([from 0])
+      (define m (regexp-match-positions #rx"[\r\n]" text from))
+      (cond
+        [(not m) (emit! (substring text from))]
+        [else
+         (emit! (substring text from (caar m)))
+         (define ch (string-ref text (caar m)))
+         (snip! (lambda () (new docling-break% [ch ch])) placeholder)
+         (loop (cdar m))])))
   (define (divider! page)
     (head! (hd 'divider #f #f 0 #f #f))
     (emit! (format "Page ~a" page))
@@ -121,7 +132,7 @@
                   (and (pair? (block-runs b)) (car (block-runs b))) place))
        (for ([r (in-list (block-runs b))] [k (in-naturals)])
          (when (> k 0) (snip! (lambda () (new docling-join% [run r])) " "))
-         (emit! (run-text r)))
+         (emit-text! (run-text r)))
        (end-para!)]
       [(table)
        (head! (hd 'table b label depth #f place))
@@ -506,7 +517,8 @@
     ;; or redo bringing paragraphs back; any other is a stray one
     (define (stray? at)
       (define next (add1 at))
-      (and (< next (send b last-position))
+      (and (not (let ([sn (send b find-snip next 'before)]) (and sn (docling-break? sn))))   ; a break snip reads as a line break
+           (< next (send b last-position))
            (let ([sn (send b find-snip next 'after-or-none)])
              (not (and sn (docling-head? sn) (= (send b get-snip-position sn) next))))))
     (define breaks (filter (lambda (m) (stray? (+ start (car m)))) (regexp-match-positions* #rx"[\r\n]" inserted)))
@@ -718,9 +730,29 @@
   (for/or ([part (in-list (paragraph-runs b p))] [k (in-naturals)])
     (and (<= (vector-ref part 1) s (vector-ref part 2)) (cons k (- s (vector-ref part 1))))))
 
-;; Enter: the paragraph is split at the caret (a selection is deleted first, inside one paragraph).
-(define (docling-split! b)
+;; A line break inside the item's text (Shift-Enter; Enter in a code block): a break snip at the caret, a
+;; selection replaced. One undo step.
+(define (docling-insert-break! b)
   (when (docling-editable? b)
+    (define s0 (send b get-start-position))
+    (define e0 (send b get-end-position))
+    (define p (send b position-paragraph s0))
+    (when (and (paragraph-runs b p) (= p (send b position-paragraph e0)))
+      (send b begin-edit-sequence)
+      (when (< s0 e0) (send b delete s0 e0))
+      (define s (send b get-start-position))
+      (call-rendering (lambda () (send b insert (new docling-break% [ch #\newline]) s)))
+      (with-write-access b (lambda () (restyle-paragraph! b p (send b default-style-name))))
+      (send b end-edit-sequence)
+      (send b set-position (add1 s)))))
+
+;; Enter: the paragraph is split at the caret (a selection is deleted first, inside one paragraph); in a code
+;; block it is a line break in the same item.
+(define (docling-split! b)
+  (define code? (let ([i (paragraph-info b (send b position-paragraph (send b get-start-position)))])
+                  (and i (equal? (hd-label i) "code"))))
+  (when (and code? (docling-editable? b)) (docling-insert-break! b))
+  (when (and (not code?) (docling-editable? b))
     (define s0 (send b get-start-position))
     (define e0 (send b get-end-position))
     (define p (send b position-paragraph s0))

@@ -90,3 +90,46 @@
     (for ([f failures])
       (printf "~a at seed ~a, run ~a, step ~a, edit ~s\n" (lens-failure-law f) seed (lens-failure-run f) (lens-failure-step f) (lens-failure-edit f)))
     (check-equal? (length failures) 0)))
+
+;; ---- two cases the corpus found (tests/docling-corpus-test.rkt) --------------------------------------
+
+(define (doc-of texts groups)
+  (string->jdoc
+   (string-append
+    "{\"schema_name\": \"DoclingDocument\", \"version\": \"1.10.0\", \"name\": \"t\", "
+    "\"furniture\": {\"self_ref\": \"#/furniture\", \"children\": [], \"content_layer\": \"furniture\", \"name\": \"_root_\", \"label\": \"unspecified\"}, "
+    "\"body\": {\"self_ref\": \"#/body\", \"children\": [{\"$ref\": \"#/groups/0\"}], \"content_layer\": \"body\", \"name\": \"_root_\", \"label\": \"unspecified\"}, "
+    "\"groups\": [" groups "], \"texts\": [" texts "], \"pictures\": [], \"tables\": [], \"key_value_items\": [], \"form_items\": [], \"pages\": {}}")))
+(define (txt n label parent text [kids ""] [extra ""])
+  (format "{\"self_ref\": \"#/texts/~a\", \"parent\": {\"$ref\": \"~a\"}, \"children\": [~a], \"content_layer\": \"body\", \"label\": \"~a\", \"prov\": [], \"orig\": \"~a\", \"text\": \"~a\"~a}"
+          n parent kids label text text extra))
+(define (grp n parent label kids)
+  (format "{\"self_ref\": \"#/groups/~a\", \"parent\": {\"$ref\": \"~a\"}, \"children\": [~a], \"content_layer\": \"body\", \"name\": \"g\", \"label\": \"~a\"}" n parent kids label))
+(define (ref r) (format "{\"$ref\": \"~a\"}" r))
+(define (write-entries d es shown) (blocks->jdoc d (entries-blocks es) #:shown shown #:places (entries-places es)))
+
+(test-case "a paragraph that was an inline group of runs with their own label keeps the group's label when it becomes one item"
+  (define d (doc-of (string-join (list (txt 0 "footnote" "#/groups/0" "Footnote: ") (txt 1 "footnote" "#/groups/0" "www.oasis.org") (txt 2 "footnote" "#/groups/0" "."))  ", ")
+                    (grp 0 "#/body" "inline" (string-join (map ref '("#/texts/0" "#/texts/1" "#/texts/2")) ", "))))
+  (define bs (blocks-of d))
+  (check-equal? (map block-label bs) '("text"))
+  (define es (map (lambda (b) (entry b #f)) bs))
+  (define d2 (write-entries d (split-entry d es 0 0 10) (map block-ref bs)))
+  (check-equal? (tree-problems d2) '())
+  (check-equal? (map block-label (blocks-of d2)) '("text" "text"))
+  (check-equal? (map (lambda (b) (map run-text (block-runs b))) (blocks-of d2)) '(("Footnote: ") ("www.oasis.org" "."))))
+
+(test-case "a deleted item whose emptied list is promoted into its parent does not trip the ordering"
+  (define extra ", \"enumerated\": false, \"marker\": \"\"")
+  (define d (doc-of (string-join (list (txt 0 "list_item" "#/groups/0" "a" "" extra)
+                                       (txt 1 "list_item" "#/groups/0" "b" (ref "#/groups/1") extra))
+                                 ", ")
+                    (string-join (list (grp 0 "#/body" "list" (string-join (map ref '("#/texts/0" "#/texts/1")) ", "))
+                                       (grp 1 "#/texts/1" "list" ""))
+                                 ", ")))
+  (define bs (blocks-of d))
+  (check-equal? (map (lambda (b) (map run-text (block-runs b))) bs) '(("a") ("b")))
+  ;; b is gone and nobody took its children: its empty list moves up to the list b was in
+  (define d2 (blocks->jdoc d (list (car bs)) #:shown (map block-ref bs)))
+  (check-equal? (tree-problems d2) '())
+  (check-equal? (map (lambda (b) (map run-text (block-runs b))) (blocks-of d2)) '(("a"))))

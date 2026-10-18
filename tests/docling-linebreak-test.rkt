@@ -1,0 +1,101 @@
+#lang racket/base
+;; Line breaks inside an item's text (rackmac/docling-edit.rkt `docling-break%`; found by the corpus:
+;; code blocks, poems and Word's soft returns have "\n" in their text): the item stays one paragraph of
+;; the page, the break is one position that reads as the character, the file comes back byte for byte,
+;; and the breaks can be added (Shift-Enter; Enter in a code block), deleted, split and joined across.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require rackunit racket/file racket/class racket/list racket/string racket/gui/base
+         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
+         "../rackmac/docling-edit.rkt" "../rackmac/docling-view.rkt"
+         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
+
+(define dir (make-temporary-file "rackmac-docling-breaks~a" 'directory))
+(void (putenv "RACKMAC_HOME" (path->string dir)))
+
+(define (item n label text [extra ""])
+  (format "{\"self_ref\": \"#/texts/~a\", \"parent\": {\"$ref\": \"#/body\"}, \"children\": [], \"content_layer\": \"body\", \"label\": \"~a\", \"prov\": [], \"orig\": ~a, \"text\": ~a~a}"
+          n label (jsexpr->json text) (jsexpr->json text) extra))
+(define (jsexpr->json s) (string-append "\"" (regexp-replace* #rx"\r" (regexp-replace* #rx"\n" (regexp-replace* #rx"\"" s "\\\\\"") "\\\\n") "\\\\r") "\""))
+(define (doc-json)
+  (string-append
+   "{\"schema_name\": \"DoclingDocument\", \"version\": \"1.10.0\", \"name\": \"breaks\", "
+   "\"furniture\": {\"self_ref\": \"#/furniture\", \"children\": [], \"content_layer\": \"furniture\", \"name\": \"_root_\", \"label\": \"unspecified\"}, "
+   "\"body\": {\"self_ref\": \"#/body\", \"children\": [" (string-join (for/list ([i 4]) (format "{\"$ref\": \"#/texts/~a\"}" i)) ", ") "], \"content_layer\": \"body\", \"name\": \"_root_\", \"label\": \"unspecified\"}, "
+   "\"groups\": [], \"texts\": ["
+   (string-join (list (item 0 "code" "import sys\nprint(sys.argv)\n\nx = 1" ", \"code_language\": \"python\"")
+                      (item 1 "text" "First line\nSecond line")
+                      (item 2 "text" "plain")
+                      (item 3 "text" "Windows\r\nends"))
+                ", ")
+   "], \"pictures\": [], \"tables\": [], \"key_value_items\": [], \"form_items\": [], \"pages\": {}}"))
+(define (open)
+  (define p (make-temporary-file "breaks~a.json" #f dir))
+  (call-with-output-file p #:exists 'truncate (lambda (o) (write-string (doc-json) o)))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  b)
+(define (saved b) (string->jdoc (bytes->string/utf-8 (send b file-bytes))))
+(define (texts b) (for/list ([x (docling-blocks (saved b))]) (apply string-append (map run-text (block-runs x)))))
+(define (para-start b n) (send b paragraph-start-position n))
+
+(test-case "an item with line breaks is one paragraph, and the file comes back byte for byte"
+  (define b (open))
+  (check-equal? (send b last-paragraph) 4 "four items, then the empty last paragraph")
+  (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
+  (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First line\nSecond line" "plain" "Windows\r\nends"))
+  (define breaks (for/sum ([pos (in-range (add1 (para-start b 0)) (send b paragraph-end-position 0))])
+                   (if (docling-break? (send b find-snip (add1 pos) 'before)) 1 0)))
+  (check-equal? breaks 3 "the code block's three line breaks are break snips"))
+
+(test-case "the break is a snip of one position that reads as the character"
+  (define b (open))
+  (define start (para-start b 1))
+  (define text (send b get-text (add1 start) (send b paragraph-end-position 1)))
+  (check-equal? text "First line\nSecond line")
+  (check-equal? (- (send b paragraph-end-position 1) (add1 start)) (string-length "First line\nSecond line")
+                "as many positions as characters"))
+
+(test-case "Shift-Enter puts a break in the paragraph, one undo step; Enter splits the item as before"
+  (define b (open))
+  (send b set-position (+ (add1 (para-start b 2)) 2))
+  (run-command 'docling-line-break)
+  (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First line\nSecond line" "pl\nain" "Windows\r\nends"))
+  (check-equal? (send b get-start-position) (+ (add1 (para-start b 2)) 3))
+  (send b undo)
+  (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json))))
+
+(test-case "Enter in a code block adds a line to the block instead of splitting it"
+  (define b (open))
+  (send b set-position (+ (add1 (para-start b 0)) 10))        ; after "import sys"
+  (run-command 'docling-enter)
+  (check-equal? (length (texts b)) 4)
+  (check-equal? (car (texts b)) "import sys\n\nprint(sys.argv)\n\nx = 1")
+  (check-true (null? (tree-problems (saved b)))))
+
+(test-case "a break is deleted like a character"
+  (define b (open))
+  (define at (+ (add1 (para-start b 1)) (string-length "First line")))    ; just before the break
+  (send b delete at (add1 at))
+  (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First lineSecond line" "plain" "Windows\r\nends")))
+
+(test-case "Enter at a break's end splits a text item there, nothing lost"
+  (define c (open))
+  (send c set-position (+ (add1 (para-start c 1)) (string-length "First line\n")))
+  (run-command 'docling-enter)
+  (check-equal? (take (drop (texts c) 1) 2) '("First line\n" "Second line")
+                "at a break's end the item is split there: nothing lost")
+  (void))
+
+(test-case "a split in the middle of a multi-line text keeps every character, and merging puts it back"
+  (define b (open))
+  (send b set-position (+ (add1 (para-start b 1)) (string-length "First line\nSec")))
+  (run-command 'docling-enter)
+  (check-equal? (take (drop (texts b) 1) 2) '("First line\nSec" "ond line"))
+  (run-command 'docling-backspace)
+  (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json))))
+
+(test-case "the carriage return of a CRLF is its own break, and the file comes back"
+  (define b (open))
+  (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
+  (define start (add1 (para-start b 3)))
+  (check-equal? (send b get-text start (send b paragraph-end-position 3)) "Windows\r\nends"))

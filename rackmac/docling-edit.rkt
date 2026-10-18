@@ -11,8 +11,12 @@
 ;;    the runs of an inline group. It counts as the space " " (it is a source snip, so Find and
 ;;    Copy read the words with their space) and carries the run that follows it.
 ;;
+;;  - A **break snip** (`docling-break%`) stands for a line break inside an item's text ("\n", which
+;;    code blocks, poems and Word's soft returns have): one position that reads as that character, drawn
+;;    as ↵, so a paragraph stays one line of the text% and one item.
+;;
 ;; So a paragraph is [head] run-0-text ([join] run-text)* and a run is the text between two of
-;; these. `editor-blocks` reads the text% back into `block`s (docling/model.rkt) for the save half
+;; these (a break is part of a run's text). `editor-blocks` reads the text% back into `block`s (docling/model.rkt) for the save half
 ;; (docling/sync.rkt), and styling reads the same snips, so nothing is kept beside them.
 ;;
 ;; Guards (`docling-edit-allowed?`, installed as the Language's `edit-guard`, see buffer.rkt):
@@ -22,7 +26,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          "doc-text.rkt" "docling/model.rkt" "docling/structure.rkt" "paste-dispatch.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
-(provide (struct-out hd) docling-head% docling-join% docling-head? docling-join?
+(provide (struct-out hd) docling-head% docling-join% docling-break% docling-head? docling-join? docling-break?
          paragraph-head paragraph-info paragraph-runs head-glyph marker-text
          editor-blocks editor-entries page-entries docling-edit-allowed? call-rendering rendering?
          docling-shown-in? empty-run single-paragraph-text)
@@ -127,8 +131,48 @@
       (send c set-style (send this get-style))
       c)))
 
+(define break-snip-class
+  (let ([c (make-object snip-class%)])
+    (send c set-classname "rackmac:docling-break")
+    (send c set-version 1)
+    c))
+
+;; One line-break character of an item's text, as the character it reads as. A source snip: Find and Copy
+;; read the character, the caret steps over it whole, and it can be deleted like a character.
+(define docling-break%
+  (class* snip% (source-snip<%>)
+    (init-field [ch #\newline])
+    (super-new)
+    (send this set-snipclass break-snip-class)
+    (send this set-count 1)
+    (define/public (get-char) ch)
+    (define glyph (if (char=? ch #\return) "␍" "↵"))
+    (define/override (get-text offset num [flattened? #f])
+      (substring (string ch) (min 1 (max 0 offset)) (min 1 (max 0 (+ offset (max 0 num))))))
+    (define/override (get-extent dc x y [w #f] [h #f] [descent #f] [space #f] [lspace #f] [rspace #f])
+      (define-values (tw th td ta) (send dc get-text-extent glyph (style-font this)))
+      (when w (set-box! w tw))
+      (when h (set-box! h th))
+      (when descent (set-box! descent td))
+      (when space (set-box! space 0))
+      (when lspace (set-box! lspace 0))
+      (when rspace (set-box! rspace 0)))
+    (define/override (draw dc x y left top right bottom dx dy draw-caret)
+      (define old-font (send dc get-font))
+      (define old-fg (send dc get-text-foreground))
+      (send dc set-font (style-font this))
+      (send dc set-text-foreground (color-token 'text-disabled))
+      (send dc draw-text glyph x y)
+      (send dc set-font old-font)
+      (send dc set-text-foreground old-fg))
+    (define/override (copy)
+      (define c (new docling-break% [ch ch]))
+      (send c set-style (send this get-style))
+      c)))
+
 (define (docling-head? x) (is-a? x docling-head%))
 (define (docling-join? x) (is-a? x docling-join%))
+(define (docling-break? x) (is-a? x docling-break%))
 
 ;; ---- reading the page ----------------------------------------------------------------------
 
@@ -206,7 +250,7 @@
         (let loop ([sn (send b find-snip s 'after-or-none start)] [pos (unbox start)])
           (cond
             [(or (not sn) (>= pos e)) #t]
-            [(is-a? sn string-snip%) (loop (send sn next) (+ pos (send sn get-count)))]
+            [(or (is-a? sn string-snip%) (docling-break? sn)) (loop (send sn next) (+ pos (send sn get-count)))]
             [else #f])))))
 
 ;; The buffer's `edit-guard` (buffer.rkt): may `kind` ('insert or 'delete) happen at `s` for `l`
