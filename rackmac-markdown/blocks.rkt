@@ -142,7 +142,11 @@
 ;; per line by match-containers): rescanning the whole indentation at every level made 1,000
 ;; nested items over 1,000 lines cubic (tests/pathological-test.rkt, "deeply nested lists").
 (define (match-list-item source offset column line-end item first-non-blank)
-  (define content-column (mdata-ref item 'content-column))
+  ;; The item's content indent is relative to where its enclosing containers' prefixes end on
+  ;; this line (cmark's marker_offset + padding), not an absolute column: the quote markers'
+  ;; optional spaces can make the prefix end at different columns on different lines (spec
+  ;; examples 259-260, `   > > 1.  one` / `>>     two`).
+  (define content-column (+ column (mdata-ref item 'content-width)))
   (cond
     [(mdata-ref item 'dead?) (values #f offset column #f)]
     [(>= (first-non-blank offset) line-end)
@@ -844,6 +848,7 @@
               [else
                (define content-column (list-content-column source after after-col content-end))
                (define item (make-mblk 'list-item offset (list (cons 'content-column content-column)
+                                                                (cons 'content-width (- content-column column))
                                                                 (cons 'marker-end after)
                                                                 (cons 'blank-start? blank-first?))))
                ;; A marker holds no tabs, so its width in columns is its width in characters.

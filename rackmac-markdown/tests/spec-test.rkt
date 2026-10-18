@@ -1,22 +1,14 @@
 #lang racket/base
 ;; The spec runner (design §5): iterates the vendored spec-0.31.2.json, parses with
 ;; no-extensions, renders with #:unsafe? #t (as cmark's own spec tests run `cmark --unsafe`), and
-;; compares exactly, printing per-section counts. Every example not listed in
-;; known-failures.rktd must match exactly; a listed example that now passes fails the run too,
-;; so the file stays an accurate list (design §5: the v0.4 gate is that file being empty).
-;; Section thresholds: the block sections of mdlib-blocks (#317) >= 95% on the structural
-;; comparator below, the inline sections of mdlib-inlines (#318) >= 95% exact.
-(require json racket/list racket/string racket/runtime-path rackunit
-         "../main.rkt" "spec-check.rkt")
+;; compares exactly, printing per-section counts. All 652 examples must match exactly
+;; (mdlib-conformance, #325): there is no known-failures list, so any spec regression fails CI.
+;; The block-structure comparator below is a diagnostic kept from mdlib-blocks: when an example
+;; regresses, the printed counts show whether the block tree or only the inline output changed.
+(require json racket/list racket/string racket/runtime-path rackunit "../main.rkt")
 
 (define-runtime-path spec-path "spec/spec-0.31.2.json")
-(define-runtime-path known-failures-path "known-failures.rktd")
 (define examples (call-with-input-file spec-path read-json))
-
-;; known-failures.rktd: a list of (example-number "section" "reason").
-(define known-failures
-  (for/hasheqv ([k (in-list (call-with-input-file known-failures-path read))])
-    (values (first k) (third k))))
 
 (define (example-ref e k) (hash-ref e k))
 
@@ -86,37 +78,20 @@
                 [else ""])
           exact n (if (> n 0) (round (* 100 (/ exact n))) 0)
           struct-ok n (if (> n 0) (round (* 100 (/ struct-ok n))) 0)))
-(printf "\nTOTAL: exact ~a/~a (~a%)  struct ~a/~a (~a%)  known failures listed: ~a\n\n"
+(printf "\nTOTAL: exact ~a/~a (~a%)  struct ~a/~a (~a%)\n\n"
         total-exact total-count (round (* 100 (/ total-exact total-count)))
-        total-struct total-count (round (* 100 (/ total-struct total-count)))
-        (hash-count known-failures))
+        total-struct total-count (round (* 100 (/ total-struct total-count))))
 
 ;; --- CI assertions -------------------------------------------------------------------------
 
-(test-case "every example not in known-failures.rktd matches exactly"
-  (for ([n (in-list (unlisted-failures all-results known-failures))])
-    (define r (findf (lambda (r) (= (first r) n)) all-results))
-    (fail-check (format "example ~a regressed\nmarkdown: ~s\nexpected: ~s\nactual:   ~s"
-                        (first r) (third r) (fourth r) (fifth r)))))
-
-(test-case "known-failures.rktd lists only examples that still fail"
-  (for ([n (in-list (stale-known-failures all-results known-failures))])
-    (fail-check (format "example ~a now passes: remove it from known-failures.rktd" n))))
-
-(for ([section (in-list block-structure-sections)])
-  (define results (section-results section))
-  (define struct-ok (count sixth results))
-  (define n (length results))
-  (test-case (format "spec section ~s >= 95% (block structure)" section)
-    (check-true (>= (/ struct-ok n) 95/100)
-                (format "~a: ~a/~a structurally passed (~a)" section struct-ok n
-                        (for/list ([r (in-list results)] #:unless (sixth r)) (first r))))))
-
-(for ([section (in-list inline-sections)])
-  (define results (section-results section))
-  (define exact (count second results))
-  (define n (length results))
-  (test-case (format "spec section ~s >= 95% (exact)" section)
-    (check-true (>= (/ exact n) 95/100)
-                (format "~a: ~a/~a exact (~a)" section exact n
-                        (for/list ([r (in-list results)] #:unless (second r)) (first r))))))
+(test-case "all 652 CommonMark 0.31.2 examples match exactly"
+  (check-equal? (length all-results) 652)
+  (define failures (filter (lambda (r) (not (second r))) (sort all-results < #:key first)))
+  (unless (null? failures)
+    (fail-check
+     (string-join
+      (for/list ([r (in-list failures)])
+        (format "example ~a regressed~a\nmarkdown: ~s\nexpected: ~s\nactual:   ~s"
+                (first r) (if (sixth r) " (inline output only)" " (block structure)")
+                (third r) (fourth r) (fifth r)))
+      "\n\n"))))
