@@ -36,12 +36,13 @@ owner, and how the sessions work together._
 |---|---|---|---|---|---|
 | 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding, once Track 4 is approved | Windows-1252 |
 | 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`), the markup choices, then editing | item 8; keyboard checks; checks that need Word |
-| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f5ea1): the read-only viewer; on branch `track-2-docling-editor`: `dl-sync` (ecc897d), not merged | `dl-format` (M), `dl-oracle` (S), `dl-comments-view` (M), `dl-outline-source` (S), then Phase 3 | item 8, for `dl-comments-edit` |
-| 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); on branch `claude/nostalgic-mclaren-929b7a`: items 1–5 of §13.3 (c67667c), not merged | the panel's quoted-text hook (Track 1's request), two small gaps, then §11's later list; `tfs-activity-log` waits on REPLAN's loggers | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
+| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f5ea1): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source` | `dl-structure` (L), `dl-lists` (M), Phase 4; `dl-table-edit` after Track 4's model | item 8, for `dl-comments-edit` |
+| 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
 | 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | approval of the design and the grid choice; Windows-1252; its ownership rows |
 
 Also on `main` from 2026-10-17: `1ff2900` (5110adc, the extension guard on an uncompiled checkout); `a2e47f9`
-(0724672, the Pollen page preview proposal in docs/PUBLISHING-DESIGN.md); `db866ab` (Shared foundations) and `cf07c97` (the Pollen tests no longer open a real
+(0724672, the Pollen page preview proposal in docs/PUBLISHING-DESIGN.md); `a87237d` (1345011, Start Pollen Server
+listens on this Mac only); `db866ab` (Shared foundations) and `cf07c97` (the Pollen tests no longer open a real
 dialog; the server question says "not in your Library" only when that is true).
 
 ## Waiting on the owner
@@ -73,13 +74,21 @@ network).
   still being compiled is named `'rackmac[N]` to the resolver, not by its file, so the guard took it for an extension.
 - **racket/gui startup crash,** intermittent, only in multi-file `raco test` runs (TEXT-FIRST-SURFACES-DESIGN §13.5).
   CI's macOS runner never hit it in 60 recorded runs (Track 3, 2026-10-17).
-- **Start Pollen Server listens on all addresses** (`pollen-server.rkt:48` passes no `--local`), so Pollen's server is
-  reachable from the local network. Found by the Pollen preview proposal; a fix is proposed, not started.
 - **Timing budgets under load.** docx-view-test.rkt's 2 s budget fails while other sessions' suites run (above).
 - **Pollen** is installed on the development Mac since 2026-10-17 (`raco pkg install --auto pollen`). Rackmac's
   Pollen support was checked end to end with it: detection in process and through `racket`, the Language, Start
   Pollen Server, the address read from Pollen's output, the rendered page, and Stop. CI does not install Pollen; its
   tests use stand-ins.
+
+## Paused on 2026-10-17
+
+The owner asked to bring every session to a stable point, merge, and archive them. `main` is at the merge of all of
+it (not pushed); every track branch is merged and its worktree clean; no work is half done. Each remaining work item
+is a GitHub issue labelled `track:0` to `track:4` (Pollen preview: `epic:E22`), with `waiting:owner` where a decision
+or check of the owner's gates it. Last combined run, compiled: 1,343 app tests, rackmac-markdown 158,
+rackmac-lens 5, rackmac-docx 103, no failures (docx-view-test.rkt's 2 s budget passes on a quiet Mac but not under
+load: issue `rd-view-budget`). To resume: start a lead session from this page,
+then one session per track from `main`, briefed with its status section and its issues.
 
 ## Continuing a track in a new session
 
