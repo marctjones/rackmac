@@ -705,7 +705,7 @@ the file underneath a durable surface, or the projection of an ephemeral one.
 ## 13. Status and next steps (2026-10-17)
 
 _The brief for the session that continues Track 3. Rewritten 2026-10-17 on branch `claude/nostalgic-mclaren-929b7a`
-(cut from main at 3b80380; not pushed, not merged). Full suite after the compile line under Gotchas: 1,227 app tests,
+(cut from main at 3b80380; not pushed, not merged). Full suite after the compile line under Gotchas: 1,245 app tests,
 rackmac-markdown 158, rackmac-lens 5, rackmac-docx 103, no failures. This checkout's baseline on main was 1,203 app
 tests (the 1,206 quoted elsewhere was counted in a checkout with three more test files)._
 
@@ -729,6 +729,12 @@ tests (the 1,206 quoted elsewhere was counted in a checkout with three more test
 | `tfs-read-only-note` | a18515e | rackmac/read-only-status.rkt: a "Read-only" status segment, its hint the reason (`#:hint` may now be a thunk), a click runs Why Is This Read-Only?; open-file! no longer says a read-only file's note (other notes still said) |
 | `tfs-startup-crash` | — (notes only) | CI's runner never hit it: 0 crash lines in all 60 runs on record (2026-09-26 to 09-28, the last push); the 9 failures were ordinary. So no CI change proposed and no upstream report; side-session note track-3-startup-crash-ci.md says how to recheck |
 | `tfs-keymap-lang` (the language half) | 49bc068 | `#lang rackmac/keymap` (rackmac/keymap/: shape, module language, reader); the settings grammar reads it (`parse-settings #:lang-line #:shape`, names compared with `equal?`, patches take `#:header #:entry-line`); rackmac/shortcuts-file.rkt loads `<config>/shortcuts.rkt` before init.rkt (app.rkt), reloads on saving its tab, `save-shortcut!` and `remove-shortcut!` patch one entry, and `shortcut-locked-reason` gives "Set by init.rkt, line N" for a shortcut `bind-key!` set (api.rkt records a canonical `'shortcut` site beside the old `'binding` one) |
+
+| Track 1's quote request | a6cf36f | `make-annotation-provider #:quote` (doc annotation → text or #f): `annotation-quote` asks it first, so a .docx suggestion reads "Replace “X” with “Y”"; optional |
+| Two gaps | c0afe3b | a `'sidebar` panel is `panel-shown?` only while a view from `make-sidebar-panel-view` draws it (`is-disposed?` on panel-view%); `unbind-key!` clears the `'binding` and `'shortcut` sites, restored when its extension unloads |
+| `tfs-toolbar-layout` | f9548e4 | `<config>/toolbar.rkt` in `#lang rackmac/toolbar` (rackmac/toolbar/): `(command add)`, `(command hide)`, a Language after either; an **overlay** in `toolbar-items-for` (`set-toolbar-layout!`), never a change to the registry, whose snapshot undo would otherwise drop init.rkt's items on a reload; Add to Toolbar… (palette) and Remove from Toolbar (a button's right-click, through `toolbar-remove-handler`) |
+| `tfs-saved-searches` | 2948f53 | rackmac/saved-searches.rkt: "Saved searches.md" in the first Library folder; `- **Name**: \`query\`` lines are searches, the rest prose; the query syntax (`#tag`, `TODO`/`is:open`, `DONE`/`is:done`, `due:today|tomorrow|week|month|overdue|DATE|DATE..DATE`, words and "phrases"), every term at once, run on the Library index; Saved Searches…, Save Search…, Edit Saved Searches (palette) |
+| `tfs-settings-scopes` | cd6e64e | `(name value language)` in settings.rkt: a document-scope setting's value for one Language, seeded when it registers, written by `setting-set! #:language` with `#:save?` (session-only from code); refused, with its line, for a global setting |
 
 **The painted table, for Track 4.** rackmac/ui/bench-table.rkt has the same split as the sidebar's lists. The pure
 parts: `fit-column-widths` (natural widths → widths summing to the table's), `table-row-at`, and the cell painter
@@ -754,7 +760,8 @@ neither track waits on the other.
 | `tfs-panels` (rest) | M | the sidebar's host: in library/sidebar.rkt, one call per `'sidebar` panel to `make-sidebar-panel-view`; Recent, Folders and the Outline onto the renderers (the Outline's description is ready: `outline-panel-view`); the panel chrome (title, buttons) painted on the bench too, since `panel-view%`'s title and buttons are native | the owner assigning library/sidebar.rkt |
 | `tfs-keymap-lang` (the pane half) | S/M | rows in Help > Keyboard Shortcuts for the person's shortcuts, read-only with `shortcut-locked-reason` where init.rkt set them, and a way to set one that calls `save-shortcut!`. Today's list (ui/palette.rkt's `cheat-sheet-items`, from cheatsheet.rkt) shows only built-in keys, so there are no `bind-key!` rows to mark yet | ui/palette.rkt and cheatsheet.rkt are no track's files: the owner or the lead to assign |
 | `tfs-activity-log` | M | the Activity log as the sink of REPLAN's logger receiver (§3.4), persisted, with a retention cap | REPLAN's `loggers` |
-| `tfs-toolbar-layout`, `tfs-saved-searches`, `tfs-settings-scopes` | M, M, S | §11's Later list | — |
+| Menus for the new commands | S | Add to Toolbar…, Saved Searches…, Save Search…, Edit Saved Searches are palette-only (`#:menu #f`): the menu bar is a golden snapshot (tests/menu-snapshot-test.rkt), every menu command needs an `#:icon` (tests/icons-test.rkt), and where they go is the owner's call | the owner |
+| Settings dialog per Language | S | the dialog shows and changes only the everywhere value; a Language column or a "For this Language" choice would call `setting-set! #:language` | the owner (UI) |
 
 Requests that belong to other tracks: a site for `define-mode` (mode.rkt:49 is still a `define-syntax-rule`;
 mode.rkt is Track 2's file, so the request is Track 2's now, not Track 0's). Track 1, three things in commands.rkt: the Go to Tab loop's `#:site`; the "Defined in … line N"
@@ -790,7 +797,13 @@ current document.
 - **The shortcuts file.** Its bindings are made under a private extension (`make-extension`, not eval.rkt's list),
   so `load-init!`'s `unload-all-extensions!` leaves them; reloading the file undoes exactly them. A comment directly
   above an entry belongs to it (the settings rule), so removing the entry removes the comment.
-- **Waiting on a suite.** A foreground `until … sleep` loop over the log works; the tool refuses a bare `sleep`.
+- **Built-in command names are pinned** (tests/vocab-test.rkt's golden list, from the modules the window loads
+  statically). A module that defines commands and is required by ui/* or frame.rkt joins that list; load feature
+  commands from app.rkt only (as toolbar-file.rkt and saved-searches.rkt are), and reach them from the UI through a
+  parameter (`toolbar-remove-handler`).
+- **scribble-build-test.rkt:265 can fail for an outside reason:** it greps the process list for "sleep 4242.420",
+  and another session's shell whose command line contains that text matches (2026-10-17). Check `pgrep -fl`.
+- **app.rkt's `main`** now calls `load-shortcuts-file!` and `load-toolbar-layout!` before `load-init!`.
 - **The right-hand slot in frame.rkt**, which Track 1 builds on at `rd-surface`: `register-right-slot!` (a builder,
   parent → (values panel shown?)), `main-right-slot`, `right-slot-shown?`, `set-right-slot-shown!`. `layout-rows!`
   puts it after the document area; rackmac/panels.rkt fills it.
