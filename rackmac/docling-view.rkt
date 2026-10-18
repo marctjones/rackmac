@@ -21,12 +21,13 @@
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
 (require racket/class racket/gui/base racket/list racket/string racket/path
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt"
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
          docling-paragraph-label docling-strike-ranges gutter-width docling-restyle-edit!
-         docling-edited-document (struct-out layout))
+         docling-edited-document docling-format! docling-inline-format docling-link-prompt
+         (struct-out layout))
 
 ;; A Docling file says what it is in its first key (docling-core writes `schema_name` first),
 ;; matched on the file's first bytes (`#:sniff`).
@@ -381,6 +382,91 @@
     (send b local-set! 'docling-doc (docling-edited-document b))
     (render! b)
     (docling-highlight! b)))
+
+;; ---- formatting (docs/DOCLING-MODE-DESIGN.md §3 rule 2) -------------------------------------------
+
+;; The paragraphs the selection touches, with their runs as the page holds them and the part of
+;; the selection that falls in each, as offsets in the paragraph's text: (list p runs a b).
+(define (selection-parts b)
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (for*/list ([p (in-range (send b position-paragraph s) (add1 (send b position-paragraph e)))]
+              [parts (in-value (paragraph-runs b p))]
+              #:when parts)
+    (define ps (+ 1 (send b paragraph-start-position p)))
+    (define runs (for/list ([part (in-list parts)])
+                   (struct-copy run (or (vector-ref part 0) empty-run)
+                                [text (send b get-text (vector-ref part 1) (vector-ref part 2))])))
+    (list p runs (max 0 (- s ps)) (max 0 (- e ps)))))
+
+;; Puts `new-runs` in paragraph `p` in place of the runs it has: the head and the joins are rebuilt, the
+;; paragraph's text is the same, so no position moves. Part of the caller's edit sequence.
+(define (rebuild-paragraph! b p new-runs)
+  (define ps (send b paragraph-start-position p))
+  (define pe (send b paragraph-end-position p))
+  (define info (send (paragraph-head b p) get-info))
+  (call-rendering
+   (lambda ()
+     (send b delete ps pe)
+     (send b insert (new docling-head% [info (struct-copy hd info [run0 (car new-runs)])]) ps)
+     (define (end) (send b paragraph-end-position p))
+     (for ([r (in-list new-runs)] [k (in-naturals)])
+       (when (> k 0) (send b insert (new docling-join% [run r]) (end)))
+       (send b insert (run-text r) (end))))))
+
+;; Runs `change` ((runs a b) -> runs) over the paragraphs the selection touches, as one undo step,
+;; and restyles what changed. The selection stays where it was. Not a toggle's decision: see
+;; `docling-format!`.
+(define (change-selection! b change)
+  (define parts (selection-parts b))
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (define edits
+    (for*/list ([part (in-list parts)]
+                [new (in-value (change (cadr part) (caddr part) (cadddr part)))]
+                #:unless (equal? new (cadr part)))
+      (cons (car part) new)))
+  (unless (null? edits)
+    (send b begin-edit-sequence)
+    (for ([edit (in-list (reverse edits))]) (rebuild-paragraph! b (car edit) (cdr edit)))
+    (send b end-edit-sequence)
+    (send b set-position s e)
+    (with-write-access b
+      (lambda () (for ([edit (in-list edits)]) (restyle-paragraph! b (car edit) (send b default-style-name)))))))
+
+;; Toggles `kind` (bold italic underline strike super sub) on the words the selection touches:
+;; on unless every selected word has it already, across all the paragraphs touched.
+(define (docling-format! b kind)
+  (define selected
+    (append* (for/list ([part (in-list (selection-parts b))]) (selected-runs (cadr part) (caddr part) (cadddr part)))))
+  (define on? (not (and (pair? selected) (andmap (lambda (r) (run-flag? r kind)) selected))))
+  (change-selection! b (lambda (runs a z) (format-runs runs a z (flag-setter kind) (lambda (sel) on?)))))
+
+;; What asks for a link's address: given the address now on the selected words (or #f), the new
+;; one, "" for none, or #f to leave things as they are. A parameter so tests answer it.
+(define docling-link-prompt
+  (make-parameter
+   (lambda (current)
+     (get-text-from-user "Insert Link" "Address:" #f (or current "")))))
+
+(define (docling-set-link! b)
+  (define selected
+    (append* (for/list ([part (in-list (selection-parts b))]) (selected-runs (cadr part) (caddr part) (cadddr part)))))
+  (when (pair? selected)
+    (define answer ((docling-link-prompt) (run-link (car selected))))
+    (when answer
+      (define url (let ([u (string-trim answer)]) (and (not (string=? u "")) u)))
+      (change-selection! b (lambda (runs a z) (set-link runs a z url))))))
+
+;; The Language's `inline-format` (md-format.rkt's Bold, Italic, Strikethrough and Insert Link ask
+;; for it): kind is the Markdown vocabulary's, 'strong 'emph 'strike or 'link.
+(define (docling-inline-format b kind)
+  (case kind
+    [(strong) (docling-format! b 'bold)]
+    [(emph) (docling-format! b 'italic)]
+    [(strike) (docling-format! b 'strike)]
+    [(link) (docling-set-link! b)]
+    [else (void)]))
 
 ;; ---- the codec (Shared foundations item 2) --------------------------------------------------
 

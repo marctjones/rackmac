@@ -13,13 +13,15 @@
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
 ;; "Newline and Indent".
-(define docling-keymap (make-keymap/pairs 'docling-mode (list (cons "Enter" 'docling-enter))))
+(define docling-keymap (make-keymap/pairs 'docling-mode (list (cons "Enter" 'docling-enter)
+                                                              (cons "Mod-u" 'docling-underline))))
 
 (define-mode docling-mode
   #:label "Docling Document"
   #:parent 'text-mode
   #:keymap docling-keymap
-  #:locals `((edit-guard . ,docling-edit-allowed?) (restyle-edit . ,docling-restyle-edit!))
+  #:locals `((edit-guard . ,docling-edit-allowed?) (restyle-edit . ,docling-restyle-edit!)
+             (inline-format . ,docling-inline-format))
   #:sniff docling-sniff-rx
   #:codec (codec docling-load! docling-save)
   #:highlighter docling-highlight!
@@ -40,6 +42,26 @@
   #:help "Start a new paragraph in a Docling document, once items can be split."
   #:when docling-shown?
   (void))
+
+;; Bold, Italic, Strikethrough and Insert Link (⌘B, ⌘I, ⌘K) are the Format menu's own commands,
+;; which ask the Language how to format (md-format.rkt `inline-format`). Underline and the two
+;; scripts are Docling's flags with no Markdown counterpart, so they are commands of their own,
+;; in the palette (⌘U for underline; the scripts have no key: ⌘= and ⌘⇧= are Zoom).
+(define-command (docling-underline)
+  #:title "Underline" #:aliases ("underline" "docling underline")
+  #:help "Underline the words the selection touches, or the word at the cursor."
+  #:when docling-shown?
+  (when (docling-shown?) (docling-format! (current-buffer) 'underline)))
+(define-command (docling-superscript)
+  #:title "Superscript" #:aliases ("superscript" "raise text")
+  #:help "Raise the words the selection touches, or the word at the cursor."
+  #:when docling-shown?
+  (when (docling-shown?) (docling-format! (current-buffer) 'super)))
+(define-command (docling-subscript)
+  #:title "Subscript" #:aliases ("subscript" "lower text")
+  #:help "Lower the words the selection touches, or the word at the cursor."
+  #:when docling-shown?
+  (when (docling-shown?) (docling-format! (current-buffer) 'sub)))
 
 (define (rerender-all!)
   (for ([b (in-list (all-buffers))] #:when (docling-shown? b))

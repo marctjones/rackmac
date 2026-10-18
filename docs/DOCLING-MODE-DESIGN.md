@@ -187,10 +187,14 @@ It is read-only in Phase 1 and edits cell text in Phase 3 (§8).
 Editing changes only what Docling can say:
 
 1. **Typing** sets the item's `text` and `orig` to the new text, as Docling's own `add_*` methods do (decision 4).
-2. **Formatting part of a paragraph** (⌘B, ⌘I, ⌘U, strikethrough, superscript, subscript) splits the item into an
-   `inline` group of runs. Removing the formatting so that every run matches again merges them back into one item.
-   Adding or removing a link (⌘K) works the same way. Whitespace at a new run's edges moves into the joining space,
-   which the view shows.
+2. **Formatting part of a paragraph** (⌘B, ⌘I, ⌘U, strikethrough, superscript, subscript, ⌘K) splits the item
+   into an `inline` group of runs. **It applies to whole words**: a run boundary always reads as a space (§0, §6), so
+   a boundary inside a word would add a space to the text; the selection is widened to the words it touches (a caret
+   takes its word), the runs are split at the spaces around those words, and the space at each split becomes the
+   joining space. Merging does the reverse, so the paragraph's text, and every position in it, never changes.
+   Toggling is Word's: on unless every selected word has it. Removing the formatting so that touched neighbours
+   look alike again merges them, and a paragraph that is one run again is one item again. Adding or removing a link
+   works the same way (`rackmac/docling/format.rkt`, `docling-view.rkt` `docling-format!`).
 3. **Changing the label** (Format > Paragraph Type: Title, Heading 1–6, Text, List Item, Code, Formula, Caption,
    Footnote, Checkbox) changes the item's class. A `level` appears or goes for headings, `enumerated` and `marker` for
    list items, `code_language` for code; other fields are kept.

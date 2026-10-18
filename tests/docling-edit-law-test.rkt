@@ -13,7 +13,8 @@
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac-lens/main.rkt"
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-edit.rkt"
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
+         "../rackmac/docling-view.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
+         "../rackmac/docling/format.rkt"
          "docling-gen.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-law~a" 'directory))
@@ -30,16 +31,25 @@
 (define (page-view b) (for/list ([x (editor-blocks b)] #:when (eq? (block-kind x) 'text)) (block-view x)))
 (define (get s) (with-page s page-view))
 
-;; (list 'insert bi ri offset string) (list 'delete bi ri from to), inside one run of one text block
+;; (list 'insert bi ri offset string) (list 'delete bi ri from to), inside one run of one text block;
+;; (list 'format bi from to kind): the selection [from, to) of the block's text, toggled
 (define (make-edit rng view)
   (define bi (random (length view) rng))
   (define runs (list-ref (list-ref view bi) 4))
   (define ri (random (length runs) rng))
   (define t (car (list-ref runs ri)))
-  (if (and (positive? (string-length t)) (zero? (random 3 rng)))
-      (let* ([a (random (string-length t) rng)] [z (+ a 1 (random (- (string-length t) a) rng))])
-        (list 'delete bi ri a z))
-      (list 'insert bi ri (random (add1 (string-length t)) rng) (random-words rng 3))))
+  (cond
+    [(zero? (random 3 rng))
+     (let* ([text (string-join (map car runs) " ")]
+            [a (random (add1 (string-length text)) rng)]
+            [z (min (string-length text) (+ a (random 14 rng)))])
+       (list 'format bi a z (list-ref '(bold italic underline strike super sub) (random 6 rng))))]
+    [(and (positive? (string-length t)) (zero? (random 3 rng)))
+     (let* ([a (random (string-length t) rng)] [z (+ a 1 (random (- (string-length t) a) rng))])
+       (list 'delete bi ri a z))]
+    [else (list 'insert bi ri (random (add1 (string-length t)) rng) (random-words rng 3))]))
+
+(define (view->runs vs) (for/list ([v vs]) (run (car v) (list-ref v 1) (list-ref v 2) (list-ref v 3) (list-ref v 4) (list-ref v 5) (list-ref v 6) #f)))
 
 (define (edit-text t e)
   (case (car e)
@@ -48,6 +58,12 @@
 
 (define (expect view e)
   (for/list ([b (in-list view)] [i (in-naturals)])
+    (cond
+      [(and (= i (cadr e)) (eq? (car e) 'format))
+       (list-set b 4 (map run-view (toggle-format (view->runs (list-ref b 4)) (caddr e) (cadddr e) (list-ref e 4))))]
+      [else (expect* b i e)])))
+(define (expect* b i e)
+  (let ()
     (if (= i (cadr e))
         (list-set b 4 (for/list ([r (list-ref b 4)] [k (in-naturals)])
                         (if (= k (caddr e)) (list-set r 0 (edit-text (car r) e)) r)))
@@ -55,6 +71,15 @@
 
 ;; where the edit lands in the editor: the position of the run's text
 (define (apply-edit! b e)
+  (if (eq? (car e) 'format) (apply-format! b e) (apply-text-edit! b e)))
+(define (apply-format! b e)
+  (define paragraphs (for/list ([p (in-range (add1 (send b last-paragraph)))]
+                                #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'text))))
+                       p))
+  (define ps (add1 (send b paragraph-start-position (list-ref paragraphs (cadr e)))))
+  (send b set-position (+ ps (caddr e)) (+ ps (cadddr e)))
+  (docling-format! b (list-ref e 4)))
+(define (apply-text-edit! b e)
   (define paragraphs (for/list ([p (in-range (add1 (send b last-paragraph)))]
                                 #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'text))))
                        p))
@@ -90,5 +115,5 @@
   (for ([_ 30])
     (define s (random-docling-string rng))
     (define e (make-edit rng (get s)))
-    (check-not-equal? (put s e) s "the edit changed the file (or was a no-op)" )
+    (unless (eq? (car e) 'format) (check-not-equal? (put s e) s "the edit changed the file"))   ; a format of no word is a no-op
     (check-equal? (put-undo s e) s (format "~s" e))))

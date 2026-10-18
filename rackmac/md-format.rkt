@@ -12,26 +12,34 @@
 
 ;; ---- inline: bold, italic, inline code, strikethrough -----------------------------------------
 
+;; A Language whose documents have inline formatting of their own (a Docling page: runs with
+;; flags and links) names a procedure in the local `inline-format`, (document kind) -> void, kind
+;; 'strong 'emph 'strike or 'link; Bold, Italic, Strikethrough and Insert Link run it there.
+(define (inline-formatter [b (current-buffer)]) (send b local-ref 'inline-format #f))
+(define (formattable? [b (current-buffer)]) (and (or (markdown-document? b) (inline-formatter b)) #t))
+
 (define (toggle-emphasis! kind)
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (cond
+    [(inline-formatter b) => (lambda (f) (f b kind))]
+    [(markdown-document? b)
     (define-values (s e) (selection-range b))
     (define-values (edits ns ne) (toggle-emphasis-edits (current-md-document b) s e kind))
     (apply-md-edits! b edits)
-    (send b set-position ns ne)))
+    (send b set-position ns ne)]))
 
 (define-command (toggle-bold)
   #:title "Bold" #:menu "Format" #:menu-order 10 #:keys ("Mod-b")
   #:aliases ("bold" "strong")
   #:help "Make the selection, or the word at the cursor, bold."
-  #:when markdown-document?
+  #:when formattable?
   (toggle-emphasis! 'strong))
 
 (define-command (toggle-italic)
   #:title "Italic" #:menu "Format" #:menu-order 11 #:keys ("Mod-i")
   #:aliases ("italic" "emphasis")
   #:help "Make the selection, or the word at the cursor, italic."
-  #:when markdown-document?
+  #:when formattable?
   (toggle-emphasis! 'emph))
 
 (define-command (toggle-inline-code)
@@ -45,7 +53,7 @@
   #:title "Strikethrough" #:menu "Format" #:menu-order 13
   #:aliases ("strikethrough" "strike through" "cross out")
   #:help "Cross out the selection, or the word at the cursor."
-  #:when markdown-document?
+  #:when formattable?
   (toggle-emphasis! 'strike))
 
 ;; ---- link ---------------------------------------------------------------------------------
@@ -85,9 +93,10 @@
   #:title "Insert Link…" #:menu "Format" #:menu-order 20 #:icon "link" #:keys ("Mod-k")
   #:aliases ("insert link" "hyperlink" "link" "edit link")
   #:help "Wrap the selection as a Markdown link, with the cursor in the URL; on a link, select its URL."
-  #:when markdown-document?
+  #:when formattable?
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (inline-formatter b) ((inline-formatter b) b 'link))
+  (when (and (markdown-document? b) (not (inline-formatter b)))
     (define-values (s e) (selection-range b))
     (define l (link-around (current-md-document b) s e))
     (cond
