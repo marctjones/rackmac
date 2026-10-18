@@ -106,6 +106,9 @@
 ;; Editable, and the format can store this action (a Docling comment has no replies or
 ;; resolved state).
 (define (can? d cap) (and (editable? d) (annotation-capable? d cap)))
+;; An action the current document's format cannot store is hidden, not only disabled (Track 2's
+;; request): a Docling note never shows Reply. With no document open, every button shows.
+(define (stores? cap) (lambda () (define d (panel-document)) (or (not d) (annotation-capable? d cap))))
 (define (thread r) (and r (row-data r)))
 (define (state-of r) (and (thread r) (annotation-state (thread r))))
 (define (suggestion? r) (and (thread r) (eq? (annotation-kind (thread r)) 'suggestion)))
@@ -132,11 +135,14 @@
                       (with-document (lambda (d a)
                                        (define s ((ask-reply-text) "Reply"))
                                        (when (and s (not (string=? (string-trim s) ""))) (reply-to! d a s))))
-                      #:when (lambda (r) (and r (can? (panel-document) 'reply))))
+                      #:when (lambda (r) (and r (can? (panel-document) 'reply)))
+                      #:shown? (stores? 'reply))
         (panel-action "Resolve" (with-document resolve-annotation!)
-                      #:when (lambda (r) (and (eq? (state-of r) 'open) (can? (panel-document) 'resolve))))
+                      #:when (lambda (r) (and (eq? (state-of r) 'open) (can? (panel-document) 'resolve)))
+                      #:shown? (stores? 'resolve))
         (panel-action "Reopen" (with-document reopen-annotation!)
-                      #:when (lambda (r) (and (eq? (state-of r) 'resolved) (can? (panel-document) 'resolve))))
+                      #:when (lambda (r) (and (eq? (state-of r) 'resolved) (can? (panel-document) 'resolve)))
+                      #:shown? (stores? 'resolve))
         (panel-action "Accept" (with-document accept-suggestion!)
                       #:when (lambda (r) (define d (panel-document))
                                (and d (suggestion? r) (can-accept? d (thread r)))))

@@ -4,11 +4,23 @@
 ;; each drawn by rackmac/ui/panel-view.rkt. frame.rkt only places the slot and shows or hides it;
 ;; this module decides what is in it. A panel shows once something asks for it (its own View
 ;; command, usually); the slot is shown exactly while at least one of its panels is. A panel
-;; registered with #:place 'dialog opens in a dialog of its own instead (show-panel-dialog!).
+;; registered with #:place 'dialog opens in a dialog of its own instead (show-panel-dialog!). A
+;; 'sidebar panel is drawn on the bench by make-sidebar-panel-view, which the Library sidebar's
+;; host calls; that host lands with library/sidebar.rkt, so today nothing calls it but tests.
 (require racket/class racket/gui/base racket/list
          "panel.rkt" "hook.rkt" "frame.rkt" "editor.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt")
 (provide panel-shown? set-panel-shown! panel-view-for shown-panel-names
-         make-panel-dialog show-panel-dialog!)
+         make-panel-dialog show-panel-dialog! make-sidebar-panel-view)
+
+;; ---- 'sidebar panels -------------------------------------------------------------------------
+
+;; A 'sidebar panel's view, its rows painted on the bench (rackmac/ui/bench-table.rkt), in parent.
+;; The caller disposes it (dispose!) when the sidebar drops it, which removes its hooks.
+(define (make-sidebar-panel-view parent name)
+  (define p (find-panel name))
+  (unless (and p (eq? (panel-place p) 'sidebar))
+    (raise-argument-error 'make-sidebar-panel-view "the name of a registered 'sidebar panel" name))
+  (new panel-view% [parent parent] [panel p] [surface 'bench]))
 
 ;; ---- 'dialog panels ----------------------------------------------------------------------------
 

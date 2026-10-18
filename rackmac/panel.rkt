@@ -6,8 +6,11 @@
 ;;
 ;; Pure (no GUI), so a description can be built and checked headless. Registrations go through
 ;; register-undo!, so a panel unloads with the extension that added it. Panels go in the window's
-;; right-hand slot ('right) or a dialog of their own ('dialog); the Library sidebar ('sidebar)
-;; needs library/sidebar.rkt to host them, which is not Track 3's file yet.
+;; right-hand slot ('right), a dialog of their own ('dialog), or the Library sidebar ('sidebar),
+;; drawn there on the bench by rackmac/ui/bench-table.rkt. The sidebar's host, the one call that
+;; puts its panels in the sidebar, lands with library/sidebar.rkt (rackmac/panels.rkt has the
+;; builder, make-sidebar-panel-view); until then a 'sidebar panel registers and is listed but
+;; is not drawn.
 ;;
 ;; Views: a list, a table or a tree of rows; a form of fields (check boxes, choices, text and
 ;; number fields); or a document view, the text-first loop offered to extensions: the rows are
@@ -24,11 +27,11 @@
          panel-field panel-field? field-key field-label field-kind field-get field-set! field-choices
          row row? row-key row-cells row-data row-children
          panel-action panel-action? panel-action-label panel-action-proc panel-action-default?
-         panel-action-enabled?
+         panel-action-enabled? panel-action-shown?
          panel-places flatten-rows row-line view-lines)
 
 ;; Where a panel can go.
-(define panel-places '(right dialog))
+(define panel-places '(right dialog sidebar))
 
 (struct panel (name title place view actions site) #:transparent)
 
@@ -116,14 +119,22 @@
 
 ;; proc: row-or-#f -> any, run on the selected row. default?: what a double-click or Return runs.
 ;; enabled?: row-or-#f -> boolean; by default an action needs a selected row.
-(struct panel-action* (label proc default? enabled?) #:transparent)
-(define (panel-action label proc #:default? [default? #f] #:when [enabled? (lambda (r) (and r #t))])
-  (panel-action* label proc default? enabled?))
+;; shown?: -> boolean; #f hides the action's button altogether. The two say different things: an
+;; action the document cannot do now is disabled (#:when), with the reason in the view's #:note
+;; (a read-only document); an action the document's format can never store is hidden (#:shown?),
+;; since a button that can never be enabled there only says "not here".
+(struct panel-action* (label proc default? enabled? shown?) #:transparent)
+(define (panel-action label proc #:default? [default? #f] #:when [enabled? (lambda (r) (and r #t))]
+                      #:shown? [shown? (lambda () #t)])
+  (unless (and (procedure? shown?) (procedure-arity-includes? shown? 0))
+    (raise-argument-error 'panel-action "a thunk" shown?))
+  (panel-action* label proc default? enabled? shown?))
 (define panel-action? panel-action*?)
 (define panel-action-label panel-action*-label)
 (define panel-action-proc panel-action*-proc)
 (define panel-action-default? panel-action*-default?)
 (define panel-action-enabled? panel-action*-enabled?)
+(define panel-action-shown? panel-action*-shown?)
 
 ;; ---- the registry ---------------------------------------------------------------------------
 

@@ -11,7 +11,7 @@
          "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"
          "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt")
+         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt")
 
 ;; ---- heading extraction and indentation (pure) -----------------------------------------------
 
@@ -183,3 +183,24 @@
   (send b set-position 0)
   (run-hook 'status-changed)
   (check-equal? (outline-row-label (send (outline) get-selected)) "Title" "back at the top, the first section again"))
+
+;; ---- the Outline as a panel description (for the sidebar's panel renderers) -------------------
+
+(test-case "outline-panel-rows nests each heading under the nearest higher one, with stable keys"
+  (define rows (outline-panel-rows (headings-of "# A\n\n## B\n\n### C\n\n## B\n\n# D\n\n### E\n")))
+  (check-equal? (map (lambda (d+r) (cons (car d+r) (car (row-cells (cdr d+r))))) (flatten-rows rows))
+                '((0 . "A") (1 . "B") (2 . "C") (1 . "B") (0 . "D") (1 . "E")))
+  (check-equal? (map row-key (row-children (car rows))) '((2 "B" 0) (2 "B" 1)) "two equal headings, two keys")
+  (check-equal? (outline-panel-rows '()) '()))
+
+(test-case "outline-panel-view shows the document's headings, and selecting one jumps there"
+  (define b (new-buffer! "outline-view" #:mode 'markdown-mode))
+  (send b insert "# Intro\n\nText.\n\n## Terms\n" 0)
+  (run-hook 'document-restyled b)
+  (define v (outline-panel-view #:document (lambda () b)))
+  (check-equal? (view-lines v) '("Intro" "  Terms"))
+  (check-equal? (view-refresh-on v) '(headings-changed current-buffer-changed))
+  (define terms (car (row-children (car ((view-rows v))))))
+  ((view-on-select v) terms)
+  (check-equal? (send b get-start-position) (doc-heading-start (row-data terms)))
+  (check-equal? ((view-rows (outline-panel-view #:document (lambda () #f)))) '()))
