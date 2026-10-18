@@ -2,11 +2,12 @@
 ;; Files the Docling mode saves are accepted by docling-core (tests/docling-oracle.rkt), when it
 ;; is installed: the fixtures unchanged, then after text edits, formatting that splits an item
 ;; into an inline group (plain text, heading, list item), and unformatting that merges it back,
-;; and random documents (docling-gen.rkt) before and after formatting. A random document that
+;; and random documents (docling-gen.rkt) before and after formatting, and after the structural
+;; commands (Enter, Backspace, Move Up and Down, Paragraph Type). A random document that
 ;; docling-core already rejects unedited is the generator's fault and is skipped.
 (require rackunit racket/file racket/list racket/runtime-path
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
-         "../rackmac/docling/format.rkt" "docling-gen.rkt" "docling-oracle.rkt")
+         "../rackmac/docling/format.rkt" "../rackmac/docling/structure.rkt" "docling-gen.rkt" "docling-oracle.rkt")
 
 (define-runtime-path fixtures "data/docling")
 (define (blocks-of d) (docling-blocks d #:furniture? #t #:invisible? #t))
@@ -76,3 +77,35 @@
   (define bad (map car (validate-with-docling-core (map car cases))))
   (define edited (for/list ([c cases] [i (in-naturals)] #:unless (memv i bad)) (cdr c)))
   (check-equal? (validate-with-docling-core edited) '()))
+
+;; One structural command on the fixtures and on random documents, then every result checked.
+(define (structural-variants d rng)
+  (define bs (blocks-of d))
+  (define es (map (lambda (b) (entry b #f)) bs))
+  (define text-indexes (for/list ([b bs] [i (in-naturals)] #:when (and (eq? (block-kind b) 'text) (pair? (block-runs b)))) i))
+  (define (write es2) (jdoc->string (blocks->jdoc d (entries-blocks es2) #:shown (map block-ref bs) #:places (entries-places es2))))
+  (if (null? text-indexes)
+      '()
+      (let ([i (list-ref text-indexes (random (length text-indexes) rng))])
+        (filter values
+                (list (write (split-entry d es i 0 (quotient (string-length (run-text (car (block-runs (list-ref bs i))))) 2)))
+                      (and (mergeable? es i) (let-values ([(x _) (merge-entry es i)]) (write x)))
+                      (let-values ([(x _) (move-entry d es i 1)]) (write x))
+                      (let-values ([(x _) (move-entry d es i -1)]) (write x))
+                      (write (relabel-entry es i "section_header" 2))
+                      (write (relabel-entry es i "list_item" #f))
+                      (write (relabel-entry es i "code" #f))
+                      (write (relabel-entry es i "text" #f)))))))
+
+(test-case "structural edits leave valid Docling documents"
+  (define rng (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator rng]) (random-seed 4242))
+  (define names (for/list ([p (directory-list fixtures #:build? #t)] #:when (regexp-match? #rx"[.]json$" (path->string p))) p))
+  (define sources (append (for/list ([p names]) (file->string p))
+                          (for/list ([_ 30]) (random-docling-string rng))))
+  (define cases
+    (for*/list ([s sources] [d (in-value (string->jdoc s))] [v (structural-variants d rng)])
+      (check-equal? (tree-problems (string->jdoc v)) '())
+      (cons s v)))
+  (define bad (map car (validate-with-docling-core (map car cases))))
+  (check-equal? (validate-with-docling-core (for/list ([c cases] [i (in-naturals)] #:unless (memv i bad)) (cdr c))) '()))

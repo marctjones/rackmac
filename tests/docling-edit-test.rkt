@@ -153,25 +153,25 @@
   (check-equal? (send t document-text) tt "tables and page lines are not edited")
   (check-equal? (send t file-bytes) (original-bytes "2305.03393v1-pg9.json")))
 
-(test-case "Enter does nothing on a page, and a pasted line break becomes a space"
+(test-case "Enter splits the paragraph (docling-structure-test.rkt has the rest), and a pasted line break becomes a space"
   (define b (open comments))
   (define text (send b document-text))
   (send b set-position (+ (pos-of b first-par) 5))
   (set-current-buffer! b)
   (run-command 'docling-enter)
-  (check-equal? (send b document-text) text)
+  (check-not-equal? (send b document-text) text)
   (check-equal? (single-paragraph-text "one\ntwo\r\nthree\n") "one two three"))
 
 (define (press-return b)
   (set-current-buffer! b)
   (send b on-char (new key-event% [key-code #\return])))
 
-(test-case "Return does nothing on a page; in a file that did not parse the command is off, so Return is the usual one"
+(test-case "Return splits the paragraph on a page; in a file that did not parse the command is off, so Return is the usual one"
   (define page (open comments))
   (define text (send page document-text))
   (send page set-position (+ (pos-of page first-par) 5))
   (press-return page)
-  (check-equal? (send page document-text) text)
+  (check-not-equal? (send page document-text) text)
   (check-true (command-enabled? (find-command 'docling-enter)))
   (define p (make-temporary-file "broken~a.json" #f dir))
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-string "{\"schema_name\": \"DoclingDocument\", " o)))

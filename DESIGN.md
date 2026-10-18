@@ -111,13 +111,11 @@ one small change that builds items 2 to 4 and 7._
    module. "Read-only, with a reason" is one piece of buffer state (a binary file, a newer Docling schema, a `.docx`
    open in Word, Review mode).
 
-8. **Decision for the owner: comments and tracked changes in files.** `docs/PRODUCT.md`'s "no tracked changes or
-   comments" is currently bent three ways: the `.docx` proposal's pending line, the Docling design's exception, and
-   the assistant's Suggestions panel. Proposed single wording: _"Rackmac never writes a comment or tracked change
-   into a Markdown note. In formats that carry them natively (.docx, Docling) it shows them faithfully and, where
-   editing is enabled, writes them only as that format's own attributed revisions and comments."_ Until this is
-   decided, the `.docx` core and Docling's viewing and text-editing phases go ahead; `rd-ops` and
-   `dl-comments-edit` wait.
+8. **Comments and tracked changes in files (approved by the owner, 2026-10-18).** _"Rackmac never writes a
+   comment or tracked change into a Markdown note. In formats that carry them natively (.docx, Docling) it shows
+   them faithfully and, where editing is enabled, writes them only as that format's own attributed revisions and
+   comments."_ `docs/PRODUCT.md`'s "What it is not" says the same. This unblocks `rd-ops` and the `.docx` editing
+   rows after it, and `dl-comments-edit`.
 
 **Who owns the shared files.**
 
@@ -130,7 +128,7 @@ one small change that builds items 2 to 4 and 7._
 | `modes.rkt`, `app.rkt` | whichever track lands first; one `require` line per track | — |
 | `DESIGN.md` §1, `docs/PRODUCT.md` | the owner | — |
 
-**Order.** (1) The owner approved this section on 2026-10-17; item 8 is still open. (2) Track 0 lands as one small commit. (3) The
+**Order.** (1) The owner approved this section on 2026-10-17 and item 8 on 2026-10-18. (2) Track 0 lands as one small commit. (3) The
 `.docx` core proceeds in parallel; it touches no app file until `rd-surface`. (4) Docling phase 1, on the codec.
 (5) Track 3. (6) The `.docx` editing view, on `document<%>` and the shared panel.
 

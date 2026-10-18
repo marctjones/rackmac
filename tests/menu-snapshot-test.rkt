@@ -30,7 +30,11 @@
 ;; leaf item or a separator. Recurses so any depth of submenu is captured.
 (define (snapshot-menu m)
   (send m on-demand)
-  (for/list ([item (in-list (send m get-items))])
+  (for/list ([item (in-list (send m get-items))]
+             ;; File > Open with Docling… exists only on a Mac that has the docling command
+             ;; (rackmac/docling-open.rkt), so the snapshot leaves it out
+             #:unless (and (not (is-a? item separator-menu-item%)) (not (is-a? item menu%))
+                           (regexp-match? #rx"^Open with Docling" (send item get-label))))
     (cond
       [(is-a? item separator-menu-item%) "---"]
       [(is-a? item menu%) (cons (send item get-label) (snapshot-menu item))]
