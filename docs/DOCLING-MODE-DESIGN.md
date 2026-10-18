@@ -359,7 +359,7 @@ the embedded page image and outlines the selected item's `prov` box on it.
 
 This section is the brief for whoever continues Track 2 in a fresh session. `main` holds Phase 1, Track 0, `dl-sync`,
 `dl-format`, `dl-oracle`, `dl-comments-view` and `dl-outline-source` (merged at `a87237d`/`bb9c33b`). Branch
-`claude/busy-sanderson-41dd3b`, cut from `main` at `bb9c33b`, adds `dl-structure`, `dl-lists`, `dl-open-with` and
+`claude/charming-bose-9b6ab2`, cut from `main` at `bb9c33b`, adds `dl-structure`, `dl-lists`, `dl-open-with` and
 `dl-source-page` (§10.1, last rows). It is unpushed and not merged: the lead merges. Only `dl-table-edit` (waits
 for Track 4's table model) and `dl-comments-edit` (waits for the owner's decision, item 8) are left.
 
