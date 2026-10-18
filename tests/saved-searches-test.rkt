@@ -59,6 +59,7 @@
 (write! smith "# Smith v. Acme #smith\n\n- [ ] draft the motion to dismiss due 2026-10-17\n")
 (write! jones "# Jones #jones\n\n- [x] filed due 2026-10-01\n- [ ] reply brief due 2026-11-20\n")
 (write! misc "# Misc #smith\n\nNotes about the motion to dismiss.\n")
+(write! (p lib "Saved searches.md") "# Saved searches\n\n- **Smith**: `#smith TODO \"motion to dismiss\"`\n")
 (define idx (open-library-index (build-path lib "index.sqlite")))
 (define-values (built removed) (library-index-reconcile! idx (list lib)))
 
@@ -73,7 +74,8 @@
     (check-equal? (run-query "\"motion to dismiss\" #smith" #:index idx) (sort (list smith misc) string<?))
     (check-equal? (run-query "zeppelin" #:index idx) '())
     (check-equal? (run-query "due:someday" #:index idx) '() "a term Rackmac does not understand matches nothing")
-    (check-equal? (run-query "" #:index idx) '())))
+    (check-equal? (run-query "" #:index idx) '())
+    (check-equal? (run-query "Smith" #:index idx) (sort (list smith misc) string<?) "the Saved searches note never matches its own searches")))
 
 ;; ---- the commands --------------------------------------------------------------------------------
 

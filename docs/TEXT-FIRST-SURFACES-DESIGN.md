@@ -782,10 +782,11 @@ current document.
 
 - **Compile before testing, with CI's line plus the settings and keymap folders:** `raco make -v rackmac/*.rkt
   rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt rackmac/settings/*.rkt
-  rackmac/settings/lang/*.rkt rackmac/keymap/*.rkt rackmac/keymap/lang/*.rkt tests/*.rkt main.rkt tools/*.rkt`, then
+  rackmac/settings/lang/*.rkt rackmac/keymap/*.rkt rackmac/keymap/lang/*.rkt rackmac/toolbar/*.rkt
+  rackmac/toolbar/lang/*.rkt tests/*.rkt main.rkt tools/*.rkt`, then
   the libraries (`raco make rackmac-markdown/*.rkt rackmac-markdown/tests/*.rkt rackmac-lens/*.rkt
-  rackmac-lens/tests/*.rkt rackmac-docx/*.rkt rackmac-docx/tests/*.rkt`). CI's line lacks the settings and keymap
-  folders (a CI follow-up for the lead). api.rkt and rackmac/lang/rackmac.rkt are reached only through eval.rkt's runtime path, so compiling a
+  rackmac-lens/tests/*.rkt rackmac-docx/*.rkt rackmac-docx/tests/*.rkt`). CI's line lacks the settings, keymap and
+  toolbar folders (a CI follow-up for the lead). api.rkt and rackmac/lang/rackmac.rkt are reached only through eval.rkt's runtime path, so compiling a
   test does not recompile them. A stale lang/rackmac.zo makes init.rkt fail with an "unbound identifier" or a
   linklet mismatch, reported only in the Activity log. Stale .zo files also give struct:mode mismatches. Never
   recompile while a suite runs: the running tests load the half-built tree.

@@ -139,9 +139,12 @@
          (list (map index-hit-path (library-index-search (string-join (map query-term-value texts) " ")
                                                          #:limit 500 #:index idx)))
          '())))
+  ;; the note of searches is in the Library too, and holds every query's words and tags: never a result
+  (define (own-note? p) (equal? (path->string (file-name-from-path* p)) "Saved searches.md"))
   (if (null? sets)
       '()
-      (sort (remove-duplicates (for/fold ([acc (car sets)]) ([s (in-list (cdr sets))]) (filter (lambda (p) (member p s)) acc)))
+      (sort (filter (lambda (p) (not (own-note? p)))
+                    (remove-duplicates (for/fold ([acc (car sets)]) ([s (in-list (cdr sets))]) (filter (lambda (p) (member p s)) acc))))
             string<?)))
 
 ;; ---- the note in the Library, and the commands ---------------------------------------------------
