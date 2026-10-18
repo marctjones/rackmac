@@ -1,0 +1,124 @@
+#lang racket/base
+;; The zip package (OPC) of a .docx: its parts in their original order, as bytes
+;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading uses `file/unzip`; writing uses `file/zip`'s
+;; `zip-entry` (Racket 9.2.0.5 and later), which writes entries in the order given and takes a
+;; per-entry compression level. A part the caller did not replace is written back with its
+;; bytes unchanged (deflated again, so only the compressed stream may differ).
+;;
+;; Writing always goes to a file path or a byte string built in memory, never a non-seekable
+;; port: to one of those `zip->output` sets bit 3 and moves the sizes into a data descriptor
+;; after the data (file/zip.rkt), which ODF's mimetype rule and some readers do not accept.
+(require racket/date racket/list racket/port racket/string racket/file file/zip file/unzip "xml.rkt")
+(provide (struct-out part) (struct-out pkg) (struct-out rel)
+         read-package package->bytes write-package!
+         package-ref package-xdoc package-set package-names
+         part-rels main-document-name rels-name resolve-target content-type)
+
+(struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
+(struct pkg (parts) #:transparent)
+(struct rel (id type target mode) #:transparent) ; target as written; mode: "External" or #f
+
+;; A Word file with a password to open is an OLE compound file (encrypted), as is an old binary
+;; .doc; neither is a zip. Refuse both plainly rather than with a zip error.
+(define ole-signature #"\320\317\21\340\241\261\32\341")
+(define (head-bytes src n)
+  (if (bytes? src) (subbytes src 0 (min n (bytes-length src))) (call-with-input-file src (lambda (in) (let ([b (read-bytes n in)]) (if (eof-object? b) #"" b))))))
+
+(define (read-package src)
+  (when (equal? (head-bytes src 8) ole-signature)
+    (raise-user-error 'read-package
+                      "this file is a password-protected (encrypted) Word document or an old binary .doc; Rackmac does not open these, so open it in Word"))
+  (define parts '())
+  (define (reader name dir? in)
+    (unless dir?
+      (set! parts (cons (part (bytes->string/utf-8 name #\?) (port->bytes in)) parts))))
+  (cond
+    [(bytes? src) (unzip (open-input-bytes src) reader)]
+    [else (call-with-input-file src (lambda (in) (unzip in reader)))])
+  (define p (pkg (reverse parts)))
+  (unless (package-ref p "[Content_Types].xml")
+    (raise-arguments-error 'read-package "not an Office Open XML package: no [Content_Types].xml"
+                           "source" (if (bytes? src) '<bytes> src)))
+  p)
+
+(define (package-names p) (map part-name (pkg-parts p)))
+
+(define (package-ref p name)
+  (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name))
+    (part-data pt)))
+
+(define (package-xdoc p name)
+  (define bs (package-ref p name))
+  (and bs (bytes->xdoc bs)))
+
+;; Replace a part in place, or append it when it is new. `data` may be bytes or an xdoc.
+(define (package-set p name data)
+  (define bs (if (xdoc? data) (xdoc->bytes data) data))
+  (if (package-ref p name)
+      (pkg (for/list ([pt (in-list (pkg-parts p))])
+             (if (string-ci=? (part-name pt) name) (part (part-name pt) bs) pt)))
+      (pkg (append (pkg-parts p) (list (part name bs))))))
+
+;; A fixed timestamp keeps output deterministic: same parts in, same bytes out.
+(define fixed-timestamp (find-seconds 0 0 12 1 1 2020 #f))
+
+(define (package->bytes p #:stored [stored '()])
+  (define entries
+    (for/list ([pt (in-list (pkg-parts p))])
+      (make-zip-entry 'file (part-name pt) (part-data pt) (bytes-length (part-data pt)) #hash()
+                      (if (member (part-name pt) stored) 0 6))))
+  ;; A byte-string port is seekable, so the sizes go in the local headers.
+  (define out (open-output-bytes))
+  (zip->output entries out #:timestamp fixed-timestamp #:utc-timestamps? #t)
+  (get-output-bytes out))
+
+(define (write-package! p path #:stored [stored '()])
+  (call-with-atomic-output-file path (lambda (out tmp) (write-bytes (package->bytes p #:stored stored) out)))
+  (void))
+
+;; ---- relationships and content types -------------------------------------------------------
+
+(define (rels-name part-name)
+  (define-values (dir file)
+    (let ([i (let loop ([i (sub1 (string-length part-name))])
+               (cond [(< i 0) #f] [(char=? (string-ref part-name i) #\/) i] [else (loop (sub1 i))]))])
+      (if i (values (substring part-name 0 (add1 i)) (substring part-name (add1 i))) (values "" part-name))))
+  (string-append dir "_rels/" file ".rels"))
+
+(define (part-rels p part-name)
+  (define d (package-xdoc p (if (string=? part-name "") "_rels/.rels" (rels-name part-name))))
+  (if d
+      (for/list ([e (in-list (x-elements (xdoc-root d)))] #:when (regexp-match? #rx"Relationship$" (symbol->string (x-name e))))
+        (rel (x-attr e 'Id) (x-attr e 'Type) (x-attr e 'Target) (x-attr e 'TargetMode)))
+      '()))
+
+;; A relationship target is relative to the source part's folder; "/word/x.xml" is absolute.
+(define (resolve-target source-part target)
+  (cond
+    [(string-prefix? target "/") (substring target 1)]
+    [else
+     (define base (let ([parts (string-split source-part "/")]) (if (null? parts) '() (drop-right parts 1))))
+     (string-join
+      (for/fold ([acc (reverse base)] #:result (reverse acc)) ([seg (in-list (string-split target "/"))])
+        (cond [(string=? seg "..") (if (pair? acc) (cdr acc) acc)]
+              [(string=? seg ".") acc]
+              [else (cons seg acc)]))
+      "/")]))
+
+(define (main-document-name p)
+  (define r (for/first ([r (in-list (part-rels p ""))] #:when (regexp-match? #rx"/officeDocument$" (or (rel-type r) "")))
+              r))
+  (if r (resolve-target "" (rel-target r)) "word/document.xml"))
+
+(define (content-type p name)
+  (define d (package-xdoc p "[Content_Types].xml"))
+  (define kids (if d (x-elements (xdoc-root d)) '()))
+  (or (for/first ([e (in-list kids)]
+                  #:when (and (regexp-match? #rx"Override$" (symbol->string (x-name e)))
+                              (string-ci=? (string-trim (or (x-attr e 'PartName) "") "/" #:right? #f) name)))
+        (x-attr e 'ContentType))
+      (let ([ext (cond [(regexp-match #rx"[.]([^./]+)$" name) => cadr] [else ""])])
+        (for/first ([e (in-list kids)]
+                    #:when (and (regexp-match? #rx"Default$" (symbol->string (x-name e)))
+                                (string-ci=? (or (x-attr e 'Extension) "") ext)))
+          (x-attr e 'ContentType)))))

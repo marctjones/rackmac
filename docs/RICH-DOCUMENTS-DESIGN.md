@@ -1,0 +1,799 @@
+# Rich documents (.docx, .odt, .pages): design
+
+_Proposal for the owner, 2026-10-17; since the owner's reorganization of the work the same day, the design of
+Track 1, the `.docx` editor (status below). It answers two questions the owner asked: how Rackmac could edit Word,
+OpenDocument and Pages documents natively, covering the formatting lawyers use most plus redlining and comments; and
+whether IBM's Docling could be the native format for human and AI collaboration. Adopting it reverses three standing
+decisions, whose text stands until the owner records the decisions there (§0, §10): [PRODUCT.md](PRODUCT.md)`:83`
+("Not a Word replacement. No page layout, styles galleries, tracked changes or comments"),
+[DESIGN.md](../DESIGN.md)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
+[REPLAN.md](REPLAN.md)`:344` (#225 "Word read, index, compare" in the icebox). Downstream it would change
+`REPLAN.md:98` (`import-docx` accepts tracked changes and drops comments) and the Assistant's rule that comments are
+never written into a file ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md)`:79-80` and `:131`), which exists only because
+of PRODUCT.md:83. Owner decisions recorded here: build the `.docx` editor as Track 1, on the Shared foundations
+(both 2026-10-17); comments and tracked changes written into files wait on foundations item 8. DESIGN.md line numbers
+here are main's as of `db866ab`._
+
+**Status (2026-10-17).** This design follows the Shared foundations the owner approved on 2026-10-17
+([DESIGN.md](../DESIGN.md) §1, "Shared foundations", main at `db866ab`) and does not repeat them: one owner per
+document (for a `.docx`, the core model), the bytes-first codec for load, save, detection and recovery, the names
+`document<%>` and `text-projection<%>`, one anchor, one patch library, one annotation model and native panel, one
+`author-name` setting, shared painting and the read-only-with-a-reason state, and who owns which shared file. Where
+an earlier draft of this document said otherwise, the foundations win, and the sections below now say so. Still open:
+foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
+`rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
+
+## Status and next steps (2026-10-17)
+
+The brief for the session that continues Track 1 from main.
+
+**Built**, on branch `claude/lucid-torvalds-848f21`, which merged main at `09e798a` (Track 0's codec and Track 3's panel).
+At that point the app suite passed 1,095 tests and the core 103.
+- **The `rackmac-docx` core** (pure Racket, `raco test rackmac-docx`):
+  - `00f52a9`: package, XML and model, with the round-trip test against a corpus.
+  - `550f774`: accept and reject.
+  - `adbc37c`: compare into a redline .docx, with a command line, `racket rackmac-docx/compare.rkt original revised redline`.
+  - `4fc9304`: numbering and comments.
+  - `573490d`: effective formatting, unique paragraph IDs, and the 10 MB benchmark.
+  - `e252e2e`: the view's projection, with comment anchors and suggestions.
+  - `d57ca98`: labelled placeholders, the content report and protection. The command line is
+    `racket rackmac-docx/report.rkt file.docx`.
+  - `639f133`: moves; themes, tab stops, borders and shading.
+  - `41a02a2`: headers, footers and notes; scrub; fields.
+- **The native view spike:** `9ce21cd`, GO with conditions (`docs/spikes/docx-view.md`).
+
+**Next, in order** (sizes as in §8; `L` is three to five days):
+1. **`rd-surface` (L) with `rd-view-read` (L), built together.**
+   - The `.docx` document implements Track 0's `document<%>` (`rackmac/document.rkt`); `commands.rkt` and
+     `current-document` move onto it.
+   - `frame.rkt` shows a view that is not an `editor-canvas%`, using Track 3's right-hand slot (`register-right-slot!`).
+   - The pane is the spike's NSTextView, turning `docx-projection` spans into attributes.
+   - `rd-banner` (M) shows `docx-report`.
+2. **`rd-open` (M):** `define-mode` for .docx with `#:files '("*.docx")`, a `#:sniff` for the zip signature, and a
+   `#:codec` whose load half calls `open-docx` on the bytes. It opens read-only through `set-read-only!`.
+3. **`rd-comments-pane` (M):** the annotation provider. It is built on Track 3's `de853d1`, so merge main once that is
+   there.
+   - `make-annotation` with keywords only.
+   - The locator is `((block-id . offset) . (block-id . offset))`.
+   - Formatting-only changes get a `detail`, replies their `w:id`, and Accept and Reject an `outcome`.
+4. **The other read-side rows from §8:** `rd-protection-ui` (M), `rd-fields-ui` (S), `rd-scrub-ui` (S),
+   `rd-stories-view` (M), `rd-tabs-view` (M), `rd-page-estimate` (S) and `rd-compare-ui` (S).
+5. **Editing** (Phase 3): `rd-ops` (L), which waits on decision 1 below, then `rd-view-edit`, `rd-surface-edit`,
+   `rd-footnotes`, `rd-tables` and `rd-save`. After that come Phase 4 (gate C) and Phase 5.
+
+**Open decisions and checks for the owner:**
+1. The wording of `PRODUCT.md:83`, foundations item 8. It gates `rd-ops`, comment editing and track-changes editing.
+2. Two checks at the keyboard, in the real view: input methods, dictation, autocorrect and smart quotes; and ⌘S/⌘W
+   reaching racket/gui's menus while the text view has focus.
+3. Checks that need Word, which the development Mac lacks:
+   - Word opens our saved and redlined files without a repair prompt;
+   - numbering matches Word's PDF output;
+   - what REF's `\n` and `\w` switches produce;
+   - toggle properties within `basedOn` chains.
+
+**Gotchas:**
+- **Autorelease pools.** Do Cocoa work in atomic mode inside an autorelease pool of its own, and retain anything kept.
+  This is racket/gui's rule (`gui-lib/mred/private/wx/cocoa/README.txt:12-16`); breaking it caused the spike's two
+  crashes. Build TextKit 1 explicitly. Command keys that no menu takes arrive in the view's `keyDown:`.
+- **Small caps.** Times New Roman has no small-caps feature, so the view must synthesize them without changing the
+  storage's characters.
+- **Stale compiled files.** Run `raco make` on the modules and the tests before `raco test`. Otherwise you get
+  `instantiate-linklet: mismatch` errors, for example after a struct changes.
+- **Offsets in `document<%>`.** Its selection, copy, find and insert must not assume offset ranges: Track 4's tables
+  select cell ranges.
+- **Merging `main`.** Merges into the local `main` are not pushed to `origin`, so the host's sync-with-base tool,
+  which fetches `origin`, misses them. Use `git merge main`, after checking that no protected `.claude` path changed.
+
+**The short answers.** (1) Yes, as a second kind of document beside notes: a pure-Racket core package that reads,
+models and writes `.docx` (later `.odt`), and a native Cocoa text view in front of it. It is larger than the Markdown
+library, and it can ship in stages; the first useful stage, compare, needs no editor at all. (2) No: Docling has no
+tracked changes, no comment threads, no numbering definitions, no stable IDs and no DOCX writer. So `.docx` stays the
+native format, the assistant reads a projection of our model, and it writes back only as tracked changes and
+comments (§6).
+
+**Standing rules honored.** No new dependency ([DEVELOPMENT.md](DEVELOPMENT.md)`:41`): the core uses `xml`,
+`file/zip` and `file/unzip` from the base distribution; the view uses `ffi/unsafe/objc`, as `rackmac/spell-mac.rkt`
+and the web-view spike already do; Pages is driven with `osascript` through `racket/system`. Only the fallback view
+(§4.3) would add a dependency, and it says so. macOS first, native controls, office vocabulary, v0.x, tests with
+every issue.
+
+## 0. Decision gate
+
+The proposal splits into three gates the owner can take one at a time. Each gate needs the ones before it and none
+after it.
+
+| Gate | What it allows | What it reverses |
+|---|---|---|
+| **A. Read and compare** | Open a `.docx` read-only with its redline, comments and numbering visible; compare two versions into a **new** redline `.docx` or PDF (§1) | Only the icebox entry for #225 (`REPLAN.md:344`). `DESIGN.md:589` and `:592` already describe both features, and `DESIGN.md:595` allows generated documents ("Generated documents are new files"). PRODUCT.md:83 is untouched: nothing is authored in an existing file. |
+| **B. Edit the subset** | Edit and save a `.docx` in place, within the subset of §3 | `DESIGN.md:595` ("Rackmac never writes to a `.docx` you're editing") and, in part, the "Not a Word replacement" half of PRODUCT.md:83: still no page layout and no styles gallery |
+| **C. Review in the file** | Tracked changes and comments authored in Rackmac, and the Assistant's edits and comments written into the file as revisions authored "Assistant" (§6) | The "tracked changes or comments" half of PRODUCT.md:83, `ASSISTANT-DESIGN.md:79-80` and `:131`. `REPLAN.md:98` stays true for Import Word Document…, which still makes a Markdown note. |
+
+What does not change at any gate: notes are Markdown files and the notes experience is untouched; Word stays the
+tool for page layout, section setup, editing styles and anything outside §3; nothing talks to Microsoft 365 through
+an API (PRODUCT.md, "What it is not"). "The file is the truth" (`PRODUCT.md:65-66`) carries over, but "round-trips
+byte for byte" cannot hold for a zip that is rewritten; §2.3 proposes the equivalent the owner is asked to accept.
+Recording a gate in PRODUCT.md and DESIGN.md is the owner's (both files are the owner's under the foundations'
+table of who owns which file); REPLAN follows.
+
+`DESIGN.md:595`'s reason for the rule is real and stays a requirement at gate B: Rackmac must not clobber a co-author.
+A `.docx` is written only on an explicit Save, never by autosave (which writes recovery copies elsewhere); Save
+refuses to overwrite a file that changed on disk since it was read (the #79 watcher) and offers Save a Copy instead;
+a document with Word's owner file beside it (`~$…`, verify) opens read-only, through the shared read-only-with-a-reason
+state, whose reasons already include "a `.docx` open in Word" (foundations item 7): `buffer%`'s `read-only-reason`
+and `set-read-only!` in Track 0, not the older `file-note` local. Merging a co-author's concurrent
+changes is out of scope.
+
+**Restrictions a document carries, and overriding them** (`rackmac-docx/protection.rkt`, built). Word's Restrict
+Editing (read only, comments only, tracked changes only, forms only), Mark as Final and "recommend read-only" are flags
+in the file, not encryption, and Word itself lets them be stopped. Rackmac shows them in the banner and honours them by
+default. The person can override them in one of two deliberate ways:
+- **Edit anyway, keeping the restriction in the saved file.** This is a session decision and writes nothing. For
+  "tracked changes only", Rackmac simply edits in track mode, as Word does.
+- **Remove protection…** This is a separate command that rewrites `settings.xml` and the Mark as Final property. For
+  "tracked changes only" it shows the override warning first. Sending back changes the other side cannot see can be
+  taken as misleading them, so the action is recorded in the Activity log and a banner stays while it is in effect.
+
+Three related cases:
+- A password on a restriction is detected and reported; verifying it is later work.
+- Word's own "track changes on" setting is ordinary: it turns track mode on when the file opens, and it can be turned
+  off without any override.
+- A digitally signed document is broken by any save, so its protection is never removed. A file encrypted with a
+  password to open, like an old binary `.doc`, is refused at opening with a plain message.
+
+**Recommendation:** run the two spikes of §7 first (about two weeks), decide gate A with their results, and decide
+gates B and C with the read view in hand.
+
+## 1. Redlining is two features with one model
+
+Lawyers say "redline" for two different things:
+
+- **Live tracked changes.** Edits are recorded as they are typed, with author and time, and the other side accepts or
+  rejects them. Gate C.
+- **Compare.** Two versions (ours and the one that came back) produce a redline. `DESIGN.md:592`: "Two versions
+  produce a **redline**: output is a `.docx` with real tracked changes, or a PDF." Gate A.
+
+In the file they are the same thing: `w:ins` and `w:del` around runs, `w:delText` for deleted text, `w:rPrChange` and
+`w:pPrChange` for formatting, and insertions or deletions on paragraph marks. So the core has **one revisions model
+with two producers**: the editor in track mode turns user operations into revisions (§3.3), and compare turns a diff
+into revisions. Accept and reject are pure functions over the model and serve both.
+
+Compare needs a reader, a diff and a writer; it needs no view and no editor, which is why it can ship first. The diff
+aligns paragraphs by an LCS over their text (the same core as the pure diff module planned for `compare-view`,
+`REPLAN.md:191`), then diffs aligned pairs word by word and compares run properties to find formatting-only changes.
+Moved-text detection (`w:moveFrom`/`w:moveTo`, named in `DESIGN.md:592`) comes later; until then a move is a
+deletion plus an insertion. The result is a new file whose revisions carry the shared `author-name` setting (foundations
+item 6) and the compare time. The PDF form is the read view printed. If the view spike slips, compare can
+still ship alone: it writes the redline and reveals it in Finder for Word to open.
+
+## 2. Core and view
+
+### 2.1 Two halves
+
+The **core** is a pure-Racket package beside `rackmac-markdown`, called **`rackmac-docx`** (collection
+`"rackmac-docx"`, `deps '("base")`, no `gui-lib`), for the reasons MARKDOWN-DESIGN §6.1 gives: other programs can use
+it, and its tests run headless. It holds the document model, the OOXML reader and writer, the numbering engine,
+revisions, comments, accept and reject, compare, and the projection for the assistant (§6). The ODF reader and writer
+join it later (§5.2).
+
+The **view** lives in the app (`rackmac/docx/`). It hosts a native text view, projects the model into it, and turns
+user input into core operations (§4). Neither half knows the other's types. The view receives a projection
+(paragraphs of attributed runs, with stable IDs) and sends operations: `insert-text`, `delete-range`,
+`split-paragraph`, `join-paragraphs`, `set-run-property`, `set-paragraph-property`, `apply-style`, `set-list-level`,
+`add-comment`, `accept`, `reject`. The core applies each one, writes revisions when track mode is on, and answers
+with the paragraphs to re-project. Every operation is one undo step in the core's log. This is foundations item 1
+for a `.docx`: the core model is the document's one owner, undo lives with it, and the view's text storage and the
+file are derived from it and never edited on their own.
+
+### 2.2 Model, reader and writer
+
+The model is immutable `#:transparent` structs, as in `rackmac-markdown`:
+
+- a **package**: the zip's parts by name, in their original order, with content types and relationships;
+- a **body** of `paragraph`s and `table`s. A paragraph has a stable ID; its properties (`ppr`: style, alignment,
+  indents, spacing, keep with next, page break before, numbering); its mark's revision; and inline content: `run`s
+  (`rpr` plus text), `ins` and `del` wrappers (author, date, `w:id`), `rpr-change`, comment range starts and ends,
+  footnote references, hyperlinks, breaks and `island`s (§2.4);
+- `styles.xml`, `numbering.xml`, `comments.xml` with `commentsExtended.xml`, `footnotes.xml` and `settings.xml`
+  parsed into their own structs. Every other part is kept as bytes.
+
+Paragraph IDs are seeded from `w14:paraId` when the file has them and assigned otherwise. They never change while the
+document is open, whatever is inserted or deleted; §6 depends on that.
+
+The reader uses `read-zip-directory` and `unzip-entry` from `file/unzip`, and `read-xml` from `xml`. That reader does
+no namespace processing, so `w:p`, `w14:paraId` and `mc:AlternateContent` stay symbols with their prefixes, which is
+what a faithful writer wants. The writer uses `file/zip`'s `zip-entry` (Racket 9.2.0.5 and later), which takes
+per-entry content and compression level and writes entries in the order given. Only parts the model changed are
+serialized again. Every other part's bytes are written back unchanged; they are deflated again, so the compressed
+stream may differ while the content is identical.
+
+### 2.3 The round-trip requirement
+
+A hard requirement, tested from the first issue: **open, then save with no edits, gives a canonically equal
+`word/document.xml`, and every part the core did not change is byte-identical after unzipping.**
+
+"Canonically equal" means: the same element tree with the same qualified names (prefixes as in the source); the same
+attributes on each element, order ignored; identical text, with whitespace inside `w:t` and under
+`xml:space="preserve"` kept exactly, and whitespace-only text between elements ignored; the same XML declaration,
+`standalone="yes"` included; comments and processing instructions kept. The same test applies to each part the core
+parses (`styles.xml`, `numbering.xml`, the comment parts, `footnotes.xml`) when nothing in it was edited.
+
+The test is about our writer, not Word's. Word rewrites `w:rsid*` attributes and settings on its own saves, so a
+file that Word saved and then we saved is compared with Word's copy, not with an older original. This is the `.docx`
+form of `PRODUCT.md:66`'s byte-for-byte test (decision 5 in §10).
+
+These checks, here, in §7.2 and in `rd-write`, run through the one shared lens-law test helper that Track 3 defines
+for every format with a codec (load then save without an edit gives the file back; an edit, saved and loaded again,
+reads back as made). `rackmac-docx/tests/roundtrip-test.rkt` is the `.docx` instance today and moves onto the helper
+when it exists.
+
+### 2.4 Islands
+
+Anything the model does not understand is kept as an **island**: the original element, verbatim, in its place,
+showing its text if it has any (a field's cached result, a content control's content) and a placeholder glyph
+otherwise. The view draws it, the caret steps over it, a deletion removes it whole (as a `w:del` in track mode), and
+the writer puts back exactly what was read. This is the idea behind `source-snip<%>`
+([rackmac/doc-text.rkt](../rackmac/doc-text.rkt)`:17`): an object that stands for source it does not interpret, so
+positions and saving stay right. Islands make "preserve-only" in §3 cheap. Preserving is the default for everything,
+and a feature moves from island to model only when it becomes editable.
+
+**Nothing is hidden silently** (built: `objects.rkt`, `content.rkt`, `report.rkt`). Every run item, inline element
+and block the projection cannot show as text is classified, labelled and given one of three statuses:
+- `read-only`: shown, not editable (a picture, a content control's text).
+- `placeholder`: a labelled placeholder stands in and the content is not shown (a chart, a text box, an OLE object
+  named by its program, an equation, a check-box form field).
+- `not-shown`: nothing appears (imported altChunk content).
+
+An element the classifier does not know becomes an "Unsupported item" placeholder that names the element; it is
+never dropped. The content report lists every such item with where it is and a snippet of its text, so a text box's
+"DRAFT — Privileged" is readable from the list. It also lists hidden text, headers and footers (shown read-only),
+unusual page layout, revisions the core cannot resolve, the document's restrictions and its stale fields.
+
+The view opens with a banner whenever the report has anything a reader does not see as editable text (placeholder,
+not shown, hidden, restricted or stale): "4 things in this document need your attention", with Show Details and Open
+in Word. Every item is kept unchanged when saved. `racket rackmac-docx/report.rkt file.docx` prints the same report
+from the command line today.
+
+## 3. The legal subset
+
+### 3.1 What is in
+
+This is what contracts, briefs, opinions and memos use. **Editable** means shown, edited and written.
+**Preserve-only** means shown well enough to read and kept exactly in the file, but not editable. **Out** means a
+placeholder in the view, with the element kept in the file as an island.
+
+| Feature | OOXML | Status |
+|---|---|---|
+| Bold, italic | `w:b`, `w:i` | editable |
+| Underline, single and double | `w:u w:val="single"` / `"double"` (other underline styles preserve-only) | editable |
+| Strikethrough | `w:strike` (`w:dstrike` preserve-only) | editable |
+| Small caps, all caps | `w:smallCaps`, `w:caps` | editable |
+| Superscript, subscript | `w:vertAlign` | editable |
+| Highlight | `w:highlight` | editable |
+| The document's own styles | `w:pStyle`, `w:rStyle` against `styles.xml`; applying them only, `styles.xml` itself is not edited | editable |
+| Alignment, including justify | `w:jc` `left` / `center` / `right` / `both` | editable |
+| Indents: left, right, first line, hanging | `w:ind` | editable |
+| Line spacing per paragraph | `w:spacing w:line w:lineRule` | editable |
+| Space before and after | `w:spacing w:before w:after` | editable |
+| Keep with next | `w:keepNext` | editable |
+| Page break before | `w:pageBreakBefore` | editable |
+| Bullets and multilevel numbering (Article I / Section 1.01 / (a) / (i)) | `w:numPr` against `numbering.xml` (§3.2) | editable |
+| Tab stops and leaders (signature lines, captions) | `w:tabs`, merged across style layers (built) | editable |
+| Font, size and colour, including theme fonts and colours | `w:rFonts`, `w:sz`, `w:color`, through the theme (built) | editable |
+| Paragraph borders and shading, run shading | `w:pBdr`, `w:shd` (built) | shown; editing later |
+| Endnotes | `w:endnoteReference`, `endnotes.xml`, like footnotes (projected, built) | editable |
+| Footnotes | `w:footnoteReference`, `footnotes.xml` | editable |
+| Simple tables | `w:tbl` without merged or nested cells: text, rows, columns. Merged cells (`w:gridSpan`, `w:vMerge`) are projected and shown (built); in such tables cell text is editable and the structure preserve-only | editable |
+| Page breaks | `w:br w:type="page"` | editable |
+| Links | `w:hyperlink` with a relationship or an anchor | editable |
+| Tracked insertions, deletions and formatting changes | `w:ins`, `w:del` with `w:delText`, `w:rPrChange`, `w:pPrChange`, paragraph-mark revisions | shown at gate A, editable at gate C |
+| Comments with replies and resolved state | `comments.xml` plus `commentsExtended.xml` (`w15:commentEx`, `w15:paraIdParent`, `w15:done`). Newer Word versions also write `commentsIds.xml` and `commentsExtensible.xml`, which are kept consistent (verify in the core spike) | shown at gate A, editable at gate C |
+| Accept and reject: one, all, by author | model functions (§3.3) | gate C |
+| Compare | §1 | gate A |
+| Headers and footers | `header*.xml`, `footer*.xml`: projected per section as read-only stories (built); editing their text is planned | preserve-only, to become editable |
+| Sections, page size, margins | `w:sectPr` | preserve-only |
+| Fields and cross-references | `w:fldSimple`, `w:fldChar` and `w:instrText`; the stored result is shown, every field is checked, and stale cross-references and SEQ numbers are updated where unambiguous (built, §3.4) | shown, checked, updated where safe |
+| Table of contents | a field or content control; the stored result is shown and reported as Word's to rebuild | preserve-only |
+| Content controls | `w:sdt` | preserve-only |
+| Images | inline `w:drawing`: shown, not resized | preserve-only |
+| Moves | `w:moveFrom`, `w:moveTo`: shown as moved text; accepted and rejected like deletions and insertions, range markers removed (built) | editable at gate C, accepted and rejected now |
+| Text boxes, shapes, equations, charts, SmartArt, embedded objects, legacy form fields, columns | | out |
+| `.doc` (binary), `.docm` (macros), encrypted or rights-managed files, Strict OOXML | | out: refused with a plain message |
+
+### 3.2 Numbering is the hardest part
+
+A lawyer's outline is numbering, and numbering is where other implementations disagree with Word. A paragraph's label
+comes from `w:numPr` (`w:numId`, `w:ilvl`), directly or through its style: a `w:pStyle` whose style carries a
+`w:numPr`, and abstract definitions tied to styles by `w:numStyleLink` and `w:styleLink`. A `w:numId` names a
+`w:num`, which points at a `w:abstractNum` and may override levels (`w:lvlOverride`, `w:startOverride`). Each
+`w:lvl` has:
+
+- a start value and a format (`upperRoman`, `decimal`, `decimalZero`, `lowerLetter`, `lowerRoman`, …);
+- a template (`w:lvlText`, such as `Section %1.%2`);
+- restart rules (`w:lvlRestart`);
+- `w:isLgl`, which shows every level in Arabic numerals (how "Section 1.01" can follow "Article I");
+- the label's justification, the tab or space after it, and its own indents.
+
+The engine computes every label in one pass over the body and the view draws labels as uneditable text before the
+paragraph. Some cases cannot be settled by reading the specification: which counters continue across two `w:num`
+instances of one abstract definition, how a restart interacts with overrides, and what a tracked deletion of a
+numbered paragraph does to the count. So the engine is tested against an oracle, Word's own PDF of each test document
+(§7.2). One rule protects the reader: when the engine meets a numbering feature it does not model, the paragraph shows
+a visible "?" label and the status bar says why. It never guesses a number. Editing (indent, outdent, restart at 1,
+continue) changes `w:ilvl` and, for a restart, adds a `w:num` with a `w:startOverride`; the core spike checks that
+Word writes restarts the same way.
+
+### 3.3 Track-change rules
+
+In track mode every operation becomes a revision with the person's name and the time. The rules follow Word's
+behavior, so a counterparty sees what they expect:
+
+1. **Typing** wraps the new runs in `w:ins`. Consecutive typing by one author extends the same `w:ins`.
+2. **Deleting original text** wraps it in `w:del` and turns its `w:t` into `w:delText`. The text stays visible,
+   struck through.
+3. **Deleting your own insertion** removes the text outright. No revision is left, as if it had never been typed.
+4. **Deleting someone else's insertion** nests a `w:del` (yours) inside their `w:ins`. Rejecting your deletion
+   restores their insertion; rejecting their insertion removes the text whatever you did.
+5. **Enter** inserts a paragraph mark, recorded as a `w:ins` in the mark's run properties (`w:pPr/w:rPr/w:ins`).
+   **Joining two paragraphs** (Backspace at the start, Delete at the end) deletes a mark, recorded as
+   `w:pPr/w:rPr/w:del`; the two paragraphs stay separate in the file until the deletion is accepted.
+6. **Formatting** writes `w:rPrChange` holding the previous run properties. Paragraph properties (alignment, indents,
+   spacing, style, numbering) write `w:pPrChange`.
+7. **Deleted text cannot be edited.** The caret steps over it, and typing at its edge inserts beside it.
+8. **Accept and reject.** Accepting an insertion unwraps it, accepting a deletion removes the content, and accepting a
+   format change drops the old properties. Rejecting does the opposite (a rejected deletion's `w:delText` becomes
+   `w:t` again). Accepting a deleted paragraph mark merges the two paragraphs; which properties the merged paragraph
+   keeps is checked against Word on the corpus.
+
+With track mode off, operations edit the text directly and existing revisions are left alone. An untracked edit
+inside someone's revision splits it; how Word attributes such an edit is checked on the corpus.
+
+### 3.4 Fields: checked, and updated only where it cannot be wrong
+
+A renumbered contract whose "Section 2.01" references were not updated says something it does not mean. Word stores
+each field's last result, and `rackmac-docx/fields.rkt` (built) checks every one. Each field gets one of these
+statuses:
+- **current:** the stored result is still right.
+- **stale:** a REF to a renumbered paragraph or to bookmarked text that changed, or an out-of-order SEQ number.
+- **missing-target:** the field refers to a bookmark that is gone.
+- **page-dependent:** PAGE, NUMPAGES, PAGEREF. Rackmac does not paginate, and Word updates these when it prints.
+- **word-updates:** TOC, TOA, INDEX, which Word rebuilds.
+- **not-checked:** anything else.
+
+Following the numbering engine's rule, nothing is guessed. A numbered cross-reference counts as stale only when its
+stored text is recognisably a label of the target's numbering level: the whole label ("Section 1.01") or its number
+alone ("1.01"). `update-fields` changes only stale REF and SEQ results of that kind, each into the same form it had,
+optionally as tracked changes. It touches only fields whose begin, separator and end sit in runs of their own at the
+top level of one paragraph, with no tracked change in the result. Every other stale field is listed in the banner
+for the person to fix or to update in Word. Still to verify against Word: what `\n` and `\w` produce, which are left
+not-checked meanwhile.
+
+### 3.5 Before sending
+
+`rackmac-docx/scrub.rkt` (built) makes the copy that leaves the firm, and each removal is chosen and reported:
+- **Tracked changes:** kept, accepted or rejected; kept is the default, because nothing changes the text unless asked.
+- **Comments:** removed, with their ranges, references and reply parts.
+- **Author names:** replaced with "Author" on whatever revisions and comments remain.
+- **Personal properties:** author, last-modified-by, company and manager cleared.
+- **Editing-session identifiers (rsids):** removed.
+- **Custom properties:** kept unless asked, because a firm's document-management ID lives there.
+
+Hidden text is reported, not removed: the person decides.
+
+## 4. The view
+
+### 4.1 Why not `text%`
+
+`buffer%` is a `text%` ([rackmac/buffer.rkt](../rackmac/buffer.rkt)`:30`) and the notes view works well inside it.
+But three of the subset's basics are out of its reach. Read in Racket 9.3's `gui-lib` and `snip-lib`:
+
+- **No justify.** `set-paragraph-alignment` accepts `left`, `center` and `right` only
+  (`gui-lib/mred/private/wxme/text.rkt:5897`). Legal documents are usually justified.
+- **Line spacing is per editor.** `set-line-spacing` sets one value for the whole editor (`text.rkt:2692`,
+  initialized at `:370`; `rackmac/buffer.rkt:59` sets it once per buffer). A paragraph's own state is only
+  `left-margin-first`, `left-margin`, `right-margin` and `alignment` (`gui-lib/mred/private/wxme/mline.rkt:174`), so
+  there is no per-paragraph line spacing and no space before or after.
+- **No strikethrough, double underline or small caps.** The fields of `style-delta%`
+  (`snip-lib/racket/snip/private/style.rkt:148-171`) have a boolean `underlined-on` and nothing for strikethrough,
+  underline style or caps. Its `alignment` is vertical placement, not super- or subscript. The notes view already
+  lives with this: strikethrough is markup only ([rackmac/md-style.rkt](../rackmac/md-style.rkt)`:62`).
+
+Each gap could be worked around, with snips that draw their own runs or a fork of `wxme`. But a redline is mostly
+colored strikethrough and underline, so the workaround would be the whole renderer.
+
+### 4.2 The lean: `NSTextView` in a `panel%`
+
+Cocoa's text system has all of it: `NSTextAlignmentJustified`; `NSParagraphStyle` with a line-height multiple,
+spacing before and after, and head, tail and first-line indents; strikethrough and underline styles with their own
+colors, double underline included; small caps through font features; superscript and baseline offset; `NSTextTable`
+blocks. It also brings what a Mac user expects: input methods, dictation, the system spell checker (the one
+`rackmac/spell-mac.rkt` already uses), VoiceOver and printing to PDF.
+
+It is hosted the way [docs/spikes/webview-embed.md](spikes/webview-embed.md) hosted `WKWebView` (spike #422, GO):
+the view is a subview of a `panel%`'s client handle (a `RacketPanelView`) with autoresizing mask 18; everything
+already runs on the main thread; every delegate callback takes `#:async-apply`; and the pane releases the view
+explicitly on close, because hiding frees nothing.
+
+Its costs are real, and they are why the spike comes first:
+
+1. **`document<%>`.** Commands, keymaps, toolbars, the status bar, the find row and context menus all assume the
+   current document is a `text%`: `current-buffer` appears 107 times in 26 files of `rackmac/` (counted on
+   2026-10-17). A `.docx` tab needs the `document<%>` interface of foundations item 3: selection, insert, delete,
+   undo, find, copy, select all, word count, print, modified state, save, focus. It is the interface behind REPLAN
+   §6's `current-document` (`docs/REPLAN.md:223`). `buffer%` implements it first, by delegating to itself, and
+   `docx-document%` implements it over the core. Commands that apply to both are ported to it; the rest say they do
+   not apply through their existing `#:when` thunks. This is the largest change outside the core and it touches the
+   app's busiest files, so it is split by area (§8).
+2. **The Racket model is the truth, and `NSTextStorage` is a projection.** The view's delegate answers
+   `textView:shouldChangeTextInRange:replacementString:` (and its plural form for multiple selections) with NO,
+   sends the edit to the core as an operation, and re-projects the paragraphs the core reports. This is required, not
+   a preference. In track mode a deletion must not delete: the text has to become struck-through text with an author.
+   Letting the text system edit and diffing afterwards would lose what the person did. `NSTextView`'s own undo is
+   off (`setAllowsUndo:` NO) and ⌘Z goes to the core's log, one step per action.
+3. **Input methods are the main risk.** While an input method composes (marked text, through `NSTextInputClient`'s
+   `setMarkedText:selectedRange:replacementRange:`), the text system edits the storage provisionally. Refusing those
+   edits breaks Japanese, Chinese and Korean input, the accent popup and dictation. The plan: marked text lives in the
+   storage unmodelled, and only the commit (`insertText:replacementRange:`, `unmarkText`) becomes one core insert.
+   Autocorrect, smart quotes and text replacement take the same path. The spike checks each one, and the live checks
+   need the owner at the keyboard.
+4. **Keys while the native view has focus.** racket/gui's keymaps do not see keystrokes that the `NSTextView` takes
+   as first responder. Menu shortcuts go through the menu bar, but whether ⌘S and ⌘W reach racket/gui's menus while
+   a foreign view has focus is still open: the web-view spike left it as a live check (its item 6), and this spike
+   checks it too.
+5. **Tables.** `NSTextTable` belongs to TextKit 1, so the view builds its TextKit 1 stack explicitly (storage, layout
+   manager, container), as the spike does, rather than relying on a fallback. Editing inside a cell, Tab between
+   cells and adding rows are done by the core, not by the text system.
+
+**Spike result (`rd-spike-view`, 2026-10-17, macOS 27.0.1): GO, with conditions.** `docs/spikes/docx-view.md` has
+the numbers. All ten checks pass on the automated side, and real input methods plus menu shortcuts while the view has
+focus are left for a live check. Three findings bind the production view:
+- every stretch of Cocoa calls runs atomically in its own autorelease pool, which is racket/gui's own rule and the
+  cause of the spike's two crashes;
+- command keys that no menu takes arrive in the view's `keyDown:`;
+- small caps need synthesizing for fonts that lack the feature, Times New Roman among them.
+
+### 4.3 The fallback: `WKWebView` with ProseMirror
+
+If the `NSTextView` spike fails, the fallback is a `WKWebView` pane (the hosting is proven by spike #422) running
+ProseMirror, an editor toolkit with a schema-defined document model in which revisions and comments can be modelled.
+It is not native: WebKit's text, selection and menus sit inside an office-looking window. It adds a vendored
+JavaScript dependency the owner must approve (`DEVELOPMENT.md:41`). And the model then lives on both sides of a
+message channel. The Racket core and every rule in this document stay the same; only the projection changes. The
+owner decides this only if the spike says FAIL (§10).
+
+### 4.4 UI that needs designing whichever view wins
+
+- **Comments**: the one native annotation panel on the right that every kind of document shares (foundations item
+  6, built by Track 3), showing threads, replies, author and time, with Resolve. A `.docx` stores what the panel
+  shows in `comments.xml` and `commentsExtended.xml`; the commented range is highlighted in the text, and selection
+  stays in sync both ways. Word's margin balloons are not needed for v0.x.
+- **Footnotes**: the reference mark in the text, and the note's text in an editable pane below the document, as in
+  Word's Draft view.
+- **Revisions**: one color per author; toolbar and Edit menu items named as Word names them (Track Changes, Next
+  Change, Previous Change, Accept, Reject, Accept All, Reject All); and a markup choice (All Markup, Simple Markup, No
+  Markup, Original). The group must not be called "Review": that word already names the read-only toggle for code
+  ([UI-DESIGN.md](UI-DESIGN.md)`:521`).
+- **Formatting**: a Format group for `.docx` registered with `add-toolbar-item! #:mode` like the Markdown group, with
+  a Styles popup listing the document's own styles.
+
+UI-DESIGN.md gets a section for these once gate A is taken.
+
+## 5. Formats
+
+### 5.1 `.docx` first
+
+Every colleague sends `.docx`, and Word for the web, Pages and LibreOffice all read and write it. The target is
+Transitional OOXML (ISO/IEC 29500), which is what Word writes.
+
+### 5.2 `.odt` second
+
+The same model, with a second reader and writer in the core. Two differences matter.
+
+**Tracked changes are out of line.** ODF keeps them in a `text:tracked-changes` element made of
+`text:changed-region`s. A deletion's text lives there, inside `text:deletion`, and only a `text:change` point is left
+in the body; insertions and format changes are ranges between `text:change-start` and `text:change-end`. So the
+reader moves deleted text into inline `del` nodes and the writer moves it back out.
+
+**Packaging.** The `mimetype` entry must come first, stored uncompressed, with no extra field. Racket 9.3's public
+`file/zip` API can do this. A `zip-entry` with level 0 is stored (`compression-method`, `collects/file/zip.rkt:177`),
+entries are written in the order given, and the local header's extra-field length is always 0 (`zip.rkt:266`). One
+trap: writing to a non-seekable port makes `zip->output` set bit 3 and put the sizes in a data descriptor after the
+data (`zip.rkt:246`, `:272`), so the writer always writes to a file path.
+
+Comments are `office:annotation`. How replies and resolved state are stored (LibreOffice extensions) is checked when
+the phase starts.
+
+### 5.3 `.pages`: import only
+
+Pages has no public specification, and Apple changes its private format between versions, so Rackmac never writes
+`.pages`. When Pages is installed, importing asks Pages to export a Word copy. Pages 14.4's scripting dictionary has
+`export <document> to <file> as Microsoft Word` (the `export format` enumerator `Microsoft Word`,
+`com.apple.iWork.Pages.exportWord`; read with `sdef` on 2026-10-17), driven with `osascript` through `racket/system`.
+Four consequences to design for:
+
+- Pages opens the document in its own window while it exports. Whether that window can stay hidden is a check.
+- The first run brings up macOS's Automation permission prompt for Rackmac controlling Pages.
+- Whether tracked changes and comments survive Pages' Word export is unverified.
+- The result is a new `.docx` beside the original, which then opens like any other.
+
+Without Pages, the command explains how to export from Pages or iCloud.
+
+## 6. AI collaboration, and why not Docling
+
+### 6.1 What Docling is
+
+IBM's Docling converts documents (PDF, DOCX, HTML, images) into a `DoclingDocument`, a JSON tree built for retrieval
+and for feeding models, and it does that well. As a native editing format for legal documents it falls short
+everywhere §3 depends on. Findings from the source of docling-core 2.101.1 and docling 2.140.0, read by an earlier
+session on 2026-10-17:
+
+- **Comments** are `TextItem`s in the `NOTES` content layer, attached to their target by a `FineRef`, with author and
+  time stored as a prefix of the text. There are no threads, no replies and no resolved state.
+- **No tracked changes.** The Word reader keeps inserted text and drops `w:delText`, so a document with pending
+  changes reads as if every change had been accepted, with no sign that anything was proposed. For a contract under
+  negotiation, that is the most dangerous possible reading.
+- **Formatting** is limited to bold, italic, underline, strikethrough, subscript and superscript. There are no
+  paragraph properties (alignment, indents, spacing), no styles and no numbering definitions. `ListItem.marker` is the
+  literal label ("1.01"), so renumbering is impossible.
+- **No stable IDs.** `self_ref` is a positional JSON pointer (`#/texts/12`) that is renumbered after a deletion, so an
+  edit addressed by it can land on the wrong paragraph.
+- **No DOCX serializer.** It cannot write the document back.
+
+### 6.2 The design: `.docx` native, a projection for the assistant
+
+`.docx` stays the native format: it is what the other side's Word opens, and it carries revisions and comments. The
+assistant ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md)) reads a **projection** of our model, produced in Racket by
+`rackmac-docx`, with no Python and no Docling dependency. The projection contains:
+
+- the text in reading order, with numbering labels computed and style names given;
+- pending revisions shown explicitly with their author, never silently accepted;
+- comment threads with their state;
+- our stable ID on every paragraph (§2.2), never a position.
+
+An illustration of the Markdown form (the syntax is decided with `rd-assistant`):
+
+```
+[p:41] Section 1.01 "Affiliate" means any entity {--a person--}[del: J. Roe] {++that controls++}[ins: J. Roe]…
+[c:7 on p:41, open] J. Roe: Narrower than the term sheet. ↳ A. Doe: Agreed, fix in the next turn.
+```
+
+The projection can also take Docling's JSON shape or DocLang. That choice is decision 7 in §10. The recommendation is
+Markdown with IDs first, because it is the cheapest for the model to read and for us to test; Docling-shaped JSON can
+be added if an outside tool needs it.
+A separate proposal, [DOCLING-MODE-DESIGN.md](DOCLING-MODE-DESIGN.md), opens and edits Docling files themselves as a Language, using only what Docling can express.
+
+The assistant writes back **only** through `propose_edit` and `add_comment` (`ASSISTANT-DESIGN.md:129`, `:131`). In a
+`.docx` these become real tracked changes and comments authored "Assistant", with the time. They are always tracked,
+even when the person's own track mode is off, so every machine edit shows in the redline and in Word, and accepting or
+rejecting is the same gesture for a colleague's change and the model's. For `.docx` documents, `propose_edit`'s range
+is the shared anchor of foundations item 4, `(anchor document version locator)`, whose locator in a model-owned
+document is `(block-id . offset)`, the block id being the paragraph's stable ID (§2.2); an anchor whose version no
+longer matches is stale. One undo step per proposal stays as `as-tools-edit` specifies (`ASSISTANT-DESIGN.md:449`),
+and comments and suggestions are the shared annotation model (item 6). For Markdown notes nothing changes: comments stay in the panel
+and in Save Review as Note (`ASSISTANT-DESIGN.md:79-80`).
+
+## 7. Spikes
+
+Both follow the convention of `docs/spikes/webview-embed.md`: a script and a write-up; one `PASS` or `FAIL` line per
+check; exit 0 only when every check passes; nothing judged by looking (values are read back from the text storage,
+the layout manager, `firstResponder`, `-dealloc` counters and the parsed files); the no-front process global;
+watchdogs; and a GO or NO-GO verdict with its conditions. Checks that need a person are listed separately and done
+with the owner.
+
+### 7.1 `rd-spike-view`: `NSTextView` in a `panel%`
+
+`docs/spikes/docx-view.rkt`, on macOS 26, Apple Silicon, Racket 9.3:
+
+1. **Hosting and focus.** An `NSScrollView` holding an `NSTextView`, in a `panel%`'s client handle beside an
+   `editor-canvas%`. The frame follows window and split resizes, and focus moves in and back
+   (`makeFirstResponder:`, `(send canvas focus)`). Live: a real click in and out, and ⌘S and ⌘W reaching racket/gui's
+   menus while the text view has focus.
+2. **Justify with mixed line spacing.** Three paragraphs: justified single-spaced, justified double-spaced, and left
+   at 1.5 lines with 12 pt before and 6 pt after. Every line fragment of the justified paragraphs except the last
+   ends at the container width (within 0.5 pt), and fragment heights and paragraph gaps match the styles.
+3. **Colored strikethrough and double underline.** The attributes read back from the storage, and pixels from
+   `cacheDisplayInRect:toBitmapImageRep:` show a red strike line and two underline lines.
+4. **Small caps.** Through the font feature, the glyphs differ from both lowercase and capitals. What happens with a
+   font that lacks small caps is recorded.
+5. **A 3×3 editable table.** Built from `NSTextTable` blocks. Typing in the middle cell lands in that cell's paragraph
+   in the model, Tab moves to the next cell, and a row added by the core is projected again.
+6. **Track-mode interception.** The delegate refuses every change and forwards it. Typing "abc" yields one `w:ins` of
+   three characters in the model. Delete over original text yields a `w:del`; the storage shows it struck through and
+   its length is unchanged.
+7. **⌘Z as one step.** After typing a word, after a paste, and after a tracked deletion, one ⌘Z restores the previous
+   model and storage.
+8. **IME and dictation.** Marked text set programmatically through `NSTextInputClient` commits as one core insert,
+   and nothing is modelled before the commit. Live with the owner: Japanese input, the accent popup, dictation,
+   autocorrect and smart quotes.
+9. **Latency on 200 pages.** A generated 200-page document (about 100,000 words, numbered, with 500 revisions and 100
+   comments): open and first projection under 2 s; a keystroke, from the delegate call to the updated storage, under
+   16 ms; scrolling from end to end without a stall. The numbers are recorded.
+10. **Release on close.** A subclass that counts `-dealloc` sees every view freed over 20 open-and-close cycles, and
+    neither RSS nor the Racket heap trends upward.
+
+### 7.2 `rd-spike-core`: the core on real files
+
+`docs/spikes/docx-core.rkt`, which takes a corpus folder as an argument:
+
+1. **Round trip of a corpus.** Two corpora. A public one is committed with the tests: documents made by Word, Word
+   for the web, Pages, LibreOffice, Google Docs and pandoc, plus public court and agency filings. The owner's own
+   documents are read from a local folder and are never committed or uploaded, since they are client-confidential.
+   Open, then save without edits: `document.xml` is canonically equal (§2.3), every other part is byte-identical, and
+   the part list, order and content types are unchanged. The check runs through the shared lens-law test helper
+   (§2.3).
+2. **The `xml` reader on a 10 MB `document.xml`.** Time and peak memory for `read-xml` and for writing back, recorded
+   against a target of under 1 s each. Whitespace in `w:t` and under `xml:space="preserve"` survives; prefixes
+   (`w:`, `w14:`, `w15:`, `mc:`) and `mc:AlternateContent` survive; character references and non-ASCII text survive;
+   the written file reads back equal.
+3. **Numbering against an oracle.** Test documents covering a legal outline with `isLgl` and `decimalZero`, restarts
+   after a heading, `startOverride`, two `w:num` on one abstract definition, style-linked numbering, numbering inside
+   tables and tracked deletions of numbered paragraphs, each exported to PDF by Word. The labels extracted from the
+   PDF (PDFKit's text through `ffi/unsafe/objc`, no new dependency) equal the engine's labels for every paragraph.
+4. **Word opens our files without a repair prompt.** Two sets of files: every corpus file saved unedited, and files
+   with each operation of §3.3 applied (tracked insertion, deletion, nested deletion, paragraph-mark revisions, format
+   change, comment, reply, resolve). They open in Word with no "unreadable content" prompt, and the revisions and
+   comments appear as authored.
+
+**Precondition:** Word is not installed on the development Mac (checked 2026-10-17). Checks 3 and 4 therefore run on
+the owner's machine with desktop Word, or through Word for the web, by hand, with the results recorded in the
+spike's write-up.
+
+## 8. Phases, issues and size
+
+Epic **E23 Rich documents** (the number is free; the release slot is decision 8). Sizes as in REPLAN: `S` under half a
+day, `M` one to two days, `L` three to five.
+
+**This is larger than the Markdown library.** MARKDOWN-DESIGN §6.3 put that library at about three weeks. The rows
+below add up to roughly **10 to 17 weeks** for one maintainer, and several `L` rows sit at the top of `L` and would be
+split when filed. Gate A alone (phases 0 to 2) is about 6 to 10 weeks. The phases are ordered so that each one ends in
+something a lawyer can use, and so that the work can stop cheaply at any gate.
+
+**Order** (the foundations' own): the `rackmac-docx/` core goes ahead in parallel and touches no app file until
+`rd-surface`. Track 0's codec (built by Track 2's session) comes before `rd-open` and `rd-save`; Track 3's panel API
+comes before `rd-surface` and `rd-comments-pane`; the `.docx` editing view comes last, on `document<%>` and the shared
+panel. At `rd-surface` Track 1 owns `commands.rkt`, `frame.rkt` and `current-document` in `editor.rkt`; it never edits
+`buffer.rkt`, `mode.rkt`, `fileio.rkt`, `recovery.rkt` or `doc-text.rkt` (Track 0), `command.rkt`, `settings.rkt`,
+`store.rkt`, `ui/settings-dialog.rkt` or Activity (Track 3), or `DESIGN.md` (the owner).
+
+**As built** (2026-10-17, branch `claude/lucid-torvalds-848f21`, 61 tests in `raco test rackmac-docx`):
+`rd-pkg`, `rd-read` and `rd-write` in `00f52a9` (the round trip on a public corpus generated by pandoc and macOS
+`textutil`, with pandoc as an independent reader; `RACKMAC_DOCX_CORPUS` runs it on a local folder); `rd-revisions` in
+`550f774`; `rd-diff` and `rd-compare` in `adbc37c`, with a command line (`racket rackmac-docx/compare.rkt original
+revised redline`); `rd-numbering` and `rd-comments` (reading) in `4fc9304`. Compare decides paragraph marks per view:
+a mark survives Accept All when its paragraph is kept or inserted and Reject All when kept or deleted, the last
+survival of each view's segment moves onto the segment's last paragraph, and a mark surviving neither view is a join;
+500 random document pairs check that Accept All gives the revised document and Reject All the original. Not yet
+checked: Word opening our files and the numbering oracle (§7.2, checks 3 and 4), since Word is not installed on the
+development Mac. `rd-spike-view` is done: GO with conditions (§4.2, `docs/spikes/docx-view.md`). Effective
+formatting for the read view (`styles.rkt`: defaults, paragraph and character style chains, numbering indents and
+direct formatting, with the toggle rule of ECMA-376 §17.7.3) is built, and §7.2's check 2 is measured
+(`rackmac-docx/tests/bench.rkt`). For a generated 10 MB `document.xml` of 17,000 paragraphs with revisions:
+- opening the model takes about 1.5 s, about half of it the `xml` reader;
+- writing it back takes 0.66 s, and the round trip stays exact;
+- Accept All takes 14 ms, numbering 85 ms, and resolving every run's formatting 59 ms.
+
+The model now also keeps paragraph IDs unique when a file repeats a `w14:paraId`.
+
+The read view's projection is built too (`projection.rkt`). It is plain data the Cocoa view and the panel provider
+only translate:
+- each paragraph's text as All Markup shows it, with every non-text run item one character and field codes hidden;
+- spans of resolved formatting and revision status, and the numbering label, which is drawn rather than stored as
+  text;
+- comment anchors as `(block-id . offset)` pairs;
+- tracked changes grouped into the shared panel's suggestions, each with what it reads as once accepted.
+
+Dropping the deleted spans of any corpus paragraph gives exactly the model's accepted text. Track 0's bytes codec (`900c303`, on top of `684262e`) is on main since `28d2e4b`, with Track 3's panel API and
+Comments panel since `de558ad`; this branch merged main at `09e798a`:
+- `define-mode #:codec (codec load save)`, where the load half takes the file's bytes and the save half returns them;
+- `#:sniff` on the first 4,096 bytes, before decoding, so a claimed zip is never locked as binary;
+- recovery that stores the save half's bytes and restores through the load half.
+
+One ordering rule comes with it: a `#lang` first line still beats a Language that claims the file by `#:files`.
+`rd-open` and `rd-save` build on it. `rd-view-read` can start now. The .docx annotation provider waits for Track 3's
+`de853d1` (dates that may be missing, reply IDs, `#:ids-at-selection`, `detail` and `outcome`) to reach main.
+
+**Phase 0, spikes, before any gate** (about 1.5 to 2 weeks):
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-spike-view` | §7.1 | L | the 10 checks PASS, or NO-GO with reasons; write-up in `docs/spikes/` with a verdict | — |
+| `rd-spike-core` | §7.2 | L | the 4 checks PASS on the public corpus and on the owner's local corpus; numbers recorded | — |
+
+**Phase 1, read view (gate A):** redline and comments visible (about 3.5 to 6 weeks).
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-pkg` | `rackmac-docx/` sibling package: `info.rkt` (`deps '("base")`), `main.rkt` with contracts, model structs, corpus layout; the app depends on it | S | installs without `gui-lib`; `raco test rackmac-docx` runs; CI installs it | `rd-spike-core` |
+| `rd-read` | OOXML reader: package, relationships, content types, `document.xml`, `styles.xml`, `settings.xml`, footnotes; islands for the rest; stable paragraph IDs | L | every corpus file loads without an exception; unknown elements become islands; IDs survive random edits | `rd-pkg` |
+| `rd-write` | Writer and the round-trip test of §2.3 | M | canonical equality on the corpus; untouched parts byte-identical; Word check §7.2.4 recorded | `rd-read` |
+| `rd-numbering` | Numbering engine (§3.2), with the "?" label for anything unmodelled | L | labels equal Word's PDF on the oracle set and on the corpus | `rd-read` |
+| `rd-revisions` | Revisions model: every revision kind read; accept and reject (one, all, by author) as pure functions | M | accept-all and reject-all equal Word's own accepted and rejected copies of corpus files | `rd-read` |
+| `rd-comments` | Comments: `comments.xml` and `commentsExtended.xml` (the newer parts kept consistent): threads, replies, resolved | M | threads and resolved state equal what Word shows on corpus files | `rd-read` |
+| `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when`. Selection, copy, find and insert do not assume offset ranges: Track 4's tables are a second implementer that is not a `text%`, with cell-range selections, and `frame.rkt` must show a view that is not an `editor-canvas%` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
+| `rd-view-read` | Read-only `.docx` pane: `NSTextView` hosting from the spike, projection of the subset, numbering labels, islands, revisions colored by author, markup choices | L | goldens of a sample document at 1× and 2×; release on close tested; the 200-page fixture opens under 2 s | `rd-spike-view`, `rd-numbering`, `rd-revisions`, `rd-surface` |
+| `rd-comments-pane` | The document's comments in the shared annotation panel (Track 3, foundations item 6), read-only: threads, state, selection in sync | M | selecting a thread selects its range, and the reverse; tests through the panel | `rd-view-read`, `rd-comments`, Track 3's panel |
+| `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library) through the Track 0 codec (foundations item 2): `#:sniff` on the file's first 4 KB of bytes, the load half from bytes to the core model; its text in Library search (`DESIGN.md:589`). Since Track 0 (merged into this branch at `09e798a`) `load-path!` hands the first bytes to `#:sniff` before decoding and a Language with a codec gets the bytes themselves, so a zip is no longer locked as binary (`rackmac/buffer.rkt:234-240`; `define-mode #:sniff #:codec`, `rackmac/mode.rkt:41-42`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read`, Track 0's codec |
+
+**Phase 2, compare (gate A):** a redline `.docx` or PDF (about 1 to 1.5 weeks). It can run before Phase 1's view
+rows: only `rd-compare-ui` needs the view.
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-diff` | Paragraph alignment and word diff (§1), sharing the LCS with `compare-view`'s module | L | on corpus pairs, applying the diff to A gives B; formatting-only changes found; property test on random edits | `rd-read` |
+| `rd-compare` | Redline writer: `w:ins`, `w:del`, `w:rPrChange`, the shared `author-name` and the time, always a new file | M | our accept-all gives B and reject-all gives A; Word shows the same redline, and its accept-all and reject-all agree | `rd-diff`, `rd-write`, `rd-revisions` |
+| `rd-compare-ui` | File > Compare Documents…: pick two files, write the redline, open it in the read view (or reveal it, before Phase 1), Export PDF from the view | S | works on the corpus pairs; the PDF shows the colors | `rd-compare` (`rd-view-read` for opening and PDF) |
+
+**Phase 3, editing the subset (gate B)** (about 2.5 to 4 weeks):
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-ops` | The core operations of §2.1, with the undo log. Waits on foundations item 8 (`PRODUCT.md:83`): its operations include adding comments and accepting or rejecting revisions | L | property test: random operations, then save and reload, equal the model; undoing each gives the previous model; untouched parts still round-trip | `rd-write` |
+| `rd-view-edit` | Interception, re-projection, marked text and core undo (§4.2, costs 2 and 3) | L | spike checks 6 to 8 as tests; IME live check with the owner | `rd-ops`, `rd-view-read` |
+| `rd-surface-edit` | Editing commands on the `.docx` document: ⌘B, ⌘I, ⌘U, alignment, indents, spacing, lists and levels, the Styles popup, links; a `.docx` Format toolbar group | L | each command writes the right property; shortcuts pass `shortcuts-test`; menus show only what applies | `rd-view-edit`, `rd-surface` |
+| `rd-footnotes` | Footnote insertion and editing in a pane below the document | M | Word shows the footnotes; note numbers follow | `rd-view-edit` |
+| `rd-tables` | Simple table editing: cell text, adding and deleting rows and columns | M | Word opens the result; tables with merged cells keep their structure | `rd-view-edit` |
+| `rd-save` | The save rules of §0 through the Track 0 codec's save half (model to bytes): explicit Save only; refusal with Save a Copy when the file changed on disk; read-only, with the reason, when Word's owner file exists (foundations item 7); recovery through the codec, a snapshot holding the bytes the save half makes and restored through the load half, never the document's own folder | M | a test for each refusal; a crash loses at most the last autosave interval; autosave never writes the original | `rd-ops`, Track 0's codec |
+
+**Phase 4, tracked changes and comments (gate C)** (about 1 to 2 weeks). Waits on foundations item 8, like `rd-ops`.
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-track` | Track mode and the rules of §3.3 | L | a test per rule; Word shows each as authored; accepting and rejecting in Word give the same text as ours | `rd-view-edit`, `rd-revisions` |
+| `rd-review-ui` | Track Changes toolbar group and menu items (§4.4): next and previous, accept and reject, markup choice | M | every command works from the menu, the toolbar and the palette; tests through the commands | `rd-track` |
+| `rd-comments-edit` | Add, reply to, resolve, reopen and delete comments from the shared panel, written to `comments.xml` and `commentsExtended.xml` | M | Word shows the threads and resolved state as written | `rd-comments-pane`, `rd-ops` |
+| `rd-assistant` | The projection with stable IDs (§6.2); `propose_edit` and `add_comment` on a `.docx` become tracked changes and comments authored "Assistant", always tracked | M | a scripted assistant session's edits appear in Word as Assistant's revisions; stale proposals refused; no projection ever shows a pending change as accepted | `rd-track`, `rd-comments-edit`, `as-tools-edit` |
+
+**Phase 5, ODT and Pages import** (about 1 week):
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-odt` | ODF reader and writer into the same model: out-of-line changes mapped (§5.2), `mimetype` first and stored | L | round trip on an ODT corpus (canonical `content.xml`); LibreOffice opens our files with revisions and comments as written | `rd-write`, `rd-revisions`, `rd-comments` |
+| `rd-pages-import` | Import a `.pages` through Pages' export to Word (§5.3) | S | with Pages installed, a `.pages` arrives as a `.docx` copy and opens; without Pages the message explains what to do; the Automation prompt is handled | `rd-open` |
+
+**Added 2026-10-17 after reviewing the subset against how lawyers work.** The core of each row below is built
+(`d57ca98`, `639f133`, `41a02a2`); what remains is the view and its commands, after `rd-view-read`:
+
+| Key | Title | Size | Acceptance | Depends |
+|---|---|---|---|---|
+| `rd-banner` | The content report as the view's banner, with Show Details (each item and where it is) and Open in Word; placeholders drawn with their labels | M | a document with each kind of unsupported content opens with the banner listing it; clicking an item selects its place | `rd-view-read` |
+| `rd-protection-ui` | Restrictions honoured (read-only with the reason; track mode forced for "tracked changes only"); Edit Anyway for the session; Remove Protection… with the override warning, an Activity log entry and a lasting banner; Word's track-changes setting opens in track mode | M | each restriction kind behaves as §0 says; the warning is shown before tracked-changes protection is removed; signed documents refuse | `rd-view-read`, `rd-surface` |
+| `rd-fields-ui` | Stale and broken cross-references in the banner; Update Cross-References (tracked in track mode); page fields and TOCs labelled as Word's | S | the corpus and test documents update as `fields-test` expects, through the command | `rd-banner` |
+| `rd-scrub-ui` | File > Prepare to Send…: the scrub's choices in a dialog, a copy written beside the original, the report shown | S | the dialog's choices map one to one to `scrub-package`'s; the original is never changed | `rd-open` |
+| `rd-stories-view` | Headers and footers in a pane per section, notes in a pane below, read-only; then their text editable | M | the stories project as `projection-test` expects; editing a header saves into its own part | `rd-view-read`, `rd-ops` for editing |
+| `rd-tabs-view` | Tab stops with leaders, borders and shading, merged cells drawn (NSTextTab, NSTextTableBlock spans) | M | goldens of a signature block, a pleading caption and a schedule with merged cells | `rd-view-read` |
+| `rd-page-estimate` | Page breaks drawn and an approximate page count; page-exact output through Word or its PDF | S | the estimate is labelled approximate; nothing claims Word's pagination | `rd-view-read` |
+| `rd-protection-password` | Verify a restriction's password (the hash Word stores, SHA-512 with salt and spin count) | S | Word-made test files verify; a wrong password is refused | — |
+
+## 9. Risks
+
+1. **Input methods** (§4.2, cost 3). If marked text cannot be kept out of the model cleanly, the view spike is a
+   NO-GO, and the fallback (§4.3) costs a dependency and native feel.
+2. **Numbering fidelity** (§3.2). A wrong section number in a contract is worse than none. Mitigation: the oracle
+   test, and the "?" label instead of a guess.
+3. **The `document<%>` refactor collides with notes work.** `rd-surface` touches the command and frame modules every notes
+   issue touches. Mitigation: no slot before the notes releases settle (decision 8), and one issue per area.
+4. **Confidential corpus.** The best test documents are client documents. They stay in a local folder passed as an
+   argument, never in the repository, a log, an issue or a request.
+5. **Word keeps moving.** Newer comment parts and differences between Word for the web and desktop Word. Mitigation:
+   run §7.2's check 4 in both when possible, and keep unknown parts as untouched bytes.
+6. **Scope creep.** Every lawyer has one more feature: cross-reference editing, updating the table of contents,
+   headers. Islands make "not yet" safe, and the table in §3.1 is the contract.
+
+## 10. Decisions for the owner
+
+Since this table was written: the owner's direction of 2026-10-17 to build the `.docx` editor as Track 1 settles
+decisions 2 and 3 in substance (recording them in PRODUCT.md and DESIGN.md is the owner's). The Shared foundations
+settle 8 (their order), 9 (the read-only-with-a-reason state) and 10 (the one `author-name` setting). Decision 4 is
+foundations item 8, still open.
+
+| # | Decision | Options | Recommendation |
+|---|---|---|---|
+| 1 | Run the two spikes (§7) | yes / no | Yes: about two weeks, and every later decision is better with their results |
+| 2 | Gate A: read view and compare (#225 out of the icebox) | take / leave in the icebox | Take, after the spikes. It reverses no principle, and compare is the redline lawyers ask for most |
+| 3 | Gate B: edit the subset in place | take / Word stays the editor | Decide with the read view in hand |
+| 4 | Gate C: tracked changes and comments in the file, the Assistant's included | take / keep comments in the panel only (ASSISTANT-DESIGN §1.3) | Take if gate B is taken: lawyers do not edit a contract without track changes |
+| 5 | What round trip means for `.docx` | §2.3's definition / byte for byte | §2.3: byte for byte is impossible for a rewritten zip, and the definition is testable |
+| 6 | The view | `NSTextView` (no new dependency) / `WKWebView` with ProseMirror (vendored JavaScript, `DEVELOPMENT.md:41`) | `NSTextView`; the fallback only on a spike FAIL |
+| 7 | The assistant's projection | Markdown with IDs / Docling-shaped JSON / DocLang | Markdown with IDs first |
+| 8 | Release slot for E23 | after v0.5 / after v0.6 Assistant / later | Spikes any time. Gate A no earlier than after v0.5, so the notes releases are not delayed and the `document<%>` refactor lands after the notes work settles |
+| 9 | Co-authoring rule (§0) | refuse and offer Save a Copy / last writer wins | Refuse and offer Save a Copy |
+| 10 | Author of compare revisions | the person's name / "Compare" | The person's name: the shared `author-name` setting (foundations item 6) |
