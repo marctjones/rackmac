@@ -66,8 +66,10 @@
       (let ([b (new-buffer! (let-values ([(base name dir?) (split-path p)]) (path->string name)))])
         (cond [(file-exists? p)
                (send b load-path! p)
+               ;; a read-only file's note is its read-only reason, which the status bar's Read-only
+               ;; indicator shows (read-only-status.rkt); said here too, it would be said twice
                (define note (send b local-ref 'file-note #f))
-               (when note (message "~a: ~a" (send b get-name) note))
+               (when (and note (not (send b read-only-reason))) (message "~a: ~a" (send b get-name) note))
                (when (send b large?)
                  (message "~a is a large file, so syntax coloring is off for it." (send b get-name)))]
               [else (send b set-mode! (or (mode-for-path p) 'text-mode))])   ; a new file still gets its Language

@@ -38,12 +38,18 @@
                     [text (in-value (segment-text s))]
                     #:when text)
           (seg-view (status-segment-name s) text (status-segment-command s)
-                    (or (status-segment-hint s) (fallback-hint (status-segment-command s)))
+                    (or (segment-hint s) (fallback-hint (status-segment-command s)))
                     (status-segment-priority s)))))
 
 (define (segment-text s)
   (with-handlers ([exn:fail? (lambda (e) (report-error! (status-segment-name s) e) #f)])
     ((status-segment-thunk s))))
+
+(define (segment-hint s)
+  (define h (status-segment-hint s))
+  (if (procedure? h)
+      (with-handlers ([exn:fail? (lambda (e) (report-error! (status-segment-name s) e) #f)]) (h))
+      h))
 
 (define (fallback-hint command)
   (and command (let ([c (find-command command)]) (and c (command-title c)))))
