@@ -76,7 +76,7 @@
     (check-true (enabled? n) (format "~a applies" n)))
   (for ([n '(select-line word-left line-end doc-start page-down delete-word-back indent-or-insert
              newline-and-indent set-line-endings show-encoding toggle-word-wrap zoom-in
-             goto-line toggle-comment duplicate-line run-selection)])
+             goto-line toggle-comment duplicate-line run-selection set-language)])
     (check-false (enabled? n) (format "~a does not apply" n)))
   (run-command 'select-all)
   (check-equal? (get-field selection d) '(A1 B1 A2 B2) "Select All in the document's own terms")

@@ -962,6 +962,7 @@ TEMPLATE
   (when choice (run-command/safe choice)))
 
 (define-command (set-language)
+  #:when text-document?                ; a document a model owns keeps the Language that reads it
   #:icon "language"
   #:aliases ("language mode" "change language" "syntax")
   #:help "Choose what kind of document this is, for coloring and shortcuts."

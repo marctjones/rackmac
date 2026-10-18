@@ -195,12 +195,13 @@
     (define/public (get-banner) banner)
     (define host (new host-panel% [parent this] [on-resize (lambda () (sync-frame!))]))
     (define storage #f) (define lm #f) (define tc #f) (define scroll #f) (define tv #f) (define delegate #f)
-    (define labels '())                 ; (list storage-index text x font-size font-name)
+    (define labels (vector))            ; by storage index: (list index text x size font bold [placeholder])
     (define drawn 0)
     (define/public (get-storage) storage)
     (define/public (get-text-view) tv)
-    (define/public (labels-drawn) drawn)
-    (define/public (get-labels) labels)
+    (define/public (labels-drawn) drawn)          ; since the last reset: AppKit may draw in pieces
+    (define/public (reset-labels-drawn!) (set! drawn 0))
+    (define/public (get-labels) (vector->list labels))
     (define/public (get-host) host)
 
     (define (build!)
@@ -255,8 +256,9 @@
       (cocoa
        (define out (tell (tell (cls "NSMutableAttributedString") alloc) init))
        (define fallback-font (font-for #f default-font-size #f #f))
+       (define last-k (sub1 (length lines)))
        (for ([l (in-list lines)] [k (in-naturals)])
-         (define last? (= k (sub1 (length lines))))
+         (define last? (= k last-k))
          (define pv (line-pv l))
          (define spec (and pv (paragraph-spec pv)))
          (define pstyle (paragraph-style spec))
@@ -299,7 +301,7 @@
        (tellv storage setAttributedString: out)
        (tellv storage endEditing)
        (tellv out release))
-      (set! labels (reverse new-labels)))
+      (set! labels (list->vector (reverse new-labels))))
 
     ;; The scroll view fills the host: autoresizing keeps it so once the host has a size, and
     ;; this sets it whenever racket/gui lays the host out (a hidden window's host starts at 0 x 0).
@@ -311,12 +313,21 @@
     (define/public (selection-moved! s e)
       (queue-callback (lambda () (send document note-selection! s e))))
 
-    ;; Labels: each drawn at its paragraph's first line, at its x, on the text's baseline.
+    ;; Labels: each drawn at its paragraph's first line, at its x, on the text's baseline; only the
+    ;; ones whose paragraph starts in the rectangle being drawn, so scrolling a long document does
+    ;; not lay out all of it.
     (define/public (draw-labels! view dirty)
-      (set! drawn 0)
       (define origin (tell #:type _NSPoint view textContainerOrigin))
       (define len (tell #:type _ulong storage length))
-      (for ([lb (in-list labels)])
+      (define local (make-NSRect (make-NSPoint (- (NSPoint-x (NSRect-origin dirty)) (NSPoint-x origin))
+                                               (- (NSPoint-y (NSRect-origin dirty)) (NSPoint-y origin)))
+                                 (NSRect-size dirty)))
+      (define glyphs (tell #:type _NSRange lm glyphRangeForBoundingRect: #:type _NSRect local inTextContainer: tc))
+      (define chars (tell #:type _NSRange lm characterRangeForGlyphRange: #:type _NSRange glyphs actualGlyphRange: #f))
+      (define from (NSRange-location chars))
+      (define to (+ from (NSRange-length chars)))
+      (for ([lb (in-vector labels (first-label-at from))])
+        #:break (> (car lb) to)
         (define idx (car lb))
         (when (< idx len)
           (define g (tell #:type _ulong lm glyphIndexForCharacterAtIndex: #:type _ulong idx))
@@ -331,8 +342,15 @@
           (tellv (ns (list-ref lb 1)) drawAtPoint: #:type _NSPoint (make-NSPoint x y) withAttributes: attrs)
           (set! drawn (add1 drawn)))))
 
-    ;; A key with Command, Control or a function key: Rackmac's command for it, if one is bound
-    ;; and applies, queued to run after this callback returns. #t when the key was taken.
+    ;; The first label at or after storage index i (labels are in index order).
+    (define (first-label-at i)
+      (let loop ([lo 0] [hi (vector-length labels)])
+        (if (>= lo hi) lo
+            (let ([mid (quotient (+ lo hi) 2)])
+              (if (< (car (vector-ref labels mid)) i) (loop (add1 mid) hi) (loop lo mid))))))
+
+    ;; A key with Command, Control or a function key: Rackmac's command for it, if one is bound,
+    ;; queued to run after this callback returns. #t when the key was taken.
     (define/public (key-down! ev)
       (define flags (tell #:type _uint64 ev modifierFlags))
       (define (bit n) (positive? (bitwise-and flags (arithmetic-shift 1 n))))
@@ -343,9 +361,12 @@
                                       [meta-down (if (mac?) cmd? alt?)] [alt-down alt?]))))
       (define tab (send document get-tab))
       (define-values (kind name) (if k (lookup-key (send tab get-keymaps) (list k)) (values #f #f)))
-      (define c (and (eq? kind 'command) (find-command name)))
+      ;; Bound: taken, and run later if its #:when allows (an arbitrary thunk, never evaluated here
+      ;; in atomic mode); as on the canvas, a bound key that does not apply does nothing.
       (cond
-        [(and c (command-enabled? c)) (queue-callback (lambda () (run-command/safe name))) #t]
+        [(eq? kind 'command)
+         (queue-callback (lambda () (define c (find-command name)) (when (and c (command-enabled? c)) (run-command/safe name))))
+         #t]
         [else #f]))
 
     ;; ---- for docx-document% ----

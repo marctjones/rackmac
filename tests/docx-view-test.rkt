@@ -76,12 +76,15 @@
   (define b (open! redline))
   (define v (main-document-view))
   (define tv (send v get-text-view))
+  (send v reset-labels-drawn!)
   (start-atomic)
   (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
   (define-cstruct _P ([x _double] [y _double]))
   (define-cstruct _S ([w _double] [h _double]))
   (define-cstruct _R ([o _P] [s _S]))
   (tellv tv setFrame: #:type _R (make-R (make-P 0.0 0.0) (make-S 600.0 800.0)))
+  (tellv (tell tv layoutManager) ensureLayoutForTextContainer: (tell tv textContainer))
+  (tellv tv sizeToFit)                         ; the whole document, however tall
   (define r (tell #:type _R tv bounds))
   (define rep (tell tv bitmapImageRepForCachingDisplayInRect: #:type _R r))
   (tellv tv cacheDisplayInRect: #:type _R r toBitmapImageRep: rep)
@@ -141,6 +144,9 @@
   (pump)
   (check-equal? (send d get-end-position) (send d last-position))
   (check-false (send v key-down! (key "a" 0 0)) "a plain key stays with the view")
+  (check-true (send v key-down! (key "z" 6 (arithmetic-shift 1 20))) "⌘Z is bound: taken")
+  (pump)
+  (check-equal? (send d document-text) (send b get-text) "and does nothing, since Undo does not apply")
   (check-false (send v key-down! (key "j" 38 (arithmetic-shift 1 20))) "an unbound command key stays with the view")
   (kill-buffer! b))
 
@@ -245,3 +251,40 @@
   (check-regexp-match #rx"one hundred thousand dollars" t)
   (check-false (regexp-match? #rx"fifty thousand" t) "deleted text is not found")
   (check-false (docx-search-text #"not a zip")))
+
+(test-case "a 200-page document opens in its view in under 2 s"
+  (define para (string-append
+                "<w:p><w:pPr><w:jc w:val=\"both\"/><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>"
+                "<w:r><w:rPr><w:b/></w:rPr><w:t>Indemnity.</w:t></w:r>"
+                "<w:r><w:t xml:space=\"preserve\"> The Company shall indemnify and hold harmless each </w:t></w:r>"
+                "<w:ins w:id=\"7\" w:author=\"A\" w:date=\"2026-10-01T00:00:00Z\"><w:r><w:t xml:space=\"preserve\">present and future </w:t></w:r></w:ins>"
+                "<w:del w:id=\"8\" w:author=\"A\" w:date=\"2026-10-01T00:00:00Z\"><w:r><w:delText>former </w:delText></w:r></w:del>"
+                "<w:r><w:t>Affiliate, its officers, directors, employees and agents against every loss, claim and expense arising from the matters described here.</w:t></w:r></w:p>"))
+  (define numbering
+    (string-append "<?xml version=\"1.0\"?><w:numbering " wml-namespaces "><w:abstractNum w:abstractNumId=\"0\">"
+                   "<w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"Section %1.\"/></w:lvl>"
+                   "</w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"))
+  (define p (make-temporary-file "rackmac-200pages~a.docx"))
+  (call-with-output-file p #:exists 'truncate
+    (lambda (o) (write-bytes (docx-bytes (string-append (apply string-append (for/list ([i 4000]) para)) "<w:sectPr/>")
+                                         #:parts (list (cons "word/numbering.xml" numbering)))
+                             o)))
+  (define t0 (current-inexact-milliseconds))
+  (define b (open! p))
+  (define v (main-document-view))
+  (define tv (send v get-text-view))
+  (start-atomic)
+  (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
+  (define-cstruct _P ([x _double] [y _double]))
+  (define-cstruct _S ([w _double] [h _double]))
+  (define-cstruct _R ([o _P] [s _S]))
+  (define r (make-R (make-P 0.0 0.0) (make-S 800.0 700.0)))
+  (tellv tv cacheDisplayInRect: #:type _R r toBitmapImageRep: (tell tv bitmapImageRepForCachingDisplayInRect: #:type _R r))
+  (tellv pool release)
+  (end-atomic)
+  (define elapsed (- (current-inexact-milliseconds) t0))
+  (printf "docx view: 4,000 paragraphs (~a characters) open and first drawn in ~a ms\n"
+          (send (current-document) last-position) (round elapsed))
+  (check-true (< elapsed 2000))
+  (kill-buffer! b)
+  (delete-file p))
