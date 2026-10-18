@@ -22,7 +22,7 @@
          make-annotation-provider annotation-provider?
          annotation-provider-list annotation-provider-add! annotation-provider-update!
          annotation-provider-editable annotation-provider-reveal! annotation-provider-accept!
-         annotation-provider-reject! annotation-provider-capabilities annotation-provider-ids-at-selection
+         annotation-provider-reject! annotation-provider-capabilities annotation-provider-ids-at-selection annotation-provider-quote
          register-annotation-provider! annotation-provider-for
          make-session-store session-store? session-store-set! session-annotations
          offset-range? annotation-range annotation-quote
@@ -75,10 +75,13 @@
   (define loc (anchor-locator (annotation-anchor a)))
   (if (offset-range? loc) (values (car loc) (cdr loc)) (values #f #f)))
 
-;; The anchored text, for an offset range; #f for a locator only its provider understands.
+;; The anchored text: what the provider's #:quote says, else an offset range's text; #f for a locator
+;; only its provider understands, when it gives no #:quote.
 (define (annotation-quote doc a)
-  (define-values (s e) (annotation-range a))
-  (and s (send doc document-text s e)))
+  (define q (annotation-provider-quote (annotation-provider-for doc)))
+  (or (and q (q doc a))
+      (let-values ([(s e) (annotation-range a)])
+        (and s (send doc document-text s e)))))
 
 ;; ---- providers ------------------------------------------------------------------------------
 
@@ -94,7 +97,11 @@
 ;; all of them. editable stays the overall read-only reason.
 ;; ids-at-selection: doc -> the ids of the annotations under the selection, for the panel to
 ;; follow; the default reads an offset-range selection (get-start-position, get-end-position).
-(struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection))
+;; quote: doc annotation -> the text the annotation is on, or #f; for a document a model owns,
+;; whose locators are not offset ranges (a .docx's (block-id . offset) pairs), so the panel can
+;; say "Replace X with Y". #f, the default, quotes an offset range from the document's text.
+(struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection
+                                  quote))
 
 (define annotation-capabilities '(add edit delete reply resolve suggest))
 
@@ -104,9 +111,11 @@
                                   #:accept! [accept! default-accept!]
                                   #:reject! [reject! (lambda (doc a) (void))]
                                   #:capabilities [capabilities (lambda (doc) annotation-capabilities)]
-                                  #:ids-at-selection [ids-at-selection #f])
+                                  #:ids-at-selection [ids-at-selection #f]
+                                  #:quote [quote #f])
   (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
-                       (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))))
+                       (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))
+                       quote))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))

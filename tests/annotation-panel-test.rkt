@@ -228,6 +228,30 @@
   (check-true (send (view) action-shown? "Resolve"))
   (run-command 'toggle-comments))
 
+(register-mode! 'comments-model-mode #:parent 'text-mode #:label "Model-owned")
+(test-case "a provider's #:quote gives the text of a locator only it understands"
+  (define store (make-session-store))
+  (define (quote-of d a) (and (equal? (annotation-id a) "c1") "the Seller"))
+  (register-annotation-provider!
+   'comments-model-mode
+   (make-annotation-provider #:list (annotation-provider-list store) #:add! (annotation-provider-add! store)
+                             #:update! (annotation-provider-update! store) #:quote quote-of))
+  (define d (new-buffer! "Agreement" #:mode 'comments-model-mode))
+  (send d insert "Body." 0)
+  (define para (cons (cons "p7" 4) (cons "p7" 14)))          ; a .docx's (block-id . offset) pair
+  (session-store-set! store d (list (make-annotation #:id "c1" #:anchor (make-anchor d para) #:author "Ann"
+                                                     #:time 1 #:kind 'suggestion #:replacement "the Vendor")
+                                    (make-annotation #:id "c2" #:anchor (make-anchor d para) #:author "Ann"
+                                                     #:time 1 #:text "No quote")))
+  (run-command 'toggle-comments)
+  (set-current-buffer! d)
+  (send (view) select-key! "c1")
+  (check-equal? (car (row-cells (send (view) selected-row))) "Replace “the Seller” with “the Vendor”")
+  (check-regexp-match #rx"On “the Seller”" (send (view) detail-text))
+  (check-equal? (annotation-quote d (cadr (document-annotations d))) #f "#f from the provider: no quote")
+  (set-current-buffer! memo)
+  (run-command 'toggle-comments))
+
 (test-case "the panel copes with hundreds of items (a negotiated .docx)"
   (define store (make-session-store))
   (register-annotation-provider!
