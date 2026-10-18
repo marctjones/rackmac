@@ -4,7 +4,6 @@
 ;;
 ;;   racket docs/spikes/table-grid.rkt            ; all checks, window invisible (alpha 0)
 ;;   racket docs/spikes/table-grid.rkt --visible  ; same, window briefly visible (never frontmost)
-;;   racket docs/spikes/table-grid.rkt --nstable  ; only the B checks (NSTableView comparator)
 ;;   racket docs/spikes/table-grid.rkt --png DIR  ; also write the painted bitmaps of A8 as PNGs
 ;;   racket docs/spikes/table-grid.rkt --cycles 20
 ;;
@@ -40,11 +39,16 @@
 ;; ---------------------------------------------------------------- results
 (define tally (make-hash '((PASS . 0) (FAIL . 0) (NOT-RUN . 0))))
 (define (bump! k) (hash-update! tally k add1))
+(define by-id (make-hash))                   ; "A1" -> 'PASS or 'FAIL (a FAIL anywhere under an id sticks)
+(define not-run-ids '())
+(define (id-of name) (car (string-split name)))
 (define (check name ok? [detail ""])
+  (hash-update! by-id (id-of name) (lambda (old) (if (eq? old 'FAIL) 'FAIL (if ok? 'PASS 'FAIL))) 'PASS)
   (bump! (if ok? 'PASS 'FAIL))
   (printf "~a  ~a~a\n" (if ok? "PASS" "FAIL") name (if (equal? detail "") "" (format "  [~a]" detail)))
   (flush-output))
 (define (not-run name what-the-owner-does)
+  (set! not-run-ids (cons (id-of name) not-run-ids))
   (bump! 'NOT-RUN)
   (printf "NOT RUN  ~a  [owner: ~a]\n" name what-the-owner-does)
   (flush-output))
@@ -683,13 +687,14 @@
   (note "PNGs of the painter in ~a" png-dir))
 
 ;; ================================================================ Cocoa helpers
-(import-class NSObject NSString NSNumber NSDictionary NSMutableDictionary NSEvent NSAutoreleasePool)
+(import-class NSObject NSString NSNumber NSDictionary NSMutableDictionary NSEvent NSAutoreleasePool NSData)
 (define-cstruct _NSPoint ([x _double] [y _double]))
 (define-cstruct _NSSize ([width _double] [height _double]))
 (define-cstruct _NSRect ([origin _NSPoint] [size _NSSize]))
 (define-cstruct _NSRange ([location _ulong] [length _ulong]))
 (define NSNotFound (sub1 (expt 2 63)))
 (define (rect x y w h) (make-NSRect (make-NSPoint x y) (make-NSSize w h)))
+(define (rect->list r) (list (NSPoint-x (NSRect-origin r)) (NSPoint-y (NSRect-origin r)) (NSSize-width (NSRect-size r)) (NSSize-height (NSRect-size r))))
 (define (rx r) (NSPoint-x (NSRect-origin r))) (define (ry r) (NSPoint-y (NSRect-origin r)))
 (define (rw r) (NSSize-width (NSRect-size r))) (define (rh r) (NSSize-height (NSRect-size r)))
 (define (ns str) (tell NSString stringWithUTF8String: #:type _string str))
@@ -705,7 +710,7 @@
   (dynamic-wind void thunk (lambda () (tellv pool release) (end-atomic))))
 (define-syntax-rule (cocoa body ...) (call-cocoa (lambda () body ...)))
 (define (keep o) (tell o retain))
-(define (drop o) (tellv o release))
+(define (release! o) (tellv o release))
 (define (run-now thunk) (thunk))
 
 (define (key-nsevent win chars code #:command? [cmd? #f])
@@ -734,10 +739,13 @@
   (tellv probe release))
 
 ;; The pixels of a view's own drawing: (x y) in the view's points from its top left -> (list r g b).
-(define (view-pixels v r)
+(define (view-pixels v r #:png [png #f])
   (cocoa
    (define rep (keep (tell v bitmapImageRepForCachingDisplayInRect: #:type _NSRect r)))
    (tellv v cacheDisplayInRect: #:type _NSRect r toBitmapImageRep: rep)
+   (when png
+     (define data (tell rep representationUsingType: #:type _uint64 4 properties: (tell NSDictionary dictionary)))
+     (tell #:type _BOOL data writeToFile: (ns (path->string png)) atomically: #:type _BOOL #f))
    (define wide (tell #:type _long rep pixelsWide))
    (define high (tell #:type _long rep pixelsHigh))
    (define row-bytes (tell #:type _long rep bytesPerRow))
@@ -747,7 +755,7 @@
    (define n (* row-bytes high))
    (define copy (make-bytes n))
    (memcpy copy data n)
-   (drop rep)
+   (release! rep)
    (lambda (x y)
      (define px (exact-round (* scale (- x (rx r))))) (define py (exact-round (* scale (- y (ry r)))))
      (if (and (< -1 px wide) (< -1 py high))
@@ -1118,23 +1126,535 @@
 (define rss-samples
   (for/list ([i (in-range cycles)])
     (cycle!)
-    (when (zero? (modulo i 5)) (collect-garbage))
+    (collect-garbage) (sleep/yield 0.02)
     (rss-kb)))
 (sleep/yield 0.3)
 (collect-garbage) (sleep/yield 0.2) (collect-garbage) (sleep/yield 0.2)
 (define freed-views (- probe-deallocs probes-before))
 (define freed-frames (for/sum ([w weak-frames]) (if (weak-box-value w) 0 1)))
 (define (mean xs) (/ (apply + xs) (length xs)))
+(define (slope-mb ys)                       ; least-squares growth per cycle, from samples in KB
+  (define n (length ys)) (define xs (range n))
+  (define mx (mean xs)) (define my (mean ys))
+  (/ (/ (for/sum ([x xs] [y ys]) (* (- x mx) (- y my))) (for/sum ([x xs]) (* (- x mx) (- x mx)))) 1024.0))
 (define rss-first (mean (take rss-samples 5))) (define rss-last (mean (take-right rss-samples 5)))
-(note "A10 ~a cycles: native views freed ~a of ~a; Racket frames collected ~a; RSS first 5 cycles ~a MB, last 5 ~a MB; Racket heap ~a MB"
-      cycles freed-views (* 2 cycles) freed-frames (r1 (/ rss-first 1024.0)) (r1 (/ rss-last 1024.0)) (r1 (/ (current-memory-use) 1048576.0)))
+(note "A10 ~a cycles: native views freed ~a of ~a; Racket frames collected ~a; RSS first 5 cycles ~a MB, last 5 ~a MB, trend ~a MB per cycle; Racket heap ~a MB; RSS per cycle (MB): ~a"
+      cycles freed-views (* 2 cycles) freed-frames (r1 (/ rss-first 1024.0)) (r1 (/ rss-last 1024.0)) (r2 (slope-mb rss-samples)) (r1 (/ (current-memory-use) 1048576.0))
+      (map (lambda (k) (exact-round (/ k 1024.0))) rss-samples))
 (check "A10 release: open-and-close cycles free every canvas and editor view, and neither RSS nor the Racket heap trends upward"
-       (and (>= freed-views (* 2 (- cycles 1))) (< (- rss-last rss-first) (* 25 1024)))
-       (format "~a of ~a views freed (counted in an associated object's -dealloc); RSS ~a -> ~a MB (growth under 25 MB allowed)"
-               freed-views (* 2 cycles) (r1 (/ rss-first 1024.0)) (r1 (/ rss-last 1024.0))))
+       (and (>= freed-views (* 2 (- cycles 1))) (< (slope-mb rss-samples) 1.0))
+       (format "~a of ~a views freed (counted in an associated object's -dealloc); RSS trend ~a MB per cycle (under 1.0 allowed), ~a -> ~a MB"
+               freed-views (* 2 cycles) (r2 (slope-mb rss-samples)) (r1 (/ rss-first 1024.0)) (r1 (/ rss-last 1024.0))))
 
-;; ---------------------------------------------------------------- end (slice 1)
+;; ================================================================ B. NSTableView in a panel%, the comparator
+;; A view-based NSTableView in an NSScrollView, hosted as in docs/spikes/docx-view.rkt: a subview of the
+;; panel's client view (RacketPanelView), autoresizing mask 18, a data source and delegate written in
+;; Racket (define-objc-class, #:async-apply run-now), every stretch of Cocoa work atomic in its own pool.
+(import-class NSView NSTableView NSTableColumn NSScrollView NSTextField NSColor NSFont NSMutableArray NSMutableParagraphStyle)
+(define b-owner-log '())                    ; edits that reached the "owner", newest first: (set row col old new movement)
+(define b-end-edits '())                    ; every controlTextDidEndEditing: (movement text)
+(define b-requests 0)
+(define b-row-min #f) (define b-row-max #f)
+(define table-models (make-hash))           ; table view address -> model
+(define (table-model tv) (hash-ref table-models (cast tv _pointer _intptr) #f))
+(define (reset-requests!) (set! b-requests 0) (set! b-row-min #f) (set! b-row-max #f))
+(define (note-request! row)
+  (set! b-requests (add1 b-requests))
+  (set! b-row-min (if b-row-min (min b-row-min row) row))
+  (set! b-row-max (if b-row-max (max b-row-max row) row)))
+(define (col-model-index col) (string->number (from-ns (tell col identifier))))
+
+(define (new-cell-view)
+  (define tf (tell (tell NSTextField alloc) initWithFrame: #:type _NSRect (rect 0.0 0.0 96.0 18.0)))
+  (tellv tf setBordered: #:type _BOOL #f)
+  (tellv tf setDrawsBackground: #:type _BOOL #f)
+  (tellv tf setEditable: #:type _BOOL #f)
+  (tellv tf setFont: (tell NSFont systemFontOfSize: #:type _double 12.0))
+  (tellv tf setLineBreakMode: #:type _uint64 4)              ; truncate the tail
+  (tellv tf setIdentifier: (ns "cell"))
+  (tell tf autorelease))
+
+(define-objc-class RackmacTableSource NSObject
+  []
+  (-a #:async-apply run-now _long (numberOfRowsInTableView: [_id tv]) (model-rows (table-model tv)))
+  (-a #:async-apply run-now _id (tableView: [_id tv] viewForTableColumn: [_id col] row: [_long row])
+      (note-request! row)
+      (define m (table-model tv))
+      (define mc (col-model-index col))
+      (define tf (or (tell tv makeViewWithIdentifier: (ns "cell") owner: #f) (new-cell-view)))
+      (define merged? (model-span m row mc))
+      (tellv tf setStringValue: (ns (if merged? "" (model-text m row mc))))
+      (tellv tf setDelegate: self)            ; the field, not the table, is sent controlTextDidEndEditing:
+      tf)
+  ;; Return and Tab commit as one owner operation; Escape cancels (the field editor restores the text)
+  (-a #:async-apply run-now _void (controlTextDidEndEditing: [_id note])
+      (define tf (tell note object))
+      (define tv (tell tf superview))
+      (define movement (tell #:type _long (tell (tell note userInfo) objectForKey: (ns "NSTextMovement")) integerValue))
+      (define text (from-ns (tell tf stringValue)))
+      (set! b-end-edits (cons (list movement text) b-end-edits))
+      (define tview (let loop ([v tf]) (cond [(not v) #f] [(tell #:type _BOOL v isKindOfClass: (objc_lookUpClass "NSTableView")) v] [else (loop (tell v superview))])))
+      (when (and tview (memv movement '(16 17 18 0)))
+        (define row (tell #:type _long tview rowForView: tf))
+        (define col (tell #:type _long tview columnForView: tf))
+        (define mc (col-model-index (tell (tell tview tableColumns) objectAtIndex: #:type _ulong col)))
+        (define m (table-model tview))
+        (define old (model-text m row mc))
+        (unless (equal? old text)
+          (model-set! m row mc text)
+          (set! b-owner-log (cons (list 'set row mc old text movement) b-owner-log))))))
+
+;; ---- B4: rectangular selection and merged cells, in a subclass (the lines between B4-BEGIN and B4-END
+;; are counted by the check; its budget is "about 150")
+;; B4-BEGIN
+(struct bsel (ar ac fr fc) #:mutable)                       ; selection in model rows and model columns
+(define table-sel (make-hash))                              ; table view address -> bsel
+(define fill-rect (get-ffi-obj "NSRectFillUsingOperation" #f (_fun _NSRect _ulong -> _void)))
+(define (visual-col tv mc)                                  ; the column's current position (columns can be moved)
+  (for/first ([i (in-range (tell #:type _ulong (tell tv tableColumns) count))]
+              #:when (= mc (col-model-index (tell (tell tv tableColumns) objectAtIndex: #:type _ulong i)))) i))
+(define (cell-at tv ev)                                     ; (cons row model-column) under the event
+  (define p (tell #:type _NSPoint tv convertPoint: #:type _NSPoint (tell #:type _NSPoint ev locationInWindow) fromView: #f))
+  (define r (tell #:type _long tv rowAtPoint: #:type _NSPoint p))
+  (define c (tell #:type _long tv columnAtPoint: #:type _NSPoint p))
+  (and (>= r 0) (>= c 0) (cons r (col-model-index (tell (tell tv tableColumns) objectAtIndex: #:type _ulong c)))))
+(define (cell-rect-in tv r mc)                              ; the slot's rectangle, spacing included
+  (define vc (visual-col tv mc))
+  (define rr (tell #:type _NSRect tv rectOfRow: #:type _long r))
+  (define cr (tell #:type _NSRect tv rectOfColumn: #:type _long vc))
+  (rect (rx cr) (ry rr) (rw cr) (rh rr)))
+(define (union-rect a b)
+  (define x0 (min (rx a) (rx b))) (define y0 (min (ry a) (ry b)))
+  (rect x0 y0 (- (max (+ (rx a) (rw a)) (+ (rx b) (rw b))) x0) (- (max (+ (ry a) (rh a)) (+ (ry b) (rh b))) y0)))
+(define (srgb r g b a) (tell NSColor colorWithSRGBRed: #:type _double r green: #:type _double g blue: #:type _double b alpha: #:type _double a))
+;; B5: hand a key to the frame's on-subwindow-char as a key-event%; #t when racket/gui used it
+(define table-frames (make-hash))                           ; table view address -> its racket/gui frame
+(define (forward-key! tv ev)
+  (define fr (hash-ref table-frames (cast tv _pointer _intptr) #f))
+  (define chars (from-ns (tell ev charactersIgnoringModifiers)))
+  (define flags (tell #:type _uint64 ev modifierFlags))
+  (and fr (positive? (string-length chars))
+       (send fr on-subwindow-char fr (new key-event% [key-code (string-ref chars 0)] [meta-down #t]
+                                          [shift-down (positive? (bitwise-and flags (arithmetic-shift 1 17)))]))))
+(define (b-paint-selection tv)
+  (define sel (hash-ref table-sel (cast tv _pointer _intptr) #f))
+  (when sel
+    (tellv (srgb 0.29 0.49 0.29 0.22) setFill)
+    (for* ([r (in-range (min (bsel-ar sel) (bsel-fr sel)) (add1 (max (bsel-ar sel) (bsel-fr sel))))]
+           [c (in-range (min (bsel-ac sel) (bsel-fc sel)) (add1 (max (bsel-ac sel) (bsel-fc sel))))])
+      (fill-rect (cell-rect-in tv r c) 2))))
+;; Merged cells. The table's own drawRect: is painted UNDER its row views, so it cannot hide the grid lines
+;; inside a merge. Each merge is an overlay view, topmost and transparent to the mouse, that fills the union of
+;; its slots and draws the text once. The table's layout re-places them after every scroll, resize and move.
+(define merge-texts (make-hash))                            ; overlay view address -> text
+(define-objc-class RackmacMergeView NSView
+  []
+  (-a #:async-apply run-now _void (drawRect: [_NSRect r])
+      (tellv (tell NSColor controlBackgroundColor) setFill)
+      (fill-rect (tell #:type _NSRect self bounds) 2)
+      (tell (ns (hash-ref merge-texts (cast self _pointer _intptr) "")) drawInRect: #:type _NSRect (rect 4.0 1.0 (- (rw (tell #:type _NSRect self bounds)) 8.0) (- (rh (tell #:type _NSRect self bounds)) 2.0))
+            withAttributes: (tell NSDictionary dictionaryWithObject: (tell NSFont systemFontOfSize: #:type _double 12.0)
+                                  forKey: (get-ffi-obj "NSFontAttributeName" #f _id))))
+  (-a #:async-apply run-now _id (hitTest: [_NSPoint p]) #f))
+(define table-overlays (make-hash))                         ; table view address -> list of (overlay r0 c0 rs cs)
+(define (place-merges! tv)
+  (for ([o (hash-ref table-overlays (cast tv _pointer _intptr) '())])
+    (define-values (view r0 c0 rs cs) (apply values o))
+    (tellv view setFrame: #:type _NSRect (union-rect (cell-rect-in tv r0 c0) (cell-rect-in tv (+ r0 rs -1) (+ c0 cs -1))))
+    (tellv tv addSubview: view positioned: #:type _long 1 relativeTo: #f)))      ; NSWindowAbove: back on top
+(define (add-merge! tv m r0 c0 rs cs)
+  (define view (tell (tell RackmacMergeView alloc) init))
+  (hash-set! merge-texts (cast view _pointer _intptr) (model-text m r0 c0))
+  (hash-update! table-overlays (cast tv _pointer _intptr) (lambda (l) (cons (list view r0 c0 rs cs) l)) '())
+  (tellv tv addSubview: view))                              ; the table's reference keeps it alive
+(define-objc-class RackmacGridTable NSTableView
+  []
+  (-a #:async-apply run-now _void (mouseDown: [_id ev])
+      (define at (cell-at self ev))
+      (when at (hash-set! table-sel (cast self _pointer _intptr) (bsel (car at) (cdr at) (car at) (cdr at))) (tellv self setNeedsDisplay: #:type _BOOL #t)))
+  (-a #:async-apply run-now _void (mouseDragged: [_id ev])
+      (define at (cell-at self ev))
+      (define sel (hash-ref table-sel (cast self _pointer _intptr) #f))
+      (when (and at sel) (set-bsel-fr! sel (car at)) (set-bsel-fc! sel (cdr at)) (tellv self setNeedsDisplay: #:type _BOOL #t)))
+  ;; keys: a command key the table does not use goes to racket/gui's own dispatch (menus, keymaps), as the
+  ;; docx spike's NSTextView subclass does
+  (-a #:async-apply run-now _void (keyDown: [_id ev])
+      (unless (and (positive? (bitwise-and (tell #:type _uint64 ev modifierFlags) (arithmetic-shift 1 20))) (forward-key! self ev))
+        (super-tell #:type _void keyDown: ev)))
+  (-a #:async-apply run-now _void (layout) (super-tell layout) (place-merges! self))
+  (-a #:async-apply run-now _void (tile) (super-tell tile) (place-merges! self))
+  (-a #:async-apply run-now _void (viewWillDraw) (super-tell viewWillDraw) (place-merges! self))
+  (-a #:async-apply run-now _void (drawRect: [_NSRect r])
+      (super-tell drawRect: #:type _NSRect r)
+      (b-paint-selection self)))
+;; B4-END
+
+(define (ns-mouse type pt win-number)
+  (tell NSEvent mouseEventWithType: #:type _uint64 type location: #:type _NSPoint pt modifierFlags: #:type _uint64 0 timestamp: #:type _double 0.0
+        windowNumber: #:type _long win-number context: #f eventNumber: #:type _long 1 clickCount: #:type _long 1 pressure: #:type _float 1.0))
+
+(define bpanes '())
+(define (open-bpane m #:class [cls NSTableView] #:width [width 1100] #:height [height 640] #:menu? [menu? #f])
+  (define log '())
+  (define frame (new (class frame%
+                       (define/override (on-subwindow-char receiver ev)
+                         (set! log (cons (list (send ev get-key-code) (send ev get-meta-down) (send ev get-alt-down)) log))
+                         (super on-subwindow-char receiver ev))
+                       (super-new)) [label "table grid spike (NSTableView)"] [width width] [height height]))
+  (define win (send frame get-handle))
+  (unless visible?
+    (tellv win setAlphaValue: #:type _double 0.0)
+    (tellv win setIgnoresMouseEvents: #:type _BOOL #t))
+  (define menu-log '())
+  (when menu?
+    (define mb (new menu-bar% [parent frame]))
+    (define file (new menu% [label "File"] [parent mb]))
+    (define edit (new menu% [label "Edit"] [parent mb]))
+    (new menu-item% [label "Save"] [parent file] [shortcut #\s] [callback (lambda (i e) (set! menu-log (cons 'save menu-log)))])
+    (new menu-item% [label "Undo"] [parent edit] [shortcut #\z] [callback (lambda (i e) (set! menu-log (cons 'undo menu-log)))])
+    (new menu-item% [label "Fill Down"] [parent edit] [shortcut #\d] [callback (lambda (i e) (set! menu-log (cons 'fill-down menu-log)))]))
+  (define split (new horizontal-panel% [parent frame]))
+  (define text (new text%))
+  (define editor (new editor-canvas% [parent split] [editor text] [min-width 150] [stretchable-width #f]))
+  (define host (new panel% [parent split]))
+  (send frame show #t)
+  (define host-view (send host get-client-handle))
+  (define-values (scroll tv src)
+    (cocoa
+     (define bounds (tell #:type _NSRect host-view bounds))
+     (define scroll (tell (tell NSScrollView alloc) initWithFrame: #:type _NSRect bounds))
+     (tellv scroll setHasVerticalScroller: #:type _BOOL #t)
+     (tellv scroll setHasHorizontalScroller: #:type _BOOL #t)
+     (tellv scroll setAutoresizingMask: #:type _uint64 18)
+     (define tv (tell (tell cls alloc) initWithFrame: #:type _NSRect bounds))
+     (for ([c (in-range (model-cols m))])
+       (define col (tell (tell NSTableColumn alloc) initWithIdentifier: (ns (number->string c))))
+       (tellv col setWidth: #:type _double 96.0)
+       (tellv col setTitle: (ns (if (model-col-names m) (vector-ref (model-col-names m) c) (format "~a" (add1 c)))))
+       (tellv tv addTableColumn: col)
+       (tellv col release))
+     (tellv tv setRowHeight: #:type _double 18.0)
+     (tellv tv setIntercellSpacing: #:type _NSSize (make-NSSize 1.0 1.0))
+     (tellv tv setGridStyleMask: #:type _uint64 3)
+     (define src (tell (tell RackmacTableSource alloc) init))
+     (hash-set! table-models (cast tv _pointer _intptr) m)
+     (tellv tv setDataSource: src)
+     (tellv tv setDelegate: src)
+     (tellv scroll setDocumentView: tv)
+     (tellv tv release)
+     (tellv host-view addSubview: scroll)
+     (tellv tv reloadData)
+     (values scroll tv src)))
+  (sleep/yield 0.2)
+  (hash-set! table-frames (cast tv _pointer _intptr) frame)
+  (hash 'model m 'frame frame 'win win 'split split 'editor editor 'host host 'host-view host-view 'scroll scroll 'tv tv 'src src
+        'key-log (lambda () log) 'menu-log (lambda () menu-log)
+        'close! (lambda ()
+                  (hash-remove! table-models (cast tv _pointer _intptr))
+                  (for ([h (list table-frames table-sel table-overlays)]) (hash-remove! h (cast tv _pointer _intptr)))   ; a strong reference to the frame would keep it alive
+                  (send frame show #f)
+                  (cocoa (tellv tv setDelegate: #f) (tellv tv setDataSource: #f)
+                         (tellv scroll removeFromSuperview) (tellv scroll release) (tellv src release)))))
+
+(define (bget p k) (hash-ref p k))
+(define row-pitch 19.0)
+(define (scroll-to-row! p row)
+  (cocoa
+   (define clip (tell (bget p 'scroll) contentView))
+   (tellv clip scrollToPoint: #:type _NSPoint (make-NSPoint 0.0 (exact->inexact (* row row-pitch))))
+   (tellv (bget p 'scroll) reflectScrolledClipView: clip)))
+(define (draw-now! p)
+  (cocoa (tellv (bget p 'tv) layoutSubtreeIfNeeded) (tellv (bget p 'scroll) displayIfNeeded)))
+(define (visible-rows p)
+  (cocoa (let* ([tv (bget p 'tv)] [r (tell #:type _NSRange tv rowsInRect: #:type _NSRect (tell #:type _NSRect tv visibleRect))])
+           (cons (NSRange-location r) (NSRange-length r)))))
+
+;; B1-B7 run inside one function so their names do not collide with A's.
+(define (run-b!)
+  ;; ---------------------------------------------------------------- B1 hosting
+  (define bp (open-bpane (make-big-model) #:menu? #t))
+  (define (b-fits? p) (cocoa (equal? (map round (list (rx (tell #:type _NSRect (bget p 'scroll) frame)) (ry (tell #:type _NSRect (bget p 'scroll) frame))
+                                                    (rw (tell #:type _NSRect (bget p 'scroll) frame)) (rh (tell #:type _NSRect (bget p 'scroll) frame))))
+                                     (map round (list (rx (tell #:type _NSRect (bget p 'host-view) bounds)) (ry (tell #:type _NSRect (bget p 'host-view) bounds))
+                                                    (rw (tell #:type _NSRect (bget p 'host-view) bounds)) (rh (tell #:type _NSRect (bget p 'host-view) bounds)))))))
+  (define (b-width p) (cocoa (rw (tell #:type _NSRect (bget p 'scroll) frame))))
+  (define bw0 (b-width bp))
+  (define fits0 (b-fits? bp))
+  (send (bget bp 'frame) resize 900 560)
+  (sleep/yield 0.3)
+  (define bw1 (b-width bp))
+  (define fits1 (b-fits? bp))
+  (send (bget bp 'editor) min-width 400)
+  (sleep/yield 0.3)
+  (define bw2 (b-width bp))
+  (define fits2 (b-fits? bp))
+  (check "B1 hosting: an NSScrollView/NSTableView in the panel's client view (mask 18) follows a window resize and a split resize exactly"
+         (and fits0 fits1 fits2 (< bw1 bw0) (< bw2 bw1))
+         (format "scroll view width ~a -> ~a (window) -> ~a (split); fills the host each time: ~a" (r1 bw0) (r1 bw1) (r1 bw2) (list fits0 fits1 fits2)))
+  (send (bget bp 'editor) min-width 150)
+  (send (bget bp 'frame) resize 1300 900)
+  (sleep/yield 0.3)
+
+  ;; ---------------------------------------------------------------- B2 large data
+  (draw-now! bp)
+  (define b-vis (visible-rows bp))
+  (define b-vis-cols (cocoa (let ([tv (bget bp 'tv)]) (tell #:type _long tv numberOfColumns))))
+  (define b-view-w (cocoa (rw (tell #:type _NSRect (bget bp 'tv) visibleRect))))
+  (define b-steps 200)
+  (define b-max-top (- big-rows (cdr b-vis)))
+  (define step-ms '()) (define step-requests '()) (define outside-requests 0)
+  (for ([i (in-range b-steps)])
+    (define row (quotient (* i b-max-top) (sub1 b-steps)))
+    (reset-requests!)
+    (define t0 (current-inexact-milliseconds))
+    (scroll-to-row! bp row)
+    (draw-now! bp)
+    (define dt (- (current-inexact-milliseconds) t0))
+    (set! step-ms (cons dt step-ms))
+    (set! step-requests (cons b-requests step-requests))
+    (when (and b-row-min (or (< b-row-min (- row 3)) (> b-row-max (+ row (cdr b-vis) 3)))) (set! outside-requests (add1 outside-requests)))
+    (sleep/yield 0.001))
+  (define b-med (median step-ms)) (define b-p95 (percentile step-ms 0.95))
+  (define b-last-vis (visible-rows bp))
+  (note "B2 NSTableView, ~a rows x ~a columns visible of 1,000,000 x 12 (view ~a pt wide): ~a steps end to end, scroll+layout+display median ~a ms, p95 ~a ms, max ~a ms; data requests per step median ~a, max ~a (of ~a visible cells)"
+        (cdr b-vis) b-vis-cols (r1 b-view-w) b-steps (r2 b-med) (r2 b-p95) (r2 (apply max step-ms)) (median step-requests) (apply max step-requests) (* (cdr b-vis) b-vis-cols))
+  (check "B2 large data: scrolling a 1,000,000-row table asks only for visible cells (counted), and the frame time is recorded beside A1's"
+         (and (zero? outside-requests) (< (apply max step-requests) (* 4 (* (cdr b-vis) (max 1 b-vis-cols)))) (>= (+ (car b-last-vis) (cdr b-last-vis)) (- big-rows 2)))
+         (format "no step asked for a row outside the viewport (+/- 3): ~a; busiest step ~a requests; last visible row ~a of ~a; frame time median ~a ms p95 ~a ms (A1's canvas: median ~a ms p95 ~a ms at 2x, cold)"
+                 (zero? outside-requests) (apply max step-requests) (+ (car b-last-vis) (cdr b-last-vis) -1) big-rows (r2 b-med) (r2 b-p95) (r2 a1-med) (r2 a1-p95)))
+  ;; the interactive case: 200 wheel-sized steps (3 rows) through rows not yet shown, beside A1's
+  (define step3-ms
+    (for/list ([i (in-range b-steps)])
+      (define t0 (current-inexact-milliseconds))
+      (scroll-to-row! bp (+ 600000 (* i 3)))
+      (draw-now! bp)
+      (begin0 (- (current-inexact-milliseconds) t0) (sleep/yield 0.001))))
+  (note "B2 NSTableView wheel-sized steps (3 rows): median ~a ms, p95 ~a ms, max ~a ms (A1's canvas, the same steps: median ~a ms, p95 ~a ms)"
+        (r2 (median step3-ms)) (r2 (percentile step3-ms 0.95)) (r2 (apply max step3-ms)) (r2 (median warm-paints)) (r2 (percentile warm-paints 0.95)))
+  (scroll-to-row! bp 0) (draw-now! bp)
+
+  ;; ---------------------------------------------------------------- B3 editing
+  (define (b-edit! p r c new-text key)       ; start editing a cell, replace its text, end with a key; returns the end-edit record
+    (cocoa
+     (define tv (bget p 'tv))
+     (define vc (visual-col tv c))
+     (define tf (tell tv viewAtColumn: #:type _long vc row: #:type _long r makeIfNecessary: #:type _BOOL #t))
+     (tellv tf setEditable: #:type _BOOL #t)
+     (tellv tv editColumn: #:type _long vc row: #:type _long r withEvent: #f select: #:type _BOOL #t)
+     (define ed (tell tf currentEditor))
+     (when ed (tellv ed setString: (ns new-text)))
+     (list tf ed))
+    (sleep/yield 0.05)
+    (define win (bget p 'win))
+    (define editing? (cocoa (let ([ed (tell (tell (tell win firstResponder) class) description)]) (from-ns ed))))
+    (cocoa (tellv win sendEvent: (if (eq? key 'return) (key-nsevent win "\r" 36) (key-nsevent win "\e" 53))))
+    (sleep/yield 0.05)
+    editing?)
+
+  (define b-model (bget bp 'model))
+  (define old-3-2 (model-text b-model 3 2))
+  (set! b-owner-log '()) (set! b-end-edits '())
+  (define editing-class (b-edit! bp 3 2 "edited cell" 'return))
+  (define after-return (list (model-text b-model 3 2) (length b-owner-log) (and (pair? b-owner-log) (list-ref (car b-owner-log) 5)) (and (pair? b-end-edits) (car b-end-edits))))
+  (define old-4-1 (model-text b-model 4 1))
+  (define n-before (length b-owner-log))
+  (void (b-edit! bp 4 1 "should not stick" 'escape))
+  (define after-escape (list (model-text b-model 4 1) (- (length b-owner-log) n-before) (and (pair? b-end-edits) (car b-end-edits))))
+  (define field-after-escape
+    (cocoa (let ([tf (tell (bget bp 'tv) viewAtColumn: #:type _long 1 row: #:type _long 4 makeIfNecessary: #:type _BOOL #t)]) (from-ns (tell tf stringValue)))))
+  (check "B3 editing: an NSTextField in a cell edits through the delegate; Return commits as one owner operation, Escape cancels"
+         (and (equal? editing-class "NSTextView") (equal? (car after-return) "edited cell") (= (cadr after-return) 1) (eqv? (caddr after-return) 16)
+              (equal? (car after-escape) old-4-1) (zero? (cadr after-escape)) (equal? field-after-escape old-4-1))
+         (format "field editor class ~a; Return: model ~s, owner ops ~a, text movement ~a; Escape: model ~s, owner ops added ~a, text movement ~a, field shows ~s"
+                 editing-class (car after-return) (cadr after-return) (caddr after-return) (car after-escape) (cadr after-escape)
+                 (and (caddr after-escape) (car (caddr after-escape))) field-after-escape))
+
+  ;; ---------------------------------------------------------------- B4 rectangular selection and merges
+  (define bp4 (open-bpane (make-big-model) #:class RackmacGridTable))
+  (define tv4 (bget bp4 'tv))
+  (define (window-point-of tv r mc)
+    (cocoa (tell #:type _NSPoint tv convertPoint: #:type _NSPoint (make-NSPoint (+ (rx (cell-rect-in tv r mc)) 20.0) (+ (ry (cell-rect-in tv r mc)) 8.0)) toView: #f)))
+  (define (drag-range! p r0 c0 r1 c1)
+    (define tv (bget p 'tv))
+    (define n (cocoa (tell #:type _long (bget p 'win) windowNumber)))
+    (cocoa (tellv tv mouseDown: (ns-mouse 1 (window-point-of tv r0 c0) n))
+           (tellv tv mouseDragged: (ns-mouse 6 (window-point-of tv r1 c1) n)))
+    (draw-now! p))
+  ;; What is painted: for each visible cell, from AppKit's own cell view geometry (not our helper), is the
+  ;; table's drawing under its top-right corner tinted? Returns the list of (row . model-column) tinted.
+  (define (tinted-cells p rows #:png [png #f])
+    (define tv (bget p 'tv))
+    (define vr (cocoa (tell #:type _NSRect tv visibleRect)))
+    (define px (view-pixels tv vr #:png png))
+    (define base (let* ([f (cocoa (tell #:type _NSRect tv frameOfCellAtColumn: #:type _long 11 row: #:type _long (car rows)))]) (px (+ (rx f) (rw f) -4) (+ (ry f) 3))))
+    (for*/list ([r rows] [vc (in-range (cocoa (tell #:type _long tv numberOfColumns)))]
+                #:when (let ([f (cocoa (tell #:type _NSRect tv frameOfCellAtColumn: #:type _long vc row: #:type _long r))])
+                         (and (> (rw f) 0) (not (near? (px (+ (rx f) (rw f) -4) (+ (ry f) 3)) base 2)))))
+      (cons r (cocoa (col-model-index (tell (tell tv tableColumns) objectAtIndex: #:type _ulong vc))))))
+  (define (expected-selection rows c-lo c-hi) (for*/list ([r rows] [c (in-range c-lo (add1 c-hi))]) (cons r c)))
+  (drag-range! bp4 5 2 7 5)                                                   ; 3 rows x 4 columns
+  (define sel-a (tinted-cells bp4 (range 3 10) #:png (and png-dir (build-path png-dir "nstableview-selection.png"))))
+  (define ok-a (equal? (sort sel-a (lambda (x y) (or (< (car x) (car y)) (and (= (car x) (car y)) (< (cdr x) (cdr y))))))
+                       (expected-selection '(5 6 7) 2 5)))
+  (scroll-to-row! bp4 500000) (draw-now! bp4)
+  (define away (tinted-cells bp4 (range 500000 500006)))
+  (scroll-to-row! bp4 0) (draw-now! bp4)
+  (define back-ok (equal? (length (tinted-cells bp4 (range 3 10))) 12))
+  (scroll-to-row! bp4 6) (draw-now! bp4)                                       ; row 5 is scrolled out, rows 6 and 7 remain
+  (define part (tinted-cells bp4 (range 6 12)))
+  (define part-ok (and (= (length part) 8) (andmap (lambda (x) (<= 6 (car x) 7)) part)))
+  (scroll-to-row! bp4 0) (draw-now! bp4)
+  (cocoa (tellv tv4 moveColumn: #:type _long 3 toColumn: #:type _long 8))      ; model column 3 now sits at position 8
+  (draw-now! bp4)
+  (define moved (tinted-cells bp4 (range 3 10)))
+  (define moved-ok (equal? (sort (map cdr (remove-duplicates moved (lambda (a b) (= (cdr a) (cdr b))))) <) '(2 3 4 5)))
+  (define moved-count (length moved))
+  ;; merged cells: the Docling table, drawn by the same subclass
+  (define dl-model (make-docling-model))
+  (define bp4d (open-bpane dl-model #:class RackmacGridTable #:width 1100 #:height 300))
+  (define tv4d (bget bp4d 'tv))
+  (define merges (for*/list ([r (in-range 6)] [c (in-range 8)] #:when (let ([sp (model-span dl-model r c)]) (and sp (= (vector-ref sp 0) r) (= (vector-ref sp 1) c))))
+                   (let ([sp (model-span dl-model r c)]) (list r c (vector-ref sp 2) (vector-ref sp 3)))))
+  (cocoa (for ([m merges]) (apply add-merge! tv4d dl-model m)) (tellv tv4d reloadData))
+  (sleep/yield 0.2) (draw-now! bp4d) (sleep/yield 0.1) (draw-now! bp4d)
+  ;; Capture the scroll view (probed: capturing this small table's own view came back blank), and convert the
+  ;; table's cell frames into the capture's coordinates.
+  (define sv (bget bp4d 'scroll))
+  (define sv-bounds (cocoa (tell #:type _NSRect sv bounds)))
+  (define merge-px (view-pixels sv sv-bounds #:png (and png-dir (build-path png-dir "nstableview-docling.png"))))
+  (define (frame-of tv r vc)
+    (define f (cocoa (tell #:type _NSRect tv frameOfCellAtColumn: #:type _long vc row: #:type _long r)))
+    (define g (cocoa (tell #:type _NSRect sv convertRect: #:type _NSRect f fromView: tv)))
+    g)                                                     ; probed: this scroll view reports flipped (top-down) coordinates
+  (define wide-merge (for/first ([m merges] #:when (> (cadddr m) 1)) m))
+  (define (interior f) (merge-px (+ (rx f) (rw f) -4) (+ (ry f) 3)))        ; a point clear of text and lines
+  (define wm-first (frame-of tv4d (car wide-merge) (cadr wide-merge)))
+  (define wm-last (frame-of tv4d (car wide-merge) (+ (cadr wide-merge) (cadddr wide-merge) -1)))
+  (define merge-fill (interior wm-last))
+  (define inside-edge (merge-px (+ (rx wm-first) (rw wm-first) 0.5) (+ (ry wm-first) (/ (rh wm-first) 2))))
+  (define plain-cell (frame-of tv4d 3 0))
+  (define plain-fill (interior plain-cell))
+  (define normal-edge (merge-px (+ (rx plain-cell) (rw plain-cell) 0.5) (+ (ry plain-cell) (/ (rh plain-cell) 2))))
+  (define bg-px (list 'merge-fill merge-fill 'plain-fill plain-fill))
+  (define merge-ok (and (near? inside-edge merge-fill 6) (not (near? normal-edge plain-fill 6))))
+  (define b4-lines
+    (let ([ls (file->lines (variable-reference->module-source (#%variable-reference)))])
+      (define a (index-where ls (lambda (l) (regexp-match? #rx"^;; B4-BEGIN" l))))
+      (define b (index-where ls (lambda (l) (regexp-match? #rx"^;; B4-END" l))))
+      (for/sum ([l (take (drop ls (add1 a)) (- b a 1))]) (if (regexp-match? #px"^\\s*(;.*)?$" l) 0 1))))
+  (check "B4 rectangular selection and merges: a subclass tracks a drag and paints a 3 x 4 range that survives scrolling and a column move, and paints the Docling table's merged cells, in about 150 lines"
+         (and ok-a back-ok part-ok moved-ok merge-ok (<= b4-lines 160))
+         (format "~a lines (non-blank, non-comment) between B4-BEGIN and B4-END; range painted right ~a; after scrolling 500,000 rows away (~a tinted there) and back ~a; with its top row scrolled out ~a; after moving a column ~a (~a cells tinted); merged cells (~a of them): grid line inside a merge ~a, between ordinary cells ~a, plain background ~a. Not done in these lines: editing a merged cell, a merged cell's accessibility, keyboard range extension, header selection"
+                 b4-lines ok-a (length away) back-ok part-ok moved-ok moved-count (length merges) inside-edge normal-edge bg-px))
+
+  ;; ---------------------------------------------------------------- B5 keys while the table view is first responder
+  (define (deliver! win chars code) (cocoa (tellv win sendEvent: (key-nsevent win chars code #:command? #t))) (sleep/yield 0.03))
+  ;; control: the same events, delivered the same way ([NSWindow sendEvent:]), while a racket/gui editor-canvas has
+  ;; focus (A's session). If racket/gui's own view did not route them either, this delivery would prove nothing.
+  (set-session-menu-log! s4 '())
+  (select-cell! (session-state s4) 40 1)
+  (begin-edit! s4 "q")
+  (define control-responder (cocoa (class-name (tell (send (session-frame s4) get-handle) firstResponder))))
+  (deliver! (send (session-frame s4) get-handle) "z" 6)
+  (define control-log (reverse (session-menu-log s4)))
+  (end-edit! s4 #f #f)
+  ;; the plain NSTableView of B1-B3, then the subclass that forwards command keys
+  (define win-b (bget bp 'win))
+  (cocoa (tellv win-b makeFirstResponder: (bget bp 'tv)))
+  (define responder (cocoa (class-name (tell win-b firstResponder))))
+  (deliver! win-b "z" 6) (deliver! win-b "s" 1) (deliver! win-b "d" 2)
+  (define plain-menus (reverse ((bget bp 'menu-log))))
+  (define plain-keys (reverse ((bget bp 'key-log))))
+  (define bpk (open-bpane (make-big-model) #:class RackmacGridTable #:menu? #t))
+  (define win-k (bget bpk 'win))
+  (cocoa (tellv win-k makeFirstResponder: (bget bpk 'tv)))
+  (define responder-k (cocoa (class-name (tell win-k firstResponder))))
+  (deliver! win-k "z" 6) (deliver! win-k "s" 1) (deliver! win-k "d" 2)
+  (define sub-menus (reverse ((bget bpk 'menu-log))))
+  (define sub-keys (reverse ((bget bpk 'key-log))))
+  ((bget bpk 'close!))
+  (check "B5 keys while first responder: ⌘Z, ⌘S and ⌘D delivered to the window while the NSTableView has focus reach racket/gui's menus and the frame's key handling (with the subclass forwarding command keys)"
+         (and (pair? control-log) (equal? responder-k "RackmacGridTable") (equal? sub-menus '(undo save fill-down)) (= (length sub-keys) 3))
+         (format "plain NSTableView, first responder ~a: menu callbacks ~a, frame saw ~a keys (nothing reaches racket/gui); control, same delivery with a racket/gui editor-canvas focused (first responder ~a): ~a; the subclass with a keyDown: that forwards command keys to the frame's on-subwindow-char: menu callbacks ~a, frame saw ~a"
+                 responder plain-menus (length plain-keys) control-responder control-log sub-menus (map car sub-keys)))
+  (not-run "B5 keys while first responder, the native pass in a foreground app"
+           "run a build with the table view focused and press ⌘Z, ⌘S and ⌘D; the spike delivers the events with [NSWindow sendEvent:], a background process has no key window, and NSApp's main menu is not the frame's menu bar until the window becomes key")
+
+  ;; ---------------------------------------------------------------- B6 VoiceOver
+  (scroll-to-row! bp 12) (draw-now! bp)
+  (define tv-b (bget bp 'tv))
+  (define (ax-attr o name) (and o (tell #:type _BOOL o respondsToSelector: #:type _SEL (sel_registerName "accessibilityAttributeValue:"))
+                                (tell o accessibilityAttributeValue: (ns name))))
+  (define (ax-range o name) (let ([v (ax-attr o name)]) (and v (tell #:type _NSRange v rangeValue))))
+  (define ax
+    (cocoa
+     (define rows (ax-attr tv-b "AXRows"))
+     (define cols (ax-attr tv-b "AXColumns"))
+     (define n-rows (if rows (tell #:type _ulong rows count) 0))
+     (define want-row 14)                                        ; the table is scrolled so that row 12 is the first visible
+     (define row-el (and (> n-rows want-row) (tell rows objectAtIndex: #:type _ulong want-row)))
+     (define kids (ax-attr row-el "AXChildren"))
+     (define n-kids (if kids (tell #:type _ulong kids count) 0))
+     (define kid (and (> n-kids 1) (tell kids objectAtIndex: #:type _ulong 1)))
+     (define inner (and kid (let ([ks (ax-attr kid "AXChildren")]) (and ks (> (tell #:type _ulong ks count) 0) (tell ks objectAtIndex: #:type _ulong 0)))))
+     (define v (ax-attr inner "AXValue"))
+     (define rr (ax-range kid "AXRowIndexRange")) (define cr (ax-range kid "AXColumnIndexRange"))
+     (list (from-ns (ax-attr tv-b "AXRole")) n-rows (if cols (tell #:type _ulong cols count) 0)
+           (and kid (from-ns (ax-attr kid "AXRole")))
+           (and v (tell #:type _BOOL v isKindOfClass: (objc_lookUpClass "NSString")) (from-ns v))
+           (and rr (NSRange-location rr)) (and cr (NSRange-location cr)) n-kids)))
+  (define ax-expected (and (list-ref ax 5) (>= (list-ref ax 5) 0) (model-text b-model (list-ref ax 5) (list-ref ax 6))))
+  (check "B6 VoiceOver: the native table exposes its rows, columns and each cell's value through the accessibility API"
+         (and (equal? (car ax) "AXTable") (> (cadr ax) 10) (= (caddr ax) 12) (list-ref ax 4) (equal? (list-ref ax 4) ax-expected))
+         (format "table role ~a with ~a row elements and ~a columns; row element 14 has ~a cell elements; the second is an ~a at row ~a, column ~a, whose text field cell has value ~s (the model says ~s)"
+                 (car ax) (cadr ax) (caddr ax) (list-ref ax 7) (list-ref ax 3) (list-ref ax 5) (list-ref ax 6) (list-ref ax 4) ax-expected))
+
+  ;; ---------------------------------------------------------------- B7 release
+  (for ([p (list bp bp4 bp4d)]) ((bget p 'close!)))
+  (define (b-cycle!)
+    (define p (open-bpane (make-big-model)))
+    (cocoa (attach-probe! (bget p 'tv)) (attach-probe! (bget p 'scroll)))
+    (scroll-to-row! p 1000) (draw-now! p)
+    ((bget p 'close!))
+    (sleep/yield 0.01))
+  (collect-garbage)
+  (define b-probes-before probe-deallocs)
+  (define b-rss
+    (for/list ([i (in-range cycles)])
+      (b-cycle!)
+      (collect-garbage) (sleep/yield 0.02)
+      (rss-kb)))
+  (sleep/yield 0.3) (collect-garbage) (sleep/yield 0.2) (collect-garbage) (sleep/yield 0.2)
+  (define b-freed (- probe-deallocs b-probes-before))
+  (define b-rss-first (mean (take b-rss 5))) (define b-rss-last (mean (take-right b-rss 5)))
+  (note "B7 ~a cycles: native views freed ~a of ~a; RSS first 5 cycles ~a MB, last 5 ~a MB, trend ~a MB per cycle; RSS per cycle (MB): ~a"
+        cycles b-freed (* 2 cycles) (r1 (/ b-rss-first 1024.0)) (r1 (/ b-rss-last 1024.0)) (r2 (slope-mb b-rss))
+        (map (lambda (k) (exact-round (/ k 1024.0))) b-rss))
+  (check "B7 release: open-and-close cycles free the table view and its scroll view, and RSS does not trend upward"
+         (and (>= b-freed (* 2 (- cycles 1))) (< (slope-mb b-rss) 1.0))
+         (format "~a of ~a views freed; RSS trend ~a MB per cycle (under 1.0 allowed), ~a -> ~a MB" b-freed (* 2 cycles) (r2 (slope-mb b-rss)) (r1 (/ b-rss-first 1024.0)) (r1 (/ b-rss-last 1024.0))))
+
+
+  (void))
+(run-b!)
+
+;; ---------------------------------------------------------------- summary and the verdict of §9
 (send frame1 show #f)
+(define (pass? id) (eq? (hash-ref by-id id #f) 'PASS))
+(define (all-pass? ids) (andmap pass? ids))
+(define painted-go? (all-pass? '("A1" "A3" "A4" "A5" "A7" "A10")))
+(define cell-bar? (and (not painted-go?) (all-pass? '("A1" "A5" "A7" "A10")) (not (and (pass? "A3") (pass? "A4")))))
+(define nstable-go? (and (not (pass? "A1")) (all-pass? '("B1" "B2" "B3" "B4" "B5" "B7"))))
+(define gating-not-run (remove-duplicates (filter (lambda (id) (member id '("A4" "A5" "A7" "B5"))) not-run-ids)))
 (printf "\n~a PASS, ~a FAIL, ~a NOT RUN\n" (hash-ref tally 'PASS) (hash-ref tally 'FAIL) (hash-ref tally 'NOT-RUN))
+(printf "A: ~a\nB: ~a\n"
+        (string-join (for/list ([id '("A1" "A2" "A3" "A4" "A5" "A6" "A7" "A8" "A9" "A10")]) (format "~a ~a" id (hash-ref by-id id "-"))) ", ")
+        (string-join (for/list ([id '("B1" "B2" "B3" "B4" "B5" "B6" "B7")]) (format "~a ~a" id (hash-ref by-id id "-"))) ", "))
+(printf "VERDICT by §9's rule: ~a~a\n"
+        (cond [painted-go? "GO painted canvas (A1, A3, A4, A5, A7 and A10 pass)"]
+              [cell-bar? "GO painted canvas, editing in the cell bar (A3 or A4 failed; A1, A5, A7, A10 pass)"]
+              [nstable-go? "GO NSTableView (A1 failed; B1 to B5 and B7 pass; B4's selection and merges are in the plan)"]
+              [else "neither branch of the rule is met: the question goes to the owner"])
+        (if (null? gating-not-run) "" (format "; PROVISIONAL, a gating check is NOT RUN: ~a" (string-join gating-not-run ", "))))
 (flush-output)
 (exit (if (zero? (hash-ref tally 'FAIL)) 0 1))
