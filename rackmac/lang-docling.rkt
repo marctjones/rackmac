@@ -8,7 +8,7 @@
 ;; open Docling document; they are in the command palette, not the menus (which show #:when items
 ;; dimmed in every document, and Docling is a niche), and their settings are in Settings.
 (require racket/class
-         "mode.rkt" "command.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt")
+         "mode.rkt" "command.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
 (provide docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -110,6 +110,13 @@
   #:help "Make this list item a bullet, with the bullet the list's other bullets use."
   #:when docling-on-list-item?
   (docling-apply! (current-buffer) list-bulleted))
+
+;; The source page: the page the paragraph came from, with its box (docling-source-page.rkt).
+(define-command (docling-show-source-page)
+  #:title "Show Source Page" #:aliases ("source page" "page image" "provenance" "show page box")
+  #:help "Show the page the paragraph at the cursor came from, with its box outlined, in a window that follows the cursor."
+  #:when docling-shown?
+  (show-source-page!))
 
 (define-command (docling-move-to-furniture)
   #:title "Move to Furniture" #:aliases ("page header" "furniture layer" "docling furniture layer")
