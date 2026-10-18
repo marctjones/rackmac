@@ -49,8 +49,9 @@ dialog; the server question says "not in your Library" only when that is true).
    ⌘S and ⌘W reaching the menus while it has focus. Checks that need Word, which the development Mac lacks.
 6. **DESIGN.md:877 and §14.1** still describe surfaces "built on the same buffer/panel machinery", against §1.
 
-Proposed sessions not yet started: designing a Pollen page preview like Scribble's; fixing the extension guard on an
-uncompiled checkout.
+Proposed sessions not yet started: fixing the extension guard on an uncompiled checkout. A Pollen page preview like
+Scribble's is now a proposal in docs/PUBLISHING-DESIGN.md ("Pollen page preview"), with one owner decision (remembered
+trust per project) and a follow-up fix (Start Pollen Server is open to the local network).
 
 ## Known issues
 
