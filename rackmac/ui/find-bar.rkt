@@ -1,7 +1,10 @@
 #lang racket/base
 ;; The find/replace row(s): native controls between the tabs and the editor. Matching, stepping
 ;; and Replace All are delegated to the pure rackmac/search.rkt so this module only wires
-;; widgets to buffer positions. docs/UI-DESIGN.md section 2, section 7.4.
+;; widgets to buffer positions. docs/UI-DESIGN.md section 2, section 7.4. It searches the current
+;; document (editor.rkt's current-document), a text% or a document a model owns (a .docx): both
+;; give their visible text with positions and select a match by position; only a text% has the
+;; highlight-all wash, which is painted on the text%.
 (require racket/class racket/gui/base
          "../search.rkt" "../editor.rkt" "../doc-text.rkt" "../theme.rkt" "../find-highlight.rkt" "../hook.rkt"
          "icons.rkt" "layout.rkt" "tokens.rkt" "status-bar.rkt")
@@ -111,7 +114,7 @@
     ;; is clamped to the buffer's current length: an edit (including our own Replace All) can
     ;; shrink the buffer out from under a range captured earlier.
     (define (search-scope)
-      (define full (buffer-string (current-buffer)))
+      (define full (send (current-document) document-text #:keep-positions? #t))
       (define len (string-length full))
       (cond
         [(and (send selection-box get-value) sel-range)
@@ -130,11 +133,12 @@
       ;; empty query or no matches (find-matches -> '()) clears it, same as an invalid pattern.
       ;; A different current buffer (a tab switch since the last recompute) drops its own wash
       ;; first, or it would stay painted, stale, until the bar happened to touch it again.
-      (define b (current-buffer))
+      (define b (current-document))
       (when (and highlighted-buffer (not (eq? highlighted-buffer b)))
         (clear-find-highlights! highlighted-buffer))
-      (set! highlighted-buffer b)
-      (set-find-highlights! highlighted-buffer (if (find-error? matches) '() matches))
+      (set! highlighted-buffer (and (is-a? b text%) b))
+      (when highlighted-buffer
+        (set-find-highlights! highlighted-buffer (if (find-error? matches) '() matches)))
       result)
 
     ;; ---- the count area -------------------------------------------------------------------
@@ -165,13 +169,13 @@
         [else
          (define-values (idx wrapped?) (step-match-index matches anchor dir))
          (define m (list-ref matches idx))
-         (send (current-buffer) set-position (car m) (cdr m))
+         (send (current-document) set-position (car m) (cdr m))
          (if mark-stepped?
              (show-count! (format "~a~a of ~a" (if wrapped? "Wrapped · " "") (add1 idx) (format-count (length matches))) 'accent)
              (show-count! (count-phrase (length matches)) 'accent))
          #t]))
 
-    (define (live-search!) (step! 'forward (send (current-buffer) get-start-position) #f))
+    (define (live-search!) (step! 'forward (send (current-document) get-start-position) #f))
     (define (options-changed!) (live-search!))
 
     ;; Ranges are positions into the text as it was at the last recompute; an edit to the
@@ -180,19 +184,19 @@
     ;; live count current, which nothing did before). Ignores an edit to any other buffer.
     (add-hook! 'text-edited
                (lambda (b s old-end new-len)
-                 (when (and (eq? b highlighted-buffer) (eq? b (current-buffer)))
+                 (when (and (eq? b highlighted-buffer) (eq? b (current-document)))
                    (show-live-count! (recompute-matches!)))))
 
     ;; ---- public API (frame.rkt delegates find!/replace-*!/set-find-options! here) -------
     (define/public (find! dir #:from-start? [from-start? #f])
-      (define b (current-buffer))
+      (define b (current-document))
       (define anchor (cond [from-start? (send b get-start-position)]
                            [(eq? dir 'forward) (send b get-end-position)]
                            [else (send b get-start-position)]))
       (step! dir anchor #t))
 
     (define/public (replace-current!)
-      (define b (current-buffer))
+      (define b (current-document))
       (define query (send find-field get-value))
       (define sel (selection-string b))
       (define-values (case? word? regex?) (current-options))
@@ -206,7 +210,7 @@
       (find! 'forward))
 
     (define/public (replace-all!)
-      (define b (current-buffer))
+      (define b (current-document))
       (define query (send find-field get-value))
       (define replacement (send replace-field get-value))
       (define-values (case? word? regex?) (current-options))
@@ -240,7 +244,7 @@
       (show-live-count! (recompute-matches!)))
 
     (define/public (show! replace?)
-      (define b (current-buffer))
+      (define b (current-document))
       (define sel (selection-string b))
       (set! sel-range (and (> (string-length sel) 0) (cons (send b get-start-position) (send b get-end-position))))
       (when (and sel-range (not (regexp-match? #rx"\n" sel))) (send find-field set-value sel))
