@@ -4,7 +4,8 @@
 ;; children, like keymaps), and are unloaded with the extension that added them.
 (require racket/list "owner.rkt" "hook.rkt" "mode.rkt" "definition-site.rkt")
 (provide (struct-out toolbar-item) add-toolbar-item! remove-toolbar-item!
-         toolbar-items toolbar-items-for toolbar-groups)
+         toolbar-items toolbar-items-for toolbar-groups
+         set-toolbar-layout! toolbar-layout-added toolbar-layout-hidden toolbar-remove-handler)
 
 ;; group: a symbol; groups appear in the order they were first used. end?: pushed to the
 ;; right-hand end of the bar (e.g. "Search commands"). items: #f for an ordinary button that
@@ -26,6 +27,23 @@
 (define (toolbar-groups) groups)
 
 (define (changed!) (run-hook 'toolbar-changed))
+
+;; The person's layout (<config>/toolbar.rkt, read by rackmac/toolbar-file.rkt): buttons they added
+;; and buttons they hid, each (cons command language-or-#f). An overlay that toolbar-items-for
+;; applies, never a change to the registry, so reloading the file cannot disturb what extensions
+;; added (whose undo puts back the list as it was). A hidden (command . #f) hides that command's
+;; button in every Language; an added one goes in a group of its own after the others.
+(define layout-added '())
+(define layout-hidden '())
+;; What a button's Remove from Toolbar does: command -> any, or #f for no such item (the window
+;; offers it only once rackmac/toolbar-file.rkt, which writes the layout, has set this).
+(define toolbar-remove-handler (make-parameter #f))
+(define (toolbar-layout-added) layout-added)
+(define (toolbar-layout-hidden) layout-hidden)
+(define (set-toolbar-layout! added hidden)
+  (set! layout-added added)
+  (set! layout-hidden hidden)
+  (changed!))
 
 ;; Adding the same command again (for the same mode) replaces it rather than duplicating.
 ;; add-toolbar-item! is a macro over add-toolbar-item!* (definition-site.rkt): a call records where
@@ -63,11 +81,31 @@
 ;; only the items that apply without one.
 (define (toolbar-items-for mode-name #:document? [document? #t])
   (define chain (map mode-name* (mode-chain mode-name)))
-  (define visible (filter (lambda (x) (and (or (not (toolbar-item-mode x)) (memq (toolbar-item-mode x) chain))
-                                           (or document? (not (toolbar-item-document? x)))))
-                          items))
+  (define (applies? mode) (or (not mode) (memq mode chain)))
+  (define (hidden? command mode)
+    (for/or ([h (in-list layout-hidden)])
+      (and (eq? (car h) command) (or (not (cdr h)) (eq? (cdr h) mode)))))
+  (define registered
+    (filter (lambda (x) (and (applies? (toolbar-item-mode x))
+                             (or document? (not (toolbar-item-document? x)))
+                             (not (hidden? (toolbar-item-command x) (toolbar-item-mode x)))))
+            items))
+  ;; the person's own buttons: each once, not one the bar already shows, never without a document
+  (define added
+    (if document?
+        (for/fold ([acc '()] #:result (reverse acc)) ([a (in-list layout-added)])
+          (if (or (not (applies? (cdr a)))
+                  (memq (car a) (map toolbar-item-command registered))
+                  (memq (car a) (map toolbar-item-command acc)))
+              acc
+              (cons (toolbar-item (car a) layout-group (cdr a) #f #f #f #t) acc)))
+        '()))
+  (define visible (append registered added))
   (define (in-group g end?) (filter (lambda (x) (and (eq? (toolbar-item-group x) g) (eq? (toolbar-item-end? x) end?))) visible))
-  (filter pair? (append (for/list ([g groups]) (in-group g #f))
-                        (for/list ([g groups]) (in-group g #t)))))
+  (define gs (if (memq layout-group groups) groups (append groups (list layout-group))))
+  (filter pair? (append (for/list ([g gs]) (in-group g #f))
+                        (for/list ([g gs]) (in-group g #t)))))
+
+(define layout-group 'yours)       ; the group the person's own buttons go in
 
 (define (mode-name* m) (mode-name m))

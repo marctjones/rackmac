@@ -139,8 +139,18 @@
       (and b (car (hash-ref shown-checked b (cons #f #f)))))
 
     ;; Hover hint: the command and its shortcut in the status bar (there is no tooltip API).
-    ;; Hover shows the hint; a right-click offers Show Definition, of the command the button runs
-    ;; (what a person asking "where is this?" wants), else of the line that put it on the toolbar.
+    ;; Hover shows the hint; a right-click offers Remove from Toolbar (written to <config>/toolbar.rkt,
+    ;; rackmac/toolbar-file.rkt) and Show Definition, of the command the button runs (what a person
+    ;; asking "where is this?" wants), else of the line that put it on the toolbar.
+    (define/public (button-menu name [it #f])
+      (define m (or (definition-menu (list (cons 'command name)
+                                           (cons 'toolbar-item (cons name (and it (toolbar-item-mode it))))))
+                    (new popup-menu%)))
+      (define remove! (toolbar-remove-handler))
+      (when remove!
+        (new menu-item% [parent m] [label "Remove from Toolbar"]
+             [callback (lambda (item e) (remove! name))]))
+      (and (pair? (send m get-items)) m))
     (define/override (on-subwindow-event receiver e)
       (define name (hash-ref buttons receiver #f))
       (when name
@@ -153,8 +163,7 @@
          (define it (hash-ref button-items receiver #f))
          (define-values (sx sy) (send receiver client->screen (send e get-x) (send e get-y)))
          (define-values (x y) (send this screen->client sx sy))
-         (popup-definition-menu! this (list (cons 'command name)
-                                            (cons 'toolbar-item (cons name (and it (toolbar-item-mode it)))))
-                                 x y)
+         (define m (button-menu name it))
+         (when m ((definition-popup-shower) this m x y))
          #t]
         [else (super on-subwindow-event receiver e)]))))

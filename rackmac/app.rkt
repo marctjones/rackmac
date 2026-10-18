@@ -44,6 +44,7 @@
          "projection-commands.rkt"       ; Open as Document, for the lists that are not documents
          "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason
          "shortcuts-file.rkt"            ; <config>/shortcuts.rkt, #lang rackmac/keymap
+         "toolbar-file.rkt"              ; <config>/toolbar.rkt, #lang rackmac/toolbar; Add to Toolbar…
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main)
@@ -64,6 +65,7 @@
   (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
   (maybe-skip-start-screen!)         ; #277: honors "skip the start screen" if nothing opened above
   (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
+  (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)
   (when (smoke-requested?) (exit (if (run-smoke! f args) 0 1)))
   (send f show #t)
