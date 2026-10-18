@@ -37,8 +37,8 @@ a Language whose model owns the document attaches it, `rackmac/document-view.rkt
 those rows are in the files' headers and in `git log`.
 
 **Built on branch `claude/docx-editing-core-545ed8`** (cut from `claude/angry-wing-f0de99` at `d8cd58a`, which holds
-`rd-view-budget`, `0d350a2`; **not pushed, not merged**). Full procedure at `d721dea`: app suite 1,412 tests (8 of them
-new), rackmac-docx 125 (22 new), all passing. Commits: `dbaaf95` **rd-ops** (#447), `d721dea` **rd-save** (#452).
+`rd-view-budget`, `0d350a2`; **not pushed, not merged**). At `d721dea` the app suite (1,412 tests, 8 of them new) and
+`raco test rackmac-docx` (125, 22 new) passed; rackmac-markdown and rackmac-lens were not run (untouched). Commits: `dbaaf95` **rd-ops** (#447), `d721dea` **rd-save** (#452).
 
 - **rd-ops: `rackmac-docx/ops.rkt`, exported through `main.rkt` with contracts.** An immutable `edit-state` (the
   `docx`, an anchor version counter, undo and redo stacks of earlier `docx` values, a track hook). Every operation is
@@ -100,7 +100,8 @@ new), rackmac-docx 125 (22 new), all passing. Commits: `dbaaf95` **rd-ops** (#44
    (or agree a better hook with Track 0) so a crash loses at most one interval; tests call `autosave-buffer!` directly.
 4. A restore from a backup builds a fresh edit state (version 0, an empty undo log): recovery.rkt marks the tab modified
    but the document's `is-modified?` is #f until the next edit; make the restored document modified.
-5. Flip `docx-editing-enabled`; the banner's "Edit Anyway" for protected documents and the tracked-changes-only case
+5. Flip `docx-editing-enabled`. After Save a Copy from a tab that was read-only because of the original's owner file,
+   `read-only-reason` still describes the old path: clear it for the copy when flipping the default; the banner's "Edit Anyway" for protected documents and the tracked-changes-only case
    (edit in track mode) wait for rd-track.
 Then, as §8 lists: `rd-surface-edit`, `#449` (editing commands: toggles against `run-format`), `rd-track` (#497),
 `rd-comments-edit` (#499: replies, resolve; `add-comment` makes top-level comments only), `rd-footnotes`, `rd-tables`
