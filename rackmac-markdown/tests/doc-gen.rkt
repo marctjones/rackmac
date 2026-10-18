@@ -10,8 +10,7 @@
 ;; block rules changed in CommonMark 0.31); a tab opening a fenced-code line (the package
 ;; expands it); a tab in a line's trailing whitespace (cmark strips it, the package keeps it);
 ;; indented code directly inside a list item (a blank line it absorbs makes cmark's list loose,
-;; not the package's); a setext underline right after a definition (cmark and the spec text
-;; differ there, so neither is a fair oracle); a reference definition inside a list item (the
+;; not the package's); a reference definition inside a list item (the
 ;; package does not count the blank line after an item left empty by one); an unclosed fence
 ;; (its content would take later lines' tabs); a soft break inside an image description (cmark
 ;; writes a space in the alt text, the package a newline).
@@ -85,15 +84,11 @@
       [(8) (if in-item? (plain (list (pick words))) (plain (list (format "[~a]: ~a~a" (pick labels) (pick '("/u" "<a b>" "/v")) (pick '("" " \"T\"" "\n  'two'"))))))]
       [(9 10) (quote-block depth)]
       [else (list-block depth)]))
-  ;; blocks separated by a blank line, or (one time in five) not; always after a definition
+  ;; blocks separated by a blank line, or (one time in five) not
   (define (blocks depth n [in-item? #f])
-    (let loop ([k (add1 (rnd n))] [acc '()] [after-def? #f])
+    (let loop ([k (add1 (rnd n))] [acc '()])
       (if (= k 0) acc
-          (let* ([b (block depth in-item?)]
-                 [def? (and (pair? b) (regexp-match? #rx"^\\[[^]]*\\]: " (cdr (car b))))])
-            (loop (sub1 k)
-                  (append acc (if (null? acc) '() (if (or after-def? (chance 0.8)) (plain '("")) '())) b)
-                  def?)))))
+          (loop (sub1 k) (append acc (if (null? acc) '() (if (chance 0.8) (plain '("")) '())) (block depth in-item?))))))
   ;; one prefix per quote, so its content stays aligned
   (define (quote-block depth)
     (define prefix (pick '("> " ">" " > ")))

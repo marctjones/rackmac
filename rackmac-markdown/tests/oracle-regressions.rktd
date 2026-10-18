@@ -13,6 +13,8 @@
   "blocks.rkt: a blank line inside a fenced code block made the list loose (cmark: no last_line_blank on a fence)")
  ("- a\n\n  [r]: /u\n" "<ul>\n<li>a</li>\n</ul>\n"
   "blocks.rkt: a definition after a blank line made the item loose; cmark unlinks definition-only paragraphs before judging tightness")
+ ("[a]: /u\n---\n" "<p>---</p>\n"
+  "blocks.rkt: `---` after a definition-only paragraph was a thematic break (as commonmark.js has it); cmark's setext branch matches, finds no content, and the line stays paragraph text")
  (">     \tx\n" "<blockquote>\n<pre><code>\tx\n</code></pre>\n</blockquote>\n"
   "blocks.rkt: a whole tab after consumed indentation (starting off a tab stop) was taken as partially consumed")
  ("   ```\n   \tbaz\n   ```\n" "<pre><code>\tbaz\n</code></pre>\n"
@@ -37,6 +39,4 @@
   "package: the blank line ending a type 7 HTML block leaves the list tight; cmark flags the HTML block")
  ("    a\n     \n" "<pre><code>a\n</code></pre>\n"
   "package keeps a trailing whitespace-only line of an indented code block; the spec drops it")
- ("[a]: /u\n---\n" "<hr />\n"
-  "package keeps `---` after a definition-only paragraph as paragraph text (as cmark's blocks.c appears to); the spec's precedence rule and commonmark.js make it a thematic break, which we follow")
 )

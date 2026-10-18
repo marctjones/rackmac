@@ -642,10 +642,15 @@
         (close-block! leaf)
         (open-new-blocks! (parent-of doc leaf) source offset column content-end #f)]
        ;; A setext underline needs paragraph text left after the leading reference
-       ;; definitions are taken out (spec examples 215-216); otherwise the line is ordinary.
+       ;; definitions are taken out (spec example 216); otherwise the line is paragraph text --
+       ;; also a `---` underline, which cmark does not then try as a thematic break (the setext
+       ;; branch of its block-start chain matched).
        [(and (try-setext source offset column content-end)
-             (not (only-link-ref-defs? source (leaf-lines leaf)))
-             (try-setext source offset column content-end))
+             (only-link-ref-defs? source (leaf-lines leaf)))
+        (define-values (src-start vindent) (paragraph-line-start source offset column content-end))
+        (add-line! leaf src-start content-end vindent)
+        (touch-path! full-path content-end)]
+       [(try-setext source offset column content-end)
         => (lambda (level)
              (set-mblk-kind-heading! leaf level)
              (let*-values ([(ns nc) (scan-indent source offset column content-end)]

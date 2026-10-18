@@ -2,10 +2,11 @@
 ;; A document "modulo positions" (design §5, mdlib-serialize #327): the tree as an s-expression
 ;; without spans, tokens, segments or the source text, with what the serializer normalizes on
 ;; purpose left out -- setext versus ATX, fenced versus indented code and the fence character,
-;; bullet characters and ordered delimiters, where reference definitions stand (they are
-;; listed in document order, apart from the tree) -- and adjacent text nodes merged. Two
+;; bullet characters and ordered delimiters, where reference definitions stand (apart from
+;; the tree, each normalized label with its first definition, which is what links resolve
+;; to) -- and adjacent text nodes merged. Two
 ;; documents with equal skeletons render the same and index the same.
-(require racket/list racket/string "../main.rkt" "../inlines.rkt")
+(require racket/list racket/string "../main.rkt" "../inlines.rkt" "../refs.rkt")
 (provide document-skeleton)
 
 (define (document-skeleton doc)
@@ -38,7 +39,11 @@
       [else (list 'unknown b)]))
   (define (blks bs) (filter values (map blk bs)))
   (define tree (blks (document-children doc)))
-  (list tree (reverse defs)))
+  (define refmap ; normalized label -> first (dest title)
+    (for/fold ([h (hash)]) ([d (in-list (reverse defs))])
+      (define k (normalize-label (first d)))
+      (if (hash-has-key? h k) h (hash-set h k (cdr d)))))
+  (list tree (sort (hash->list refmap) string<? #:key car)))
 
 (define (cell c) (inls (cell-relative-inlines c) (inline-cell-content c)))
 
