@@ -54,9 +54,10 @@ Rules for anyone (person or agent) changing this repository.
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
-  collection `rackmac`, `rackmac/info.rkt`) and `rackmac-markdown/` the library package; tests/,
-  tools/ and docs/ are never installed. Install both in one command from the checkout root, both
-  copied or both linked: `raco pkg install --auto ./rackmac-markdown ./rackmac` (or with `--link`);
+  collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/` and `rackmac-docx/` (the Word core,
+  docs/RICH-DOCUMENTS-DESIGN.md) are the library packages it depends on; tests/, tools/ and docs/
+  are never installed. Install all three in one command from the checkout root, all copied or all
+  linked: `raco pkg install --auto ./rackmac-markdown ./rackmac-docx ./rackmac` (or with `--link`);
   `commonmark-lib` is an optional build-only oracle dependency of the library, fetched by `--auto`.
   Then `(require rackmac/api)` and `#lang rackmac` resolve anywhere, and
   `racket -l- rackmac/app [file ...]` launches the installed app. Do not install `.` itself: a

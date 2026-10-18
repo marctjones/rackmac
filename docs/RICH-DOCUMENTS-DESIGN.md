@@ -23,66 +23,99 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (2026-10-17)
+## Status and next steps (2026-10-17, second session)
 
-The brief for the session that continues Track 1 from main.
+The brief for the session that continues Track 1. Read docs/TRACKS.md and DESIGN.md §1 first.
 
-**Built**, on branch `claude/lucid-torvalds-848f21`, which merged main at `09e798a` (Track 0's codec and Track 3's panel).
-At that point the app suite passed 1,095 tests and the core 103.
-- **The `rackmac-docx` core** (pure Racket, `raco test rackmac-docx`):
-  - `00f52a9`: package, XML and model, with the round-trip test against a corpus.
-  - `550f774`: accept and reject.
-  - `adbc37c`: compare into a redline .docx, with a command line, `racket rackmac-docx/compare.rkt original revised redline`.
-  - `4fc9304`: numbering and comments.
-  - `573490d`: effective formatting, unique paragraph IDs, and the 10 MB benchmark.
-  - `e252e2e`: the view's projection, with comment anchors and suggestions.
-  - `d57ca98`: labelled placeholders, the content report and protection. The command line is
-    `racket rackmac-docx/report.rkt file.docx`.
-  - `639f133`: moves; themes, tab stops, borders and shading.
-  - `41a02a2`: headers, footers and notes; scrub; fields.
-- **The native view spike:** `9ce21cd`, GO with conditions (`docs/spikes/docx-view.md`).
+**Built and merged to main** (`09534c5`): the `rackmac-docx` core (pure Racket, 103 tests in `raco test
+rackmac-docx`; `00f52a9` package and model, `550f774` accept/reject, `adbc37c` compare, `4fc9304` numbering and
+comments, `573490d` formatting and IDs, `e252e2e` projection, `d57ca98` report and protection, `639f133` moves,
+themes, tabs, borders, `41a02a2` stories, scrub, fields) and the view spike (`9ce21cd`, GO with conditions,
+`docs/spikes/docx-view.md`).
 
-**Next, in order** (sizes as in §8; `L` is three to five days):
-1. **`rd-surface` (L) with `rd-view-read` (L), built together.**
-   - The `.docx` document implements Track 0's `document<%>` (`rackmac/document.rkt`); `commands.rkt` and
-     `current-document` move onto it.
-   - `frame.rkt` shows a view that is not an `editor-canvas%`, using Track 3's right-hand slot (`register-right-slot!`).
-   - The pane is the spike's NSTextView, turning `docx-projection` spans into attributes.
-   - `rd-banner` (M) shows `docx-report`.
-2. **`rd-open` (M):** `define-mode` for .docx with `#:files '("*.docx")`, a `#:sniff` for the zip signature, and a
-   `#:codec` whose load half calls `open-docx` on the bytes. It opens read-only through `set-read-only!`.
-3. **`rd-comments-pane` (M):** the annotation provider. It is built on Track 3's `de853d1`, so merge main once that is
-   there.
-   - `make-annotation` with keywords only.
-   - The locator is `((block-id . offset) . (block-id . offset))`.
-   - Formatting-only changes get a `detail`, replies their `w:id`, and Accept and Reject an `outcome`.
-4. **The other read-side rows from §8:** `rd-protection-ui` (M), `rd-fields-ui` (S), `rd-scrub-ui` (S),
-   `rd-stories-view` (M), `rd-tabs-view` (M), `rd-page-estimate` (S) and `rd-compare-ui` (S).
-5. **Editing** (Phase 3): `rd-ops` (L), which waits on decision 1 below, then `rd-view-edit`, `rd-surface-edit`,
-   `rd-footnotes`, `rd-tables` and `rd-save`. After that come Phase 4 (gate C) and Phase 5.
+**Built on branch `claude/determined-galileo-bf4e84`** (cut from main at `3b80380`; not merged yet). At `da6287a` the
+full procedure passed: app suite 1,237 tests, rackmac-markdown 158, rackmac-lens 5, rackmac-docx 103.
+- `7872ebb` **rd-surface.** A tab stays a `buffer%`; a Language whose model owns the document attaches it
+  (`rackmac/document-view.rkt`: `attach-document!`, `buffer-document`, `document-view<%>` = document<%> plus
+  `make-view`, `release-view!`, `select-all`, `print-document!`). `current-document` (editor.rkt) is the attached
+  document or the tab. commands.rkt: the Edit commands go through it; commands about a text%'s lines, words and
+  caret are `#:when text-document?`; the palette lists only what applies to a document that is not a text% (Explain
+  a Command lists all); nothing computes from positions unless the document is a text%, so Track 4's tables fit.
+  frame.rkt shows a document's own view in the canvas's place, one per tab, released on close or replacement.
+  The find bar searches `current-document`. Track 3's three requests: Copy, Select All, Find and Save act on the
+  focused list first (`projection-in-focus`, Save off with "A list is not a file…"); the Go to Tab loop's
+  `#:site`; "Defined in … line N" in Explain a Command and the palette footer (`command-site-label` in
+  ui/palette.rkt), plus Show Definition of a Command… (palette only). Tests: tests/document-surface-test.rkt.
+- `1ae829c` **rd-view-read, rd-banner, rd-open's plumbing.** `docx-document.rkt` (the document's text is the
+  projection's lines, cells row by row; positions = storage indices; locators convert both ways),
+  `docx-render.rkt` (paragraph and run looks as plain data), `docx-view.rkt` (the NSTextView; selectable, not
+  editable; selection both ways; labels drawn in `drawRect:`; command keys to Rackmac's keymaps; caps and small
+  caps synthesized in glyph generation; released on close), `docx-banner.rkt` (read-only reason and content
+  warnings, Show Details, Open in Word), `lang-docx.rkt` (`docx-mode`: `#:files`, `#:sniff` for a zip with a
+  `word/` entry, `#:codec`; read-only; an unreadable file says why and Save keeps its bytes; the tab holds the
+  document's text as derived, locked text for word count). The app depends on rackmac-docx (info.rkt, CI's install
+  step, build-mac-app.rkt, DEVELOPMENT.md). Tests: tests/docx-view-test.rkt, tests/docx-document-test.rkt.
+- `e15e3c2` **rd-comments-pane.** `docx-comments.rkt`, the provider for `docx-mode`: threads with replies (each
+  keeping its `w:id`), resolved state, tracked changes as suggestions, `((block-id . offset) . (block-id . offset))`
+  anchors, `#:ids-at-selection`; read-only with the tab's reason. Every change has a `detail` ("Formatting",
+  "Inserted “…”", "Deleted “…”") because the panel quotes only offset ranges. Tests: tests/docx-comments-test.rkt.
+- `00e8f09` **rd-open, the rest.** The Mac app declares .docx (Open With, Alternate rank); `docx-search-text` (the
+  accepted text, for a search index).
+- `da6287a` Review fixes: labels drawn only in the dirty rectangle (a 4,000-paragraph, about 200-page document
+  opens and draws in about 1.4 s through `open-file!`, tested under 2 s); a view's key callback never evaluates
+  a `#:when` (a bound key is taken and its command queued); Set Language… is text-only.
+
+**Next, in order:**
+1. The other read-side rows from §8: `rd-protection-ui` (M: restrictions in the banner; read-only with Word's
+   owner file `~$…` beside it; Remove Protection… writing a copy, with `override-warning` and an Activity line;
+   Edit Anyway waits for editing), `rd-fields-ui` (S: stale cross-references in the banner; Update Cross-References
+   writing a copy until editing), `rd-scrub-ui` (S: File > Prepare to Send…, `scrub-package`'s choices, a copy beside
+   the original), `rd-stories-view` (M: headers, footers and notes read-only, a pane below the text),
+   `rd-tabs-view` (M: NSTextTable blocks from `line-cell`, merged cells, tab leaders, borders and shading),
+   `rd-page-estimate` (S: page breaks drawn, an approximate page count), `rd-compare-ui` (S: File > Compare
+   Documents…, `compare-files` with `author-name`, open the redline; Export PDF from the view).
+2. Markup choices (All Markup is the only one): Simple Markup, No Markup and Original need hiding text the storage
+   holds; decide with the owner whether a projection per markup (with its own position map) is worth it.
+3. Editing (Phase 3): `rd-ops` first, which waits on decision 1 below; then `rd-view-edit` (the spike's
+   refuse-and-reproject delegate, marked text), `rd-surface-edit`, `rd-footnotes`, `rd-tables`, `rd-save`.
+
+**Requests to other owners** (not Track 1's files):
+- `library/index.rkt`: index `.docx` through `lang-docx.rkt`'s `docx-search-text` (rd-open's acceptance: search
+  finds its words and skips deleted text). Today the index skips .docx.
+- Track 3: the panel's `annotation-quote` reads only offset ranges; a provider `#:quote` would let a .docx
+  suggestion read "Replace “…” with “…”" like a note's instead of using `detail`.
+- Files outside Track 1's table edited on this branch, for the lead to check: ui/palette.rkt (Track 3's request),
+  tests/lib-sidebar-test.rkt, tests/app-icon-test.rkt, .github/workflows/test.yml, tools/build-mac-app.rkt,
+  docs/DEVELOPMENT.md, rackmac/info.rkt.
 
 **Open decisions and checks for the owner:**
 1. The wording of `PRODUCT.md:83`, foundations item 8. It gates `rd-ops`, comment editing and track-changes editing.
-2. Two checks at the keyboard, in the real view: input methods, dictation, autocorrect and smart quotes; and ⌘S/⌘W
-   reaching racket/gui's menus while the text view has focus.
-3. Checks that need Word, which the development Mac lacks:
-   - Word opens our saved and redlined files without a repair prompt;
-   - numbering matches Word's PDF output;
-   - what REF's `\n` and `\w` switches produce;
-   - toggle properties within `basedOn` chains.
+2. Checks at the keyboard, in the real view (unverified): input methods, dictation, autocorrect and smart quotes;
+   ⌘S/⌘W while the view has focus (racket/gui's menus carry no shortcuts, so the view's `keyDown:` sends them to
+   Rackmac's keymaps: check they arrive); a real click in and out; trackpad scrolling.
+3. Checks that need Word (unverified): Word opens our saved and redlined files without a repair prompt; numbering
+   matches Word's PDF; REF's `\n` and `\w`; toggle properties within `basedOn` chains.
+4. Not checked yet: rd-view-read's goldens at 1× and 2× (the tests read storage attributes and count label draws
+   instead).
 
 **Gotchas:**
-- **Autorelease pools.** Do Cocoa work in atomic mode inside an autorelease pool of its own, and retain anything kept.
-  This is racket/gui's rule (`gui-lib/mred/private/wx/cocoa/README.txt:12-16`); breaking it caused the spike's two
-  crashes. Build TextKit 1 explicitly. Command keys that no menu takes arrive in the view's `keyDown:`.
-- **Small caps.** Times New Roman has no small-caps feature, so the view must synthesize them without changing the
-  storage's characters.
-- **Stale compiled files.** Run `raco make` on the modules and the tests before `raco test`. Otherwise you get
-  `instantiate-linklet: mismatch` errors, for example after a struct changes.
-- **Offsets in `document<%>`.** Its selection, copy, find and insert must not assume offset ranges: Track 4's tables
-  select cell ranges.
-- **Merging `main`.** Merges into the local `main` are not pushed to `origin`, so the host's sync-with-base tool,
-  which fetches `origin`, misses them. Use `git merge main`, after checking that no protected `.claude` path changed.
+- **Autorelease pools.** Cocoa work runs atomically in an autorelease pool of its own (`cocoa` in docx-view.rkt), and
+  what is kept is retained (racket/gui's `cocoa/README.txt:12-16`). Cocoa callbacks (`-a` methods) run atomically:
+  do quick work only and `queue-callback` anything that runs hooks, commands or `#:when` thunks.
+- **`define-objc-class` chains `dealloc` itself**: a `dealloc` method that also calls `super-tell dealloc` frees
+  twice ("invalid memory reference" on the next yield).
+- **`(/ 0 255.0)` is exact 0**, which `_double` refuses: `exact->inexact` colour components.
+- **TextKit takes metrics from the storage's font**, not from `setGlyphs:…font:`: small caps put the smaller font on
+  the lowercase letters in the storage and only swap glyphs in the delegate.
+- **`delete-child` needs an active child**: `change-children` alone removes a view from the tab panel.
+- **A hidden window's host panel starts at 0 × 0**: the scroll view's frame follows the panel's `on-size`.
+- **Never `raco make` (or edit sources) while a suite runs**: tests load the half-built tree, and `raco test` loads
+  a source newer than its .zo from source.
+- **Stale compiled files**: run the second `raco make` line (the libraries) too, or `instantiate-linklet: mismatch`.
+- **Small caps** are synthesized always, as Word does; **numbering labels** are drawn, never stored, so storage index
+  = document position.
+- **Merging main**: `git merge main` (the sync tool fetches origin and misses local merges), after checking no
+  protected `.claude` path changed.
 
 **The short answers.** (1) Yes, as a second kind of document beside notes: a pure-Racket core package that reads,
 models and writes `.docx` (later `.odt`), and a native Cocoa text view in front of it. It is larger than the Markdown

@@ -26,13 +26,13 @@
     (define bm (render-icon px))
     (check-equal? (list (send bm get-width) (send bm get-height)) (list px px))))
 
-(test-case "Info.plist: identity, a numeric pre-1.0 version, and Markdown/text document types"
+(test-case "Info.plist: identity, a numeric pre-1.0 version, and Markdown, text and Word document types"
   (check-equal? (hash-ref plist-settings 'CFBundleIdentifier) "cl.skpt.rackmac")
   (check-equal? (hash-ref plist-settings 'CFBundleName) "Rackmac")
   (check-regexp-match #px"^0[.][0-9]+[.][0-9]+$" app-version)
   (check-equal? (hash-ref plist-settings 'CFBundleShortVersionString) app-version)
   (define exts (append-map (lambda (t) (hash-ref t 'CFBundleTypeExtensions))
                            (hash-ref plist-settings 'CFBundleDocumentTypes)))
-  (check-equal? (sort exts string<?) '("markdown" "md" "txt"))
+  (check-equal? (sort exts string<?) '("docx" "markdown" "md" "txt"))
   (for ([t (hash-ref plist-settings 'CFBundleDocumentTypes)])
     (check-equal? (hash-ref t 'LSHandlerRank) "Alternate")))

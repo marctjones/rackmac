@@ -4,7 +4,7 @@
 ;;   racket tools/build-mac-app.rkt [--work DIR] [--smoke]
 ;;   racket tools/build-mac-app.rkt --smoke-only        (test the dist/Rackmac.app already built)
 ;;
-;; 1. Installs the two packages (rackmac-markdown, rackmac) as copies into a fresh, private
+;; 1. Installs the three packages (rackmac-markdown, rackmac-docx, rackmac) as copies into a fresh, private
 ;;    add-on directory (PLTADDONDIR=<work>/addon), never into your own Racket.
 ;; 2. `raco exe --gui` on a one-line launcher that runs rackmac/app's main submodule, with
 ;;    ++lib rackmac/api, rackmac/lang/rackmac, rackmac/lang/reader and racket/base/lang/reader
@@ -79,7 +79,9 @@
           'LSApplicationCategoryType "public.app-category.productivity"
           'CFBundleDocumentTypes
           (list (document-type "Markdown document" "net.daringfireball.markdown" '("md" "markdown"))
-                (document-type "Plain text document" "public.plain-text" '("txt")))
+                (document-type "Plain text document" "public.plain-text" '("txt"))
+                ;; macOS declares this type itself; Open With offers Rackmac's read view
+                (document-type "Word document" "org.openxmlformats.wordprocessingml.document" '("docx")))
           ;; Declares the Markdown type for Macs where no other app has.
           'UTImportedTypeDeclarations
           (list (hasheq 'UTTypeIdentifier "net.daringfireball.markdown"
@@ -107,10 +109,10 @@
   (when (directory-exists? addon) (delete-directory/files addon))
   (make-directory* w)
 
-  (say "== Installing rackmac-markdown and rackmac into ~a" addon)
+  (say "== Installing rackmac-markdown, rackmac-docx and rackmac into ~a" addon)
   (parameterize ([current-directory root])
     (run! #:env (with-addon addon) raco "pkg" "install" "--scope" "user" "--auto" "--copy" "--batch"
-          "./rackmac-markdown" "./rackmac"))
+          "./rackmac-markdown" "./rackmac-docx" "./rackmac"))
 
   (say "== raco exe")
   (define launcher (build-path w "Rackmac.rkt"))

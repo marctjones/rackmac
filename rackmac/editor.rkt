@@ -2,8 +2,8 @@
 ;; Global editor state: the buffer list, the current buffer, the echo area and the
 ;; Activity log (Emacs: *Messages*), plus small text helpers that user code can call.
 (require racket/class racket/list racket/string racket/path
-         "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt")
-(provide current-buffer set-current-buffer! all-buffers visible-buffers messages-buffer?
+         "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt")
+(provide current-buffer set-current-buffer! current-document all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
          new-buffer! open-file! kill-buffer! find-buffer-by-path unique-name
@@ -52,6 +52,10 @@
                         (hash-set! placeholders b #t)
                         b))))
   current)
+
+;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document. That
+;; is the buffer itself, unless its Language attached a document a model owns (document-view.rkt).
+(define (current-document) (buffer-document (current-buffer)))
 
 (define (set-current-buffer! b)
   (set! current b)
