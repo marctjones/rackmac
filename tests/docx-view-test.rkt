@@ -1,0 +1,241 @@
+#lang racket/base
+;; The Word document view (docs/RICH-DOCUMENTS-DESIGN.md §8: rd-view-read, rd-banner, rd-open's
+;; plumbing): a .docx opened through open-file! in the real, hidden main window shows a native
+;; NSTextView whose storage is the document's text, attributed from the model; labels are drawn,
+;; never stored; the selection is the document's both ways; Copy, Find and Select All reach it;
+;; closing the tab frees the view. Nothing is judged by looking: text and attributes come from
+;; the text storage, drawing from the view's own cached display, releases from a counting -dealloc.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
+(require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+         "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/docx-document.rkt"
+         "../rackmac/docx-view.rkt" "../rackmac/docx-banner.rkt" "../rackmac/docx-render.rkt"
+         "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt"
+         (only-in "../rackmac/docx-lib.rkt" content-item open-docx))
+
+(define-runtime-path corpus "../rackmac-docx/tests/corpus")
+(define redline (build-path corpus "pandoc-redline.docx"))
+(define contract (build-path corpus "pandoc-contract.docx"))
+
+(define f (make-main-frame))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define copied '())
+(docx-clipboard-writer (lambda (s time) (set! copied (cons s copied))))
+
+(define (open! p)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  b)
+
+(test-case "a .docx is claimed by its bytes and opens read-only, as a Word document"
+  (define head (call-with-input-file redline (lambda (i) (read-bytes sniff-size i))))
+  (check-true (docx-sniff head))
+  (check-false (docx-sniff #"PK\3\4[Content_Types].xml xl/workbook.xml") "a spreadsheet is not a Word document")
+  (check-false (docx-sniff #"plain text"))
+  (define b (open! redline))
+  (check-eq? (send b get-mode) 'docx-mode)
+  (define d (current-document))
+  (check-true (is-a? d docx-document%))
+  (check-eq? (docx-document-of b) d)
+  (check-equal? (send b read-only-reason) docx-read-only-reason)
+  (check-equal? (send d read-only-reason) docx-read-only-reason "one piece of read-only state")
+  (check-equal? (send b get-text) (send d document-text) "the tab's text is the document's, derived")
+  (check-regexp-match #rx"^Settlement Term Sheet\n" (send d document-text))
+  (check-false (send b is-modified?))
+  (check-true (> (word-count b) 20) "word count reads the document's words")
+  (kill-buffer! b))
+
+(test-case "the window shows the native view; its storage is the document's text, attributed"
+  (define b (open! redline))
+  (define d (current-document))
+  (define v (main-document-view))
+  (check-true (is-a? v docx-view%))
+  (check-equal? (send (main-tabs) get-children) (list v))
+  (check-equal? (storage-string v) (send d document-text))
+  (define text (send d document-text))
+  ;; the heading: 20 pt, the theme colour
+  (check-equal? (storage-attribute v 'font-size 0) 20.0)
+  (check-equal? (storage-attribute v 'color 0) "156082")
+  ;; tracked changes, coloured by author: an insertion underlined, a deletion struck through
+  (define ins (car (regexp-match-positions #rx"one hundred thousand" text)))
+  (define del (car (regexp-match-positions #rx"fifty thousand" text)))
+  (check-equal? (storage-attribute v 'underline (car ins)) 1)
+  (check-equal? (storage-attribute v 'underline-color (car ins)) (car author-palette) "the first author's colour")
+  (check-equal? (storage-attribute v 'color (car ins)) (car author-palette))
+  (check-equal? (storage-attribute v 'strike (car del)) 1)
+  (check-equal? (storage-attribute v 'strike-color (car del)) (car author-palette))
+  ;; numbering labels are drawn in the margin, never stored
+  (check-false (regexp-match? #rx"(^|\n)1[.]" (storage-string v)))
+  (check-equal? (map cadr (send v get-labels)) '("1." "2." "3."))
+  (kill-buffer! b))
+
+(test-case "labels are drawn by the view's own drawing"
+  (define b (open! redline))
+  (define v (main-document-view))
+  (define tv (send v get-text-view))
+  (start-atomic)
+  (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
+  (define-cstruct _P ([x _double] [y _double]))
+  (define-cstruct _S ([w _double] [h _double]))
+  (define-cstruct _R ([o _P] [s _S]))
+  (tellv tv setFrame: #:type _R (make-R (make-P 0.0 0.0) (make-S 600.0 800.0)))
+  (define r (tell #:type _R tv bounds))
+  (define rep (tell tv bitmapImageRepForCachingDisplayInRect: #:type _R r))
+  (tellv tv cacheDisplayInRect: #:type _R r toBitmapImageRep: rep)
+  (tellv pool release)
+  (end-atomic)
+  (check-equal? (send v labels-drawn) 3)
+  (kill-buffer! b))
+
+(test-case "the selection is the document's, both ways"
+  (define b (open! redline))
+  (define d (current-document))
+  (define v (main-document-view))
+  (define tv (send v get-text-view))
+  (define-cstruct _Rg ([loc _ulong] [len _ulong]))
+  (send d set-position 4 10)
+  (define r (tell #:type _Rg tv selectedRange))
+  (check-equal? (list (Rg-loc r) (Rg-len r)) '(4 6))
+  (tellv tv setSelectedRange: #:type _Rg (make-Rg 22 3))     ; as a click or an arrow key would
+  (pump)
+  (check-equal? (list (send d get-start-position) (send d get-end-position)) '(22 25))
+  (check-equal? (send d selection-locator) '(("rd2" . 0) . ("rd2" . 3)))
+  (kill-buffer! b))
+
+(test-case "Copy, Select All and Find act on the Word document"
+  (define b (open! redline))
+  (define d (current-document))
+  (send d set-position 0 10)
+  (run-command 'copy)
+  (check-equal? (car copied) "Settlement")
+  (run-command 'select-all)
+  (check-equal? (send d get-end-position) (send d last-position))
+  (send d set-position 0)
+  (set-find-options! "Defendant")
+  (find! 'forward)
+  (define s (send d get-start-position))
+  (check-equal? (send d document-text s (send d get-end-position)) "Defendant")
+  (check-false (command-enabled? (find-command 'undo)) "read-only: nothing to undo")
+  (check-false (command-enabled? (find-command 'paste)))
+  (check-false (memq 'select-line (map caddr (palette-items))) "the palette lists what applies")
+  (hide-find-bar!)
+  (kill-buffer! b))
+
+(test-case "a command key in the view runs Rackmac's command"
+  (define b (open! redline))
+  (define d (current-document))
+  (define v (main-document-view))
+  (send d set-position 0)
+  (define-cstruct _P ([x _double] [y _double]))
+  (define (ns str) (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string str))
+  (define (key chars code flags)
+    (tell (objc_lookUpClass "NSEvent")
+          keyEventWithType: #:type _ulong 10 location: #:type _P (make-P 0.0 0.0)
+          modifierFlags: #:type _ulong flags timestamp: #:type _double 0.0 windowNumber: #:type _long 0
+          context: #f characters: (ns chars) charactersIgnoringModifiers: (ns chars)
+          isARepeat: #:type _BOOL #f keyCode: #:type _ushort code))
+  (check-true (send v key-down! (key "a" 0 (arithmetic-shift 1 20))) "⌘A is Rackmac's Select All")
+  (pump)
+  (check-equal? (send d get-end-position) (send d last-position))
+  (check-false (send v key-down! (key "a" 0 0)) "a plain key stays with the view")
+  (check-false (send v key-down! (key "j" 38 (arithmetic-shift 1 20))) "an unbound command key stays with the view")
+  (kill-buffer! b))
+
+(test-case "closing the tab frees the native view"
+  (pump 20) (collect-garbage) (pump 20)       ; views closed by earlier tests, freed first
+  (define before (view-text-views-freed))
+  (define b (open! contract))
+  (check-true (is-a? (main-document-view) docx-view%))
+  (kill-buffer! b)
+  (pump 20)
+  (collect-garbage)
+  (pump 20)
+  (check-equal? (view-text-views-freed) (add1 before))
+  (for ([i 5]) (kill-buffer! (open! contract)))
+  (pump 20) (collect-garbage) (pump 20)
+  (check-equal? (view-text-views-freed) (+ before 6) "five more opens and closes free five more views"))
+
+(test-case "a .docx that cannot be read opens read-only, saying why, and Save keeps its bytes"
+  (define p (make-temporary-file "rackmac-bad~a.docx"))
+  (call-with-output-file p #:exists 'truncate (lambda (o) (write-bytes #"PK\3\4word/ not really a zip" o)))
+  (define b (open! p))
+  (check-eq? (send b get-mode) 'docx-mode)
+  (check-false (docx-document-of b))
+  (check-regexp-match #rx"^This Word document could not be read" (send b read-only-reason))
+  (check-equal? (send (main-tabs) get-children) (list (main-canvas)))
+  (check-equal? (send b file-bytes) #"PK\3\4word/ not really a zip")
+  (kill-buffer! b)
+  (delete-file p))
+
+(test-case "Save As writes the document back"
+  (define b (open! contract))
+  (define d (current-document))
+  (define out (make-temporary-file "rackmac-copy~a.docx"))
+  (send b save-to! out)
+  (check-equal? (send (new docx-document% [tab b] [model (open-docx out)]) document-text) (send d document-text))
+  (kill-buffer! b)
+  (delete-file out))
+
+;; ---- the banner ------------------------------------------------------------------------------
+
+(test-case "the banner: why it is read-only, and what is not shown as editable text"
+  (define chart (content-item 'chart "Chart" 'placeholder 2 (list (cons '("rd3" . 4) "Sales") (cons '("rd5" . 0) ""))))
+  (define eq (content-item 'equation "Equation" 'placeholder 1 '()))
+  (check-equal? (banner-text #f '()) #f)
+  (check-equal? (banner-text "Read-only." '()) "Read-only.")
+  (check-regexp-match #rx"^Read-only[.] .+" (banner-text "Read-only." (list chart)))
+  (check-equal? (banner-text #f (list chart eq)) "2 things in this document are not shown as editable text.")
+  (define rows (banner-detail-items (list chart eq)))
+  (check-equal? (length rows) 3)
+  (check-equal? (map caddr rows) (list '("rd3" . 4) '("rd5" . 0) #f))
+  (check-equal? (cadr (car rows)) "Sales")
+  (define b (open! redline))
+  (define v (main-document-view))
+  (define banner (send v get-banner))
+  (check-true (send banner shown?))
+  (check-regexp-match (regexp (regexp-quote docx-read-only-reason)) (send banner banner-label))
+  (define asked #f)
+  (parameterize ([open-in-word (lambda (p) (set! asked p) #t)])
+    (send banner open-word!))
+  (check-equal? asked (simplify-path redline))
+  (kill-buffer! b))
+
+;; ---- caps and small caps, synthesized as Word does -----------------------------------------------
+
+(require "../rackmac-docx/tests/build.rkt")
+(test-case "small caps and caps: capital glyphs (smaller for small caps), the characters unchanged"
+  (define (r props text) (format "<w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\"/>~a</w:rPr><w:t xml:space=\"preserve\">~a</w:t></w:r>" props text))
+  (define body (string-append "<w:p>" (r "<w:smallCaps/>" "ab") (r "" " AB ") (r "<w:caps/>" "ab") "</w:p>"))
+  (define p (make-temporary-file "rackmac-caps~a.docx"))
+  (call-with-output-file p #:exists 'truncate (lambda (o) (write-bytes (docx-bytes body) o)))
+  (define b (open! p))
+  (define v (main-document-view))
+  (check-equal? (storage-string v) "ab AB ab" "the storage keeps the document's characters")
+  (define-cstruct _Pt ([x _double] [y _double]))
+  (define-cstruct _Sz ([w _double] [h _double]))
+  (define-cstruct _Rc ([o _Pt] [s _Sz]))
+  (define-cstruct _Rg ([loc _ulong] [len _ulong]))
+  (define-values (glyphs widths)
+    (let ()
+      (start-atomic)
+      (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
+      (define tv (send v get-text-view))
+      (define lm (tell tv layoutManager))
+      (define tc (tell tv textContainer))
+      (tellv lm ensureLayoutForTextContainer: tc)
+      (define gs (for/list ([i (in-range 8)]) (tell #:type _ushort lm CGGlyphAtIndex: #:type _ulong i)))
+      (define ws (for/list ([i (in-range 8)])
+                   (Sz-w (Rc-s (tell #:type _Rc lm boundingRectForGlyphRange: #:type _Rg (make-Rg i 1) inTextContainer: tc)))))
+      (tellv pool release)
+      (end-atomic)
+      (values gs ws)))
+  (check-equal? (list-ref glyphs 0) (list-ref glyphs 3) "small-caps a is A's glyph")
+  (check-equal? (list-ref glyphs 1) (list-ref glyphs 4))
+  (check-equal? (list-ref glyphs 6) (list-ref glyphs 3) "caps a is A's glyph")
+  (check-true (< (list-ref widths 0) (list-ref widths 3)) "small caps are smaller than capitals")
+  (check-true (< (abs (- (list-ref widths 6) (list-ref widths 3))) 0.01) "caps are full size")
+  (kill-buffer! b)
+  (delete-file p))
