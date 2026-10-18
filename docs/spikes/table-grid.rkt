@@ -1483,16 +1483,18 @@
   (define after-return (list (model-text b-model 3 2) (length b-owner-log) (and (pair? b-owner-log) (list-ref (car b-owner-log) 5)) (and (pair? b-end-edits) (car b-end-edits))))
   (define old-4-1 (model-text b-model 4 1))
   (define n-before (length b-owner-log))
+  (define n-end-before (length b-end-edits))
   (void (b-edit! bp 4 1 "should not stick" 'escape))
-  (define after-escape (list (model-text b-model 4 1) (- (length b-owner-log) n-before) (and (pair? b-end-edits) (car b-end-edits))))
+  (define responder-after-escape (cocoa (class-name (tell (bget bp 'win) firstResponder))))
+  (define after-escape (list (model-text b-model 4 1) (- (length b-owner-log) n-before) (take b-end-edits (- (length b-end-edits) n-end-before))))
   (define field-after-escape
     (cocoa (let ([tf (tell (bget bp 'tv) viewAtColumn: #:type _long 1 row: #:type _long 4 makeIfNecessary: #:type _BOOL #t)]) (from-ns (tell tf stringValue)))))
   (check "B3 editing: an NSTextField in a cell edits through the delegate; Return commits as one owner operation, Escape cancels"
-         (and (equal? editing-class "NSTextView") (equal? (car after-return) "edited cell") (= (cadr after-return) 1) (eqv? (caddr after-return) 16)
+         (and (equal? editing-class "NSTextView") (not (equal? responder-after-escape "NSTextView")) (equal? (car after-return) "edited cell") (= (cadr after-return) 1) (eqv? (caddr after-return) 16)
               (equal? (car after-escape) old-4-1) (zero? (cadr after-escape)) (equal? field-after-escape old-4-1))
-         (format "field editor class ~a; Return: model ~s, owner ops ~a, text movement ~a; Escape: model ~s, owner ops added ~a, text movement ~a, field shows ~s"
+         (format "field editor class ~a; Return: model ~s, owner ops ~a, text movement ~a (16 is NSReturnTextMovement); Escape: model ~s, owner ops added ~a, delegate end-editing calls (movement text) ~s, field shows ~s, first responder after Escape ~a"
                  editing-class (car after-return) (cadr after-return) (caddr after-return) (car after-escape) (cadr after-escape)
-                 (and (caddr after-escape) (car (caddr after-escape))) field-after-escape))
+                 (caddr after-escape) field-after-escape responder-after-escape))
 
   ;; ---------------------------------------------------------------- B4 rectangular selection and merges
   (define bp4 (open-bpane (make-big-model) #:class RackmacGridTable))
