@@ -1,0 +1,8 @@
+ID,Matter,Description,Amount,Due,Note
+7,Smith v. Jones,"Call re: ""settlement"", then email",1234.5,2026-10-17,plain
+8,"Acme, Inc.","Line one
+line two",99,2026-11-01,has a line break
+9,Müller & Söhne,日本語 and café,0.5,2026-12-31,non-ASCII
+10,semi;colon,tab	inside,-12,2027-01-15,tab in a cell
+11,,trailing space ,1000000,2027-02-01,empty matter
+12,3,+starts with plus,3,2027-03-01,formula-like text
