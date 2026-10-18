@@ -351,6 +351,9 @@ This section is the brief for whoever continues Track 2 (and Track 0) in a fresh
 `main` (`56a8a58`, merged from `docling-mode`). Everything from `dl-sync` on is on branch `track-2-docling-editor`,
 cut from `main` at `3b80380`.
 
+Branch tip when this section was last written: see `git log` on `track-2-docling-editor` (the commit that adds this
+paragraph is the tip). The branch is unpushed and unmerged into `main`; the lead merges.
+
 ### 10.1 What is built
 
 | Commit | What |
@@ -361,8 +364,11 @@ cut from `main` at `3b80380`.
 | `bb19807` | **Docling Phase 1**: the read-only viewer. `rackmac/docling/json.rkt` and `model.rkt` (pure), `rackmac/docling-view.rkt`, `docling-table.rkt`, `docling-picture.rkt`, `lang-docling.rkt`; ten Docling sample files in `tests/data/docling/` (MIT); README, DEVELOPMENT.md and CI updated |
 | `e67ec8f` | Track 0 follow-up for Track 4: `decode-text` (no line-ending change), no normalize pass without a CR, a one-pass `normalize-eol` |
 | `c0b54d1` | `main` merged in (Track 3's panel API and Comments panel, the Pollen test fix) |
-| (next commit) | **`dl-comments-view`** and **`dl-outline-source`**: comments in the shared panel, the Outline capability, Show JSON; `docling-comments-test` 7, `docling-outline-test` 4 |
+| `8dcd005` | **`dl-comments-view`** and **`dl-outline-source`**: comments in the shared panel, the Outline capability, Show JSON; `docling-comments-test` 7, `docling-outline-test` 4 |
+| `372cb06` | `define-mode` records its srcloc for Show Definition (`mode.rkt`, `register-mode! #:site`; Track 3's request) |
 | `9fbe975` | **`dl-format`**: `rackmac/docling/format.rkt` (pure, whole-word toggles and links), `docling-view.rkt` `docling-format!` (one undo step), Bold/Italic/Strikethrough/Insert Link through `md-format.rkt`'s new `inline-format` local, Underline (⌘U), Superscript, Subscript; `docling-format-test` 9, `docling-format-edit-test` 8, format edits in the lens-law editor test |
+| `b2742c2` | **`dl-oracle`**: `tests/docling-oracle.rkt`, `docling-oracle-test.rkt` (skips without docling-core) |
+| `baf0fcb` | `main` merged in at `92e1668` (Track 1's read-only `.docx` view, the extension-guard fix, Track 4's spike) |
 | `7ad8bb6` | **`dl-sync`** (branch `track-2-docling-editor`): the page is editable. `rackmac/docling-edit.rkt` (item-head and join snips, `editor-blocks`, the edit guard, the paste converter), `rackmac/docling/sync.rkt` (pure: `blocks->jdoc`, `delete-items`, `tree-problems`), the view styling from the snips, `buffer.rkt`'s `edit-guard` local and head-snip caret rule, `doc-text.rkt`'s `head-snip<%>`; the `docling-enter` command (does nothing yet). Tests: `docling-sync-test` 10, `docling-sync-law-test` 2 and `docling-edit-law-test` 2 (rackmac-lens laws on random documents from `tests/docling-gen.rkt`), `docling-edit-test` 16 |
 
 Tests at `c0b54d1`: `raco test tests` passes, 1142 tests, 0 failures (the whole directory, `pollen-server-test.rkt`
@@ -374,8 +380,11 @@ in 0.2 to 0.3 s.
 What Phase 1 shows (§2): reading order; titles and section headers in the note heading styles; runs with the five
 formatting flags and links; list markers as stored; tables as a grid snip with merged cells; pictures decoded on
 first draw; dimmed furniture; a "Page n" line where provenance changes page; the label gutter; comments as inline
-lines under their paragraph (until `dl-comments-view`). Show Block Labels and Show Page Headers and Footers are
-palette commands; their settings are in Settings, category Docling. Phase 1 is read-only, with a reason.
+lines under their paragraph (since `8dcd005` they are in the Comments panel). Show Block Labels and Show Page
+Headers and Footers are palette commands; their settings are in Settings, category Docling. Since `7ad8bb6` the page
+is editable (§10.6): text, and since `9fbe975` formatting; only a schema newer than the mode reads is read-only.
+Latest full run (tip `372cb06`): 1301 app tests, 158 rackmac-markdown, 5 rackmac-lens, 103 rackmac-docx; the only
+failures were environmental (below).
 
 ### 10.2 Next work items, in order
 
@@ -393,7 +402,31 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
    works for every Language with a source view is wanted, it needs titles that can be computed (`command.rkt`,
    Track 3) and a `source-view` local; the Docling command would then fold into it.
 6. **`dl-structure`** (L), Phase 3: Enter and Backspace split and merge items, Paragraph Type, Move Up and Down,
-   Move to Furniture or Body (§3 rules 3, 4, 6, 7).
+   Move to Furniture or Body (§3 rules 3, 4, 6, 7). **Not started**, so nothing is half done. Plan, from what
+   `dl-sync` built (§10.6):
+   - *Save half first* (`docling/sync.rkt`, pure, with lens laws like `docling-sync-law-test.rkt`): today
+     `blocks->jdoc` only patches blocks that exist in the loaded document. It must also (a) **create** items for a
+     block with no reference (Enter): a text item appended to `texts`, placed in its parent's `children` right
+     after the block it split from, the same parent (a list item lands in the same list group); (b) **delete** the
+     items of a block that is gone (Backspace merge), moving its children to the block it merged into; (c) **move**
+     a subtree (Move Up/Down: swap places in the parent's `children`, taking the descendants; Move to Furniture or
+     Body: `content_layer`). Decide "gone" against what the page held, not what the view hides (hidden furniture
+     is absent from the page but not deleted): keep the set of references the page was rendered with.
+     `delete-items` already renumbers; `patch-fields!` already writes label, level, marker, enumerated and layer
+     (it must also *remove* `enumerated` when a list item becomes another label, and handle `code_language`).
+   - *Editor*: one operation = one edit sequence = one ⌘Z, realised by replacing the affected paragraphs' text
+     and snips (the head is replaced, which is an ordinary edit). `can-delete?` already refuses to delete a head
+     or line break: the structural commands do their edits inside `call-rendering` (the guard bypass). After a
+     structural edit the paragraph count changes: `docling-restyle-edit!` styles only the paragraph at the edit,
+     so the commands restyle the paragraphs they touch and reset margins (`set-paragraph-layout!`), and the
+     comment annotations of replaced paragraphs must be re-made (`page-annotations`; the store marks a comment
+     `outdated` when its whole range is deleted, and undo would need the same refresh from a 'text-edited hook).
+   - *Commands*: Enter is bound to `docling-enter` (a no-op now) and Backspace at a paragraph start needs the same
+     treatment as Enter (today the guard refuses it); Paragraph Type goes in the Format menu (Title, Heading 1–6,
+     Text, List Item, Code, Formula, Caption, Footnote, Checkbox: office words); Move Up/Down ⌥↑/⌥↓. A new
+     list item's marker is `dl-lists`' job (suggested from the previous one), a changed label gets `""` and
+     `enumerated` false until then.
+   - Tests: the Phase 3 checks of §8, each operation one undo step, and the `docling-core` oracle on the result.
 7. **`dl-lists`** (M): suggested markers, Renumber List; nothing renumbers silently.
 8. **`dl-table-edit`** (L): on Track 4's shared table model (§10.3). The snip carries a `rackmac/table/model.rkt`
    value and runs `rackmac/table/ops.rkt`; each edit replaces the snip.
@@ -401,6 +434,10 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
 10. Phase 4: `dl-open-with` (S), `dl-source-page` (M).
 
 ### 10.3 Open owner decisions, and agreements with other tracks
+
+- **Blocked on others:** `dl-comments-edit` on item 8 (below); `dl-table-edit` on Track 4's `rackmac/table/model.rkt`
+  and `table/docling.rkt` (not built); Windows-1252 decoding on the owner's approval of Track 4. Not blocked:
+  `dl-structure`, `dl-lists`, Phase 4.
 
 - **Shared foundations item 8** (`PRODUCT.md:83`, comments and tracked changes in files): `dl-comments-edit`
   waits on it.
@@ -435,6 +472,16 @@ Left: Windows-1252 (above); the `file-note` cleanup (below); `doc-text.rkt`'s cl
 Docling checkboxes need once they are interactive (§2); the `.docx` view implementing `document<%>` (Track 1).
 
 ### 10.5 Gotchas for a fresh session
+
+- **Environmental test failures, not ours:** `tests/docx-view-test.rkt:288` (a 2 s budget; fails at about 2.5 s when
+  other suites load the Mac); `tests/scribble-build-test.rkt` "its child is gone too" (a leftover `sleep 4242.420`
+  from an earlier killed run; `pkill -f "sleep 4242.420"` and rerun it alone); the racket/gui startup crash in
+  multi-file runs. `docling-oracle-test` prints that docling-core is not installed and skips.
+- **After a struct or module-interface change** (`mode.rkt` got a `#:site`), run the whole compile line first, or
+  tests fail with "instantiate-linklet: mismatch" in modules that did not change.
+- **`current-buffer` is not the document under test** in command tests: `set-current-buffer!` first (`docling-shown?`
+  and the commands' `#:when` read it). `on-char` does not type in a window-less editor, so key tests check
+  `command-enabled?` and `run-command`.
 
 - **Compile before testing.** Run CI's line plus the Docling folder, `raco make -v rackmac/*.rkt rackmac/ui/*.rkt
   rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt tests/*.rkt main.rkt tools/*.rkt`, then
