@@ -16,7 +16,9 @@
 ;; cannot be read whole is never written: the change holds for the session and the Activity log says
 ;; why. The first time, settings.rktd (the put-preferences file) is migrated: its values become
 ;; settings.rkt, it is copied to settings.rktd.backup, and it stays where it was, unchanged, so an
-;; older Rackmac still reads it. Document and Language overrides are session-only, as before.
+;; older Rackmac still reads it. Document overrides are session-only. A Language's value is kept in
+;; the file as (name value language) (`tfs-settings-scopes`) when it is set with #:save? (the
+;; Settings dialog's way); from code (rackmac/api's setting-set!) it holds for the session.
 ;;
 ;; Reading and writing the file go through two parameters, so the Settings dialog's module can
 ;; patch the open tab instead when settings.rkt is open there (rackmac/ui/settings-dialog.rkt).
@@ -98,7 +100,12 @@
      (report-error! 'settings (format "settings.rkt could not be read whole, so ~a = ~s holds for now but is not saved; fix the file and change it again"
                                       name val))]
     [else
-     (define edits (set-value-edits p name val))
+     ;; name: a setting's name, or (cons name language) for one Language's value
+     (define edits (set-value-edits p name val
+                                    #:entry-line (lambda (n v)
+                                                   (if (pair? n)
+                                                       (format "(~a ~a ~a)" (car n) (render-value v) (cdr n))
+                                                       (format "(~a ~a)" n (render-value v))))))
      (unless (null? edits)
        (define new-text (apply-edits (parsed-text p) edits))
        (with-handlers ([exn:fail? (lambda (e) (report-error! (path->string (settings-file-path)) e))])
@@ -173,6 +180,17 @@
                                                 (line-number (parsed-text file) (entry-start en))
                                                 name (entry-value en) default))
                          default]))
+  ;; and its Language values: (name value language) entries
+  (for ([en (in-list (parsed-entries file))]
+        #:when (and (pair? (entry-name en)) (eq? (car (entry-name en)) name))
+        #:when (eq? en (parsed-entry file (entry-name en))))
+    (define where (format "settings.rkt, line ~a" (line-number (parsed-text file) (entry-start en))))
+    (cond
+      [(not (eq? scope 'document))
+       (report-error! 'define-setting (format "~a: ~a is a global setting; it cannot be set for one Language" where name))]
+      [(pred (entry-value en)) (hash-set! language-overrides (entry-name en) (entry-value en))]
+      [else (report-error! 'define-setting (format "~a: ~a for ~a: ~v does not satisfy its contract; not used"
+                                                   where name (cdr (entry-name en)) (entry-value en)))]))
   (define old-site (set-site! 'setting name site))
   (register-undo! 'setting
                   (lambda ()
@@ -233,6 +251,7 @@
      (run-hook 'setting-changed name)]
     [lang
      (hash-set! language-overrides (cons name lang) val)
+     (when save? (store-global! (cons name lang) val))
      (run-hook 'setting-changed name)]
     [else
      (hash-set! global-values name val)
