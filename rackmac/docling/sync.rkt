@@ -223,7 +223,7 @@
     [(and (= (length O) (length E)) (andmap (lambda (a b) (equal? (run-ref a) (run-ref b))) O E))
      (for ([a (in-list O)] [b (in-list E)])
        (unless (same-run-content? a b) (update! W (run-ref a) (lambda (it) (update-item it a b)))))]
-    [else (restructure! W key o* O E)]))
+    [else (restructure! W key o* e O E)]))
 
 (define (label-differs? o e)
   (not (and (equal? (block-label o) (block-label e)) (equal? (block-level o) (block-level e))
@@ -313,7 +313,7 @@
        (let ([x (get W (car kids))]) (and x (equal? (jref x "label" "") "inline")))
        (car kids)))
 
-(define (restructure! W key o O E)
+(define (restructure! W key o e O E)
   (define-values (shape gref) (shape-of W o))
   (define n (length E))
   (define m (length O))
@@ -325,7 +325,7 @@
        [else (split! W key o (car O) E)])]
     [else
      (if (and (= n 1) (>= m 2))
-         (merge! W key shape gref O (car E))
+         (merge! W key shape gref O (car E) (block-label e))
          (rebuild-group! W gref O E))]))
 
 ;; Offsets of each run in the paragraph, runs joined by one space.
@@ -421,14 +421,16 @@
   (update! W gref (lambda (g) (set-children g refs))))
 
 ;; Several runs that became one: back to a single item, and the group goes.
-(define (merge! W key shape gref O r)
+(define (merge! W key shape gref O r label)
   (define keep (if (and (run-ref r) (findf (lambda (a) (equal? (run-ref a) (run-ref r))) O)) (run-ref r) (run-ref (car O))))
   (define keep-run (findf (lambda (a) (equal? (run-ref a) keep)) O))
   (case shape
     [(group)
      (define g (get W gref))
      (define parent-ref (or (ref-of (jref g "parent" #f)) "#/body"))
-     (update! W keep (lambda (it) (jset (update-item it keep-run r) "parent" (ref-obj parent-ref))))
+     ;; the paragraph's label was the group's ("text"); the item that stays may have been a run with its own
+     (update! W keep (lambda (it) (let ([it (jset (update-item it keep-run r) "parent" (ref-obj parent-ref))])
+                                    (if (equal? (jref it "label" "") label) it (jset it "label" label)))))
      (update! W parent-ref (lambda (p) (replace-child p gref keep)))
      (for ([a (in-list O)] #:unless (equal? (run-ref a) keep)) (delete! W (run-ref a)))
      (delete! W gref)
@@ -651,9 +653,12 @@
   (let loop ([ks kids] [hidden '()] [units '()])    ; units: reversed list of lists (hidden... unit)
     (cond
       [(null? ks)
-       (define all (append (reverse units) (map list extras)))
+       ;; an added child with nothing of the page under it (an emptied list promoted out of a deleted item)
+       ;; has no place to sort by: it goes last
+       (define-values (placed unplaced) (partition first-index extras))
+       (define all (append (reverse units) (map list placed)))
        (define sorted (sort all < #:key (lambda (u) (first-index (last u))) #:cache-keys? #t))
-       (append (append* sorted) (reverse hidden))]
+       (append (append* sorted) (reverse hidden) unplaced)]
       [(first-index (car ks)) (loop (cdr ks) '() (cons (append (reverse hidden) (list (car ks))) units))]
       [else (loop (cdr ks) (cons (car ks) hidden) units)])))
 

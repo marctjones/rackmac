@@ -17,6 +17,7 @@
 ;; "Newline and Indent".
 (define docling-keymap (make-keymap/pairs 'docling-mode (list (cons "Enter" 'docling-enter)
                                                               (cons "Backspace" 'docling-backspace)
+                                                              (cons "Shift-Enter" 'docling-line-break)
                                                               (cons "Alt-Up" 'docling-move-up)
                                                               (cons "Alt-Down" 'docling-move-down)
                                                               (cons "Mod-u" 'docling-underline)
@@ -64,6 +65,14 @@
 (define (docling-on-text?)
   (and (docling-shown?) (docling-editable?)
        (let ([i (docling-caret-info)]) (and i (eq? (hd-kind i) 'text)))))
+;; Shift-Enter (and Enter in a code block) puts a line break inside the item's text.
+(define-command (docling-line-break)
+  #:title "Insert Line Break" #:menu "Paragraph" #:menu-order 60
+  #:aliases ("line break" "soft return" "new line in paragraph" "docling line break")
+  #:help "Break the line here without starting a new paragraph (⇧↩)."
+  #:when docling-on-text?
+  (docling-insert-break! (current-buffer)))
+
 (define-command (docling-move-up)
   #:title "Move Paragraph Up" #:menu "Paragraph" #:menu-order 30
   #:aliases ("move up" "move block up" "docling move up")

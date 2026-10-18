@@ -33,7 +33,8 @@
     "Code" "Formula" "Caption" "Footnote" "Checkbox" "---"
     "Move Paragraph Up" "Move Paragraph Down" "Move to Furniture" "Move to Body" "---"
     "Renumber List" "Make List Item Numbered" "Make List Item Bulleted" "---"
-    "Show Source Page"))
+    "Show Source Page" "---"
+    "Insert Line Break"))
 
 (test-case "a Docling page has a Paragraph menu, after Format, with the paragraph commands"
   (open "docx_comments.docx.json")
