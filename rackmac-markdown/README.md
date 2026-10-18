@@ -17,6 +17,20 @@ raco test rackmac-markdown
 No installation is required to run the tests from a checkout: `raco test rackmac-markdown` also
 works unlinked.
 
+## Modules
+
+- `rackmac-markdown` (`main.rkt`): parsing, the parser object and its change report, style
+  runs and markup tokens for an editor, the HTML renderer, `document->markdown`, and the
+  token-based edit operations.
+- `rackmac-markdown/index`: `index-document` and its accessors, for a note index (headings,
+  links, tags, tasks, dates, front matter).
+- `rackmac-markdown/layout` and `rackmac-markdown/pdf`: layout boxes and line breaking over a
+  `dc<%>`, pagination, and a `pdf-dc%` renderer (`document->pdf`). `pdf` needs `racket/draw`
+  (the `draw-lib` package, not `gui-lib`).
+
+The last three are separate modules on purpose: `main.rkt` stays what an application
+re-exporting it already sees.
+
 ## Licenses
 
 This package's own code is MIT-licensed (see `info.rkt`). Two kinds of data are vendored from

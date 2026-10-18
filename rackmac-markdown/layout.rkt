@@ -59,7 +59,8 @@
   (lambda (s font)
     (define k (cons font s))
     (or (hash-ref cache k #f)
-        (let-values ([(w h d a) (send dc get-text-extent s font)])
+        ;; combine? #t: kerning and ligatures, as pdf.rkt draws
+        (let-values ([(w h d a) (send dc get-text-extent s font #t)])
           (define m (vector (exact->inexact w) (exact->inexact h) (exact->inexact d)))
           (hash-set! cache k m)
           m))))
