@@ -20,17 +20,18 @@
 ;; every other kind of paragraph (tables, pictures, page lines, comments) cannot be touched until
 ;; the operations that change them exist.
 (require racket/class racket/gui/base racket/list racket/string
-         "doc-text.rkt" "docling/model.rkt" "paste-dispatch.rkt"
+         "doc-text.rkt" "docling/model.rkt" "docling/structure.rkt" "paste-dispatch.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide (struct-out hd) docling-head% docling-join% docling-head? docling-join?
          paragraph-head paragraph-info paragraph-runs head-glyph marker-text
-         editor-blocks docling-edit-allowed? call-rendering rendering?
+         editor-blocks editor-entries page-entries docling-edit-allowed? call-rendering rendering?
          docling-shown-in? empty-run single-paragraph-text)
 
 ;; kind: 'text, 'table, 'picture, 'other, or 'divider (a page line, which the page shows but the file
 ;; holds as provenance). block: the block as read, its runs set aside (#f for a divider). label: the gutter's name for it. depth: list nesting. run0:
-;; the first run as read (formatting, link, item), or #f when the block had no runs.
-(struct hd (kind block label depth run0) #:transparent)
+;; the first run as read (formatting, link, item), or #f when the block had no runs. place: where the
+;; tree puts a block the structure commands made or changed (docling/sync.rkt `place`), or #f.
+(struct hd (kind block label depth run0 place) #:transparent)
 
 (define empty-run (run "" #f #f #f #f 'baseline #f #f))
 
@@ -162,27 +163,35 @@
 ;; Whether the page `b` holds is shown as a page (rather than a file that would not parse).
 (define (docling-shown-in? b) (and (send b local-ref 'docling-doc #f) #t))
 
-;; The blocks the page holds now: the text blocks with the runs as edited, the others as read.
-;; This is what the save half writes back (docling/sync.rkt).
-(define (editor-blocks b)
+;; The page as entries (docling/structure.rkt): for each paragraph that is a block, `(cons p entry)`. A
+;; text block has the runs as edited; any other is as read. The entry's place is its head's.
+(define (page-entries b)
   (for*/list ([p (in-range (add1 (send b last-paragraph)))]
               [head (in-value (paragraph-head b p))]
               #:when head
               [i (in-value (send head get-info))]
               #:when (hd-block i))
-    (case (hd-kind i)
-      [(text)
-       (define parts (paragraph-runs b p))
-       (define runs
-         (for/list ([part (in-list parts)])
-           (define text (send b get-text (vector-ref part 1) (vector-ref part 2)))
-           (struct-copy run (or (vector-ref part 0) empty-run) [text text])))
-       ;; a block that had no runs and still has none
-       (struct-copy block (hd-block i)
-                    [runs (if (and (not (hd-run0 i)) (null? (cdr runs)) (string=? (run-text (car runs)) ""))
-                              '()
-                              runs)])]
-      [else (hd-block i)])))
+    (cons p
+          (entry
+           (case (hd-kind i)
+             [(text)
+              (define parts (paragraph-runs b p))
+              (define runs
+                (for/list ([part (in-list parts)])
+                  (define text (send b get-text (vector-ref part 1) (vector-ref part 2)))
+                  (struct-copy run (or (vector-ref part 0) empty-run) [text text])))
+              ;; a block that had no runs and still has none
+              (struct-copy block (hd-block i)
+                           [runs (if (and (not (hd-run0 i)) (null? (cdr runs)) (string=? (run-text (car runs)) ""))
+                                     '()
+                                     runs)])]
+             [else (hd-block i)])
+           (hd-place i)))))
+
+(define (editor-entries b) (map cdr (page-entries b)))
+
+;; The blocks the page holds now, as the save half reads them (docling/sync.rkt).
+(define (editor-blocks b) (entries-blocks (editor-entries b)))
 
 ;; ---- guards --------------------------------------------------------------------------------
 

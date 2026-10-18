@@ -23,10 +23,24 @@
 ;;    `#/…` references are positions, so they are rewritten only when something was added or
 ;;    removed, and then only the ones that moved (`$ref` and `self_ref` values, not text).
 ;;
-;; Not done here: moving, adding or removing whole blocks (dl-structure), tables (dl-table-edit),
-;; comments (dl-comments-edit).
+;;  - Structure (dl-structure). The blocks are a flat sequence; the tree is written back from it and from
+;;    a `place` that the editor keeps on the blocks whose tree position it changed:
+;;      * a block whose reference is not in the document is **new** (Enter). Its item is appended to
+;;        the array; it is a child of `place-parent`, and takes over the children of the items in
+;;        `place-inherits` (the item it was split from), so reading order is the page's order.
+;;      * a block the page was rendered with (`#:shown`) that is no longer on the page is **gone**
+;;        (Backspace merged it): its items are deleted, its comments go to the block that took
+;;        its children (`place-inherits`), and any children nobody took are promoted into its parent.
+;;      * the order of the sequence is the order of siblings (Move Up and Down): each parent's
+;;        `children` is rewritten in the order its shown children first appear, hidden ones (page
+;;        headers with furniture off) staying after the sibling they followed.
+;;    A parent's `children` is touched only when its list differs, so a document with no structural
+;;    edit is returned as it is.
+;;  - A changed label sets the fields the new label carries and drops the old label's (`label-fields`).
+;;
+;; Not done here: tables (dl-table-edit), comments (dl-comments-edit).
 (require racket/list racket/string "json.rkt" "model.rkt")
-(provide blocks->jdoc delete-items array-keys tree-problems)
+(provide blocks->jdoc delete-items array-keys tree-problems (struct-out place))
 
 (define array-keys '("texts" "groups" "tables" "pictures" "key_value_items" "form_items" "field_regions" "field_items"))
 (define ref-rx #px"^#/([a-z_]+)/([0-9]+)$")
@@ -42,13 +56,15 @@
 
 ;; items: ref -> item changed or added; vecs: array key -> the original array as a vector;
 ;; added: array key -> how many items were appended; deleted: set of refs.
-(struct ws (doc vecs items added deleted))
+;; entry/host: block key -> the item that stands for the block in its parent's children, and the
+;; item that holds its label and children, when patching moved them (a group took an item's place).
+(struct ws (doc vecs items added deleted entry host appended))
 
 (define (make-ws doc)
   (define v (jdoc-value doc))
   (ws doc
       (for/hash ([k (in-list array-keys)]) (values k (list->vector (let ([a (jref v k '())]) (if (list? a) a '())))))
-      (make-hash) (make-hash) (make-hash)))
+      (make-hash) (make-hash) (make-hash) (make-hash) (make-hash) (make-hash)))
 
 (define (get W ref)
   (or (hash-ref (ws-items W) ref #f)
@@ -57,6 +73,12 @@
           [a (let ([vec (hash-ref (ws-vecs W) a #f)] [i (ref-index ref)])
                (and vec (< i (vector-length vec)) (vector-ref vec i)))]
           [else (let ([x (jref (jdoc-value (ws-doc W)) (substring ref 2))]) (and (jobj? x) x))]))))   ; "#/body"
+
+;; The item as the document had it, whatever has been changed since.
+(define (get-base W ref)
+  (define a (ref-array ref))
+  (and a (let ([vec (hash-ref (ws-vecs W) a #f)] [i (ref-index ref)])
+           (and vec (< i (vector-length vec)) (vector-ref vec i)))))
 
 (define (put! W ref it) (hash-set! (ws-items W) ref it))
 (define (update! W ref f) (put! W ref (f (get W ref))))
@@ -122,49 +144,155 @@
 
 ;; ---- the edit -----------------------------------------------------------------------------------
 
-;; `base`: the loaded jdoc. `edited`: the blocks the editor holds, in order, each a block of
-;; `base` (matched by `block-ref`) with the runs as edited. Returns the new jdoc, or `base`
-;; itself when nothing differs.
-(define (blocks->jdoc base edited)
+;; `base`: the loaded jdoc. `edited`: the blocks the editor holds, in order, each a block of `base`
+;; (matched by `block-ref`) with the runs as edited, or a new block (a reference `base` does not
+;; have, whose `places` entry says where it goes). `shown`: the references of the blocks the page
+;; was rendered with (#f: all of `edited`, so nothing is gone); one of them missing from `edited`
+;; is a block that was merged away. `places`: block reference -> `place`. Returns the new jdoc, or
+;; `base` itself when nothing differs.
+(define (blocks->jdoc base edited #:shown [shown #f] #:places [places (hash)])
   (define originals (original-blocks base))
   (define W (make-ws base))
   (define changed? #f)
+  (define present (for/hash ([e (in-list edited)]) (values (block-ref e) #t)))
   (for ([e (in-list edited)] #:when (eq? (block-kind e) 'text))
     (define o (hash-ref originals (block-ref e) #f))
     (when (and o (not (equal? e o)))
       (set! changed? #t)
-      (patch-block! W o e)))
-  (if changed? (finish W) base))
+      (parameterize ([need-host? (takes-children? W places e)])
+        (patch-block! W (block-ref e) o e))))
+  (define new-blocks
+    (for/list ([e (in-list edited)] #:when (and (eq? (block-kind e) 'text) (not (hash-ref originals (block-ref e) #f)))) e))
+  (define gone
+    (if shown
+        (for*/list ([r (in-list shown)] #:unless (hash-ref present r #f)
+                    [o (in-value (hash-ref originals r #f))] #:when (and o (eq? (block-kind o) 'text)))
+          o)
+        '()))
+  (define inheriting (for/list ([e (in-list edited)] #:when (let ([pl (hash-ref places (block-ref e) #f)])
+                                                              (and pl (pair? (place-inherits pl)))))
+                       e))
+  (define reordered? (not (increasing? (for/list ([e (in-list edited)] #:when (hash-ref originals (block-ref e) #f))
+                                         (hash-ref (original-index base) (block-ref e))))))
+  (cond
+    [(or (pair? new-blocks) (pair? gone) (pair? inheriting) reordered?)
+     (restructure-tree! W originals edited places new-blocks gone)
+     (protect-empty-hosts! W edited)
+     (finish W)]
+    [changed? (protect-empty-hosts! W edited) (finish W)]
+    [else base]))
+
+(define (increasing? xs) (or (null? xs) (null? (cdr xs)) (and (< (car xs) (cadr xs)) (increasing? (cdr xs)))))
 
 ;; Every block of the loaded document by reference, walked once per document (saving is asked for
-;; often: backups).
+;; often: backups), and its place in reading order.
 (define original-cache (make-weak-hasheq))
-(define (original-blocks base)
+(define (original-blocks base) (car (original-info base)))
+(define (original-index base) (cdr (original-info base)))
+(define (original-info base)
   (hash-ref! original-cache base
              (lambda ()
-               (for/hash ([b (in-list (docling-blocks base #:furniture? #t #:invisible? #t))])
-                 (values (block-ref b) b)))))
+               (define bs (docling-blocks base #:furniture? #t #:invisible? #t))
+               (cons (for/hash ([b (in-list bs)]) (values (block-ref b) b))
+                     (for/hash ([b (in-list bs)] [i (in-naturals)]) (values (block-ref b) i))))))
 
-(define (patch-block! W o e)
-  (define O (block-runs o))
+;; Where a new block goes: `parent`, the reference of the item (or group, or "#/body") its item is
+;; a child of, as the block it was split from had it; `inherits`, the references of the items whose
+;; children it takes over (the block it was split from, and whatever that had taken over); `template`,
+;; the reference of an item its fields (provenance, layer) are copied from; `absorbs`, the references
+;; of the blocks merged into it, whose comments it takes. For a block that is in the document
+;; already, only `inherits` and `absorbs` are read.
+(struct place (parent inherits template absorbs) #:transparent)
+
+;; Whether the block being patched takes over other items' children, so its item must be able to
+;; hold them: not an inline group in an item's place, and not a plain paragraph made into one.
+(define need-host? (make-parameter #f))
+(define (takes-children? W places e)
+  (define pl (hash-ref places (block-ref e) #f))
+  (and pl (for/or ([r (in-list (place-inherits pl))]) (pair? (movable-kids W r)))))
+
+(define (patch-block! W key o e)
+  ;; a paragraph that is an inline group gets a host item when it gets a label of its own, or
+  ;; children
+  (define o* (if (and (group-ref? (block-ref o)) (or (label-differs? o e) (need-host?))) (wrap-group! W key o e) o))
+  (define O (block-runs o*))
   (define E (block-runs e))
-  (unless (group-ref? (block-ref o)) (patch-fields! W o e))
+  (unless (group-ref? (block-ref o*)) (patch-fields! W o* e))
+  (when (group-ref? (block-ref o*)) (unless (equal? (block-layer o*) (block-layer e)) (set-layer! W o* (block-layer e))))
   (cond
     [(and (= (length O) (length E)) (andmap (lambda (a b) (equal? (run-ref a) (run-ref b))) O E))
      (for ([a (in-list O)] [b (in-list E)])
        (unless (same-run-content? a b) (update! W (run-ref a) (lambda (it) (update-item it a b)))))]
-    [else (restructure! W o O E)]))
+    [else (restructure! W key o* O E)]))
 
-;; The block's own fields, on its item: label, heading level, list marker and numbering, layer.
+(define (label-differs? o e)
+  (not (and (equal? (block-label o) (block-label e)) (equal? (block-level o) (block-level e))
+            (equal? (block-marker o) (block-marker e)) (eq? (block-enumerated o) (block-enumerated e)))))
+
+;; The fields a label carries beyond text and provenance (docling-core's item classes): a heading's
+;; `level`, a list item's `enumerated` and `marker`, a code block's `code_language`. Leaving a
+;; label takes its fields away; arriving at one adds them with the defaults docling-core uses.
+(define (label-fields it label level marker enumerated)
+  (let* ([it (if (equal? label "section_header") (jset it "level" (or level 1)) (jremove it "level"))]
+         [it (if (equal? label "list_item")
+                 (jset (jset it "enumerated" (and enumerated #t)) "marker" (or marker ""))
+                 (jremove (jremove it "enumerated") "marker"))]
+         [it (if (equal? label "code")
+                 (if (jhas? it "code_language") it (jset it "code_language" "unknown"))
+                 (jremove it "code_language"))])
+    it))
+
+(define (relabel-item it label level marker enumerated)
+  (label-fields (jset it "label" label) label level marker enumerated))
+
+;; The block's own fields, on its item: label (with what the label carries), heading level, list
+;; marker and numbering, layer.
 (define (patch-fields! W o e)
   (define ref (block-ref o))
   (define (change! key old new)
     (unless (equal? old new) (update! W ref (lambda (it) (if new (jset it key new) (jremove it key))))))
-  (change! "label" (block-label o) (block-label e))
-  (change! "level" (block-level o) (block-level e))
-  (change! "marker" (block-marker o) (block-marker e))
-  (unless (eq? (block-enumerated o) (block-enumerated e)) (update! W ref (lambda (it) (jset it "enumerated" (block-enumerated e)))))
-  (change! "content_layer" (block-layer o) (block-layer e)))
+  (cond
+    [(not (equal? (block-label o) (block-label e)))
+     (update! W ref (lambda (it) (relabel-item it (block-label e) (block-level e) (block-marker e) (block-enumerated e))))]
+    [else
+     (change! "level" (block-level o) (block-level e))
+     (change! "marker" (block-marker o) (block-marker e))
+     (unless (eq? (block-enumerated o) (block-enumerated e))
+       (update! W ref (lambda (it) (jset it "enumerated" (block-enumerated e)))))])
+  (unless (equal? (block-layer o) (block-layer e)) (set-layer! W o (block-layer e))))
+
+;; A layer change reaches the block's item and, when it is a paragraph of runs, its group and
+;; their items.
+(define (set-layer! W o layer)
+  (define-values (shape gref) (shape-of W o))
+  (for ([ref (in-list (remove-duplicates (append (list (block-ref o)) (if gref (list gref) '())
+                                                 (if (eq? shape 'single) '() (map run-ref (block-runs o))))))]
+        #:when (and ref (get W ref)))
+    (update! W ref (lambda (it) (jset it "content_layer" layer)))))
+
+;; An inline group that is a paragraph of its own gets a label: a host item takes its place in the
+;; parent, holds the label and has the group as its first child (the shape the Word reader writes).
+;; Returns the block as it now reads, its reference the host's.
+(define (wrap-group! W key o e)
+  (define gref (block-ref o))
+  (define g (get W gref))
+  (define parent-ref (or (ref-of (jref g "parent" #f)) "#/body"))
+  (define first-run (and (pair? (block-runs o)) (run-ref (car (block-runs o))) (get W (run-ref (car (block-runs o))))))
+  (define host-ref
+    (add! W "texts"
+          (lambda (ref)
+            (relabel-item (jobj (list (cons "self_ref" ref) (cons "parent" (ref-obj parent-ref))
+                                      (cons "children" (list (ref-obj gref)))
+                                      (cons "content_layer" (jref g "content_layer" "body")) (cons "label" "text")
+                                      (cons "prov" (if first-run (jref first-run "prov" '()) '()))
+                                      (cons "orig" "") (cons "text" "")))
+                          (block-label e) (block-level e) (block-marker e) (block-enumerated e)))))
+  (update! W gref (lambda (x) (jset x "parent" (ref-obj host-ref))))
+  (update! W parent-ref (lambda (p) (replace-child p gref host-ref)))
+  (hash-set! (ws-entry W) key host-ref)
+  (hash-set! (ws-host W) key host-ref)
+  (struct-copy block o [ref host-ref] [label (block-label e)] [level (block-level e)]
+               [marker (block-marker e)] [enumerated (block-enumerated e)]))
 
 ;; How the original block was stored: 'single (one text item), 'group (an inline group, whose
 ;; reference the block has), or 'absorbed (a text item with no text whose first child is an
@@ -174,14 +302,18 @@
   (cond
     [(group-ref? ref) (values 'group ref)]
     [else
-     (define it (get W ref))
-     (define kids (children-refs it))
-     (define g (and (equal? (jref it "text" "") "") (pair? kids) (group-ref? (car kids))
-                    (let ([x (get W (car kids))]) (and x (equal? (jref x "label" "") "inline")))
-                    (car kids)))
+     (define g (absorbed-group W (get W ref)))
      (if g (values 'absorbed g) (values 'single #f))]))
 
-(define (restructure! W o O E)
+;; The inline group that holds an item's text (the item says nothing and its first child is the
+;; group), or #f.
+(define (absorbed-group W it)
+  (define kids (children-refs it))
+  (and (equal? (jref it "text" "") "") (pair? kids) (group-ref? (car kids))
+       (let ([x (get W (car kids))]) (and x (equal? (jref x "label" "") "inline")))
+       (car kids)))
+
+(define (restructure! W key o O E)
   (define-values (shape gref) (shape-of W o))
   (define n (length E))
   (define m (length O))
@@ -190,10 +322,10 @@
      (cond
        [(< n 2)                      ; the one run, whatever its reference
         (when (pair? E) (update! W (block-ref o) (lambda (it) (update-item it (car O) (car E)))))]
-       [else (split! W o (car O) E)])]
+       [else (split! W key o (car O) E)])]
     [else
      (if (and (= n 1) (>= m 2))
-         (merge! W shape gref O (car E))
+         (merge! W key shape gref O (car E))
          (rebuild-group! W gref O E))]))
 
 ;; Offsets of each run in the paragraph, runs joined by one space.
@@ -234,11 +366,11 @@
                       (cons "content_layer" layer) (cons "name" "group") (cons "label" "inline"))))))
 
 ;; One item that becomes several runs.
-(define (split! W o run0 E)
+(define (split! W key o run0 E)
   (define host-ref (block-ref o))
   (define host (get W host-ref))
   (define at (offsets E))
-  (define plain? (and (equal? (jref host "label" "") "text") (null? (children-refs host))))
+  (define plain? (and (equal? (jref host "label" "") "text") (null? (children-refs host)) (not (need-host?))))
   (cond
     [plain?
      ;; the group takes the item's place in its parent; the item is the first run
@@ -253,7 +385,9 @@
                 (let* ([it (update-item it run0 (car E))]
                        [it (jset it "parent" (ref-obj gref))])
                   (with-charspan it 0 (string-length (run-text (car E)))))))
-     (update! W parent-ref (lambda (p) (replace-child p host-ref gref)))]
+     (update! W parent-ref (lambda (p) (replace-child p host-ref gref)))
+     (hash-set! (ws-entry W) key gref)
+     (hash-set! (ws-host W) key #f)]
     [else
      ;; the item keeps its place and gives its text to a group that is its first child
      (define gref (new-inline-group! W (jref host "content_layer" "body") host-ref '()))
@@ -287,7 +421,7 @@
   (update! W gref (lambda (g) (set-children g refs))))
 
 ;; Several runs that became one: back to a single item, and the group goes.
-(define (merge! W shape gref O r)
+(define (merge! W key shape gref O r)
   (define keep (if (and (run-ref r) (findf (lambda (a) (equal? (run-ref a) (run-ref r))) O)) (run-ref r) (run-ref (car O))))
   (define keep-run (findf (lambda (a) (equal? (run-ref a) keep)) O))
   (case shape
@@ -297,7 +431,9 @@
      (update! W keep (lambda (it) (jset (update-item it keep-run r) "parent" (ref-obj parent-ref))))
      (update! W parent-ref (lambda (p) (replace-child p gref keep)))
      (for ([a (in-list O)] #:unless (equal? (run-ref a) keep)) (delete! W (run-ref a)))
-     (delete! W gref)]
+     (delete! W gref)
+     (hash-set! (ws-entry W) key keep)
+     (hash-set! (ws-host W) key keep)]
     [else   ; absorbed: the host item takes the text back
      (define g (get W gref))
      (define host-ref (ref-of (jref g "parent" #f)))
@@ -315,6 +451,211 @@
          [it (set-format it (item->run it #f) r)]
          [it (if (run-link r) (jset it "hyperlink" (run-link r)) it)])
     it))
+
+;; ---- structure: new blocks, gone blocks, children, order -----------------------------------------------
+
+(define (entry-of W key) (hash-ref (ws-entry W) key key))
+(define (host-of W key)
+  (hash-ref (ws-host W) key (lambda () (and (not (group-ref? key)) (get W key) key))))
+
+;; The children an item can give away: all of them but the inline group that holds its text. Whether
+;; it holds one is as the document had it (an item whose text was edited to nothing still has its
+;; children), and it is still the first child.
+(define (movable-kids W r)
+  (define it (and (not (group-ref? r)) (get W r)))
+  (define was (or (get-base W r) it))
+  (define g (and it (absorbed-group W was)))
+  (cond [(not it) '()]
+        [(and g (pair? (children-refs it)) (equal? g (car (children-refs it)))) (cdr (children-refs it))]
+        [else (children-refs it)]))
+
+(define (set-parent it parent-ref) (jset it "parent" (ref-obj parent-ref)))
+
+(define (add-child! W parent-ref child)
+  (hash-update! (ws-appended W) parent-ref (lambda (l) (append l (list child))) '())
+  (update! W parent-ref (lambda (p) (let ([kids (children-refs p)]) (if (member child kids) p (set-children p (append kids (list child))))))))
+(define (remove-child! W parent-ref child)
+  (update! W parent-ref (lambda (p) (set-children p (remove child (children-refs p))))))
+
+(define (restructure-tree! W originals edited places new-blocks gone)
+  (define heir (make-hash))                       ; inherited reference -> the block key that took its children
+  (define absorber (make-hash))                   ; merged-away reference -> the block key that took it in
+  (for ([e (in-list edited)])
+    (define pl (hash-ref places (block-ref e) #f))
+    (when pl
+      (for ([r (in-list (place-inherits pl))]) (hash-set! heir r (block-ref e)))
+      (for ([r (in-list (place-absorbs pl))]) (hash-set! absorber r (block-ref e)))))
+  ;; 1. the items of the new blocks, not yet in any parent
+  (for ([e (in-list new-blocks)])
+    (create-block! W (block-ref e) e (hash-ref places (block-ref e) (lambda () (place "#/body" '() #f '())))))
+  ;; 2. a block that took over others' children
+  (for ([e (in-list edited)])
+    (define pl (hash-ref places (block-ref e) #f))
+    (define h (and pl (host-of W (block-ref e))))
+    (when (and h (get W h))
+      (for* ([r (in-list (place-inherits pl))] [c (in-list (movable-kids W r))] #:unless (equal? r h))
+        (remove-child! W r c)
+        (update! W c (lambda (it) (set-parent it h)))
+        (add-child! W h c))))
+  ;; 3. the new blocks into their parents (a parent whose children were taken is its heir)
+  (define (resolve p)
+    (cond [(hash-ref heir p #f) => (lambda (key) (or (host-of W key) p))] [else p]))
+  (for ([e (in-list new-blocks)])
+    (define key (block-ref e))
+    (define pl (hash-ref places key (lambda () (place "#/body" '() #f '()))))
+    (define parent (let ([p (resolve (place-parent pl))]) (if (get W p) p "#/body")))
+    (define en (entry-of W key))
+    (update! W en (lambda (it) (set-parent it parent)))
+    (add-child! W parent en))
+  ;; 4. the blocks that are gone: their comments go with their children, leftover children go up
+  (for ([o (in-list gone)])
+    (delete-block! W o (hash-ref absorber (block-ref o) #f)))
+  ;; 5. siblings in the order the page has them
+  (reorder-children! W edited))
+
+(define empty-run (run "" #f #f #f #f 'baseline #f #f))
+
+;; The items for a new block: a host item (or, for a plain paragraph of several runs, an inline
+;; group in the host's place) with the block's label, text, formatting and link, copied from the
+;; template item for provenance and layer. Parent links are made by the caller.
+(define (create-block! W key e pl)
+  (define template (let ([t (and (place-template pl) (get W (place-template pl)))]) (or t default-text)))
+  (define layer (block-layer e))
+  (define base (jset template "content_layer" layer))
+  (define E (block-runs e))
+  (define n (length E))
+  (define label (block-label e))
+  (define kids? (for/or ([r (in-list (place-inherits pl))]) (pair? (movable-kids W r))))
+  (define plain? (and (>= n 2) (equal? label "text") (not kids?)))
+  (define (host-item ref run0)
+    (define it (run-item base (or run0 empty-run) ref "#/body" 0))
+    (define it* (if (and (not (jhas? template "formatting")) (not (run-formatted? (or run0 empty-run))))
+                    (jremove it "formatting")
+                    it))
+    ;; a host of runs says nothing itself
+    (relabel-item (if (>= n 2) (jremove (jremove (set-text it* "") "formatting") "hyperlink") it*)
+                  label (block-level e) (block-marker e) (block-enumerated e)))
+  (cond
+    [(< n 2)
+     (define ref (add! W "texts" (lambda (ref) (host-item ref (and (pair? E) (car E))))))
+     (hash-set! (ws-entry W) key ref)
+     (hash-set! (ws-host W) key ref)]
+    [plain?
+     (define gref (new-inline-group! W layer "#/body" '()))
+     (define refs (for/list ([r (in-list E)] [s (in-list (offsets E))])
+                    (add! W "texts" (lambda (ref) (run-item base r ref gref s)))))
+     (update! W gref (lambda (g) (set-children g refs)))
+     (hash-set! (ws-entry W) key gref)
+     (hash-set! (ws-host W) key #f)]
+    [else
+     (define ref (add! W "texts" (lambda (ref) (host-item ref (car E)))))
+     (define gref (new-inline-group! W layer ref '()))
+     (define refs (for/list ([r (in-list E)] [s (in-list (offsets E))])
+                    (add! W "texts" (lambda (rr) (run-item base r rr gref s)))))
+     (update! W gref (lambda (g) (set-children g refs)))
+     (update! W ref (lambda (it) (set-children it (list gref))))
+     (hash-set! (ws-entry W) key ref)
+     (hash-set! (ws-host W) key ref)]))
+
+(define (run-formatted? r)
+  (or (run-bold r) (run-italic r) (run-underline r) (run-strike r) (not (eq? (run-script r) 'baseline)) (and (run-link r) #t)))
+
+;; A block that is gone: its items are deleted. `heir`: the key of the block it was merged into, if
+;; any. The comments on its items go to that block's host; children nobody took become children of
+;; its parent.
+(define (delete-block! W o heir)
+  (define-values (shape gref) (shape-of W o))
+  (define ref (block-ref o))
+  (define items
+    (case shape
+      [(single) (list ref)]
+      [(group) (cons gref (map run-ref (block-runs o)))]
+      [else (list* ref gref (map run-ref (block-runs o)))]))
+  (define parent (or (ref-of (jref (get W ref) "parent" #f)) "#/body"))
+  (define h (and heir (host-of W heir)))
+  (define comments
+    (append* (for/list ([i (in-list items)] #:when (get W i)) (jref (get W i) "comments" '()))))
+  (when (and h (pair? comments) (get W h))
+    (update! W h (lambda (it) (jset it "comments" (append (jref it "comments" '()) comments)))))
+  (for ([c (in-list (movable-kids W ref))])
+    (update! W c (lambda (it) (set-parent it parent)))
+    (add-child! W parent c))
+  (remove-child! W parent ref)
+  (for ([i (in-list items)]) (delete! W i)))
+
+;; An item that says nothing and whose first child is an inline group is read as holding that group's
+;; runs (the Word reader's shape). So a block with no text whose first child is a paragraph of its own
+;; (an inline group) would be read as that paragraph: it gets a group of its own, with one empty run,
+;; first among its children.
+(define (protect-empty-hosts! W edited)
+  (define blockset (for/hash ([e (in-list edited)]) (values (entry-of W (block-ref e)) #t)))
+  (for ([e (in-list edited)] #:when (eq? (block-kind e) 'text))
+    (define h (host-of W (block-ref e)))
+    (define it (and h (get W h)))
+    (when (and it (equal? (jref it "text" "") ""))
+      (define kids (children-refs it))
+      (when (and (pair? kids) (group-ref? (car kids)) (hash-ref blockset (car kids) #f)
+                 (let ([g (get W (car kids))]) (and g (equal? (jref g "label" "") "inline"))))
+        (define gref (new-inline-group! W (jref it "content_layer" "body") h '()))
+        (define rref (add! W "texts" (lambda (ref) (run-item it (item->run it #f) ref gref 0))))
+        (update! W gref (lambda (g) (set-children g (list rref))))
+        (update! W h (lambda (x) (set-children x (cons gref kids))))))))
+
+;; Each parent's `children`, in the order its shown children first appear in the sequence. A child
+;; with no block under it (hidden furniture, a comment section, an emptied list) stays in front of the
+;; sibling it preceded.
+(define (reorder-children! W edited)
+  (define index (make-hash))                      ; the item standing for a block -> its place in the sequence
+  (for ([e (in-list edited)] [i (in-naturals)])
+    (hash-set! index (entry-of W (block-ref e)) i))
+  (define memo (make-hash))
+  (define (first-index u)
+    (hash-ref! memo u
+               (lambda ()
+                 (define own (hash-ref index u #f))
+                 (define it (get W u))
+                 (define below (if it (filter values (map first-index (children-refs it))) '()))
+                 (define all (if own (cons own below) below))
+                 (and (pair? all) (apply min all)))))
+  ;; every ancestor of a block's item, itself first
+  (define parents (make-hash))
+  (for ([(en _) (in-hash index)])
+    (let loop ([x en])
+      (define it (get W x))
+      (define p (and it (ref-of (jref it "parent" #f))))
+      (when (and p (not (hash-ref parents p #f)))
+        (hash-set! parents p #t)
+        (loop p))))
+  (for ([(k _) (in-hash parents)])
+    (define it (get W k))
+    (when it
+      (define appended (hash-ref (ws-appended W) k '()))
+      (define all-kids (children-refs it))
+      ;; the inline group that holds an item's own text stays first
+      (define own (and (pair? all-kids) (group-ref? (car all-kids)) (not (hash-ref index (car all-kids) #f))
+                       (let ([g (get W (car all-kids))]) (and g (equal? (jref g "label" "") "inline")))
+                       (car all-kids)))
+      (define kids (if own (cdr all-kids) all-kids))
+      (define ordered (let ([o (order-units (filter (lambda (c) (not (member c appended))) kids)
+                                            (filter (lambda (c) (member c kids)) appended)
+                                            first-index)])
+                        (if own (cons own o) o)))
+      (unless (equal? ordered all-kids)
+        (update! W k (lambda (it) (set-children it ordered)))))))
+
+;; `kids` with the ones that have a place in the sequence sorted by it, and `extras` (children that were
+;; added, not in the document's list) among them by their place; the other children stay in front of the
+;; sibling they preceded (or last, when none came after them). An added child never takes a hidden one
+;; with it, so a new item is never put between hidden ones and the sibling they precede.
+(define (order-units kids extras first-index)
+  (let loop ([ks kids] [hidden '()] [units '()])    ; units: reversed list of lists (hidden... unit)
+    (cond
+      [(null? ks)
+       (define all (append (reverse units) (map list extras)))
+       (define sorted (sort all < #:key (lambda (u) (first-index (last u))) #:cache-keys? #t))
+       (append (append* sorted) (reverse hidden))]
+      [(first-index (car ks)) (loop (cdr ks) '() (cons (append (reverse hidden) (list (car ks))) units))]
+      [else (loop (cdr ks) (cons (car ks) hidden) units)])))
 
 ;; ---- finishing: arrays, deletions, references ----------------------------------------------------
 

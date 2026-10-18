@@ -378,7 +378,8 @@
 ;; "Format" (#335, docs/UI-DESIGN.md §2.3) sits between Edit and View, but only while it would
 ;; hold something usable: unlike the other fixed menus, every one of its commands is
 ;; `#:when`-scoped to prose documents, so `title-applies?` below drops it for a Racket document.
-(define menu-titles '("File" "Edit" "Format" "View" "Tools" "Help"))
+;; "Paragraph" is the Docling Language's (lang-docling.rkt): title-applies? hides it in every other document.
+(define menu-titles '("File" "Edit" "Format" "Paragraph" "View" "Tools" "Help"))
 
 ;; RM-065: menu items enable and disable from #:when. menu% has no per-item enabled hook,
 ;; so each top menu's demand-callback (run right before it opens) walks its own items and
