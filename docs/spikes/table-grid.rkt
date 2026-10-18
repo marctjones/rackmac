@@ -349,10 +349,23 @@
     (define/public (set-key-handler! f) (set! key-handler f))
     (define/public (set-move-hook! f) (set! move-hook f))
     (define/override (on-size w h) (set-gv-view-w! state w) (set-gv-view-h! state h) (clamp-top! state))
+    ;; Painting straight into the canvas's dc, or into an offscreen bitmap-dc% that is then drawn onto the canvas
+    ;; (the painter is a pure function of a dc, so either works).
+    (field [buffered? #f] [buffer #f])
+    (define/public (set-buffered! b) (set! buffered? b))
     (define/override (on-paint)
       (define t0 (current-inexact-milliseconds))
       (define dc (send this get-dc))
-      (paint-grid! dc state)
+      (cond
+        [buffered?
+         (define w (exact-ceiling (gv-view-w state))) (define h (exact-ceiling (gv-view-h state)))
+         (unless (and buffer (= (send buffer get-width) w) (= (send buffer get-height) h))
+           (set! buffer (make-bitmap w h #f #:backing-scale (send dc get-backing-scale))))
+         (define bdc (new bitmap-dc% [bitmap buffer]))
+         (paint-grid! bdc state)
+         (send bdc set-bitmap #f)
+         (send dc draw-bitmap buffer 0 0)]
+        [else (paint-grid! dc state)])
       (set! paint-ms (cons (- (current-inexact-milliseconds) t0) paint-ms)))
     (define/override (on-char ev)
       (define k (send ev get-key-code))
@@ -461,6 +474,18 @@
 (define same-paints (get-field paint-ms canvas1))
 (note "A1 repaint of the same rows (selection moves): median ~a ms, p95 ~a ms"
       (r2 (median same-paints)) (r2 (percentile same-paints 0.95)))
+;; The same cold jumps with the painter drawing into an offscreen bitmap-dc% that is then drawn onto the canvas.
+(send canvas1 set-buffered! #t)
+(send canvas1 refresh-now)
+(set-field! paint-ms canvas1 '())
+(for ([i (in-range steps)])
+  (set-gv-top! a1-state (quotient (* i last-top) (sub1 steps)))
+  (send canvas1 refresh-now))
+(define buffered-paints (get-field paint-ms canvas1))
+(define a1b-med (median buffered-paints)) (define a1b-p95 (percentile buffered-paints 0.95))
+(note "A1 same jumps, painting into an offscreen bitmap then drawing it on the canvas: median ~a ms, p95 ~a ms, max ~a ms"
+      (r2 a1b-med) (r2 a1b-p95) (r2 (apply max buffered-paints)))
+(send canvas1 set-buffered! #f)
 ;; The same painter on a 1600 x 1000 bitmap at 2x (the design's own measurement, for comparison).
 (define bm-state (make-gv (make-big-model) #:row-h 18))
 (define bm-times
