@@ -8,7 +8,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
-         "../rackmac/editor.rkt" "../rackmac/annotations.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
+         "../rackmac/editor.rkt" "../rackmac/annotations.rkt" "../rackmac/definition-site.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-edit.rkt" (only-in "../rackmac/docling/model.rkt" cell))
 
@@ -312,3 +312,14 @@
     (check-eq? (send b get-mode) 'docling-mode (path->string name))
     (check-true (> (send b last-position) 0) (path->string name))
     (check-equal? (send b file-bytes) (file->bytes p) (path->string name))))
+
+(test-case "a Language records where define-mode was written, for Show Definition"
+  (define site (definition-site 'mode 'docling-mode))
+  (check-true (srcloc? site))
+  (define (file-of loc) (let ([x (srcloc-source loc)]) (if (path? x) (path->string x) x)))
+  (check-regexp-match #rx"lang-docling[.]rkt$" (file-of site))
+  (check-true (exact-positive-integer? (srcloc-line site)))
+  (check-regexp-match #rx"define-mode docling-mode"
+                      (list-ref (file->lines (file-of site)) (sub1 (srcloc-line site)))
+                      "the line is the define-mode form")
+  (check-regexp-match #rx"modes[.]rkt$" (file-of (definition-site 'mode 'markdown-mode))))
