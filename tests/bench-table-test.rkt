@@ -128,8 +128,18 @@
   (check-equal? (row-key (send pv selected-row)) 999)
   (check-true (> (send lst get-scroll) 0) "the last row scrolled into view"))
 
+(test-case "a 'sidebar panel is shown only while a sidebar view draws it"
+  (set-panel-shown! 'test-deadlines #t)
+  (check-true (panel-shown? 'test-deadlines) "the view made above draws it")
+  (register-panel! 'test-undrawn #:title "Undrawn" #:place 'sidebar #:view (list-view #:rows (lambda () '())))
+  (set-panel-shown! 'test-undrawn #t)
+  (check-false (panel-shown? 'test-undrawn) "nothing hosts it, so it does not say it is shown")
+  (unregister-panel! 'test-undrawn))
+
 (test-case "unloading the panel's view removes its hooks"
   (send pv dispose!)
+  (check-false (panel-shown? 'test-deadlines) "a disposed view no longer draws it")
+  (set-panel-shown! 'test-deadlines #f)
   (set! rows-now '())
   (run-hook 'test-deadlines-changed)
   (check-equal? (send lst row-count) 1000)

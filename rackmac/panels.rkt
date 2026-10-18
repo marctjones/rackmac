@@ -16,11 +16,20 @@
 
 ;; A 'sidebar panel's view, its rows painted on the bench (rackmac/ui/bench-table.rkt), in parent.
 ;; The caller disposes it (dispose!) when the sidebar drops it, which removes its hooks.
+(define sidebar-views (make-hasheq))   ; name -> the latest panel-view% made for it
 (define (make-sidebar-panel-view parent name)
   (define p (find-panel name))
   (unless (and p (eq? (panel-place p) 'sidebar))
     (raise-argument-error 'make-sidebar-panel-view "the name of a registered 'sidebar panel" name))
-  (new panel-view% [parent parent] [panel p] [surface 'bench]))
+  (define v (new panel-view% [parent parent] [panel p] [surface 'bench]))
+  (hash-set! sidebar-views name v)
+  v)
+
+;; Is a 'sidebar panel drawn? Only while a sidebar view of it exists and is not disposed: until
+;; library/sidebar.rkt hosts them, a 'sidebar panel never says it is shown (a View command's tick).
+(define (sidebar-drawn? name)
+  (define v (hash-ref sidebar-views name #f))
+  (and v (not (send v is-disposed?)) (eq? (send v get-panel) (find-panel name))))
 
 ;; ---- 'dialog panels ----------------------------------------------------------------------------
 
@@ -46,7 +55,11 @@
 (define slot #f)            ; the slot's inner column, once the window exists
 (define views (make-hasheq)) ; name -> panel-view%
 
-(define (panel-shown? name) (and (memq name shown) (find-panel name) #t))
+(define (panel-shown? name)
+  (define p (find-panel name))
+  (and (memq name shown) p
+       (or (not (eq? (panel-place p) 'sidebar)) (sidebar-drawn? name))
+       #t))
 (define (shown-panel-names) (filter find-panel shown))
 (define (panel-view-for name) (hash-ref views name #f))
 

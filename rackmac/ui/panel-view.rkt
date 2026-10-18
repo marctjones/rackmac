@@ -191,8 +191,11 @@
         (define h (lambda args (refresh!)))
         (add-hook! name h)
         (cons name h)))
+    (define disposed? #f)
     (define/public (dispose!)
+      (set! disposed? #t)
       (for ([n+h (in-list hooked)]) (remove-hook! (car n+h) (cdr n+h))))
+    (define/public (is-disposed?) disposed?)
 
     ;; ---- state ----
     (define/public (get-list) lst)

@@ -66,4 +66,11 @@
   (define old (set-site! kind name (or site (extension-site))))
   (register-undo! 'site (lambda () (restore-site! kind name old) (then))))
 (define (unbind-key! seq #:mode [mode-name #f])
-  (keymap-unbind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq))
+  (keymap-unbind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq)
+  ;; the key no longer says "Set by init.rkt"; unloading the extension puts the sites back
+  (clear-code-site! 'binding (cons seq mode-name))
+  (clear-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name)))
+
+(define (clear-code-site! kind name)
+  (define old (set-site! kind name #f))
+  (when old (register-undo! 'site (lambda () (restore-site! kind name old)))))

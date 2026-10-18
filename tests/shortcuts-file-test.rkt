@@ -113,6 +113,18 @@
   (check-false (shortcut-locked-reason "Mod-Shift-F12"))
   (check-equal? (bound "Mod-Shift-F12") 'insert-date "with init.rkt's binding gone, the file's shows"))
 
+(test-case "unbind-key! clears the site bind-key! recorded; unloading the extension puts it back"
+  (define e1 (make-extension "init"))
+  (parameterize ([current-extension e1]) (api:bind-key! "Mod-Shift-F5" 'insert-time))
+  (check-true (string? (shortcut-locked-reason "Mod-Shift-F5")))
+  (define e2 (make-extension "init, later"))
+  (parameterize ([current-extension e2]) (api:unbind-key! "Mod-Shift-F5"))
+  (check-false (shortcut-locked-reason "Mod-Shift-F5") "an unbound key is not set by init.rkt")
+  (unload-extension! e2)
+  (check-true (string? (shortcut-locked-reason "Mod-Shift-F5")))
+  (unload-extension! e1)
+  (check-false (shortcut-locked-reason "Mod-Shift-F5")))
+
 (test-case "saving a shortcuts.rkt tab loads it"
   (define b (open-file! (shortcuts-file-path)))
   (send b insert "(\"Mod-Shift-F6\" insert-date)\n" (send b last-position))
