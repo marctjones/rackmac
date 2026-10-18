@@ -10,6 +10,7 @@
 ;; The tab's own text% gets the document's text as derived, locked text, so what still reads a
 ;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
 (require racket/class "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
+         "docx-comments.rkt"                ; the Comments panel's provider for this Language
          (only-in "docx-lib.rkt" open-docx))
 (provide docx-sniff docx-read-only-reason docx-document-of)
 
