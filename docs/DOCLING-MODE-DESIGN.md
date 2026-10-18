@@ -339,3 +339,120 @@ the embedded page image and outlines the selected item's `prov` box on it.
 | 6 | Newer schema versions | read-only with an information bar / refuse to open | Read-only |
 | 7 | The space between runs | show it, as Docling's serializers do / hide it | Show it: the mode exists to show what the file communicates |
 | 8 | Release slot for E24 | after v0.4 / with E23 / later | After v0.4; it is independent of E23. It needs Track 0 (the codec, sniffing, recovery through the codec, read-only with a reason and the strike module) to land first |
+
+## 10. Status and next steps (2026-10-17)
+
+This section is the brief for whoever continues Track 2 (and Track 0) in a fresh session. Everything below is on
+branch `docling-mode`, which already contains `main` at `de558ad` (merged as `c0b54d1`).
+
+### 10.1 What is built
+
+| Commit | What |
+|---|---|
+| `46e43de`, `bf9f6ba` | this document, moved to `docling-mode` and brought in line with DESIGN.md §1, Shared foundations |
+| `684262e` | **Track 0**, Shared foundations items 2–4 and 7 (§10.4) |
+| `900c303` | Track 0 fix: a `#lang` first line beats a codec Language that claims a file by `#:files` |
+| `bb19807` | **Docling Phase 1**: the read-only viewer. `rackmac/docling/json.rkt` and `model.rkt` (pure), `rackmac/docling-view.rkt`, `docling-table.rkt`, `docling-picture.rkt`, `lang-docling.rkt`; ten Docling sample files in `tests/data/docling/` (MIT); README, DEVELOPMENT.md and CI updated |
+| `e67ec8f` | Track 0 follow-up for Track 4: `decode-text` (no line-ending change), no normalize pass without a CR, a one-pass `normalize-eol` |
+| `c0b54d1` | `main` merged in (Track 3's panel API and Comments panel, the Pollen test fix) |
+
+Tests at `c0b54d1`: `raco test tests` passes, 1142 tests, 0 failures (the whole directory, `pollen-server-test.rkt`
+included). Docling's own tests: `docling-json-test` 10, `docling-model-test` 10, `docling-view-test` 24; Track 0's
+`codec-test` 16. All 218 ground-truth files in Docling's repository round-trip byte for byte
+(`RACKMAC_DOCLING_CORPUS=<a docling checkout> raco test tests/docling-json-test.rkt`). The largest, 4 to 7 MB, open
+in 0.2 to 0.3 s.
+
+What Phase 1 shows (§2): reading order; titles and section headers in the note heading styles; runs with the five
+formatting flags and links; list markers as stored; tables as a grid snip with merged cells; pictures decoded on
+first draw; dimmed furniture; a "Page n" line where provenance changes page; the label gutter; comments as inline
+lines under their paragraph (until `dl-comments-view`). Show Block Labels and Show Page Headers and Footers are
+palette commands; their settings are in Settings, category Docling. Phase 1 is read-only, with a reason.
+
+### 10.2 Next work items, in order
+
+Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
+
+1. **`dl-sync`** (L), Phase 2: item-head snips at the start of each block's paragraph; the codec's save half
+   derives the Docling items from the `text%` and those snips (§4); stable internal IDs, `#/…` references rewritten
+   on save; `text` and `orig`, run splits and merges, the `prov` rule (§3). Drop the read-only reason only when
+   this lands, with the property test of §8.
+2. **`dl-format`** (M): ⌘B, ⌘I, ⌘U, strikethrough, super- and subscript, ⌘K on runs, across run boundaries.
+3. **`dl-oracle`** (S): validate saved files with `docling-core` when installed; skip otherwise.
+4. **`dl-comments-view`** (M), can run beside 1–3: comments in the shared Comments panel instead of inline lines.
+   Needs Track 3's `de853d1` on `main` (provider capabilities and the kind filter); it was not on `main` on
+   2026-10-17. Use Track 3's session store: `make-session-store`, `session-store-set!` at load and after every
+   re-render (it clears `'outdated`), annotations built with `make-annotation` (keywords only), ids
+   `(cons group-ref target-index)` (a comment can target several items), `#:editable` returning the read-only
+   reason, `#:capabilities` `'()` until decision item 8 and `'(add edit delete)` after (no replies, resolve or
+   suggestions in Docling). Keep each comment's original notes-layer JSON by id so unedited comments save
+   byte-identical.
+5. **`dl-outline-source`** (S): implement Track 3's headings capability for Docling (title and section headers);
+   generalize ⌥⌘U (`md-view-commands.rkt`, today `#:when markdown-document?`) to "a Language with a source view".
+6. **`dl-structure`** (L), Phase 3: Enter and Backspace split and merge items, Paragraph Type, Move Up and Down,
+   Move to Furniture or Body (§3 rules 3, 4, 6, 7).
+7. **`dl-lists`** (M): suggested markers, Renumber List; nothing renumbers silently.
+8. **`dl-table-edit`** (L): on Track 4's shared table model (§10.3). The snip carries a `rackmac/table/model.rkt`
+   value and runs `rackmac/table/ops.rkt`; each edit replaces the snip.
+9. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`).
+10. Phase 4: `dl-open-with` (S), `dl-source-page` (M).
+
+### 10.3 Open owner decisions, and agreements with other tracks
+
+- **Shared foundations item 8** (`PRODUCT.md:83`, comments and tracked changes in files): `dl-comments-edit`
+  waits on it.
+- **Windows-1252 instead of Latin-1** for non-UTF-8 files with bytes 0x80–0x9F (Track 4's request (d),
+  TABULAR-MODE-DESIGN §2.7): waits on the owner's approval of Track 4. When it lands, the five bytes cp1252 leaves
+  undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D) need a mapping that round-trips (to U+0081 and so on, as WHATWG does).
+- **Agreed with Track 4** (TABULAR-MODE-DESIGN §2.5 and §3.4): `dl-table-edit` adopts `rackmac/table/model.rkt`,
+  `ops.rkt` and `table/docling.rkt` (Track 4's files, not built yet). `table/docling.rkt` uses
+  `rackmac/docling/json.rkt` read-only; keep its API stable (`jobj`, `jref`, `jref*`, `jset`, `jnum`, `jnumber`,
+  `string->jdoc`, `jdoc->string`, `json-value->string`). Spans are kept and never created; untouched cells write
+  back from their lexemes; `grid` is regenerated when any cell changes.
+
+### 10.4 Track 0 (shared foundations): what exists and what is left
+
+In `684262e`, `900c303` and `e67ec8f`, owned by this track (DESIGN.md §1, the file table):
+
+- `mode.rkt`: `#:codec (codec load save)` (bytes in, bytes out) and `#:sniff` (byte regexp or procedure on the first
+  `sniff-size` = 4096 bytes, before decoding; after `#:first-line`, before `#:files`); `mode-codec`.
+- `buffer.rkt`: `load-path!` picks the Language from the raw bytes first; a codec Language is set on an empty
+  document and its load half gets the bytes; every other file is decoded and inserted as before. `file-bytes`
+  (what Save writes), `backup-contents` and `restore-backup!` (recovery through the codec), `edit-version`,
+  `take-focus!`, `read-only-reason`, `set-read-only!`, `call-with-write-access`; `buffer%` implements
+  `document<%>`.
+- `document.rkt`: `document<%>`, `text-projection<%>`, `(anchor document version locator)` with `make-anchor` and
+  `anchor-stale?`, the `author-name` setting.
+- `strike.rkt`: the shared strikethrough painter (`add-strike-source!`, `strike-segments`) and `script-delta`;
+  `md-checkbox.rkt` feeds cancelled tasks, `md-strike.rkt` feeds Markdown `~~strike~~`, Docling feeds struck runs.
+- `recovery.rkt`: snapshots hold text, or a codec Language's bytes; both read and restore.
+- `fileio.rkt`: one-pass `detect-eol` and `normalize-eol`, `decode-text`, no normalize pass without a CR.
+
+Left: Windows-1252 (above); the `file-note` cleanup (below); `doc-text.rkt`'s clickable decoration kind, which
+Docling checkboxes need once they are interactive (§2); the `.docx` view implementing `document<%>` (Track 1).
+
+### 10.5 Gotchas for a fresh session
+
+- **Compile before testing.** Run CI's line plus the Docling folder, `raco make -v rackmac/*.rkt rackmac/ui/*.rkt
+  rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt tests/*.rkt main.rkt tools/*.rkt`, then
+  `raco test tests`. After a struct changes (Track 0 gave `mode` 13 fields), stale `.zo` files fail with
+  "instantiate-linklet: mismatch … struct:mode" until recompiled.
+- **`read-only-reason` and `file-note`.** Binary files and Docling documents set both; `open-file!` prints
+  `file-note`. When Track 3's read-only display lands, it should read `read-only-reason`, and `file-note` should
+  stop carrying the read-only sentence, so it is not shown twice.
+- **A locked `text%` ignores `change-style`.** Restyle or re-render a read-only document inside
+  `call-with-write-access` (docling-view.rkt `with-write-access`).
+- **`set-mode!` order**: on-enable, then the base restyle, then the highlighter. Styling belongs in the highlighter.
+- **Wide snips must fit their line.** `text%` breaks a snip that overflows at a word break in its text (a source
+  snip's `get-text`), which turned the table back into plain text. It measures from the editor's padding, not the
+  paragraph margin, so `table-snip%` takes its paragraph's margin as `indent` and fits `max-width` minus `indent`.
+- **Positions are rendering offsets** (§2): anything that must survive saving uses an anchor with a
+  `(block-id . offset)` locator.
+- **Re-rendering replaces the whole text** (the toggles, a reload) and fires `'text-edited`; anything that tracks
+  ranges (the comments session store) must be reset after it.
+- **Detection** sniffs `{"schema_name": "DoclingDocument"` at the start; a file saved with `sort_keys=True` is not
+  sniffed and is reached with Set Language.
+- **Racket char literals** such as `#\uFFFD` written through an editing tool can arrive as the literal character
+  and stop compiling; `(integer->char #xFFFD)` is safe.
+- **Looking at the view without a window**: a small `editor-admin%` subclass whose `get-dc` returns a
+  `bitmap-dc%`, set on the document with `set-admin`, then `(send doc refresh 0 0 w h 'no-caret bg)`, draws exactly
+  as on screen, paint hooks included (`print-to-dc` does not: its paint hooks see no line metrics).

@@ -35,6 +35,7 @@
          "paste-table.rkt"               ; #416: a copied spreadsheet range pastes as a Markdown table
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-scribble.rkt"             ; #419: Scribble as a Language (.scrbl or a #lang scribble line)
+         "lang-docling.rkt"              ; Docling documents (JSON) shown as pages; read-only for now
          "publish-settings.rkt"          ; #424: output folder, preview target, refresh, build outside Library
          "scribble-preview.rkt"          ; #420: Preview builds a .scrbl to HTML in a sandboxed process
          "lang-pollen.rkt" "pollen-server.rkt"   ; #428: Pollen, only if installed: Language, Get Pollen, Start/Stop Server

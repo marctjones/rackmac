@@ -274,6 +274,17 @@ metadata, modes (text, prog, Racket, Markdown) with syntax coloring, hooks, init
 light/dark theme, zoom, CRLF-preserving file I/O, describe-key and keybinding listings, a clickable
 status bar (position, word/selection count, encoding, line ending, Language, zoom).
 
+Docling documents (read-only for now): a `.json` file that Docling wrote (`"schema_name":
+"DoclingDocument"` as its first key) opens as a "Docling Document", shown as the page it describes
+and nothing more: titles and section headers, paragraphs with Docling's formatting flags and links,
+lists with their stored markers, tables as a grid with merged cells, pictures from their embedded
+images, page headers and footers dimmed, comments under the text they annotate, a "Page n" line
+where the source page changes, and each block's Docling label in the left margin. Save, Save As
+and recovery write the JSON back byte for byte (`rackmac/docling/json.rkt` keeps key order and
+number spellings; every ground-truth file in Docling's own repository round-trips). Show Block
+Labels and Show Page Headers and Footers are in the command palette. Code: `rackmac/docling/`,
+`rackmac/docling-*.rkt`, `rackmac/lang-docling.rkt`.
+
 Deferred (in DESIGN.md, not built): Rackorg (Org-compatible mode), multiple cursors, splits,
 a piece-tree text store and custom renderer, undo tree, tree-sitter, LSP, session restore,
 line-number gutter, and everything in the legal-workspace section (PDF/Word/Outlook integrations).
@@ -287,3 +298,5 @@ line-number gutter, and everything in the legal-workspace section (PDF/Word/Outl
 - `rackmac/ui/workbench-icons.rktd`: icons from the Skeptical Engineering Workbench set
   (`skepticalengineering-design`, vendored by `tools/workbench-icons.rkt`).
 - IBM Plex is used when installed and is not bundled (#330); if it is bundled, its SIL OFL 1.1 license files ship with it.
+- `tests/data/docling/*.json`: ten sample documents from docling-project/docling's test data, used only as test
+  data; MIT, © The Docling Contributors, license in `tests/data/docling/LICENSE.docling`.
