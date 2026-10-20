@@ -62,6 +62,10 @@
   ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
   (application-quit-handler (lambda () (run-command/safe 'quit)))
   (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))
+  ;; The application menu's About Rackmac and Settings… (⌘,; macOS shows racket/gui's
+  ;; "Preferences..." under that name): racket/gui greys both out until a handler is set.
+  (application-about-handler (lambda () (run-command/safe 'about)))
+  (application-preferences-handler (lambda () (run-command/safe 'open-settings)))
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
   (define f (make-main-frame))
   (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
