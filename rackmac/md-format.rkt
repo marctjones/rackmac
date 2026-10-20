@@ -4,10 +4,10 @@
 ;; Mark Done. Office shortcuts; toggle semantics on the selection or the word at the caret,
 ;; computed by rackmac-markdown/edits.rkt and applied as one undo step (md-doc.rkt). They work
 ;; the same in the Formatted and Markdown Source views (md-doc.rkt's `current-md-document`), and
-;; only apply to prose documents (`#:when markdown-document?`), which is also what shows the
+;; only apply to prose documents (`#:when markdown-editable?`), which is also what shows the
 ;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!).
 (require racket/class racket/string
-         "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-checkbox.rkt"
+         "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-checkbox.rkt" "document-kind.rkt" "frame.rkt"
          "md-heading-state.rkt" "../rackmac-markdown/main.rkt")
 
 ;; ---- inline: bold, italic, inline code, strikethrough -----------------------------------------
@@ -16,7 +16,12 @@
 ;; flags and links) names a procedure in the local `inline-format`, (document kind) -> void, kind
 ;; 'strong 'emph 'strike or 'link; Bold, Italic, Strikethrough and Insert Link run it there.
 (define (inline-formatter [b (current-buffer)]) (send b local-ref 'inline-format #f))
-(define (formattable? [b (current-buffer)]) (and (or (markdown-document? b) (inline-formatter b)) #t))
+(define (has-formatting? [b (current-buffer)])
+  (and (document-open?) (or (markdown-document? b) (inline-formatter b)) #t))
+(define (formattable? [b (current-buffer)]) (and (has-formatting? b) (editable-document?)))
+;; The Format menu belongs to documents that have formatting: it stays on the bar, dimmed, while one of
+;; them is read-only, and is off it for plain text, code, a .docx and the start screen (UI-DESIGN §2.10).
+(register-menu-scope! "Format" has-formatting?)
 
 (define (toggle-emphasis! kind)
   (define b (current-buffer))
@@ -46,7 +51,7 @@
   #:title "Inline Code" #:menu "Format" #:menu-order 12 #:keys ("Shift-Mod-c")
   #:aliases ("inline code" "code span" "code formatting")
   #:help "Format the selection, or the word at the cursor, as inline code."
-  #:when markdown-document?
+  #:when markdown-editable?
   (toggle-emphasis! 'code))
 
 (define-command (toggle-strikethrough)
@@ -144,7 +149,7 @@
   #:title "Insert Horizontal Rule" #:menu "Format" #:menu-order 21
   #:aliases ("horizontal rule" "horizontal line" "divider" "separator line" "thematic break")
   #:help "Insert a horizontal rule (a line across the page) below the current line."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (when (markdown-document? b)
     (define start (insert-block! b "---"))
@@ -157,7 +162,7 @@
   #:title "Insert Table" #:menu "Format" #:menu-order 22
   #:aliases ("insert table" "new table" "add table" "table")
   #:help "Insert a two-column table below the current line, with the first heading selected."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (when (markdown-document? b)
     (define start (insert-block! b table-template))
@@ -178,28 +183,28 @@
   #:title "Heading 1" #:menu "Format" #:menu-order 30 #:keys/mac ("Mod-Alt-1")
   #:aliases ("heading 1" "heading one" "h1")
   #:help "Make the current paragraph a level 1 heading."
-  #:when markdown-document?
+  #:when markdown-editable?
   (set-heading! 1))
 
 (define-command (heading-2)
   #:title "Heading 2" #:menu "Format" #:menu-order 31 #:keys/mac ("Mod-Alt-2")
   #:aliases ("heading 2" "heading two" "h2")
   #:help "Make the current paragraph a level 2 heading."
-  #:when markdown-document?
+  #:when markdown-editable?
   (set-heading! 2))
 
 (define-command (heading-3)
   #:title "Heading 3" #:menu "Format" #:menu-order 32 #:keys/mac ("Mod-Alt-3")
   #:aliases ("heading 3" "heading three" "h3")
   #:help "Make the current paragraph a level 3 heading."
-  #:when markdown-document?
+  #:when markdown-editable?
   (set-heading! 3))
 
 (define-command (body-text)
   #:title "Body Text" #:menu "Format" #:menu-order 33 #:keys/mac ("Mod-Alt-0")
   #:aliases ("body text" "normal text" "paragraph text" "remove heading")
   #:help "Make the current paragraph plain body text."
-  #:when markdown-document?
+  #:when markdown-editable?
   (set-heading! 0))
 
 ;; ---- lists and quote -------------------------------------------------------------------------
@@ -217,28 +222,28 @@
   #:title "Bulleted List" #:menu "Format" #:menu-order 40 #:keys ("Shift-Mod-8")
   #:aliases ("bulleted list" "bullet list" "bullets")
   #:help "Make the selected lines a bulleted list, or plain paragraphs again."
-  #:when markdown-document?
+  #:when markdown-editable?
   (toggle-list! 'bullet))
 
 (define-command (toggle-numbered-list)
   #:title "Numbered List" #:menu "Format" #:menu-order 41 #:keys ("Shift-Mod-7")
   #:aliases ("numbered list" "ordered list" "numbering")
   #:help "Make the selected lines a numbered list, or plain paragraphs again."
-  #:when markdown-document?
+  #:when markdown-editable?
   (toggle-list! 'ordered))
 
 (define-command (toggle-checklist)
   #:title "Checklist" #:menu "Format" #:menu-order 42 #:icon "checklist" #:keys ("Shift-Mod-l")
   #:aliases ("checklist" "to-do list" "task list" "checkbox list")
   #:help "Make the selected lines a checklist, or plain paragraphs again."
-  #:when markdown-document?
+  #:when markdown-editable?
   (toggle-list! 'task))
 
 (define-command (toggle-quote)
   #:title "Quote" #:menu "Format" #:menu-order 43 #:keys ("Shift-Mod-9")
   #:aliases ("quote" "block quote" "blockquote")
   #:help "Quote the selected lines, or remove one level of quoting."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (when (markdown-document? b)
     (define-values (s e) (selection-range b))
@@ -256,7 +261,7 @@
   #:title "Mark Done" #:menu "Format" #:menu-order 50 #:icon "check" #:keys ("Shift-Mod-u")
   #:aliases ("mark done" "toggle checkbox" "check off" "mark complete" "cycle heading state")
   #:help "Toggle the checkbox of the current list item, or cycle the keyword of the current heading."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (when (markdown-document? b)
     (define pos (send b get-start-position))

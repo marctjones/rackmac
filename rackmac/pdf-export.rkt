@@ -18,7 +18,7 @@
 ;; not in the PDF's metadata (the file name carries it).
 (require racket/class racket/gui/base racket/port racket/system racket/string
          "command.rkt" "editor.rkt" "buffer.rkt" "settings.rkt" "platform.rkt" "theme.rkt"
-         "md-style.rkt" "ui/tokens.rkt"
+         "md-style.rkt" "ui/tokens.rkt" "document-kind.rkt"
          (only-in "office.rkt" reveal-after-export))
 (provide export-pdf! export-document-pdf! ask-pdf-path
          paper-for-locale system-paper export-paper paper-size page-margin print-font-size
@@ -177,6 +177,7 @@
   (and p (let-values ([(dir name _) (split-path p)]) dir)))
 
 (define-command (export-pdf)
+  #:when text-document?
   #:icon "save-as"
   #:aliases ("pdf" "save as pdf" "export pdf" "print to pdf")
   #:help "Save a copy of this note as a PDF, formatted as it looks here, on Letter or A4 paper."

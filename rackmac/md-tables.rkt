@@ -32,7 +32,7 @@
   (and (markdown-document? b)
        (table-at-caret (current-md-document b) (send b get-start-position))))
 
-(define (table-context? [b (current-buffer)]) (and (caret-table b) #t))
+(define (table-context? [b (current-buffer)]) (and (markdown-editable?) (caret-table b) #t))
 
 ;; Replaces table `t`'s whole span in `b` with `header`/`rows` (under `aligns`) freshly rendered,
 ;; as one undo step -- skipped when nothing would change -- then selects `target-row`/
@@ -68,7 +68,7 @@
 (define-command (table-tab)
   #:title "Next Table Cell" #:aliases ("next table cell" "table tab")
   #:help "Move to the table's next cell, realigning its columns; Tab in the last cell of the last row starts a new one."
-  #:when markdown-document?
+  #:when markdown-editable?
   (unless (act-on-table!
            (lambda (header rows aligns row col)
              (define ncols (length header)) (define R (length rows))
@@ -79,7 +79,7 @@
 (define-command (table-shift-tab)
   #:title "Previous Table Cell" #:aliases ("previous table cell" "table shift tab")
   #:help "Move to the table's previous cell, realigning its columns."
-  #:when markdown-document?
+  #:when markdown-editable?
   (unless (act-on-table!
            (lambda (header rows aligns row col)
              (define ncols (length header)) (define R (length rows))
@@ -90,7 +90,7 @@
 (define-command (table-enter)
   #:title "New Table Row" #:aliases ("new table row" "table enter")
   #:help "Add a new table row below the current one; on an already-blank last row, removes it instead."
-  #:when markdown-document?
+  #:when markdown-editable?
   (unless (act-on-table!
            (lambda (header rows aligns row col)
              (define ncols (length header))

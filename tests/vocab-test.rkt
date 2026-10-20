@@ -112,6 +112,7 @@
 (define (top q) (let ([m (palette-matches q)]) (and (pair? m) (car m))))
 
 (test-case "the palette finds commands by office words (the default has no Emacs names)"
+  (set-current-buffer! (new-buffer! "vocab.md" #:mode 'markdown-mode))   ; Paste and Cut apply to a document
   (check-eq? (top "paste") 'paste)
   (check-eq? (top "cut selection") 'cut)
   (check-eq? (top "search") 'find)
