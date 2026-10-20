@@ -9,12 +9,74 @@
 ;;
 ;; The tab's own text% gets the document's text as derived, locked text, so what still reads a
 ;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
-(require racket/class "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
+(require racket/class racket/file racket/list racket/path racket/string "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
+         "hook.rkt"
          (only-in "docx-lib.rkt" open-docx [document-text docx-text]))
-(provide docx-sniff docx-read-only-reason docx-document-of docx-search-text)
+(provide docx-sniff docx-read-only-reason docx-document-of docx-search-text
+         docx-editing-enabled docx-owner-file-reason docx-save-refusal)
 
 (define docx-read-only-reason "Read-only: editing Word documents is not available yet.")
+
+;; Off until the view can edit (rd-view-edit, #448): every .docx opens read-only for that reason, and a
+;; Word owner file replaces it with its own, which stays once editing is on.
+(define docx-editing-enabled (make-parameter #f))
+
+;; ---- Word's owner file --------------------------------------------------------------------------
+
+;; Word keeps a hidden "~$…" file beside a document it has open: the name with its first characters
+;; replaced by "~$" (Report.docx has ~$port.docx), holding the user's name. -> the reason, or #f.
+(define (docx-owner-file-reason path)
+  (define-values (dir name must-be-dir?) (split-path path))
+  (define file (path->string name))
+  (define candidates
+    (for/list ([k (in-list '(0 1 2))] #:when (< k (string-length file)))
+      (string-downcase (string-append "~$" (substring file k)))))
+  (define owner
+    (and (path? dir) (directory-exists? dir)
+         (for/first ([f (in-list (directory-list dir))]
+                     #:when (member (string-downcase (path->string f)) candidates))
+           (build-path dir f))))
+  (and owner
+       (let ([who (owner-file-user owner)])
+         (format "Read-only: Word has this document open~a. Close it in Word to edit, or use Save As to keep your own copy."
+                 (if who (format " (~a)" who) "")))))
+
+;; The user's name in an owner file: a length byte, then that many characters.
+(define (owner-file-user owner)
+  (with-handlers ([exn:fail? (lambda (e) #f)])
+    (define bs (call-with-input-file owner (lambda (in) (read-bytes 56 in))))
+    (and (bytes? bs) (> (bytes-length bs) 1)
+         (let ([n (bytes-ref bs 0)])
+           (and (<= 1 n 54) (<= (+ 1 n) (bytes-length bs))
+                (let ([s (string-trim (bytes->string/latin-1 (subbytes bs 1 (+ 1 n))))])
+                  (and (not (string=? s "")) s)))))))
+
+;; ---- the file as it was read --------------------------------------------------------------------
+
+;; What identifies the file on disk: its modify time (nanoseconds) and size; #f when there is no file.
+(define (file-stamp p)
+  (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
+    (and (file-exists? p)
+         (let ([st (file-or-directory-stat p)])
+           (list (hash-ref st 'modify-time-nanoseconds) (hash-ref st 'size))))))
+
+;; Why Save must not write document `d`'s file, or #f: read-only (with the reason), Word has opened
+;; the file since, or the file changed on disk since it was read. Each is a refusal commands.rkt turns
+;; into an offer to Save a Copy.
+(define (docx-save-refusal d)
+  (define b (send d get-tab))
+  (define p (send b get-path))
+  (cond
+    [(send b read-only-reason) => values]
+    [(not p) #f]
+    [(docx-owner-file-reason p) => values]
+    [else
+     (define read (send b local-ref 'docx-disk-stamp #f))
+     (define now (file-stamp p))
+     (and read now (not (equal? read now))
+          "the file has changed on disk since Rackmac opened it (someone else may have saved it), so saving would overwrite their changes.")]))
+(docx-save-check docx-save-refusal)
 
 ;; A zip (PK\3\4) with a word/ entry among the names in its first bytes.
 (define (docx-sniff head)
@@ -25,6 +87,11 @@
 (define (docx-load! b bs)
   (send b local-set! 'docx-bytes bs)          ; what Save writes back if the file cannot be read
   (detach-document! b)
+  (define path (send b get-path))
+  ;; The file as it is now: a reload, and a restore from a backup (which only trusts a file that has not
+  ;; changed since the backup), both stand on it.
+  (send b local-set! 'docx-disk-stamp (and path (file-stamp path)))
+  (define owner-reason (and path (docx-owner-file-reason path)))
   (with-handlers ([exn:fail? (lambda (e)
                                (send b set-read-only!
                                      (format "This Word document could not be read: ~a" (exn-message e))))])
@@ -35,7 +102,7 @@
             (send b insert (send d document-text) 0)
             (send b set-position 0)))
     (attach-document! b d)
-    (send b set-read-only! docx-read-only-reason)))
+    (send b set-read-only! (or owner-reason (and (not (docx-editing-enabled)) docx-read-only-reason)))))
 
 ;; What a search index should hold for a .docx: its text with every tracked change accepted, so a
 ;; search finds what the document says and not what was deleted; #f when it cannot be read.
@@ -47,6 +114,16 @@
   (define d (docx-document-of b))
   (if d (send d file-bytes) (send b local-ref 'docx-bytes #"")))
 
+;; After a save: the file on disk is now what Rackmac wrote, so the document is saved and the next Save
+;; compares against it (a Save a Copy moved the tab to the copy: that file is the one to watch).
+(add-hook! 'after-save
+           (lambda (b)
+             (define d (docx-document-of b))
+             (when d
+               (send d note-saved!)
+               (define p (send b get-path))
+               (send b local-set! 'docx-disk-stamp (and p (file-stamp p))))))
+
 (when docx-view-available?
   (docx-view-maker (lambda (doc parent) (new docx-view% [parent parent] [document doc]))))
 
@@ -56,4 +133,4 @@
   #:files '("*.docx")
   #:sniff docx-sniff
   #:codec (codec docx-load! docx-save)
-  #:doc "A Word document (.docx), shown with its formatting, numbering, tracked changes and comments. Read-only for now.")
+  #:doc "A Word document (.docx), shown with its formatting, numbering, tracked changes and comments. Read-only for now; Save never overwrites a file that changed on disk or that Word has open.")

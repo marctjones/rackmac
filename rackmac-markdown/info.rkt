@@ -1,6 +1,8 @@
 #lang info
 (define collection "rackmac-markdown")
-(define deps '("base"))
+;; draw-lib is racket/draw (not gui-lib), for pdf.rkt's pdf-dc%; nothing else needs it, and
+;; `(require rackmac-markdown)` never loads it.
+(define deps '("base" "draw-lib"))
 ;; commonmark-lib is the differential-test oracle (design §5, §0), used only by
 ;; tests/oracle-test.rkt, which skips cleanly when it is absent; never a runtime dependency.
 (define build-deps '("rackunit-lib" "commonmark-lib"))

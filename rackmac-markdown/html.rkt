@@ -235,7 +235,11 @@
     [(done) (write-string "<input checked=\"\" disabled=\"\" type=\"checkbox\"> " out)]
     [(cancelled) (write-string "<input class=\"cancelled\" disabled=\"\" type=\"checkbox\"> " out)]
     [else (void)])
-  (for/fold ([ends-with-newline? #f]) ([k (in-list (list-item-children item))] [idx (in-naturals)])
+  ;; Reference definitions render nothing and take no separator: cmark deletes a paragraph of
+  ;; definitions outright, so an item holding only definitions is `<li></li>`.
+  (for/fold ([ends-with-newline? #f]) ([k (in-list (filter (lambda (k) (not (link-ref-def? k)))
+                                                           (list-item-children item)))]
+                                       [idx (in-naturals)])
     (define bare? (and tight? (paragraph? k)))
     (unless (or (and (= idx 0) bare?) ends-with-newline?) (write-string "\n" out))
     (case (render-block source k bare? unsafe? out)

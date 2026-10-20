@@ -4,8 +4,12 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt"
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt"
          (only-in "objects.rkt" what-label what-status))
+
+(define loc/c (cons/c string? exact-nonnegative-integer?))
+(define range/c (cons/c loc/c loc/c))
+(define target/c (or/c string? (listof string?) range/c))
 
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
@@ -16,6 +20,7 @@
          (struct-out span) (struct-out anchored-comment) (struct-out suggestion)
          object-char line-break-char page-break-char what-label what-status
          (struct-out content-item) (struct-out protection) override-warning
+         (struct-out edit-state) (struct-out changes) (struct-out exn:fail:docx-op) no-changes
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
@@ -55,6 +60,32 @@
           [docx->package (->* (docx?) (#:force? boolean? #:parts list?) pkg?)]
           [docx-fields (-> docx? (listof field?))]
           [update-fields (->* (docx?) (#:track (or/c #f (cons/c string? string?))) (values docx? list? list?))]
+          [make-edit-state (-> docx? edit-state?)]
+          [edit-state-can-undo? (-> edit-state? boolean?)]
+          [edit-state-can-redo? (-> edit-state? boolean?)]
+          [edit-state->package (-> edit-state? pkg?)]
+          [edit-state->bytes (-> edit-state? bytes?)]
+          [paragraph-length (-> para? exact-nonnegative-integer?)]
+          [insert-text (-> edit-state? loc/c string? (values edit-state? changes?))]
+          [delete-range (-> edit-state? range/c (values edit-state? changes?))]
+          [split-paragraph (-> edit-state? loc/c (values edit-state? changes?))]
+          [join-paragraphs (-> edit-state? string? (values edit-state? changes?))]
+          [set-run-property (-> edit-state? range/c symbol? any/c (values edit-state? changes?))]
+          [set-paragraph-property (-> edit-state? target/c symbol? any/c (values edit-state? changes?))]
+          [apply-style (-> edit-state? target/c string? (values edit-state? changes?))]
+          [set-list-level (-> edit-state? target/c (or/c #f exact-nonnegative-integer?) (or/c #f exact-nonnegative-integer?)
+                              (values edit-state? changes?))]
+          [add-comment (->* (edit-state? range/c string? #:author string?) (#:initials string? #:date string?)
+                            (values edit-state? changes?))]
+          [accept (-> edit-state? (or/c 'all (cons/c 'author string?) range/c) (values edit-state? changes?))]
+          [reject (-> edit-state? (or/c 'all (cons/c 'author string?) range/c) (values edit-state? changes?))]
+          [undo (-> edit-state? (values edit-state? changes?))]
+          [redo (-> edit-state? (values edit-state? changes?))]
+          [edit-group (-> edit-state? (-> edit-state? (values edit-state? changes?)) (values edit-state? changes?))]
+          [merge-changes (-> changes? changes? changes?)]
+          [set-tracking (-> edit-state? (or/c #f hash?) edit-state?)]
+          [commit-docx (-> edit-state? docx? (values edit-state? changes?))]
+          [call-with-id-source (-> docx? (-> any) any)]
           [scrub-package (->* (docx?) (#:revisions (or/c 'keep 'accept 'reject) #:comments? boolean? #:authors? boolean?
                                       #:properties? boolean? #:custom-properties? boolean? #:rsids? boolean?)
                               (values pkg? (listof string?)))]))

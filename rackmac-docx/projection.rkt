@@ -19,7 +19,8 @@
 (provide (struct-out para-view) (struct-out table-view) (struct-out cell-view) (struct-out island-view) (struct-out span)
          (struct-out projection) (struct-out anchored-comment) (struct-out suggestion)
          (struct-out story-view) (struct-out note-view)
-         docx-projection projection-paragraphs object-char line-break-char page-break-char)
+         docx-projection projection-paragraphs object-char line-break-char page-break-char
+         marker-names island-text)   ; ops.rkt counts offsets with the same rules
 
 (struct para-view (id label props text spans mark) #:transparent)    ; mark: #f or (list kind author date)
 (struct table-view (rows) #:transparent)                             ; rows: (listof (listof cell-view))
