@@ -6,17 +6,26 @@
 ;; ordinary documents). It is not, as in the built app, where every library is embedded in the
 ;; executable (rackmac/eval.rkt): "Built into Rackmac (rackmac/commands.rkt, line 479)", never an
 ;; error.
-(require racket/class racket/path racket/runtime-path racket/string
+(require racket/class racket/path racket/string
          "definition-site.rkt" "editor.rkt" "platform.rkt")
 (provide site-label show-definition! show-definition-of rackmac-source?)
 
-(define-runtime-path app-dir ".")
+;; Rackmac's own folder: this module's directory when it is a file on disk (a checkout or an
+;; installation), else #f (the built app, whose modules are embedded). Not a define-runtime-path:
+;; `raco distribute` copies runtime paths, and one naming the package's own root crashes it
+;; (split-path given 'same).
+(define app-dir
+  (let ([src (variable-reference->module-source (#%variable-reference))])
+    (and (path? src)
+         (let-values ([(base name dir?) (split-path src)]) (and (path? base) base)))))
 
 (define (site-path loc)
   (define s (and loc (srcloc-source loc)))
   (cond [(path? s) s] [(string? s) (string->path s)] [else #f]))
 
 (define (under? p dir)
+  (and dir (under-dir? p dir)))
+(define (under-dir? p dir)
   (define (parts x) (explode-path (simplify-path (path->complete-path x))))
   (define ps (parts p)) (define ds (parts dir))
   (and (>= (length ps) (length ds)) (equal? (for/list ([x ps] [_ ds]) x) ds)))
