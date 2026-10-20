@@ -1,6 +1,6 @@
 # Parallel tracks: status board
 
-_Updated 2026-10-17 by the second lead session. Read this first in any session that continues a track. Each track's design
+_Updated 2026-10-19 by the lead session (third round of merges, below). Read this first in any session that continues a track. Each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
@@ -19,7 +19,10 @@ owner, and how the sessions work together._
   rackmac-docx/tests/*.rkt`. Then run `RACKMAC_NO_FRONT=1 raco test tests`, `raco test rackmac-markdown`,
   `raco test rackmac-lens` and `raco test rackmac-docx`. Stale compiled files fail with "instantiate-linklet:
   mismatch".
-- **Test counts.** Committed `main` at `3b80380` had 1,203 app tests (the 1,206 recorded earlier counted the owner's
+- **Test counts.** After the third round of merges (2026-10-19, `81d970f`), compiled, with the owner's uncommitted
+  Scribble edits and tests/open-clean-test.rkt in the checkout: app 1,425, rackmac-markdown 156 (CommonMark
+  652/652), rackmac-lens 5, rackmac-docx 125, no failures; the 200-page `.docx` budget is now load-tolerant (#437).
+  Earlier: committed `main` at `3b80380` had 1,203 app tests (the 1,206 recorded earlier counted the owner's
   uncommitted tests/open-clean-test.rkt). After the second round of merges (below), compiled: 1,238 app tests,
   rackmac-markdown 158, rackmac-lens 5, rackmac-docx 103. One failure, environmental: docx-view-test.rkt:288, a 2 s
   budget for opening a 200-page `.docx`, took 2.4–2.7 s with the machine's load average at 7–8 (other sessions'
@@ -35,8 +38,8 @@ owner, and how the sessions work together._
 | Track | What | Plan (status section) | On `main` | Next, in order | Waits on the owner |
 |---|---|---|---|---|---|
 | 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding, once Track 4 is approved | Windows-1252 |
-| 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | Milestone E23.1, the editing core: `rd-ops`, then `rd-save` (branch `claude/angry-wing-f0de99`, which also holds `rd-view-budget`, 0d350a2); then `rd-view-edit` on Opus; the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
-| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | `dl-comments-edit` (item 8 approved 2026-10-18); `dl-table-edit` after Track 4's model | — |
+| 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | E23.M2's `rd-ops`, `rd-save` and `rd-view-budget` merged at `eb72411` (2026-10-19). Next: E23.M3, `rd-view-edit` (#448) on Opus, after the owner's four rules (#524); `rd-save-copy-reason` (#523); the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
+| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11, merged at `81d970f`; R1–R7 decided): #508–#520, #509 and #510 first (bugs in what is built); `dl-comments-edit` (#457); `dl-table-edit` after Track 4's model | — |
 | 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
 | 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | approval of the design and the grid choice; Windows-1252; its ownership rows |
 
@@ -45,7 +48,17 @@ Also on `main` from 2026-10-17: `1ff2900` (5110adc, the extension guard on an un
 listens on this Mac only); `db866ab` (Shared foundations) and `cf07c97` (the Pollen tests no longer open a real
 dialog; the server question says "not in your Library" only when that is true).
 
+Merged 2026-10-19 (third round, lead session, after one combined run): `7edfae3` the rackmac-markdown library lane
+(E20: CommonMark 652/652, `document->markdown`, the commonmark-lib oracle, `index-document`, layout boxes and a
+`pdf-dc%` renderer; adds `draw-lib` to the library's deps; app wiring is #521 and #522); `eb72411` Track 1's editing
+core (E23.M2); `81d970f` the Docling Reading view design. Track 2's own merges `132cfd3` and `56f8118` landed before.
+The 63 Emacs-preset issues (epic E13, release v0.8) were closed as not planned on 2026-10-19; docs/roadmap.rktd and
+ROADMAP.md still list v0.8.
+
 ## Waiting on the owner
+
+0. **New, 2026-10-19:** the four editing rules `rd-ops` chose (#524); the side-by-side check of the new PDF renderer
+   before Export as PDF… switches (#522).
 
 1. ~~**Comments and tracked changes in files**~~ (Shared foundations item 8): approved as worded on 2026-10-18 and
    recorded in DESIGN.md §1 and docs/PRODUCT.md. `rd-ops` (Track 1) and `dl-comments-edit` (Track 2) can start.
@@ -61,7 +74,8 @@ dialog; the server question says "not in your Library" only when that is true).
 9. **Track 4's grid choice** after the spike: `NSTableView` by §9's rule, provisional on the live checks.
 5. **Checks at the keyboard** (Track 1): input methods, dictation, autocorrect and smart quotes in the `.docx` view;
    ⌘S and ⌘W reaching the menus while it has focus. Checks that need Word, which the development Mac lacks.
-6. **DESIGN.md:877 and §14.1** still describe surfaces "built on the same buffer/panel machinery", against §1.
+6. ~~DESIGN.md:593, "never writes to a `.docx`"~~: updated 2026-10-19 with the owner's go-ahead, with §1 item 9
+   (R4 and R5). **DESIGN.md:877 and §14.1** still describe surfaces "built on the same buffer/panel machinery", against §1.
 
 A Pollen page preview like Scribble's is now a proposal in docs/PUBLISHING-DESIGN.md ("Pollen page preview"),
 with one owner decision (remembered trust per project) and a follow-up fix (Start Pollen Server is open to the local

@@ -116,6 +116,12 @@ one small change that builds items 2 to 4 and 7._
    them faithfully and, where editing is enabled, writes them only as that format's own attributed revisions and
    comments."_ `docs/PRODUCT.md`'s "What it is not" says the same. This unblocks `rd-ops` and the `.docx` editing
    rows after it, and `dl-comments-edit`.
+9. **One document style sheet, and the page colour (approved by the owner, 2026-10-19;** DOCLING-MODE-DESIGN
+   §11.7–11.8, R4 and R5**).** Notes, Docling pages and the `.docx` page's unstyled text take their faces, sizes and
+   spacing from one shared module (`rackmac/doc-style.rkt`, #519); notes look the same as before. A page follows
+   Dark Mode only where Rackmac chooses the colours: notes and Docling pages go dark, while the `.docx` page stays
+   white because the file carries its author's colours, highlights and shading. A setting, Always Use a Light Page,
+   makes every page light (#520).
 
 **Who owns the shared files.**
 
@@ -590,7 +596,7 @@ Full-fidelity WYSIWYG editing is explicitly out of scope; Word remains the draft
 | **Compare** | Two versions produce a **redline**: output is a `.docx` with real tracked changes, or a PDF. Word-level, with moved-text detection. | 2 |
 | **Generate** | Build a `.docx` from a firm template plus a clause library and matter properties (party names, dates, court), or from a Rackorg note using the firm's styles. | 2 |
 | **Metadata scrub** | Before sending: strip author names, comments, revision history, hidden text, and document properties, with a preview of what will be removed. | 2 |
-| **In-app editing** | Not planned. Word for the web is the editor (decided). Rackmac never writes to a `.docx` you're editing, which also avoids clobbering co-authors. Generated documents are new files. | — |
+| **In-app editing** | Within the subset of RICH-DOCUMENTS-DESIGN §3 (decided 2026-10-18; epic E23). Word stays the editor for everything outside it, kept untouched as islands. Co-authors are never clobbered: a `.docx` is written only on an explicit Save, never by autosave; Save refuses when the file changed on disk since it was read, or when Word's owner file (`~$…`) is beside it, and offers Save a Copy; such a file opens read-only with the reason. Comments and tracked changes are written only as Word's own (§1 item 8). Generated documents are new files. | E23 |
 
 #### SharePoint, OneDrive, and plain folders
 
