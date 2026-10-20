@@ -4,7 +4,7 @@
 ;; one. The system appearance is re-read when the window is activated, so switching macOS
 ;; to Dark while Rackmac is in the background restyles it once on return. docs/UI-DESIGN.md §5.3.
 (require racket/class racket/gui/base
-         "settings.rkt" "theme.rkt" "hook.rkt" "editor.rkt" "frame.rkt")
+         "settings.rkt" "theme.rkt" "hook.rkt" "editor.rkt" "frame.rkt" "command.rkt")
 (provide desired-theme refresh-appearance! editor-themes appearance-detector)
 
 (define editor-themes '(system light dark))
@@ -19,7 +19,7 @@
   #:default 'system
   #:category "Appearance"
   #:choices editor-theme-choices
-  #:doc "Editor theme: follow the system appearance, or always Light or Dark.")
+  #:doc "Editor theme: follow the system appearance, or always Light or Dark. Light keeps every page light in Dark Mode (Always Use a Light Page); a Word document's page is always white.")
 
 ;; How the system appearance is read: a parameter so tests can stand in for macOS.
 (define appearance-detector (make-parameter detect-theme))
@@ -60,3 +60,13 @@
          [callback (lambda (i e) (setting-set! 'editor-theme choice))])))
 
 (register-submenu! "Editor Theme" #:menu "View" #:menu-order 30 populate!)
+
+;; The page rule's setting by the name people look for (docs/DOCLING-MODE-DESIGN.md §11.7): notes and
+;; Docling pages follow the appearance; this keeps them light, as a .docx page always is. It is Editor
+;; Theme > Light, so there is one setting, not two.
+(define-command (always-light-page)
+  #:title "Always Use a Light Page"
+  #:aliases ("light page" "white page" "light paper" "paper white")
+  #:help "Keep every document's page light, even when macOS is in Dark Mode (View > Editor Theme > Light). Again: follow the system."
+  #:checked (lambda () (eq? (setting-ref 'editor-theme) 'light))
+  (setting-set! 'editor-theme (if (eq? (setting-ref 'editor-theme) 'light) 'system 'light)))
