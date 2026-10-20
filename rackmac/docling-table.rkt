@@ -1,8 +1,10 @@
 #lang racket/base
 ;; A Docling table drawn as a grid (docling-view.rkt, docs/DOCLING-MODE-DESIGN.md): one cell per
-;; table cell at its grid offsets, merged cells spanning their rows and columns, header cells
-;; shaded and bold, text wrapped inside its cell in the document's own font, and columns as wide
-;; as their text needs, narrowed in proportion when the table is wider than the page.
+;; table cell at its grid offsets, merged cells spanning their rows and columns, column headers
+;; shaded and bold and row headers bold (Word's Table Grid with a header row, §11.2), text wrapped
+;; inside its cell in the document's own font (a line break in a cell starts a new line), and
+;; columns as wide as their text needs, narrowed in proportion when the table is wider than the
+;; page; a column with no text at all (a converted HTML table's spacer) only as wide as its padding.
 ;;
 ;; The grid always fits the line it is on: text% breaks a snip that overflows its line at a
 ;; word break in the snip's text, which would turn the table back into plain text. So when even
@@ -106,6 +108,8 @@
                (cons (substring word 0 k) (pieces dc font (substring word k) width))]
               [else (loop (add1 k))]))))
     (define (wrap dc font s width)
+      (append* (for/list ([line (in-list (string-split s "\n" #:trim? #f))]) (wrap-line dc font line width))))
+    (define (wrap-line dc font s width)
       (define words (append* (for/list ([w (in-list (string-split s))]) (pieces dc font w width))))
       (cond
         [(null? words) '("")]
@@ -120,16 +124,22 @@
                   (loop (cdr ws) (car ws) (cons line acc)))]))]))
 
     (define (compute dc font bold avail)
-      (define (font-of x) (if (cell-column-header x) bold font))
+      (define (font-of x) (if (or (cell-column-header x) (cell-row-header x)) bold font))
       (define-values (lw lh ld la) (send dc get-text-extent "Xg" font))
       (define single (filter (lambda (x) (= (cell-end-col x) (add1 (cell-col x)))) cells))
+      ;; a column no cell with text covers
+      (define (empty-col? c)
+        (not (for/or ([x (in-list cells)])
+               (and (<= (cell-col x) c) (< c (cell-end-col x)) (not (string=? (string-trim (cell-text x)) ""))))))
+      (define (floor-of c) (if (empty-col? c) 0 min-col))
       (define natural
         (for/vector ([c (in-range cols)])
-          (for/fold ([w min-col]) ([x (in-list single)] #:when (= (cell-col x) c))
-            (max w (text-width dc (font-of x) (cell-text x))))))
+          (for/fold ([w (floor-of c)]) ([x (in-list single)] #:when (= (cell-col x) c))
+            (for/fold ([w w]) ([line (in-list (string-split (cell-text x) "\n"))])
+              (max w (text-width dc (font-of x) line))))))
       (define minimum
         (for/vector ([c (in-range cols)])
-          (for/fold ([w min-col]) ([x (in-list single)] #:when (= (cell-col x) c))
+          (for/fold ([w (floor-of c)]) ([x (in-list single)] #:when (= (cell-col x) c))
             (for/fold ([w w]) ([word (in-list (string-split (cell-text x)))])
               (max w (min (text-width dc (font-of x) word) (/ avail 3)))))))
       ;; the whole grid, borders and padding included, stays 2px inside the line
@@ -139,7 +149,7 @@
       (define widths
         (cond
           [(<= sum-nat inner) natural]
-          [(>= sum-min inner) (for/vector ([b minimum]) (max 8 (* b (/ inner sum-min))))]
+          [(>= sum-min inner) (for/vector ([b minimum]) (if (zero? b) 0 (max 8 (* b (/ inner sum-min)))))]
           [else
            (define extra (- inner sum-min))
            (define want (for/sum ([a natural] [b minimum]) (- a b)))
@@ -166,6 +176,9 @@
       (vector widths heights lines lh))
 
     (define (col-x widths c) (for/sum ([k (in-range c)]) (+ 1 (* 2 pad) (vector-ref widths k))))
+    ;; Each column's drawn width, padding included, as laid out on `dc` (for tests and measuring).
+    (define/public (column-widths dc)
+      (for/list ([w (in-vector (vector-ref (layout dc (available-width)) 0))]) (+ (* 2 pad) w)))
     (define (row-y heights r) (for/sum ([k (in-range r)]) (+ 1 (* 2 pad) (vector-ref heights k))))
 
     (define/override (get-extent dc x y [w #f] [h #f] [descent #f] [space #f] [lspace #f] [rspace #f])
@@ -207,11 +220,11 @@
       (for ([x (in-list cells)] #:when (and (< (cell-row x) rows) (< (cell-col x) cols)))
         (define-values (cx cy cw ch) (rect-of (cell-row x) (cell-col x)
                                               (min rows (cell-end-row x)) (min cols (cell-end-col x))))
-        (if (or (cell-column-header x) (cell-row-header x))
+        (if (cell-column-header x)
             (send dc set-brush (color-token 'line-highlight) 'solid)
             (send dc set-brush "white" 'transparent))
         (send dc draw-rectangle cx cy (add1 cw) (add1 ch))
-        (send dc set-font (if (cell-column-header x) bold font))
+        (send dc set-font (if (or (cell-column-header x) (cell-row-header x)) bold font))
         (send dc set-text-foreground fg)
         (for ([line (in-list (hash-ref lines x))] [k (in-naturals)])
           (send dc draw-text line (+ cx 1 pad) (+ cy 1 pad (* k lh)))))
