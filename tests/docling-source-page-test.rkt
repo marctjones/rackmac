@@ -5,10 +5,11 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path net/base64
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-source-page.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt")
+         "../rackmac/docling-source-page.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/settings.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-source~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
+(setting-set! 'docling-show-furniture #t)        ; the page header is the first item these checks use
 (define-runtime-path fixtures "data/docling")
 (define (open name)
   (define p (make-temporary-file (string-append "~a-" name) #f dir))

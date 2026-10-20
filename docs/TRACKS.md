@@ -1,6 +1,7 @@
 # Parallel tracks: status board
 
-_Updated 2026-10-19 by the lead session (third round of merges, below). Read this first in any session that continues a track. Each track's design
+_Updated 2026-10-19 by the lead session (third round of merges, below), then by Track 2's Reading view session
+(its merge, below). Read this first in any session that continues a track. Each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
@@ -19,7 +20,9 @@ owner, and how the sessions work together._
   rackmac-docx/tests/*.rkt`. Then run `RACKMAC_NO_FRONT=1 raco test tests`, `raco test rackmac-markdown`,
   `raco test rackmac-lens` and `raco test rackmac-docx`. Stale compiled files fail with "instantiate-linklet:
   mismatch".
-- **Test counts.** After the third round of merges (2026-10-19, `81d970f`), compiled, with the owner's uncommitted
+- **Test counts.** After the Docling Reading view merge (2026-10-19, `6233d1f`), compiled, with the ten Docling
+  samples (`RACKMAC_DOCLING_SAMPLES`) and docling-core 2.102.0 first on `PATH`: app 1,472, rackmac-lens,
+  rackmac-markdown and rackmac-docx 286 together, no failures. After the third round of merges (2026-10-19, `81d970f`), compiled, with the owner's uncommitted
   Scribble edits and tests/open-clean-test.rkt in the checkout: app 1,425, rackmac-markdown 156 (CommonMark
   652/652), rackmac-lens 5, rackmac-docx 125, no failures; the 200-page `.docx` budget is now load-tolerant (#437).
   Earlier: committed `main` at `3b80380` had 1,203 app tests (the 1,206 recorded earlier counted the owner's
@@ -39,7 +42,7 @@ owner, and how the sessions work together._
 |---|---|---|---|---|---|
 | 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding, once Track 4 is approved | Windows-1252 |
 | 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | E23.M2's `rd-ops`, `rd-save` and `rd-view-budget` merged at `eb72411` (2026-10-19). Next: E23.M3, `rd-view-edit` (#448) on Opus, after the owner's four rules (#524); `rd-save-copy-reason` (#523); the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
-| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11, merged at `81d970f`; R1–R7 decided): #508–#520, #509 and #510 first (bugs in what is built); `dl-comments-edit` (#457); `dl-table-edit` after Track 4's model | — |
+| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11; R1–R7 decided) is **built and merged** at `6233d1f` (#508–#520, left open for whoever closes issues; §11.10 lists the commits). `dl-oracle` has now run against a real docling-core and found one save-half bug, fixed (#453). Next: `dl-comments-edit` (#457); `dl-table-edit` after Track 4's model | — |
 | 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
 | 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | approval of the design and the grid choice; Windows-1252; its ownership rows |
 
@@ -54,6 +57,22 @@ Merged 2026-10-19 (third round, lead session, after one combined run): `7edfae3`
 core (E23.M2); `81d970f` the Docling Reading view design. Track 2's own merges `132cfd3` and `56f8118` landed before.
 The 63 Emacs-preset issues (epic E13, release v0.8) were closed as not planned on 2026-10-19; docs/roadmap.rktd and
 ROADMAP.md still list v0.8.
+
+Merged 2026-10-19 (Track 2's Reading view session, on the owner's request, after a combined run): `6233d1f`, the
+Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, for their owners:**
+- **Track 3 / shared shell:** `rackmac/buffer.rkt` (`measure-width` adds a `measure-lead` local: pixels of margin
+  left of the text, such as a label gutter); `rackmac/frame.rkt` (`fit-measure!` centers the text column without
+  that lead via `ui/layout.rkt` `lead-inset`; a `'measure-changed` hook refits it); `rackmac/ui/layout.rkt`
+  (`lead-inset`); `rackmac/appearance.rkt` (an "Always Use a Light Page" palette command = View ▸ Editor Theme ▸
+  Light); `tests/menu-snapshot-test.rkt` (View ▸ Show Structure in both goldens, dimmed outside Docling pages).
+- **Markdown (notes) / the library lane:** `rackmac/md-style.rkt` now takes its heading sizes, code size and named
+  styles from the new `rackmac/doc-style.rkt` (the document style sheet, keyed by role, shared with Docling;
+  decision R4); values unchanged, note tests pass; it drops its cached styles on `'document-styles-changed`.
+- **Track 1 (`.docx`):** `rackmac/docx-view.rkt` asks `doc-style.rkt` `page-paper` for its page color (still white:
+  rule C, decision R5) and takes its placeholder-label color from the sheet (686860 for 6B6B6B). Unstyled `.docx`
+  text keeps Word's own default; the sheet does not touch it.
+- **Docling's own:** `docling/sync.rkt` got two fixes (dangling `captions` after a merge; Enter in an inline group
+  wrote an invalid text item), and the law tests' random documents now have captioned tables and pictures.
 
 ## Waiting on the owner
 

@@ -13,7 +13,7 @@
 (require racket/list racket/string "json.rkt")
 (provide (struct-out block) (struct-out run) (struct-out cell) (struct-out comment)
          docling-document? docling-version docling-blocks docling-item docling-layers
-         parse-comment-text)
+         parse-comment-text picture-text? float-captions graph-entries)
 
 ;; kind: 'text, 'table, 'picture or 'other (key-value and form items, shown, not modeled).
 ;; label: Docling's own label ("title", "section_header", "list_item", "caption", ...).
@@ -115,12 +115,71 @@
           (jref c "text" "")
           (eq? (jref c "column_header" #f) #t) (eq? (jref c "row_header" #f) #t))))
 
+;; ---- key-value and form graphs ------------------------------------------------------------------
+
+;; A key-value region's or form's `graph` as a list: each key cell, in order, with the texts of the cells
+;; its links reach (`to_value` from it, `to_key` to it), and the cells no link reaches. Returns
+;; (values entries loose), entries as (cons key-text value-texts); #f entries when there is no graph.
+(define (graph-entries it)
+  (define g (and (jobj? it) (jref it "graph" #f)))
+  (cond
+    [(not (jobj? g)) (values #f '())]
+    [else
+     (define cells (let ([c (jref g "cells" '())]) (if (list? c) c '())))
+     (define links (let ([l (jref g "links" '())]) (if (list? l) l '())))
+     (define (id c) (jnumber (jref c "cell_id" #f)))
+     (define by-id (for/hash ([c (in-list cells)] #:when (id c)) (values (id c) c)))
+     (define (text-of i) (let ([c (hash-ref by-id i #f)]) (if c (jref c "text" "") "")))
+     (define values-of (make-hash))
+     (define reached (make-hash))
+     (for ([l (in-list links)])
+       (define from (jnumber (jref l "source_cell_id" #f)))
+       (define to (jnumber (jref l "target_cell_id" #f)))
+       (define-values (k v) (case (jref l "label" "") [("to_value") (values from to)] [("to_key") (values to from)] [else (values #f #f)]))
+       (when (and k v)
+         (hash-update! values-of k (lambda (vs) (cons v vs)) '())
+         (hash-set! reached k #t) (hash-set! reached v #t)))
+     (define keys (for/list ([c (in-list cells)] #:when (equal? (jref c "label" "") "key")) (id c)))
+     (values (for/list ([k (in-list keys)]) (cons (text-of k) (map text-of (reverse (hash-ref values-of k '())))))
+             (for/list ([c (in-list cells)] #:unless (or (equal? (jref c "label" "") "key") (hash-ref reached (id c) #f)))
+               (jref c "text" "")))]))
+
+;; ---- floats: captions, rich cells, text inside pictures ----------------------------------------
+
+(define (refs-of xs) (filter values (map ref-of xs)))
+
+;; The caption items a table or picture names, in order.
+(define (float-captions it) (refs-of (jref it "captions" '())))
+
+;; A float's children that are its captions, footnotes or references: content of their own, not part
+;; of the picture or table.
+(define (float-own-parts it)
+  (append (float-captions it) (refs-of (jref it "footnotes" '())) (refs-of (jref it "references" '()))))
+
+;; The groups a table's rich cells name (`table_cells[].ref`): the Word and XBRL readers put them under
+;; the table, and the grid already shows their text.
+(define (rich-cell-refs it)
+  (filter values (for/list ([c (in-list (or (jref* it "data" "table_cells") '()))]) (ref-of (jref c "ref" #f)))))
+
+;; Whether the item `ref` is text a converter found inside a picture (a chart's labels, a scanned
+;; figure's words): a descendant of a picture that is not one of its captions, footnotes or references.
+(define (picture-text? d ref)
+  (let loop ([ref ref] [n 0])
+    (define it (docling-item d ref))
+    (define parent (and it (ref-of (jref it "parent" #f))))
+    (cond
+      [(or (not parent) (> n 64)) #f]
+      [(regexp-match? #rx"^#/pictures/" parent)
+       (or (not (member ref (float-own-parts (docling-item d parent)))) (loop parent (add1 n)))]
+      [else (loop parent (add1 n))])))
+
 ;; ---- the walk -----------------------------------------------------------------------------
 
 ;; Blocks in reading order. Furniture (page headers and footers) and background items are
-;; included when `furniture?`, invisible ones when `invisible?`; the notes layer never is (it
-;; holds comments, which ride on the items they annotate).
-(define (docling-blocks d #:furniture? [furniture? #t] #:invisible? [invisible? #f])
+;; included when `furniture?`, invisible ones when `invisible?`, text found inside pictures when
+;; `picture-text?`; the notes layer never is (it holds comments, which ride on the items they
+;; annotate). A table's rich cells are never blocks: the grid shows them (table_cells[].ref).
+(define (docling-blocks d #:furniture? [furniture? #t] #:invisible? [invisible? #f] #:picture-text? [picture-text? #t])
   (define seen (make-hash))
   (define (shown? it)
     (case (layer-of it)
@@ -178,18 +237,22 @@
                 (append-map (lambda (c) (walk c depth)) (if absorbed (cdr kids) kids)))]
          [(regexp-match? #rx"^#/tables/" ref)
           (define data (jref it "data" (jobj '())))
+          (define rich (rich-cell-refs it))
           (cons (block 'table (label-of it) ref (layer-of it) depth (page-of it) #f #f #f '()
                        (table-cells data)
                        (or (jnumber (jref data "num_rows" #f)) 0) (or (jnumber (jref data "num_cols" #f)) 0)
                        #f #f (item-comments d it))
-                (append-map (lambda (c) (walk c depth)) (children-of it)))]
+                (append-map (lambda (c) (walk c depth))
+                            (filter (lambda (c) (not (member c rich))) (children-of it))))]
          [(regexp-match? #rx"^#/pictures/" ref)
           (define uri (jref* it "image" "uri"))
           (define w (jnumber (jref* it "image" "size" "width")))
           (define h (jnumber (jref* it "image" "size" "height")))
+          (define own (float-own-parts it))
           (cons (block 'picture (label-of it) ref (layer-of it) depth (page-of it) #f #f #f '() #f #f #f
                        (and (string? uri) uri) (and w h (cons w h)) (item-comments d it))
-                (append-map (lambda (c) (walk c depth)) (children-of it)))]
+                (append-map (lambda (c) (walk c depth))
+                            (filter (lambda (c) (or picture-text? (member c own))) (children-of it))))]
          [else
           (cons (block 'other (label-of it) ref (layer-of it) depth (page-of it) #f #f #f '() #f #f #f #f #f
                        (item-comments d it))

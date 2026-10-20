@@ -24,7 +24,7 @@
 ;; every other kind of paragraph (tables, pictures, page lines, comments) cannot be touched until
 ;; the operations that change them exist.
 (require racket/class racket/gui/base racket/list racket/string
-         "doc-text.rkt" "docling/model.rkt" "docling/structure.rkt" "paste-dispatch.rkt"
+         "doc-text.rkt" "docling/model.rkt" "docling/structure.rkt" "docling/floats.rkt" "paste-dispatch.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide (struct-out hd) docling-head% docling-join% docling-break% docling-head? docling-join? docling-break?
          paragraph-head paragraph-info paragraph-runs head-glyph marker-text
@@ -86,10 +86,20 @@
     (send this set-count 1)
     (define/public (get-info) info)
     (define glyph (head-glyph info))
+    ;; Space above the paragraph's text (docs/DOCLING-MODE-DESIGN.md §11.2), in pixels, set by the view:
+    ;; the head is taller by that much with the same descent, so text% puts the space above the line's
+    ;; text. The caret, drawn from the top of the snip it is in, covers the text, not the space.
+    (define space-above 0)
+    (define/public (get-space-above) space-above)
+    (define/public (set-space-above! px)
+      (unless (= px space-above)
+        (set! space-above px)
+        (define admin (send this get-admin))
+        (when admin (send admin resized this #t))))
     (define/override (get-extent dc x y [w #f] [h #f] [descent #f] [space #f] [lspace #f] [rspace #f])
       (define-values (tw th td ta) (send dc get-text-extent (if (string=? glyph "") " " glyph) (style-font this)))
       (when w (set-box! w (if (string=? glyph "") 0 tw)))
-      (when h (set-box! h th))
+      (when h (set-box! h (+ th space-above)))
       (when descent (set-box! descent td))
       (when space (set-box! space 0))
       (when lspace (set-box! lspace 0))
@@ -100,12 +110,13 @@
         (define old-fg (send dc get-text-foreground))
         (send dc set-font (style-font this))
         (send dc set-text-foreground (send (send this get-style) get-foreground))
-        (send dc draw-text glyph x y)
+        (send dc draw-text glyph x (+ y space-above))
         (send dc set-font old-font)
         (send dc set-text-foreground old-fg)))
     (define/override (copy)
       (define c (new docling-head% [info info]))
       (send c set-style (send this get-style))
+      (send c set-space-above! space-above)
       c)))
 
 (define docling-join%
@@ -207,9 +218,28 @@
 ;; Whether the page `b` holds is shown as a page (rather than a file that would not parse).
 (define (docling-shown-in? b) (and (send b local-ref 'docling-doc #f) #t))
 
-;; The page as entries (docling/structure.rkt): for each paragraph that is a block, `(cons p entry)`. A
-;; text block has the runs as edited; any other is as read. The entry's place is its head's.
+;; The page as entries (docling/structure.rkt), in reading order: for each paragraph that is a block,
+;; `(cons p entry)`. A text block has the runs as edited; any other is as read. The entry's place is
+;; its head's. The page draws captions with their table or picture (docling/floats.rkt); this puts
+;; them back where the document has them, so the save half sees reading order.
 (define (page-entries b)
+  (define pairs (page-order-entries b))
+  (define d (send b local-ref 'docling-doc #f))
+  (cond
+    [(not d) pairs]
+    [else
+     (define by-entry (for/hasheq ([x (in-list pairs)]) (values (cdr x) x)))
+     (for/list ([e (in-list (float-reading (map cdr pairs) d (base-index d)))]) (hash-ref by-entry e))]))
+
+;; Every block's place in the reading order of the document as loaded, all layers and picture text
+;; included (once per document).
+(define base-index-cache (make-weak-hasheq))
+(define (base-index d)
+  (hash-ref! base-index-cache d
+             (lambda () (for/hash ([x (in-list (docling-blocks d #:furniture? #t #:invisible? #t #:picture-text? #t))] [k (in-naturals)])
+                          (values (block-ref x) k)))))
+
+(define (page-order-entries b)
   (for*/list ([p (in-range (add1 (send b last-paragraph)))]
               [head (in-value (paragraph-head b p))]
               #:when head

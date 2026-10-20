@@ -25,7 +25,7 @@
          (only-in ffi/unsafe/objc tell tellv define-objc-class objc_lookUpClass objc_getProtocol
                   _id _BOOL super-tell self)
          "docx-document.rkt" "docx-render.rkt" "platform.rkt" "hook.rkt" "command.rkt" "keymap.rkt"
-         "input.rkt" "docx-banner.rkt"
+         "input.rkt" "docx-banner.rkt" "doc-style.rkt" (only-in "ui/tokens.rkt" token-hex)
          (only-in "docx-lib.rkt" para-view-spans span-start span-end projection-comments))
 (provide docx-view% docx-view-available? view-text-views-freed storage-string storage-attribute
          storage-length label-draws)
@@ -79,6 +79,17 @@
     [(right) (if ios-alignment? 2 1)]
     [(justified) 3]
     [else 0]))
+
+;; The page: white paper, by the document style sheet's rule for a .docx page (doc-style.rkt `page-paper`:
+;; the file's own colors were chosen for white).
+(define (page-color)
+  (case (page-paper 'docx)
+    [(white) (tell (cls "NSColor") whiteColor)]
+    [else (tell (cls "NSColor") textBackgroundColor)]))
+
+;; The labels this view adds (a placeholder's name, text the file does not style) take the document style
+;; sheet's placeholder color (doc-style.rkt), in the light palette: the page is white paper.
+(define (placeholder-hex) (substring (token-hex (doc-style-fg (document-style 'placeholder)) 'light) 1))
 
 (define (hex->color hex)
   (define n (or (string->number hex 16) 0))
@@ -226,7 +237,7 @@
        (tellv scroll setHasVerticalScroller: #:type _BOOL #t)
        (tellv scroll setAutoresizingMask: #:type _uint64 18)     ; width and height follow the panel
        (tellv scroll setDrawsBackground: #:type _BOOL #t)
-       (tellv scroll setBackgroundColor: (tell (cls "NSColor") whiteColor))
+       (tellv scroll setBackgroundColor: (page-color))
        (set! tv (tell (tell RackmacDocxTextView alloc) initWithFrame: #:type _NSRect (rect 0.0 0.0 w h) textContainer: tc))
        (tellv tv setVerticallyResizable: #:type _BOOL #t)
        (tellv tv setHorizontallyResizable: #:type _BOOL #f)
@@ -238,7 +249,7 @@
        (tellv tv setRichText: #:type _BOOL #t)
        (tellv tv setAllowsUndo: #:type _BOOL #f)
        (tellv tv setDrawsBackground: #:type _BOOL #t)
-       (tellv tv setBackgroundColor: (tell (cls "NSColor") whiteColor))
+       (tellv tv setBackgroundColor: (page-color))
        (tellv tv setDelegate: delegate)
        (tellv scroll setDocumentView: tv)
        (tellv tv release)                         ; the scroll view holds it
@@ -290,7 +301,7 @@
            (set! new-labels (cons (list (line-start l) (island-label (line-island l)) 0.0 default-font-size #f #f 'placeholder)
                                   new-labels)))
          (when (line-island l)
-           (tellv a addAttributes: (dict (list A-color (hex->color "6B6B6B")))
+           (tellv a addAttributes: (dict (list A-color (hex->color (placeholder-hex))))
                   range: #:type _NSRange (make-NSRange 0 (string-length (line-text l)))))
          (tellv out appendAttributedString: a)
          (tellv a release))
@@ -335,7 +346,7 @@
           (define loc (tell #:type _NSPoint lm locationForGlyphAtIndex: #:type _ulong g))
           (define placeholder? (and (> (length lb) 6) (eq? (list-ref lb 6) 'placeholder)))
           (define font (font-for (list-ref lb 4) (list-ref lb 3) (list-ref lb 5) placeholder?))
-          (define attrs (dict (list A-font font A-color (hex->color (if placeholder? "6B6B6B" "000000")))))
+          (define attrs (dict (list A-font font A-color (hex->color (if placeholder? (placeholder-hex) "000000")))))
           (define ascender (tell #:type _double font ascender))
           (define x (+ (NSPoint-x origin) (list-ref lb 2)))
           (define y (+ (NSPoint-y origin) (NSPoint-y (NSRect-origin frag)) (NSPoint-y loc) (- ascender)))

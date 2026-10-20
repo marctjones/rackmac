@@ -11,8 +11,9 @@ redlining). This mode adds no Docling features and no redlining. Editing comment
 [PRODUCT.md](PRODUCT.md)`:83` (Shared foundations item 8).
 
 Owner decisions recorded here: build Docling mode, Phase 1 first (2026-10-17, "use this session for implementing the
-docling mode"); the Shared foundations (2026-10-17). **Status:** Phase 1's read-only viewer is on `main`; `dl-sync` (text editing in place, saved by the
-rules of §3) is built on branch `track-2-docling-editor` (§10)._
+docling mode"); the Shared foundations (2026-10-17); the Reading view's decisions R1 to R7 (2026-10-19, §11.8).
+**Status:** Phases 1 to 4 are built (§10); the Reading view (§11) is built on branch `claude/agitated-morse-1f1536`
+(§11.10), not yet merged._
 
 **The short version.** A Docling file becomes a new Language, like Markdown. It opens in the existing `buffer%`, which
 is a `text%`, and the file stays exactly what Docling wrote, byte for byte, unless the person edits it. What the
@@ -133,7 +134,7 @@ that must survive saving (an assistant proposal, a comment's target) is an **anc
 whose locator is `(block-id . offset)`, not a position.
 
 The table below is what Phase 1 built. §11 (Reading view, 2026-10-19) proposes how it should look to a person, from ten
-real files; where the two differ, §11 is the plan.
+real files, built on 2026-10-19 (§11.10); where the two differ, §11 is what the page does.
 
 | Docling | Shown as |
 |---|---|
@@ -438,8 +439,8 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
 11. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`). Structure commands already keep a
     merged-away item's comments on the item that absorbed it (`place-absorbs`).
 12. **The Reading view** (§11, 2026-10-19): thirteen issues, #508 `dl-render-tool` to #520 `dl-page-color`
-    (§11.9), in that order. `dl-rich-cells` and `dl-picture-text` fix bugs in what is built (F1, F2) and come
-    first. None waits: the owner accepted decisions R1 to R7 (§11.8) on 2026-10-19.
+    (§11.9). **Built** on branch `claude/agitated-morse-1f1536` (§11.10), not yet merged; the owner accepted
+    decisions R1 to R7 (§11.8) on 2026-10-19.
 
 **Changes outside Docling's files:** two. `frame.rkt`: "Paragraph" added to `menu-titles` (one line). `tests/menu-snapshot-test.rkt`: `snapshot-menu` leaves out an item
 labelled "Open with Docling…", which exists only on a Mac that has the `docling` command. Nothing else shared was
@@ -637,7 +638,7 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
 ## 11. Reading view: how a Docling document should look to a person (design, 2026-10-19)
 
 _Written from ten real Docling files rendered in the current view, and the same files exported by docling-core's own
-HTML serializer. Nothing here is built. The issues are in §11.9. **The owner accepted all seven recommendations
+HTML serializer. **Built on 2026-10-19** (§11.10; issues in §11.9). **The owner accepted all seven recommendations
 (R1 to R7, §11.8) on 2026-10-19**, including the shared style sheet and the Dark Mode rule (§11.7), which also affect
 Markdown notes and the `.docx` page. [DESIGN.md](../DESIGN.md) is the owner's and does not record them yet._
 
@@ -691,7 +692,7 @@ height of 1.6, an 800 px column, `h1`–`h6` with 1.5em above, captions grey and
 | # | What reads badly | Where (tile) | Cause |
 |---|---|---|---|
 | F1 | **Rich table cells drawn twice**: after the grid, every rich cell's text appears again as loose `text` paragraphs, empty ones included ("Feature", "Action Needed", then each bullet of a cell) | `docx_rich_tables_01.docx-light-labels2`; the 10-Q's tables too | `docling-blocks` walks a table's `children`; the Word and XBRL readers put each rich cell's `rich_cell_group_*` group there, and the grid already shows the same text through `table_cells[].ref`. Since those paragraphs can be edited, an edit there would change a cell's item behind the grid's back |
-| F2 | **Text inside pictures dumped as body text**: after `[picture]`, one-line paragraphs "1", "0", "2" … "20", then a table rebuilt from a figure | `2203.01017v2-light-labels0`, `-labels1`; `2206.01062-light-nolabels0` (a whole screen of a microscope manual's text, taken from a thumbnail) | `docling-blocks` walks a picture's children. 304 such items in `2203.01017v2`, 341 in `2206.01062`, 54 in the Redbook, 9 in Elsevier. docling-core never shows them by default |
+| F2 | **Text inside pictures dumped as body text**: after `[picture]`, one-line paragraphs "1", "0", "2" … "20", then a table rebuilt from a figure | `2203.01017v2-light-labels0`, `-labels1`; `2206.01062-light-nolabels0` (a whole screen of a microscope manual's text, taken from a thumbnail) | `docling-blocks` walks a picture's children: 290 such items in `2203.01017v2`, 336 in `2206.01062`, 47 in the Redbook (304, 341 and 54 children less the pictures' captions; Elsevier's 9 picture children are all captions). docling-core never shows them by default |
 | F3 | **No PDF picture has an image**: `[picture]` stands in dozens of times, with no size and no way to see it | every PDF-sourced file | the ground truth has no `image` on pictures and no page images. Every picture has a `prov` box and page, so its size and place are known |
 | F4 | **Captions follow reading order, not their table or picture**: Wikipedia's captions come *above* their picture, the papers' *below* their table. §2 says "below their table or picture", which is not what is built | `wiki_duck.html-light-labels0`, `2203.01017v2-light-labels1` | captions are drawn where the walk meets them; floating items list them in `captions` |
 | F5 | **Headings sit flush** under the line before them, in every file: no space above a heading, none between paragraphs, so a page reads as one block | all, e.g. `ipa20180000016-light-labels0`, `2203.01017v2-light-labels0` | `text%` has no space before or after a paragraph (RICH-DOCUMENTS-DESIGN §4.1, `:723`); Markdown notes get their spacing from blank lines in the source, which a Docling page does not have |
@@ -765,9 +766,9 @@ A Docling file says where it came from in `origin.mimetype`, and whether it has 
   - a page break is a thin full-width rule with the page number at its right, in `text-2` (today: a centered
     "Page n" line). The number is the provenance page, so it agrees with Show Source Page;
   - a picture without an image is a placeholder box with the picture's own proportions, from its `prov` bounding
-    box scaled to the column (capped at 40% of the column's width when the box is wider than tall, so a full-page
-    figure does not fill three screens). It reads "Picture on page 4 — Show Source Page", and clicking it runs that
-    command. A picture with an image draws it, as today;
+    box scaled to the column, no taller than 320 px (so a full-page figure does not fill the screen) and never
+    too small for its label. It reads "Picture on page 4" and, on a second line in the accent color, "Show
+    Source Page"; clicking it puts the caret on it and runs that command. Pictures are centered in the column;
   - running headers and footers are furniture. Reading hides them;
   - Go to Page (palette) jumps to a page's first item, the paged equivalent of Go to Line (F15).
 - **Flowing** (Word, HTML, JATS/USPTO XML, Markdown, anything else, or no pages): no page breaks (these files have
@@ -803,8 +804,11 @@ Showing or hiding hidden items (furniture, picture text) changes the page's text
 `docling-rerender!` makes the edited document the new base and empties undo (§10.6). Two ways out; the issue picks
 one: keep hidden blocks in the page as zero-height paragraphs that Reading does not draw (the guard already refuses
 typing into some kinds of paragraph), or keep re-rendering but make it a structural edit that undo can step back
-over. Until then the toggle switches the gutter at once and warns that hidden text will appear only after undo
-history is cleared.
+over. **As built**: neither. The toggle only re-lays margins (undo kept) when no hidden item comes or goes, which
+is every Word, HTML and XML document without page furniture; when hidden items do, the page is rendered again as
+before, and the person is told if that cleared edits they could have undone. A zero-height paragraph cannot be
+had in `text%` (every line keeps the document's line spacing), and an undoable re-render would let ⌘Z leave the
+page and the layout's `shown` list disagreeing, which the save half would read as deletions.
 
 **Hidden is not gone.** Hidden picture text, like hidden furniture, is not in the layout's `shown` list, so the save
 half never deletes it (§10.6, the `#:shown` rule).
@@ -814,8 +818,9 @@ half never deletes it (§10.6, the `#:shown` rule).
 The file is the authority: the view never silently "corrects" what a converter wrote. In Structure, a pure checker
 (`docling/check.rkt`, no GUI) reads the blocks and marks suspects. Each mark offers the fix, and most fixes are
 commands that already exist (`dl-structure`, `dl-lists`). **Check Conversion** (palette, Paragraph menu) turns Structure
-on and counts the marks; **Next Mark** and **Previous Mark** step through them. Each check is cheap and runs only on
-request and in Structure, never while typing.
+on, counts the marks and goes to the first; **Next Mark** and **Previous Mark** step through them and say why each
+was marked; **Fix This** makes the mark's change. A marked block's name is drawn in the warning color with a dot.
+Each check is cheap and runs only on request, never while typing.
 
 | What you see | What it probably is | Check | Fix (one undo step) |
 |---|---|---|---|
@@ -829,8 +834,9 @@ request and in Structure, never while typing.
 | One-line paragraphs of single numbers or words under a picture | text read off a chart (F2) | children of a picture | hidden in Reading already; in Structure, **Delete Text in Picture** removes them from the file, one undo step |
 | "excep tionally", "interpup ary" | a word broken by the converter | not detected (a dictionary is needed; spelling already underlines the halves) | Find and Replace, or typing |
 
-A check that fires too often is turned off by its own toggle in Settings ▸ Docling. The fixes write only what
-Docling can say: a label, a text, a merge, a deletion. All of them are already within §3's rules.
+A check that fires too often is turned off in Settings ▸ Docling (`docling-checks`, the list of checks that run).
+The fixes write only what Docling can say: a label, a text, a merge, a deletion. All of them are already within
+§3's rules. The join puts back the space the break took (Backspace itself joins without one).
 
 ### 11.6 Key-value and form regions
 
@@ -847,12 +853,15 @@ Region" or "Form". No sample has form items or field regions, so the tests gener
 
 **Today** three kinds of document draw text with three sets of styles. Markdown notes use `md-style.rkt`'s roles
 and named styles. Docling uses those plus its own deltas (`docling-view.rkt` `own-delta`: small, dim, divider,
-underline, formula). The `.docx` view uses the file's own styles on a fixed white page. **Proposed:** one module,
-`rackmac/doc-style.rkt`, holds the **document style sheet**: named styles (Title, Heading 1–6, Text, List Item,
-Caption, Footnote, Page Header and Footer, Code, Formula, Table Header) with size, weight, slant, face, color role
-and space before and after. `md-style.rkt`'s `note-style-names` and `heading-sizes` move there unchanged, so notes
-look exactly as they do now (goldens prove it). Docling's roles become named entries of the same sheet. The `.docx`
-view uses it only for text the file leaves unstyled. One place to change how a heading looks, in all three.
+underline, formula). The `.docx` view uses the file's own styles on a fixed white page. **Built:** one module,
+`rackmac/doc-style.rkt`, holds the **document style sheet**, keyed by role, because the kinds name the same thing
+differently (a note's "#" heading and a Docling Title are both `heading-1`): size, weight, slant, face, color role
+and space before, for the six heading levels, body text, lists, caption, footnote, furniture, page number, code,
+scripts and placeholder labels. `md-style.rkt`'s `note-style-names` and heading sizes moved there unchanged, so
+notes look exactly as they did (`md-render-test` and the other note tests pass unchanged). Docling's own roles and
+its paragraph spacing read the same entries. The `.docx` view uses it only for labels it adds itself (a
+placeholder's name): its unstyled text follows Word's own default (ECMA-376: 10 pt), which a shared sheet must not
+override. `set-document-style!` changes an entry and every view drops its cached styles.
 
 **Dark Mode, today:** notes and Docling follow the appearance (`'surface`, dark paper). The `.docx` page is always
 white (F17). Options:
@@ -865,7 +874,10 @@ white (F17). Options:
 
 **Recommendation: C** (accepted 2026-10-19). Docling, like Markdown, stores no colors, so nothing in the file can clash with dark paper.
 A `.docx` file can, so its page stays as the author saw it. The setting serves people who want Word's behavior
-everywhere. Pictures need no rule: they keep their own pixels on either paper.
+everywhere. Pictures need no rule: they keep their own pixels on either paper. **As built:** the rule is
+`doc-style.rkt` `page-paper`, which the `.docx` view asks. The setting already existed: View ▸ Editor Theme ▸
+Light keeps every page light in Dark Mode, so "Always Use a Light Page" is a palette command for that choice, not
+a second setting.
 
 ### 11.8 Decisions for the owner (all decided 2026-10-19)
 
@@ -904,3 +916,54 @@ laws (`docling-*-law-test`).
 | `dl-check-fixes` | Fix Accents, Remove Letter Spacing, Use Original Text, Delete Text in Picture (F12, F13) | M | sonnet | — | #518 |
 | `dl-style-sheet` | One document style sheet for notes, Docling and `.docx` (§11.7) | M | opus | R4 | #519 |
 | `dl-page-color` | The Dark Mode rule and Always Use a Light Page (§11.7) | S | sonnet | R5 | #520 |
+
+### 11.10 As built (2026-10-19)
+
+All thirteen steps are built on branch `claude/agitated-morse-1f1536` (cut from `main` at `56f8118`), one commit
+per step or pair, each with tests. Not pushed, not merged.
+
+| Commit | Issues | What |
+|---|---|---|
+| `149d9c2` | #508, #509, #510 | `tools/docling-render.rkt` (tiles without a window); `docling-blocks` skips a table's rich-cell groups and walks a picture's text only when asked; `tests/docling-build.rkt` (small Docling documents for tests) |
+| `a6599fd` | #511 | Show Structure (View menu; off by default, R1); office names in a gutter sized to the longest name, at each block's top; the gutter outside the measure (`measure-lead`); furniture hidden in Reading (R2), picture text in Structure only (R3) |
+| `a8f5aea` | #512 | space above paragraphs through the item head's height; hanging indents |
+| `737a566` | #514 | only column headers shaded; empty columns narrow; line breaks in cells |
+| `e2f10a1` | #513 | `docling/floats.rkt`: captions above tables, below pictures, read back in reading order; Move takes a float's captions; the save half drops list entries that name deleted items |
+| `8dcb232` | #515 | paged and flowing looks: page rules, sized picture placeholders that open the source page, Go to Page…, centered pictures |
+| `a4170fe` | #516 | `docling-kv.rkt`: key-value regions and forms as a key/value list, closed above 20 keys |
+| `a5abe3d` | #517, #518 | `docling/check.rkt`: Check Conversion, Next Mark, Previous Mark, Fix This; the four new fixes |
+| `d599262` | #519 | `rackmac/doc-style.rkt`, the document style sheet, read by notes, Docling and the `.docx` view's labels |
+| `1cc2422` | #520 | rule C as `page-paper`; Always Use a Light Page (= View ▸ Editor Theme ▸ Light) |
+| `8dd5f27` | — | the save half's new text item copied an inline group's fields; found by the first real docling-core run |
+
+**Two bugs in what was built before, found on the way.** Both were in the save half (`docling/sync.rkt`), not the
+view, and both are fixed with tests. (1) Merging away an item that a float names in `captions` left the reference
+pointing at nothing; the random documents never had captions until #513 added them (`tree-problems` caught it).
+(2) Enter in a paragraph of several runs wrote a text item with a group's `name` and no `orig`, which docling-core
+rejects; it went unnoticed because docling-core had never been run on saved files (§10.2, item 3). It now has:
+docling-core 2.102.0 in a virtual environment, first on `PATH`, and `docling-oracle-test` passes (4 tests).
+
+**Shared files touched** (outside Docling's own): `buffer.rkt` (`measure-width` adds the `measure-lead` local),
+`frame.rkt` (`fit-measure!` uses `lead-inset`; a `'measure-changed` hook), `ui/layout.rkt` (`lead-inset`),
+`md-style.rkt` (heading sizes, code size and named styles from `doc-style.rkt`; caches dropped on
+`'document-styles-changed`), `docx-view.rkt` (page color from `page-paper`; placeholder label color from the
+sheet), `appearance.rkt` (the Always Use a Light Page command), `tests/menu-snapshot-test.rkt` (View ▸ Show
+Structure in both goldens). Track 1, Track 3 and the Markdown session own some of these; each hunk is small and
+says why in its comment.
+
+**Where it differs from the plan above.** The toggle keeps undo when only the gutter changes and re-renders, with
+a message, when hidden items come or go (§11.4 says why). The `.docx` view's unstyled text keeps Word's own default
+rather than the sheet's (§11.7). Always Use a Light Page is the existing Editor Theme ▸ Light, not a new setting.
+Enter at the end of a caption makes a new caption that its float does not name, so it is drawn where it stands.
+A table's caption stays above it only while it is still labelled Caption.
+
+**Tests.** New: `docling-reading-test` (29), `docling-check-test` (14), `docling-render-test` (2), `doc-style-test`
+(5); the law harnesses now generate captioned tables and pictures in both shapes and text inside pictures. With
+`RACKMAC_DOCLING_SAMPLES` set, the reading and check tests also run on the ten samples. Final run at `8dd5f27`, compiled with
+CI's line, the samples set and docling-core 2.102.0 first on `PATH`: **1,464 app tests and 266 in rackmac-lens,
+rackmac-markdown and rackmac-docx, no failures**. (`scribble-build-test`'s "its child is gone too" fails when the
+shell command running the suite itself contains the string `sleep 4242.420`, as a `pkill` of that string does:
+run the cleanup separately, §10.5.)
+
+**After-images** are in the same notes folder as the before-images, `docling-reading-view/after/`, drawn by
+`tools/docling-render.rkt` in Reading and Structure, light and dark.

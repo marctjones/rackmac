@@ -51,8 +51,9 @@
     [(zero? n) #f]
     [else
      (define i (random n rng))
+     (define float? (member (car (list-ref flat i)) '("table" "picture")))
      (define runs (list-ref (list-ref flat i) 5))
-     (case (random 10 rng)
+     (case (if float? 5 (random 10 rng))            ; only Move applies to a table or picture, as in the editor
        [(0 1 2) (if (null? runs)
                     (list 'split i 0 0)
                     (let* ([k (random (length runs) rng)] [len (string-length (car (list-ref runs k)))])
@@ -88,7 +89,7 @@
                          #:source random-docling-string #:edit make-edit
                          #:get get #:put put #:expect expect))
     (for ([f failures])
-      (printf "~a at seed ~a, run ~a, step ~a, edit ~s\n" (lens-failure-law f) seed (lens-failure-run f) (lens-failure-step f) (lens-failure-edit f)))
+      (printf "~a at seed ~a, run ~a, step ~a, edit ~s: ~a\n" (lens-failure-law f) seed (lens-failure-run f) (lens-failure-step f) (lens-failure-edit f) (lens-failure-detail f)))
     (check-equal? (length failures) 0)))
 
 ;; ---- two cases the corpus found (tests/docling-corpus-test.rkt) --------------------------------------

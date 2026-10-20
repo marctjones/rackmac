@@ -13,6 +13,7 @@
 
 (define max-picture-width 480)
 (define placeholder-size '(160 . 90))
+(define max-placeholder-height 320)      ; a full-page figure's placeholder does not fill the screen
 
 (define picture-snip-class
   (let ([c (make-object snip-class%)])
@@ -38,10 +39,17 @@
 
 (define picture-snip%
   (class snip%
-    (init-field source [width #f] [height #f])     ; source: a thunk giving the image's bytes, or #f
+    ;; source: a thunk giving the image's bytes, or #f. label: what a placeholder says. on-click: called
+    ;; with the snip when a placeholder is clicked (a PDF's picture opens its source page), or #f.
+    (init-field source [width #f] [height #f] [label "picture"] [on-click #f])
     (super-new)
     (send this set-snipclass picture-snip-class)
     (send this set-count 1)
+    (when on-click (send this set-flags (cons 'handles-events (send this get-flags))))
+    (define/override (on-event dc x y editorx editory event)
+      (when (and on-click (send event button-down? 'left)) (on-click this)))
+    (define/override (adjust-cursor dc x y editorx editory event)
+      (and on-click (make-object cursor% 'hand)))
 
     (define bitmap #f)           ; decoded and scaled, once drawn
     (define failed? (not source))
@@ -66,17 +74,36 @@
           [else (set! failed? #t)])))
 
     ;; The size on the page: the document's size (or the image's, once decoded), scaled down to
-    ;; fit; a box of fixed size when neither is known.
+    ;; fit; a box of fixed size when neither is known. A placeholder with a size (a PDF picture's box)
+    ;; keeps its proportions, no taller than `max-placeholder-height`.
     (define (target-size)
       (cond
         [(and (real? width) (real? height) (> width 0) (> height 0))
-         (define scale (min 1 (/ max-picture-width width)))
+         (define scale (min 1 (/ max-picture-width width) (if source 1 (/ max-placeholder-height height))))
          (values (max 1 (inexact->exact (round (* scale width)))) (max 1 (inexact->exact (round (* scale height)))))]
         [else (values (car placeholder-size) (cdr placeholder-size))]))
+    ;; A placeholder is at least big enough for its label (a small logo's box would hide it).
+    (define (placeholder-extent [dc #f])
+      (define-values (w h)
+        (if (and (not source) (real? width) (real? height) (> width 0) (> height 0))
+            (target-size)
+            (values (car placeholder-size) (cdr placeholder-size))))
+      (cond
+        [(not dc) (values w h)]
+        [else
+         (define parts (regexp-split #rx" — " label))
+         (define-values (lw lh) (for/fold ([mw 0] [mh 0]) ([s (in-list parts)])
+                                  (define-values (tw th td ta) (send dc get-text-extent s))
+                                  (values (max mw tw) (+ mh th 2))))
+         (values (max w (inexact->exact (ceiling (+ lw 16)))) (max h (inexact->exact (ceiling (+ lh 12)))))]))
+    ;; The size drawn, as (width . height) (for tests).
+    (define/public (drawn-size [dc #f])
+      (define-values (w h) (if failed? (placeholder-extent dc) (target-size)))
+      (cons w h))
 
     (define/override (get-extent dc x y [w #f] [h #f] [descent #f] [space #f] [lspace #f] [rspace #f])
       (unless (or (and width height) failed?) (decode!))       ; no size in the document: decode now
-      (define-values (tw th) (if failed? (values (car placeholder-size) (cdr placeholder-size)) (target-size)))
+      (define-values (tw th) (if failed? (placeholder-extent dc) (target-size)))
       (when w (set-box! w tw))
       (when h (set-box! h th))
       (when descent (set-box! descent 0))
@@ -89,20 +116,26 @@
       (cond
         [bitmap (send dc draw-bitmap bitmap x y)]
         [else
-         (define-values (tw th) (values (car placeholder-size) (cdr placeholder-size)))
+         (define-values (tw th) (placeholder-extent dc))
          (define old-pen (send dc get-pen))
          (define old-brush (send dc get-brush))
          (define old-fg (send dc get-text-foreground))
          (send dc set-pen (color-token 'stroke) 1 'solid)
          (send dc set-brush (color-token 'line-highlight) 'solid)
          (send dc draw-rectangle x y tw th)
+         ;; "what — what a click does": the second part on its own line, in the accent (a link's color)
+         (define parts (regexp-split #rx" — " label))
          (send dc set-text-foreground (color-token 'text-2))
-         (send dc draw-text "picture" (+ x 8) (+ y 6))
+         (send dc draw-text (car parts) (+ x 8) (+ y 6))
+         (when (pair? (cdr parts))
+           (define-values (lw lh ld la) (send dc get-text-extent (car parts)))
+           (send dc set-text-foreground (color-token 'accent))
+           (send dc draw-text (cadr parts) (+ x 8) (+ y 8 lh)))
          (send dc set-pen old-pen)
          (send dc set-brush old-brush)
          (send dc set-text-foreground old-fg)]))
 
     (define/override (copy)
-      (define c (new picture-snip% [source source] [width width] [height height]))
+      (define c (new picture-snip% [source source] [width width] [height height] [label label] [on-click on-click]))
       (send c set-style (send this get-style))
       c)))
