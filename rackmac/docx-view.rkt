@@ -321,6 +321,12 @@
       (tellv (cls "NSBezierPath") strokeRect: #:type _NSRect
              (rect (- paper-x 0.5) (- desk-margin 0.5) (+ paper-w 1.0) (max 0.0 (- h desk-margin)))))
 
+    ;; After the document changed (accept, reject, undo): the storage again, from its new lines.
+    (define/public (refill!)
+      (when tv
+        (fill!)
+        (cocoa (tellv tv setNeedsDisplay: #:type _BOOL #t))))
+
     ;; The storage, from the document's lines: one attributed run per span, a paragraph style per
     ;; line, the labels kept aside for drawing.
     (define (fill!)

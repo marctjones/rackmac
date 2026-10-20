@@ -11,6 +11,7 @@
 ;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
 (require racket/class racket/file racket/list racket/path racket/string "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
+         "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
          "hook.rkt" "headings.rkt"
          (only-in "docx-lib.rkt" open-docx [document-text docx-text] para-view-props))
 (provide docx-sniff docx-read-only-reason docx-document-of docx-search-text

@@ -58,7 +58,10 @@
     ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
-     "Insert Date" "Insert Date and Time" "New Comment…" "---"
+     "Insert Date" "Insert Date and Time" "New Comment…"
+     ;; Word documents' tracked changes (docx-review.rkt), dimmed elsewhere (disable, do not hide)
+     ("Track Changes" "Next Change" "Previous Change" "---" "Accept" "Reject" "Accept All" "Reject All" "---"
+      "All Markup" "Simple Markup" "No Markup" "Original") "---"
      "Sort Lines" "Wrap to Width" "Trim Trailing Whitespace" "Swap Words" "Swap Lines"
      ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
      "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
@@ -89,7 +92,10 @@
     ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
-     "Insert Date" "Insert Date and Time" "New Comment…" "---"
+     "Insert Date" "Insert Date and Time" "New Comment…"
+     ;; Word documents' tracked changes (docx-review.rkt), dimmed elsewhere (disable, do not hide)
+     ("Track Changes" "Next Change" "Previous Change" "---" "Accept" "Reject" "Accept All" "Reject All" "---"
+      "All Markup" "Simple Markup" "No Markup" "Original") "---"
      "Sort Lines" "Wrap to Width" "Trim Trailing Whitespace" "Swap Words" "Swap Lines"
      ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
      "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"

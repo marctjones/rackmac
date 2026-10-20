@@ -11,12 +11,17 @@
 ;;
 ;; The panel's quote of a suggestion reads only offset ranges, so every change here carries a
 ;; `detail` saying what it does: a formatting change Word's own words ("Formatting"), an insertion
-;; or deletion the text it inserts or deletes. Nothing can be changed until editing is enabled
-;; (rd-ops, which waits on foundations item 8): the provider's editable answer is the tab's read-only
-;; reason, so Reply, Resolve, Accept and Reject show disabled with it; a pending change has no
-;; outcome yet.
+;; or deletion the text it inserts or deletes.
+;;
+;; Accept and Reject resolve a change through the core (docx-review.rkt's commands do the same), once
+;; the tab is not read-only; while it is, the provider's editable answer is the tab's read-only reason,
+;; so they show disabled with it. A resolved change is gone from the document, so the panel's
+;; "resolved" update after one is a no-op here. Comments cannot be added, replied to or resolved yet
+;; (rd-comments-edit, #499): on an editable tab the provider offers no comment capabilities, which the
+;; panel shows by hiding those buttons.
 (require racket/class racket/list racket/string racket/date
          "annotations.rkt" "document.rkt" "docx-document.rkt"
+         (only-in "docx-lib.rkt" [accept docx-accept] [reject docx-reject])
          (only-in "docx-lib.rkt" projection-comments projection-suggestions
                   anchored-comment-comment anchored-comment-start anchored-comment-end
                   comment-id comment-author comment-date comment-text comment-parent comment-done?
@@ -31,12 +36,12 @@
            (with-handlers ([exn:fail? (lambda (e) #f)])
              (find-seconds (list-ref n 5) (list-ref n 4) (list-ref n 3) (list-ref n 2) (list-ref n 1) (list-ref n 0) #f)))))
 
-(define cache (make-weak-hasheq))      ; docx-document -> annotations
+(define cache (make-weak-hasheq))      ; projection -> annotations: a document projected again lists afresh
 
 ;; The annotations of tab b's Word document, comments first, in document order.
 (define (docx-annotations b)
   (define d (docx-document-of b))
-  (if (not d) '() (hash-ref! cache d (lambda () (build b d)))))
+  (if (not d) '() (hash-ref! cache (send d get-projection) (lambda () (build b d)))))
 
 (define (build b d)
   (define proj (send d get-projection))
@@ -101,20 +106,29 @@
 
 (define (refuse b a) (raise-user-error 'docx (read-only b)))
 
+;; Accept or reject suggestion a's change in b's document, through the core.
+(define (resolve! b a mode)
+  (define d (docx-document-of b))
+  (when (or (not d) (send b read-only-reason)) (refuse b a))
+  (send d apply-op! (lambda (st) ((if (eq? mode 'accept) docx-accept docx-reject) st (anchor-locator (annotation-anchor a))))))
+
 (define docx-provider
   (make-annotation-provider
    #:list docx-annotations
    #:add! (lambda (b a) (refuse b a))
-   #:update! (lambda (b a) (refuse b a))
-   #:editable read-only
+   ;; the panel marks a suggestion resolved after accepting or rejecting it: the change is already gone
+   #:update! (lambda (b a) (unless (and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved))
+                             (refuse b a)))
+   #:editable (lambda (b) (or (send b read-only-reason) #t))
+   #:capabilities (lambda (b) (if (send b read-only-reason) annotation-capabilities '()))
    #:reveal! (lambda (b a)
                (define d (docx-document-of b))
                (define r (and d (range-of d a)))
                (when r
                  (send d set-position (car r) (cdr r))
                  (send d take-focus!)))
-   #:accept! (lambda (b a) (refuse b a))
-   #:reject! (lambda (b a) (refuse b a))
+   #:accept! (lambda (b a) (resolve! b a 'accept))
+   #:reject! (lambda (b a) (resolve! b a 'reject))
    #:ids-at-selection
    (lambda (b)
      (define d (docx-document-of b))

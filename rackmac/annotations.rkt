@@ -334,7 +334,8 @@
   (check-editable 'reject-suggestion! doc)
   (define c (current doc a))
   ((annotation-provider-reject! (annotation-provider-for doc)) doc c)
-  (update! doc (struct-copy annotation (current doc c) [state 'resolved] [outcome 'rejected])))
+  ;; a model's provider may have removed it (a .docx change, once rejected, is gone)
+  (update! doc (struct-copy annotation (or (find-annotation doc (annotation-id c)) c) [state 'resolved] [outcome 'rejected])))
 
 (define (reveal-annotation! doc a)
   ((annotation-provider-reveal! (annotation-provider-for doc)) doc (current doc a)))
