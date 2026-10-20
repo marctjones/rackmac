@@ -16,10 +16,11 @@
 (require racket/class racket/list racket/string racket/gui/base
          "document.rkt" "document-view.rkt" "hook.rkt"
          (only-in "docx-lib.rkt" open-docx docx->bytes docx-projection docx-report report-warnings
+                  make-edit-state edit-state-docx edit-state-version
                   projection-blocks projection-comments projection-suggestions
                   para-view? para-view-id para-view-text table-view? table-view-rows
                   cell-view-blocks cell-view-grid-span cell-view-v-merge island-view? island-view-text))
-(provide docx-document% (struct-out line) docx-view-maker docx-clipboard-writer docx-document-of)
+(provide docx-document% (struct-out line) docx-view-maker docx-clipboard-writer docx-document-of docx-save-check)
 
 ;; One line of the document. kind: 'para, 'cell (a paragraph in a table cell) or 'island.
 ;; start: its offset in the document's text. pv: the para-view, or #f for an island. cell: for a
@@ -33,6 +34,11 @@
 (define docx-clipboard-writer
   (make-parameter (lambda (s time) (send the-clipboard set-clipboard-string s time))))
 
+;; (document) -> #f, or why Save must not write this document's file (read-only, Word has it open, the
+;; file changed on disk); set by lang-docx.rkt, which knows the file. commands.rkt asks through the
+;; document's `save-refusal` before it writes.
+(define docx-save-check (make-parameter (lambda (doc) #f)))
+
 ;; Tab b's Word document, or #f (another kind of tab, or a .docx that could not be read).
 (define (docx-document-of b)
   (define d (buffer-document b))
@@ -44,6 +50,11 @@
     ;; tab: the buffer% this document is attached to (its path, name and read-only reason).
     ;; model: rackmac-docx's docx.
     (init-field tab model)
+    ;; The core owns the document (DESIGN.md §1, item 1): the edit state holds the model, its undo log and
+    ;; anchor version. `model`, the projection and the lines below are what the view shows and are read
+    ;; once; whoever applies operations (rd-view-edit) re-projects the paragraphs they report.
+    (define state (make-edit-state model))
+    (define saved-version (edit-state-version state))
     (define proj (docx-projection model))
     (define lines (flatten-blocks (projection-blocks proj)))
     (define text (string-join (map line-text lines) "\n"))
@@ -56,7 +67,19 @@
     (define view #f)
 
     ;; ---- what the view, the banner and the annotation provider read ----
-    (define/public (get-model) model)
+    (define/public (get-model) (edit-state-docx state))
+    (define/public (get-edit-state) state)
+    ;; The one door for the core's operations: the state they returned. The tab is marked modified when it
+    ;; differs from what was last saved, which is what turns Save on.
+    (define/public (set-edit-state! st)
+      (set! state st)
+      (when (object-method-arity-includes? tab 'set-modified 1)
+        (send tab set-modified (not (= (edit-state-version state) saved-version))))
+      (run-hook 'status-changed))
+    ;; Called after a save: what is now on disk is this state.
+    (define/public (note-saved!) (set! saved-version (edit-state-version state)))
+    ;; Why Save must not write the file, or #f.
+    (define/public (save-refusal) ((docx-save-check) this))
     (define/public (get-projection) proj)
     (define/public (get-lines) lines)
     (define/public (get-tab) tab)
@@ -137,11 +160,11 @@
 
     (define/public (document-text [start 0] [end 'eof] #:keep-positions? [keep? #f])
       (substring text start (if (eq? end 'eof) (string-length text) end)))
-    (define/public (file-bytes) (docx->bytes model))
+    (define/public (file-bytes) (docx->bytes (edit-state-docx state)))
     (define/public (save-to! p) (call-with-output-file p (lambda (o) (write-bytes (file-bytes) o)) #:exists 'truncate))
-    (define/public (is-modified?) #f)
-    (define/public (set-modified m) (void))
-    (define/public (edit-version) 0)                 ; read-only: nothing changes it yet
+    (define/public (is-modified?) (not (= (edit-state-version state) saved-version)))
+    (define/public (set-modified m) (when (not m) (note-saved!)))
+    (define/public (edit-version) (edit-state-version state))
     (define/public (read-only-reason) (send tab read-only-reason))
     (define/public (take-focus!) (when view (send view focus-text!)))
 

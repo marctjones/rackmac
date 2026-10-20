@@ -8,7 +8,7 @@
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
          "definition-site.rkt" "show-definition.rkt" (only-in syntax/location quote-srcloc))
-(provide save-buffer! confirm-quit? palette-items palette-matches command-description
+(provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
          builtin-command-names reveal-argv launch! quick-open-fallback!)
 
@@ -75,20 +75,48 @@
        [(1) 'save] [(2) 'discard] [else 'cancel]))))
 (define (ask-save b) ((confirm-save-changes) b))
 
+;; The name to save under, or #f: the native dialog. A parameter so tests and scripts can answer without it.
+(define choose-save-path
+  (make-parameter (lambda (b dir) (put-file "Save as" (ui-parent) dir (send b get-name)))))
+
 (define (save-buffer-as! b)
   (define dir (and (send b get-path) (let-values ([(base n d?) (split-path (send b get-path))]) base)))
-  (define p (put-file "Save as" (ui-parent) dir (send b get-name)))
+  (define p ((choose-save-path) b dir))
   (and p
        (begin (send b save-to! p)
               (send b set-mode! (or (mode-for-path p) (send b get-mode)))
               (message "Saved ~a" p)
               #t)))
 
+;; rd-save (docs/RICH-DOCUMENTS-DESIGN.md §0): a document that owns its state (a .docx) may refuse to write
+;; its file: read-only, open in Word, or changed on disk since it was read. "Save a Copy" then asks for
+;; another name and moves the tab to it, so the person keeps working and the original is untouched.
+;; -> 'copy or 'cancel. A parameter so tests and scripts can answer without the native dialog.
+(define confirm-save-a-copy
+  (make-parameter
+   (lambda (b reason)
+     (case (message-box/custom "Rackmac" (format "~a was not saved: ~a" (send b get-name) reason)
+                               "Save a Copy…" "Cancel" #f (ui-parent) '(caution default=1) 2)
+       [(1) 'copy] [else 'cancel]))))
+
+;; The reason the document behind tab `b` refuses to write its file, or #f (every note, text or code file).
+(define (save-refusal b)
+  (define doc (buffer-document b))
+  (and (not (eq? doc b))
+       (object-method-arity-includes? doc 'save-refusal 0)
+       (send doc save-refusal)))
+
 (define (save-buffer! b)
   (cond [(send b get-path)
-         (send b save-to! (send b get-path))
-         (message "Saved ~a" (path->string (send b get-path)))
-         #t]
+         (define why (save-refusal b))
+         (cond
+           [why
+            (message "~a was not saved: ~a" (send b get-name) why)
+            (and (eq? ((confirm-save-a-copy) b why) 'copy) (save-buffer-as! b))]
+           [else
+            (send b save-to! (send b get-path))
+            (message "Saved ~a" (path->string (send b get-path)))
+            #t])]
         [else (save-buffer-as! b)]))
 
 ;; 'ok (nothing to lose, or saved), 'discard (Don't Save) or #f (Cancel, or the save failed).
