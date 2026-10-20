@@ -9,7 +9,7 @@
 ;; and a Docling Title are both `heading-1`. Sizes multiply the document's base size (so zoom changes
 ;; them all), colors are roles of ui/tokens.rkt (so Dark Mode works), spacing is in body lines.
 ;; Pure data and lookups; set-document-style! is for tests and extensions, and tells the views.
-(require "hook.rkt")
+(require "hook.rkt" (only-in "ui/tokens.rkt" current-appearance))
 (provide (struct-out doc-style) document-style document-style-size heading-size heading-sizes
          note-style-names space-before-lines set-document-style! document-styles page-paper)
 
@@ -57,16 +57,18 @@
     ("Markup" markup) ("Strong" strong) ("Emphasis" emph) ("Code" code) ("Code Block" code-block)
     ("Link" link) ("Quote" quote)))
 
-;; ---- the page in Dark Mode (§11.7, decision R5, rule C) -------------------------------------------
+;; ---- the page in Dark Mode (§11.7, decision R5, rule C; the .docx half superseded 2026-10-20) ------------
 ;;
-;; A page follows the appearance when Rackmac chooses its colors, and is white paper when the file does:
-;; Markdown and Docling store no colors, so nothing in the file can clash with dark paper; a .docx file
-;; carries its author's text colors, highlights and shading, so its page stays as the author saw it.
+;; A page follows the appearance when Rackmac chooses its colors. Markdown and Docling store no colors, so
+;; their page is simply the editor surface. A .docx file carries its author's text colors, highlights and
+;; shading, chosen for white paper: its page is white in a light appearance and the dark surface in a dark
+;; one, with the file's colors kept when readable and lightened when not (docx-theme.rkt, as Word's own dark
+;; page does). The owner asked on 2026-10-20 for a dark mode for the .docx page; rule C had kept it white.
 ;; View > Editor Theme > Light (the palette's "Always Use a Light Page") makes every page light.
 ;; kind: 'markdown, 'docling or 'docx. Returns 'appearance (the editor theme's surface) or 'white.
-(define (page-paper kind)
+(define (page-paper kind [appearance current-appearance])
   (case kind
-    [(docx) 'white]
+    [(docx) (if (eq? appearance 'dark) 'appearance 'white)]
     [else 'appearance]))
 
 ;; Changes a role's entry; the views drop their cached styles and draw again ('document-styles-changed).

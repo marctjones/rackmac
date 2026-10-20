@@ -56,10 +56,12 @@
          (only-in "../rackmac/theme.rkt" current-theme-name canvas-background)
          (only-in "../rackmac/ui/tokens.rkt" token-hex color->hex))
 
-(test-case "rule C: notes and Docling pages follow the appearance; a .docx page is white paper"
-  (check-eq? (page-paper 'markdown) 'appearance)
-  (check-eq? (page-paper 'docling) 'appearance)
-  (check-eq? (page-paper 'docx) 'white))
+(test-case "rule C: notes and Docling pages follow the appearance; a .docx page is white in light, the surface in dark"
+  (for ([app '(light dark)])
+    (check-eq? (page-paper 'markdown app) 'appearance)
+    (check-eq? (page-paper 'docling app) 'appearance))
+  (check-eq? (page-paper 'docx 'light) 'white)
+  (check-eq? (page-paper 'docx 'dark) 'appearance "the owner's 2026-10-20 dark .docx page"))
 
 (test-case "Always Use a Light Page keeps a Docling page light in Dark Mode; switching keeps its text and undo"
   (parameterize ([appearance-detector (lambda () 'dark)])

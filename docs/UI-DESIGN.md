@@ -199,6 +199,26 @@ warning error maximize print`. **Added for notes:** `bold italic code-inline lin
 heading list-bullet list-number checklist quote export import word pdf note folder folder-cloud tag calendar outline
 backlink today lock`.
 
+### 1.6 Light and dark for every surface (2026-10-20)
+
+Every surface Rackmac paints takes its colors from `ui/tokens.rkt` by role, and follows the Editor Theme setting
+(System / Light / Dark; View ▸ Editor Theme). Native controls (Settings, menus, the Open dialog, buttons) follow the
+OS. `tests/surface-themes-test.rkt` lists each surface's token pairs and checks their contrast in both appearances;
+`tests/docx-theme-test.rkt` does the same for the `.docx` page.
+
+| Surface | Colors from | Switches live by |
+|---|---|---|
+| Editor, code and prose Languages, code-review syntax | `surface`, `text`, face roles (`theme.rkt`, `highlight.rkt`) | `refresh-appearance!` restyles every buffer |
+| Notes (Markdown) | named styles from `md-style.rkt`, cached per theme | same |
+| Docling Reading view | `doc-style.rkt` roles; labels, table rules, picture frames, key/value rows painted from tokens at paint time | `'theme-changed` repaint |
+| Docling source-page strip | the page picture keeps its own pixels on a white sheet (it is a scan); frame and boxes use `stroke`, `accent` | n/a |
+| **`.docx` page** | `docx-theme.rkt`: white page and black text in light; `surface`/`text` in dark. The file's own colors are kept when readable (4.5:1) and lightened toward white just enough when not; text on a highlight or shading is judged against it. Selection `selection`, caret `text`, commented text `match`, table rules `stroke`, shading `line-highlight` | `docx-view%` `retheme!` on `'theme-changed`; printing and Export as PDF always use the light palette |
+| Status bar, gutter, find bar, panels' rules | `status-bg`, `text`, `stroke`, severity roles | `'theme-changed` repaint |
+| Library sidebar and start screen | `bench*` roles, the same in both appearances by intent | n/a |
+| Toolbar and menu icons | the OS label color (`get-label-foreground-color`) | the OS |
+
+Always Use a Light Page (View ▸ Editor Theme ▸ Light) keeps every page light, the `.docx` page included.
+
 ## 2. Window layout
 
 _Changed 2026-09-25: the sidebar and the two document looks are new; tabs, InfoBar, find row, status bar,

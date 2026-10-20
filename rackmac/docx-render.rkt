@@ -8,7 +8,8 @@
 ;; never stored as text. A run: font, size, bold and italic, colour, underline, strikethrough,
 ;; super- or subscript, caps and small caps, highlight. Revisions are coloured by author, as Word
 ;; does: an insertion underlined, a deletion struck through, a move doubled in green. Commented
-;; text gets a highlight. The page is white with Word's colours, whatever the app's theme.
+;; text gets a highlight. These are the file's own colours, for white paper; docx-theme.rkt adapts them
+;; when the appearance is dark.
 (require racket/list racket/string
          (only-in "docx-lib.rkt" para-view-props para-view-label para-view-spans para-view-mark
                   span-start span-end span-props span-status span-author span-kind span-object span-link
