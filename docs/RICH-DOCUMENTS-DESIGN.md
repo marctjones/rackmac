@@ -72,14 +72,14 @@ changes).
 - Simple Markup, No Markup and Original are dimmed, with #445 named in their help: each hides text the storage
   holds, so each needs its own projection and position map, which is the decision #445 waits on.
 
-**Owner question (from Part 2).** Accepting or rejecting changes on today's `.docx` tabs means the tab is no longer
+**Owner question (from Part 2; #526, `rd-review-readonly`).** Accepting or rejecting changes on today's `.docx` tabs means the tab is no longer
 read-only "because editing is not available yet": typing would still be refused by the view, but the status bar's
 Read-only badge, the banner's sentence and `docx-save-refusal`'s first refusal all read that one reason. Either
 (a) keep Accept and Reject dimmed until #448 (as built), or (b) make "editing is not available yet" a typing-only
 refusal of the view, so a `.docx` without an owner file or a change on disk is editable for Accept, Reject and
 Undo, and Save works. (b) is a small change (`lang-docx.rkt`'s load and the banner's text) once chosen.
 
-**Part 3, the changes sidebar (rd-changes-pane), built into the shared Comments panel**, not a second panel
+**Part 3, the changes sidebar (#527, `rd-changes-pane`), built into the shared Comments panel**, not a second panel
 (DESIGN.md §1, item 6). Every tracked change is a row: Word's word for its kind and the text it is on ("Inserted
 “…”", "Deleted “…”", "Formatted “…”", "Moved “…”", with the specific ones for paragraph breaks and table rows) and its
 author; the detail below the rows gives author, time, and "Shown in red." (the colour the view draws that author's
@@ -94,7 +94,7 @@ Additive changes to Track 3's panel API, for its owner: `#:filters` may be a thu
 (`panel.rkt` `view-filter-list`; `ui/panel-view.rkt` rebuilds the choice and keeps the chosen label while offered;
 `ui/bench-table.rkt` reads it the same way); `annotations.rkt` gains `suggestion-authors`, `resolve-by-author!` and an
 optional provider field `#:resolve-author!` (default: one suggestion at a time); `annotation-panel.rkt` gains the
-per-author filters and the two actions. Left for later (the `[rd-changes-pane]` issue): a swatch of the author's
+per-author filters and the two actions. Left for later (#527): a swatch of the author's
 colour, a When column (it would change every document's panel), grouping under author headings.
 
 **Files outside Track 1's, each hunk small** (for their owners): `panel.rkt`, `ui/panel-view.rkt`,
