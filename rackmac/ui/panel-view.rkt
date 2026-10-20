@@ -27,6 +27,9 @@
 
 ;; ---- the rows -------------------------------------------------------------------------------
 
+(define later-column-width 110)
+(define scroller-allowance 24)
+
 (define panel-list%
   (class* list-box% (list-projection<%>)
     (init parent)
@@ -43,8 +46,18 @@
                            (case (send e get-event-type)
                              [(list-box-dclick) (on-default)]
                              [else (on-change)]))])
-    (inherit set get-selections select set-first-visible-item get-number)
+    (inherit set get-selections select set-first-visible-item get-number set-column-width)
     (define/override (on-focus on?) (when on? (note-projection-focus! this)) (super on-focus on?))
+
+    ;; Columns after the first are narrow (an author, a date, a state); the first, the row's text, takes
+    ;; what they leave, as Finder's Name column does (the Comments panel truncated its comments while
+    ;; "By" took the width).
+    (define/public (fit-columns! w)
+      (when (> ncols 1)
+        (define others (* later-column-width (sub1 ncols)))
+        (set-column-width 0 (max 80 (- w others scroller-allowance)) 60 10000)
+        (for ([k (in-range 1 ncols)]) (set-column-width k later-column-width 40 400))))
+    (define/override (on-size w h) (super on-size w h) (fit-columns! w))
 
     ;; Asks the view for its rows and shows them, keeping the selection on the same keys.
     (define/public (reload!)

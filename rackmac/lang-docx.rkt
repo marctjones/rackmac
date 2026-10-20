@@ -11,8 +11,8 @@
 ;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
 (require racket/class racket/file racket/list racket/path racket/string "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
-         "hook.rkt"
-         (only-in "docx-lib.rkt" open-docx [document-text docx-text]))
+         "hook.rkt" "headings.rkt"
+         (only-in "docx-lib.rkt" open-docx [document-text docx-text] para-view-props))
 (provide docx-sniff docx-read-only-reason docx-document-of docx-search-text
          docx-editing-enabled docx-owner-file-reason docx-save-refusal)
 
@@ -123,6 +123,21 @@
                (send d note-saved!)
                (define p (send b get-path))
                (send b local-set! 'docx-disk-stamp (and p (file-stamp p))))))
+
+;; The Outline (headings are a Language capability, headings.rkt): the paragraphs whose style gives them
+;; an outline level, as Word's Navigation pane lists them (Heading 1 is level 0 there, 1 here; a Title
+;; has none). Asked again after accept or reject re-projects the document ('docx-reprojected).
+(define (docx-headings b)
+  (define d (docx-document-of b))
+  (if (not d)
+      '()
+      (for*/list ([l (in-list (send d get-lines))]
+                  [pv (in-value (line-pv l))]
+                  [lvl (in-value (and pv (hash-ref (para-view-props pv) 'outline-level #f)))]
+                  #:when (and lvl (<= 0 lvl 8)))
+        (doc-heading (min 6 (add1 lvl)) (line-start l) (+ (line-start l) (string-length (line-text l)))
+                     (string-trim (line-text l))))))
+(register-headings-provider! 'docx-mode docx-headings #:refresh-on 'docx-reprojected)
 
 (when docx-view-available?
   (docx-view-maker (lambda (doc parent) (new docx-view% [parent parent] [document doc]))))

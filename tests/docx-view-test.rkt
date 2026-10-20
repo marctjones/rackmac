@@ -7,13 +7,15 @@
 ;; the text storage, drawing from the view's own cached display, releases from a counting -dealloc.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
+(require rackunit racket/math racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/docx-document.rkt"
          "../rackmac/docx-view.rkt" "../rackmac/docx-banner.rkt" "../rackmac/docx-render.rkt"
-         "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt"
-         (only-in "../rackmac/docx-lib.rkt" content-item open-docx docx-projection))
+         "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt" "../rackmac/headings.rkt"
+         "../rackmac/library/outline.rkt" (only-in "../rackmac/ui/outline.rkt" empty-outline-row)
+         (only-in "../rackmac/docx-lib.rkt" content-item open-docx docx-projection docx-page-geometry
+                  page-geometry-width page-geometry-left page-geometry-right page-geometry-text-width))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
 (define redline (build-path corpus "pandoc-redline.docx"))
@@ -92,6 +94,67 @@
   (end-atomic)
   (check-equal? (send v labels-drawn) 3)
   (kill-buffer! b))
+
+(test-case "the page: paper of the page's width, centred on the desk; narrower windows narrow the text"
+  ;; across a view 1000 wide, a Letter page (612) sits in the middle with its margins
+  (define-values (px pw tx tw) (page-layout 1000.0 612.0 72.0 72.0))
+  (check-equal? (list px pw tx tw) '(194.0 612.0 266.0 468.0))
+  ;; 500 wide: paper fills the view less the desk, margins kept, the text column narrows
+  (define-values (nx nw ntx ntw) (page-layout 500.0 612.0 72.0 72.0))
+  (check-equal? (list nx nw ntx ntw) (list desk-margin (- 500.0 (* 2 desk-margin)) (+ desk-margin 72.0) (- 500.0 (* 2 desk-margin) 144.0)))
+  ;; never a text column narrower than a few words
+  (define-values (sx sw stx stw) (page-layout 200.0 612.0 72.0 72.0))
+  (check-true (>= stw 160.0)))
+
+(test-case "the view lays the document's text at its page's text width, on white paper, on the desk"
+  (define b (open! contract))
+  (define v (main-document-view))
+  (define g (docx-page-geometry (open-docx contract)))
+  (send v layout-page! 1000.0)
+  (define-values (x w) (send v text-column))
+  (check-= w (page-geometry-text-width g) 0.01)
+  (check-= x (+ (/ (- 1000.0 (page-geometry-width g)) 2) (page-geometry-left g)) 0.01)
+  ;; drawn: the desk left of the paper is not white, the paper is
+  (define tv (send v get-text-view))
+  (start-atomic)
+  (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
+  (define-cstruct _P ([x _double] [y _double]))
+  (define-cstruct _S ([w _double] [h _double]))
+  (define-cstruct _R ([o _P] [s _S]))
+  (tellv tv setFrame: #:type _R (make-R (make-P 0.0 0.0) (make-S 1000.0 800.0)))
+  (define r (make-R (make-P 0.0 0.0) (make-S 1000.0 800.0)))
+  (define rep (tell tv bitmapImageRepForCachingDisplayInRect: #:type _R r))
+  (tellv tv cacheDisplayInRect: #:type _R r toBitmapImageRep: rep)
+  (define scale (/ (tell #:type _long rep pixelsWide) 1000.0))
+  (define (white-at? x y)
+    (define c (tell (tell rep colorAtX: #:type _long (exact-round (* scale x)) y: #:type _long (exact-round (* scale y)))
+                    colorUsingColorSpace: (tell (objc_lookUpClass "NSColorSpace") sRGBColorSpace)))
+    (for/and ([sel (list (lambda () (tell #:type _double c redComponent)) (lambda () (tell #:type _double c greenComponent))
+                         (lambda () (tell #:type _double c blueComponent)))])
+      (> (sel) 0.99)))
+  (define desk? (not (white-at? 10 300)))
+  (define paper? (white-at? (+ (/ (- 1000.0 (page-geometry-width g)) 2) 10) 790))
+  (tellv pool release)
+  (end-atomic)
+  (check-true desk? "the desk shows beside the paper")
+  (check-true paper? "the paper is white, to the bottom of the view")
+  (kill-buffer! b))
+
+(test-case "the Outline lists a Word document's headings, and choosing one selects it in the view"
+  (define b (open! contract))
+  (define hs (buffer-headings b))
+  (check-equal? (map (lambda (h) (list (doc-heading-level h) (doc-heading-text h))) hs)
+                '((1 "Article I Definitions") (1 "Article II Term") (2 "Section 2.01 Commencement") (2 "Section 2.02 Renewal")))
+  (define d (current-document))
+  (jump-to-heading! b (caddr hs))
+  (check-equal? (send d get-start-position) (doc-heading-start (caddr hs)))
+  (check-equal? (send d document-text (doc-heading-start (caddr hs)) (doc-heading-end (caddr hs))) "Section 2.01 Commencement")
+  (kill-buffer! b)
+  ;; a letter without heading styles is not told to type "#"
+  (define l (open! (build-path corpus "textutil-letter.docx")))
+  (check-equal? (buffer-headings l) '())
+  (check-not-equal? (outline-rows-for l) (list (empty-outline-row empty-outline-text)))
+  (kill-buffer! l))
 
 (test-case "the selection is the document's, both ways"
   (define b (open! redline))

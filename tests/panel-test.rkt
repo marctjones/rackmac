@@ -97,6 +97,13 @@
   (check-equal? (send lst row-count) 3)
   (check-equal? (send lst get-string 2) "    Beta one" "a child is drawn indented under its parent"))
 
+(test-case "columns: the first takes the width the narrow later ones leave"
+  (send lst fit-columns! 500)
+  (define-values (w0 min0 max0) (send lst get-column-width 0))
+  (define-values (w1 min1 max1) (send lst get-column-width 1))
+  (check-true (> w0 (* 2 w1)) "the row's text is the wide column")
+  (check-true (<= (+ w0 w1) 500)))
+
 (test-case "nothing selected: no detail, the row action off, a row-less action on, the note shown"
   (send pv select-key! #f)
   (check-false (send pv selected-row))
