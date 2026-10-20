@@ -295,7 +295,8 @@
                    #:items (for/list ([t (in-list paragraph-types)]) (type-command-name (car t))))
 (add-toolbar-item! 'docling-list-bulleted #:group 'format #:mode 'docling-mode #:label "•")
 (add-toolbar-item! 'docling-list-numbered #:group 'format #:mode 'docling-mode #:label "1.")
-(add-toolbar-item! 'docling-move-up #:group 'format #:mode 'docling-mode #:label "↑")
-(add-toolbar-item! 'docling-move-down #:group 'format #:mode 'docling-mode #:label "↓")
-(add-toolbar-item! 'docling-show-source-page #:group 'format #:mode 'docling-mode #:label "▢")
+;; Move Up, Move Down and Show Source Page are not formatting: they stay in the Paragraph menu, the
+;; palette and (Show Source Page) each picture's placeholder, not in the Format group, which matches a
+;; note's group in size and order (toolbar audit, 2026-10-20: eleven buttons made the row wider than
+;; the window).
 (add-toolbar-item! 'toggle-docling-source #:group 'format #:mode 'docling-mode)

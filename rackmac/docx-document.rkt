@@ -10,13 +10,16 @@
 ;; only the document's own words. Comment anchors and suggestions use (block-id . offset)
 ;; locators (Shared foundations item 4), converted here.
 ;;
-;; Read-only until editing is enabled (rd-ops, which waits on foundations item 8): the reason is
-;; the tab's (buffer%'s read-only-reason), one piece of state. The view is made by docx-view.rkt
+;; Read-only until editing is enabled (rd-view-edit, #448): the reason is the tab's (buffer%'s
+;; read-only-reason), one piece of state. The operations that do change it today -- accepting and
+;; rejecting tracked changes, and undoing them (docx-review.rkt) -- go through `apply-op!`, which takes
+;; the core's new state and projects the document again (all of it: per paragraph is #448's job). The view is made by docx-view.rkt
 ;; through `docx-view-maker`, so this module needs no Cocoa and tests run anywhere.
 (require racket/class racket/list racket/string racket/gui/base
-         "document.rkt" "document-view.rkt" "hook.rkt"
+         "document.rkt" "document-view.rkt" "hook.rkt" (only-in "editor.rkt" message)
          (only-in "docx-lib.rkt" open-docx docx->bytes docx-projection docx-report report-warnings
-                  make-edit-state edit-state-docx edit-state-version
+                  make-edit-state edit-state-docx edit-state-version exn:fail:docx-op?
+                  [undo docx-undo] [redo docx-redo] edit-state-can-undo? edit-state-can-redo?
                   projection-blocks projection-comments projection-suggestions
                   para-view? para-view-id para-view-text table-view? table-view-rows
                   cell-view-blocks cell-view-grid-span cell-view-v-merge island-view? island-view-text))
@@ -51,16 +54,20 @@
     ;; model: rackmac-docx's docx.
     (init-field tab model)
     ;; The core owns the document (DESIGN.md §1, item 1): the edit state holds the model, its undo log and
-    ;; anchor version. `model`, the projection and the lines below are what the view shows and are read
-    ;; once; whoever applies operations (rd-view-edit) re-projects the paragraphs they report.
+    ;; anchor version. The projection and the lines below are what the view shows, derived from the
+    ;; state's model by `project!`, again after every operation.
     (define state (make-edit-state model))
     (define saved-version (edit-state-version state))
-    (define proj (docx-projection model))
-    (define lines (flatten-blocks (projection-blocks proj)))
-    (define text (string-join (map line-text lines) "\n"))
-    (define starts (for/vector ([l (in-list lines)]) (line-start l)))
-    (define line-vec (list->vector lines))
-    (define by-id (for/hash ([l (in-list lines)] #:when (line-id l)) (values (line-id l) l)))
+    (define proj #f) (define lines '()) (define text "") (define starts (vector)) (define line-vec (vector))
+    (define by-id (hash))
+    (define (project! m)
+      (set! proj (docx-projection m))
+      (set! lines (flatten-blocks (projection-blocks proj)))
+      (set! text (string-join (map line-text lines) "\n"))
+      (set! starts (for/vector ([l (in-list lines)]) (line-start l)))
+      (set! line-vec (list->vector lines))
+      (set! by-id (for/hash ([l (in-list lines)] #:when (line-id l)) (values (line-id l) l))))
+    (project! model)
     (define report (docx-report model))
     (define sel-start 0)
     (define sel-end 0)
@@ -76,6 +83,33 @@
       (when (object-method-arity-includes? tab 'set-modified 1)
         (send tab set-modified (not (= (edit-state-version state) saved-version))))
       (run-hook 'status-changed))
+    ;; Applies op, `state -> (values state changes)`, a core operation, to the document: one undo step in
+    ;; the core's log. When the document changed, projects it again, refreshes the view, the tab's
+    ;; derived text and the panels, and returns #t; a refusal from the core is said, and changes nothing.
+    (define/public (apply-op! op)
+      (define-values (st ch)
+        (with-handlers ([exn:fail:docx-op? (lambda (e) (message (exn-message e)) (values state #f))])
+          (op state)))
+      (cond
+        [(eq? st state) #f]
+        [else
+         (set! state st)
+         (reproject!)
+         (set-edit-state! st)
+         #t]))
+    (define (reproject!)
+      (project! (edit-state-docx state))
+      (define len (string-length text))
+      (set! sel-start (min sel-start len))
+      (set! sel-end (min sel-end len))
+      ;; the tab's own text is the document's, derived and locked (lang-docx.rkt)
+      (when (object-method-arity-includes? tab 'call-with-write-access 1)
+        (send tab call-with-write-access (lambda () (send tab erase) (send tab insert text 0))))
+      (when view (send view refill!) (send view show-selection! sel-start sel-end))
+      (run-hook 'docx-reprojected tab)
+      (run-hook 'annotations-changed tab))
+    (define/public (can-undo?) (edit-state-can-undo? state))
+    (define/public (can-redo?) (edit-state-can-redo? state))
     ;; Called after a save: what is now on disk is this state.
     (define/public (note-saved!) (set! saved-version (edit-state-version state)))
     ;; Why Save must not write the file, or #f.
@@ -128,11 +162,12 @@
         (run-hook 'status-changed)))
     (define/public (select-all) (set-position 0 (string-length text)))
 
-    ;; Editing waits for rd-ops: nothing here changes the model.
+    ;; Typing waits for rd-view-edit (#448): insert and delete change nothing. Undo and redo step through
+    ;; the core's log, which holds what apply-op! did (accepting and rejecting changes).
     (define/public (insert . _) (void))
     (define/public (delete . _) (void))
-    (define/public (undo) (void))
-    (define/public (redo) (void))
+    (define/public (undo) (apply-op! docx-undo))
+    (define/public (redo) (apply-op! docx-redo))
     (define/public (cut . _) (void))
     (define/public (paste . _) (void))
 

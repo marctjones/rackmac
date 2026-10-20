@@ -4,7 +4,7 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt"
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "page.rkt"
          (only-in "objects.rkt" what-label what-status))
 
 (define loc/c (cons/c string? exact-nonnegative-integer?))
@@ -21,6 +21,7 @@
          object-char line-break-char page-break-char what-label what-status
          (struct-out content-item) (struct-out protection) override-warning
          (struct-out edit-state) (struct-out changes) (struct-out exn:fail:docx-op) no-changes
+         (struct-out page-geometry) default-page-geometry
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]
@@ -58,6 +59,7 @@
           [remove-protection-parts (->* (docx?) (#:track-revisions (or/c 'keep 'on 'off)) list?)]
           [track-revisions-parts (-> docx? boolean? list?)]
           [docx->package (->* (docx?) (#:force? boolean? #:parts list?) pkg?)]
+          [docx-page-geometry (-> docx? page-geometry?)]
           [docx-fields (-> docx? (listof field?))]
           [update-fields (->* (docx?) (#:track (or/c #f (cons/c string? string?))) (values docx? list? list?))]
           [make-edit-state (-> docx? edit-state?)]

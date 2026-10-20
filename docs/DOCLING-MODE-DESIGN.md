@@ -967,3 +967,9 @@ run the cleanup separately, §10.5.)
 
 **After-images** are in the same notes folder as the before-images, `docling-reading-view/after/`, drawn by
 `tools/docling-render.rkt` in Reading and Structure, light and dark.
+
+**Toolbar and window, 2026-10-20** (the toolbars session, branch `claude/doc-toolbars-review-03ad50`, `cab3ba5`):
+Docling's Format group drops Move Paragraph Up, Move Paragraph Down and Show Source Page, which are not formatting
+and stay in the Paragraph menu and the palette (eleven buttons made the row 1,336 pt, wider than the 1,100 pt
+window); the toolbar now folds what does not fit into a More menu instead of widening the window. Whole-window
+before and after images (`tools/window-render.rkt`) are in the session notes folder, `doc-toolbars/`.

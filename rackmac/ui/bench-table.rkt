@@ -148,7 +148,7 @@
 
     (define headers (and (memq (view-kind view) '(table tree)) (view-columns view)))
     (define ncols (length (view-columns view)))
-    (define keep? (if (pair? (view-filters view)) (cdr (car (view-filters view))) (lambda (r) #t)))
+    (define keep? (let ([fs (view-filter-list view)]) (if (pair? fs) (cdr (car fs)) (lambda (r) #t))))
     (define/public (set-filter! pred) (set! keep? pred))
 
     (define rows-v (vector))       ; the rows shown, in display order
