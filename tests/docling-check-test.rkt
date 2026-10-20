@@ -7,7 +7,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/check.rkt" "../rackmac/docling/sync.rkt"
-         "docling-build.rkt")
+         "docling-build.rkt" "docling-oracle.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-check~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -116,6 +116,8 @@
   (fix-at! b 0)
   (check-equal? (car (texts)) '("section_header" . "NOTE 1 - ORGANIZATION"))
   (check-equal? (tree-problems (saved b)) '())
+  (check-equal? (validate-with-docling-core (list (bytes->string/utf-8 (send b file-bytes)))) '()
+                "docling-core loads the fixed file (when installed)")
   (for ([_ (in-range 5)]) (send b undo))
   (check-equal? (send b file-bytes) before "five fixes, five undos")
   (kill-buffer! b)
@@ -137,6 +139,7 @@
   (check-equal? (map (lambda (t) (jref t "text")) (jref (jdoc-value s) "texts")) '("Before" "Figure 1" "After"))
   (check-equal? (map (lambda (c) (jref c "$ref")) (jref (docling-item s "#/pictures/0") "children")) '("#/texts/1"))
   (check-equal? (tree-problems s) '())
+  (check-equal? (validate-with-docling-core (list (bytes->string/utf-8 (send b file-bytes)))) '())
   (send b undo)
   (check-true (unchanged? b))
   (kill-buffer! b)

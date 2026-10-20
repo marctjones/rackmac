@@ -8,7 +8,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-kv.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         "../rackmac/ui/layout.rkt" "docling-build.rkt")
+         "../rackmac/ui/layout.rkt" "docling-build.rkt" "docling-oracle.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-reading~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -359,6 +359,8 @@
   (define d (saved b))
   (check-equal? (body-children d) '("#/texts/1" "#/pictures/0" "#/texts/0" "#/tables/0" "#/texts/3")
                 "the caption still stands just before its picture in the file")
+  (check-equal? (validate-with-docling-core (list (bytes->string/utf-8 (send b file-bytes)))) '()
+                "docling-core loads the moved document (when installed)")
   (send b undo)
   (check-true (unchanged? b) "one undo")
   (kill-buffer! b))

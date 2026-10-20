@@ -355,6 +355,18 @@
                (if (run-link run) (jset it "hyperlink" (run-link run)) it)))
   (with-charspan it start (+ start (string-length (run-text run)))))
 
+;; The item a new text item copies its fields (provenance, layer) from: the item at `ref`, or, when that
+;; is a group (a paragraph of several runs is an inline group), the group's first text item, since a
+;; group's fields (`name`, no `orig` or `prov`) are not a text item's; default-text without either.
+(define (text-template W ref)
+  (define t (and ref (get W ref)))
+  (cond
+    [(not t) default-text]
+    [(regexp-match? #rx"^#/groups/" ref)
+     (or (for/first ([c (in-list (children-refs t))] #:when (regexp-match? #rx"^#/texts/" c)) (get W c))
+         default-text)]
+    [else t]))
+
 (define default-text
   (jobj (list (cons "label" "text") (cons "prov" '()) (cons "orig" "") (cons "text" ""))))
 
@@ -521,7 +533,7 @@
 ;; group in the host's place) with the block's label, text, formatting and link, copied from the
 ;; template item for provenance and layer. Parent links are made by the caller.
 (define (create-block! W key e pl)
-  (define template (let ([t (and (place-template pl) (get W (place-template pl)))]) (or t default-text)))
+  (define template (text-template W (place-template pl)))
   (define layer (block-layer e))
   (define base (jset template "content_layer" layer))
   (define E (block-runs e))
