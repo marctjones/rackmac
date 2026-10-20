@@ -11,7 +11,7 @@
 ;; the document (the only way a Markdown note's comments outlive the session).
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/file
          "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
-         "fileio.rkt" "insert-date.rkt")
+         "fileio.rkt" "insert-date.rkt" "document-kind.rkt")
 (provide ask-comment-text ask-reply-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 
@@ -204,6 +204,7 @@
   #:icon "comment"
   #:aliases ("show comments" "hide comments" "comments" "review comments" "suggestions" "comments panel")
   #:help "Show or hide the comments and suggestions on this document."
+  #:when (lambda () (or (panel-shown? 'comments) (document-open?)))   ; closing the panel stays possible
   #:title "Show Comments" #:menu "View" #:menu-order 24
   #:checked (lambda () (panel-shown? 'comments))
   (set-panel-shown! 'comments (not (panel-shown? 'comments))))

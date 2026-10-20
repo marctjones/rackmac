@@ -2,7 +2,7 @@
 ;; The default status-bar segments: position, word/selection count, encoding, line ending,
 ;; Language and zoom. Registered through the same registry extensions use (rackmac/status.rkt).
 (require racket/class racket/string "status.rkt" "editor.rkt" "mode.rkt" "hook.rkt" "theme.rkt" "fileio.rkt"
-         "command.rkt"                            ; Tools > Word Count
+         "command.rkt" "document-kind.rkt"        ; Tools > Word Count
          "md-view.rkt" "md-view-commands.rkt")   ; the view segment and the command it runs
 (provide word-count word-count-scans reset-word-count-scans! word-count-text)   ; test instrumentation
 
@@ -53,6 +53,7 @@
           (plural lines "line")))
 
 (define-command (show-word-count)
+  #:when document-open?
   #:icon "info"
   #:aliases ("word count" "count words" "character count" "document statistics" "how many words")
   #:help "Show how many words, characters and lines the document (or the selection) has."
