@@ -19,6 +19,12 @@
 ;;   the layout manager's delegate swaps each lowercase letter's glyph for its capital's, at the
 ;;   run's size for caps and smaller for small caps (Times New Roman has no small-caps feature).
 ;;
+;; - The page: the text is laid out at the width Word wraps it (the last section's page less its margins,
+;;   docx-page-geometry), on a sheet of white paper that width plus its margins, centred on the
+;;   window's own background (the desk), as Word's and Pages' page views are. In Dark Mode the desk goes
+;;   dark and the paper stays white (doc-style.rkt `page-paper`, decision R5). In a window narrower
+;;   than the page, the paper fills it and the text column narrows, keeping the margins.
+;;
 ;; Not built yet: tables as NSTextTable blocks (rd-tabs-view); markup choices other than All Markup.
 (require racket/class racket/gui/base racket/list racket/string
          ffi/unsafe ffi/unsafe/atomic
@@ -26,9 +32,11 @@
                   _id _BOOL super-tell self)
          "docx-document.rkt" "docx-render.rkt" "platform.rkt" "hook.rkt" "command.rkt" "keymap.rkt"
          "input.rkt" "docx-banner.rkt" "doc-style.rkt" "docx-theme.rkt" (only-in "ui/tokens.rkt" current-appearance set-appearance!)
-         (only-in "docx-lib.rkt" para-view-spans span-start span-end projection-comments))
+         (only-in "docx-lib.rkt" para-view-spans span-start span-end projection-comments
+                  docx-page-geometry page-geometry-width page-geometry-left page-geometry-right
+                  page-geometry-text-width))
 (provide docx-view% docx-view-available? view-text-views-freed storage-string storage-attribute
-         storage-length label-draws)
+         storage-length label-draws page-layout desk-margin)
 
 (define docx-view-available? (mac?))
 
@@ -83,13 +91,13 @@
 ;; The page: white paper in a light appearance, the dark surface in a dark one (doc-style.rkt `page-paper`, the
 ;; colors in docx-theme.rkt). Labels this view adds (a placeholder's name) take the palette's quiet text.
 (define (palette-color role)
-  (hex->color (hash-ref (docx-palette current-appearance) role)))
+  (hex->color (hash-ref (docx-palette (docx-page-appearance)) role)))
 (define (page-color)
   (case (page-paper 'docx)
     [(white) (tell (cls "NSColor") whiteColor)]
     [else (palette-color 'page)]))
-(define (text-hex) (hash-ref (docx-palette current-appearance) 'text))
-(define (placeholder-hex) (hash-ref (docx-palette current-appearance) 'placeholder))
+(define (text-hex) (hash-ref (docx-palette (docx-page-appearance)) 'text))
+(define (placeholder-hex) (hash-ref (docx-palette (docx-page-appearance)) 'placeholder))
 
 (define (hex->color hex)
   (define n (or (string->number hex 16) 0))
@@ -137,10 +145,12 @@
   (define-objc-class RackmacDocxTextView* (cls "NSTextView")
     []
     (-a _void (dealloc) (set! freed (add1 freed)))      ; define-objc-class calls super's dealloc itself
-    ;; Numbering labels and placeholder labels, drawn in the text's margin after the text.
+    ;; The desk and the paper under the text; then the text; then numbering and placeholder labels,
+    ;; drawn in the text's margin.
     (-a _void (drawRect: [_NSRect dirty])
-       (super-tell #:type _void drawRect: #:type _NSRect dirty)
        (define v (view-of self))
+       (when v (send v draw-page! self dirty))
+       (super-tell #:type _void drawRect: #:type _NSRect dirty)
        (when v (send v draw-labels! self dirty)))
     ;; Command keys (and Control and function keys) go to Rackmac's keymaps first.
     (-a _void (keyDown: [_id ev])
@@ -195,6 +205,24 @@
 ;; How many labels the last drawing drew (tests: labels are drawn, never stored).
 (define label-draws (make-parameter #f))
 
+;; ---- the page --------------------------------------------------------------------------------
+;; Where the paper and the text go across a view `view-w` points wide, for a page `page-w` wide with
+;; margins `left` and `right`: (values paper-x paper-w text-x text-w). The paper is centred with at least
+;; desk-margin of desk either side; in a narrower view it fills the view less that, and the text column
+;; narrows (never below min-text-width), keeping the margins.
+(define desk-margin 24.0)
+(define min-text-width 160.0)
+(define (page-layout view-w page-w left right)
+  (define room (- view-w (* 2 desk-margin)))
+  (cond
+    [(>= room page-w)
+     (define paper-x (/ (- view-w page-w) 2.0))
+     (values paper-x page-w (+ paper-x left) (- page-w left right))]
+    [else
+     (define paper-x (min desk-margin (max 0.0 (/ (- view-w min-text-width left right) 2.0))))
+     (define paper-w (max 0.0 (- view-w (* 2 paper-x))))
+     (values paper-x paper-w (+ paper-x left) (max min-text-width (- paper-w left right)))]))
+
 ;; ---- the pane --------------------------------------------------------------------------------
 
 (define docx-view%
@@ -204,10 +232,15 @@
     (define banner (new docx-banner% [parent this] [document document]))
     (unless (send banner shown?) (send this change-children (lambda (cs) (remq banner cs))))
     (define/public (get-banner) banner)
+    (define/public (paper-hex)                    ; "RRGGBB" of the paper now, for tests
+      (if (eq? (page-paper 'docx) 'white) "FFFFFF" (hash-ref (docx-palette (docx-page-appearance)) 'page)))
     (define host (new host-panel% [parent this] [on-resize (lambda () (sync-frame!))]))
     (define storage #f) (define lm #f) (define tc #f) (define scroll #f) (define tv #f) (define delegate #f)
     (define labels (vector))            ; by storage index: (list index text x size font bold [placeholder])
     (define drawn 0)
+    (define geometry (docx-page-geometry (send document get-model)))
+    (define paper-x 0.0) (define paper-w 0.0)       ; across the text view, set by layout-page!
+    (define/public (paper-span) (values paper-x paper-w))
     (define/public (get-storage) storage)
     (define/public (get-text-view) tv)
     (define/public (labels-drawn) drawn)          ; since the last reset: AppKit may draw in pieces
@@ -229,7 +262,7 @@
        (tellv lm release)                         ; the storage holds it
        (tellv lm setAllowsNonContiguousLayout: #:type _BOOL #t)
        (set! tc (tell (tell (cls "NSTextContainer") alloc) initWithSize: #:type _NSSize (make-NSSize w 1e7)))
-       (tellv tc setWidthTracksTextView: #:type _BOOL #t)
+       (tellv tc setWidthTracksTextView: #:type _BOOL #f)     ; the page's text width (layout-page!)
        (tellv tc setLineFragmentPadding: #:type _double 0.0)
        (tellv lm addTextContainer: tc)
        (tellv tc release)                         ; the layout manager holds it
@@ -237,32 +270,30 @@
        (tellv scroll setHasVerticalScroller: #:type _BOOL #t)
        (tellv scroll setAutoresizingMask: #:type _uint64 18)     ; width and height follow the panel
        (tellv scroll setDrawsBackground: #:type _BOOL #t)
-       (tellv scroll setBackgroundColor: (page-color))
+       (tellv scroll setBackgroundColor: (tell (cls "NSColor") windowBackgroundColor))   ; the desk
        (set! tv (tell (tell RackmacDocxTextView alloc) initWithFrame: #:type _NSRect (rect 0.0 0.0 w h) textContainer: tc))
        (tellv tv setVerticallyResizable: #:type _BOOL #t)
        (tellv tv setHorizontallyResizable: #:type _BOOL #f)
        (tellv tv setAutoresizingMask: #:type _uint64 2)
        (tellv tv setMaxSize: #:type _NSSize (make-NSSize 1e7 1e7))
-       (tellv tv setTextContainerInset: #:type _NSSize (make-NSSize page-margin page-margin))
+       (tellv tv setTextContainerInset: #:type _NSSize (make-NSSize page-margin (+ desk-margin page-margin)))
        (tellv tv setEditable: #:type _BOOL #f)
        (tellv tv setSelectable: #:type _BOOL #t)
        (tellv tv setRichText: #:type _BOOL #t)
        (tellv tv setAllowsUndo: #:type _BOOL #f)
-       (tellv tv setDrawsBackground: #:type _BOOL #t)
-       (tellv tv setBackgroundColor: (page-color))
+       (tellv tv setDrawsBackground: #:type _BOOL #f)          ; draw-page! paints the desk and the paper
        (apply-page-colors!)
        (tellv tv setDelegate: delegate)
        (tellv scroll setDocumentView: tv)
        (tellv tv release)                         ; the scroll view holds it
        (tellv host-view addSubview: scroll)
        (hash-set! views (cast tv _pointer _intptr) this))
+      (layout-page!)
       (fill!))
 
-    ;; The page's colors that are not text: its paper, the selection and the caret. Called at build
-    ;; and again when the appearance changes (retheme!).
+    ;; The page's colors that are not text: the caret and the selection. Called at build and again when
+    ;; the appearance changes (retheme!); the paper itself is painted by draw-page!.
     (define (apply-page-colors!)
-      (tellv scroll setBackgroundColor: (page-color))
-      (tellv tv setBackgroundColor: (page-color))
       (tellv tv setInsertionPointColor: (palette-color 'caret))
       (tellv tv setSelectedTextAttributes: (dict (list A-back (palette-color 'selection)))))
 
@@ -276,6 +307,47 @@
         (cocoa (tellv tv setSelectedRange: #:type _NSRange sel)
                (tellv tv setNeedsDisplay: #:type _BOOL #t))))
     (add-hook! 'theme-changed retheme!)
+    (define (setting-moved name . _) (when (eq? name 'docx-page-follows-theme) (retheme!)))
+    (add-hook! 'setting-changed setting-moved)
+
+    ;; Places the paper and the text column for the view's width now (or `w`, for tests): the text
+    ;; container's width is the page's text width and its inset puts it on the paper.
+    (define/public (layout-page! [w #f])
+      (when tv
+        (cocoa
+         (define content (tell #:type _NSSize scroll contentSize))
+         (define view-w (or w (NSSize-width content)))
+         ;; a short document still has paper to the bottom of the window
+         (tellv tv setMinSize: #:type _NSSize (make-NSSize 0.0 (NSSize-height content)))
+         (define-values (px pw tx tw)
+           (page-layout view-w (page-geometry-width geometry) (page-geometry-left geometry) (page-geometry-right geometry)))
+         (set! paper-x px) (set! paper-w pw)
+         (tellv tc setContainerSize: #:type _NSSize (make-NSSize tw 1e7))
+         (tellv tv setTextContainerInset: #:type _NSSize (make-NSSize tx (+ desk-margin page-margin)))
+         (tellv tv setNeedsDisplay: #:type _BOOL #t))))
+    (define/public (text-column)                  ; (values x width) of the text in the view, for tests
+      (cocoa (values (NSPoint-x (tell #:type _NSPoint tv textContainerOrigin))
+                     (NSSize-width (tell #:type _NSSize tc containerSize)))))
+
+    ;; The desk (the window's background, which follows the appearance) and the white paper on it,
+    ;; from desk-margin below the top to the bottom of the view, with a hairline edge.
+    (define/public (draw-page! view dirty)
+      (define colors (cls "NSColor"))
+      (define h (rect-h (tell #:type _NSRect view bounds)))
+      (tellv (tell colors windowBackgroundColor) set)
+      (tellv (cls "NSBezierPath") fillRect: #:type _NSRect dirty)
+      (define paper (rect paper-x desk-margin paper-w (max 0.0 (- h desk-margin))))
+      (tellv (page-color) set)
+      (tellv (cls "NSBezierPath") fillRect: #:type _NSRect paper)
+      (tellv (tell colors separatorColor) set)
+      (tellv (cls "NSBezierPath") strokeRect: #:type _NSRect
+             (rect (- paper-x 0.5) (- desk-margin 0.5) (+ paper-w 1.0) (max 0.0 (- h desk-margin)))))
+
+    ;; After the document changed (accept, reject, undo): the storage again, from its new lines.
+    (define/public (refill!)
+      (when tv
+        (fill!)
+        (cocoa (tellv tv setNeedsDisplay: #:type _BOOL #t))))
 
     ;; The storage, from the document's lines: one attributed run per span, a paragraph style per
     ;; line, the labels kept aside for drawing.
@@ -299,7 +371,7 @@
                          initWithString: (ns text) attributes: (dict base-attrs)))
          (when pv
            (for ([s (in-list (para-view-spans pv))])
-             (define r (adapt-run-colors (run-spec s colors)))
+             (define r (adapt-run-colors (run-spec s colors) (docx-page-appearance)))
              (define attrs (run-attributes r))
              (tellv a addAttributes: (dict attrs)
                     range: #:type _NSRange (make-NSRange (span-start s) (- (span-end s) (span-start s))))
@@ -311,7 +383,7 @@
                         range: #:type _NSRange (make-NSRange (car rg) (- (cdr rg) (car rg)))))))
            (define lbl (hash-ref spec 'label))
            (when lbl
-             (define first-run (let ([ss (para-view-spans pv)]) (and (pair? ss) (adapt-run-colors (run-spec (car ss) colors)))))
+             (define first-run (let ([ss (para-view-spans pv)]) (and (pair? ss) (adapt-run-colors (run-spec (car ss) colors) (docx-page-appearance)))))
              (set! new-labels (cons (list (line-start l) (car lbl) (caddr lbl)
                                           (if first-run (hash-ref first-run 'size) default-font-size)
                                           (and first-run (hash-ref first-run 'font))
@@ -326,7 +398,7 @@
          (tellv out appendAttributedString: a)
          (tellv a release))
        (for ([c (in-list comments)])
-         (tellv out addAttribute: A-back value: (hex->color (docx-comment-fill))
+         (tellv out addAttribute: A-back value: (hex->color (docx-comment-fill (docx-page-appearance)))
                 range: #:type _NSRange (make-NSRange (car c) (- (cdr c) (car c)))))
        (tellv storage beginEditing)
        (tellv storage setAttributedString: out)
@@ -338,7 +410,8 @@
     ;; this sets it whenever racket/gui lays the host out (a hidden window's host starts at 0 x 0).
     (define (sync-frame!)
       (when scroll
-        (cocoa (tellv scroll setFrame: #:type _NSRect (tell #:type _NSRect (send host get-client-handle) bounds)))))
+        (cocoa (tellv scroll setFrame: #:type _NSRect (tell #:type _NSRect (send host get-client-handle) bounds)))
+        (layout-page!)))
 
     ;; ---- callbacks (from the subclasses; quick, nothing that runs hooks synchronously) ----
     (define/public (selection-moved! s e)
@@ -420,6 +493,7 @@
          (lambda () (unless (eq? was 'light) (set-appearance! was) (retheme!))))))
     (define/public (release!)
       (remove-hook! 'theme-changed retheme!)
+      (remove-hook! 'setting-changed setting-moved)
       (when tv
         (hash-remove! views (cast tv _pointer _intptr))
         (cocoa

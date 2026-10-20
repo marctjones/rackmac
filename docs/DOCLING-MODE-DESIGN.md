@@ -879,10 +879,11 @@ everywhere. Pictures need no rule: they keep their own pixels on either paper. *
 Light keeps every page light in Dark Mode, so "Always Use a Light Page" is a palette command for that choice, not
 a second setting.
 
-**Superseded for `.docx` on 2026-10-20:** the owner asked for a light and a dark mode for every mode "including the docx
-mode". The `.docx` page now follows the appearance too (white in light, the dark surface in dark), with the file's own
-colors kept when readable and lightened when not (`rackmac/docx-theme.rkt`, docs/UI-DESIGN.md §1.6). Rule C's reason (a
-file's colors were chosen for white) is met by that adaptation, and Always Use a Light Page still gives Word's white page.
+**Opt-in added for `.docx` on 2026-10-20:** the owner first asked for a dark mode for every mode "including the docx
+mode", then decided: **make it a setting, white by default**. Rule C stands as the default. **Settings ▸ Appearance ▸ Dark
+Word pages in Dark Mode** (`docx-page-follows-theme`, off) gives the `.docx` page the dark surface in Dark Mode, with the
+file's own colors kept when readable and lightened when not (`rackmac/docx-theme.rkt`, docs/UI-DESIGN.md §1.6). Always Use
+a Light Page still wins over it.
 
 ### 11.8 Decisions for the owner (all decided 2026-10-19)
 
@@ -972,3 +973,9 @@ run the cleanup separately, §10.5.)
 
 **After-images** are in the same notes folder as the before-images, `docling-reading-view/after/`, drawn by
 `tools/docling-render.rkt` in Reading and Structure, light and dark.
+
+**Toolbar and window, 2026-10-20** (the toolbars session, branch `claude/doc-toolbars-review-03ad50`, `cab3ba5`):
+Docling's Format group drops Move Paragraph Up, Move Paragraph Down and Show Source Page, which are not formatting
+and stay in the Paragraph menu and the palette (eleven buttons made the row 1,336 pt, wider than the 1,100 pt
+window); the toolbar now folds what does not fit into a More menu instead of widening the window. Whole-window
+before and after images (`tools/window-render.rkt`) are in the session notes folder, `doc-toolbars/`.

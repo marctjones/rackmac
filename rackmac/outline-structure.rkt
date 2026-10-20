@@ -75,14 +75,14 @@
 (define-command (promote-heading)
   #:title "Promote Heading" #:aliases ("promote heading" "outdent heading" "heading level up")
   #:help "Decrease the heading's level by one, or the editor's normal Outdent Lines elsewhere."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (if (markdown-document? b) (retarget-headings! b -1 'outdent-lines) (run-command 'outdent-lines)))
 
 (define-command (demote-heading)
   #:title "Demote Heading" #:aliases ("demote heading" "indent heading" "heading level down")
   #:help "Increase the heading's level by one, or the editor's normal Indent Lines elsewhere."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (if (markdown-document? b) (retarget-headings! b 1 'indent-lines) (run-command 'indent-lines)))
 
@@ -122,13 +122,13 @@
 (define-command (move-section-up)
   #:title "Move Section Up" #:aliases ("move section up" "move heading up")
   #:help "Move this heading and its section above the previous one, or the editor's normal Move Line Up elsewhere."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (if (markdown-document? b) (move-section! b 'up 'move-line-up) (run-command 'move-line-up)))
 
 (define-command (move-section-down)
   #:title "Move Section Down" #:aliases ("move section down" "move heading down")
   #:help "Move this heading and its section below the next one, or the editor's normal Move Line Down elsewhere."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (if (markdown-document? b) (move-section! b 'down 'move-line-down) (run-command 'move-line-down)))

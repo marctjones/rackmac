@@ -67,9 +67,10 @@
     (check-true (>= (ratio (doc-style-fg s) 'surface app) 4.5)
                 (format "~a (~a): ~a on the page" (doc-style-role s) app (doc-style-fg s)))))
 
-(test-case "each page kind follows the rule: Markdown and Docling the surface; .docx white in light, the surface in dark"
+(test-case "each page kind follows the rule: Markdown and Docling the surface; .docx white unless the setting is on"
   (for ([app '(light dark)])
-    (check-eq? (page-paper 'markdown app) 'appearance)
-    (check-eq? (page-paper 'docling app) 'appearance))
-  (check-eq? (page-paper 'docx 'light) 'white)
-  (check-eq? (page-paper 'docx 'dark) 'appearance))
+    (check-eq? (page-paper 'markdown app #f) 'appearance)
+    (check-eq? (page-paper 'docling app #f) 'appearance)
+    (check-eq? (page-paper 'docx app #f) 'white))
+  (check-eq? (page-paper 'docx 'dark #t) 'appearance)
+  (check-eq? (page-paper 'docx 'light #t) 'white))

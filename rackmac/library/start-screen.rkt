@@ -73,6 +73,7 @@ TEXT
   #:icon "book"
   #:aliases ("start screen" "show start screen" "welcome screen")
   #:help "Show the start screen again."
+  #:when (lambda () (not (start-screen-shown?)))   ; dimmed while it is already up
   #:title "Start Screen" #:menu "Help" #:menu-order 13
   (show-start-screen!))
 

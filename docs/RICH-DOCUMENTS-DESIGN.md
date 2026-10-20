@@ -23,7 +23,89 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (2026-10-18, third session)
+## Status and next steps (updated 2026-10-20)
+
+### Toolbars, page layout and Track Changes (2026-10-20, branch `claude/doc-toolbars-review-03ad50`)
+
+_Asked by the owner: "fix the tool bar layout and visual layouts in docling and docx mode", "add toolbar buttons
+related to track changes and add a side bar related to track changes". Not pushed, not merged._
+
+**Part 1, the audit (`cab3ba5`).** Real documents were drawn in the hidden window by a new tool,
+`tools/window-render.rkt` (the whole window: toolbar, tabs, document, panels, status bar; light and dark; never
+shown, never focused). Before and after images are in the session notes folder, `doc-toolbars/`. Found and fixed:
+1. **The `.docx` page filled the window** and its lines were as wide as the window. The view now lays the text at
+   the width Word wraps it (the last section's page less its margins: `rackmac-docx/page.rkt`
+   `docx-page-geometry`), on white paper centred on the window's background; in Dark Mode the desk goes dark and
+   the paper stays white (R5). A window narrower than the page narrows the text column and keeps the margins.
+2. **The toolbar set the window's minimum width**: notes needed 1,224 pt, Docling 1,336, the default window is
+   1,100. Buttons that do not fit now fold into a More (…) menu (`ui/toolbar-panel.rkt`); the palette button
+   always shows.
+3. **Docling's Format group had eleven buttons**; Move Up, Move Down and Show Source Page are not formatting and
+   stay in the Paragraph menu and the palette (DOCLING-MODE-DESIGN §11.10).
+4. **The Outline told a Word document to "start a line with #"**: a `.docx` now registers a headings provider
+   (Word's outline levels, as its Navigation pane lists them), choosing a heading selects it in the view, and a
+   document with none says "No headings in this document."
+5. **The Comments panel truncated each comment** while "By" took the width: the first column now takes the rest.
+
+Seen and left: tables are still a stack of one-line cells (`rd-tabs-view`); the tab strip draws no title in the
+offscreen images (an artefact of drawing a never-shown window, not checked on screen); the Library sidebar is dark
+in both appearances (Track 3's bench, by design).
+
+**Part 2, Track Changes (`12835f8`, #498's toolbar half).** `rackmac/docx-review.rkt`: a Track Changes toolbar
+group for `docx-mode` only (Previous Change, Next Change, Accept, Reject, a Markup popup), Edit ▸ Track Changes
+(Next Change, Previous Change | Accept, Reject, Accept All, Reject All | All Markup, Simple Markup, No Markup,
+Original) and the palette, with Word's names; not called Review. Docling has no group (its format has no tracked
+changes).
+- Next and Previous Change work on today's read-only tab, wrapping with a message as Word does.
+- Accept and Reject act on the changes the selection touches (or the one around the caret), through
+  `ops.rkt`'s `accept` and `reject`, as one core undo step, then select the next change (Word's Accept and Move
+  to Next). Accept All and Reject All resolve every change. **They need a tab that is not read-only**, so on
+  every `.docx` today they are dimmed and the status bar's Read-only segment says why (see the owner question
+  below). With `docx-editing-enabled` on they work end to end: `docx-document%` `apply-op!` takes the core's new
+  state, projects the whole document again (`reproject!`: the view's storage, the tab's derived text, the
+  Outline, the Comments panel), marks the tab modified; Undo and Redo step through the core's log; Save writes
+  through rd-save's refusals. Timing on the 4,000-paragraph document: one Accept 0.65 s, Undo 0.63 s, Accept
+  All 0.52 s, all of it whole-document re-projection: per-paragraph re-projection is #448's item 1 and worth it.
+- The Comments panel's Accept and Reject do the same (`docx-comments.rkt`); its cache is keyed by projection.
+- Track Changes itself (recording edits) needs #448 and #497: left off the toolbar and the menu (the toolbar has
+  no tooltip to say why); the palette lists it dimmed, with why in its help.
+- Simple Markup, No Markup and Original are dimmed, with #445 named in their help: each hides text the storage
+  holds, so each needs its own projection and position map, which is the decision #445 waits on.
+
+**Owner question (from Part 2; #526, `rd-review-readonly`).** Accepting or rejecting changes on today's `.docx` tabs means the tab is no longer
+read-only "because editing is not available yet": typing would still be refused by the view, but the status bar's
+Read-only badge, the banner's sentence and `docx-save-refusal`'s first refusal all read that one reason. Either
+(a) keep Accept and Reject dimmed until #448 (as built), or (b) make "editing is not available yet" a typing-only
+refusal of the view, so a `.docx` without an owner file or a change on disk is editable for Accept, Reject and
+Undo, and Save works. (b) is a small change (`lang-docx.rkt`'s load and the banner's text) once chosen.
+
+**Part 3, the changes sidebar (#527, `rd-changes-pane`), built into the shared Comments panel**, not a second panel
+(DESIGN.md §1, item 6). Every tracked change is a row: Word's word for its kind and the text it is on ("Inserted
+“…”", "Deleted “…”", "Formatted “…”", "Moved “…”", with the specific ones for paragraph breaks and table rows) and its
+author; the detail below the rows gives author, time, and "Shown in red." (the colour the view draws that author's
+changes in: `list-box%` draws text only, so the colour is a word, not a swatch). The filter offers "Changes by
+<author>" for each author with changes, asked again for each document. Clicking a row selects the change in the
+view; moving the selection into a change selects its row (both were already there). Accept and Reject per row, and
+two new actions, Accept All by Author and Reject All by Author, on the selected change's author (one core operation,
+`(cons 'author name)`, one undo step). Like the toolbar's, they need a tab that is not read-only. The rows are a
+native list and the actions native buttons, reached by Tab and the arrow keys and read by VoiceOver from their text.
+The Track Changes toolbar group has the panel's button (Show Comments), as Word's Review tab has its Reviewing Pane.
+Additive changes to Track 3's panel API, for its owner: `#:filters` may be a thunk, asked again on each refresh
+(`panel.rkt` `view-filter-list`; `ui/panel-view.rkt` rebuilds the choice and keeps the chosen label while offered;
+`ui/bench-table.rkt` reads it the same way); `annotations.rkt` gains `suggestion-authors`, `resolve-by-author!` and an
+optional provider field `#:resolve-author!` (default: one suggestion at a time); `annotation-panel.rkt` gains the
+per-author filters and the two actions. Left for later (#527): a swatch of the author's
+colour, a When column (it would change every document's panel), grouping under author headings.
+
+**Files outside Track 1's, each hunk small** (for their owners): `panel.rkt`, `ui/panel-view.rkt`,
+`ui/bench-table.rkt`, `annotations.rkt`, `annotation-panel.rkt` (Part 3, above), `ui/toolbar-panel.rkt` (overflow; a
+`container-size` override), `ui/panel-view.rkt` (column widths), `library/outline.rkt` (the jump goes to the
+document a tab holds; the empty-state text for Languages with their own headings), `annotations.rkt`
+(`reject-suggestion!` tolerates a provider that removed the suggestion), `lang-docling.rkt` (three toolbar items
+off), `tests/menu-snapshot-test.rkt` (Edit ▸ Track Changes in both goldens), `tests/docling-menu-test.rkt`,
+`tests/panel-test.rkt`, `tests/toolbar-test.rkt`.
+
+### The editing core (2026-10-18, third session)
 
 The brief for the session that continues Track 1: **E23.M3, `rd-view-edit` (#448), on Opus.** Read docs/TRACKS.md and
 DESIGN.md §1 first. The editing core (E23.M2) is built and tested; nothing in the view edits yet.

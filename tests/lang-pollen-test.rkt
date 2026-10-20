@@ -234,7 +234,7 @@
 
 ;; A Pollen document is a program of its own kind: Run Selection and Run Document must never
 ;; evaluate its text as Racket in the app's process (docs/PUBLISHING-DESIGN.md principle 4). The
-;; body guard matters because a key binding does not yet consult #:when (#398).
+;; body guard is a second line of defence: a key now honors #:when too (#398), but run-command by name does not.
 (test-case "Run Selection and Run Document do not evaluate a Pollen document"
   (with-pollen #t
     (define b (fresh! "(set! ran-pollen-marker #t)" #:sel '(0 . 27)))

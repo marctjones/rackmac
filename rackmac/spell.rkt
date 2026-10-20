@@ -16,7 +16,7 @@
 ;; from app.rkt; macOS's NSSpellChecker, spell-mac.rkt).
 (require racket/class racket/gui/base racket/list racket/string racket/lazy-require
          "command.rkt" "editor.rkt" "hook.rkt" "mode.rkt" "settings.rkt" "platform.rkt"
-         "context-menu.rkt" "frame.rkt" "md-style.rkt" (only-in "ui/tokens.rkt" token)
+         "context-menu.rkt" "frame.rkt" "document-kind.rkt" "md-style.rkt" (only-in "ui/tokens.rkt" token)
          (only-in "markdown-lib.rkt"
                   parse-document document-text all-extensions style-runs run-start run-end run-roles
                   run-node link? link-kind))
@@ -353,7 +353,7 @@
   #:title "Check Document Now"
   #:aliases ("spelling" "spell check" "check spelling" "find misspelled words" "typos")
   #:help "Check the spelling of the whole document and select the next misspelled word."
-  #:when (lambda () (spell-checkable? (current-buffer)))
+  #:when (lambda () (and (document-open?) (spell-checkable? (current-buffer))))
   (define b (current-buffer))
   (spell-check-document! b)
   (define ranges (spell-misspellings b))

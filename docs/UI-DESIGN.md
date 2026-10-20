@@ -212,12 +212,12 @@ OS. `tests/surface-themes-test.rkt` lists each surface's token pairs and checks 
 | Notes (Markdown) | named styles from `md-style.rkt`, cached per theme | same |
 | Docling Reading view | `doc-style.rkt` roles; labels, table rules, picture frames, key/value rows painted from tokens at paint time | `'theme-changed` repaint |
 | Docling source-page strip | the page picture keeps its own pixels on a white sheet (it is a scan); frame and boxes use `stroke`, `accent` | n/a |
-| **`.docx` page** | `docx-theme.rkt`: white page and black text in light; `surface`/`text` in dark. The file's own colors are kept when readable (4.5:1) and lightened toward white just enough when not; text on a highlight or shading is judged against it. Selection `selection`, caret `text`, commented text `match`, table rules `stroke`, shading `line-highlight` | `docx-view%` `retheme!` on `'theme-changed`; printing and Export as PDF always use the light palette |
+| **`.docx` page** | white page and black text in every appearance by default (rule C). With **Settings ▸ Appearance ▸ Dark Word pages in Dark Mode** (`docx-page-follows-theme`, off by default) `docx-theme.rkt` applies in Dark Mode: `surface`/`text`. The file's own colors are kept when readable (4.5:1) and lightened toward white just enough when not; text on a highlight or shading is judged against it. Selection `selection`, caret `text`, commented text `match`, table rules `stroke`, shading `line-highlight` | `docx-view%` `retheme!` on `'theme-changed`; printing and Export as PDF always use the light palette |
 | Status bar, gutter, find bar, panels' rules | `status-bg`, `text`, `stroke`, severity roles | `'theme-changed` repaint |
 | Library sidebar and start screen | `bench*` roles, the same in both appearances by intent | n/a |
 | Toolbar and menu icons | the OS label color (`get-label-foreground-color`) | the OS |
 
-Always Use a Light Page (View ▸ Editor Theme ▸ Light) keeps every page light, the `.docx` page included.
+Always Use a Light Page (View ▸ Editor Theme ▸ Light) keeps every page light, whatever the Word-page setting says.
 
 ## 2. Window layout
 
@@ -592,11 +592,14 @@ generated from `#:menu` / `#:menu-order` (`frame.rkt`): a new tens digit in the 
 from `register-submenu!`, and every item's label carries its shortcut as text (no native key equivalent, so a key
 never fires twice). Three rules, from Apple's menu-bar guidance:
 
-1. **Disable, do not hide.** An item whose `#:when` fails is dimmed, never removed ("Always show the same set of menu
-   items. If a menu bar item isn't actionable, disable the action instead of hiding it"). The same predicate dims the
-   toolbar button, the context-menu item, ranks the command after the applicable ones in the palette, and since #398
-   makes its key do nothing. The one deliberate exception is the **Format** menu itself, which is absent for a code
-   document (#335): the HIG lets an app leave Format out when the document is not formatted text.
+1. **Disable, do not hide; hide only what belongs to another kind of document.** The menus follow the active
+   tab (§2.10.1). File, Edit, View, Tools and Help are on the bar for every tab, the start screen included, and an
+   item that does not apply there is dimmed, never removed ("Always show the same set of menu items. If a menu bar
+   item isn't actionable, disable the action instead of hiding it"). A menu or a group of a menu that belongs to
+   one kind of document -- Format (notes and Docling pages), Paragraph (Docling pages), a `.docx`'s Track Changes --
+   is hidden in every other kind, and shown, with its items dimmed or lit, in its own. The same predicate dims the
+   toolbar button, the context-menu item, ranks the command after the applicable ones in the palette, and since
+   #398 makes its key do nothing.
 2. **Standard order, standard names.** File: New…, Open…, Open Recent, Import; then Close Tab, Reopen Closed Tab, Save,
    Save As…, Save All, Export…, Reload from Disk (the "Revert To" slot), Print… last; tabs; Settings…; Quit (the last
    two belong in the App menu on macOS -- an owner decision, see the audit). Edit: Undo/Redo; clipboard and Select;
@@ -606,6 +609,102 @@ never fires twice). Three rules, from Apple's menu-bar guidance:
    Tools (the app-specific menu, between View and Help as the HIG places it): Run, Scratch Pad, Templates, New Code
    File…, Extensions ▸, Recording, Word Count.
 3. **Ellipsis means a dialog follows** (Open…, Save As…, Insert Link…, Settings…); none on items that act at once.
+
+#### 2.10.1 Menus follow the document
+
+_New 2026-10-20 (menus-follow-document)._ **The rule.** Every command that has a menu item has a `#:when`
+that says which tabs it applies to, and the menu bar is rebuilt or refreshed whenever the active tab's kind, view or
+read-only state changes. Two kinds of thing are absent from the bar, and nothing else is:
+
+- a **top menu** that belongs to a kind of document (Format, Paragraph, an extension's own menu) is on the bar only for
+  that kind. Format is registered with `register-menu-scope!` (it stays, dimmed, in a read-only note, because the tab is
+  still a note); a menu with no scope, such as Paragraph, is on the bar while any of its items is usable.
+- a **group** of an always-present menu that belongs to one kind (the Track Changes group a `.docx` adds to a menu) is
+  registered with `register-menu-group-scope!` (frame.rkt): hidden, with its separator, in every other kind. A group is
+  the tens digit of `#:menu-order`. Without a scope a group is never hidden: Edit's code-editor lines (80s) are dimmed in
+  a note, not removed.
+
+**The kinds** (`rackmac/document-kind.rkt`, one answer for `#:when`, the menu bar and the tests):
+
+| Kind (`active-kind`) | View (`active-view`) | What it is |
+|---|---|---|
+| `start` | | no document: the start screen, also while "Start Screen" is brought back over open tabs |
+| `markdown` | `formatted`, `source` | a Markdown note |
+| `text` | | plain text |
+| `code` | | Racket, Scribble, Pollen, and every Language under prog-mode |
+| `docling` | `reading`, `structure`, `json` | a Docling page; its JSON source is read-only |
+| `docx` | | a Word document in its native view (read-only until editing is enabled) |
+| `text-first` | | Settings, Keyboard Shortcuts and Toolbar Layout (`settings.rkt`, `shortcuts.rkt`, `toolbar.rkt` in the config folder): edit like code, never run |
+
+Two states sit on top of a kind: **read-only with a reason** (`document-read-only?`: a locked file, a `.docx`, a Docling
+JSON view) and **a list that has the keyboard** (the Library's lists, the Outline, a panel: `projection-in-focus` in
+commands.rkt, which turns Copy, Select All and Find to the list and turns Save and Replace off). The predicates:
+`document-open?`, `editable-document?`, `text-document?` (a text% behind the tab, so not a `.docx`),
+`editable-text-document?`, `line-tools-document?` (editable text, not a Docling page), `editable-code?`, `code-language?`,
+`markdown-note?`, `docling-page?`, `docx-document?`, `text-first-file?`.
+
+**The audit.** Every command in File, Edit, View, Tools and Help. "Doc" = every kind but the start screen; "text" = every
+kind with a text behind the tab (all but start and `.docx`); "editable" = a document with no read-only reason (so not
+the Docling JSON view, a `.docx` or a read-only file); "line tools" = editable text that is not a Docling page.
+
+| Menu | Command | Lit in |
+|---|---|---|
+| File | New Note, Open…, Quick Open…, Add Folder…, Settings…, Quit | every kind, the start screen included |
+| File | Import Word Document… | every kind, with pandoc installed |
+| File | Remove Folder… | every kind, once the Library has a folder |
+| File | Close Tab, Save As…, Print… | Doc |
+| File | Save | Doc, when there is something to save (modified, or never saved); not while a list has the keyboard |
+| File | Save All | any tab has unsaved changes |
+| File | Export as PDF… | text |
+| File | Export to Word… | text, with pandoc installed |
+| File | Reload from Disk | Doc, once the file is on disk |
+| File | Reopen Closed Tab | a tab was closed this session |
+| File | Next Tab, Previous Tab | two or more tabs |
+| (keys, palette) | Go to Tab 1-9 | any tab is open, also from the start screen brought back over tabs: the keyboard's way back |
+| Edit | Spelling ▸ Check Document Now | prose, short enough to check |
+| Edit | Undo, Redo | editable, and something to undo or redo |
+| Edit | Cut | editable, with a selection |
+| Edit | Copy | Doc, with a selection (a `.docx` always); a list that has the keyboard, with its rows |
+| Edit | Paste | editable |
+| Edit | Select All, Find…, Find Next, Find Previous | Doc, or a list that has the keyboard |
+| Edit | Find and Replace… | editable; not while a list has the keyboard |
+| Edit | Select Line | text |
+| Edit | Go to Line… | code, text-first |
+| Edit | Insert Date, Insert Date and Time, Sort Lines, Change Case | line tools |
+| Edit | New Comment… | a selection in a document that takes comments |
+| Edit | Wrap to Width, Trim Trailing Whitespace, Swap Words, Swap Lines | editable code, text-first |
+| Edit | Toggle Comment, Duplicate Line, Delete Line, Move Line Up/Down, Indent/Outdent Lines | editable code, text-first |
+| Format | everything (Bold … Sort Table by Column) | an editable Markdown note, Formatted or Source (table items: with the caret in a table); an editable Docling page for the inline formats. The menu itself: notes and Docling pages |
+| Paragraph | everything | Docling page (Reading or Structure); the Docling work owns each item's condition |
+| View | Show Toolbar, Show Library, Toggle Full Screen, Show Activity Log, Command Palette… | every kind |
+| View | Zoom In/Out, Actual Size, Word Wrap, Set Language… | text |
+| View | Show Markdown Source | Markdown note |
+| View | Show Comments | Doc (and always to close it again) |
+| View | Show Structure | Docling page |
+| Tools | Scratch Pad, Edit Templates, New Code File…, Extensions ▸ | every kind |
+| Tools | Run Selection, Run Document | code that runs in the app (not Scribble, which has its own Preview; not text-first) |
+| Tools | Word Count | Doc |
+| Tools | Start Recording, Stop Recording | not recording, recording |
+| Help | What Does This Key Do?, Keyboard Shortcuts, Explain a Command…, Shortcuts as Text, Get Pollen, About Rackmac | every kind |
+| Help | Start Screen | not while the start screen is up |
+
+`tests/menu-kinds-test.rkt` is this table as data: for each of eleven tabs (start screen, note, note in Source, text, code,
+Scribble, Docling page, Docling JSON, `.docx`, a text-first file, a read-only file) it opens every top menu the way the GUI
+does and asks every item, and a completeness test fails for a File/Edit/View/Tools/Help command that is in neither the table
+nor the always-lit or environment lists. Goldens there pin the titles on the bar and the dimmed items per kind.
+
+**Keys.** A key bound to a command whose `#:when` fails does nothing (input.rkt, #398): it does not run the command, and on
+macOS a ⌘-key is still swallowed so no stray character is typed. Typing keys with no ⌘ pass through to the text, which is
+the platform's behaviour.
+
+**When the bar is refreshed.** Which items are lit is asked each time a menu opens (`demand-callback`), so it can never be
+stale. What can go stale is the bar's *shape*, and frame.rkt rebuilds it on: a tab switch or the last tab closing
+(`current-buffer-changed`, `buffers-changed`), the start screen coming or going (`recompute-start-screen!`,
+`show-start-screen!`), a Language change (`mode-changed`), Formatted/Source (`markdown-view-changed`), a tab turning
+read-only or editable (`read-only-changed`), the window coming back to the front (`window-activated`), and after any command,
+which catches the toggles that only run a command (Show JSON, Show Structure). The last four only rebuild when the shape
+(`menu-shape`) changed. A list taking or losing the keyboard changes no shape, so it needs no hook; the toolbar is refreshed
+on the same hooks.
 
 Not yet: a Window menu (HIG: "Provide a Window menu even if your app has only one window"; #67), Enter/Exit Full
 Screen as a changing title, Settings…/About in the macOS App menu (`application-preferences-handler` /

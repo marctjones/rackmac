@@ -85,8 +85,10 @@
     (define c (hash-ref (adapt-run-colors (run "000000" #:bg h) 'dark) 'color))
     (check-true (>= (ratio c h) 3.0) (format "~a: ~a on it is ~a" h c (ratio c h)))))
 
-(test-case "the page rule: a .docx page is white in light, the surface in dark; notes and Docling always the surface"
-  (check-eq? (page-paper 'docx 'light) 'white)
-  (check-eq? (page-paper 'docx 'dark) 'appearance)
+(test-case "the page rule: a .docx page is white by default, the surface in dark only with the setting; notes and Docling always the surface"
+  (check-eq? (page-paper 'docx 'dark #f) 'white)
+  (check-eq? (page-paper 'docx 'dark #t) 'appearance)
+  (check-eq? (page-paper 'docx 'light #t) 'white)
+  (check-eq? (docx-page-appearance 'dark #f) 'light "the default page is drawn in the light palette in Dark Mode")
   (for ([k '(markdown docling)] [app '(light dark)])
-    (check-eq? (page-paper k app) 'appearance)))
+    (check-eq? (page-paper k app #f) 'appearance)))

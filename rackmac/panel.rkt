@@ -22,7 +22,7 @@
          panel? panel-name panel-title panel-place panel-view panel-actions panel-site
          list-view table-view tree-view
          view? view-kind view-columns view-rows view-detail view-note view-empty view-refresh-on
-         view-on-select view-filters view-fields view-path view-parse
+         view-on-select view-filters view-filter-list view-fields view-path view-parse
          form-view document-view document-text-reader
          panel-field panel-field? field-key field-label field-kind field-get field-set! field-choices
          row row? row-key row-cells row-data row-children
@@ -41,17 +41,21 @@
 ;; or #f. empty: what the list says when there are no rows. refresh-on: hook names after which
 ;; the rows are asked for again. on-select: row -> void, called when the person selects a row.
 ;; filters: (listof (cons label predicate)), shown as a choice above the rows, the first chosen
-;; to begin with; a predicate keeps the top-level rows it accepts (with their children).
+;; to begin with; a predicate keeps the top-level rows it accepts (with their children). Or a thunk
+;; returning such a list, asked again on each refresh, for filters that depend on what is shown (one
+;; per author of a document's changes); view-filter-list reads either.
 ;; fields: a form's fields. path, parse: a document view's file (a thunk) and grammar.
 (struct view (kind columns rows detail note empty refresh-on on-select filters fields path parse) #:transparent)
+(define (view-filter-list v) (let ([f (view-filters v)]) (if (procedure? f) (f) f)))
 
 (define (make-view kind columns rows detail note empty refresh-on on-select filters
                    [fields '()] [path #f] [parse #f])
   (unless (procedure? rows) (raise-argument-error 'panel-view "a thunk returning rows" rows))
   (unless (and (list? refresh-on) (andmap symbol? refresh-on))
     (raise-argument-error 'panel-view "a list of hook names" refresh-on))
-  (unless (and (list? filters) (andmap (lambda (f) (and (pair? f) (string? (car f)) (procedure? (cdr f)))) filters))
-    (raise-argument-error 'panel-view "a list of (cons label predicate)" filters))
+  (unless (or (and (procedure? filters) (procedure-arity-includes? filters 0))
+              (and (list? filters) (andmap (lambda (f) (and (pair? f) (string? (car f)) (procedure? (cdr f)))) filters)))
+    (raise-argument-error 'panel-view "a list of (cons label predicate), or a thunk returning one" filters))
   (view kind columns rows detail note empty refresh-on on-select filters fields path parse))
 
 (define (list-view #:rows rows #:title [title ""] #:detail [detail #f] #:note [note #f]

@@ -72,8 +72,12 @@
 (test-case "the toolbar has a Docling group for Docling pages only"
   (define docling (toolbar-commands 'docling-mode))
   (for ([c '(toggle-bold toggle-italic docling-underline insert-link docling-type-menu docling-list-bulleted docling-list-numbered
-             docling-move-up docling-move-down docling-show-source-page toggle-docling-source save undo)])
+             toggle-docling-source save undo)])
     (check-not-false (memq c docling) (format "~a" c)))
+  ;; not formatting: in the Paragraph menu and the palette, not the Format group (toolbar audit)
+  (for ([c '(docling-move-up docling-move-down docling-show-source-page)])
+    (check-false (memq c docling) (format "~a is not on the toolbar" c))
+    (check-not-false (find-command c) (format "~a is still a command" c)))
   (for ([mode '(markdown-mode racket-mode text-mode)])
     (define other (toolbar-commands mode))
     (for ([c '(docling-underline docling-type-menu docling-list-numbered docling-move-up docling-show-source-page)])

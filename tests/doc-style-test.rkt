@@ -56,12 +56,16 @@
          (only-in "../rackmac/theme.rkt" current-theme-name canvas-background)
          (only-in "../rackmac/ui/tokens.rkt" token-hex color->hex))
 
-(test-case "rule C: notes and Docling pages follow the appearance; a .docx page is white in light, the surface in dark"
+(test-case "rule C: notes and Docling pages follow the appearance; a .docx page is white unless Dark Word Pages is on"
+  (for ([app '(light dark)] [docx? '(#f #t)])
+    (check-eq? (page-paper 'markdown app docx?) 'appearance)
+    (check-eq? (page-paper 'docling app docx?) 'appearance))
   (for ([app '(light dark)])
-    (check-eq? (page-paper 'markdown app) 'appearance)
-    (check-eq? (page-paper 'docling app) 'appearance))
-  (check-eq? (page-paper 'docx 'light) 'white)
-  (check-eq? (page-paper 'docx 'dark) 'appearance "the owner's 2026-10-20 dark .docx page"))
+    (check-eq? (page-paper 'docx app #f) 'white (format "default: white in ~a" app)))
+  (check-eq? (page-paper 'docx 'light #t) 'white "on, but a light appearance is light")
+  (check-eq? (page-paper 'docx 'dark #t) 'appearance "on, in dark: the surface")
+  (check-eq? (docx-page-appearance 'dark #f) 'light)
+  (check-eq? (docx-page-appearance 'dark #t) 'dark))
 
 (test-case "Always Use a Light Page keeps a Docling page light in Dark Mode; switching keeps its text and undo"
   (parameterize ([appearance-detector (lambda () 'dark)])

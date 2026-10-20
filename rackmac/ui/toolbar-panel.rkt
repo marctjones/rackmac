@@ -3,6 +3,11 @@
 ;; registry for the current document's Language. Buttons dim when their command's #:when
 ;; says it does not apply; hovering shows the command and its shortcut in the status bar.
 ;; With no document showing (the start screen), document tools are left off the row.
+;;
+;; Overflow (docs/UI-DESIGN.md §3, progressive disclosure): the row never makes the window wider than
+;; the person made it. The buttons that do not fit, from the end of the row back, go into a More button's
+;; menu, as the Office ribbon and Pages fold theirs; the end-aligned items (Command Palette) always show.
+;; The panel reports a small minimum width, and refits when its width changes.
 (require racket/class racket/gui/base racket/list racket/string
          "../toolbar.rkt" "../command.rkt" "../hook.rkt" "icons.rkt" "layout.rkt" "context-menu.rkt"
          "definition-menu.rkt")
@@ -26,11 +31,21 @@
     (define button-items (make-hasheq))     ; button% -> its toolbar-item (for Show Definition)
     (define shown-mode #f)
     (define shown-document? 'unset)
+    (define widths (make-hasheq))           ; command name -> its button's width, measured when built
+    (define more-width 0)
+    (define more-button #f)
+    (define shown-groups '())               ; the groups the row was last built from
+    (define shown-limit 0)                  ; how many of the items before the end ones it shows
+    (define overflow '())                   ; the toolbar-items in the More menu, in row order
+    (define last-width #f)
 
     (define/public (button-commands)        ; in display order, for tests and overflow
       (if row (for/list ([b (send row get-children)] #:when (hash-ref buttons b #f)) (hash-ref buttons b)) '()))
     (define/public (button-for name)
       (for/first ([(b n) (in-hash buttons)] #:when (eq? n name)) b))
+    (define/public (overflow-commands)      ; the commands in the More menu, in row order (tests)
+      (map toolbar-item-command overflow))
+    (define/public (get-more-button) more-button)
 
     ;; `tile` overrides the letter tile a plain command would otherwise get from its own title
     ;; (colliding titles, e.g. "Bold" and "Bulleted List" both start with B, #336/#332), and
@@ -96,24 +111,119 @@
              (hash-set! shown-checked b (cons on? end?))
              b)))
 
-    ;; Rebuild the buttons for `mode` (Language items appear and disappear with it).
+    ;; Rebuild the buttons for `mode` (Language items appear and disappear with it): every button is
+    ;; built once to measure it, then the row is built again with only those that fit, if some do not.
     (define/public (rebuild! [mode (mode-getter)] [document? (and (document-getter) #t)])
       (set! shown-mode mode)
       (set! shown-document? document?)
+      (set! shown-groups (toolbar-items-for mode #:document? document?))
+      (build-row! #f)
+      (for ([(b name) (in-hash buttons)])
+        (define-values (w h) (send b get-graphical-min-size))
+        (hash-set! widths name w))
+      (when (and more-button (zero? more-width))
+        (define-values (w h) (send more-button get-graphical-min-size))
+        (set! more-width w))
+      (refit! #t))
+
+    ;; The items before the end-aligned ones, in row order, and the end ones.
+    (define (leading-items) (append* (filter (lambda (g) (not (toolbar-item-end? (car g)))) shown-groups)))
+    (define (end-items) (append* (filter (lambda (g) (toolbar-item-end? (car g))) shown-groups)))
+
+    ;; The row's width showing the first k leading items (and More, when that is not all of them).
+    (define (row-width k)
+      (define n (length (leading-items)))
+      (define kids                          ; widths of the row's children, in order
+        (append
+         (for/fold ([acc '()] [group #f] #:result (reverse acc)) ([it (in-list (leading-items))] [i (in-range k)])
+           (define w (hash-ref widths (toolbar-item-command it) 0))
+           (values (if (and group (not (eq? group (toolbar-item-group it)))) (list* w toolbar-group-gap acc) (cons w acc))
+                   (toolbar-item-group it)))
+         (if (< k n) (list toolbar-group-gap (max more-width 1)) '())
+         (if (pair? (end-items)) (cons 0 (map (lambda (it) (hash-ref widths (toolbar-item-command it) 0)) (end-items))) '())))
+      (+ (apply + kids) (* toolbar-spacing (max 0 (sub1 (length kids)))) (* 2 grid)))
+
+    ;; How many leading items fit in width w: all of them when the panel has no width yet.
+    (define (fit-count w)
+      (define n (length (leading-items)))
+      (if (or (not w) (<= w 1))
+          n
+          (or (for/first ([k (in-range n -1 -1)] #:when (<= (row-width k) w)) k) 0)))
+
+    ;; Rebuilds the row when the number that fits has changed (or always, with force?).
+    (define (refit! [force? #f])
+      (define k (fit-count (send this get-width)))
+      (when (or force? (not (= k shown-limit)))
+        (build-row! k)
+        (refresh-enabled!)))
+
+    ;; Builds the row from shown-groups: the first `limit` leading items (#f: all), More with the rest,
+    ;; then the end items.
+    (define (build-row! limit)
       (hash-clear! buttons)
       (hash-clear! button-items)
       (hash-clear! popups)
+      (define leading (leading-items))
+      (define k (or limit (length leading)))
+      (set! shown-limit k)
+      (set! overflow (if (< k (length leading)) (list-tail leading k) '()))
       (define new-row (new horizontal-panel% [parent this] [style '(deleted)] [spacing toolbar-spacing]
                            [alignment '(left center)] [stretchable-height #f]))
       (set! row new-row)
-      (define groups (toolbar-items-for mode #:document? document?))
-      (for ([g groups] [i (in-naturals)])
-        (define end? (toolbar-item-end? (car g)))
-        (when (and (> i 0) (not end?)) (new pane% [parent row] [min-width toolbar-group-gap] [stretchable-width #f]))
-        (when end? (new pane% [parent row] [stretchable-width #t]))           ; push to the right
-        (for ([it g]) (make-button it end?)))
-      (send this change-children (lambda (cs) (list new-row)))
-      (refresh-enabled!))
+      (for/fold ([group #f]) ([it (in-list leading)] [i (in-range k)])
+        (when (and group (not (eq? group (toolbar-item-group it))))
+          (new pane% [parent row] [min-width toolbar-group-gap] [stretchable-width #f]))
+        (make-button it #f)
+        (toolbar-item-group it))
+      (set! more-button
+            (and (or (pair? overflow) (zero? more-width))       ; built once unasked, to measure it
+                 (let ([b (make-more-button)])
+                   (unless (pair? overflow) (send row delete-child b))
+                   b)))
+      (when (pair? (end-items))
+        (new pane% [parent row] [stretchable-width #t])         ; push to the right
+        (for ([it (in-list (end-items))]) (make-button it #t)))
+      (send this change-children (lambda (cs) (list new-row))))
+
+    ;; More: a menu of the items that do not fit, each popup item's choices in a group of its own.
+    (define (make-more-button)
+      (when (pair? overflow) (new pane% [parent row] [min-width toolbar-group-gap] [stretchable-width #f]))
+      (define scale (or (get-display-backing-scale) 1.0))
+      (new button% [parent row]
+           [label (icon-bitmap "more" #:scale scale #:color (get-label-foreground-color))]
+           [callback (lambda (btn e)
+                       (queue-callback
+                        (lambda ()
+                          (define top (send btn get-top-level-window))
+                          (define-values (sx sy) (send btn client->screen 0 (send btn get-height)))
+                          (define-values (x y) (send top screen->client sx sy))
+                          (set! shown-popup (more-menu))
+                          (popup-menu-at! top shown-popup x y))))]))
+    (define/public (more-menu)
+      (build-popup-menu
+       (let loop ([its overflow] [plain '()] [acc '()] [group #f])
+         (define (flush) (if (pair? plain) (cons (reverse plain) acc) acc))
+         (cond
+           [(null? its) (reverse (flush))]
+           [else
+            (define it (car its))
+            (define names (filter find-command (or (toolbar-item-items it) (list (toolbar-item-command it)))))
+            (cond
+              [(toolbar-item-items it) (loop (cdr its) '() (cons names (flush)) #f)]
+              [(and group (not (eq? group (toolbar-item-group it))))
+               (loop (cdr its) names (flush) (toolbar-item-group it))]
+              [else (loop (cdr its) (append (reverse names) plain) acc (toolbar-item-group it))])]))))
+
+    ;; The window may be narrower than every button: the row reports only what it needs with all but
+    ;; the first group folded into More, so the toolbar never sets the window's minimum width.
+    (define/override (container-size info)
+      (define-values (w h) (super container-size info))
+      (values (if (pair? shown-groups) (min w (row-width (min 1 (length (leading-items))))) w) h))
+    (define/override (on-size w h)
+      (super on-size w h)
+      (unless (eqv? w last-width)
+        (set! last-width w)
+        (queue-callback (lambda () (refit!)) #f)))
 
     (define/public (ensure-mode! [mode (mode-getter)])
       (define document? (and (document-getter) #t))
@@ -153,6 +263,11 @@
       (and (pair? (send m get-items)) m))
     (define/override (on-subwindow-event receiver e)
       (define name (hash-ref buttons receiver #f))
+      (when (and more-button (eq? receiver more-button))
+        (case (send e get-event-type)
+          [(enter) (run-hook 'echo "More tools")]
+          [(leave) (run-hook 'echo "")]
+          [else (void)]))
       (when name
         (case (send e get-event-type)
           [(enter) (run-hook 'echo (toolbar-hint name))]

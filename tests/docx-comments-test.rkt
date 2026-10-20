@@ -65,7 +65,9 @@
   (check-false (anchor-stale? (annotation-anchor (car comments))))
   (define suggestions (filter (lambda (a) (eq? (annotation-kind a) 'suggestion)) as))
   (check-equal? (map annotation-author suggestions) '("Ann" "Bob"))
-  (check-equal? (map annotation-detail suggestions) '("Inserted “promptly”" "Formatting"))
+  ;; Word's words for the kind, with the text; then the colour the view draws the author's changes in
+  ;; (Bob only reformatted: a formatting change has no author colour in the view)
+  (check-equal? (map annotation-detail suggestions) '("Inserted “promptly”\nShown in red." "Formatted “now”"))
   (check-equal? (annotation-replacement (car suggestions)) "promptly")
   (check-equal? (map annotation-outcome suggestions) '(#f #f) "pending changes have no outcome")
   (check-equal? (annotation-summary b (car suggestions)) "Inserted “promptly”")

@@ -6,12 +6,14 @@
 ;; under them, and the actions work on the selected thread.
 ;;
 ;; Selecting a thread selects its text in the document; moving the caret into commented text
-;; selects its thread. View > Show Comments shows the panel, Edit > New Comment… adds a comment on
+;; selects its thread. A document's tracked changes are suggestions here, so the panel is also the
+;; reviewing pane (rd-changes-pane): its filter offers each author's changes, and Accept All by Author
+;; and Reject All by Author resolve the selected change's author's. View > Show Comments shows the panel, Edit > New Comment… adds a comment on
 ;; the selection, and Save Review as Note keeps the review on record as a Markdown note beside
 ;; the document (the only way a Markdown note's comments outlive the session).
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/file
          "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
-         "fileio.rkt" "insert-date.rkt")
+         "fileio.rkt" "insert-date.rkt" "document-kind.rkt")
 (provide ask-comment-text ask-reply-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 
@@ -74,6 +76,17 @@
 
 ;; ---- the panel ------------------------------------------------------------------------------
 
+;; All, Comments, every suggestion and change, then each author's changes.
+(define (panel-filters)
+  (define d (panel-document))
+  (append (list (cons "All" (lambda (r) #t))
+                (cons "Comments" (lambda (r) (eq? (annotation-kind (thread r)) 'comment)))
+                (cons "Suggestions and changes" (lambda (r) (eq? (annotation-kind (thread r)) 'suggestion))))
+          (for/list ([who (in-list (if d (suggestion-authors d) '()))])
+            (cons (format "Changes by ~a" (if (string=? (string-trim who) "") "No name" who))
+                  (lambda (r) (and (eq? (annotation-kind (thread r)) 'suggestion)
+                                   (equal? (annotation-author (thread r)) who)))))))
+
 (define (thread-rows)
   (define d (panel-document))
   (if (not d)
@@ -125,11 +138,9 @@
                     #:empty "No comments yet. Select text, then choose Edit > New Comment…"
                     #:refresh-on '(annotations-changed current-buffer-changed buffers-changed)
                     #:on-select (lambda (r) (define d (panel-document)) (when d (reveal-annotation! d (thread r))))
-                    ;; a negotiated .docx can carry hundreds of tracked changes beside a few comments
-                    #:filters (list (cons "All" (lambda (r) #t))
-                                    (cons "Comments" (lambda (r) (eq? (annotation-kind (thread r)) 'comment)))
-                                    (cons "Suggestions and changes"
-                                          (lambda (r) (eq? (annotation-kind (thread r)) 'suggestion)))))
+                    ;; a negotiated .docx can carry hundreds of tracked changes beside a few comments, by
+                    ;; several people: one filter per author, asked again for each document
+                    #:filters panel-filters)
   #:actions
   (list (panel-action "Reply…"
                       (with-document (lambda (d a)
@@ -147,6 +158,12 @@
                       #:when (lambda (r) (define d (panel-document))
                                (and d (suggestion? r) (can-accept? d (thread r)))))
         (panel-action "Reject" (with-document reject-suggestion!)
+                      #:when (lambda (r) (and (suggestion? r) (eq? (state-of r) 'open) (editable? (panel-document)))))
+        (panel-action "Accept All by Author"
+                      (with-document (lambda (d a) (resolve-by-author! d (annotation-author a) 'accept)))
+                      #:when (lambda (r) (and (suggestion? r) (eq? (state-of r) 'open) (editable? (panel-document)))))
+        (panel-action "Reject All by Author"
+                      (with-document (lambda (d a) (resolve-by-author! d (annotation-author a) 'reject)))
                       #:when (lambda (r) (and (suggestion? r) (eq? (state-of r) 'open) (editable? (panel-document)))))
         (panel-action "Save Review as Note"
                       (lambda (r) (define d (panel-document)) (when d (save-review-as-note! d)))
@@ -204,6 +221,7 @@
   #:icon "comment"
   #:aliases ("show comments" "hide comments" "comments" "review comments" "suggestions" "comments panel")
   #:help "Show or hide the comments and suggestions on this document."
+  #:when (lambda () (or (panel-shown? 'comments) (document-open?)))   ; closing the panel stays possible
   #:title "Show Comments" #:menu "View" #:menu-order 24
   #:checked (lambda () (panel-shown? 'comments))
   (set-panel-shown! 'comments (not (panel-shown? 'comments))))

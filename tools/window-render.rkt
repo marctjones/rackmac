@@ -1,0 +1,104 @@
+#lang racket/base
+;; Draws the whole main window, as it would look, without showing it: toolbar, tabs, the document
+;; (a note, a Docling page or a .docx view), the right-hand panel and the status bar, into a PNG.
+;; The before and after images of a change to the window's layout (docs/RICH-DOCUMENTS-DESIGN.md,
+;; "Status and next steps"; #508 draws a Docling page alone).
+;;
+;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments]
+;;                                  [--changes] FILE ...
+;;
+;; Each file is opened as the app opens it (`open-file!`) in the real main window, which is never
+;; shown and never takes focus (RACKMAC_NO_FRONT), with every feature module the app loads. The
+;; window's content view is drawn into a bitmap by AppKit's own caching display, at 2x, so native
+;; controls and the .docx text view draw as they do on screen. Dark draws the window in Dark Aqua
+;; and the editor in its dark theme. Named <file>-<theme>[-comments].png.
+
+;; First, before racket/gui loads: never take keyboard focus (rackmac/no-front.rkt).
+(module no-front racket/base
+  (require racket/file "../rackmac/no-front.rkt")
+  (void (enable-no-front!))
+  ;; a throwaway home, read while the settings module loads
+  (unless (getenv "RACKMAC_HOME")
+    (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-render~a" 'directory))))))
+(require 'no-front)
+
+(require racket/class racket/gui/base racket/path racket/list racket/cmdline racket/string
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
+         "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/theme.rkt"
+         "../rackmac/hook.rkt" "../rackmac/command.rkt")
+(provide render-window!)
+
+(define-cstruct _P ([x _double] [y _double]))
+(define-cstruct _S ([w _double] [h _double]))
+(define-cstruct _R ([o _P] [s _S]))
+
+(define (pump [n 20]) (for ([i n]) (sleep/yield 0.02)))
+
+(define (appearance! theme)
+  (start-atomic)
+  (tellv (tell (objc_lookUpClass "NSApplication") sharedApplication)
+         setAppearance: (tell (objc_lookUpClass "NSAppearance") appearanceNamed:
+                              (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string
+                                    (if (eq? theme 'dark) "NSAppearanceNameDarkAqua" "NSAppearanceNameAqua"))))
+  (end-atomic))
+
+;; One window per process, built in the theme asked for first: the toolbar's icons take the label
+;; color of the appearance they were drawn in.
+(define frame #f)
+(define (the-frame w h theme)
+  (unless frame (appearance! theme) (set-theme! theme) (set! frame (make-main-frame)))
+  (send frame resize w h)
+  frame)
+
+;; Draws the window holding `path` into out-file. theme: 'light or 'dark.
+(define (render-window! path out-file #:theme [theme 'light] #:width [w 1280] #:height [h 820]
+                        #:panel [panel #f])
+  (define f (the-frame w h theme))
+  (appearance! theme)                     ; the window's own colours follow; icons keep the first theme's
+  (set-theme! theme)
+  (run-hook 'theme-changed)
+  (define b (open-file! path))
+  (set-current-buffer! b)
+  (when panel (run-command/safe panel))
+  (pump)
+  (send f reflow-container)
+  (pump)
+  (start-atomic)
+  (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
+  (define win (send f get-handle))
+  (tellv win setAppearance: (tell (tell (objc_lookUpClass "NSApplication") sharedApplication) appearance))
+  ;; the frame view: it draws the window's background, which the content view leaves to it
+  (define cv (tell (tell win contentView) superview))
+  (tellv cv layoutSubtreeIfNeeded)
+  (tellv cv displayIfNeeded)
+  (define r (tell #:type _R cv bounds))
+  (define rep (tell cv bitmapImageRepForCachingDisplayInRect: #:type _R r))
+  (tellv cv cacheDisplayInRect: #:type _R r toBitmapImageRep: rep)
+  (define data (tell rep representationUsingType: #:type _ulong 4 properties: (tell (objc_lookUpClass "NSDictionary") dictionary)))
+  (tellv data writeToFile: (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string (path->string out-file))
+         atomically: #:type _BOOL #t)
+  (tellv pool release)
+  (end-atomic)
+  (when panel (run-command/safe panel))           ; hide it again for the next file
+  (kill-buffer! b)
+  out-file)
+
+(module+ main
+  (define out (current-directory))
+  (define theme 'light)
+  (define size '(1280 . 820))
+  (define panel #f)
+  (define files
+    (command-line
+     #:once-each
+     [("--out") dir "Folder for the images" (set! out (string->path dir))]
+     [("--theme") t "light or dark" (set! theme (string->symbol t))]
+     [("--size") s "WxH" (let ([m (regexp-match #rx"^([0-9]+)x([0-9]+)$" s)])
+                           (set! size (cons (string->number (cadr m)) (string->number (caddr m)))))]
+     [("--comments") "Show the Comments panel" (set! panel 'toggle-comments)]
+     #:args fs fs))
+  (for ([p (in-list files)])
+    (define name (path->string (file-name-from-path p)))
+    (define file (build-path out (format "~a-~a~a.png" name theme (if panel "-panel" ""))))
+    (render-window! (path->complete-path p) file #:theme theme #:width (car size) #:height (cdr size) #:panel panel)
+    (printf "~a\n" file)))

@@ -56,7 +56,7 @@ Merged 2026-10-19 (third round, lead session, after one combined run): `7edfae3`
 `pdf-dc%` renderer; adds `draw-lib` to the library's deps; app wiring is #521 and #522); `eb72411` Track 1's editing
 core (E23.M2); `81d970f` the Docling Reading view design. Track 2's own merges `132cfd3` and `56f8118` landed before.
 The 63 Emacs-preset issues (epic E13, release v0.8) were closed as not planned on 2026-10-19; docs/roadmap.rktd and
-ROADMAP.md still list v0.8.
+ROADMAP.md no longer list v0.8, and E13 is kept as an icebox epic so RM-N numbers stay aligned with GitHub.
 
 Merged 2026-10-19 (Track 2's Reading view session, on the owner's request, after a combined run): `6233d1f`, the
 Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, for their owners:**
@@ -75,12 +75,12 @@ Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, f
   wrote an invalid text item), and the law tests' random documents now have captioned tables and pictures.
 
 **2026-10-20, light and dark for every mode, and the side-panel review** (session `busy-sanderson`, not yet merged): the
-`.docx` page now follows the appearance (reverses R5/rule C for `.docx`, on the owner's request; `rackmac/docx-theme.rkt`,
+`.docx` page can follow the appearance through an opt-in setting, **Dark Word pages in Dark Mode** (`docx-page-follows-theme`, off: white stays the default, rule C/R5; `rackmac/docx-theme.rkt`,
 UI-DESIGN §1.6; touched Track 1's `docx-view.rkt`, `docx-render.rkt` comment, `doc-style.rkt` `page-paper`, Track 2's
 `DOCLING-MODE-DESIGN.md` §11.7 note). `tests/surface-themes-test.rkt` and `tests/docx-theme-test.rkt` check every surface in both
 appearances. docs/SIDEBAR-PANELS-DESIGN.md decides which options get an Inspector tab (twelve `sp-*` issues proposed in §7,
 to be filed; nothing built). **Track 1:** when `rd-view-edit` rebuilds `fill!`, keep `adapt-run-colors` on every run and `retheme!`
-on `'theme-changed`; `rd-tabs-view` should take table colors from `table-palette`. Owner: look at a `.docx` in Dark Mode.
+on `'theme-changed`; `rd-tabs-view` should take table colors from `table-palette`. Owner: look at a `.docx` in Dark Mode with the setting on.
 
 ## Waiting on the owner
 

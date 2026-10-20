@@ -1,0 +1,235 @@
+#lang racket/base
+;; Track Changes for Word documents (docs/RICH-DOCUMENTS-DESIGN.md §4.4, rd-review-ui #498): the
+;; commands, with Word's names, for moving through a document's tracked changes and resolving them, in a
+;; toolbar group shown only on a .docx tab, an Edit ▸ Track Changes submenu, and the palette. Docling has
+;; no tracked changes in its format, so its pages get no such group. The group is not called "Review":
+;; that word names the read-only toggle for code (docs/UI-DESIGN.md §2.7).
+;;
+;; - Next Change and Previous Change select a change and scroll to it; they work on a read-only tab.
+;; - Accept and Reject resolve the change at the selection (every change it touches, or the one around
+;;   the caret) through the core (rackmac-docx/ops.rkt `accept`, `reject`), as one undo step, then move to
+;;   the next change, as Word's Accept and Move to Next does. Accept All and Reject All resolve every
+;;   change. They change the document, so they need a tab that is not read-only: dimmed while it is, the
+;;   status bar saying why. Save stays explicit and keeps rd-save's refusals.
+;; - Markup: All Markup is the view; Simple Markup, No Markup and Original need a projection per markup
+;;   and wait on the owner (#445), so they show dimmed.
+;; - Track Changes itself (recording edits as revisions, #497) needs editing in the view (#448). It is
+;;   left off the toolbar and the menu rather than shown as a dead button: the toolbar has no tooltip to
+;;   say why. The palette lists it dimmed, with why in its help, as it does the markup choices.
+(require racket/class racket/list racket/string
+         "command.rkt" "editor.rkt" "toolbar.rkt" "frame.rkt" "hook.rkt" "docx-document.rkt"
+         (only-in "docx-lib.rkt" projection-suggestions suggestion-start suggestion-end
+                  [accept docx-accept] [reject docx-reject]))
+(provide docx-changes change-at next-change previous-change
+         (struct-out change) markup-choices)
+
+;; ---- the changes, as positions ------------------------------------------------------------------
+
+;; A tracked change in document d: its range of positions, its suggestion, and its range as locators
+;; (what the core's accept and reject take).
+(struct change (start end suggestion range) #:transparent)
+
+;; d's changes in document order (the projection lists them so), each with positions.
+(define (docx-changes d)
+  (for*/list ([s (in-list (projection-suggestions (send d get-projection)))]
+              [a (in-value (and (suggestion-start s) (send d locator->position (suggestion-start s))))]
+              [b (in-value (and (suggestion-end s) (send d locator->position (suggestion-end s))))]
+              #:when (and a b))
+    (change (min a b) (max a b) s (cons (suggestion-start s) (suggestion-end s)))))
+
+;; The change the selection [s, e] is on: one it overlaps, or one around the caret; #f if none.
+(define (change-at d [s (send d get-start-position)] [e (send d get-end-position)])
+  (for/first ([c (in-list (docx-changes d))]
+              #:when (if (= s e) (<= (change-start c) s (change-end c)) (and (< s (change-end c)) (< (change-start c) e))))
+    c))
+
+(define (same? c s e) (and (= (change-start c) s) (= (change-end c) e)))
+
+;; The change after the selection [s, e] (one starting at or after its end, else after its start), or
+;; #f when there is none after it.
+(define (next-change d s e)
+  (define cs (filter (lambda (c) (not (same? c s e))) (docx-changes d)))
+  (or (for/first ([c (in-list cs)] #:when (>= (change-start c) e)) c)
+      (for/first ([c (in-list cs)] #:when (> (change-start c) s)) c)))
+(define (previous-change d s e)
+  (define cs (reverse (filter (lambda (c) (not (same? c s e))) (docx-changes d))))
+  (or (for/first ([c (in-list cs)] #:when (<= (change-end c) s)) c)
+      (for/first ([c (in-list cs)] #:when (< (change-start c) s)) c)))
+
+;; ---- applicability ------------------------------------------------------------------------------
+
+(define (the-docx) (and (not (no-document-open?)) (docx-document-of (current-buffer))))
+(define (has-changes?) (let ([d (the-docx)]) (and d (pair? (docx-changes d)))))
+(define (editable? d) (and d (not (send d read-only-reason))))
+(define (can-resolve-here?) (let ([d (the-docx)]) (and (editable? d) (change-at d) #t)))
+(define (can-resolve-all?) (let ([d (the-docx)]) (and (editable? d) (pair? (docx-changes d)))))
+
+;; Selects change c in d and brings it into view (the Comments panel follows the selection).
+(define (select-change! d c)
+  (send d set-position (change-start c) (change-end c))
+  (send d take-focus!))
+
+;; ---- moving -------------------------------------------------------------------------------------
+
+(define (go! direction)
+  (define d (the-docx))
+  (cond
+    [(or (not d) (null? (docx-changes d))) (message "This document has no tracked changes.")]
+    [else (go-in! d direction)]))
+(define (go-in! d direction)
+  (define s (send d get-start-position))
+  (define e (send d get-end-position))
+  (define c (if (eq? direction 'next) (next-change d s e) (previous-change d s e)))
+  (define cs (docx-changes d))
+  (cond
+    [c (select-change! d c)]
+    [else                                  ; Word offers to continue from the other end
+     (select-change! d (if (eq? direction 'next) (first cs) (last cs)))
+     (message (if (eq? direction 'next)
+                  "Reached the end of the document; continued from the first change."
+                  "Reached the start of the document; continued from the last change."))]))
+
+(define-command (docx-next-change)
+  #:title "Next Change" #:icon "arrow-down"
+  #:aliases ("next change" "next revision" "next tracked change" "next redline")
+  #:help "Select the next tracked change in this Word document."
+  #:when has-changes?
+  (go! 'next))
+
+(define-command (docx-previous-change)
+  #:title "Previous Change" #:icon "arrow-up"
+  #:aliases ("previous change" "previous revision" "previous tracked change" "previous redline")
+  #:help "Select the previous tracked change in this Word document."
+  #:when has-changes?
+  (go! 'previous))
+
+;; ---- resolving ----------------------------------------------------------------------------------
+
+;; Runs the core's accept or reject on target in d as one undo step; #t when the document changed.
+(define (resolve! d mode target)
+  (send d apply-op! (lambda (st) ((if (eq? mode 'accept) docx-accept docx-reject) st target))))
+
+;; Accept or Reject at the selection: every change the selection touches (the change around the caret
+;; when nothing is selected), then on to the next change.
+(define (resolve-here! mode)
+  (define d (the-docx))
+  (define c (and d (change-at d)))
+  (cond
+    [(not c) (message "There is no tracked change at the selection.")]
+    [(send d read-only-reason) => (lambda (why) (message "~a" why))]
+    [else (resolve-at! d c mode)]))
+(define (resolve-at! d c mode)
+  (define s (send d get-start-position))
+  (define e (send d get-end-position))
+  (define target (if (and (< s e) (send d selection-locator)) (send d selection-locator) (change-range c)))
+  (define from (min s (change-start c)))
+  (when (resolve! d mode target)
+    (define next (for/first ([n (in-list (docx-changes d))] #:when (>= (change-start n) from)) n))
+    (cond
+      [next (select-change! d next)]
+      [else (send d set-position from from)
+            (message (if (null? (docx-changes d)) "No tracked changes are left in this document."
+                         "That was the last change; earlier ones remain."))])))
+
+(define (resolve-all! mode)
+  (define d (the-docx))
+  (define n (if d (length (docx-changes d)) 0))
+  (when (and (> n 0) (not (send d read-only-reason)) (resolve! d mode 'all))
+    (message "~a ~a tracked change~a." (if (eq? mode 'accept) "Accepted" "Rejected") n (if (= n 1) "" "s"))))
+
+(define-command (docx-accept-change)
+  #:title "Accept" #:icon "check"
+  #:aliases ("accept change" "accept revision" "accept and move to next" "accept tracked change")
+  #:help "Accept the tracked change at the selection, then go to the next one."
+  #:when can-resolve-here?
+  (resolve-here! 'accept))
+
+(define-command (docx-reject-change)
+  #:title "Reject" #:icon "x"
+  #:aliases ("reject change" "reject revision" "reject and move to next" "reject tracked change")
+  #:help "Reject the tracked change at the selection, then go to the next one."
+  #:when can-resolve-here?
+  (resolve-here! 'reject))
+
+(define-command (docx-accept-all)
+  #:title "Accept All"
+  #:aliases ("accept all changes" "accept all revisions" "accept all tracked changes")
+  #:help "Accept every tracked change in this Word document."
+  #:when can-resolve-all?
+  (resolve-all! 'accept))
+
+(define-command (docx-reject-all)
+  #:title "Reject All"
+  #:aliases ("reject all changes" "reject all revisions" "reject all tracked changes")
+  #:help "Reject every tracked change in this Word document."
+  #:when can-resolve-all?
+  (resolve-all! 'reject))
+
+;; Track Changes, the recording of edits: not until editing (see the header).
+(define-command (docx-track-changes)
+  #:title "Track Changes"
+  #:aliases ("track changes" "turn on track changes" "record changes" "redline mode")
+  #:help "Record your edits as Word revisions. Not available yet: it needs editing in Word documents (#448, #497). Rackmac shows the changes already in a document and resolves them."
+  #:when (lambda () #f)
+  (void))
+
+;; ---- markup ---------------------------------------------------------------------------------------
+
+(define markup-choices '(docx-markup-all docx-markup-simple docx-markup-none docx-markup-original))
+
+(define-command (docx-markup-all)
+  #:title "All Markup"
+  #:aliases ("all markup" "show all markup" "show redline")
+  #:help "Show insertions underlined and deletions struck through, in each author's colour."
+  #:when the-docx #:checked (lambda () #t)
+  (message "All Markup is how Rackmac shows Word documents."))
+
+(define-syntax-rule (define-markup-later name title aliases help)
+  (define-command (name)
+    #:title title #:aliases aliases
+    #:help (string-append help " Not available yet: it waits on a decision about how the view hides text (#445).")
+    #:when (lambda () #f)
+    (void)))
+(define-markup-later docx-markup-simple "Simple Markup" ("simple markup" "clean view")
+  "Show the document as it reads with every change accepted, with a mark where changes are.")
+(define-markup-later docx-markup-none "No Markup" ("no markup" "final")
+  "Show the document as it reads with every change accepted.")
+(define-markup-later docx-markup-original "Original" ("original" "original document")
+  "Show the document as it read before the changes.")
+
+;; The Markup button's backing command (as md-toolbar.rkt's heading-menu is for the Heading button).
+(define-command (docx-markup-menu)
+  #:title "Markup" #:aliases ("markup" "display for review" "markup view")
+  #:help "Choose how tracked changes are shown: All Markup, Simple Markup, No Markup or Original."
+  #:when the-docx
+  (message "All Markup is shown; Simple Markup, No Markup and Original are not available yet."))
+
+;; ---- the toolbar group, the menu ----------------------------------------------------------------
+
+(for ([c '(docx-previous-change docx-next-change docx-accept-change docx-reject-change)])
+  (add-toolbar-item! c #:group 'track-changes #:mode 'docx-mode))
+(add-toolbar-item! 'docx-markup-menu #:group 'track-changes #:mode 'docx-mode #:items markup-choices #:label "M▾")
+;; The reviewing pane, as Word's Review tab has one: the Comments panel lists every change, with a
+;; filter per author (annotation-panel.rkt).
+(add-toolbar-item! 'toggle-comments #:group 'track-changes #:mode 'docx-mode)
+
+;; Edit ▸ Track Changes ▸, after New Comment…: dimmed outside a Word document (disable, do not hide).
+(define menu-groups
+  '((docx-next-change docx-previous-change)
+    (docx-accept-change docx-reject-change docx-accept-all docx-reject-all)
+    (docx-markup-all docx-markup-simple docx-markup-none docx-markup-original)))
+(define (populate-track-changes! m)
+  (for ([g (in-list menu-groups)] [i (in-naturals)])
+    (when (> i 0) (new separator-menu-item% [parent m]))
+    (for ([name (in-list g)])
+      (define c (find-command name))
+      (define item
+        (if (command-checked c)
+            (new checkable-menu-item% [label (command-menu-label name)] [parent m] [checked (command-checked? c)]
+                 [callback (lambda (i e) (run-command/safe name))])
+            (new menu-item% [label (command-menu-label name)] [parent m]
+                 [callback (lambda (i e) (run-command/safe name))])))
+      (send item enable (command-enabled? c)))))
+(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 56 populate-track-changes!)
+
+(require (only-in racket/gui/base separator-menu-item% menu-item% checkable-menu-item%))

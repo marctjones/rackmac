@@ -10,11 +10,15 @@
 ;; live-update hook: `document-restyled`, run by md-style.rkt for md-restyle-region (an edited
 ;; region) and for the whole document (open, Language change) -- rebuilding from it is how the
 ;; Outline "updates from md-restyle-region" (#298's acceptance criterion).
-(require racket/class racket/list "../headings.rkt" "../md-style.rkt" "../ui/outline.rkt" "../panel.rkt")
+(require racket/class racket/list "../headings.rkt" "../md-style.rkt" "../ui/outline.rkt" "../panel.rkt"
+         (only-in "../document-view.rkt" buffer-document))
 (provide empty-outline-text outline-rows-for heading-at-caret jump-to-heading!
          outline-panel-rows outline-panel-view)
 
 (define empty-outline-text "No headings yet. Start a line with # to make one.")
+;; A document with headings of its own kind (a Word document's Heading styles, a Docling page's) is not
+;; told to type "#": its Language registered its own provider.
+(define other-empty-outline-text "No headings in this document.")
 
 ;; Markdown's headings provider (headings are a Language capability, rackmac/headings.rkt): the
 ;; headings of `b`'s parsed document -- empty for a document with none, or with no parser yet (a
@@ -33,7 +37,8 @@
 (define (outline-rows-for b)
   (define hs (buffer-headings b))
   (if (null? hs)
-      (list (empty-outline-row empty-outline-text))
+      (list (empty-outline-row (let ([p (headings-provider-for (send b get-mode))])
+                                 (if (or (not p) (eq? p markdown-buffer-headings)) empty-outline-text other-empty-outline-text))))
       (for/list ([h (in-list hs)]) (heading-row (doc-heading-level h) (heading-label h) h))))
 
 ;; The last heading `b`'s caret is at or past -- i.e. the section it is in -- or #f before the
@@ -47,7 +52,8 @@
 ;; Find match (ui/find-bar.rkt's `step!`) -- the sidebar keeps the keyboard, so another click or
 ;; Up/Down can keep browsing the outline.
 (define (jump-to-heading! b h)
-  (send b set-position (doc-heading-start h) (doc-heading-start h)))
+  ;; a document a model owns (a .docx) is attached to its tab, and its view follows its own selection
+  (send (buffer-document b) set-position (doc-heading-start h) (doc-heading-start h)))
 
 ;; ---- the Outline as a panel description -------------------------------------------------------
 ;; For the day the Library sidebar draws its sections with the panel renderers (docs/TEXT-FIRST-
