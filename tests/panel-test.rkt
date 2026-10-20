@@ -269,3 +269,26 @@
   (kill-buffer! b)
   (send tv dispose!)
   (unregister-panel! 'test-tasks))
+
+(test-case "filters may be a thunk, asked again on each refresh; the chosen label is kept while offered"
+  (define names '("Ann"))
+  (define dp
+    (register-panel! 'test-dynamic-filters
+                     #:title "People"
+                     #:view (list-view #:rows (lambda () (for/list ([n '("Ann" "Bob" "Cy")]) (row n (list n) n)))
+                                       #:filters (lambda () (cons (cons "All" (lambda (r) #t))
+                                                                  (for/list ([n names]) (cons n (lambda (r) (equal? (row-data r) n)))))))))
+  (define dv (new panel-view% [parent fr] [panel dp]))
+  (check-equal? (send dv filter-labels) '("All" "Ann"))
+  (set! names '("Ann" "Bob"))
+  (send dv refresh!)
+  (check-equal? (send dv filter-labels) '("All" "Ann" "Bob"))
+  (send dv choose-filter! 2)
+  (check-equal? (map row-key (send (send dv get-list) rows)) '("Bob"))
+  (set! names '("Ann"))
+  (send dv refresh!)
+  (check-equal? (send dv filter-label) "All" "Bob's filter went away: back to the first")
+  (check-equal? (length (send (send dv get-list) rows)) 3)
+  (check-exn exn:fail:contract? (lambda () (list-view #:rows (lambda () '()) #:filters 'nope)))
+  (send dv dispose!)
+  (unregister-panel! 'test-dynamic-filters))

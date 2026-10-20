@@ -200,6 +200,9 @@
 (for ([c '(docx-previous-change docx-next-change docx-accept-change docx-reject-change)])
   (add-toolbar-item! c #:group 'track-changes #:mode 'docx-mode))
 (add-toolbar-item! 'docx-markup-menu #:group 'track-changes #:mode 'docx-mode #:items markup-choices #:label "M▾")
+;; The reviewing pane, as Word's Review tab has one: the Comments panel lists every change, with a
+;; filter per author (annotation-panel.rkt).
+(add-toolbar-item! 'toggle-comments #:group 'track-changes #:mode 'docx-mode)
 
 ;; Edit ▸ Track Changes ▸, after New Comment…: dimmed outside a Word document (disable, do not hide).
 (define menu-groups

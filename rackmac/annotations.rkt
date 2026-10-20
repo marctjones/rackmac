@@ -23,6 +23,7 @@
          annotation-provider-list annotation-provider-add! annotation-provider-update!
          annotation-provider-editable annotation-provider-reveal! annotation-provider-accept!
          annotation-provider-reject! annotation-provider-capabilities annotation-provider-ids-at-selection annotation-provider-quote
+         annotation-provider-resolve-author!
          register-annotation-provider! annotation-provider-for
          make-session-store session-store? session-store-set! session-annotations
          offset-range? annotation-range annotation-quote
@@ -30,6 +31,7 @@
          annotation-capable? annotation-ids-at-selection
          new-comment! new-suggestion! reply-to! resolve-annotation! reopen-annotation!
          can-accept? accept-suggestion! reject-suggestion! reveal-annotation!
+         suggestion-authors resolve-by-author!
          review->markdown review-note-name)
 
 ;; id: any equal?-comparable value the store picks. anchor: document.rkt's anchor; its locator is
@@ -100,8 +102,11 @@
 ;; quote: doc annotation -> the text the annotation is on, or #f; for a document a model owns,
 ;; whose locators are not offset ranges (a .docx's (block-id . offset) pairs), so the panel can
 ;; say "Replace X with Y". #f, the default, quotes an offset range from the document's text.
+;; resolve-author!: doc author mode -> void, accepting ('accept) or rejecting ('reject) every open
+;; suggestion by author at once (a .docx does it as one operation, one undo step); #f, the default,
+;; accepts or rejects them one by one.
 (struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection
-                                  quote))
+                                  quote resolve-author!))
 
 (define annotation-capabilities '(add edit delete reply resolve suggest))
 
@@ -112,10 +117,11 @@
                                   #:reject! [reject! (lambda (doc a) (void))]
                                   #:capabilities [capabilities (lambda (doc) annotation-capabilities)]
                                   #:ids-at-selection [ids-at-selection #f]
-                                  #:quote [quote #f])
+                                  #:quote [quote #f]
+                                  #:resolve-author! [resolve-author! #f])
   (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
                        (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))
-                       quote))
+                       quote resolve-author!))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))
@@ -336,6 +342,33 @@
   ((annotation-provider-reject! (annotation-provider-for doc)) doc c)
   ;; a model's provider may have removed it (a .docx change, once rejected, is gone)
   (update! doc (struct-copy annotation (or (find-annotation doc (annotation-id c)) c) [state 'resolved] [outcome 'rejected])))
+
+
+;; The authors of doc's open suggestions, in the order their first one appears.
+(define (suggestion-authors doc)
+  (remove-duplicates (for/list ([a (in-list (document-annotations doc))]
+                                #:when (and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'open)))
+                       (annotation-author a))))
+
+;; Accepts or rejects (mode 'accept or 'reject) every open suggestion by author: through the provider's
+;; resolve-author! when it has one, else one at a time.
+(define (resolve-by-author! doc author mode)
+  (check-editable 'resolve-by-author! doc)
+  (define p (annotation-provider-for doc))
+  (define (open-by-author)
+    (filter (lambda (a) (and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'open)
+                             (equal? (annotation-author a) author)))
+            (document-annotations doc)))
+  (cond
+    [(annotation-provider-resolve-author! p)
+     ((annotation-provider-resolve-author! p) doc author mode)
+     (run-hook 'annotations-changed doc)]
+    [else
+     (let loop ([seen '()])
+       (define next (findf (lambda (a) (not (member (annotation-id a) seen))) (open-by-author)))
+       (when next
+         (if (eq? mode 'accept) (accept-suggestion! doc next) (reject-suggestion! doc next))
+         (loop (cons (annotation-id next) seen))))]))
 
 (define (reveal-annotation! doc a)
   ((annotation-provider-reveal! (annotation-provider-for doc)) doc (current doc a)))

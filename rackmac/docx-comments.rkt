@@ -21,13 +21,14 @@
 ;; panel shows by hiding those buttons.
 (require racket/class racket/list racket/string racket/date
          "annotations.rkt" "document.rkt" "docx-document.rkt"
-         (only-in "docx-lib.rkt" [accept docx-accept] [reject docx-reject])
+         (only-in "docx-lib.rkt" [accept docx-accept] [reject docx-reject] para-view-spans)
+         (only-in "docx-render.rkt" author-colors author-palette)
          (only-in "docx-lib.rkt" projection-comments projection-suggestions
                   anchored-comment-comment anchored-comment-start anchored-comment-end
                   comment-id comment-author comment-date comment-text comment-parent comment-done?
                   suggestion-id suggestion-start suggestion-end suggestion-author suggestion-date
                   suggestion-replacement suggestion-detail))
-(provide docx-annotations docx-time docx-provider)
+(provide docx-annotations docx-time docx-provider change-detail author-colour-name)
 
 ;; An ISO 8601 date as Word writes it ("2026-10-01T10:00:00Z") -> seconds, or #f.
 (define (docx-time s)
@@ -71,6 +72,9 @@
                        #:kind 'comment
                        #:state (if (comment-done? c) 'resolved 'open)
                        #:replies (hash-ref replies-of (comment-id c) '()))))
+  ;; each author's colour, as the view draws their changes (docx-view.rkt's fill!)
+  (define colours (author-colors (append* (for/list ([l (in-list (send d get-lines))] #:when (line-pv l))
+                                            (para-view-spans (line-pv l))))))
   (define suggestions
     (for/list ([s (in-list (projection-suggestions proj))])
       (define start (and (suggestion-start s) (send d locator->position (suggestion-start s))))
@@ -82,17 +86,37 @@
                        #:time (docx-time (suggestion-date s))
                        #:kind 'suggestion
                        #:replacement (suggestion-replacement s)
-                       #:detail (change-detail (suggestion-detail s) shown (suggestion-replacement s)))))
+                       #:detail (change-detail (suggestion-detail s) shown (suggestion-replacement s)
+                                               #:colour (author-colour-name (hash-ref colours (suggestion-author s) #f))))))
   (append comments suggestions))
 
-;; What a change does, in one line: Word's name for a formatting change; the words for the rest.
-(define (change-detail kind shown replacement)
+;; What a change does: a first line in Word's words for its kind -- Inserted, Deleted, Formatted, Moved --
+;; with the text it is on (the panel's row shows it), then the colour the view draws its author's changes
+;; in (a row cannot be coloured: list-box% draws text). kind is the projection's (projection.rkt).
+(define (change-detail kind shown replacement #:colour [colour #f])
   (define (q s) (let ([t (string-trim (regexp-replace* #rx"\n" s " "))])
                   (if (> (string-length t) 80) (string-append (substring t 0 79) "…") t)))
-  (cond
-    [(equal? kind "Insertion") (format "Inserted “~a”" (q shown))]
-    [(equal? kind "Deletion") (format "Deleted “~a”" (q shown))]
-    [else (or kind "Change")]))
+  (define what
+    (cond
+      [(equal? kind "Insertion") (format "Inserted “~a”" (q shown))]
+      [(equal? kind "Deletion") (format "Deleted “~a”" (q shown))]
+      [(equal? kind "Replacement") (format "Inserted and deleted “~a”" (q shown))]
+      [(equal? kind "Formatting") (format "Formatted “~a”" (q shown))]
+      [(equal? kind "Paragraph formatting") (format "Formatted paragraph “~a”" (q shown))]
+      [(equal? kind "Moved here") (format "Moved “~a” (to here)" (q shown))]
+      [(equal? kind "Moved from here") (format "Moved “~a” (from here)" (q shown))]
+      [(equal? kind "Paragraph break inserted") "Inserted a paragraph break"]
+      [(equal? kind "Paragraph break deleted") "Deleted a paragraph break"]
+      [(equal? kind "Row inserted") "Inserted a table row"]
+      [(equal? kind "Row deleted") "Deleted a table row"]
+      [else (or kind "Changed")]))
+  (if colour (format "~a\nShown in ~a." what colour) what))
+
+;; The view's colour for an author ("C00000"), by name.
+(define colour-names '("red" "blue" "green" "purple" "orange" "teal" "rose" "slate"))
+(define (author-colour-name hex)
+  (define i (and hex (index-of author-palette hex)))
+  (and i (list-ref colour-names i)))
 
 ;; The positions an annotation covers in d, or #f.
 (define (range-of d a)
@@ -127,6 +151,10 @@
                (when r
                  (send d set-position (car r) (cdr r))
                  (send d take-focus!)))
+   #:resolve-author! (lambda (b who mode)
+                       (define d (docx-document-of b))
+                       (when (or (not d) (send b read-only-reason)) (raise-user-error 'docx (read-only b)))
+                       (send d apply-op! (lambda (st) ((if (eq? mode 'accept) docx-accept docx-reject) st (cons 'author who)))))
    #:accept! (lambda (b a) (resolve! b a 'accept))
    #:reject! (lambda (b a) (resolve! b a 'reject))
    #:ids-at-selection

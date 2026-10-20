@@ -10,6 +10,7 @@
          "../rackmac/toolbar.rkt" "../rackmac/docx-document.rkt" "../rackmac/docx-view.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/docx-review.rkt" "../rackmac/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/annotation-panel.rkt" "../rackmac/headings.rkt"
+         "../rackmac/panels.rkt" "../rackmac/panel.rkt"
          (only-in "../rackmac/docx-lib.rkt" open-docx [document-text docx-text]))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
@@ -39,6 +40,8 @@
     (for ([m '(docling-mode markdown-mode text-mode)])
       (check-false (memq c (cmds m)) (format "~a is not on a ~a tab" c m))))
   (check-false (memq 'docx-track-changes (cmds 'docx-mode)) "no dead toggle on the toolbar")
+  (check-not-false (memq 'toggle-comments (cmds 'docx-mode)) "the reviewing pane's button")
+  (check-false (memq 'toggle-comments (cmds 'docling-mode)))
   (for ([it (append* (toolbar-items-for 'docx-mode))])
     (check-false (regexp-match? #rx"Review" (command-title (find-command (toolbar-item-command it)))))))
 
@@ -157,3 +160,86 @@
                    (regexp-replace #px"(\t.*|  .*)$" (send i get-label) "")))
   (check-equal? labels '("Next Change" "Previous Change" "Accept" "Reject" "Accept All" "Reject All"
                          "All Markup" "Simple Markup" "No Markup" "Original")))
+
+;; ---- the reviewing pane: the Comments panel's changes (rd-changes-pane) --------------------------
+
+(define (pane) (panel-view-for 'comments))
+(define (choose! label) (send (pane) choose-filter! (index-of (send (pane) filter-labels) label)) (pump))
+(define (row-cells* r) (row-cells r))
+(define (click-row! i)                           ; as a click on the i-th row does
+  (define lst (send (pane) get-list))
+  (send lst select i #t)
+  (send lst command (new control-event% [event-type 'list-box]))
+  (pump))
+
+(test-case "the pane lists every change with its kind, quote and author; a filter per author"
+  (define b (open! redline))
+  (set-panel-shown! 'comments #t)
+  (pump)
+  (check-equal? (send (pane) filter-labels)
+                '("All" "Comments" "Suggestions and changes" "Changes by J. Roe" "Changes by A. Doe"))
+  (choose! "Changes by A. Doe")
+  (define rows (send (send (pane) get-list) rows))
+  (check-equal? (map row-cells* rows) '(("Inserted “arising before the Effective Date”" "A. Doe")))
+  (choose! "Suggestions and changes")
+  (define kinds (map (lambda (r) (car (regexp-match #rx"^[A-Za-z]+" (car (row-cells r))))) (send (send (pane) get-list) rows)))
+  (check-equal? (remove-duplicates kinds) '("Inserted" "Deleted"))
+  ;; keyboard and VoiceOver: the rows are a native list and the actions native buttons, read by their text
+  (check-true (is-a? (send (pane) get-list) list-box%))
+  (kill-buffer! b)
+  (set-panel-shown! 'comments #f))
+
+(test-case "clicking a change selects it in the view; moving into a change selects its row; the detail says who, when, colour"
+  (define b (open! redline))
+  (define d (current-document))
+  (set-panel-shown! 'comments #t)
+  (pump)
+  (choose! "Suggestions and changes")
+  (click-row! 1)                                 ; the second change
+  (define c (list-ref (docx-changes d) 1))
+  (check-equal? (list (send d get-start-position) (send d get-end-position)) (list (change-start c) (change-end c)))
+  (check-regexp-match #rx"J. Roe · 2026-10-0[0-9]" (send (pane) detail-text))
+  (check-regexp-match #rx"Shown in red[.]" (send (pane) detail-text))
+  ;; the other way: the caret into the last change selects its row
+  (define lastc (last (docx-changes d)))
+  (send d set-position (add1 (change-start lastc)))
+  (pump)
+  (check-regexp-match #rx"Confidentiality" (car (row-cells (send (pane) selected-row))))
+  (kill-buffer! b)
+  (set-panel-shown! 'comments #f))
+
+(test-case "Accept All by Author resolves one author's changes as one step; Reject per row works too"
+  (define p (fresh-copy))
+  (define b (open! p #:editable? #t))
+  (define d (current-document))
+  (set-panel-shown! 'comments #t)
+  (pump)
+  (choose! "Changes by J. Roe")
+  (click-row! 0)
+  (check-true (send (pane) action-enabled? "Accept All by Author"))
+  (define before (send d document-text))
+  (send (pane) run-action-named! "Accept All by Author")
+  (pump)
+  (check-equal? (map (lambda (a) (annotation-author a))
+                     (filter (lambda (a) (eq? (annotation-kind a) 'suggestion)) (document-annotations b)))
+                '("A. Doe") "only A. Doe's change is left")
+  (check-false (member "Changes by J. Roe" (send (pane) filter-labels)) "J. Roe has no changes left to filter")
+  (check-equal? (send (pane) filter-label) "All" "the filter that went away falls back to All")
+  (run! 'undo)
+  (check-equal? (send d document-text) before "one undo step puts all of J. Roe's back")
+  ;; Reject on a row
+  (choose! "Changes by A. Doe")
+  (click-row! 0)
+  (send (pane) run-action-named! "Reject")
+  (pump)
+  (check-false (regexp-match? #rx"arising before" (send d document-text)))
+  ;; on a read-only tab they are dimmed
+  (kill-buffer! b)
+  (define r (open! redline))
+  (choose! "Suggestions and changes")
+  (click-row! 0)
+  (check-false (send (pane) action-enabled? "Accept All by Author"))
+  (check-false (send (pane) action-enabled? "Accept"))
+  (kill-buffer! r)
+  (set-panel-shown! 'comments #f)
+  (delete-file p))

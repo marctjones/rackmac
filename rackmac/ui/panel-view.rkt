@@ -36,7 +36,7 @@
     (init-field view title [on-change void] [on-default void])
     (define entries (vector))     ; (cons depth row) in display order; empty when no rows
     (define ncols (length (view-columns view)))
-    (define keep? (if (pair? (view-filters view)) (cdr (car (view-filters view))) (lambda (r) #t)))
+    (define keep? (let ([fs (view-filter-list view)]) (if (pair? fs) (cdr (car fs)) (lambda (r) #t))))
     (define/public (set-filter! pred) (set! keep? pred))
 
     (super-new [parent parent] [label #f] [choices '()]
@@ -144,9 +144,10 @@
 
     (define header (new message% [parent this] [label (panel-title panel)] [font title-font]
                         [stretchable-width #t]))
-    (define filters (view-filters v))
+    (define filters (view-filter-list v))
+    (define dynamic-filters? (procedure? (view-filters v)))   ; asked again on each refresh
     (define filter-choice
-      (and (pair? filters)
+      (and (or (pair? filters) dynamic-filters?)
            (new choice% [parent this] [label #f] [choices (map car filters)] [stretchable-width #t]
                 [callback (lambda (c e) (choose-filter! (send c get-selection)))])))
     (define form? (eq? (view-kind v) 'form))
@@ -219,12 +220,27 @@
         (send lst set-filter! (cdr (list-ref filters i)))
         (refresh!)))
     (define/public (filter-label) (and filter-choice (send filter-choice get-string-selection)))
+    (define/public (filter-labels) (map car filters))
+    ;; Filters that depend on what is shown: the choice is rebuilt when their labels change, keeping the
+    ;; chosen label when it is still offered (else the first), and the list takes the new predicate.
+    (define (refresh-filters!)
+      (define chosen (and filter-choice (send filter-choice get-string-selection)))
+      (define new (view-filter-list v))
+      (unless (equal? (map car new) (map car filters))
+        (send filter-choice clear)
+        (for ([f (in-list new)]) (send filter-choice append (car f))))
+      (set! filters new)
+      (define i (or (and chosen (index-of (map car new) chosen)) 0))
+      (when (pair? new)
+        (send filter-choice set-selection i)
+        (when lst (send lst set-filter! (cdr (list-ref new i))))))
     (define/public (get-panel) panel)
     (define/public (selected-row) (and lst (send lst selected-row)))
     (define/public (detail-text) (and detail (send detail get-value)))
     (define/public (note-text) (and note (send note get-label)))
 
     (define/public (refresh!)
+      (when dynamic-filters? (refresh-filters!))
       (when lst (send lst reload!))
       (for ([f+c (in-list form-controls)])
         (define f (car f+c)) (define c (cdr f+c)) (define now ((field-get f)))

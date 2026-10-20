@@ -79,9 +79,26 @@ Read-only badge, the banner's sentence and `docx-save-refusal`'s first refusal a
 refusal of the view, so a `.docx` without an owner file or a change on disk is editable for Accept, Reject and
 Undo, and Save works. (b) is a small change (`lang-docx.rkt`'s load and the banner's text) once chosen.
 
-**Part 3, the changes sidebar:** see the next part of this section once built.
+**Part 3, the changes sidebar (rd-changes-pane), built into the shared Comments panel**, not a second panel
+(DESIGN.md §1, item 6). Every tracked change is a row: Word's word for its kind and the text it is on ("Inserted
+“…”", "Deleted “…”", "Formatted “…”", "Moved “…”", with the specific ones for paragraph breaks and table rows) and its
+author; the detail below the rows gives author, time, and "Shown in red." (the colour the view draws that author's
+changes in: `list-box%` draws text only, so the colour is a word, not a swatch). The filter offers "Changes by
+<author>" for each author with changes, asked again for each document. Clicking a row selects the change in the
+view; moving the selection into a change selects its row (both were already there). Accept and Reject per row, and
+two new actions, Accept All by Author and Reject All by Author, on the selected change's author (one core operation,
+`(cons 'author name)`, one undo step). Like the toolbar's, they need a tab that is not read-only. The rows are a
+native list and the actions native buttons, reached by Tab and the arrow keys and read by VoiceOver from their text.
+The Track Changes toolbar group has the panel's button (Show Comments), as Word's Review tab has its Reviewing Pane.
+Additive changes to Track 3's panel API, for its owner: `#:filters` may be a thunk, asked again on each refresh
+(`panel.rkt` `view-filter-list`; `ui/panel-view.rkt` rebuilds the choice and keeps the chosen label while offered;
+`ui/bench-table.rkt` reads it the same way); `annotations.rkt` gains `suggestion-authors`, `resolve-by-author!` and an
+optional provider field `#:resolve-author!` (default: one suggestion at a time); `annotation-panel.rkt` gains the
+per-author filters and the two actions. Left for later (the `[rd-changes-pane]` issue): a swatch of the author's
+colour, a When column (it would change every document's panel), grouping under author headings.
 
-**Files outside Track 1's, each hunk small** (for their owners): `ui/toolbar-panel.rkt` (overflow; a
+**Files outside Track 1's, each hunk small** (for their owners): `panel.rkt`, `ui/panel-view.rkt`,
+`ui/bench-table.rkt`, `annotations.rkt`, `annotation-panel.rkt` (Part 3, above), `ui/toolbar-panel.rkt` (overflow; a
 `container-size` override), `ui/panel-view.rkt` (column widths), `library/outline.rkt` (the jump goes to the
 document a tab holds; the empty-state text for Languages with their own headings), `annotations.rkt`
 (`reject-suggestion!` tolerates a provider that removed the suggestion), `lang-docling.rkt` (three toolbar items
