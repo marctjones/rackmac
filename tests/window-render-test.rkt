@@ -3,9 +3,10 @@
 ;; images of a layout change. The image is the window's size at the display's scale.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/file racket/runtime-path "../tools/window-render.rkt")
+(require rackunit racket/math racket/file racket/class racket/draw racket/runtime-path "../tools/window-render.rkt")
 
 (define-runtime-path letter "../rackmac-docx/tests/corpus/textutil-letter.docx")
+(define-runtime-path contract "../rackmac-docx/tests/corpus/pandoc-contract.docx")
 
 (test-case "a .docx window drawn to a PNG of the window's size"
   (define out (make-temporary-file "rackmac-window~a.png"))
@@ -15,4 +16,21 @@
   (define (u32 i) (integer-bytes->integer bs #f #t i (+ i 4)))
   (define scale (/ (u32 16) 900))
   (check-not-false (memv scale '(1 2)) "the window's width, at 1x or 2x: the toolbar did not widen it")
+  (delete-file out))
+
+(test-case "Dark Mode: a .docx page stays white paper on a dark desk (R5)"
+  (define out (make-temporary-file "rackmac-window~a.png"))
+  (render-window! contract out #:theme 'dark #:width 1280 #:height 820)
+  (define bm (read-bitmap out))
+  (define w (send bm get-width))
+  (define h (send bm get-height))
+  (define (rgb x y)
+    (define c (make-object color%))
+    (send (new bitmap-dc% [bitmap bm]) get-pixel (exact-round x) (exact-round y) c)
+    (list (send c red) (send c green) (send c blue)))
+  ;; the document area is right of the Library; its middle is paper, just inside its left edge desk
+  (define mid (rgb (* w 0.62) (* h 0.8)))
+  (check-true (andmap (lambda (v) (> v 245)) mid) (format "paper is white: ~a" mid))
+  (define desk (rgb (* w 0.32) (* h 0.8)))
+  (check-true (andmap (lambda (v) (< v 80)) desk) (format "desk is dark: ~a" desk))
   (delete-file out))

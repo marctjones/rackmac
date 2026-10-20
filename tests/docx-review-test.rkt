@@ -65,6 +65,11 @@
   ;; read-only: nothing that changes the document is on
   (for ([c '(docx-accept-change docx-reject-change docx-accept-all docx-reject-all)])
     (check-false (enabled? c) (format "~a is dimmed on a read-only tab" c)))
+  ;; run anyway (a script, the palette's Return): nothing changes on a read-only tab
+  (define text0 (send d document-text))
+  (run! 'docx-accept-all)
+  (run! 'docx-accept-change)
+  (check-equal? (send d document-text) text0)
   (check-false (enabled? 'docx-track-changes) "Track Changes waits for editing")
   (check-false (enabled? 'docx-markup-simple) "Simple Markup waits on #445")
   (check-true (enabled? 'docx-markup-all))

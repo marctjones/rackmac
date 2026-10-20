@@ -54,7 +54,7 @@
 (define (render-window! path out-file #:theme [theme 'light] #:width [w 1280] #:height [h 820]
                         #:panel [panel #f])
   (define f (the-frame w h theme))
-  (define dark? (eq? theme 'dark))
+  (appearance! theme)                     ; the window's own colours follow; icons keep the first theme's
   (set-theme! theme)
   (run-hook 'theme-changed)
   (define b (open-file! path))

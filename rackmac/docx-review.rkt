@@ -73,6 +73,10 @@
 
 (define (go! direction)
   (define d (the-docx))
+  (cond
+    [(or (not d) (null? (docx-changes d))) (message "This document has no tracked changes.")]
+    [else (go-in! d direction)]))
+(define (go-in! d direction)
   (define s (send d get-start-position))
   (define e (send d get-end-position))
   (define c (if (eq? direction 'next) (next-change d s e) (previous-change d s e)))
@@ -109,9 +113,14 @@
 ;; when nothing is selected), then on to the next change.
 (define (resolve-here! mode)
   (define d (the-docx))
+  (define c (and d (change-at d)))
+  (cond
+    [(not c) (message "There is no tracked change at the selection.")]
+    [(send d read-only-reason) => (lambda (why) (message "~a" why))]
+    [else (resolve-at! d c mode)]))
+(define (resolve-at! d c mode)
   (define s (send d get-start-position))
   (define e (send d get-end-position))
-  (define c (change-at d s e))
   (define target (if (and (< s e) (send d selection-locator)) (send d selection-locator) (change-range c)))
   (define from (min s (change-start c)))
   (when (resolve! d mode target)
@@ -124,8 +133,8 @@
 
 (define (resolve-all! mode)
   (define d (the-docx))
-  (define n (length (docx-changes d)))
-  (when (resolve! d mode 'all)
+  (define n (if d (length (docx-changes d)) 0))
+  (when (and (> n 0) (not (send d read-only-reason)) (resolve! d mode 'all))
     (message "~a ~a tracked change~a." (if (eq? mode 'accept) "Accepted" "Rejected") n (if (= n 1) "" "s"))))
 
 (define-command (docx-accept-change)
