@@ -17,7 +17,7 @@
 ;; join update (racket/snip/private/style.rkt, s-update) stores the transparent-text flag on the
 ;; shift style instead of the join, so every joined style painted a white text background.
 (require racket/class racket/gui/base racket/list
-         "markdown-lib.rkt" "theme.rkt" "hook.rkt" "md-heading-state.rkt"
+         "markdown-lib.rkt" "theme.rkt" "hook.rkt" "md-heading-state.rkt" "doc-style.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide render-markdown! markdown-edit! markdown-flush!
          markdown-parser-document markdown-style-for reset-paragraph-margins!
@@ -29,7 +29,8 @@
 (struct fx (size bold? italic? face fg bg underline) #:transparent)
 (define plain (fx 1.0 #f #f #f #f #f #f))
 
-(define heading-sizes #(#f 1.6 1.35 1.15 1.0 1.0 1.0))
+;; Heading sizes, the code size and the named styles come from the document style sheet (doc-style.rkt),
+;; shared with the Docling view; when it changes, the cached styles below are dropped.
 
 (define (apply-role f role)
   (define (with #:size [size 1.0] #:bold [bold #f] #:italic [italic #f] #:face [face #f]
@@ -40,7 +41,7 @@
   (case role
     [(heading-1 heading-2 heading-3 heading-4 heading-5 heading-6)
      (define n (- (char->integer (string-ref (symbol->string role) 8)) 48))
-     (with #:size (vector-ref heading-sizes n) #:bold #t #:fg 'heading)]
+     (with #:size (heading-size n) #:bold #t #:fg 'heading)]
     ;; markup is de-emphasized, never hidden; never underlined, even inside a link
     [(markup) (struct-copy fx (with #:size 0.8 #:fg 'text-2) [underline 'off])]
     [(strong) (with #:bold #t)]
@@ -53,8 +54,8 @@
     [(emph) (with #:italic #t)]
     ;; code: the mono face a little smaller than the serif around it (a multiplier, since
     ;; size-add cannot be negative), on the sunk paper
-    [(code code-block) (with #:size 0.93 #:face 'mono #:bg 'line-highlight)]
-    [(front-matter) (with #:size 0.93 #:face 'mono #:fg 'text-2)]
+    [(code code-block) (with #:size (document-style-size 'code) #:face 'mono #:bg 'line-highlight)]
+    [(front-matter) (with #:size (document-style-size 'code) #:face 'mono #:fg 'text-2)]
     [(link wiki-link image) (with #:fg 'accent #:underline 'on)]
     [(tag) (with #:fg 'accent)]
     [(quote html task-done) (with #:fg 'text-2)]
@@ -82,13 +83,8 @@
     [else (void)])
   d)
 
-;; The named single-role styles ("Heading 1", "Markup", ...), each derived from "Prose". The
-;; theme's colors are in their deltas, which are reset when the theme changes.
-(define note-style-names
-  '(("Heading 1" heading-1) ("Heading 2" heading-2) ("Heading 3" heading-3)
-    ("Heading 4" heading-4) ("Heading 5" heading-5) ("Heading 6" heading-6)
-    ("Markup" markup) ("Strong" strong) ("Emphasis" emph) ("Code" code) ("Code Block" code-block)
-    ("Link" link) ("Quote" quote)))
+;; The named single-role styles ("Heading 1", "Markup", ...; doc-style.rkt's note-style-names), each
+;; derived from "Prose". The theme's colors are in their deltas, which are reset when the theme changes.
 (define named-theme #f)
 (define (refresh-named-styles!)
   (unless (eq? named-theme (current-theme-name))
@@ -105,6 +101,7 @@
 ;; (theme base-name . roles) -> style%. Cached per theme: a theme change re-renders every
 ;; document (appearance.rkt), which then picks up the new colors.
 (define style-cache (make-hash))
+(add-hook! 'document-styles-changed (lambda () (set! named-theme #f) (hash-clear! style-cache)))
 (define (markdown-style-for base-name roles)
   (refresh-named-styles!)          ; the named styles are shared by every theme's cache entries
   (hash-ref! style-cache (list* (current-theme-name) base-name roles)

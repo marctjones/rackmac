@@ -22,7 +22,7 @@
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/date
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/check.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/check.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt" "md-style.rkt" "doc-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
@@ -119,9 +119,9 @@
    (case (block-label b)
      [("code") '(code-block)]
      [("formula") '(code docling-formula)]
-     [("caption") '(emph docling-small)]
-     [("footnote") '(docling-small)]
-     [("page_header" "page_footer") '(docling-small)]
+     [("caption") '(docling-caption)]
+     [("footnote") '(docling-footnote)]
+     [("page_header" "page_footer") '(docling-furniture)]
      [else '()])
    (if (member (block-layer b) '("furniture" "background")) '(docling-dim) '())))
 
@@ -396,22 +396,25 @@
 
 (define md-roles '(heading-1 heading-2 heading-3 heading-4 heading-5 heading-6 strong emph code code-block link))
 
-;; Sub- and superscript start from the shared delta (strike.rkt); the rest is added to it.
+;; Sub- and superscript start from the shared delta (strike.rkt); the rest is added to it. Sizes, slants
+;; and colors are the document style sheet's (doc-style.rkt), shared with Markdown notes.
+(define own-sheet-roles '((docling-caption . caption) (docling-footnote . footnote) (docling-furniture . furniture)
+                          (docling-divider . page-number)))
 (define (own-delta roles)
   (define script (cond [(memq 'docling-super roles) 'super] [(memq 'docling-sub roles) 'sub] [else #f]))
   (define d (if script (script-delta script) (make-object style-delta%)))
+  (define sheet (for/list ([r (in-list roles)] #:when (assq r own-sheet-roles)) (document-style (cdr (assq r own-sheet-roles)))))
   (define size
-    (for/fold ([m (if script 0.75 1.0)]) ([r (in-list roles)])
-      (* m (case r [(docling-small) 0.88] [(docling-divider) 0.8] [else 1.0]))))
+    (for/fold ([m (if script (document-style-size 'script) 1.0)]) ([st (in-list sheet)]) (* m (doc-style-size st))))
   (unless (= size 1.0) (send d set-size-mult size))
   (when (memq 'docling-underline roles) (send d set-underlined-on #t))
-  (when (memq 'docling-formula roles) (send d set-style-on 'italic))
-  (cond
-    [(or (memq 'docling-dim roles) (memq 'docling-divider roles)) (send d set-delta-foreground (color-token 'text-2))]
-    [else (void)])
+  (when (or (memq 'docling-formula roles) (ormap doc-style-italic? sheet)) (send d set-style-on 'italic))
+  (define fg (or (and (memq 'docling-dim roles) 'text-2) (for/or ([st (in-list sheet)]) (doc-style-fg st))))
+  (when fg (send d set-delta-foreground (color-token fg)))
   d)
 
 (define style-cache (make-hash))
+(add-hook! 'document-styles-changed (lambda () (hash-clear! style-cache)))
 (define (style-for base-name key)
   (hash-ref! style-cache (list* (current-theme-name) base-name key)
              (lambda ()
@@ -709,19 +712,22 @@
        [("caption") 'caption]
        [else 'body])]))
 
-;; Lines of space above a paragraph of role `cur` after one of role `prev` (#f: the first paragraph).
-;; Headings take their own space; a list's items sit together; under a heading, body text sits close.
+;; Lines of space above a paragraph of role `cur` after one of role `prev` (#f: the first paragraph),
+;; from the document style sheet. Headings take their own space; a list's items sit together; under a
+;; heading, body text sits close.
 (define (space-lines prev cur)
   (define after-heading? (memq prev '(title heading-1 heading-2 heading-3)))
   (cond
     [(not prev) 0]
-    [(memq cur '(title heading-1)) 1.0]
-    [(eq? cur 'heading-2) 0.8]
-    [(eq? cur 'heading-3) 0.6]
-    [(eq? cur 'caption) 0.25]
+    [(eq? cur 'title) (space-before-lines 'heading-1)]       ; a Title is drawn as a note's heading 1
+    [(eq? cur 'heading-1) (space-before-lines 'heading-2)]   ; a Docling Heading n as a note's heading n+1
+    [(eq? cur 'heading-2) (space-before-lines 'heading-3)]
+    [(eq? cur 'heading-3) (space-before-lines 'heading-4)]
+    [(eq? cur 'caption) (space-before-lines 'caption)]
     [(and (eq? cur 'list) (eq? prev 'list)) 0]
-    [after-heading? 0.25]
-    [else 0.5]))
+    [after-heading? (space-before-lines 'under-heading)]
+    [(eq? cur 'list) (space-before-lines 'list)]
+    [else (space-before-lines 'body)]))
 
 (define (base-line-height b)
   (define f (send (send (send b get-style-list) find-named-style (send b default-style-name)) get-font))
