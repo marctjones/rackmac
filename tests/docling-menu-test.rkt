@@ -34,7 +34,8 @@
     "Move Paragraph Up" "Move Paragraph Down" "Move to Furniture" "Move to Body" "---"
     "Renumber List" "Make List Item Numbered" "Make List Item Bulleted" "---"
     "Show Source Page" "---"
-    "Insert Line Break"))
+    "Insert Line Break" "---"
+    "Check Conversion" "Next Mark" "Previous Mark" "Fix This"))
 
 (test-case "a Docling page has a Paragraph menu, after Format, with the paragraph commands"
   (open "docx_comments.docx.json")

@@ -10,7 +10,7 @@
 ;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
 (require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
-         "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
+         "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
 (provide docling-page-prompt docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -152,6 +152,51 @@
   (define n (and answer (string->number (string-trim answer))))
   (cond [(not n) (void)]
         [(not (docling-go-to-page! (current-buffer) n)) (message "No paragraph came from page ~a." n)]))
+
+;; Check Conversion (§11.5): marks of likely conversion errors, shown in Structure, each with its fix.
+(define (structure-on!)
+  (unless (setting-ref 'docling-show-labels)
+    (setting-set! 'docling-show-labels #t)
+    (for ([b (in-list (all-buffers))] #:when (docling-shown? b)) (docling-set-structure! b #t))))
+(define (docling-editable-shown?) (and (docling-shown?) (docling-editable?)))
+(define-command (docling-check-conversion)
+  #:title "Check Conversion" #:menu "Paragraph" #:menu-order 70
+  #:aliases ("check conversion" "conversion errors" "find conversion problems" "review conversion")
+  #:help "Mark what the converter probably got wrong (headings read as bold text, paragraphs split at a page break, broken accents, ...) and show the structure; Next Mark and Fix This step through them."
+  #:when docling-shown?
+  (define b (current-buffer))
+  (structure-on!)
+  (define marks (docling-compute-marks! b))
+  (cond [(null? marks) (message "Check Conversion found nothing to look at.")]
+        [else (docling-goto-mark! b 1 #:first? #t)
+              (message "Check Conversion: ~a ~a. ~a" (length marks) (if (= 1 (length marks)) "mark" "marks")
+                       (mark-note (docling-paragraph-mark b (send b position-paragraph (send b get-start-position)))))]))
+(define (marks-shown?) (and (docling-shown?) (pair? (docling-marks (current-buffer)))))
+(define (go-mark! dir)
+  (define b (current-buffer))
+  (define p (docling-goto-mark! b dir))
+  (if p
+      (message "~a" (mark-note (docling-paragraph-mark b p)))
+      (message "No marks left.")))
+(define-command (docling-next-mark)
+  #:title "Next Mark" #:menu "Paragraph" #:menu-order 71 #:aliases ("next conversion mark" "next problem")
+  #:help "Go to the next paragraph Check Conversion marked, and say why."
+  #:when marks-shown?
+  (go-mark! 1))
+(define-command (docling-previous-mark)
+  #:title "Previous Mark" #:menu "Paragraph" #:menu-order 72 #:aliases ("previous conversion mark" "previous problem")
+  #:help "Go to the previous paragraph Check Conversion marked, and say why."
+  #:when marks-shown?
+  (go-mark! -1))
+(define (on-mark?)
+  (and (docling-editable-shown?)
+       (let ([b (current-buffer)]) (docling-paragraph-mark b (send b position-paragraph (send b get-start-position))))
+       #t))
+(define-command (docling-fix-mark)
+  #:title "Fix This" #:menu "Paragraph" #:menu-order 73 #:aliases ("fix conversion mark" "fix this" "accept fix")
+  #:help "Make the change Check Conversion suggests for the marked paragraph at the cursor: a paragraph type, a join, composed accents, ..."
+  #:when on-mark?
+  (docling-fix-mark! (current-buffer)))
 
 (define-command (docling-move-to-furniture)
   #:title "Move to Furniture" #:menu "Paragraph" #:menu-order 32 #:aliases ("page header" "furniture layer" "docling furniture layer")

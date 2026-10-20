@@ -22,11 +22,11 @@
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/date
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/check.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
-         docling-paragraph-label docling-paragraph-name docling-label-y docling-set-structure! docling-go-to-page! docling-paged? docling-strike-ranges gutter-width docling-restyle-edit!
+         docling-paragraph-label docling-paragraph-name docling-label-y docling-set-structure! docling-go-to-page! docling-paged? docling-compute-marks! docling-marks docling-paragraph-mark docling-goto-mark! docling-fix-mark! docling-map-paragraph! docling-use-original-text! docling-delete-picture-text! docling-strike-ranges gutter-width docling-restyle-edit!
          docling-edited-document docling-annotation-provider docling-headings docling-source-view?
          docling-show-source! docling-show-page! docling-format! docling-inline-format docling-link-prompt
          docling-split! docling-insert-break! docling-merge-back! docling-set-type! docling-move! docling-set-layer! docling-apply!
@@ -226,6 +226,119 @@
 
 ;; Builds the rendering of `d` as a layout. `dir`: the document's folder, where Docling's
 ;; "referenced" pictures are.
+;; ---- Check Conversion (§11.5, #517 and #518) --------------------------------------------------------
+;;
+;; Marks of likely conversion errors (docling/check.rkt), shown in Structure: the block's name in the
+;; warning color with a dot before it. Computed when asked (Check Conversion, Next and Previous Mark, a
+;; fix), never while typing; kept as (block reference . mark) and shown while they still name the block.
+
+(define-setting docling-checks
+  #:contract (lambda (v) (and (list? v) (andmap symbol? v))) #:default check-kinds #:category "Docling"
+  #:doc "Which Check Conversion checks run: heading, split, no-title, caption, accents, letter-spacing, formula, picture-text.")
+
+(define (docling-compute-marks! b)
+  (define pairs (page-entries b))
+  (define marks (check-blocks (map (lambda (x) (entry-block (cdr x))) pairs) (docling-document-of b)
+                              #:enabled (setting-ref 'docling-checks)))
+  (define keyed (for/list ([m (in-list marks)]) (cons (block-ref (entry-block (cdr (list-ref pairs (mark-index m))))) m)))
+  (send b local-set! 'docling-marks keyed)
+  keyed)
+
+(define (docling-marks b) (send b local-ref 'docling-marks '()))
+
+;; The mark on paragraph `p`, or #f.
+(define (docling-paragraph-mark b p)
+  (define i (paragraph-info b p))
+  (and i (hd-block i) (let ([x (assoc (block-ref (hd-block i)) (docling-marks b))]) (and x (cdr x)))))
+
+;; The paragraphs that have marks, in page order.
+(define (marked-paragraphs b)
+  (define refs (for/hash ([x (in-list (docling-marks b))]) (values (car x) #t)))
+  (for*/list ([p (in-range (add1 (send b last-paragraph)))]
+              [i (in-value (paragraph-info b p))]
+              #:when (and i (hd-block i) (hash-ref refs (block-ref (hd-block i)) #f)))
+    p))
+
+;; Next Mark (dir 1) or Previous Mark (-1) from the caret (#:first? the first mark), after checking
+;; again; the paragraph or #f.
+(define (docling-goto-mark! b dir #:first? [first? #f])
+  (docling-compute-marks! b)
+  (define here (if first? -1 (send b position-paragraph (send b get-start-position))))
+  (define ps (marked-paragraphs b))
+  (define p (if (> dir 0)
+                (or (for/first ([p (in-list ps)] #:when (> p here)) p) (and (pair? ps) (car ps)))
+                (or (for/last ([p (in-list ps)] #:when (< p here)) p) (and (pair? ps) (last ps)))))
+  (when p
+    (send b set-position (add1 (send b paragraph-start-position p)))
+    (send b scroll-to-position (send b paragraph-start-position p)))
+  p)
+
+;; Applies the fix of the mark on the caret's paragraph; #t when there was one.
+(define (docling-fix-mark! b)
+  (define p (send b position-paragraph (send b get-start-position)))
+  (define m (docling-paragraph-mark b p))
+  (when m
+    (define fix (mark-fix m))
+    (case (car fix)
+      [(type) (docling-set-type! b (cadr fix) (caddr fix))]
+      [(join)
+       ;; a sentence split at a break: joined with the space the break took (Backspace joins without one)
+       (send b begin-edit-sequence)
+       (define prev-end (send b paragraph-end-position (sub1 p)))
+       (unless (regexp-match? #px"\\s$" (send b get-text (max 0 (sub1 prev-end)) prev-end))
+         (send b insert " " prev-end))
+       (send b set-position (add1 (send b paragraph-start-position p)))
+       (docling-merge-back! b)
+       (send b end-edit-sequence)]
+      [(accents) (docling-map-paragraph! b p fix-accents)]
+      [(letter-spacing) (docling-map-paragraph! b p remove-letter-spacing)]
+      [(use-orig) (docling-use-original-text! b p)]
+      [(delete-picture-text) (docling-delete-picture-text! b (cadr fix))])
+    (docling-compute-marks! b))
+  (and m #t))
+
+;; Each run of paragraph `p` given the text `f` makes of it, as one undo step; joins and runs stay.
+(define (docling-map-paragraph! b p f)
+  (define parts (or (paragraph-runs b p) '()))
+  (define edits
+    (for*/list ([part (in-list parts)]
+                [old (in-value (send b get-text (vector-ref part 1) (vector-ref part 2)))]
+                [new (in-value (f old))]
+                #:unless (string=? old new))
+      (list (vector-ref part 1) (vector-ref part 2) new)))
+  (unless (null? edits)
+    (send b begin-edit-sequence)
+    (for ([e (in-list (reverse edits))])
+      (send b delete (car e) (cadr e))
+      (send b insert (caddr e) (car e)))
+    (send b end-edit-sequence)))
+
+;; A formula the converter could not read: its `text` becomes its `orig`, which the reader then corrects.
+(define (docling-use-original-text! b p)
+  (define i (paragraph-info b p))
+  (define it (and i (hd-block i) (docling-item (docling-document-of b) (block-ref (hd-block i)))))
+  (define orig (and it (jref it "orig" #f)))
+  (when (and (string? orig) (paragraph-runs b p))
+    (define ps (send b paragraph-start-position p))
+    (define pe (send b paragraph-end-position p))
+    (send b begin-edit-sequence)
+    (when (> pe (add1 ps)) (send b delete (add1 ps) pe))
+    (send b insert (single-paragraph-text orig) (add1 ps))
+    (send b end-edit-sequence)))
+
+;; The text a converter found inside the picture `pic` removed from the document (Structure shows it),
+;; as one undo step: the blocks go from the page, and the save half deletes their items.
+(define (docling-delete-picture-text! b pic)
+  (define d (docling-document-of b))
+  (define (inside? e)
+    (let loop ([r (block-ref (entry-block e))] [k 0])
+      (define it (and (string? r) (docling-item d r)))
+      (define parent (and it (jref (jref it "parent" #f) "$ref" #f)))
+      (cond [(or (not parent) (> k 64)) #f] [(equal? parent pic) (picture-text? d (block-ref (entry-block e)))] [else (loop parent (add1 k))])))
+  (define es (map cdr (page-entries b)))
+  (define kept (filter (lambda (e) (not (inside? e))) es))
+  (unless (= (length kept) (length es)) (replace-entries! b kept)))
+
 ;; ---- the look by origin (§11.3) ---------------------------------------------------------------
 
 ;; Whether a document came from pages (a PDF or an image), so it shows page breaks and its pictures'
@@ -1189,8 +1302,11 @@
       (define name (docling-paragraph-name b p))
       (when name
         (define y (docling-label-y b p))
-        (define-values (w h d a) (send dc get-text-extent name))
-        (send dc draw-text name (+ dx (- (layout-gutter l) gutter-pad w)) (+ dy y 2))))
+        (define marked? (docling-paragraph-mark b p))
+        (define shown (if marked? (string-append "● " name) name))
+        (define-values (w h d a) (send dc get-text-extent shown))
+        (send dc set-text-foreground (color-token (if marked? 'warning 'text-disabled)))
+        (send dc draw-text shown (+ dx (- (layout-gutter l) gutter-pad w)) (+ dy y 2))))
     (send dc set-font old-font)
     (send dc set-text-foreground old-color)))
 
