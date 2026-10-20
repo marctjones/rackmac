@@ -86,9 +86,11 @@
   (check-equal? (annotation-ids-at-selection b) '("s1") "the insertion")
   (kill-buffer! b) (delete-file p))
 
-(test-case "nothing can be changed: the read-only reason, Accept and Reject off"
+(test-case "a read-only document: nothing can be changed, Accept and Reject off"
   (define-values (b d p) (open-bytes! threaded))
-  (check-equal? (annotations-editable b) docx-read-only-reason)
+  (check-eq? (annotations-editable b) #t "a .docx is not read-only for reviewing (#526)")
+  (send b set-read-only! "Read-only: Word has this document open.")
+  (check-equal? (annotations-editable b) "Read-only: Word has this document open.")
   (define s (findf (lambda (a) (eq? (annotation-kind a) 'suggestion)) (document-annotations b)))
   (check-false (can-accept? b s))
   (check-exn exn:fail? (lambda () (accept-suggestion! b s)))

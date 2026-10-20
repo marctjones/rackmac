@@ -27,7 +27,10 @@
 ;; whenever it is not read-only (the model keeps its own undo log).
 (define (can-edit? op)
   (define doc (d))
-  (if (is-a? doc text%) (send doc can-do-edit-operation? op) (not (send doc read-only-reason))))
+  (cond
+    [(or (is-a? doc text%) (object-method-arity-includes? doc 'can-do-edit-operation? 1))
+     (send doc can-do-edit-operation? op)]          ; a .docx: Undo and Copy, never typing yet
+    [else (not (send doc read-only-reason))]))
 ;; The list with the keyboard, if any (Copy, Select All, Find and Save act on it first; see Copy
 ;; below). A parameter so tests can stand in for the keyboard focus, which a hidden window never has.
 (define projection-in-focus (make-parameter focused-text-projection))

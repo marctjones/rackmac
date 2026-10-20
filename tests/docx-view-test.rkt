@@ -32,7 +32,7 @@
   (pump)
   b)
 
-(test-case "a .docx is claimed by its bytes and opens read-only, as a Word document"
+(test-case "a .docx is claimed by its bytes and opens as a Word document, refusing only typing"
   (define head (call-with-input-file redline (lambda (i) (read-bytes sniff-size i))))
   (check-true (docx-sniff head))
   (check-false (docx-sniff #"PK\3\4[Content_Types].xml xl/workbook.xml") "a spreadsheet is not a Word document")
@@ -42,8 +42,10 @@
   (define d (current-document))
   (check-true (is-a? d docx-document%))
   (check-eq? (docx-document-of b) d)
-  (check-equal? (send b read-only-reason) docx-read-only-reason)
-  (check-equal? (send d read-only-reason) docx-read-only-reason "one piece of read-only state")
+  (check-false (send b read-only-reason) "not read-only: reviewing works (#526)")
+  (check-equal? (send d typing-refusal) docx-typing-refusal "typing is refused, with why")
+  (check-false (command-enabled? (find-command 'paste)) "Paste is off")
+  (check-false (command-enabled? (find-command 'undo)) "nothing to undo yet")
   (check-equal? (send b get-text) (send d document-text) "the tab's text is the document's, derived")
   (check-regexp-match #rx"^Settlement Term Sheet\n" (send d document-text))
   (check-false (send b is-modified?))
@@ -265,7 +267,7 @@
   (define v (main-document-view))
   (define banner (send v get-banner))
   (check-true (send banner shown?))
-  (check-regexp-match (regexp (regexp-quote docx-read-only-reason)) (send banner banner-label))
+  (check-regexp-match (regexp (regexp-quote docx-typing-refusal)) (send banner banner-label))
   (define asked #f)
   (parameterize ([open-in-word (lambda (p) (set! asked p) #t)])
     (send banner open-word!))

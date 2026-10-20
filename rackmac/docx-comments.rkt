@@ -126,7 +126,7 @@
   (and s e (cons s e)))
 
 (define (read-only b)
-  (or (send b read-only-reason) "Comments and tracked changes in Word documents cannot be changed yet."))
+  (or (send b read-only-reason) "Comments in Word documents cannot be added, answered or resolved yet."))
 
 (define (refuse b a) (raise-user-error 'docx (read-only b)))
 

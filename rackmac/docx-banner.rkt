@@ -48,7 +48,7 @@
     (init-field document)
     (super-new [border bar-border] [spacing 8] [stretchable-height #f] [alignment '(left center)])
     (define warnings (send document content-warnings))
-    (define text (banner-text (send document read-only-reason) warnings))
+    (define text (banner-text (send document typing-refusal) warnings))   ; read-only, else why typing waits
     (define label (new message% [parent this] [label (or text "")] [stretchable-width #t]))
     (define details
       (and (pair? warnings)

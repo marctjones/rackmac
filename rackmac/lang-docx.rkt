@@ -5,7 +5,10 @@
 ;; claims a .docx whose head says otherwise. The codec's load half reads the bytes into the
 ;; rackmac-docx model and attaches a docx-document% to the tab, which then shows the native view
 ;; (frame.rkt, document-view.rkt); its save half writes the model back, byte for byte where nothing
-;; changed. Opening is read-only, with the reason, until editing is enabled (rd-ops).
+;; changed. Typing in the view waits for rd-view-edit (#448): until then a .docx is not read-only (the
+;; owner's decision on #526) but its document refuses typing, with the reason, so Accept, Reject, Undo and
+;; Save work. It is read-only only for a reason that stops Save too: Word has the file open, or it could
+;; not be read.
 ;;
 ;; The tab's own text% gets the document's text as derived, locked text, so what still reads a
 ;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
@@ -14,13 +17,14 @@
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
          "hook.rkt" "headings.rkt"
          (only-in "docx-lib.rkt" open-docx [document-text docx-text] para-view-props))
-(provide docx-sniff docx-read-only-reason docx-document-of docx-search-text
+(provide docx-sniff docx-typing-refusal docx-document-of docx-search-text
          docx-editing-enabled docx-owner-file-reason docx-save-refusal)
 
-(define docx-read-only-reason "Read-only: editing Word documents is not available yet.")
+;; Short: the banner's message% is as wide as its text, and a wider one widens the window.
+(define docx-typing-refusal "Typing is not available yet. Accept or reject changes, then Save.")
 
-;; Off until the view can edit (rd-view-edit, #448): every .docx opens read-only for that reason, and a
-;; Word owner file replaces it with its own, which stays once editing is on.
+;; Off until the view can edit (rd-view-edit, #448): every .docx opens refusing typing, with that reason.
+;; A Word owner file makes the tab read-only with its own reason, which stays once editing is on.
 (define docx-editing-enabled (make-parameter #f))
 
 ;; ---- Word's owner file --------------------------------------------------------------------------
@@ -103,7 +107,9 @@
             (send b insert (send d document-text) 0)
             (send b set-position 0)))
     (attach-document! b d)
-    (send b set-read-only! (or owner-reason (and (not (docx-editing-enabled)) docx-read-only-reason)))))
+    (send d set-typing-refusal! (and (not (docx-editing-enabled)) docx-typing-refusal))
+    (send b set-read-only! owner-reason)
+    (send b lock #t)))                  ; the tab's own text is derived: never typed into, read-only or not
 
 ;; What a search index should hold for a .docx: its text with every tracked change accepted, so a
 ;; search finds what the document says and not what was deleted; #f when it cannot be read.

@@ -59,9 +59,8 @@ changes).
 - Next and Previous Change work on today's read-only tab, wrapping with a message as Word does.
 - Accept and Reject act on the changes the selection touches (or the one around the caret), through
   `ops.rkt`'s `accept` and `reject`, as one core undo step, then select the next change (Word's Accept and Move
-  to Next). Accept All and Reject All resolve every change. **They need a tab that is not read-only**, so on
-  every `.docx` today they are dimmed and the status bar's Read-only segment says why (see the owner question
-  below). With `docx-editing-enabled` on they work end to end: `docx-document%` `apply-op!` takes the core's new
+  to Next). Accept All and Reject All resolve every change. They need a tab that is not read-only, which since
+  #526 (below) is every `.docx` that Word does not have open. With `docx-editing-enabled` on they work end to end: `docx-document%` `apply-op!` takes the core's new
   state, projects the whole document again (`reproject!`: the view's storage, the tab's derived text, the
   Outline, the Comments panel), marks the tab modified; Undo and Redo step through the core's log; Save writes
   through rd-save's refusals. Timing on the 4,000-paragraph document: one Accept 0.65 s, Undo 0.63 s, Accept
@@ -72,12 +71,17 @@ changes).
 - Simple Markup, No Markup and Original are dimmed, with #445 named in their help: each hides text the storage
   holds, so each needs its own projection and position map, which is the decision #445 waits on.
 
-**Owner question (from Part 2; #526, `rd-review-readonly`).** Accepting or rejecting changes on today's `.docx` tabs means the tab is no longer
-read-only "because editing is not available yet": typing would still be refused by the view, but the status bar's
-Read-only badge, the banner's sentence and `docx-save-refusal`'s first refusal all read that one reason. Either
-(a) keep Accept and Reject dimmed until #448 (as built), or (b) make "editing is not available yet" a typing-only
-refusal of the view, so a `.docx` without an owner file or a change on disk is editable for Accept, Reject and
-Undo, and Save works. (b) is a small change (`lang-docx.rkt`'s load and the banner's text) once chosen.
+**Owner decision (#526, 2026-10-20): option (b).** _"Make 'editing is not available yet' a typing-only refusal so
+Accept, Reject, Undo and Save work on .docx tabs without an owner file."_ Built: a `.docx` is read-only only when
+Save must refuse too (Word's owner file beside it; a file that could not be read). Otherwise the document holds a
+typing refusal (`docx-document%` `typing-refusal`, set by `lang-docx.rkt` while `docx-editing-enabled` is off), the
+banner says "Typing is not available yet. Accept or reject changes, then Save." (kept short: the banner's
+`message%` is as wide as its text and a wider one widened the window), and `can-do-edit-operation?` keeps Cut,
+Paste and the typing commands off while Undo, Redo and Copy work (`commands.rkt` `can-edit?` asks it). The tab's
+own derived text stays locked. The status bar's Read-only segment now shows only for the real reasons. Save keeps
+rd-save's refusals (owner file, changed on disk) and is explicit; autosave snapshots through the codec after each
+accept or reject. On an editable tab the Comments panel hides Reply, Resolve and Reopen (the provider offers no
+comment capabilities until #499), which bends the panel's rule that hidden means "the format can never store it".
 
 **Part 3, the changes sidebar (#527, `rd-changes-pane`), built into the shared Comments panel**, not a second panel
 (DESIGN.md §1, item 6). Every tracked change is a row: Word's word for its kind and the text it is on ("Inserted
