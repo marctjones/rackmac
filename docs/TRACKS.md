@@ -56,7 +56,7 @@ Merged 2026-10-19 (third round, lead session, after one combined run): `7edfae3`
 `pdf-dc%` renderer; adds `draw-lib` to the library's deps; app wiring is #521 and #522); `eb72411` Track 1's editing
 core (E23.M2); `81d970f` the Docling Reading view design. Track 2's own merges `132cfd3` and `56f8118` landed before.
 The 63 Emacs-preset issues (epic E13, release v0.8) were closed as not planned on 2026-10-19; docs/roadmap.rktd and
-ROADMAP.md still list v0.8.
+ROADMAP.md no longer list v0.8, and E13 is kept as an icebox epic so RM-N numbers stay aligned with GitHub.
 
 Merged 2026-10-19 (Track 2's Reading view session, on the owner's request, after a combined run): `6233d1f`, the
 Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, for their owners:**
