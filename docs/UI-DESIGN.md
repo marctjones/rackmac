@@ -640,6 +640,8 @@ the Docling JSON view, a `.docx` or a read-only file); "line tools" = editable t
 | File | Reload from Disk | Doc, once the file is on disk |
 | File | Reopen Closed Tab | a tab was closed this session |
 | File | Next Tab, Previous Tab | two or more tabs |
+| (keys, palette) | Go to Tab 1-9 | any tab is open, also from the start screen brought back over tabs: the keyboard's way back |
+| Edit | Spelling ▸ Check Document Now | prose, short enough to check |
 | Edit | Undo, Redo | editable, and something to undo or redo |
 | Edit | Cut | editable, with a selection |
 | Edit | Copy | Doc, with a selection (a `.docx` always); a list that has the keyboard, with its rows |

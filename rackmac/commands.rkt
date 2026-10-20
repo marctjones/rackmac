@@ -412,7 +412,7 @@
                      #:aliases (list (format "tab ~a" n) "switch tab")
                      #:help (if (= n 9) "Switch to the last tab." (format "Switch to tab number ~a." n))
                      #:keys (list (format "Mod-~a" n))
-                     #:when document-open?
+                     #:when (lambda () (pair? (visible-buffers)))   ; also from the start screen brought back over tabs
                      #:site (quote-srcloc)))
 
 (define-command (print-document)
@@ -981,7 +981,7 @@ TEMPLATE
   (define recents (filter values (map find-command (recent-commands))))
   (define others (filter (lambda (c) (not (memq c recents))) (all-commands)))
   (define-values (enabled disabled) (partition command-enabled? others))
-  (define ordered (if (or all? (text-document?))
+  (define ordered (if (or all? (text-document?) (not (document-open?)))   ; the start screen lists everything, too
                       (append recents enabled disabled)
                       (append (filter command-enabled? recents) enabled)))
   (for/list ([c (in-list ordered)])

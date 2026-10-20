@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the active tab is, for the menus (docs/UI-DESIGN.md §2.10, "Menus follow the document"). One
 ;; place answers "what kind of document has the window now?", so a command's `#:when`, the menu bar
-;; and the tests all ask the same questions. Pure (no GUI), below commands.rkt and frame.rkt.
+;; and the tests all ask the same questions. It asks buffers, not widgets, and sits below commands.rkt and frame.rkt.
 ;;
 ;; The kinds a tab can be (`active-kind`):
 ;;   start       no document: the start screen is showing (also while "Start Screen" is forced over tabs)

@@ -380,7 +380,23 @@
   (check-false (member "Format" (top-titles)) "Start Screen brought back over an open note")
   (check-false (lit? 'close-tab) "and the note behind it is not what Close Tab would close")
   (check-eq? (active-kind) 'start)
-  (set-current-buffer! (new-buffer! "again.txt")))
+  (check-true (command-enabled? (find-command 'go-to-tab-1)) "the keyboard's way back from the start screen")
+  (run-command 'go-to-tab-1)
+  (check-eq? (active-kind) 'markdown "⌘1 brings the note back")
+  (check-not-false (member "Format" (top-titles))))
+
+(test-case "the palette lists every command on the start screen, the ones that apply first"
+  (close-all!)
+  (define names (map caddr (palette-items)))
+  (check-not-false (memq 'save names) "Save is listed, though dimmed")
+  (check-true (< (index-of names 'new-note) (index-of names 'save)) "and ranks after what applies")
+  (check-true (< (index-of names 'new-note) (index-of names 'find))))
+
+(test-case "Check Document Now is dimmed on the start screen"
+  (close-all!)
+  (check-false (command-enabled? (find-command 'check-document-now)))
+  (text!)
+  (check-true (command-enabled? (find-command 'check-document-now))))
 
 (test-case "the kinds, by name"
   (for ([k '(start note text code scribble docling docx text-first read-only)])
