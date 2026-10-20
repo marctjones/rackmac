@@ -74,6 +74,14 @@ Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, f
 - **Docling's own:** `docling/sync.rkt` got two fixes (dangling `captions` after a merge; Enter in an inline group
   wrote an invalid text item), and the law tests' random documents now have captioned tables and pictures.
 
+**2026-10-20, light and dark for every mode, and the side-panel review** (session `busy-sanderson`, not yet merged): the
+`.docx` page now follows the appearance (reverses R5/rule C for `.docx`, on the owner's request; `rackmac/docx-theme.rkt`,
+UI-DESIGN §1.6; touched Track 1's `docx-view.rkt`, `docx-render.rkt` comment, `doc-style.rkt` `page-paper`, Track 2's
+`DOCLING-MODE-DESIGN.md` §11.7 note). `tests/surface-themes-test.rkt` and `tests/docx-theme-test.rkt` check every surface in both
+appearances. docs/SIDEBAR-PANELS-DESIGN.md decides which options get an Inspector tab (twelve `sp-*` issues proposed in §7,
+to be filed; nothing built). **Track 1:** when `rd-view-edit` rebuilds `fill!`, keep `adapt-run-colors` on every run and `retheme!`
+on `'theme-changed`; `rd-tabs-view` should take table colors from `table-palette`. Owner: look at a `.docx` in Dark Mode.
+
 ## Waiting on the owner
 
 0. **New, 2026-10-19:** the four editing rules `rd-ops` chose (#524); the side-by-side check of the new PDF renderer
