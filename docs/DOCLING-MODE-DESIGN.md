@@ -437,7 +437,7 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
     patch in `sync.rkt` `blocks->jdoc` (today only text blocks are patched, created and deleted).
 11. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`). Structure commands already keep a
     merged-away item's comments on the item that absorbed it (`place-absorbs`).
-12. **The Reading view** (§11, 2026-10-19): thirteen issues, `dl-render-tool` to `dl-page-color` (§11.9), in that
+12. **The Reading view** (§11, 2026-10-19): thirteen issues, #508 `dl-render-tool` to #520 `dl-page-color` (§11.9), in that
     order. `dl-rich-cells` and `dl-picture-text` fix bugs in what is built (F1, F2) and come first. Two wait on the
     owner (`dl-style-sheet` on R4, `dl-page-color` on R5); four more build with the recommended default of an
     R-decision, which is one setting to flip (§11.8).
@@ -885,16 +885,16 @@ laws (`docling-*-law-test`).
 
 | Key | Title | Size | Model | Decision | Issue |
 |---|---|---|---|---|---|
-| `dl-render-tool` | The offscreen page renderer as a tool, for before-and-after images | S | sonnet | — | #ISSUE1 |
-| `dl-rich-cells` | Rich table cells are drawn once, in their grid (F1) | S | sonnet | — | #ISSUE2 |
-| `dl-picture-text` | Text inside a picture is hidden in Reading (F2) | M | sonnet | R3 | #ISSUE3 |
-| `dl-structure-view` | Reading and Structure: office names in the gutter, a fixed text column, a toggle that keeps undo (F8, F9) | M | opus | R1, R2 | #ISSUE4 |
-| `dl-spacing` | Space above headings and between paragraphs from the head snip; hanging indents (F5, F10) | M | sonnet | R6 | #ISSUE5 |
-| `dl-captions` | Captions drawn with their table (above) or picture (below), file order untouched (F4) | M | opus | — | #ISSUE6 |
-| `dl-table-look` | Tables: row headers unshaded, empty columns narrow (F14) | S | sonnet | — | #ISSUE7 |
-| `dl-origin-look` | Paged and flowing looks: page rules, sized picture placeholders that open the source page, Go to Page (F3, F15) | M | sonnet | — | #ISSUE8 |
-| `dl-kv-view` | Key-value and form regions as a key/value list, collapsed when large (F11) | M | sonnet | R7 | #ISSUE9 |
-| `dl-check` | Check Conversion: the checker and the Structure marks (§11.5) | M | opus | — | #ISSUE10 |
-| `dl-check-fixes` | Fix Accents, Remove Letter Spacing, Use Original Text, Delete Text in Picture (F12, F13) | M | sonnet | — | #ISSUE11 |
-| `dl-style-sheet` | One document style sheet for notes, Docling and `.docx` (§11.7) | M | opus | R4, waits | #ISSUE12 |
-| `dl-page-color` | The Dark Mode rule and Always Use a Light Page (§11.7) | S | sonnet | R5, waits | #ISSUE13 |
+| `dl-render-tool` | The offscreen page renderer as a tool, for before-and-after images | S | sonnet | — | #508 |
+| `dl-rich-cells` | Rich table cells are drawn once, in their grid (F1) | S | sonnet | — | #509 |
+| `dl-picture-text` | Text inside a picture is hidden in Reading (F2) | M | sonnet | R3 | #510 |
+| `dl-structure-view` | Reading and Structure: office names in the gutter, a fixed text column, a toggle that keeps undo (F8, F9) | M | opus | R1, R2 | #511 |
+| `dl-spacing` | Space above headings and between paragraphs from the head snip; hanging indents (F5, F10) | M | sonnet | R6 | #512 |
+| `dl-captions` | Captions drawn with their table (above) or picture (below), file order untouched (F4) | M | opus | — | #513 |
+| `dl-table-look` | Tables: row headers unshaded, empty columns narrow (F14) | S | sonnet | — | #514 |
+| `dl-origin-look` | Paged and flowing looks: page rules, sized picture placeholders that open the source page, Go to Page (F3, F15) | M | sonnet | — | #515 |
+| `dl-kv-view` | Key-value and form regions as a key/value list, collapsed when large (F11) | M | sonnet | R7 | #516 |
+| `dl-check` | Check Conversion: the checker and the Structure marks (§11.5) | M | opus | — | #517 |
+| `dl-check-fixes` | Fix Accents, Remove Letter Spacing, Use Original Text, Delete Text in Picture (F12, F13) | M | sonnet | — | #518 |
+| `dl-style-sheet` | One document style sheet for notes, Docling and `.docx` (§11.7) | M | opus | R4, waits | #519 |
+| `dl-page-color` | The Dark Mode rule and Always Use a Light Page (§11.7) | S | sonnet | R5, waits | #520 |
