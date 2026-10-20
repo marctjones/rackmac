@@ -484,14 +484,16 @@
       (when f (f this))
       (inner (void) after-edit-sequence))
     ;; Readable measure: a Language can set the local `measure` (characters per line); when
-    ;; wrapping, lines then wrap at that width or the window edge, whichever is narrower.
+    ;; wrapping, lines then wrap at that width or the window edge, whichever is narrower. The
+    ;; local `measure-lead` (pixels) widens it for a margin left of the text, such as a Docling
+    ;; page's label gutter, so the text itself keeps its width.
     (define/public (measure-width)
       (define cols (local-ref 'measure #f))
       (define dc (send this get-dc))
       (and cols dc
            (let-values ([(w h d a) (send dc get-text-extent "0"
                                          (send (send (send this get-style-list) find-named-style (default-style-name)) get-font))])
-             (* cols w))))
+             (+ (* cols w) (local-ref 'measure-lead 0)))))
     (define/augment (on-display-size)
       (when (send this auto-wrap)
         (define w (measure-width))

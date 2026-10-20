@@ -55,7 +55,7 @@
   (send b set-admin (make-admin dc (lambda () top)))
   (define measure (or (send b measure-width) 640))
   (send b set-max-width measure)
-  (define left (max editor-inset-x (quotient (- tile-width (inexact->exact (round measure))) 2)))
+  (define left (lead-inset tile-width measure (send b local-ref 'measure-lead 0)))   ; as the window places it
   (define hb (box 0.0))
   (send b get-extent #f hb)
   (define total (inexact->exact (ceiling (unbox hb))))

@@ -55,6 +55,13 @@
       (max editor-inset-x (quotient (- view-width (inexact->exact (ceiling measure))) 2))
       editor-inset-x))
 
+;; The same with `lead` pixels of the measure kept left of the column (a Docling page's label gutter):
+;; the column after the lead is where it would be without it, the lead in the inset to its left.
+(define (lead-inset view-width measure lead)
+  (if (and measure (> lead 0))
+      (max editor-inset-x (- (centered-inset view-width (- measure lead)) lead))
+      (centered-inset view-width measure)))
+
 ;; The right-hand slot (rackmac/panels.rkt): 320 px, mirroring the Library on the left
 ;; (docs/ASSISTANT-DESIGN.md §1.1 sizes the assistant panel that will share it).
 (define right-slot-width 320)

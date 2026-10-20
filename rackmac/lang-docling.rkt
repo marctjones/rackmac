@@ -190,18 +190,20 @@
     (docling-rerender! b)))
 
 (define-command (toggle-docling-labels)
-  #:title "Show Block Labels"
-  #:aliases ("docling labels" "block labels" "label margin")
-  #:help "Show or hide each block's Docling label in the left margin of Docling documents."
+  #:title "Show Structure" #:menu "View" #:menu-order 25
+  #:aliases ("docling labels" "block labels" "label margin" "structure view" "reading view" "show structure")
+  #:help "Name each block of a Docling document (Title, Heading 2, List Item, ...) in a margin left of the text, and show page headers, footers and text found inside pictures; or go back to the Reading view."
   #:when docling-shown?
   #:checked (lambda () (setting-ref 'docling-show-labels))
-  (setting-set! 'docling-show-labels (not (setting-ref 'docling-show-labels)))
-  (rerender-all!))
+  (define on? (not (setting-ref 'docling-show-labels)))
+  (setting-set! 'docling-show-labels on?)
+  (for ([b (in-list (all-buffers))] #:when (docling-shown? b))
+    (docling-set-structure! b on?)))
 
 (define-command (toggle-docling-furniture)
   #:title "Show Page Headers and Footers"
   #:aliases ("docling furniture" "page headers" "page footers")
-  #:help "Show or hide the page headers and footers of Docling documents."
+  #:help "Show or hide the page headers and footers of Docling documents in the Reading view (Structure always shows them)."
   #:when docling-shown?
   #:checked (lambda () (setting-ref 'docling-show-furniture))
   (setting-set! 'docling-show-furniture (not (setting-ref 'docling-show-furniture)))

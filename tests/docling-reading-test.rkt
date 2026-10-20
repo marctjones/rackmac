@@ -8,7 +8,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         "docling-build.rkt")
+         "../rackmac/ui/layout.rkt" "docling-build.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-reading~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -134,3 +134,94 @@
     (kill-buffer! b)))
 (unless samples-dir
   (displayln "docling-reading-test: RACKMAC_DOCLING_SAMPLES is not set; the sample checks are skipped."))
+
+;; ---- Reading and Structure (#511) ----------------------------------------------------------------
+
+(define plain-doc
+  (docling-doc->string
+   (append (list (txt "#/body" "title" "Swimming in the lake")
+                 (txt "#/body" "section_header" "Let's swim" #:level 1)
+                 (txt "#/body" "text" (string-append "To get started with swimming, first lay down in a water and try not to drown, "
+                                                     "then paddle about and enjoy the summer warmth for as long as it lasts.")))
+           (list (txt "#/groups/0" "list_item" "You can relax and look around" #:extra '(("enumerated" . #f) ("marker" . "")))
+                 (txt "#/groups/0" "checkbox_unselected" "Bring a towel")
+                 (grp "#/body" "list" "list" #:children '("#/texts/3" "#/texts/4"))
+                 (tbl "#/body" 2 2 (list (cell-at 0 0 "Food" #:header #t) (cell-at 0 1 "Calories" #:header #t)
+                                         (cell-at 1 0 "Leaves") (cell-at 1 1 "50")))))
+   #:body '("#/texts/0" "#/texts/1" "#/texts/2" "#/groups/0" "#/tables/0")))
+
+(define (laid-out b)
+  (define f (new frame% [label "reading"] [width 1400] [height 900]))     ; never shown
+  (new editor-canvas% [parent f] [editor b])
+  (fit! b))
+;; What a shown window does when the measure changes: lines wrap at the measure (a hidden frame has no size).
+(define (fit! b) (send b set-max-width (send b measure-width)) b)
+;; The window x of each paragraph's first character, and the positions where lines start.
+(define (geometry b)
+  (define lead (send b local-ref 'measure-lead 0))
+  (define inset (lead-inset 1400 (send b measure-width) lead))
+  (values (for/list ([p (in-range (send b last-paragraph))])
+            (define x (box 0.0))
+            (send b position-location (add1 (send b paragraph-start-position p)) x #f)
+            (+ inset (unbox x)))
+          (for/list ([l (in-range (add1 (send b last-line)))]) (send b line-start-position l))))
+
+(test-case "a document opens in Reading: no gutter, no lead"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text plain-doc))
+  (check-equal? (layout-gutter (send b local-ref 'docling-layout)) 0)
+  (check-equal? (send b local-ref 'measure-lead 0) 0)
+  (kill-buffer! b))
+
+(test-case "Show Structure keeps the text where it was: same x, same line breaks"
+  (setting-set! 'docling-show-labels #f)
+  (define b (laid-out (open-text plain-doc)))
+  (define-values (xs-reading breaks-reading) (geometry b))
+  (setting-set! 'docling-show-labels #t)
+  (docling-set-structure! b #t)
+  (fit! b)
+  (check-true (> (send b local-ref 'measure-lead 0) 0) "Structure has a gutter")
+  (define-values (xs-structure breaks-structure) (geometry b))
+  (for ([a (in-list xs-reading)] [s (in-list xs-structure)]) (check-= s a 0.5 "the text's x"))
+  (check-equal? breaks-structure breaks-reading "the same line breaks")
+  (setting-set! 'docling-show-labels #f)
+  (docling-set-structure! b #f)
+  (kill-buffer! b))
+
+(test-case "toggling Structure twice after an edit leaves the edit undoable"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text plain-doc))
+  (send b insert "Calm: " (add1 (send b paragraph-start-position 2)))
+  (check-true (string-contains? (send b document-text) "Calm: To get started"))
+  (for ([on? '(#t #f)]) (setting-set! 'docling-show-labels on?) (docling-set-structure! b on?))
+  (send b undo)
+  (check-false (string-contains? (send b document-text) "Calm:") "⌘Z still undoes the edit")
+  (kill-buffer! b))
+
+(test-case "Structure names blocks as the Paragraph menu does, none clipped, at the top of their block"
+  (setting-set! 'docling-show-labels #t)
+  (define b (laid-out (open-text plain-doc)))
+  (define names (for/list ([p (in-range (send b last-paragraph))]) (docling-paragraph-name b p)))
+  (check-equal? names '("Title" "Heading 1" "Text" "List Item" "Checkbox" "Table"))
+  (define g (layout-gutter (send b local-ref 'docling-layout)))
+  (define dc (new bitmap-dc% [bitmap (make-bitmap 1 1)]))
+  (send dc set-font (make-font #:size 10 #:family 'swiss))
+  (for ([n (in-list names)])
+    (define-values (w h d a) (send dc get-text-extent n))
+    (check-true (<= (+ w 12) g) (format "~a fits the gutter" n)))
+  (define table-p (sub1 (send b last-paragraph)))
+  (define y (box 0.0))
+  (send b position-location (send b paragraph-start-position table-p) #f y #f)   ; the bottom of the head, on the grid's baseline
+  (check-true (< (docling-label-y b table-p) (- (unbox y) 20)) "the table's name is at its top, not its last line")
+  (setting-set! 'docling-show-labels #f)
+  (kill-buffer! b))
+
+(when samples-dir
+  (test-case "samples: Wikipedia's Reading view starts with the article, not the site's navigation"
+    (setting-set! 'docling-show-labels #f)
+    (setting-set! 'docling-show-furniture #f)
+    (define b (open-sample "wiki_duck.html.json"))
+    (check-equal? (car (lines b)) "Contents" "the article's body starts with its contents")
+    (check-false (member "Jump to content" (lines b)) "the site's navigation is furniture")
+    (check-true (unchanged? b))
+    (kill-buffer! b)))

@@ -14,6 +14,10 @@
 
 (define dir (make-temporary-file "rackmac-docling~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
+;; These checks look at the Structure view, with page headers and footers shown: what the page holds
+;; and how it is labelled. The Reading view (the default) is docling-reading-test.rkt's.
+(setting-set! 'docling-show-labels #t)
+(setting-set! 'docling-show-furniture #t)
 
 (define-runtime-path fixtures "data/docling")
 ;; A fresh copy, so each test opens its own file (open-file! reuses an open document by path).
@@ -195,10 +199,15 @@
                "furniture is a different, quieter color")
   (setting-set! 'docling-show-furniture #f)
   (docling-rerender! b)
-  (check-false (string-contains? (send b document-text) header))
+  (check-true (string-contains? (send b document-text) header) "Structure always shows them")
+  (setting-set! 'docling-show-labels #f)                  ; Reading
+  (docling-rerender! b)
+  (check-false (string-contains? (send b document-text) header) "Reading hides them unless asked")
   (setting-set! 'docling-show-furniture #t)
   (docling-rerender! b)
   (check-true (string-contains? (send b document-text) header))
+  (setting-set! 'docling-show-labels #t)
+  (docling-rerender! b)
   (check-equal? (send b file-bytes) (original-bytes "2305.03393v1-pg9.json")))
 
 (define (table-snip-in b)
@@ -225,7 +234,7 @@
     (check-not-false t (format "still a grid at ~a px" width))
     (define w (box 0))
     (send t get-extent (send b get-dc) 0 0 w #f)
-    (check-true (<= (unbox w) (- width gutter-width)) (format "fits at ~a px" width))))
+    (check-true (<= (unbox w) (- width (layout-gutter (send b local-ref 'docling-layout)))) (format "fits at ~a px" width))))
 
 (test-case "the grid's text puts each cell in its first row and column"
   (check-equal? (table-plain-text 2 3 (list (cell 0 0 1 2 "spans two" #t #f) (cell 0 2 1 3 "c" #t #f)

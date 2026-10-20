@@ -70,7 +70,7 @@
      "Insert Row Above" "Insert Row Below" "Insert Column Left" "Insert Column Right"
      "Delete Row" "Delete Column" "Sort Table by Column")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
-     "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "---"
+     "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "---"
      ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
@@ -95,7 +95,7 @@
      "Toggle Comment" "Duplicate Line" "Delete Line" "Move Line Up" "Move Line Down"
      "Indent Lines" "Outdent Lines")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
-     "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "---"
+     "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "---"
      ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"

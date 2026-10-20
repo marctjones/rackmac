@@ -221,7 +221,7 @@
       (define measure (and ed (send ed auto-wrap) (send ed local-ref 'center-measure #t)
                            (send ed measure-width)))
       (define-values (cw ch) (send this get-client-size))
-      (define x (centered-inset cw measure))
+      (define x (lead-inset cw measure (if (and measure ed) (send ed local-ref 'measure-lead 0) 0)))
       (define y (if measure prose-inset-y editor-inset-y))
       (unless (= x (send this horizontal-inset)) (send this horizontal-inset x))
       (unless (= y (send this vertical-inset)) (send this vertical-inset y)))
@@ -279,6 +279,7 @@
   (add-hook! 'status-changed (lambda () (send status-bar refresh)))
   (add-hook! 'mode-changed (lambda (b) (send canvas fit-measure!) (send status-bar refresh)))
   (add-hook! 'markdown-view-changed (lambda (b) (send canvas fit-measure!) (send status-bar refresh)))   ; #269
+  (add-hook! 'measure-changed (lambda (b) (when (eq? b (current-buffer)) (send canvas fit-measure!))))   ; a Docling page's gutter
   (add-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
   ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
   ;; 'text-changed but not 'status-changed; the word count still needs a repaint.

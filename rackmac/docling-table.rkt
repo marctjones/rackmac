@@ -46,6 +46,8 @@
 (define table-snip%
   (class* snip% (source-snip<%>)
     (init-field rows cols cells [indent 0])
+    ;; Its paragraph's left margin changed (Show Structure adds or removes the gutter).
+    (define/public (set-indent! i) (set! indent i) (set! cache-key #f))
     (define text (table-plain-text rows cols cells))
     (super-new)
     (send this set-snipclass table-snip-class)
