@@ -14,10 +14,12 @@
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-edit.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/sync.rkt" "../rackmac/docling/structure.rkt"
-         "docling-gen.rkt" "docling-structure-model.rkt")
+         "../rackmac/settings.rkt" "docling-gen.rkt" "docling-structure-model.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-structure-law~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
+;; Structure: every block the model has is on the page (text inside pictures too)
+(setting-set! 'docling-show-labels #t)
 
 (define (with-page s f)
   (define p (make-temporary-file "law~a.json" #f dir))
@@ -36,7 +38,9 @@
   (string->symbol (string-append "docling-type-" (regexp-replace* #rx" " (string-downcase name) "-"))))
 
 (define (apply-edit! b e)
-  (define p (list-ref (text-paragraphs b) (cadr e)))
+  ;; the model's index is reading order over every block; captions drawn with their table or picture
+  ;; are elsewhere on the page, so the paragraph is found through page-entries (reading order)
+  (define p (car (list-ref (page-entries b) (cadr e))))
   (define ps (send b paragraph-start-position p))
   (case (car e)
     [(split)
@@ -50,6 +54,7 @@
     [(relabel) (send b set-position (add1 ps)) (run-command (type-command (caddr e) (cadddr e)))]
     [(text) (void)]))
 
+(provide put)
 (define (put s e) (with-page s (lambda (b) (apply-edit! b e) (bytes->string/utf-8 (send b file-bytes)))))
 (define (put-undo s e) (with-page s (lambda (b) (apply-edit! b e) (send b undo) (bytes->string/utf-8 (send b file-bytes)))))
 
@@ -58,8 +63,19 @@
   (define flat (cadr view))
   (define n (length flat))
   (define i (random n rng))
+  (define label (car (list-ref flat i)))
   (define runs (list-ref (list-ref flat i) 5))
-  (case (random 8 rng)
+  ;; Not modelled here, tested on their own: a table or picture moves with its captions (the model moves
+  ;; one block), and Enter in a code block is a line break (docling-linebreak-test.rkt)
+  (define kind
+    (let retry ([k (random 8 rng)] [tries 0])
+      (cond [(member label '("table" "picture")) #f]
+            [(and (= k 5) (equal? label "caption") (< tries 8)) (retry (random 8 rng) (add1 tries))]
+            [(and (<= k 2) (equal? label "code") (< tries 8)) (retry (random 8 rng) (add1 tries))]
+            [(or (and (= k 5) (equal? label "caption")) (and (<= k 2) (equal? label "code"))) 6]
+            [else k])))
+  (case kind
+    [(#f) #f]
     [(0 1 2) (if (null? runs)
                  (list 'split i 0 0)
                  (let* ([k (random (length runs) rng)] [len (string-length (car (list-ref runs k)))])
@@ -75,7 +91,11 @@
                        #:source random-docling-string #:edit make-edit
                        #:get get #:put put #:expect expect))
   (for ([f failures])
-    (printf "~a at run ~a, step ~a, edit ~s\n" (lens-failure-law f) (lens-failure-run f) (lens-failure-step f) (lens-failure-edit f)))
+    (printf "~a at run ~a, step ~a, edit ~s: ~a\n" (lens-failure-law f) (lens-failure-run f) (lens-failure-step f) (lens-failure-edit f) (lens-failure-detail f))
+    (void))
+  (when (and (getenv "RACKMAC_LAW_DUMP") (pair? failures))   ; every failure, as (source edit)
+    (call-with-output-file (getenv "RACKMAC_LAW_DUMP") #:exists 'truncate
+      (lambda (o) (write (for/list ([f (in-list failures)]) (list (lens-failure-source f) (lens-failure-edit f))) o))))
   (check-equal? (length failures) 0))
 
 (test-case "one undo gives back the file that was opened"
@@ -84,5 +104,6 @@
   (for ([_ 60])
     (define s (random-docling-string rng))
     (define e (make-edit rng (get s)))
-    (check-equal? (put-undo s e) s (format "~s" e))
-    (check-equal? (tree-problems (string->jdoc (put s e))) '() (format "~s" e))))
+    (when e                                      ; #f: a table or picture was picked, which takes no random edit
+      (check-equal? (put-undo s e) s (format "~s" e))
+      (check-equal? (tree-problems (string->jdoc (put s e))) '() (format "~s" e)))))

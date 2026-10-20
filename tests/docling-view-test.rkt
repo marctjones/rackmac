@@ -214,15 +214,15 @@
   (let loop ([s (send b find-first-snip)])
     (cond [(not s) #f] [(is-a? s table-snip%) s] [else (loop (send s next))])))
 
-(test-case "a table is one grid that stands for its cells' text; the caption follows"
+(test-case "a table is one grid that stands for its cells' text; its caption is above it"
   (define b (open "2305.03393v1-pg9.json"))
   (define t (table-snip-in b))
   (check-not-false t)
   (define cells (send t get-text 0 (send t get-count)))
   (check-true (string-prefix? cells "# enc-layers\t# dec-layers\tLanguage\tTEDs") "cells, tab-separated, a line per row")
   (check-true (string-contains? (send b document-text) "# enc-layers") "Find and Copy see the table's words")
-  (define after (send b paragraph-start-position (add1 (send b position-paragraph (send b get-snip-position t)))))
-  (check-true (string-prefix? (send b document-text (add1 after) (+ after 9)) "Table 1.") "the caption comes after the table")
+  (define above (send b paragraph-start-position (sub1 (send b position-paragraph (send b get-snip-position t)))))
+  (check-true (string-prefix? (send b document-text (add1 above) (+ above 9)) "Table 1.") "the caption is drawn above its table (§11.3)")
   (check-equal? (docling-paragraph-label b (send b position-paragraph (send b get-snip-position t))) "table"))
 
 (test-case "the grid always fits its line, so wrapping never turns it back into text"

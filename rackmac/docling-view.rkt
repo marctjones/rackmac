@@ -22,7 +22,7 @@
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/date
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
@@ -164,7 +164,8 @@
     (head! (hd 'divider #f #f 0 #f #f))
     (emit! (format "Page ~a" page))
     (end-para!))
-  (for ([en (in-list es)])
+  ;; captions with their table (above) or picture (below): the page's order, not the file's
+  (for ([en (in-list (if d (float-display es d) es))])
     (define b (entry-block en))
     (define page (block-page b))
     (when (and paged? page last-page (not (= page last-page))) (divider! page))
@@ -848,13 +849,43 @@
                                        (equal? (vector-ref old (- n 1 t)) (vector-ref newv (- m 1 t))))
                                   (loop (add1 t))
                                   t)))
-  (define (own-start j) (send b paragraph-start-position (car (vector-ref pairs j))))
-  (define (group-start j)
-    (define p (car (vector-ref pairs j)))
+  ;; a caption drawn with its float is replaced with its whole group (docling/floats.rkt), on both sides
+  (define d (docling-document-of b))
+  (define-values (k* s*)
+    (let widen ([k k] [s s])
+      (define (spans es) (for/list ([g (in-list (float-groups es d))]) (cons (apply min g) (apply max g))))
+      (define (cut kk ss len gs)
+        (for/fold ([kk kk] [ss ss]) ([g (in-list gs)])
+          (define lo (car g)) (define hi (cdr g))
+          (values (if (and (< lo kk) (>= hi kk)) lo kk)
+                  (if (and (<= lo (- len ss 1)) (> hi (- len ss 1)) (< (- len ss) len)) (- len hi 1) ss))))
+      (define-values (k1 s1) (cut k s n (spans (vector->list old))))
+      (define-values (k2 s2) (cut k1 s1 m (spans (vector->list newv))))
+      (if (and (= k2 k) (= s2 s)) (values k s) (widen k2 s2))))
+  (set! k k*) (set! s s*)
+  ;; the replaced entries' paragraphs: contiguous, but in the page's order, not reading order
+  (define replaced (for/list ([j (in-range k (- n s))]) (car (vector-ref pairs j))))
+  (define (para-start-above p)
     (define above (and (> p 0) (paragraph-info b (sub1 p))))
     (send b paragraph-start-position (if (and above (eq? (hd-kind above) 'divider)) (sub1 p) p)))
-  (define start (if (< k n) (group-start k) (send b last-position)))
-  (define end (if (< (- n s) n) (own-start (- n s)) (send b last-position)))
+  ;; nothing replaced: the new blocks go just above entry k, or above the whole of its float's group,
+  ;; whose first paragraph on the page may be a caption drawn above it
+  (define (first-para-of j)
+    (define g (for/first ([g (in-list (float-groups (vector->list old) d))] #:when (memv j g)) g))
+    (apply min (for/list ([x (in-list (or g (list j)))]) (car (vector-ref pairs x)))))
+  (define start (cond [(pair? replaced) (para-start-above (apply min replaced))]
+                      [(< k n) (para-start-above (first-para-of k))]
+                      [else (send b last-position)]))
+  ;; up to the next block's own paragraph: a page line before it belongs to it and is drawn again
+  (define (next-block-start p)
+    (let loop ([q p])
+      (define i (and (<= q (send b last-paragraph)) (paragraph-info b q)))
+      (cond [(not i) (send b last-position)]
+            [(eq? (hd-kind i) 'divider) (loop (add1 q))]
+            [else (send b paragraph-start-position q)])))
+  (define end (cond [(pair? replaced) (next-block-start (add1 (apply max replaced)))]
+                    [(< k n) (send b paragraph-start-position (first-para-of k))]
+                    [else start]))
   (define last-page (for/or ([j (in-range (sub1 k) -1 -1)]) (block-page (entry-block (vector-ref newv j)))))
   (define-values (text snips)
     (render-entries (for/list ([j (in-range k (- m s))]) (vector-ref newv j))
@@ -967,12 +998,42 @@
   (define j (entry-index-of pairs p))
   (when (and j (docling-editable? b))
     (define es (map cdr pairs))
-    (define-values (moved j2) (move-entry (docling-document-of b) es j dir))
+    (define-values (moved j2) (move-with-captions (docling-document-of b) es j dir))
     (unless (equal? moved es)
       (define off (- s (send b paragraph-start-position p)))
       (replace-entries! b moved)
       (define q (car (list-ref (page-entries b) j2)))
       (send b set-position (+ (send b paragraph-start-position q) off)))))
+
+;; A table or picture and its captions move together (docling/floats.rkt): the page draws them as one, so
+;; moving the float past its own caption would change nothing a person can see. Each part of the group
+;; that is not inside the float (a caption the HTML reader put just before its picture, the float with
+;; its children) is moved in turn with `move-entry`, so the tree rules stay the structure module's.
+(define (move-with-captions base es j dir)
+  (define g (for/first ([g (in-list (float-groups es base))] #:when (memv j g)) g))
+  (cond
+    [(not g) (move-entry base es j dir)]
+    [else
+     (define float-e (for/first ([k (in-list g)] #:when (memq (block-kind (entry-block (list-ref es k))) '(table picture))) (list-ref es k)))
+     (define (inside? k) (and (not (eq? (list-ref es k) float-e)) (descendant-of? base (block-ref (entry-block (list-ref es k))) (block-ref (entry-block float-e)))))
+     (define units (for/list ([k (in-list g)] #:unless (inside? k)) (list-ref es k)))
+     (define me (list-ref es j))
+     (define (index-of es e) (for/first ([x (in-list es)] [k (in-naturals)] #:when (eq? x e)) k))
+     (define moved
+       (let loop ([es es] [us (if (< dir 0) units (reverse units))])
+         (cond
+           [(null? us) es]
+           [else
+            (define k (index-of es (car us)))
+            (define-values (es2 _) (move-entry base es k dir))
+            (if (eq? es2 es) (if (eq? (car us) (car (if (< dir 0) units (reverse units)))) es (loop es (cdr us))) (loop es2 (cdr us)))])))
+     (values moved (index-of moved me))]))
+
+(define (descendant-of? d ref anc)
+  (let loop ([ref ref] [n 0])
+    (define it (and (string? ref) (docling-item d ref)))
+    (define parent (and it (jref (jref it "parent" #f) "$ref" #f)))
+    (cond [(or (not parent) (> n 64)) #f] [(equal? parent anc) #t] [else (loop parent (add1 n))])))
 
 ;; Move to Furniture / Move to Body: the paragraph's content layer.
 (define (docling-set-layer! b layer)

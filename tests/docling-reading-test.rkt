@@ -310,3 +310,90 @@
   (check-false (white-at? (- w0 3) 4) "a column header is shaded")
   (check-equal? (send t get-text 0 (send t get-count)) "Item\t\tAmount\tNote\nDividends payable\t\t399,506\ta b\nRelated party\t\t201,286\t")
   (kill-buffer! b))
+
+;; ---- captions with their table or picture (#513) ------------------------------------------------------
+
+;; The two shapes converters write: a picture whose caption is the item before it (HTML), a table whose
+;; caption is its child (PDF).
+(define caption-doc
+  (docling-doc->string
+   (list (txt "#/body" "text" "Opening paragraph")
+         (txt "#/body" "caption" "Figure 1: the duck")
+         (txt "#/tables/0" "caption" "Table 1: food")
+         (txt "#/body" "text" "Closing paragraph")
+         (pic "#/body" #:captions '("#/texts/1"))
+         (tbl "#/body" 1 1 (list (cell-at 0 0 "Leaves")) #:children '("#/texts/2") #:captions '("#/texts/2")))
+   #:body '("#/texts/0" "#/texts/1" "#/pictures/0" "#/tables/0" "#/texts/3")))
+
+(define (page-kinds b)
+  (for/list ([i (in-list (infos b))])
+    (case (hd-kind i) [(text) (hd-label i)] [else (symbol->string (hd-kind i))])))
+(define (body-children d) (map (lambda (c) (jref c "$ref")) (jref (jref (jdoc-value d) "body") "children")))
+
+(test-case "a picture's caption is drawn below it, a table's above it; the file keeps its order"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text caption-doc))
+  (check-equal? (page-kinds b) '("text" "picture" "caption" "caption" "table" "text"))
+  (check-equal? (lines b) (list "Opening paragraph" "[picture]" "Figure 1: the duck" "Table 1: food" "Leaves" "Closing paragraph"))
+  (check-true (unchanged? b))
+  (kill-buffer! b))
+
+(test-case "editing a caption drawn away from its place saves only its text"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text caption-doc))
+  (for ([cap '("Figure 1" "Table 1")])
+    (define at (caar (regexp-match-positions (regexp-quote cap) (send b document-text #:keep-positions? #t))))
+    (send b insert "New " at))
+  (define d (saved b))
+  (check-equal? (jref (docling-item d "#/texts/1") "text") "New Figure 1: the duck")
+  (check-equal? (jref (docling-item d "#/texts/2") "text") "New Table 1: food")
+  (check-equal? (body-children d) '("#/texts/0" "#/texts/1" "#/pictures/0" "#/tables/0" "#/texts/3") "no item moved")
+  (kill-buffer! b))
+
+(test-case "Move Up on a picture takes its caption with it"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text caption-doc))
+  (send b set-position (send b paragraph-start-position 1))       ; the picture's paragraph
+  (docling-move! b -1)
+  (check-equal? (page-kinds b) '("picture" "caption" "text" "caption" "table" "text"))
+  (define d (saved b))
+  (check-equal? (body-children d) '("#/texts/1" "#/pictures/0" "#/texts/0" "#/tables/0" "#/texts/3")
+                "the caption still stands just before its picture in the file")
+  (send b undo)
+  (check-true (unchanged? b) "one undo")
+  (kill-buffer! b))
+
+(test-case "Enter just before a picture's group puts the new paragraph above the whole group"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text caption-doc))
+  (send b set-position (send b paragraph-end-position 0))          ; the end of the opening paragraph
+  (run-command 'docling-enter)
+  (check-equal? (page-kinds b) '("text" "text" "picture" "caption" "caption" "table" "text"))
+  (check-equal? (send b position-paragraph (send b get-start-position)) 1 "the caret is in the new paragraph")
+  (check-equal? (cdr (body-children (saved b))) '("#/texts/4" "#/texts/1" "#/pictures/0" "#/tables/0" "#/texts/3")
+                "in the file it comes before the caption, which stays just before its picture")
+  (kill-buffer! b))
+
+(when samples-dir
+  (test-case "samples: Wikipedia's pictures have their captions below, the paper's tables above"
+    (setting-set! 'docling-show-labels #f)
+    (define (check-sample name kind side)
+      (define b (open-sample name))
+      (define ks (page-kinds b))
+      (define d (docling-document-of b))
+      (define is (infos b))
+      ;; the captions next to their float in reading order (one far from it stays where it is)
+      (define order (map block-ref (docling-blocks d #:furniture? #f #:picture-text? #f)))
+      (define (adjacent? f c)
+        (define fi (index-of order f)) (define ci (index-of order c))
+        (and fi ci (<= (abs (- fi ci)) 1)))
+      (for ([i (in-list is)] [k (in-naturals)] #:when (eq? (hd-kind i) kind))
+        (define f (block-ref (hd-block i)))
+        (define caps (filter (lambda (c) (adjacent? f c)) (map (lambda (c) (jref c "$ref")) (jref (docling-item d f) "captions" '()))))
+        (when (pair? caps)
+          (define next (list-ref is (+ k side)))
+          (check-not-false (member (block-ref (hd-block next)) caps) (format "~a: ~a's caption" name (block-ref (hd-block i))))))
+      (check-true (unchanged? b))
+      (kill-buffer! b))
+    (check-sample "wiki_duck.html.json" 'picture 1)
+    (check-sample "2203.01017v2.json" 'table -1)))

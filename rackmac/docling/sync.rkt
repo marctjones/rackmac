@@ -694,8 +694,12 @@
                (define val (cdr f))
                (cond [(and (member k '("$ref" "self_ref")) (string? val)) (let ([r (move val)]) (cons k (if (eq? r val) val r)))]
                      [else (cons k (fix val))])))]
-      [(list? x) (map fix x)]
+      ;; a list entry that names a deleted item (a float's `captions`, `footnotes` or `references`
+      ;; once that item was merged away) goes with it, rather than pointing at nothing
+      [(list? x) (map fix (filter (lambda (y) (not (deleted-ref? y))) x))]
       [else x]))
+  (define (deleted-ref? y)
+    (and (jobj? y) (let ([r (jref y "$ref" #f)]) (and (string? r) (hash-ref (ws-deleted W) r #f)))))
   (define new-arrays
     (for/list ([k (in-list array-keys)] #:when (or (jhas? v k) (positive? (hash-ref (ws-added W) k 0))))
       (define vec (hash-ref (ws-vecs W) k))
