@@ -167,7 +167,9 @@
 ;; Builds the rendering of `d` as a layout. `dir`: the document's folder, where Docling's
 ;; "referenced" pictures are.
 (define (build-layout d #:labels? labels? #:furniture? furniture? #:dir [dir #f])
-  (define blocks (docling-blocks d #:furniture? furniture?))
+  ;; text a converter found inside pictures (a chart's labels) is shown with the labels only: docling-core
+  ;; leaves it out too (`traverse_pictures` is false by default); hidden is not gone (`shown`)
+  (define blocks (docling-blocks d #:furniture? furniture? #:picture-text? labels?))
   (define paged? (for/or ([b (in-list blocks)]) (and (block-page b) #t)))
   (define-values (text snips)
     (render-entries (map (lambda (b) (entry b #f)) blocks) #:labels? labels? #:paged? paged? #:dir dir))
