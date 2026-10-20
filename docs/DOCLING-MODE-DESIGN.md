@@ -437,8 +437,8 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
     patch in `sync.rkt` `blocks->jdoc` (today only text blocks are patched, created and deleted).
 11. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`). Structure commands already keep a
     merged-away item's comments on the item that absorbed it (`place-absorbs`).
-12. **The Reading view** (§11, 2026-10-19): thirteen issues, #508 `dl-render-tool` to #520 `dl-page-color` (§11.9), in that
-    order. `dl-rich-cells` and `dl-picture-text` fix bugs in what is built (F1, F2) and come first. Two wait on the
+12. **The Reading view** (§11, 2026-10-19): thirteen issues, #508 `dl-render-tool` to #520 `dl-page-color`
+    (§11.9), in that order. `dl-rich-cells` and `dl-picture-text` fix bugs in what is built (F1, F2) and come first. Two wait on the
     owner (`dl-style-sheet` on R4, `dl-page-color` on R5); four more build with the recommended default of an
     R-decision, which is one setting to flip (§11.8).
 
@@ -669,7 +669,8 @@ real 80-character measure (640 px here) and the 48 px prose inset. That gives 58
 labels on (up to six tiles each), two files in Dark Mode, two with labels off. The images, the script
 (`render.rkt`), the docling-core exports (`docling-core-html/`) and the script that made them (`export_html.py`)
 are in the shared notes folder of the session group that wrote this section
-(`~/Library/Application Support/Claude/side-session-notes/local_6a6f1be4-…/docling-reading-view/`). Tile names are
+(`~/Library/Application Support/Claude/side-session-notes/local_6a6f1be4-2709-466b-9add-19e08b475f98/docling-reading-view/`,
+images in `before/`). Tile names are
 `<file>-<theme>-<labels|nolabels><n>.png`. They live outside the repository because this branch commits only this
 document. `dl-render-tool` (§11.9) moves the script into `tools/` so later issues can attach before-and-after
 images.
@@ -708,8 +709,10 @@ height of 1.6, an 800 px column, `h1`–`h6` with 1.5em above, captions grey and
 | F17 | **Dark Mode**: the Docling page follows the appearance (dark paper) while the `.docx` page is always white (`docx-view.rkt:229`, `:241`) | `word_sample.docx-dark-labels0`, `2203.01017v2-dark-labels0` | two document kinds, two rules |
 
 What already reads well, and stays: the patent (`ipa20180000016-light-labels0`): a title, levelled section headers
-and paragraphs read like a document even today. The Word sample's lists, numbering and table. The PLOS article's
-italics, sub- and superscripts. The page-number lines as such. Dark Mode colors (the tokens work).
+and paragraphs read like a document even today. The Word sample's lists, numbering and table. Nested lists keep
+their depth (Wikipedia's contents list, `wiki_duck.html-light-labels0`). Merged cells sit in the right places
+(`2203.01017v2-light-labels1`, the table with row and column spans). The PLOS article's italics, sub- and
+superscripts. The page-number lines as such. Dark Mode colors (the tokens work).
 
 ### 11.2 A style for each label
 
