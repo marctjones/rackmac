@@ -9,12 +9,12 @@ maintainer, after the owner's decisions in §7) files the new issues, relabels t
 
 **Numbering.** The current `main` (commit `38592ee`: toolbar, tabs, status bar, context menus, palette, find row,
 251 tests) is tagged **v0.2.0** as a checkpoint _before_ this re-plan. The first notes release is therefore
-**v0.3**, and the Emacs-compatibility preset moves from v0.7 to **v0.8**. Versions are v0.x only, in this plan and
+**v0.3**, and the Emacs-compatibility preset moved from v0.7 to v0.8 (since dropped, see the note below). Versions are v0.x only, in this plan and
 in any later one.
 
 **Standing rules** (unchanged, from `docs/DEVELOPMENT.md`): macOS first (Windows deferred, label `platform:windows`);
 native `racket/gui` controls with modern layout and color (skiaracket iceboxed); modern shortcuts only; users never
-meet Emacs in the default product (names, vocabulary, glossary and keys return only with the v0.8 preset, epic E13);
+meet Emacs in the default product (names, vocabulary, glossary and keys do not return: the Emacs preset, epic E13, was dropped 2026-10-10);
 no new dependencies beyond the standard Racket distribution without asking; every change adds tests.
 
 ## 1. Phases and tags
@@ -30,7 +30,6 @@ and CI (from v0.3) green. One line says what the tag means.
 | **v0.5.0 Code review** | Read and review Python and Racket scripts: coloring, gutter, read-only review, compare; calm errors and a real Settings dialog. | E19 Code review, E6 (Find All, folder search), E8, E4.M2 |
 | **v0.6.0 Workspace** | Split panes, session restore, record actions, clipboard history, toolbar customization, a notes tutorial. | E9, E7, E5.M2–M3, E2.M2 |
 | **v0.7.0 Open** | Accessibility and the extension platform: API 2, packaging, enable/disable, docs. | E10, E11, E20 (rest) |
-| **v0.8.0 Emacs preset** | Opt-in Emacs names, keys and layout as a preset built only on the public API. | E13 |
 
 New epics introduced by this plan (tracking issues to be filed): **E14 Writing** (Markdown WYSIWYM), **E15 Library &
 search**, **E16 Linking & backlinks**, **E17 Outline & tasks** (Org ideas on Markdown), **E18 Working with Office**,
@@ -196,7 +195,7 @@ mark it read-only while reviewing, jot a note that links to a line, compare two 
 | #41, #42, #67, #73, #87, #245 | Shortcut tip after menu use, shadow warnings, Window menu, pinch zoom, encoding/BOM, native menu shortcuts | as filed | | |
 | `md-images`, `md-tables` | Image preview snip under an `![]()` line (`get-text` = source); pipe-table alignment on Tab | M+M | round-trip; export unchanged | `doc-text` |
 
-## 5. v0.6 Workspace, v0.7 Open, v0.8 Emacs preset
+## 5. v0.6 Workspace, v0.7 Open
 
 **v0.6 Workspace.** _Goal:_ work on two notes side by side and pick up where you left off; the small productivity
 tools Word users expect. E9.M1 panes (#136, #137, #138, #262, #243) with the `current-document` parameter (§6);
@@ -208,10 +207,8 @@ tools Word users expect. E9.M1 panes (#136, #137, #138, #262, #243) with the `cu
 E10 (#144–#149, #151); E11 (#152–#155, #157–#160, #242) with `ext-custodian` (§6); API 2: hook values, settings
 and `current-document` become the only spellings; #153 policy.
 
-**v0.8 Emacs preset.** _Goal:_ an Emacs user can switch the whole surface (names, keys, layout) on and off again
-without touching the default product. E13 unchanged in content (#161–#219), plus #263 `#:emacs` names and #40
-which-key (chords exist only in the preset). Also brings back, as part of the preset: Help > Glossary, the
-palette's "Emacs:" footer line, Scratch Pad as the fallback document.
+**v0.8 Emacs preset: dropped 2026-10-10.** The owner decided no Emacs compatibility preset ships. Epic E13 (#161–#219, #238) and
+#263 were closed as not planned; their roadmap entries are `icebox`. Mentions of the preset elsewhere in this document are historical.
 
 ## 6. Racket-native internals (E20): what to adopt and when
 

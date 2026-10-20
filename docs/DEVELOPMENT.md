@@ -5,12 +5,12 @@ Rules for anyone (person or agent) changing this repository.
 ## Product rules
 
 - **Modern shortcuts only.** Defaults follow macOS, Windows, Microsoft Office and Chrome conventions.
-  No Emacs-style key sequences in the defaults; `tests/shortcuts-test.rkt` enforces this. Emacs keys belong
-  only to the optional v0.7 preset.
+  No Emacs-style key sequences in the defaults; `tests/shortcuts-test.rkt` enforces this. There is no Emacs
+  preset (dropped 2026-10-10).
 - **A native app, not Emacs.** macOS and Windows users must never meet Emacs: no Emacs command names in
   `#:aliases`, help text, titles, menus or dialogs, and no Emacs vocabulary ("buffer", "major mode", "kill",
   "yank", `*starred*` names). Use office words ("Document/Tab", "Language", "Activity log", "Cut", "Paste").
-  Emacs names and keys arrive only with the opt-in v0.7 preset (epic E13). Never rename a command's symbol;
+  Never rename a command's symbol;
   `tests/vocab-test.rkt` pins them (add new names there).
 - **Native controls, modern layout.** Follow `docs/UI-DESIGN.md`. Colors come from `rackmac/ui/tokens.rkt`
   (roles, light and dark); spacing from `rackmac/ui/layout.rkt`; icons from `rackmac/ui/icons.rkt`.
@@ -85,10 +85,8 @@ Rules for anyone (person or agent) changing this repository.
   window (`tests/window-test.rkt`, `tests/toolbar-test.rkt` show how: `make-main-frame` without `show`,
   drive controls with `command`, synthetic `key-event%`/`mouse-event%`, assert through hooks and state).
 - Generated docs have drift tests: the README shortcut table (`rackmac/cheatsheet.rkt`),
-  `ROADMAP.md` (`racket tools/roadmap.rkt`). Regenerate them when they change. The Emacs
-  glossary (`docs/emacs-glossary.md`) and alias data (`rackmac/presets/emacs-names.rktd`)
-  are for the opt-in v0.8 preset only; nothing in the default product loads them
-  (`tests/no-emacs-test.rkt`).
+  `ROADMAP.md` (`racket tools/roadmap.rkt`). Regenerate them when they change. `tests/no-emacs-test.rkt` guards the default
+  registry against Emacs vocabulary.
 - GUI test files `(require "no-front.rkt")` FIRST (before racket/gui) so tests never take keyboard focus.
 - Never launch the GUI (`racket main.rkt`), send keystrokes, or take screenshots from an automated agent.
   Visual checks are done by the maintainer session, announced to the owner first, launched with
