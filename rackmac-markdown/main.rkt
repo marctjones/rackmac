@@ -4,7 +4,7 @@
 ;; `style-runs`, `markup-tokens`, `block-layouts`, `block-at` (mdlib-runs) -- the HTML renderer,
 ;; line/column conversion, and the token-based edit operations (mdlib-edits, edits.rkt).
 (require racket/contract/base
-         "ast.rkt" "blocks.rkt" "edits.rkt" "html.rkt" "inlines.rkt" "parser.rkt" "runs.rkt"
+         "ast.rkt" "blocks.rkt" "edits.rkt" "html.rkt" "inlines.rkt" "parser.rkt" "runs.rkt" "serialize.rkt"
          (rename-in "lines.rkt"
                     [offset->line+col offset->line+col/index]
                     [line+col->offset line+col->offset/index]))
@@ -30,6 +30,7 @@
           [document->html (->* (document?) (#:unsafe? boolean?
                                              #:resolve-wiki (-> string? (or/c string? #f) string?))
                                string?)]
+          [document->markdown (-> document? string?)]
           [offset->line+col (-> document? exact-nonnegative-integer?
                                  (values exact-nonnegative-integer? exact-nonnegative-integer?))]
           [line+col->offset (-> document? exact-nonnegative-integer? exact-nonnegative-integer?

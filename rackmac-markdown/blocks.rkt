@@ -45,10 +45,13 @@
   ;; Looseness bookkeeping (spec, "Lists": loose iff any two items are separated by a blank
   ;; line, or any item directly contains two block-level children separated by one). A
   ;; list-item's 'trailing-blank? flag (set/cleared per line, see process-line!'s wrapper)
-  ;; records whether the most recent line touching it was blank.
+  ;; records whether the most recent line touching it was blank. A blank between two children
+  ;; is recorded on the earlier one ('blank-after?) and judged at finalization, once
+  ;; paragraphs of nothing but reference definitions are known: cmark unlinks those before it
+  ;; decides tightness, so they separate nothing (finalize-block's list-item case).
   (cond
     [(and (eq? (mblk-kind parent) 'list-item) (pair? kids) (mdata-ref parent 'trailing-blank?))
-     (mdata-set! parent 'internal-blank? #t)]
+     (mdata-set! (car kids) 'blank-after? #t)]
     [(and (eq? (mblk-kind parent) 'list) (eq? (mblk-kind child) 'list-item) (pair? kids)
           (mdata-ref (car kids) 'trailing-blank?))
      (mdata-set! parent 'loose? #t)])
@@ -96,9 +99,20 @@
             [(eqv? ch #\tab) (loop (add1 offset) (+ column (tab-stop column)))]
             [else (values offset column)])))))
 
-;; #t if `offset` sits in the middle of a (partially consumed) tab at `column`.
+
+;; #t if `offset` sits in the middle of a (partially consumed) tab at `column`: the tab at
+;; `offset` starts at a column before `column`. (A tab that merely starts off a tab stop, as in
+;; `>     \tx` where four spaces of indent end at column 6, is whole.)
 (define (mid-tab? source offset column line-end)
-  (and (< offset line-end) (eqv? (string-ref source offset) #\tab) (not (= 0 (modulo column 4)))))
+  (and (< offset line-end) (eqv? (string-ref source offset) #\tab)
+       (< (column-of source offset) column)))
+
+;; The column of `offset` in its line (tabs to multiples of four). Only called at a tab.
+(define (column-of source offset)
+  (define line-start
+    (let back ([i offset]) (if (and (> i 0) (not (memv (string-ref source (sub1 i)) '(#\newline #\return)))) (back (sub1 i)) i)))
+  (for/fold ([col 0]) ([c (in-string source line-start offset)])
+    (if (eqv? c #\tab) (+ col (tab-stop col)) (add1 col))))
 
 ;; The (source-start . virtual-indent) pair for a leaf's content starting at (offset, column):
 ;; if we're mid-tab, the leaf's content begins after the tab, prefixed by that tab's remaining
@@ -142,11 +156,24 @@
 ;; per line by match-containers): rescanning the whole indentation at every level made 1,000
 ;; nested items over 1,000 lines cubic (tests/pathological-test.rkt, "deeply nested lists").
 (define (match-list-item source offset column line-end item first-non-blank)
-  (define content-column (mdata-ref item 'content-column))
+  ;; The item's content indent is relative to where its enclosing containers' prefixes end on
+  ;; this line (cmark's marker_offset + padding), not an absolute column: the quote markers'
+  ;; optional spaces can make the prefix end at different columns on different lines (spec
+  ;; examples 259-260, `   > > 1.  one` / `>>     two`).
+  (define content-column (+ column (mdata-ref item 'content-width)))
   (cond
     [(mdata-ref item 'dead?) (values #f offset column #f)]
     [(>= (first-non-blank offset) line-end)
-     (when (and (mdata-ref item 'blank-start?) (null? (mblk-children item)))
+     ;; cmark: a blank line does not continue an item with no children. Besides an item that
+     ;; began blank, that is one whose only children were paragraphs of nothing but reference
+     ;; definitions, which cmark frees when the first blank line closes them (`- [a]: /u`,
+     ;; two blank lines, then indented text: the text is not in the item).
+     (when (or (and (mdata-ref item 'blank-start?) (null? (mblk-children item)))
+               (and (pair? (mblk-children item))
+                    (for/and ([c (in-list (mblk-children item))])
+                      (and (eq? (mblk-kind c) 'paragraph) (not (mblk-open? c))
+                           (not (mdata-ref c 'setext-level))
+                           (only-link-ref-defs? source (leaf-lines c))))))
        (mdata-set! item 'dead? #t))
      (values #t offset column #t)] ; blank remainder: matches, contributes nothing
     [else
@@ -474,7 +501,11 @@
   ;; follows that quote's `>` (so `> - a` / `>` / `> - b` is a loose list), and for no item
   ;; above that quote (spec example 320: `* a` / `  > b` / `  >` / `* c` stays tight), as cmark
   ;; sets last_line_blank on the innermost container only.
-  (define line-blank? (blank-from? source (unbox prefix-end) (line-record-content-end lr)))
+  ;; A blank line inside a fenced code block is code, not a blank line, for looseness (cmark
+  ;; does not set last_line_blank on a fenced code container).
+  (define tip (last fresh-path))
+  (define line-blank? (and (blank-from? source (unbox prefix-end) (line-record-content-end lr))
+                           (not (and (eq? (mblk-kind tip) 'code-block) (mblk-open? tip) (mdata-ref tip 'fenced?)))))
   (define deepest-quote (for/last ([b (in-list fresh-path)] #:when (eq? (mblk-kind b) 'block-quote)) b))
   (for/fold ([below-quotes? (not deepest-quote)]) ([b (in-list fresh-path)])
     (when (eq? (mblk-kind b) 'list-item) (mdata-set! b 'trailing-blank? (and below-quotes? line-blank?)))
@@ -611,10 +642,15 @@
         (close-block! leaf)
         (open-new-blocks! (parent-of doc leaf) source offset column content-end #f)]
        ;; A setext underline needs paragraph text left after the leading reference
-       ;; definitions are taken out (spec examples 215-216); otherwise the line is ordinary.
+       ;; definitions are taken out (spec example 216); otherwise the line is paragraph text --
+       ;; also a `---` underline, which cmark does not then try as a thematic break (the setext
+       ;; branch of its block-start chain matched).
        [(and (try-setext source offset column content-end)
-             (not (only-link-ref-defs? source (leaf-lines leaf)))
-             (try-setext source offset column content-end))
+             (only-link-ref-defs? source (leaf-lines leaf)))
+        (define-values (src-start vindent) (paragraph-line-start source offset column content-end))
+        (add-line! leaf src-start content-end vindent)
+        (touch-path! full-path content-end)]
+       [(try-setext source offset column content-end)
         => (lambda (level)
              (set-mblk-kind-heading! leaf level)
              (let*-values ([(ns nc) (scan-indent source offset column content-end)]
@@ -844,6 +880,7 @@
               [else
                (define content-column (list-content-column source after after-col content-end))
                (define item (make-mblk 'list-item offset (list (cons 'content-column content-column)
+                                                                (cons 'content-width (- content-column column))
                                                                 (cons 'marker-end after)
                                                                 (cons 'blank-start? blank-first?))))
                ;; A marker holds no tabs, so its width in columns is its width in characters.
@@ -1046,7 +1083,14 @@
      (list (list-block (mblk-start b) (mblk-end b) '() (mdata-ref b 'ordered?) (mdata-ref b 'start-number)
                        (mdata-ref b 'delimiter) (list-tight? b) kids))]
     [(list-item)
-     (define kids (finalize-children source (reverse (mblk-children b)) refmap))
+     (define groups (for/list ([c (in-list (reverse (mblk-children b)))])
+                      (cons c (finalize-block source c refmap))))
+     (define kids (append-map cdr groups))
+     ;; the children that survive as more than reference definitions (see append-child!)
+     (define survivors (for/list ([g (in-list groups)] #:unless (andmap link-ref-def? (cdr g))) (car g)))
+     (mdata-set! b 'internal-blank?
+                 (and (pair? survivors) (for/or ([c (in-list (drop-right survivors 1))]) (ends-with-blank? c))))
+     (mdata-set! b 'last-child-blank? (and (pair? survivors) (ends-with-blank? (last survivors))))
      (define task (and (extension-set-tasks (vector-ref (current-block-options) 0))
                        (pair? kids) (paragraph? (car kids))
                        (split-task-marker (car kids) refmap)))
@@ -1089,7 +1133,9 @@
         (define para
           (and (pair? remaining)
                (let-values ([(segs content) (build-segments+content source (trim-trailing-line-ws source remaining))])
-                 (and (for/or ([c (in-string content)]) (not (char-whitespace? c))) ; not string-trim: it costs ~25 ns/char
+                 ;; not string-trim (it costs ~25 ns/char), and not char-whitespace?: only spaces, tabs and
+                 ;; line endings are blank (cmark), so `- &nbsp;` holds a paragraph of U+00A0
+                 (and (for/or ([c (in-string content)]) (not (memv c '(#\space #\tab #\newline #\return))))
                       ;; Start after any stripped leading ref-defs, not at b's original start,
                       ;; so this span doesn't overlap the ref-def nodes' own spans.
                       (paragraph (first (car remaining)) (mblk-end b) '() segs
@@ -1151,9 +1197,21 @@
 ;; Tight iff neither looseness flag append-child! records was ever set (spec, "Lists": loose iff
 ;; any two items are separated by a blank line, or an item directly contains two block-level
 ;; children separated by one).
+;; cmark's S_ends_with_blank_line: a blank line followed the block, or the block is a list whose
+;; last item's last real child ends with one (the recursion that makes `- a` / `  - b` /
+;; `    ~~~` ... / blank / `[r]: /u` / `- c` loose). Nested items are finalized first, so their
+;; 'last-child-blank? is known here.
+(define (ends-with-blank? c)
+  (or (mdata-ref c 'blank-after?)
+      (and (eq? (mblk-kind c) 'list) (pair? (mblk-children c))
+           (mdata-ref (car (mblk-children c)) 'last-child-blank?))))
+
 (define (list-tight? lst)
+  (define items (mblk-children lst)) ; newest first
   (not (or (mdata-ref lst 'loose?)
-           (for/or ([item (in-list (mblk-children lst))]) (mdata-ref item 'internal-blank?)))))
+           (for/or ([item (in-list items)]) (mdata-ref item 'internal-blank?))
+           ;; a blank after an item's last real child, then only definitions, then another item
+           (for/or ([item (in-list (if (pair? items) (cdr items) '()))]) (mdata-ref item 'last-child-blank?)))))
 
 ;; --- Link reference definitions (design §2.1, §1.4) --------------------------------------------
 

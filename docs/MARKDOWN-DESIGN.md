@@ -308,7 +308,8 @@ for generated documents (the Today view, imports). It is not used to save the us
 
 - **Spec runner** (`tests/spec-test.rkt`): iterates the vendored `spec-0.31.2.json` (652 examples), parses with
   `no-extensions`, renders, compares exactly; prints per-section counts. A `known-failures.rktd` (example numbers)
-  keeps CI green while conformance grows in v0.3; the v0.4 gate is that file being empty.
+  kept CI green while conformance grew in v0.3; the v0.4 gate was that file being empty (_done, #325: 652/652, the
+  file and its mechanism are gone; any failing example fails the run_).
 - **Vendoring with attribution**: `rackmac-markdown/tests/spec/` holds `spec-0.31.2.json`, `gfm-0.29-extensions.json`
   (the 24 examples of the GFM extension sections: tables 8, task lists 2, strikethrough 2, autolinks 11, tagfilter 1,
   extracted by `tools/extract-gfm-examples.rkt` from `spec.txt`; the tagfilter example is skipped) and a `LICENSE.md`
@@ -477,3 +478,56 @@ no tokens) that the editor cannot use. Our own implementation, following the sam
 with positions for every node and every marker, memoized inline parsing, switchable extensions, and a renderer
 path we own from HTML to PDF, at the cost of about three weeks and a conformance suite that tells us exactly how
 far along we are.
+
+## 8. Status (2026-10-18, branch `claude/adoring-agnesi-87cabd`, not pushed)
+
+E20's library lane, worked on its own while the app lanes run in parallel; nothing under `rackmac/` changed, and the
+app's own suite still passes against these library changes (1343 tests). Each issue has a comment and is left open
+for the lead to close at merge. Library suite: 156 tests (`raco test rackmac-markdown`, about 20 s).
+
+- **#325 mdlib-conformance, done** (b9c894f): 652/652 CommonMark 0.31.2 and 23/23 GFM. The last two failures
+  (259, 260) were one bug: a list item's content indent is now relative to where its containers' prefixes end on each
+  line (cmark's `marker_offset + padding`). `known-failures.rktd`, `spec-check.rkt` and its test are gone;
+  `spec-test.rkt` has one gate, all 652 exact, reporting every failing example. The suite went 158 → 129 for that
+  (24 per-section ≥ 95% checks and 5 checker tests replaced by the one gate), then up again with the items below.
+- **#327 mdlib-serialize, done** (740d4cd, eff0932): `serialize.rkt`, `document->markdown` in `main.rkt`. Blocks
+  normalize as §4.4 says (ATX unless the heading spans lines, `-`/`*` alternating between adjacent lists and inside
+  `-` items, `N.` from the start number, fenced code, one blank line, definitions at the end). Inline content prints
+  as written, node by node, with three block-context repairs (risky continuation lines indented four spaces, the
+  first line after moved definitions escaped, an ATX closing sequence escaped); the header comment says why
+  re-escaping decoded text does not work. `tests/skeleton.rkt` is "modulo positions"; `serialize-test.rkt`
+  round-trips the spec and GFM examples, the extension corpus, both fixtures, 1,000 generated documents and 56
+  constructed cases, and checks the output is a fixed point.
+- **#326 mdlib-oracle, done** (83a6a88, eff0932): `tests/doc-gen.rkt` (seeded grammar), `tests/oracle-writer.rkt`
+  (the package's xexprs in cmark's layout; it reproduces 652/652 spec examples through the package),
+  `tests/oracle-test.rkt` (1000/1000 agree; skips without commonmark-lib). It found eight block-phase bugs, all fixed
+  and pinned in `tests/oracle-regressions.rktd`, which runs always; the same file pins cmark's behaviour where
+  commonmark-lib 1.2 departs from it, and doc-gen's header lists the constructs it therefore leaves out. **CI runs
+  `raco test rackmac-markdown` before any package install, so there the differential half skips** and only the
+  regressions gate; a `raco pkg install --auto commonmark-lib` step before it would make CI run the oracle (lead's
+  call, the workflow is outside this lane). Locally: `PLTADDONDIR=<dir> raco pkg install --auto commonmark-lib`.
+- **#328 mdlib-index-api, done** (85c4ed4): `rackmac-markdown/index.rkt`, *not* re-exported by `main.rkt`, because
+  the app's `rackmac/headings.rkt` defines its own `document-headings` and `inlines->text` and `index-facts.rkt`
+  requires both it and `markdown-lib.rkt` (which re-exports all of `main.rkt`): exporting those names from `main.rkt`
+  would break the app's build. `index-document` walks once and returns a `document-index` (front matter, headings,
+  links, tags, tasks, dates; document order, document offsets); the five accessors and `document-front-matter` (the
+  design's `front-matter-fields` is already the struct accessor `main.rkt` exports) sit on it. `index-test.rkt`
+  checks it against `style-runs`, `markup-tokens` and `block-layouts` over every corpus. App follow-up (in #328's
+  comment): `index-facts.rkt` uses it; `markdown-lib.rkt`'s checkout/installed switch is needed for each opt-in module.
+- **#401 mdlib-layout, done** (295e3b1): `layout.rkt`, `layout-document doc dc #:width #:fonts #:image-size` → boxes
+  (`lbox`) of rows (`lrow`, the units a page may break between: line boxes, a code block's source lines, table rows)
+  of items (`glyph`, `picture`, `rule`, `checkbox`). It asks the dc only for `get-text-extent` (with `combine? #t`, as
+  text is drawn), cached per font and string; fonts and image sizes come from the caller (`font-for base bold?
+  italic?`, `base` in `'body 'code 'heading-1..6`). `layout-test.rkt`: items never leave their box or the measure,
+  hard breaks open rows, over every corpus with a fake measurer and both fixtures on a `bitmap-dc%`.
+- **#402 mdlib-pdf, library side done** (deef2e9): `pdf.rkt`, `paginate` (pure), `draw-pages` (any dc, so print
+  preview could use it), `document->pdf doc out #:paper #:margin #:fonts #:colors #:image-size #:image-bitmap`
+  → page count. `pdf-test.rkt` asserts the heading and code rules on `paginate`'s output, reads the page count back
+  from a written PDF as #279's test does, and times `notes-150k.md` (45 pages, about 0.5 s CPU; budget 3 s for 40).
+  `draw-lib` is now in `info.rkt`'s deps (racket/draw, not gui-lib; `(require rackmac-markdown)` does not load it).
+  **Not done, app side:** switching Export as PDF… in `rackmac/pdf-export.rkt` to `document->pdf` waits for the
+  maintainer's side-by-side comparison with #279's output (the app would pass its `tokens.rkt` faces, sizes and colours
+  as `#:fonts`/`#:colors`, and an image loader). Known differences to look at then: link underlines break at spaces;
+  an italic run's overhang leaves a small gap before punctuation; there is no PDF title metadata (as with #279).
+
+Not done in this lane, by the brief: mdlib-html-clipboard (#329) and copy-rich (#308), which touch the app's clipboard.
