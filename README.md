@@ -171,10 +171,8 @@ inherited code:
 Storage, rendering, selection and undo come from Racket's `text%`. Several of these ideas —
 the command registry, layered keymaps, buffer-local state, a live extension language — trace
 back to Emacs, reimplemented here for a native desktop UI with office-style vocabulary and
-shortcuts throughout; nothing in the default product names Emacs or uses its terms. An
-opt-in preset (v0.8, epic E13, tracked in #263) will let people who know Emacs bring its
-names and key bindings back: see `rackmac/presets/emacs-names.rktd` (the preserved alias
-data, not loaded by default) and `docs/emacs-glossary.md` (the term mapping).
+shortcuts throughout; nothing in the product names Emacs or uses its terms, and no Emacs
+compatibility preset is planned. 
 
 ## Shortcuts
 

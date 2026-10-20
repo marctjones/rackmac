@@ -12,7 +12,7 @@ filing (#240 onward: review findings, UI foundation; #265 onward: the 2026-09-25
 individual issues to a different release than their epic's row shows here. GitHub's per-issue `release:vX.Y` labels are
 the source of truth for an issue's release, not this table.
 
-**Progress:** 27 of 217 active issues done (8 in the icebox).
+**Progress:** 27 of 158 active issues done (67 in the icebox).
 
 ## Releases
 
@@ -24,7 +24,6 @@ the source of truth for an issue's release, not this table.
 | v0.5 Code review | Read and review Python and Racket scripts: coloring, gutter, read-only review, compare; calm errors and a real Settings dialog. | E6, E8, E19 | 0/17 |
 | v0.6 Workspace | Split panes, session restore, record actions, clipboard history, toolbar customization, a notes tutorial. | E2, E7, E9 | 0/51 |
 | v0.7 Open | Accessibility and the extension platform: API 2, packaging, enable/disable, docs. | E10, E11, E20 | 0/16 |
-| v0.8 Emacs preset | Opt-in Emacs names, keys and layout as a preset built only on the public API. | E13 | 0/59 |
 
 ## Epics
 
@@ -42,7 +41,7 @@ the source of truth for an issue's release, not this table.
 | E9 | Panes and sidebar | 0/8 |
 | E10 | Accessibility and internationalization | 0/8 |
 | E11 | Extension platform | 0/8 |
-| E13 | Emacs compatibility mode | 0/59 |
+| E13 | Icebox: Emacs compatibility mode (dropped 2026-10-10) | 0/0 |
 | E14 | Writing | 0/0 |
 | E15 | Library & search | 0/0 |
 | E16 | Linking & backlinks | 0/0 |
@@ -307,14 +306,14 @@ the source of truth for an issue's release, not this table.
 #### E5.M2.S1: Interactive practice document
 
 - [ ] **RM-102** Practice document format with task check-offs `M` — _accept:_ tasks complete when the matching command runs.
-- [ ] **RM-103** Tutorial content mapped from the Emacs tutorial `L` — _accept:_ cursor, select, cut/paste, undo, files, tabs, find, palette, settings. _Depends on: RM-102._
+- [ ] **RM-103** Tutorial content for the Get Started practice document `L` — _accept:_ cursor, select, cut/paste, undo, files, tabs, find, palette, settings. _Depends on: RM-102._
 - [ ] **RM-104** Help > Get Started opens it `S` _Depends on: RM-102._
 
 ### E5.M3: Guides  (0/2)
 
 #### E5.M3.S1: How do I
 
-- [ ] **RM-105** Task-based guides with Emacs-term callouts `L`
+- [ ] **RM-105** Task-based guides `L`
 - [ ] **RM-106** In-app help viewer `M` _Depends on: RM-105._
 
 ## E6: Find and replace 2.0
@@ -501,112 +500,112 @@ the source of truth for an issue's release, not this table.
 - [ ] **RM-159** API reference generated from define-command and define-setting docs `L`
 - [ ] **RM-160** Extension author guide `M`
 
-## E13: Emacs compatibility mode
+## E13: Icebox: Emacs compatibility mode (dropped 2026-10-10)
 
-**Goal.** An optional preset that lets an experienced Emacs user switch the labels and shortcuts to Emacs conventions, as close as possible, using surface preferences only. No architectural changes: the preset is a #lang rackmac extension that loads and unloads through the existing ownership machinery.  
+**Goal.** DROPPED 2026-10-10, not planned (issues kept as icebox so RM-N numbers stay aligned with GitHub). Was: an optional preset that lets an experienced Emacs user switch the labels and shortcuts to Emacs conventions, as close as possible, using surface preferences only. No architectural changes: the preset is a #lang rackmac extension that loads and unloads through the existing ownership machinery.  
 **Design.** DESIGN section 14 (the vocabulary layer in reverse) and 'Extension model'
 
 ### E13.M1: Preset mechanism (surface only)  (0/9)
 
 #### E13.M1.S1: Presets as reversible extensions
 
-- [ ] **RM-161** define-preset: a named bundle of key bindings, title overrides, menu layout and setting overrides `M` — _accept:_ declared in #lang rackmac; uses only the public API; no change to the core registry.
-- [ ] **RM-162** Activate and deactivate a preset by loading it as a built-in extension `M` — _accept:_ registrations go through the ownership machinery so deactivation restores exactly; activating then deactivating leaves keymaps, titles and menus identical to the start. _Depends on: RM-161._
-- [ ] **RM-163** Setting: Interface style (Standard or Emacs) `S` — _accept:_ in the settings dialog; persisted; applied at startup. _Depends on: RM-162, RM-091._
-- [ ] **RM-164** Switch Interface Style command `S` — _accept:_ palette entry with aliases emacs mode and emacs keys; takes effect without a restart. _Depends on: RM-162._
-- [ ] **RM-165** First-run choice: Standard or Emacs `S` — _accept:_ offered on the start screen; skippable; reversible any time. _Depends on: RM-099, RM-163._
+- [ ] **RM-161** define-preset: a named bundle of key bindings, title overrides, menu layout and setting overrides `M` _(icebox)_ — _accept:_ declared in #lang rackmac; uses only the public API; no change to the core registry.
+- [ ] **RM-162** Activate and deactivate a preset by loading it as a built-in extension `M` _(icebox)_ — _accept:_ registrations go through the ownership machinery so deactivation restores exactly; activating then deactivating leaves keymaps, titles and menus identical to the start. _Depends on: RM-161._
+- [ ] **RM-163** Setting: Interface style (Standard or Emacs) `S` _(icebox)_ — _accept:_ in the settings dialog; persisted; applied at startup. _Depends on: RM-162, RM-091._
+- [ ] **RM-164** Switch Interface Style command `S` _(icebox)_ — _accept:_ palette entry with aliases emacs mode and emacs keys; takes effect without a restart. _Depends on: RM-162._
+- [ ] **RM-165** First-run choice: Standard or Emacs `S` _(icebox)_ — _accept:_ offered on the start screen; skippable; reversible any time. _Depends on: RM-099, RM-163._
 
 #### E13.M1.S2: Display-name and layout overrides
 
-- [ ] **RM-166** relabel-command! and relabel-mode!: display-title overrides with ownership undo `M` — _accept:_ titles change in menus, palette and tooltips; name symbols never change; undone on deactivation.
-- [ ] **RM-167** Palette matches both the standard and the Emacs title `S` — _accept:_ typing Paste or Yank finds it in either style. _Depends on: RM-166._
-- [ ] **RM-168** relocate-command-menu!: move a command to another menu with ownership undo `M` — _accept:_ makes an Emacs-style menu layout possible.
-- [ ] **RM-169** Key bindings that apply only while a command's #:when is true `M` — _accept:_ input dispatch consults #:when; needed for CUA-style Ctrl+C/X/V; small and contained in input.rkt; review whether it counts as architectural before starting. _Depends on: RM-023._
+- [ ] **RM-166** relabel-command! and relabel-mode!: display-title overrides with ownership undo `M` _(icebox)_ — _accept:_ titles change in menus, palette and tooltips; name symbols never change; undone on deactivation.
+- [ ] **RM-167** Palette matches both the standard and the Emacs title `S` _(icebox)_ — _accept:_ typing Paste or Yank finds it in either style. _Depends on: RM-166._
+- [ ] **RM-168** relocate-command-menu!: move a command to another menu with ownership undo `M` _(icebox)_ — _accept:_ makes an Emacs-style menu layout possible.
+- [ ] **RM-169** Key bindings that apply only while a command's #:when is true `M` _(icebox)_ — _accept:_ input dispatch consults #:when; needed for CUA-style Ctrl+C/X/V; small and contained in input.rkt; review whether it counts as architectural before starting. _Depends on: RM-023._
 
 ### E13.M2: Emacs key bindings  (0/24)
 
 #### E13.M2.S1: Movement
 
-- [ ] **RM-170** C-f, C-b, C-n, C-p, C-a, C-e `S` — _accept:_ character, line, line start and end; Shift extends the selection. _Depends on: RM-162._
-- [ ] **RM-171** M-f, M-b, M-<, M->, C-v, M-v `M` — _accept:_ word, document start and end, page up and down. _Depends on: RM-162._
-- [ ] **RM-172** Meta key options `M` — _accept:_ Option as Meta or Esc as a prefix on macOS, Alt on Windows; Esc prefix implemented as chords; setting documents that Option-as-Meta stops accented typing. _Depends on: RM-162._
-- [ ] **RM-173** M-g g and M-g M-g go to line `S` _Depends on: RM-162._
+- [ ] **RM-170** C-f, C-b, C-n, C-p, C-a, C-e `S` _(icebox)_ — _accept:_ character, line, line start and end; Shift extends the selection. _Depends on: RM-162._
+- [ ] **RM-171** M-f, M-b, M-<, M->, C-v, M-v `M` _(icebox)_ — _accept:_ word, document start and end, page up and down. _Depends on: RM-162._
+- [ ] **RM-172** Meta key options `M` _(icebox)_ — _accept:_ Option as Meta or Esc as a prefix on macOS, Alt on Windows; Esc prefix implemented as chords; setting documents that Option-as-Meta stops accented typing. _Depends on: RM-162._
+- [ ] **RM-173** M-g g and M-g M-g go to line `S` _(icebox)_ _Depends on: RM-162._
 
 #### E13.M2.S2: Editing
 
-- [ ] **RM-174** C-k kills to the end of the line `S` — _accept:_ at the end of a line it kills the newline; consecutive kills append to one clipboard entry. _Depends on: RM-194, RM-118._
-- [ ] **RM-175** C-w, M-w, C-y and M-y `M` — _accept:_ cut, copy, paste, paste from history. _Depends on: RM-119._
-- [ ] **RM-176** C-/, C-_ and C-x u undo `S` _Depends on: RM-162._
-- [ ] **RM-177** C-d, M-d and M-Backspace `S` — _accept:_ delete char, word forward, word back. _Depends on: RM-162._
-- [ ] **RM-178** C-SPC sets the mark; motion extends the selection; C-x C-x exchanges; C-x h selects all `L` — _accept:_ built on the existing selection-extension parameter; no mark ring. _Depends on: RM-162._
+- [ ] **RM-174** C-k kills to the end of the line `S` _(icebox)_ — _accept:_ at the end of a line it kills the newline; consecutive kills append to one clipboard entry. _Depends on: RM-194, RM-118._
+- [ ] **RM-175** C-w, M-w, C-y and M-y `M` _(icebox)_ — _accept:_ cut, copy, paste, paste from history. _Depends on: RM-119._
+- [ ] **RM-176** C-/, C-_ and C-x u undo `S` _(icebox)_ _Depends on: RM-162._
+- [ ] **RM-177** C-d, M-d and M-Backspace `S` _(icebox)_ — _accept:_ delete char, word forward, word back. _Depends on: RM-162._
+- [ ] **RM-178** C-SPC sets the mark; motion extends the selection; C-x C-x exchanges; C-x h selects all `L` _(icebox)_ — _accept:_ built on the existing selection-extension parameter; no mark ring. _Depends on: RM-162._
 
 #### E13.M2.S3: Files, buffers, windows, help
 
-- [ ] **RM-179** C-x C-f, C-x C-s, C-x C-w, C-x C-c `M` — _accept:_ open, save, save as, quit. _Depends on: RM-162._
-- [ ] **RM-180** C-x b, C-x k, C-x C-b, C-x left and right `M` — _accept:_ switch buffer picker, kill buffer, list buffers, previous and next. _Depends on: RM-162._
-- [ ] **RM-181** C-x 0, C-x 1, C-x 2, C-x 3, C-x o `L` — _accept:_ needs split panes. _Depends on: RM-162, RM-137._
-- [ ] **RM-182** C-h k, C-h f, C-h b, C-h t, C-h a, C-h ? `M` — _accept:_ describe key, describe command, list bindings, tutorial, palette search. _Depends on: RM-162, RM-102._
-- [ ] **RM-183** M-x opens the command palette `S` — _accept:_ Alt-x on Windows and Option-x on macOS. _Depends on: RM-162, RM-172._
-- [ ] **RM-184** C-s and C-r incremental search in the find bar `M` — _accept:_ repeat to advance; Enter stops; C-g cancels and returns to the start. _Depends on: RM-162._
-- [ ] **RM-185** M-% query-replace and C-M-% with regex `M` _Depends on: RM-162, RM-113, RM-107._
-- [ ] **RM-186** C-g quits: closes the palette and find bar, cancels a chord, clears the mark `S` _Depends on: RM-162, RM-178._
-- [ ] **RM-187** C-u numeric prefix for repeatable commands (limited) `M` — _accept:_ repeat count for motion, deletion and insertion; documented as limited, not a general prefix-argument system, so no architectural change. _Depends on: RM-162._
-- [ ] **RM-188** C-x C-e and C-M-x evaluate `S` _Depends on: RM-162._
-- [ ] **RM-189** C-x (, C-x ) and C-x e `S` _Depends on: RM-162, RM-121._
+- [ ] **RM-179** C-x C-f, C-x C-s, C-x C-w, C-x C-c `M` _(icebox)_ — _accept:_ open, save, save as, quit. _Depends on: RM-162._
+- [ ] **RM-180** C-x b, C-x k, C-x C-b, C-x left and right `M` _(icebox)_ — _accept:_ switch buffer picker, kill buffer, list buffers, previous and next. _Depends on: RM-162._
+- [ ] **RM-181** C-x 0, C-x 1, C-x 2, C-x 3, C-x o `L` _(icebox)_ — _accept:_ needs split panes. _Depends on: RM-162, RM-137._
+- [ ] **RM-182** C-h k, C-h f, C-h b, C-h t, C-h a, C-h ? `M` _(icebox)_ — _accept:_ describe key, describe command, list bindings, tutorial, palette search. _Depends on: RM-162, RM-102._
+- [ ] **RM-183** M-x opens the command palette `S` _(icebox)_ — _accept:_ Alt-x on Windows and Option-x on macOS. _Depends on: RM-162, RM-172._
+- [ ] **RM-184** C-s and C-r incremental search in the find bar `M` _(icebox)_ — _accept:_ repeat to advance; Enter stops; C-g cancels and returns to the start. _Depends on: RM-162._
+- [ ] **RM-185** M-% query-replace and C-M-% with regex `M` _(icebox)_ _Depends on: RM-162, RM-113, RM-107._
+- [ ] **RM-186** C-g quits: closes the palette and find bar, cancels a chord, clears the mark `S` _(icebox)_ _Depends on: RM-162, RM-178._
+- [ ] **RM-187** C-u numeric prefix for repeatable commands (limited) `M` _(icebox)_ — _accept:_ repeat count for motion, deletion and insertion; documented as limited, not a general prefix-argument system, so no architectural change. _Depends on: RM-162._
+- [ ] **RM-188** C-x C-e and C-M-x evaluate `S` _(icebox)_ _Depends on: RM-162._
+- [ ] **RM-189** C-x (, C-x ) and C-x e `S` _(icebox)_ _Depends on: RM-162, RM-121._
 
 #### E13.M2.S4: Coexisting with platform shortcuts
 
-- [ ] **RM-190** Setting: keep platform shortcuts alongside Emacs keys `M` — _accept:_ defaults on for Cmd on macOS, off for Ctrl on Windows where C-x and C-c conflict. _Depends on: RM-162, RM-091._
-- [ ] **RM-191** CUA behavior: Ctrl+C, X, V copy, cut and paste while text is selected, prefix keys otherwise `M` — _accept:_ same idea as Emacs cua-mode. _Depends on: RM-169, RM-190._
-- [ ] **RM-192** Report which platform shortcuts the active preset shadows `S` — _accept:_ shown when switching style. _Depends on: RM-162, RM-042._
-- [ ] **RM-193** macOS Option-as-Meta via special-option-key `S` — _accept:_ warns that accented characters need another method. _Depends on: RM-172._
+- [ ] **RM-190** Setting: keep platform shortcuts alongside Emacs keys `M` _(icebox)_ — _accept:_ defaults on for Cmd on macOS, off for Ctrl on Windows where C-x and C-c conflict. _Depends on: RM-162, RM-091._
+- [ ] **RM-191** CUA behavior: Ctrl+C, X, V copy, cut and paste while text is selected, prefix keys otherwise `M` _(icebox)_ — _accept:_ same idea as Emacs cua-mode. _Depends on: RM-169, RM-190._
+- [ ] **RM-192** Report which platform shortcuts the active preset shadows `S` _(icebox)_ — _accept:_ shown when switching style. _Depends on: RM-162, RM-042._
+- [ ] **RM-193** macOS Option-as-Meta via special-option-key `S` _(icebox)_ — _accept:_ warns that accented characters need another method. _Depends on: RM-172._
 
 ### E13.M3: Commands Emacs users expect  (0/11)
 
 #### E13.M3.S1: New editing commands (added like any other command)
 
-- [ ] **RM-194** kill-line `S` — _accept:_ usable from the palette in any style.
-- [ ] **RM-195** open-line (C-o) `S`
-- [ ] **RM-196** transpose-chars, transpose-words, transpose-lines `M` — _accept:_ keys C-t, M-t, C-x C-t. _Depends on: RM-127._
-- [ ] **RM-197** upcase-word, downcase-word, capitalize-word `S` — _accept:_ keys M-u, M-l, M-c. _Depends on: RM-125._
-- [ ] **RM-198** delete-indentation (M-^) `S`
-- [ ] **RM-199** delete-blank-lines and just-one-space `S` — _accept:_ keys C-x C-o and M-SPC.
-- [ ] **RM-200** fill-paragraph (M-q) `M` _Depends on: RM-128._
-- [ ] **RM-201** zap-to-char (M-z) `S`
-- [ ] **RM-202** recenter-top-bottom (C-l) `S` — _accept:_ cycles center, top, bottom.
-- [ ] **RM-203** comment-dwim (M-;) `S` — _accept:_ reuses toggle-comment.
-- [ ] **RM-204** forward-sexp and backward-sexp for Racket `M` — _accept:_ keys C-M-f and C-M-b.
+- [ ] **RM-194** kill-line `S` _(icebox)_ — _accept:_ usable from the palette in any style.
+- [ ] **RM-195** open-line (C-o) `S` _(icebox)_
+- [ ] **RM-196** transpose-chars, transpose-words, transpose-lines `M` _(icebox)_ — _accept:_ keys C-t, M-t, C-x C-t. _Depends on: RM-127._
+- [ ] **RM-197** upcase-word, downcase-word, capitalize-word `S` _(icebox)_ — _accept:_ keys M-u, M-l, M-c. _Depends on: RM-125._
+- [ ] **RM-198** delete-indentation (M-^) `S` _(icebox)_
+- [ ] **RM-199** delete-blank-lines and just-one-space `S` _(icebox)_ — _accept:_ keys C-x C-o and M-SPC.
+- [ ] **RM-200** fill-paragraph (M-q) `M` _(icebox)_ _Depends on: RM-128._
+- [ ] **RM-201** zap-to-char (M-z) `S` _(icebox)_
+- [ ] **RM-202** recenter-top-bottom (C-l) `S` _(icebox)_ — _accept:_ cycles center, top, bottom.
+- [ ] **RM-203** comment-dwim (M-;) `S` _(icebox)_ — _accept:_ reuses toggle-comment.
+- [ ] **RM-204** forward-sexp and backward-sexp for Racket `M` _(icebox)_ — _accept:_ keys C-M-f and C-M-b.
 
 ### E13.M4: Emacs vocabulary and layout  (0/8)
 
 #### E13.M4.S1: Labels
 
-- [ ] **RM-205** Emacs terms replace the office terms in the UI `M` — _accept:_ buffer, window, frame, region, kill and yank, minibuffer, mode line, major and minor mode. _Depends on: RM-166._
-- [ ] **RM-206** Emacs command titles `M` — _accept:_ Find File, Save Buffer, Kill Buffer, Yank. _Depends on: RM-166._
-- [ ] **RM-207** Scratch Pad and Activity display as *scratch* and *Messages* `S` — _accept:_ display names only. _Depends on: RM-166._
-- [ ] **RM-208** Tab bar labeled as buffers, with an option to hide it `S` _Depends on: RM-166._
-- [ ] **RM-209** Emacs-style menu bar: File, Edit, Options, Buffers, Tools, Help and a mode menu `L` _Depends on: RM-168._
+- [ ] **RM-205** Emacs terms replace the office terms in the UI `M` _(icebox)_ — _accept:_ buffer, window, frame, region, kill and yank, minibuffer, mode line, major and minor mode. _Depends on: RM-166._
+- [ ] **RM-206** Emacs command titles `M` _(icebox)_ — _accept:_ Find File, Save Buffer, Kill Buffer, Yank. _Depends on: RM-166._
+- [ ] **RM-207** Scratch Pad and Activity display as *scratch* and *Messages* `S` _(icebox)_ — _accept:_ display names only. _Depends on: RM-166._
+- [ ] **RM-208** Tab bar labeled as buffers, with an option to hide it `S` _(icebox)_ _Depends on: RM-166._
+- [ ] **RM-209** Emacs-style menu bar: File, Edit, Options, Buffers, Tools, Help and a mode menu `L` _(icebox)_ _Depends on: RM-168._
 
 #### E13.M4.S2: Mode line and echo area
 
-- [ ] **RM-210** Optional text mode line `M` — _accept:_ for example -:**-  name  L12  (Racket). _Depends on: RM-059._
-- [ ] **RM-211** Echo-area style messages and an M-x prompt label on the command bar `S` _Depends on: RM-166._
-- [ ] **RM-212** Setting to hide the toolbar in Emacs style `S` _Depends on: RM-048._
+- [ ] **RM-210** Optional text mode line `M` _(icebox)_ — _accept:_ for example -:**-  name  L12  (Racket). _Depends on: RM-059._
+- [ ] **RM-211** Echo-area style messages and an M-x prompt label on the command bar `S` _(icebox)_ _Depends on: RM-166._
+- [ ] **RM-212** Setting to hide the toolbar in Emacs style `S` _(icebox)_ _Depends on: RM-048._
 
 ### E13.M5: Guardrails, docs and onboarding  (0/7)
 
 #### E13.M5.S1: Safety
 
-- [ ] **RM-213** Reversibility test for every preset `M` — _accept:_ activate then deactivate leaves keymaps, titles and menus identical. _Depends on: RM-162._
-- [ ] **RM-214** Preset code may only require the public API `S` — _accept:_ a test scans the preset file's requires. _Depends on: RM-161._
-- [ ] **RM-215** Documented list of what cannot be emulated, with the Rackmac alternative `S` — _accept:_ general prefix arguments, recursive edit, most of Emacs Lisp.
+- [ ] **RM-213** Reversibility test for every preset `M` _(icebox)_ — _accept:_ activate then deactivate leaves keymaps, titles and menus identical. _Depends on: RM-162._
+- [ ] **RM-214** Preset code may only require the public API `S` _(icebox)_ — _accept:_ a test scans the preset file's requires. _Depends on: RM-161._
+- [ ] **RM-215** Documented list of what cannot be emulated, with the Rackmac alternative `S` _(icebox)_ — _accept:_ general prefix arguments, recursive edit, most of Emacs Lisp.
 
 #### E13.M5.S2: Learning
 
-- [ ] **RM-216** Emacs-key cheat sheet generated from the active preset `S` _Depends on: RM-039._
-- [ ] **RM-217** Emacs-key variant of the Get Started tutorial `L` _Depends on: RM-102, RM-103._
-- [ ] **RM-218** Emacs to Rackmac mapping table for experienced users `S`
-- [ ] **RM-219** which-key popup for the C-x and C-c prefixes in Emacs style `S` _Depends on: RM-040._
+- [ ] **RM-216** Emacs-key cheat sheet generated from the active preset `S` _(icebox)_ _Depends on: RM-039._
+- [ ] **RM-217** Emacs-key variant of the Get Started tutorial `L` _(icebox)_ _Depends on: RM-102, RM-103._
+- [ ] **RM-218** Emacs to Rackmac mapping table for experienced users `S` _(icebox)_
+- [ ] **RM-219** which-key popup for the C-x and C-c prefixes in Emacs style `S` _(icebox)_ _Depends on: RM-040._
 
 ## E14: Writing
 
