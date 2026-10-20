@@ -9,9 +9,9 @@
 ;; Settings. The paragraph commands (Paragraph Type, Move, layers, lists, Source Page) are in a "Paragraph"
 ;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
-(require racket/class
+(require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
          "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
-(provide docling-shown?)
+(provide docling-page-prompt docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
 ;; "Newline and Indent".
@@ -134,6 +134,24 @@
   #:help "Show the page the paragraph at the cursor came from, with its box outlined, in a window that follows the cursor."
   #:when docling-shown?
   (show-source-page!))
+
+;; A picture placeholder on a PDF page opens its source page (docling-view.rkt `picture-clicked!`). A
+;; parameter so tests see the request without a window.
+(define docling-open-source-page (make-parameter (lambda (b) (show-source-page!))))
+(add-hook! 'docling-show-source-page (lambda (b) (set-current-buffer! b) ((docling-open-source-page) b)))
+
+;; Go to Page (§11.3): a document converted from pages is long, and its page numbers are its landmarks.
+(define docling-page-prompt
+  (make-parameter (lambda () (get-text-from-user "Go to Page" "Page number:" #f ""))))
+(define (docling-paged-shown?) (and (docling-shown?) (docling-paged? (current-buffer))))
+(define-command (docling-go-to-page)
+  #:title "Go to Page…" #:aliases ("go to page" "page number" "jump to page")
+  #:help "Move to the first paragraph that came from a page of the source PDF."
+  #:when docling-paged-shown?
+  (define answer ((docling-page-prompt)))
+  (define n (and answer (string->number (string-trim answer))))
+  (cond [(not n) (void)]
+        [(not (docling-go-to-page! (current-buffer) n)) (message "No paragraph came from page ~a." n)]))
 
 (define-command (docling-move-to-furniture)
   #:title "Move to Furniture" #:menu "Paragraph" #:menu-order 32 #:aliases ("page header" "furniture layer" "docling furniture layer")

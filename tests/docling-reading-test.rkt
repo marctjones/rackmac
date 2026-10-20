@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt"
+         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
          "../rackmac/ui/layout.rkt" "docling-build.rkt")
 
@@ -397,3 +397,60 @@
       (kill-buffer! b))
     (check-sample "wiki_duck.html.json" 'picture 1)
     (check-sample "2203.01017v2.json" 'table -1)))
+
+;; ---- the look by origin (#515) ------------------------------------------------------------------------
+
+(define (pdf-doc #:origin [origin "application/pdf"])
+  (docling-doc->string
+   (list (txt "#/body" "text" "On page one" #:prov (list (prov-at 1)))
+         (txt "#/body" "text" "On page two" #:prov (list (prov-at 2)))
+         (txt "#/body" "text" "Also on page two" #:prov (list (prov-at 2)))
+         (pic "#/body" #:prov (list (prov-at 2 10 20 210 120))))           ; a 200 × 100 box
+   #:body '("#/texts/0" "#/texts/1" "#/pictures/0" "#/texts/2") #:origin origin #:pages '(1 2)))
+
+(define (picture-snip-of b)
+  (let loop ([s (send b find-first-snip)]) (cond [(not s) #f] [(is-a? s picture-snip%) s] [else (loop (send s next))])))
+
+(test-case "a PDF's page breaks: the page number at the right; a picture with no image keeps its box's shape"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text (pdf-doc)))
+  (check-true (docling-paged? b))
+  (check-not-false (member "Page 2" (lines b)))
+  (define pic (picture-snip-of b))
+  (check-not-false pic "a placeholder snip, not the text [picture]")
+  (define size (send pic drawn-size))
+  (check-= (/ (car size) (cdr size)) 2.0 0.04 "the box is twice as wide as it is tall")
+  (check-true (unchanged? b))
+  (kill-buffer! b))
+
+(test-case "clicking a picture's placeholder puts the caret on it and opens its source page"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text (pdf-doc)))
+  (define pic (picture-snip-of b))
+  (define opened #f)
+  (parameterize ([docling-open-source-page (lambda (doc) (set! opened (send doc get-start-position)))])
+    (send pic on-event (send b get-dc) 0 0 0 0 (new mouse-event% [event-type 'left-down])))
+  (check-equal? opened (send b get-snip-position pic) "the request came with the caret on the picture")
+  (kill-buffer! b))
+
+(test-case "Go to Page moves to the first paragraph from that page"
+  (setting-set! 'docling-show-labels #f)
+  (define b (open-text (pdf-doc)))
+  (docling-go-to-page! b 2)
+  (check-equal? (send b get-text (send b get-start-position) (send b paragraph-end-position (send b position-paragraph (send b get-start-position))))
+                "On page two")
+  (check-false (docling-go-to-page! b 9) "no paragraph came from page 9")
+  (parameterize ([docling-page-prompt (lambda () "1")]) (run-command 'docling-go-to-page))
+  (check-equal? (send b position-paragraph (send b get-start-position)) 0)
+  (kill-buffer! b))
+
+(test-case "flowing documents have no page breaks; a file with no origin but pages is paged"
+  (setting-set! 'docling-show-labels #f)
+  (define word (open-text (pdf-doc #:origin "application/vnd.openxmlformats-officedocument.wordprocessingml.document")))
+  (check-false (docling-paged? word))
+  (check-false (member "Page 2" (lines word)))
+  (check-false (command-enabled? (find-command 'docling-go-to-page)) "Go to Page is for paged documents")
+  (kill-buffer! word)
+  (define bare (open-text (pdf-doc #:origin #f)))
+  (check-true (docling-paged? bare))
+  (kill-buffer! bare))

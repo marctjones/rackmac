@@ -26,7 +26,7 @@
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
-         docling-paragraph-label docling-paragraph-name docling-label-y docling-set-structure! docling-strike-ranges gutter-width docling-restyle-edit!
+         docling-paragraph-label docling-paragraph-name docling-label-y docling-set-structure! docling-go-to-page! docling-paged? docling-strike-ranges gutter-width docling-restyle-edit!
          docling-edited-document docling-annotation-provider docling-headings docling-source-view?
          docling-show-source! docling-show-page! docling-format! docling-inline-format docling-link-prompt
          docling-split! docling-insert-break! docling-merge-back! docling-set-type! docling-move! docling-set-layer! docling-apply!
@@ -197,11 +197,17 @@
        (head! (hd 'picture b label depth #f place))
        (define source (picture-source (block-image b) dir))
        (define size (block-image-size b))
+       (define box (and paged? d (not source) (prov-size d (block-ref b))))
        (cond
          [source (snip! (lambda () (new picture-snip% [source source]
                                         [width (and size (car size))]
                                         [height (and size (cdr size))]))
                         placeholder)]
+         ;; a PDF's picture with no image (§11.3): its box's proportions, and a way to its source page
+         [box (snip! (lambda () (new picture-snip% [source #f] [width (car box)] [height (cdr box)]
+                                     [label (format "Picture on page ~a — Show Source Page" (or (block-page b) "?"))]
+                                     [on-click picture-clicked!]))
+                     placeholder)]
          [else (emit! "[picture]")])
        (end-para!)]
       [else
@@ -214,11 +220,48 @@
 
 ;; Builds the rendering of `d` as a layout. `dir`: the document's folder, where Docling's
 ;; "referenced" pictures are.
+;; ---- the look by origin (§11.3) ---------------------------------------------------------------
+
+;; Whether a document came from pages (a PDF or an image), so it shows page breaks and its pictures'
+;; boxes: by its origin, or, with no origin (the 10-Q's XBRL reader writes none), by having pages.
+(define (paged-origin? d)
+  (define v (jdoc-value d))
+  (define mt (jref* v "origin" "mimetype"))
+  (cond [(string? mt) (or (regexp-match? #rx"^application/pdf" mt) (regexp-match? #rx"^image/" mt))]
+        [else (let ([pages (jref v "pages" #f)]) (and (jobj? pages) (pair? (jobj-fields pages))))]))
+
+;; An item's first provenance box as (width . height) in points, or #f.
+(define (prov-size d ref)
+  (define bb (jref* (docling-item d ref) "prov" 0 "bbox"))
+  (define (n k) (let ([x (and (jobj? bb) (jnumber (jref bb k #f)))]) (and (real? x) x)))
+  (define-values (l t r bt) (values (n "l") (n "t") (n "r") (n "b")))
+  (and l t r bt (> (abs (- r l)) 1) (> (abs (- t bt)) 1) (cons (abs (- r l)) (abs (- t bt)))))
+
+;; A picture placeholder clicked: the caret goes to its paragraph and the source page opens
+;; (lang-docling.rkt answers the hook with Show Source Page).
+(define (picture-clicked! snip)
+  (define admin (send snip get-admin))
+  (define ed (and admin (send admin get-editor)))
+  (when ed
+    (define pos (send ed get-snip-position snip))
+    (send ed set-position pos)
+    (run-hook 'docling-show-source-page ed)))
+
+;; Go to Page: the caret to the first paragraph that came from page `n`; #f when no paragraph did.
+(define (docling-go-to-page! b n)
+  (for/first ([p (in-range (add1 (send b last-paragraph)))]
+              #:when (let ([i (paragraph-info b p)]) (and i (hd-block i) (eqv? (block-page (hd-block i)) n))))
+    (send b set-position (add1 (send b paragraph-start-position p)))
+    (send b scroll-to-position (send b paragraph-start-position p))
+    p))
+
+(define (docling-paged? b) (let ([l (layout-of b)]) (and l (layout-paged? l))))
+
 (define (build-layout d #:labels? labels? #:furniture? furniture? #:dir [dir #f])
   ;; text a converter found inside pictures (a chart's labels) is shown with the labels only: docling-core
   ;; leaves it out too (`traverse_pictures` is false by default); hidden is not gone (`shown`)
   (define blocks (docling-blocks d #:furniture? furniture? #:picture-text? labels?))
-  (define paged? (for/or ([b (in-list blocks)]) (and (block-page b) #t)))
+  (define paged? (and (paged-origin? d) (for/or ([b (in-list blocks)]) (and (block-page b) #t))))
   (define gutter (if labels? (blocks-gutter blocks d) 0))
   (define-values (text snips)
     (render-entries (map (lambda (b) (entry b #f)) blocks) #:labels? labels? #:paged? paged? #:dir dir
@@ -573,7 +616,7 @@
     (define hang (if (string=? glyph "") 0
                      (let-values ([(w h d a) (send measure-dc get-text-extent glyph (send (send head get-style) get-font))]) w)))
     (send b set-paragraph-margins p left (+ left hang) 0)
-    (send b set-paragraph-alignment p (if (eq? (hd-kind i) 'divider) 'center 'left))
+    (send b set-paragraph-alignment p (case (hd-kind i) [(divider) 'right] [(picture) 'center] [else 'left]))
     (define prev (and (> p 0) (paragraph-info b (sub1 p))))
     (send head set-space-above! (inexact->exact (round (* (base-line-height b) (space-lines (and prev (space-role prev)) (space-role i))))))))
 
@@ -1125,6 +1168,7 @@
 
 (define (paint-labels! b dc left top right bottom dx dy)
   (define l (and (send b local-ref 'docling-doc #f) (layout-of b)))
+  (when l (paint-page-rules! b l dc top bottom dx dy))
   (when (and l (> (layout-gutter l) 0))
     (define from (send b line-start-position (send b find-line top)))
     (define to (send b line-end-position (send b find-line bottom)))
@@ -1141,5 +1185,24 @@
         (send dc draw-text name (+ dx (- (layout-gutter l) gutter-pad w)) (+ dy y 2))))
     (send dc set-font old-font)
     (send dc set-text-foreground old-color)))
+
+;; A page break (§11.3): a thin rule from the text's left edge to just before the page number, which
+;; stands at the right in text-2.
+(define (paint-page-rules! b l dc top bottom dx dy)
+  (define from (send b position-paragraph (send b line-start-position (send b find-line top))))
+  (define to (send b position-paragraph (send b line-end-position (send b find-line bottom))))
+  (define old-pen (send dc get-pen))
+  (send dc set-pen (color-token 'stroke) 1 'solid)
+  (for ([p (in-range from (add1 to))])
+    (define i (paragraph-info b p))
+    (when (and i (eq? (hd-kind i) 'divider))
+      (define x (box 0.0)) (define y-top (box 0.0)) (define y-bot (box 0.0))
+      (send b position-location (add1 (send b paragraph-start-position p)) x y-top #t)
+      (send b position-location (add1 (send b paragraph-start-position p)) #f y-bot #f)
+      (define y (/ (+ (unbox y-top) (unbox y-bot)) 2))
+      (define x0 (+ (layout-gutter l) 0.0))
+      (when (> (- (unbox x) 8) x0)
+        (send dc draw-line (+ dx x0) (+ dy y) (+ dx (unbox x) -8) (+ dy y)))))
+  (send dc set-pen old-pen))
 
 (add-hook! 'paint-document paint-labels!)
