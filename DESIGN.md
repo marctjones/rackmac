@@ -122,6 +122,8 @@ one small change that builds items 2 to 4 and 7._
    Dark Mode only where Rackmac chooses the colours: notes and Docling pages go dark, while the `.docx` page stays
    white because the file carries its author's colours, highlights and shading. A setting, Always Use a Light Page,
    makes every page light (#520).
+   Amended by the owner on 2026-10-20: a second Appearance setting, off by default, darkens the `.docx` page in
+   Dark Mode too, recolouring the author's text, highlights and shading (which may then differ from Word).
 
 **Who owns the shared files.**
 
