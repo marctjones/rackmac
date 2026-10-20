@@ -86,10 +86,20 @@
     (send this set-count 1)
     (define/public (get-info) info)
     (define glyph (head-glyph info))
+    ;; Space above the paragraph's text (docs/DOCLING-MODE-DESIGN.md §11.2), in pixels, set by the view:
+    ;; the head is taller by that much with the same descent, so text% puts the space above the line's
+    ;; text. The caret, drawn from the top of the snip it is in, covers the text, not the space.
+    (define space-above 0)
+    (define/public (get-space-above) space-above)
+    (define/public (set-space-above! px)
+      (unless (= px space-above)
+        (set! space-above px)
+        (define admin (send this get-admin))
+        (when admin (send admin resized this #t))))
     (define/override (get-extent dc x y [w #f] [h #f] [descent #f] [space #f] [lspace #f] [rspace #f])
       (define-values (tw th td ta) (send dc get-text-extent (if (string=? glyph "") " " glyph) (style-font this)))
       (when w (set-box! w (if (string=? glyph "") 0 tw)))
-      (when h (set-box! h th))
+      (when h (set-box! h (+ th space-above)))
       (when descent (set-box! descent td))
       (when space (set-box! space 0))
       (when lspace (set-box! lspace 0))
@@ -100,12 +110,13 @@
         (define old-fg (send dc get-text-foreground))
         (send dc set-font (style-font this))
         (send dc set-text-foreground (send (send this get-style) get-foreground))
-        (send dc draw-text glyph x y)
+        (send dc draw-text glyph x (+ y space-above))
         (send dc set-font old-font)
         (send dc set-text-foreground old-fg)))
     (define/override (copy)
       (define c (new docling-head% [info info]))
       (send c set-style (send this get-style))
+      (send c set-space-above! space-above)
       c)))
 
 (define docling-join%

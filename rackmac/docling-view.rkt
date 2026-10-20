@@ -525,12 +525,56 @@
                (if (= k 0) ps (sub1 (vector-ref part 1))) (vector-ref part 2)))]
       [else (send b change-style (style-for base-name roles) ps pe)])))
 
+;; ---- spacing and indents (docs/DOCLING-MODE-DESIGN.md §11.2, decision R6) ----------------------
+;;
+;; Docling has no field for the space around a paragraph, and text% none for space before one; the
+;; view draws it, as Word's built-in styles space their paragraphs, through the item head's height.
+;; In body lines (the base style's line height), so it follows zoom with the type.
+
+;; The kind of spacing a paragraph takes, from its head.
+(define (space-role i)
+  (case (hd-kind i)
+    [(divider) 'divider]
+    [(table picture other) 'float]
+    [else
+     (case (hd-label i)
+       [("title") 'title]
+       [("section_header") (case (or (block-level (hd-block i)) 1) [(1) 'heading-1] [(2) 'heading-2] [else 'heading-3])]
+       [("list_item" "checkbox_selected" "checkbox_unselected") 'list]
+       [("caption") 'caption]
+       [else 'body])]))
+
+;; Lines of space above a paragraph of role `cur` after one of role `prev` (#f: the first paragraph).
+;; Headings take their own space; a list's items sit together; under a heading, body text sits close.
+(define (space-lines prev cur)
+  (define after-heading? (memq prev '(title heading-1 heading-2 heading-3)))
+  (cond
+    [(not prev) 0]
+    [(memq cur '(title heading-1)) 1.0]
+    [(eq? cur 'heading-2) 0.8]
+    [(eq? cur 'heading-3) 0.6]
+    [(eq? cur 'caption) 0.25]
+    [(and (eq? cur 'list) (eq? prev 'list)) 0]
+    [after-heading? 0.25]
+    [else 0.5]))
+
+(define (base-line-height b)
+  (define f (send (send (send b get-style-list) find-named-style (send b default-style-name)) get-font))
+  (let-values ([(w h d a) (send measure-dc get-text-extent "Xg" f)]) h))
+
 (define (set-paragraph-layout! b p g)
   (define i (paragraph-info b p))
   (when i
     (define left (+ g (* list-indent (hd-depth i))))
-    (send b set-paragraph-margins p left left 0)
-    (send b set-paragraph-alignment p (if (eq? (hd-kind i) 'divider) 'center 'left))))
+    (define head (paragraph-head b p))
+    ;; a list item's marker hangs in the indent: wrapped lines start under its text
+    (define glyph (head-glyph i))
+    (define hang (if (string=? glyph "") 0
+                     (let-values ([(w h d a) (send measure-dc get-text-extent glyph (send (send head get-style) get-font))]) w)))
+    (send b set-paragraph-margins p left (+ left hang) 0)
+    (send b set-paragraph-alignment p (if (eq? (hd-kind i) 'divider) 'center 'left))
+    (define prev (and (> p 0) (paragraph-info b (sub1 p))))
+    (send head set-space-above! (inexact->exact (round (* (base-line-height b) (space-lines (and prev (space-role prev)) (space-role i))))))))
 
 ;; The highlighter: every paragraph's styles, margins and alignment, from the snips. The
 ;; editor's last paragraph is the empty one after the final line break, which keeps the
@@ -561,7 +605,8 @@
       (lambda ()
         (for ([p (in-range first (add1 last))])
           (restyle-paragraph! b p (send b default-style-name))
-          (when (> last first) (set-paragraph-layout! b p g)))))
+          (when (> last first) (set-paragraph-layout! b p g)))
+        (when (and (> last first) (< last (send b last-paragraph))) (set-paragraph-layout! b (add1 last) g))))
     ;; undoing or redoing a structural command brings paragraphs and their heads back: the comments
     ;; are anchored again when the paragraphs are not the number they were
     (unless (eqv? (send b local-ref 'docling-paragraphs #f) (send b last-paragraph))
@@ -597,8 +642,10 @@
     (render! b)
     (docling-highlight! b)))
 
-;; Space reserved above paragraph `p`'s text (none until the style sheet gives headings space).
-(define (paragraph-space-above b p) 0)
+;; Space reserved above paragraph `p`'s text, in pixels (its head's, set by `set-paragraph-layout!`).
+(define (paragraph-space-above b p)
+  (define h (paragraph-head b p))
+  (if h (send h get-space-above) 0))
 
 ;; The blocks the page would show with Structure `on?`: the same as now unless hidden items appear or go.
 (define (shown-with b on?)
@@ -825,6 +872,8 @@
      (for ([p (in-range p0 (min (+ p0 lines 1) (add1 (send b last-paragraph))))])
        (restyle-paragraph! b p (send b default-style-name))
        (set-paragraph-layout! b p (layout-gutter l)))
+     ;; the paragraph after them has a new neighbour above: its space is worked out again
+     (when (<= (+ p0 lines) (send b last-paragraph)) (set-paragraph-layout! b (+ p0 lines) (layout-gutter l)))
      (send b end-edit-sequence)))
   (set-annotations! b (page-annotations b))
   (send b local-set! 'docling-paragraphs (send b last-paragraph))

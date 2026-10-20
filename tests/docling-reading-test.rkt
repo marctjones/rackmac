@@ -4,7 +4,7 @@
 ;; of the ten real samples (§11.1), from those. Every check that changes the look also checks that an
 ;; unedited file still saves byte for byte.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base
+(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
@@ -225,3 +225,88 @@
     (check-false (member "Jump to content" (lines b)) "the site's navigation is furniture")
     (check-true (unchanged? b))
     (kill-buffer! b)))
+
+;; ---- spacing and hanging indents (#512) ------------------------------------------------------------
+
+(define spaced-doc
+  (docling-doc->string
+   (list (txt "#/body" "text" "First body paragraph.")
+         (txt "#/body" "text" "Second body paragraph.")
+         (txt "#/body" "section_header" "A heading" #:level 1)
+         (txt "#/body" "text" "Body under the heading.")
+         (txt "#/groups/0" "list_item" (string-append "A list item long enough to wrap onto a second line, so that the hanging indent "
+                                                      "can be measured where the second line of its text begins in the column.")
+              #:extra '(("enumerated" . #f) ("marker" . "")))
+         (txt "#/groups/0" "list_item" "A second item" #:extra '(("enumerated" . #f) ("marker" . "")))
+         (grp "#/body" "list" "list" #:children '("#/texts/4" "#/texts/5")))
+   #:body '("#/texts/0" "#/texts/1" "#/texts/2" "#/texts/3" "#/groups/0")))
+
+;; The top of paragraph p's text, and the bottom of paragraph p's last line.
+(define (text-top b p) (let ([y (box 0.0)]) (send b position-location (add1 (send b paragraph-start-position p)) #f y #t) (unbox y)))
+(define (para-bottom b p) (let ([y (box 0.0)]) (send b position-location (send b paragraph-end-position p) #f y #f) (unbox y)))
+(define (line-height b)
+  (define f (send (send (send b get-style-list) find-named-style (send b default-style-name)) get-font))
+  (define-values (w h d a) (send (new bitmap-dc% [bitmap (make-bitmap 1 1)]) get-text-extent "Xg" f))
+  h)
+
+(test-case "headings have space above them, body paragraphs half a line, a list's items none"
+  (setting-set! 'docling-show-labels #f)
+  (define b (laid-out (open-text spaced-doc)))
+  (define lh (line-height b))
+  (define spacing (send b get-line-spacing))
+  (define (gap p) (- (text-top b p) (para-bottom b (sub1 p)) spacing))
+  (check-= (gap 1) (round (* 0.5 lh)) 1.5 "body after body: half a line")
+  (check-= (gap 2) (round (* 1.0 lh)) 1.5 "a Heading 1: a whole line")
+  (check-= (gap 3) (round (* 0.25 lh)) 1.5 "body under a heading sits close")
+  (check-= (gap 5) 0 1.5 "between the items of one list: none")
+  (check-= (text-top b 0) 0 0.5 "nothing above the first paragraph")
+  (check-true (unchanged? b) "spacing writes nothing")
+  (check-false (string-contains? (send b document-text) "  ") "and adds no text")
+  (kill-buffer! b))
+
+(test-case "a wrapped list item's second line starts under its text, not under its marker"
+  (setting-set! 'docling-show-labels #f)
+  (define b (laid-out (open-text spaced-doc)))
+  (define p 4)
+  (define start (send b paragraph-start-position p))
+  (define first-line (send b position-line (add1 start)))
+  (check-true (> (send b position-line (send b paragraph-end-position p)) first-line) "the item wraps")
+  (define (x-at pos) (let ([x (box 0.0)]) (send b position-location pos x #f) (unbox x)))
+  (check-= (x-at (send b line-start-position (add1 first-line))) (x-at (add1 start)) 0.5)
+  (kill-buffer! b))
+
+;; ---- tables (#514) --------------------------------------------------------------------------------
+
+(define table-doc
+  (docling-doc->string
+   (list (tbl "#/body" 3 4 (list (cell-at 0 0 "Item" #:header #t) (cell-at 0 1 "") (cell-at 0 2 "Amount" #:header #t) (cell-at 0 3 "Note" #:header #t)
+                                 (cell-at 1 0 "Dividends payable" #:row-header #t) (cell-at 1 1 "") (cell-at 1 2 "399,506") (cell-at 1 3 "a\nb")
+                                 (cell-at 2 0 "Related party" #:row-header #t) (cell-at 2 1 "") (cell-at 2 2 "201,286") (cell-at 2 3 ""))))
+   #:body '("#/tables/0")))
+
+(define (table-snip-of b)
+  (let loop ([s (send b find-first-snip)]) (cond [(not s) #f] [(is-a? s table-snip%) s] [else (loop (send s next))])))
+
+(test-case "a column with no text is only as wide as its padding"
+  (define b (laid-out (open-text table-doc)))
+  (define t (table-snip-of b))
+  (define ws (send t column-widths (send b get-dc)))
+  (check-true (<= (list-ref ws 1) (+ 2 (* 2 6))) (format "the spacer column is ~a px" (list-ref ws 1)))
+  (check-true (> (list-ref ws 0) 40) "a column with text keeps its width")
+  (kill-buffer! b))
+
+(test-case "only column headers are shaded; row headers are bold; a line break in a cell starts a line"
+  (define b (laid-out (open-text table-doc)))
+  (define t (table-snip-of b))
+  (define dc (new bitmap-dc% [bitmap (make-bitmap 600 200)]))
+  (send dc set-background "white") (send dc clear)
+  (send t draw dc 0 0 0 0 600 200 0 0 'no-caret)
+  (define px (make-bytes 4))
+  (define (white-at? x y) (send dc get-argb-pixels (exact-floor x) (exact-floor y) 1 1 px) (equal? (bytes-ref px 1) 255))
+  (define ws (send t column-widths (send b get-dc)))
+  (define w0 (car ws))
+  ;; a point inside the row header "Related party", right of its text: the paper, not the header shade
+  (check-true (white-at? (- w0 3) 70) "a row header is not shaded")
+  (check-false (white-at? (- w0 3) 4) "a column header is shaded")
+  (check-equal? (send t get-text 0 (send t get-count)) "Item\t\tAmount\tNote\nDividends payable\t\t399,506\ta b\nRelated party\t\t201,286\t")
+  (kill-buffer! b))
