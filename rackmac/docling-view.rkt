@@ -22,7 +22,7 @@
 ;; highlighter styles; a locked text% ignores style changes, so rendering and styling run with
 ;; write access. lang-docling.rkt registers the Language and its commands.
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/date
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
+         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/format.rkt" "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt" "md-style.rkt" "hook.rkt" "settings.rkt" "theme.rkt" "editor.rkt" "strike.rkt" "annotations.rkt" "document.rkt" "headings.rkt"
          (rename-in "ui/tokens.rkt" [token color-token]))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable! docling-highlight!
          docling-load! docling-save docling-rerender! docling-document-of
@@ -212,7 +212,13 @@
        (end-para!)]
       [else
        (head! (hd 'other b label depth #f place))
-       (emit! (format "[~a]" label))
+       ;; a key-value region or form: its graph as a key/value list (§11.6), read-only
+       (define-values (kvs loose) (if (and d (block-ref b)) (graph-entries (docling-item d (block-ref b))) (values #f '())))
+       (cond
+         [kvs (snip! (lambda () (new kv-snip% [entries kvs] [loose loose]
+                                     [title (if (member label '("form" "form_area")) "Form" "Key-Value Region")]))
+                     (kv-plain-text kvs loose))]
+         [else (emit! (format "[~a]" label))])
        (end-para!)]))
   (let ([page (and following (block-page (entry-block following)))])
     (when (and paged? page last-page (not (= page last-page))) (divider! page)))
@@ -548,7 +554,9 @@
      (if (or (is-a? after table-snip%) (is-a? after picture-snip%))
          (block-roles blk)
          (append '(docling-dim) (block-roles blk)))]       ; "[empty table]", "[picture]"
-    [(other) (append '(docling-dim) (block-roles blk))]
+    [(other)
+     (define after (send (paragraph-head b p) next))
+     (if (is-a? after kv-snip%) (block-roles blk) (append '(docling-dim) (block-roles blk)))]
     [(divider) '(docling-divider)]
     [else '()]))
 

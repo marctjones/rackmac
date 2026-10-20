@@ -13,7 +13,7 @@
 (require racket/list racket/string "json.rkt")
 (provide (struct-out block) (struct-out run) (struct-out cell) (struct-out comment)
          docling-document? docling-version docling-blocks docling-item docling-layers
-         parse-comment-text picture-text? float-captions)
+         parse-comment-text picture-text? float-captions graph-entries)
 
 ;; kind: 'text, 'table, 'picture or 'other (key-value and form items, shown, not modeled).
 ;; label: Docling's own label ("title", "section_header", "list_item", "caption", ...).
@@ -114,6 +114,35 @@
           (n "end_row_offset_idx" (add1 row)) (n "end_col_offset_idx" (add1 col))
           (jref c "text" "")
           (eq? (jref c "column_header" #f) #t) (eq? (jref c "row_header" #f) #t))))
+
+;; ---- key-value and form graphs ------------------------------------------------------------------
+
+;; A key-value region's or form's `graph` as a list: each key cell, in order, with the texts of the cells
+;; its links reach (`to_value` from it, `to_key` to it), and the cells no link reaches. Returns
+;; (values entries loose), entries as (cons key-text value-texts); #f entries when there is no graph.
+(define (graph-entries it)
+  (define g (and (jobj? it) (jref it "graph" #f)))
+  (cond
+    [(not (jobj? g)) (values #f '())]
+    [else
+     (define cells (let ([c (jref g "cells" '())]) (if (list? c) c '())))
+     (define links (let ([l (jref g "links" '())]) (if (list? l) l '())))
+     (define (id c) (jnumber (jref c "cell_id" #f)))
+     (define by-id (for/hash ([c (in-list cells)] #:when (id c)) (values (id c) c)))
+     (define (text-of i) (let ([c (hash-ref by-id i #f)]) (if c (jref c "text" "") "")))
+     (define values-of (make-hash))
+     (define reached (make-hash))
+     (for ([l (in-list links)])
+       (define from (jnumber (jref l "source_cell_id" #f)))
+       (define to (jnumber (jref l "target_cell_id" #f)))
+       (define-values (k v) (case (jref l "label" "") [("to_value") (values from to)] [("to_key") (values to from)] [else (values #f #f)]))
+       (when (and k v)
+         (hash-update! values-of k (lambda (vs) (cons v vs)) '())
+         (hash-set! reached k #t) (hash-set! reached v #t)))
+     (define keys (for/list ([c (in-list cells)] #:when (equal? (jref c "label" "") "key")) (id c)))
+     (values (for/list ([k (in-list keys)]) (cons (text-of k) (map text-of (reverse (hash-ref values-of k '())))))
+             (for/list ([c (in-list cells)] #:unless (or (equal? (jref c "label" "") "key") (hash-ref reached (id c) #f)))
+               (jref c "text" "")))]))
 
 ;; ---- floats: captions, rich cells, text inside pictures ----------------------------------------
 

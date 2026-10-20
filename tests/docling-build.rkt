@@ -68,7 +68,7 @@
   (list 'pictures parent children "body" "picture" prov
         `(("captions" . ,(refs captions)) ("references" . ()) ("footnotes" . ()) ("annotations" . ()))))
 ;; A key-value region: keys, each with its values: ((key value ...) ...), plus unlinked cells.
-(define (kv parent entries #:label [label "key_value_region"] #:loose [loose '()] #:prov [prov '()])
+(define (kv parent entries #:label [label "key_value_region"] #:loose [loose '()] #:prov [prov '()] #:kind [kind 'key_value_items])
   (define cells '()) (define links '()) (define n 0)
   (define (cell! label text) (set! cells (cons (obj `(("label" . ,label) ("cell_id" . ,n) ("text" . ,text) ("orig" . ,text))) cells))
     (begin0 n (set! n (add1 n))))
@@ -78,7 +78,7 @@
       (define vi (cell! "value" v))
       (set! links (cons (obj `(("label" . "to_value") ("source_cell_id" . ,k) ("target_cell_id" . ,vi))) links))))
   (for ([t (in-list loose)]) (cell! "value" t))
-  (list 'key_value_items parent '() "body" label prov
+  (list kind parent '() "body" label prov
         `(("captions" . ()) ("references" . ()) ("footnotes" . ())
           ("graph" . ,(obj `(("cells" . ,(reverse cells)) ("links" . ,(reverse links))))))))
 
@@ -104,7 +104,7 @@
           ("body" . ,(obj `(("self_ref" . "#/body") ("children" . ,(refs body)) ("content_layer" . "body")
                             ("name" . "_root_") ("label" . "unspecified"))))
           ("groups" . ,(array 'groups)) ("texts" . ,(array 'texts)) ("pictures" . ,(array 'pictures))
-          ("tables" . ,(array 'tables)) ("key_value_items" . ,(array 'key_value_items)) ("form_items" . ())
+          ("tables" . ,(array 'tables)) ("key_value_items" . ,(array 'key_value_items)) ("form_items" . ,(array 'form_items))
           ("pages" . ,(obj (for/list ([p (in-list pages)]) (cons (number->string p) (page-obj p)))))))))
 
 (define (page-obj p)

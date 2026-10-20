@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt"
+         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-kv.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
          "../rackmac/ui/layout.rkt" "docling-build.rkt")
 
@@ -454,3 +454,60 @@
   (define bare (open-text (pdf-doc #:origin #f)))
   (check-true (docling-paged? bare))
   (kill-buffer! bare))
+
+;; ---- key-value regions and forms (#516) -----------------------------------------------------------------
+
+(define (kv-snip-of b)
+  (let loop ([s (send b find-first-snip)]) (cond [(not s) #f] [(is-a? s kv-snip%) s] [else (loop (send s next))])))
+
+(define small-kv-doc
+  (docling-doc->string
+   (list (txt "#/body" "text" "Before")
+         (kv "#/body" '(("Name" "Ada Lovelace") ("Role" "Analyst" "Writer")) #:loose '("stray")))
+   #:body '("#/texts/0" "#/key_value_items/0")))
+
+(test-case "a small key-value region is a key/value list, open, standing for its text"
+  (define b (open-text small-kv-doc))
+  (define k (kv-snip-of b))
+  (check-not-false k)
+  (check-true (send k open?*))
+  (check-equal? (map car (send k drawn-lines)) '("Key-Value Region: 2 keys, 3 values — Hide" "Name" "Ada Lovelace" "Role" "Analyst" "Writer" "Other cells" "stray"))
+  (check-true (string-contains? (send b document-text) "Name\tAda Lovelace\nRole\tAnalyst\tWriter\nstray"))
+  (check-true (unchanged? b))
+  (kill-buffer! b))
+
+(test-case "a large one starts closed; a click opens it; Find sees every key either way; nothing can be typed in it"
+  (define many (for/list ([k (in-range 30)]) (list (format "Key~a" k) (format "value ~a" k))))
+  (define b (open-text (docling-doc->string (list (kv "#/body" many)) #:body '("#/key_value_items/0"))))
+  (define k (kv-snip-of b))
+  (check-false (send k open?*))
+  (check-equal? (map car (send k drawn-lines)) '("Key-Value Region: 30 keys, 30 values — Show"))
+  (check-true (string-contains? (send b document-text) "Key29\tvalue 29"))
+  (send k on-event (send b get-dc) 0 0 0 0 (new mouse-event% [event-type 'left-down]))
+  (check-true (send k open?*))
+  (check-equal? (length (send k drawn-lines)) 61)
+  (check-true (string-contains? (send b document-text) "Key29\tvalue 29"))
+  (define before (send b get-text))
+  (send b insert "x" (add1 (send b get-snip-position k)))
+  (check-equal? (send b get-text) before "the edit guard refuses typing into it")
+  (check-true (unchanged? b))
+  (kill-buffer! b))
+
+(test-case "a form is drawn the same way, titled Form"
+  (define b (open-text (docling-doc->string (list (kv "#/body" '(("Date" "2026-10-19")) #:label "form" #:kind 'form_items))
+                                            #:body '("#/form_items/0"))))
+  (check-equal? (car (map car (send (kv-snip-of b) drawn-lines))) "Form: 1 key, 1 value — Hide")
+  (check-true (unchanged? b))
+  (kill-buffer! b))
+
+(when samples-dir
+  (test-case "samples: the 10-Q's XBRL facts, closed, with their counts; open, a key and its values"
+    (define b (open-sample "grve_10q_htm.xml.json"))
+    (define k (kv-snip-of b))
+    (check-equal? (car (map car (send k drawn-lines))) "Key-Value Region: 379 keys, 1,246 values — Show")
+    (send k toggle!)
+    (define ls (map car (send k drawn-lines)))
+    (define at (index-of ls "PreferredStockValue"))
+    (check-equal? (take (drop ls at) 5) '("PreferredStockValue" "value: 10" "period: 2025-12-31" "currency: USD" "decimals: 0"))
+    (check-true (unchanged? b))
+    (kill-buffer! b)))
