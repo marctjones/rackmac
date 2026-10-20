@@ -438,9 +438,8 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
 11. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`). Structure commands already keep a
     merged-away item's comments on the item that absorbed it (`place-absorbs`).
 12. **The Reading view** (§11, 2026-10-19): thirteen issues, #508 `dl-render-tool` to #520 `dl-page-color`
-    (§11.9), in that order. `dl-rich-cells` and `dl-picture-text` fix bugs in what is built (F1, F2) and come first. Two wait on the
-    owner (`dl-style-sheet` on R4, `dl-page-color` on R5); four more build with the recommended default of an
-    R-decision, which is one setting to flip (§11.8).
+    (§11.9), in that order. `dl-rich-cells` and `dl-picture-text` fix bugs in what is built (F1, F2) and come
+    first. None waits: the owner accepted decisions R1 to R7 (§11.8) on 2026-10-19.
 
 **Changes outside Docling's files:** two. `frame.rkt`: "Paragraph" added to `menu-titles` (one line). `tests/menu-snapshot-test.rkt`: `snapshot-menu` leaves out an item
 labelled "Open with Docling…", which exists only on a Mac that has the `docling` command. Nothing else shared was
@@ -638,8 +637,9 @@ Docling checkboxes need once they are interactive (§2); the `.docx` view implem
 ## 11. Reading view: how a Docling document should look to a person (design, 2026-10-19)
 
 _Written from ten real Docling files rendered in the current view, and the same files exported by docling-core's own
-HTML serializer. Nothing here is built. The issues are in §11.9. The style sheet and the Dark Mode rule (§11.7) are
-proposals for the owner: [DESIGN.md](../DESIGN.md) is theirs, and both affect Markdown notes and the `.docx` page too._
+HTML serializer. Nothing here is built. The issues are in §11.9. **The owner accepted all seven recommendations
+(R1 to R7, §11.8) on 2026-10-19**, including the shared style sheet and the Dark Mode rule (§11.7), which also affect
+Markdown notes and the `.docx` page. [DESIGN.md](../DESIGN.md) is the owner's and does not record them yet._
 
 **The short version.** Most of the look is borrowed. Word's built-in styles and the notes view already agree on the
 heading scale, and docling-core's HTML export shows what Docling means by each label. A few decisions are specific to
@@ -843,7 +843,7 @@ Clicking expands it in place. It is read-only (editing a graph is not something 
 `document-text`, as the table snip does, so Find sees the keys and values. Its label in Structure is "Key-Value
 Region" or "Form". No sample has form items or field regions, so the tests generate them.
 
-### 11.7 One document style sheet, and one Dark Mode rule (proposed for the owner)
+### 11.7 One document style sheet, and one Dark Mode rule (decided 2026-10-19: R4, R5)
 
 **Today** three kinds of document draw text with three sets of styles. Markdown notes use `md-style.rkt`'s roles
 and named styles. Docling uses those plus its own deltas (`docling-view.rkt` `own-delta`: small, dim, divider,
@@ -863,13 +863,16 @@ white (F17). Options:
 | B | Every *document page* (Docling, `.docx`) is white paper; notes follow the appearance | like Word and Pages by default; a page looks like what prints | a Docling page has no colors of its own, so it would glare in Dark Mode for no reason |
 | C | **A page follows the appearance when Rackmac chooses its colors, and is white paper when the file does**: notes and Docling follow; `.docx` stays white. Plus one setting, **Always Use a Light Page**, that makes all three white | matches what each format can say; no change to today's behavior except the setting | two rules to explain, not one |
 
-**Recommendation: C.** Docling, like Markdown, stores no colors, so nothing in the file can clash with dark paper.
+**Recommendation: C** (accepted 2026-10-19). Docling, like Markdown, stores no colors, so nothing in the file can clash with dark paper.
 A `.docx` file can, so its page stays as the author saw it. The setting serves people who want Word's behavior
 everywhere. Pictures need no rule: they keep their own pixels on either paper.
 
-### 11.8 Decisions for the owner
+### 11.8 Decisions for the owner (all decided 2026-10-19)
 
-| # | Decision | Options | Recommendation |
+The owner accepted every recommendation in this table on 2026-10-19 ("Accept the seven recommended defaults R1 to R7
+in DOCLING-MODE-DESIGN.md §11.8"). The last column is therefore the decision.
+
+| # | Decision | Options | Decided |
 |---|---|---|---|
 | R1 | The default view of a Docling document | Reading / Structure | **Reading**; Structure is one toggle away and remembered |
 | R2 | Page headers and footers by default | hidden in Reading (docling-core's default) / dimmed, as now | **Hidden in Reading**, shown in Structure |
@@ -881,8 +884,8 @@ everywhere. Pictures need no rule: they keep their own pixels on either paper.
 
 ### 11.9 Implementation steps (issues)
 
-Filed 2026-10-19 with `track:2`, a size and a model label. `waiting:owner` is on the two that cannot start without
-an R-decision; the others name the decision whose recommended default they build, which the owner can flip.
+Filed 2026-10-19 with `track:2`, a size and a model label. The Decision column names the R-decision each step builds;
+all seven were decided the same day, so none waits (`waiting:owner` was taken off #519 and #520).
 Order is the suggested build order. Every step keeps the byte-identical round trip (§8, Phase 1 checks) and the lens
 laws (`docling-*-law-test`).
 
@@ -899,5 +902,5 @@ laws (`docling-*-law-test`).
 | `dl-kv-view` | Key-value and form regions as a key/value list, collapsed when large (F11) | M | sonnet | R7 | #516 |
 | `dl-check` | Check Conversion: the checker and the Structure marks (§11.5) | M | opus | — | #517 |
 | `dl-check-fixes` | Fix Accents, Remove Letter Spacing, Use Original Text, Delete Text in Picture (F12, F13) | M | sonnet | — | #518 |
-| `dl-style-sheet` | One document style sheet for notes, Docling and `.docx` (§11.7) | M | opus | R4, waits | #519 |
-| `dl-page-color` | The Dark Mode rule and Always Use a Light Page (§11.7) | S | sonnet | R5, waits | #520 |
+| `dl-style-sheet` | One document style sheet for notes, Docling and `.docx` (§11.7) | M | opus | R4 | #519 |
+| `dl-page-color` | The Dark Mode rule and Always Use a Light Page (§11.7) | S | sonnet | R5 | #520 |
