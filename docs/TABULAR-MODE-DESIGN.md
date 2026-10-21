@@ -12,8 +12,15 @@ Decisions still open are in §10._
 
 ## Status and next steps (2026-10-17, after the spike)
 
-_For the session that continues this work from `main`. The owner has not approved this design, so only the
-spike and the corpus have been done; no app code exists._
+_For the session that continues this work from `main`. Only the spike and the corpus have been done; no app code
+exists._
+
+**Owner decisions (2026-10-21).** The owner **approved this design** (§10's decisions 2–13 and 15) and its ownership
+rows (§2.7), which are now in DESIGN.md §1. **Grid: `NSTableView`, provisional** on B5's native key pass in the live
+checks (#466, the owner's, at the keyboard); `tab-grid` is built on it, and the painted grid stays the fallback if B5
+fails. **Windows-1252** replaces Latin-1 for non-UTF-8 files with bytes 0x80–0x9F (§2.7 request d; Track 0's #434).
+`tab-model` (#468) and the other phase 0 items can start now. Still the owner's: the live checks (#466) and the Excel
+and Sheets files (#467).
 
 **Done.**
 - The design, in three commits on `tabular-mode-design` (229d816 first draft, superseded; 50ddf70 the revision for the
@@ -43,8 +50,8 @@ spike and the corpus have been done; no app code exists._
 6. Phase 2, the commands: `tab-rows-cols`, `tab-clipboard`, `tab-fill`, `tab-sort-filter`, then `tab-find`,
    `tab-dedupe`, `tab-split-merge`, `tab-types` and `tab-hosts`.
 
-**Blocked on the owner:** the design's approval, the grid choice, Windows-1252, the ownership rows (DESIGN.md §1 is
-the owner's), Excel and Sheets files.
+**Blocked on the owner:** only the live checks (#466) and the Excel and Sheets files (#467); the design, the grid
+choice (provisional), Windows-1252 and the ownership rows were decided on 2026-10-21 (above).
 
 **Where the other tracks stand** (unchanged): Track 0's code is on `main` (684262e, e67ec8f); only Windows-1252 waits.
 Track 2 agreed to build `dl-table-edit` on `table/model.rkt` and `table/ops.rkt` (§2.7); Tracks 1 and 3 were asked and

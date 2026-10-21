@@ -771,12 +771,16 @@ current document.
 
 ### 13.4 Waiting on the owner
 
-- library/sidebar.rkt, which blocks the rest of `tfs-panels`. Its Outline refresh line was already changed once,
-  for `'headings-changed`.
-- Show Definition for everyone (today, on right-click) or behind a "Show developer items" setting (§12 item 6).
-- The panel API at API version 1 (today: exported, with `panel-` names) or marked experimental (§12 item 5).
-- Shared foundations item 8 (comments and tracked changes in files). The Comments panel already handles it: a
-  provider's `#:editable` reason turns the changing actions off.
+**Answered by the owner on 2026-10-21:**
+- **library/sidebar.rkt belongs to Track 3** (#460). The rest of `tfs-panels` can proceed. Its Outline refresh line was
+  already changed once, for `'headings-changed`.
+- **Show Definition goes behind a "Show developer items" setting**, off by default (§12 item 6): lawyers and other
+  professionals don't see code in their menus; people who write extensions turn it on.
+- **The panel API ships marked experimental**, not at API version 1, until a second extension uses it (§12 item 5).
+
+Still open: who owns ui/palette.rkt and cheatsheet.rkt (#461); where the new commands go in the menus (#463); the
+Settings dialog's per-Language UI (#464). Shared foundations item 8 was approved on 2026-10-18; the Comments panel
+already handles it: a provider's `#:editable` reason turns the changing actions off.
 
 ### 13.5 Gotchas for a fresh session
 

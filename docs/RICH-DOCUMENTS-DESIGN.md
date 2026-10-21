@@ -43,7 +43,7 @@ rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128):
 1. Merge the branch into `main` (the lead session's job), then continue fresh sessions from `main`.
 2. The `.docx` banner's sentence is cut off in a 1,100 pt window with the Comments panel open: shorten it or let it
    wrap (a two-line `message%`, or a painted label).
-3. #448 `rd-view-edit` (L, Opus): typing in the view; per-paragraph re-projection first (one Accept on 4,000
+3. #448 `rd-view-edit` (L, Opus): typing in the view (unblocked: the owner confirmed #524's four rules on 2026-10-21); per-paragraph re-projection first (one Accept on 4,000
    paragraphs re-projects everything in 0.65 s).
 4. #527 leftovers: an author-colour swatch (needs a painted list), a When column (changes every panel; Track 3's call).
 5. #528 leftover (Track 2's files): the docling-* commands' `#:when` from `rackmac/document-kind.rkt`.
@@ -236,9 +236,10 @@ tests/lib-sidebar-test.rkt, tests/app-icon-test.rkt, .github/workflows/test.yml,
 docs/DEVELOPMENT.md, rackmac/info.rkt. This session touched none of Track 0's or Track 3's files.
 
 **Open decisions and checks for the owner:**
-1. Judgement calls in rd-ops the owner may want to change (each is one rule in `ops.rkt`): the later paragraph survives
-   a join; untracked deletion removes text inside revisions; typing inside someone's insertion is outside it; a point
-   comment is allowed.
+1. ~~Judgement calls in rd-ops~~ **confirmed by the owner on 2026-10-21 (#524), all four as built** (each is one rule
+   in `ops.rkt`): the later paragraph's properties survive a join; an untracked deletion also removes text inside
+   existing revisions; text typed inside someone else's insertion lands outside it, attributed to the person typing;
+   a comment may be attached to a single point. No test changes. `rd-view-edit` (#448) can start.
 2. Checks at the keyboard, in the real view (unverified): input methods, dictation, autocorrect and smart quotes;
    ⌘S/⌘W while the view has focus; a real click in and out; trackpad scrolling.
 3. **Checks that need Word** (unverified; Word is not installed on the development Mac): Word opens our saved files, and

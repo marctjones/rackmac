@@ -10,8 +10,8 @@ owner, and how the sessions work together._
   unmerged work, and the combined run passed: app 1,560, rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128.
   The owner's own uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and untracked
   `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
-- **Not pushed.** `main` is 238 commits ahead of `origin/main` (last pushed 2026-09-28). Ask the owner about
-  pushing before anything else; nothing is pushed without their word.
+- **Pushed.** The owner said push on 2026-10-21: `origin/main` is at `78db988`. Later merges stay local until the
+  owner says push again.
 - **The built app.** `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (it works again since
   `d7a5259`); `open dist/Rackmac.app` runs it with "Rackmac" in the menu bar.
 - **Merged since 2026-10-19:** the Docling editor's structure, lists and Reading view (#454–#459, #508–#520); the
@@ -19,20 +19,24 @@ owner, and how the sessions work together._
   pane (#498, #527), resolving tracked changes on a `.docx` (#526); menus and toolbars that follow the active tab
   (UI-DESIGN §2.10.1, #528 except its Docling part); normal macOS toolbar spacing; the opt-in dark `.docx` page;
   the Emacs preset removed from the plan (its 63 issues closed).
-- **Owner decisions and checks waiting** (label `waiting:owner`), in the order that unblocks most:
-  1. Track 4's design and grid choice (unblocks 22 `tab-*` issues and `dl-table-edit` #456).
-  2. #524, the four `.docx` editing rules (gates `rd-view-edit` #448, the GUI editing milestone E23.M3).
-  3. Track 3's three: #460 (library/sidebar.rkt), Show Definition's audience, the panel API's stability; then #461,
-     #463, #464.
-  4. #434 Windows-1252; #445 the other markup views; #522 the PDF renderer comparison; #494/#492 Pollen preview.
-  5. Checks only the owner can make: #529 (menus in the live app), #505 (keyboard in the `.docx` view), #506 (Word).
+- **Owner decisions of 2026-10-21** (recorded in each track's design doc; `waiting:owner` removed from the issues
+  they freed): Track 4's design approved, its ownership rows added to DESIGN.md §1, grid `NSTableView` provisional on
+  B5; #524's four `.docx` editing rules confirmed as built (#524 closed, #448 free); library/sidebar.rkt is Track 3's
+  (#460); Show Definition behind a "Show developer items" setting; the panel API ships experimental; #434
+  Windows-1252 approved.
+- **Still waiting on the owner** (label `waiting:owner`): #461 (ui/palette.rkt, cheatsheet.rkt), #463, #464 (Track 3);
+  #445 the other markup views; #522 the PDF renderer comparison; #494/#492 Pollen preview; #467 Excel and Sheets
+  files. Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
+  the `.docx` view), #506 (Word).
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
-  1. `rd-view-edit` (#448, Opus, high) once #524 is answered: typing in the `.docx` view.
+  1. `rd-view-edit` (#448, Opus, high): typing in the `.docx` view.
   2. Bugs: #525 (New Note at launch into a missing Library folder), #530 (sidebar click test flake under load).
   3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
   4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
      tags #296 and Library search #306; the app wiring of the new library (#521).
-  5. Track 4's model (#468) the day its design is approved.
+  5. Track 4's model (#468, Sonnet, high): approved 2026-10-21, can start now; touches no shared file.
+  6. Track 0's Windows-1252 (#434, Sonnet): `fileio.rkt`, small.
+  7. Track 3: `tfs-panels-sidebar` (#460) and Show Definition behind its setting (Opus, medium).
 - **How to lead cheaply.** One fresh session per piece; the lead merges after one combined run with the owner's
   go-ahead, closes issues, updates this page, and hands over before its context gets large.
 
@@ -71,11 +75,11 @@ owner, and how the sessions work together._
 
 | Track | What | Plan (status section) | On `main` | Next, in order | Waits on the owner |
 |---|---|---|---|---|---|
-| 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding, once Track 4 is approved | Windows-1252 |
+| 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding (#434), approved 2026-10-21 | — |
 | 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | E23.M2's `rd-ops`, `rd-save` and `rd-view-budget` merged at `eb72411` (2026-10-19). Next: E23.M3, `rd-view-edit` (#448) on Opus, after the owner's four rules (#524); `rd-save-copy-reason` (#523); the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
 | 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11; R1–R7 decided) is **built and merged** at `6233d1f` (#508–#520, left open for whoever closes issues; §11.10 lists the commits). `dl-oracle` has now run against a real docling-core and found one save-half bug, fixed (#453). Next: `dl-comments-edit` (#457); `dl-table-edit` after Track 4's model | — |
-| 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | library/sidebar.rkt; Show Definition's audience; the panel API's stability |
-| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | approval of the design and the grid choice; Windows-1252; its ownership rows |
+| 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | decided 2026-10-21 (sidebar.rkt is Track 3's; Show Definition behind a setting; panel API experimental); left: #461, #463, #464 |
+| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | design, ownership rows, grid (provisional) and Windows-1252 approved 2026-10-21; left: the live checks #466, Excel and Sheets files #467 |
 
 Also on `main` from 2026-10-17: `1ff2900` (5110adc, the extension guard on an uncompiled checkout); `a2e47f9`
 (0724672, the Pollen page preview proposal in docs/PUBLISHING-DESIGN.md); `a87237d` (1345011, Start Pollen Server
@@ -122,21 +126,21 @@ on `'theme-changed`; `rd-tabs-view` should take table colors from `table-palette
 
 ## Waiting on the owner
 
-0. **New, 2026-10-19:** the four editing rules `rd-ops` chose (#524); the side-by-side check of the new PDF renderer
+0. **New, 2026-10-19:** ~~the four editing rules `rd-ops` chose (#524)~~ confirmed 2026-10-21; the side-by-side check of the new PDF renderer
    before Export as PDF… switches (#522).
 
 1. ~~**Comments and tracked changes in files**~~ (Shared foundations item 8): approved as worded on 2026-10-18 and
    recorded in DESIGN.md §1 and docs/PRODUCT.md. `rd-ops` (Track 1) and `dl-comments-edit` (Track 2) can start.
-2. **Track 4's design,** with the ownership rows it proposes for DESIGN.md §1.
-3. **Windows-1252** instead of Latin-1 for non-UTF-8 files with bytes 0x80–0x9F (Track 4's request, Track 0's code).
-4. **Track 3's three:** rackmac/library/sidebar.rkt; Show Definition for everyone or behind a setting; the panel API
-   at API version 1 or marked experimental.
+2. ~~**Track 4's design**~~ approved 2026-10-21, its ownership rows now in DESIGN.md §1.
+3. ~~**Windows-1252**~~ approved 2026-10-21 (#434).
+4. ~~**Track 3's three**~~ decided 2026-10-21: sidebar.rkt is Track 3's; Show Definition behind a setting; panel API
+   experimental.
 7. **Files no track owns:** `library/sidebar.rkt` (item 4), `library/index.rkt` (Track 1 asks for `.docx` indexing
    through `docx-search-text`), `ui/palette.rkt` and `cheatsheet.rkt` (Track 3's shortcuts rows in Help > Keyboard
    Shortcuts). Track 1's merge already changed `ui/palette.rkt` and `ui/find-bar.rkt` for Track 3's requests.
 8. **The Pollen preview proposal:** remembered trust per project (it recommends option B, Preview only, never the
    server), and whether to use an HTML parser instead of closing void elements before the strict reader.
-9. **Track 4's grid choice** after the spike: `NSTableView` by §9's rule, provisional on the live checks.
+9. ~~**Track 4's grid choice**~~ `NSTableView`, provisional on B5 in the live checks (#466), 2026-10-21.
 5. **Checks at the keyboard** (Track 1): input methods, dictation, autocorrect and smart quotes in the `.docx` view;
    ⌘S and ⌘W reaching the menus while it has focus. Checks that need Word, which the development Mac lacks.
 6. ~~DESIGN.md:593, "never writes to a `.docx`"~~: updated 2026-10-19 with the owner's go-ahead, with §1 item 9

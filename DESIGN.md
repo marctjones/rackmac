@@ -71,9 +71,14 @@ one small change that builds items 2 to 4 and 7._
    | Kind | Owner | Derived from it |
    |---|---|---|
    | Markdown, plain text, code | the `text%` (`buffer%`) | the file, the parse tree, the Formatted view's styles |
-   | Docling JSON | the `text%` plus its item-head snips | the Docling model, built at save; the file |
+   | Docling JSON | the `text%` plus its item-head snips; a table item's snip carries a table-model value, replaced on each edit | the Docling model and its tables' `data`, built at save; the file |
    | `.docx` | the core model (`rackmac-docx`) | the view's text storage; the file |
    | Text-first files (settings, shortcuts) | the file's text | the parsed objects; the native controls that show them |
+   | Table documents (`.csv`, `.tsv`, `.tab`; any table saved this session in another table format) | the table model (`rackmac/table/`), held by `table-document%` | the grid; the text view; the file, written by the current format's serializer |
+
+   A note's pipe table, while Edit Table in Grid is open, is a table-model value derived from the `text%` and
+   written back to it as one patch (approved by the owner with Track 4's design, 2026-10-21;
+   `docs/TABULAR-MODE-DESIGN.md` §2.7).
 
 2. **Load and save through a codec that works on bytes.** A Language may supply a codec with two halves: bytes to
    editor content on load, and document to bytes on save. The default is today's path (`decode-file` then insert;
@@ -133,6 +138,7 @@ one small change that builds items 2 to 4 and 7._
 | `command.rkt`, `settings.rkt`, `store.rkt`, `ui/settings-dialog.rkt`, Activity in `editor.rkt`, the panel API and the annotation panel | Track 3 | Tracks 1 and 2 show their comments in the shared panel |
 | `commands.rkt`, `frame.rkt`, `current-document` in `editor.rkt` | Track 1, at `rd-surface`, after Track 3's panel API | — |
 | `headings.rkt`, `library/outline.rkt` | Track 3 makes headings a Language capability | Track 2 implements it for Docling |
+| `rackmac/table/` (`model.rkt`, `ops.rkt`, `formats.rkt`, `delimited.rkt`, `docling.rkt`, `markdown.rkt`, `clipboard.rkt`), `table-document.rkt`, `lang-table.rkt`, `ui/grid.rkt`; the refactors of `md-table-model.rkt` and `paste-table.rkt` | Track 4 (approved by the owner, 2026-10-21) | Track 2 adopts `table/model.rkt` and `table/docling.rkt` in `docling-table.rkt` at `dl-table-edit`; Track 3's sidebar `table-view` may call `ui/grid.rkt`'s cell painter |
 | `modes.rkt`, `app.rkt` | whichever track lands first; one `require` line per track | — |
 | `DESIGN.md` §1, `docs/PRODUCT.md` | the owner | — |
 
