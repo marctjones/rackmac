@@ -1,9 +1,40 @@
 # Parallel tracks: status board
 
-_Updated 2026-10-19 by the lead session (third round of merges, below), then by Track 2's Reading view session
-(its merge, below). Read this first in any session that continues a track. Each track's design
+_Updated 2026-10-21 by the lead session that handed over to a fresh lead. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
+
+## Start here (2026-10-21)
+
+- **State.** Local `main` is at the merge of everything (`fa1b060` and this docs commit): no session branch holds
+  unmerged work, and the combined run passed: app 1,560, rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128.
+  The owner's own uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and untracked
+  `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
+- **Not pushed.** `main` is 238 commits ahead of `origin/main` (last pushed 2026-09-28). Ask the owner about
+  pushing before anything else; nothing is pushed without their word.
+- **The built app.** `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (it works again since
+  `d7a5259`); `open dist/Rackmac.app` runs it with "Rackmac" in the menu bar.
+- **Merged since 2026-10-19:** the Docling editor's structure, lists and Reading view (#454–#459, #508–#520); the
+  rackmac-markdown library lane (E20); the `.docx` editing core (E23.M2), Track Changes toolbar, menu and changes
+  pane (#498, #527), resolving tracked changes on a `.docx` (#526); menus and toolbars that follow the active tab
+  (UI-DESIGN §2.10.1, #528 except its Docling part); normal macOS toolbar spacing; the opt-in dark `.docx` page;
+  the Emacs preset removed from the plan (its 63 issues closed).
+- **Owner decisions and checks waiting** (label `waiting:owner`), in the order that unblocks most:
+  1. Track 4's design and grid choice (unblocks 22 `tab-*` issues and `dl-table-edit` #456).
+  2. #524, the four `.docx` editing rules (gates `rd-view-edit` #448, the GUI editing milestone E23.M3).
+  3. Track 3's three: #460 (library/sidebar.rkt), Show Definition's audience, the panel API's stability; then #461,
+     #463, #464.
+  4. #434 Windows-1252; #445 the other markup views; #522 the PDF renderer comparison; #494/#492 Pollen preview.
+  5. Checks only the owner can make: #529 (menus in the live app), #505 (keyboard in the `.docx` view), #506 (Word).
+- **Recommended next work** (each its own session from `main`, briefed with its track's status section):
+  1. `rd-view-edit` (#448, Opus, high) once #524 is answered: typing in the `.docx` view.
+  2. Bugs: #525 (New Note at launch into a missing Library folder), #530 (sidebar click test flake under load).
+  3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
+  4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
+     tags #296 and Library search #306; the app wiring of the new library (#521).
+  5. Track 4's model (#468) the day its design is approved.
+- **How to lead cheaply.** One fresh session per piece; the lead merges after one combined run with the owner's
+  go-ahead, closes issues, updates this page, and hands over before its context gets large.
 
 ## How the tracks work
 
