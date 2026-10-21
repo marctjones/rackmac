@@ -10,10 +10,85 @@ CS, headless (scripts summarized at the end). Numbers that are estimates rather 
 decision recorded here: a generic table model owns a table, and every file format is a serializer of it (§0).
 Decisions still open are in §10._
 
-## Status and next steps (2026-10-17, after the spike)
+## Status and next steps (2026-10-21, after `tab-model`)
 
-_For the session that continues this work from `main`. Only the spike and the corpus have been done; no app code
-exists._
+_For the session that continues this work from `main`. The spike, the corpus and `tab-model` (the model and its
+operations) are done; no reader, serializer or UI exists yet._
+
+**`tab-model` (#468), built 2026-10-21** on branch `claude/fervent-ptolemy-7b9720`: `rackmac/table/model.rkt`,
+`rackmac/table/ops.rkt`, `tests/table-model-test.rkt`, `tests/table-ops-test.rkt` (the property tests and the
+1 M-row timing), `tests/table-helpers.rkt` (toy tables and random tables). Commit `5e28825` (code and tests), then this section. 43 new tests, no change to any other test. What it decided, beyond §2:
+
+- **One mutable table, one implementation.** `apply-op! table op` changes the table in place and returns
+  `(values inverse change)`; an operation fits only the state it was built on (positions are positions in that
+  state). A Docling host builds ops on `table-copy` and keeps whichever table it likes; a copy shares the row
+  structs (immutable) and the id counters, so ids stay unique across copies and a row keeps its id when the snip is
+  replaced. Redo is the inverse of the inverse.
+- **Version is monotonic and every apply is logged, undo and redo included** (`document<%>`'s `edit-version`
+  "changes with every edit"; `buffer%` does the same). `table-changes-since v` returns the `change`s after `v`
+  (rows and columns touched, `structure?` when the grid must lay out again), or `#f` if `v` is older than the log
+  (the last 8,192). "Modified since save" is the host's: save records a version.
+- **Rows are immutable structs** `(id src start end term cache extras edited?)`. `src` is a shared `source` (the text
+  as read, the reader's `parse`, and a `tag` naming the format and dialect), so a row's provenance can never be
+  stale: undo puts the old struct back. An edited row keeps its slice and gets `edited?`; a sorted or moved row is
+  the same struct. `row-verbatim?` plus `table-columns-pristine?` (columns still the source's, none added) say a
+  row may be written as its slice. A writer must also compare `source-tag` with the format it is writing.
+- **The column map is the `columns` vector** (display order). `column-src` is the index into a row's parsed cells,
+  or `#f` for an added column, whose values are the rows' `extras` (column id → cell). Column operations never touch
+  or parse a row; a deleted source column is only hidden, so undo brings it back whole. A cell past the end of a
+  ragged row reads as the empty cell.
+- **`cell-extra` is opaque to the model** and survives a text edit. The delimited reader should keep `(token . text)`
+  (the token as written, the text it decoded to) and a writer uses the token only while the text is unchanged;
+  Docling keeps the cell's JSON object there. Flags are `cell-column-header?`, `-row-header?`, `-row-section?`.
+- **Operations** (`op:` builders; every one has an exact inverse): `set-cells` (string or cell per `(row col value)`),
+  `insert-rows` (`#:texts`), `delete-rows`, `move-rows`, `sort-rows` (stable, keys `(col 'ascending|'descending
+  [compare])`, blanks last, header never moved, `natural-compare` by default), `insert-columns`, `delete-columns`,
+  `move-columns`, `set-header-rows`, `set-column-props` (type, align, choices, date format), `set-merges`,
+  `set-meta`/`remove-meta`, `split-column`, `merge-columns`, and `compose` (many edits, one step) and `sequence`
+  (steps built one from the other). Builders refuse with a reason fit to show (`exn:fail:table-refused`, or `try-op`
+  → `refusal`): a sort or move through a cell merged across rows, a move across the header's edge, split or merge
+  of a column a merge crosses.
+- **Merges (§5.7)**: inserting inside a merge grows it, next to it shifts it; deleting shrinks it and drops it at one
+  slot or none; deleting its first row or column moves its cell to the next slot it covers; a merge of one line goes
+  with its line through a sort or move. Rows inserted inside the header are header rows. The merge list before and
+  after is in the operation, so no inverse computes anything.
+- **Anchors**: `make-cell-ref t row col [offset]` gives `(cell-ref locator text)`, the locator exactly
+  `((row-id . column-id) . offset)`. `resolve-cell-ref` returns a `cell-pos`, or `'row-deleted`, `'column-deleted`
+  or `'text-changed` (decision 2: resolve the ids, compare the old text); `resolve-cell-locator` checks ids only.
+  `table-document%` wraps these; the model does not require `document.rkt`.
+
+**The model's API for `tab-delimited`** (and for Track 2's `dl-table-edit`):
+- Read: `(source text parse tag)` with `parse : text start end → (vectorof cell)` (cells' `extra` as above), then
+  `(make-table #:rows (list (lazy-row src start end term) ...) #:columns n #:source-width n #:header-rows h
+  #:meta (hasheq ...))`. `term` is the row's own terminator, `#f` for a last row that had none. Put the table's
+  majority and final line endings in `#:meta` (`'eol`, `'final-eol`): the model keeps them, a writer reads them.
+  Rows given directly, as Docling's and Markdown's readers will, are a `(vector cell ...)` in the list; merges go in
+  `#:merges`, and the ids of rows and columns are 0, 1, 2 ... in order.
+- Write: for each row position `(table-row t i)`: `(and (row-verbatim? r) (table-columns-pristine? t) (equal?
+  (source-tag (row-src r)) my-tag))` → the slice `(substring (source-text (row-src r)) (row-start r) (row-end r))`
+  plus `(row-term r)` (or `'eol` when `#f`; the last row takes `'final-eol`); otherwise cells by `(table-cell t i c)`.
+- Dl-table-edit: `(table-copy t)`, `op:...`, `apply-op!`, then read the result with `table-cell`,
+  `table-merges`, `table-header-rows` and the cells' flags and `extra`.
+- Not provided, on purpose: a "rebase onto the text just saved". Moving provenance after a save would change the
+  source indexes of columns and break every inverse on the undo stack. An edited row stays `edited?` and is
+  re-tokenized at each save; a table whose columns changed re-tokenizes every row (the design's own cost, §2.4).
+- Measured on this Mac (quiet): at 1,000,000 lazy rows a cell edit and its undo are each under 0.01 ms (the test's
+  budget is 15 ms, CI's 3x margin on §8's 5 ms), a row insert in the middle about 1 ms.
+
+**Gotchas from `tab-model`.**
+- `set-cells` at a covered slot of a merge is allowed; keeping the grid from doing it is the grid's job.
+- `merge-columns` joins the header rows' names too (the first column keeps the joined text), so Split then Merge with
+  the same separator is the identity for the body only; the header becomes "Name 1; Name 2".
+- Parsed cells are cached per row and never evicted; at a million rows that is the memory risk 3 describes. An
+  eviction policy belongs in `tab-bench` if it shows up.
+- The toy parser in `tests/table-helpers.rkt` splits on commas without quoting, so test data with a comma in a cell
+  is two cells.
+- Redo is not a separate stack: the host keeps the inverse that `apply-op!` returned for an undo.
+
+**Next for Track 4** (as below): `tab-delimited`, `tab-docling` and `tab-markdown` can start now, in parallel (they
+share nothing but the model); then `tab-formats`; Track 2's `dl-table-edit` can start once `tab-docling` exists.
+
+_Earlier status, 2026-10-17, after the spike:_
 
 **Owner decisions (2026-10-21).** The owner **approved this design** (§10's decisions 2–13 and 15) and its ownership
 rows (§2.7), which are now in DESIGN.md §1. **Grid: `NSTableView`, provisional** on B5's native key pass in the live
