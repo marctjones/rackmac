@@ -30,7 +30,7 @@ _Changed 2026-09-25._
 - **Formatted or Source, per document.** Any Markdown document switches between the formatted view and plain
   Markdown source (View menu, a Format-group button, a status segment, ⌥⌘U as in Chrome's View Source); the choice
   is remembered per document; the same formatting keys edit the same characters in both (§2.2.1).
-- **Theme: Skeptical Engineering** (§1.0). Paper for documents, the dark bench for the Library, moss as the one
+- **Theme: Skeptical Engineering** (§1.0). Paper for documents, the bench for the Library, moss as the one
   accent, IBM Plex (Serif for notes, Mono for code, Sans for painted chrome text), Workbench drafting icons. Native
   controls stay native; the theme lives on the surfaces we paint.
 - **Color:** the one token module for what we paint, light ("Paper") and dark ("Bench"). No new roles were needed
@@ -50,9 +50,13 @@ _Changed 2026-09-25 (new)._ Rackmac takes its look from the Skeptical Engineerin
 workshop's other desktop apps build against. Mockup: macOS Paper and Bench, Windows 11 Paper (the owner's design
 canvas, "Rackmac UI — Skeptical Engineering"). What that means inside our scope rules:
 
-- **Paper and bench.** Documents sit on `paper` (warm off-white, not white). The Library sidebar (§2.1) is the dark
-  `bench`, the same in both appearances. The brand's bench-colored *title bar* is not possible: the title bar and
-  menu bar are native, and stay so.
+- **Paper and bench.** Documents sit on `paper` (warm off-white, not white). The Library sidebar (§2.1) is the
+  `bench`. _Changed 2026-10-20 (the owner: "the whole app is either dark or light theme based on the automatic
+  setting or the manual setting"):_ the bench follows the appearance like everything else, a step below the paper in
+  Light (`paper-sunk`) and the dark bench in Dark; it was dark in both. View ▸ Editor Theme (System, Light, Dark)
+  sets the whole app: what we paint from the tokens, and the native controls and menus, through NSApplication's
+  appearance (`rackmac/appearance.rkt`; System leaves it to macOS). The brand's bench-colored *title bar* is not
+  possible: the title bar and menu bar are native, and stay so.
 - **Modern macOS and Windows 11, by layout and not by effects.** From the platforms we take what the brand allows:
   a sidebar-plus-content window, a single toolbar row of native buttons, the platform's own title bar, menus and
   control font, 4 px spacing, generous document margins, keyboard access everywhere. We do not imitate Mica,
@@ -106,8 +110,8 @@ takes (the light value is the token's light value, the dark value its dark value
 | `status-bg` | #EFEFE9 | #242422 | `paper-sunk` | status bar: one step off the page, ruled above |
 | `comment` / `string` / `constant` / `keyword` | #686860 / #6A6030 / #505048 / #3A5C3A | #909088 / #D8C890 / #A0A090 / #A0C0A0 | `ink-quiet` (italic) / `ochre-ink` / `ink-muted` / `moss-ink` | syntax coloring in code Languages |
 | `heading` / `face-error` | #1C1C1C / #7A3526 | #E0E0D8 / #E0A090 | `ink` (bold) / `rust-ink` | note headings; lexer errors |
-| `bench` / `bench-heading` / `bench-text` / `bench-rule` | #1C1C1C / #E0E0D8 / #A0A090 / #505048 | #141413 / same / same / same | `bench-*` | the Library sidebar (§2.1): the workbench does not change when the lights go down |
-| `bench-hover` | #242422 | #242422 | ours (`paper-sunk` dark) | the fill of the selected sidebar row; the system has no bench equivalent of its "sunk fill" for a selection |
+| `bench` / `bench-heading` / `bench-text` / `bench-rule` | #EFEFE9 / #2A2A28 / #505048 / #DCDCD4 | #141413 / #E0E0D8 / #A0A090 / #505048 | light: `paper-sunk`, `ink-body`, `ink-muted`, `rule`; dark: `bench-*` | the Library sidebar (§2.1); light with the app since 2026-10-20 |
+| `bench-hover` | #E2E2DA | #242422 | ours | the fill of the selected sidebar row, a step below the bench |
 
 As built (`rackmac/ui/tokens.rkt`): the match colors are ours (the system's `ochre-tint` is too faint to find text
 by), picked so that `text` on them stays above 4.5:1; dark `match-current` was darkened from the first choice when

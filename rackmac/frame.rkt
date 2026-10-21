@@ -311,6 +311,8 @@
                         (send status-bar refresh)))
 
   (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
+  ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
+  (add-hook! 'theme-changed (lambda () (send toolbar rebuild!)))
   ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
   ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
   ;; buttons are re-asked when the keyboard moves between the document and a list.

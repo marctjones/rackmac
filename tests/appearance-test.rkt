@@ -5,7 +5,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/appearance.rkt" "../rackmac/settings.rkt" "../rackmac/theme.rkt"
-         "../rackmac/hook.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt")
+         "../rackmac/hook.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
+         "../rackmac/toolbar-defaults.rkt")
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-appearance~a" 'directory))))
 (define f (make-main-frame))                 ; hidden: show is never called
@@ -80,4 +81,39 @@
   (define items (send m get-items))
   (check-equal? (map (lambda (i) (send i get-label)) items) '("Use System Setting" "Light" "Dark"))
   (check-equal? (map (lambda (i) (send i is-checked?)) items) '(#f #f #t))
+  (setting-set! 'editor-theme 'system))
+
+;; ---- the whole app follows the one choice (2026-10-20) -------------------------------------------
+
+(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic)
+;; NSApplication's appearance as AppKit holds it: its name, or #f when the app follows macOS.
+(define (app-appearance-name)
+  (start-atomic)
+  (define a (tell (tell (objc_lookUpClass "NSApplication") sharedApplication) appearance))
+  (define n (and a (tell #:type _string (tell a name) UTF8String)))
+  (end-atomic)
+  n)
+
+(test-case "the native controls and menus follow the setting: Light and Dark set the app's appearance, System leaves it to macOS"
+  (setting-set! 'editor-theme 'light)
+  (check-eq? (current-app-appearance) 'light)
+  (check-equal? (app-appearance-name) "NSAppearanceNameAqua" "a light window even in Dark Mode")
+  (setting-set! 'editor-theme 'dark)
+  (check-eq? (current-app-appearance) 'dark)
+  (check-equal? (app-appearance-name) "NSAppearanceNameDarkAqua")
+  (setting-set! 'editor-theme 'system)
+  (check-eq? (current-app-appearance) 'system)
+  (check-false (app-appearance-name) "System: AppKit follows macOS itself"))
+
+(test-case "a change of appearance rebuilds the toolbar, whose icons carry the label colour they were drawn in"
+  (define (pump) (for ([i 10]) (sleep/yield 0.01)))
+  (send f resize 1100 700)
+  (setting-set! 'editor-theme 'light)
+  (pump)
+  (define before (send (main-toolbar) button-for 'open-file))
+  (check-not-false before)
+  (setting-set! 'editor-theme 'dark)
+  (pump)
+  (check-not-false (send (main-toolbar) button-for 'open-file))
+  (check-not-eq? (send (main-toolbar) button-for 'open-file) before)
   (setting-set! 'editor-theme 'system))

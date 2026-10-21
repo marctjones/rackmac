@@ -33,9 +33,13 @@
                 'keyword "#3A5C3A"          ; moss-ink
                 'heading "#1C1C1C"          ; ink, drawn bold
                 'face-error "#7A3526"       ; rust-ink
-                ;; the workbench (Library sidebar): the same in both appearances by intent
-                'bench "#1C1C1C" 'bench-heading "#E0E0D8" 'bench-text "#A0A090" 'bench-rule "#505048"
-                'bench-hover "#242422")    ; ours: the selected sidebar row (paper-sunk, dark)
+                ;; the workbench (Library sidebar): light with the rest of the app since 2026-10-20 (the
+                ;; owner: the whole app is light or dark), a step down from the paper, as macOS sidebars are
+                'bench "#EFEFE9"            ; paper-sunk
+                'bench-heading "#2A2A28"    ; ink-body
+                'bench-text "#505048"       ; ink-muted
+                'bench-rule "#DCDCD4"       ; rule
+                'bench-hover "#E2E2DA")    ; ours: the selected sidebar row, a step below the bench
    'dark  (hash 'surface "#1C1C1C" 'text "#C8C8C0" 'text-2 "#909088" 'text-disabled "#808078"
                 'stroke "#3A3A36" 'line-highlight "#242422" 'selection "#2F4430"
                 'accent "#80A080" 'match "#4A4424" 'match-current "#5A4E20"
