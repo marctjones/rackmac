@@ -8,6 +8,9 @@ Skeptical Engineering). It proposes epic **E21 Assistant** in a new release **v0
 touches v0.3. API facts come from the Claude API reference current on 2026-09-26; items marked **verify** are the
 first things the implementing session checks._
 
+_Amended 2026-10-21: §11 adds several assistants on one document over a local Ollama model (the owner's direction;
+decision 9 reversed). Its issues are drafts awaiting the owner._
+
 **Standing rules honored.** No new dependencies: the app talks to `https://api.anthropic.com/v1/messages` with
 `net/http-client` + `openssl`, parses JSON with `json`, serves the automation endpoint with `web-server` and
 `racket/tcp`, and stores the key with `/usr/bin/security`, all in the standard distribution. Native controls only;
@@ -252,7 +255,8 @@ transcript shows the redacted form. Pure module, tested on a corpus.
   `inference_geo` parameter on every request (Claude API only; availability table).
 - **Local models.** Setting `assistant-base-url` (default `https://api.anthropic.com`) already lets a local proxy
   that speaks the Messages API serve the app with no new code; the transport is a `provider` struct (base URL,
-  headers, request shaper) so a second provider shape can be added later without touching the loop. Not scheduled.
+  headers, request shaper) so a second provider shape can be added later without touching the loop. **Wanted since
+  2026-10-21** (the owner): Ollama on this Mac, as a second provider shape, with several assistants sharing it (§11).
 - **Server-side tools** (web search, fetch, code execution) are never sent: the request contains only our tools.
 
 ## 5. The agent loop in Racket
@@ -530,5 +534,156 @@ parallel.
    until the app is signed?
 7. **Endpoint protocol.** MCP only (recommended) or also a plain JSON-RPC surface for a future CLI?
 8. **Batches.** Ship Overnight mode in M5 (recommended: half price for the one unattended workload) or defer.
-9. **Local models.** Defer (recommended; the base-URL setting already admits a Messages-API proxy).
+9. ~~**Local models.** Defer.~~ **Reversed by the owner on 2026-10-21: local models through Ollama are wanted,**
+   with several assistants on one document sharing one model (§11).
 10. **Name.** "Assistant" in the UI with the model named in the panel header (recommended) or "Claude"?
+
+## 11. Several assistants on one document, on this Mac (proposal, 2026-10-21)
+
+_The owner's direction of 2026-10-21: "ollama integration where the document I am editing is persistent and outside
+of the AI session", with several assistants that each keep their own context and profile, talk to each other and to
+the person in a lightweight group conversation, and contribute edits through an editor role that coordinates them,
+all sharing one connection to Ollama. This section designs it on top of §1–§8. Nothing here is built or filed; the
+issues in §11.9 are drafts for the owner to approve. Ollama API details are marked **verify**._
+
+### 11.1 What stays the same
+
+- **The document has one owner** (DESIGN.md §1 item 1): its `text%`, Docling `text%` or `.docx` core model. No
+  assistant owns it, holds a copy of it, or edits it. Assistants read it through §2.1's tools (`get_document`,
+  `find_in_document`, `get_selection`), a window at a time, and every read returns the document's `version`.
+- **Every change is a proposal** echoing the version it was based on (§0, §2.1), checked, previewed and applied as
+  one undo step (§2.4). The permission modes of §2.3 and the risk classes of §2.2 apply to every assistant unchanged.
+- **Nothing leaves the Mac** when the provider is Ollama on `localhost`: the privacy gate (§4.1) is satisfied by
+  construction and the indicator (§4.2) reads "On this Mac". The Claude API stays available as a second provider.
+- **Office vocabulary.** "Assistants", "Discussion", "Editor", "Suggestions". No "agent", "LLM" or "prompt" in menus.
+
+### 11.2 Ollama as a provider
+
+§4.5's `provider` struct gains a second shape: Ollama's chat endpoint (`POST /api/chat`, **verify**: streamed
+newline-delimited JSON, `tools` and `tool_calls` in the request and reply, `keep_alive`, `options.num_ctx`). New
+module `rackmac/assistant/ollama.rkt`: the request shaper, the NDJSON stream reader (pure, beside `sse.rkt`), and
+tool-call mapping onto the loop's existing tool results, so `loop.rkt` and `tools.rkt` don't change. Discovery reads
+`GET /api/tags` (**verify**) to list installed models in Settings; when Ollama isn't running, Settings says so in plain
+words and links to its download page. Rackmac never installs, starts or updates Ollama, and never downloads a model.
+Tests run against `tests/assistant/fake-ollama.rkt` with recordings, like `fake-api.rkt`; CI never needs Ollama.
+
+### 11.3 One model service for every assistant
+
+`rackmac/assistant/model-service.rkt`: one thread owns all model access, so weights load once and every assistant
+shares them.
+- **A priority queue:** the person's own requests first, then the Editor, then other assistants; first come, first
+  served within a class.
+- **A concurrency limit** (setting `assistant-local-parallel`, default 1), matched to Ollama's own parallel-request
+  setting (**verify** `OLLAMA_NUM_PARALLEL`), so a laptop doesn't thrash.
+- **One model per discussion by default,** since mixing models makes Ollama swap weights; a profile may name another,
+  with a note in the panel that it will be slower. `keep_alive` keeps the model loaded while a discussion is open.
+- **Stable prefixes:** each request starts with the assistant's instructions, then the discussion's shared header,
+  then its own turns, so Ollama's prompt cache stays warm per assistant (§5.4's layout, applied locally).
+- **Cancellation:** each request runs under its assistant's custodian (§5.2); stopping one assistant drops its queued
+  requests and closes its stream without touching the others.
+
+### 11.4 Assistant profiles: `#lang rackmac/assistants`
+
+Profiles are a small language, like `#lang rackmac/keymap` and the settings language: a plain file in the settings
+folder, checked when it is saved, opened by Show Definition, and shareable by a firm.
+
+```racket
+#lang rackmac/assistants
+(assistant "Opposing Counsel"
+  #:from         'adversarial-reviewer   ; a template; the fields below override it
+  #:model        "qwen3:14b"
+  #:role         'contributor            ; or 'editor; one Editor per discussion
+  #:talks-to     '(everyone person editor)
+  #:color        'red
+  #:instructions "Read as the other side's lawyer. Point out ambiguity we would regret.")
+```
+
+Contracts: one `'editor` per discussion; `#:talks-to` names only members; `#:model` is checked against the installed
+models when a discussion starts (not at save, so a profile still loads on a Mac without that model). Templates ship
+as examples, never as authority: Editor, Proofreader, Plain-English Reviewer, Opposing Counsel, Fact Checker, the
+Client's Eyes. Each assistant keeps its own context: its instructions, the messages addressed to it or to everyone,
+and what it chose to read.
+
+### 11.5 The Discussion
+
+A panel on the right (the panel API, `'right` place), per document:
+- **Members:** the person and the assistants they added (Add Assistant… lists the profiles). Each has a color, also
+  used for its suggestions.
+- **Addressing:** every message goes to everyone, to one member (`@Proofreader`), or to the person. An assistant
+  sees only what was addressed to it or to everyone. Assistants share conclusions, not transcripts: that keeps each
+  context small.
+- **Turns:** an assistant speaks only when addressed, or when the chair (the person, or the Editor if the person
+  delegates) opens a round. Each round has a budget per assistant (setting, default 2 messages) and the discussion has
+  a total; when either runs out, the panel says so and waits for the person.
+- **Stop** ends one assistant (its menu) or the whole discussion (the panel's button, Esc).
+- **Storage:** transcripts as `.rktd` under `<config>/assistant/discussions/` (never a Library folder, §1.1); Save
+  Discussion as Note writes a note the person chooses where to put.
+
+In Racket, each assistant is a thread under its own custodian; messages travel by `thread-send` to a small routing
+thread that applies addressing and budgets; only the GUI thread touches windows and documents, through
+`queue-callback` (§5.2). The routing module is pure apart from its threads and is tested without a model.
+
+### 11.6 The edit queue and the Editor
+
+Two parts, deliberately split: the merge is code, the judgment is a model.
+- **The edit queue** (`rackmac/assistant/edit-queue.rkt`, no model): every proposal for a document, from any
+  assistant, enters one queue. It checks the version; a proposal made against an older version is moved across the
+  edits since then with `map-position` (DESIGN.md §1 item 5) when the ranges don't overlap, and marked a conflict when
+  they do. Overlapping proposals are never applied automatically.
+- **The Editor** is an assistant with `#:role 'editor`, and the only one that holds `propose_edit` and
+  `propose_markdown_edit`. Contributors send it instructions in plain words; it turns them into proposals, and it is
+  asked first about each conflict the queue reports. A contributor profile may set `#:may-propose? #t` to propose
+  directly; those proposals still pass through the queue, and the Editor sees them.
+- **Suggestions, not silent edits.** Queued proposals appear in the shared annotation model and Comments panel
+  (DESIGN.md §1 item 6) as suggestions attributed to the assistant: in a `.docx`, as tracked changes by that name
+  (§1 item 8, through `rackmac-docx`'s ops); in Docling, in its notes layer; in a Markdown note, in the panel only,
+  never in the file. The person accepts or rejects each, or switches the discussion to Trusted for this session
+  (§2.3), where the queue applies non-conflicting suggestions at once, each its own undo step.
+
+### 11.7 What this section changes elsewhere
+
+- §4.5 and §10 decision 9: local models are now wanted (the owner, 2026-10-21); see §11.2.
+- §9's non-goals hold: no autonomous edits outside Trusted mode; Rackmac starts no daemon (Ollama is the person's own
+  install); no server-side tools.
+- One request to Track 1: a way to attribute one tracked operation to a name other than the person's. In
+  `rackmac-docx/ops.rkt`, `add-comment` already takes `#:author`; tracked insertions and deletions go through the
+  handler table that `set-tracking` installs (`run-op`), so the author is fixed when tracking is turned on. A
+  per-operation author (a parameter, or an argument to `run-op`) lets the edit queue write each suggestion under its
+  assistant's name.
+
+### 11.8 Risks
+
+- **Local models call tools unreliably.** Hence positions and merges live in the edit queue, every tool input is
+  validated against its schema, and an invalid call is returned to the model as an error, never guessed at.
+- **Small context windows** (often 8–32k tokens). Hence windowed reads and conclusions-only messages; `num_ctx` is
+  a profile field with a safe default.
+- **Speed.** One 14–30B model serving several assistants on a laptop is slow; the queue, the budgets and one model
+  per discussion keep it usable. `as-local-live` measures it before M8 is planned in detail.
+
+### 11.9 Draft issues (not filed)
+
+Three new milestones in epic E21. Sizes and models as in §8.2.
+
+| Key | Milestone | What | Size | Model | Depends on |
+|---|---|---|---|---|---|
+| `as-ollama-provider` | M6 On this Mac | `ollama.rkt`: request shaper, NDJSON reader, tool calls onto the loop; `fake-ollama.rkt` and recordings | M | Opus 5.5 | `as-loop-read`, `as-tools-read` |
+| `as-model-service` | M6 | `model-service.rkt`: one owner of model access, priority queue, concurrency limit, `keep_alive`, cancellation per assistant | M | Opus 5.5 | `as-ollama-provider` |
+| `as-ollama-settings` | M6 | Settings: find Ollama, list installed models, choose one; plain-language help when absent; indicator "On this Mac" | S | Sonnet 5 | `as-ollama-provider`, `as-settings` |
+| `as-local-live` | M6 | Live check with a real Ollama and two models: tool calls, timings with one to three assistants; findings filed | S | lead | the three above |
+| `as-profiles-lang` | M7 Discussions | `#lang rackmac/assistants`: contracts, reload on save, Show Definition | M | Opus 5.5 | — |
+| `as-profile-templates` | M7 | The six templates, with tests that each loads and validates | S | Sonnet 5 | `as-profiles-lang` |
+| `as-discussion-core` | M7 | Routing thread: members, addressing, rounds and budgets, per-assistant custodians, transcripts; tested without a model | M | Opus 5.5 | `as-model-service` |
+| `as-discussion-panel` | M7 | The Discussion panel: members, addressing, Stop, Add Assistant…, Save Discussion as Note | M | Sonnet 5 | `as-discussion-core`, the panel API |
+| `as-edit-queue` | M8 The Editor | `edit-queue.rkt`: version check, rebase with `map-position`, conflicts; property tests over random concurrent proposals | L | Opus 5.5 | `as-tools-edit` |
+| `as-editor-role` | M8 | The Editor: instructions to proposals, sole holder of the edit tools, first say on conflicts; recordings | M | Opus 5.5 | `as-edit-queue`, `as-discussion-core` |
+| `as-attributed-suggestions` | M8 | Queued proposals as attributed suggestions: `.docx` tracked changes by the assistant's name, Docling notes, the panel for notes | M | Opus 5.5 | `as-edit-queue`, `as-review-model`, Track 1's author argument |
+| `as-discussion-live` | M8 | Live check: three assistants and the person on a real `.docx` and a note; findings filed | S | lead | M8's issues |
+
+### 11.10 Questions for the owner
+
+1. **Local first?** Build M1 and M2 on Ollama before the Claude API (recommended: no key, no keychain, no network
+   gate to get right first, and the audience's material never leaves the Mac), or keep the Claude API first as §8 plans?
+2. **Default provider** when both are set up: Ollama, with the Claude API chosen per discussion (recommended), or the
+   reverse?
+3. **Trusted mode for discussions:** allowed, with conflicts always asking (recommended), or Ask only?
+4. Approve the twelve draft issues of §11.9 for filing under E21?

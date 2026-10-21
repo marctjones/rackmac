@@ -26,7 +26,9 @@ owner, and how the sessions work together._
   Windows-1252 approved.
 - **Still waiting on the owner** (label `waiting:owner`): #461 (ui/palette.rkt, cheatsheet.rkt), #463, #464 (Track 3);
   #445 the other markup views; #522 the PDF renderer comparison; #494/#492 Pollen preview; #467 Excel and Sheets
-  files; docs/PROFESSIONAL-TOOLS-DESIGN.md (writing aids and practice tools: approve its draft issues, epic E24).
+  files; docs/PROFESSIONAL-TOOLS-DESIGN.md (writing aids and practice tools: approve its draft issues, epic E24);
+  ASSISTANT-DESIGN.md §11 (several assistants on one document over a local Ollama model; decision 9 reversed on
+  2026-10-21; four questions and twelve draft issues in §11.9–§11.10).
   Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
   the `.docx` view), #506 (Word).
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
