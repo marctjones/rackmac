@@ -37,9 +37,10 @@
 ;;   attributes) and put new children in schema order; toggling against the effective formatting is the
 ;;   editing commands' job (#449). apply-style and set-list-level are the same, for w:rStyle, w:pStyle and
 ;;   w:numPr; defining numbering is out of scope.
-;; - Not covered: fields and drawings are kept and counted but never edited inside; track mode (rd-track,
-;;   #497) is the other branch of `run-op`: install a handler per operation with `set-tracking`; this
-;;   module writes no w:ins or w:del of its own.
+;; - Not covered: fields and drawings are kept and counted but never edited inside. Track mode is the other
+;;   branch of `run-op`: a handler per operation, installed with `set-tracking`; track.rkt builds them
+;;   (rd-view-edit, #448) from the helpers in the `internals` submodule below. This module writes no w:ins
+;;   or w:del of its own.
 (require racket/list racket/string racket/date
          "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "objects.rkt"
          (only-in "projection.rkt" marker-names island-text))
@@ -48,7 +49,7 @@
          insert-text delete-range split-paragraph join-paragraphs
          set-run-property set-paragraph-property apply-style set-list-level
          add-comment accept reject
-         undo redo edit-group merge-changes no-changes
+         undo redo edit-group merge-last-undo merge-changes no-changes
          set-tracking commit-docx call-with-id-source paragraph-length
          edit-state->package edit-state->bytes)
 
@@ -978,6 +979,15 @@
                                [undo (cons old (edit-state-undo st))] [redo '()])
                   (diff-documents old new))]))
 
+;; The last operation and the one before it become one undo step (the view coalesces typing this way, as
+;; Word undoes a typed word at once): the snapshot between them is dropped. A state with fewer than two
+;; steps to undo is returned as it is.
+(define (merge-last-undo st)
+  (define u (edit-state-undo st))
+  (if (and (pair? u) (pair? (cdr u)))
+      (struct-copy edit-state st [undo (cdr u)])
+      st))
+
 ;; Track mode (rd-track, #497) is the other branch here: `set-tracking` installs a hash from operation
 ;; name ('insert-text 'delete-range 'split-paragraph 'join-paragraphs 'set-run-property
 ;; 'set-paragraph-property 'apply-style 'set-list-level 'add-comment 'accept 'reject) to a handler taking
@@ -1005,3 +1015,13 @@
 (define (reject st target) (run-op st 'reject (lambda (st t) (plain-resolve st t 'reject)) target))
 (define (undo st) (plain-undo st))
 (define (redo st) (plain-redo st))
+
+;; For track.rkt, which builds track mode's handlers out of the same pieces.
+(module+ internals
+  (provide refuse loc? resolve-loc range-pieces replace-paragraphs edit-lists with-body commit-docx
+           measure-kids locate unit-v unit-w unit-before unit-after outside? field-extents
+           insert-into-kids cut-kids cut-items items-stack-after delete-in-kids
+           deep-last-run deep-first-run strip-rpr-change merge-text-items text->items mk-t
+           next-id! now-string ppr-order ordered-insert
+           plain-insert-text plain-delete-range plain-split-paragraph plain-join-paragraphs
+           plain-add-comment plain-resolve))
