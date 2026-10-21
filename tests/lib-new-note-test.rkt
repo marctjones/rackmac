@@ -122,3 +122,22 @@
   (define b (current-buffer))
   (send b insert "Not a heading\n## Second Try\nmore text")
   (check-equal? (first-heading-title b) "Second Try"))
+
+(test-case "a missing first Library folder is skipped: the note goes in the next one that exists (#525)"
+  (define lib (fresh-lib!))
+  (setting-set! 'library-folders (list (path->string (build-path dir "gone")) (path->string lib)))
+  (run-command 'new-note)
+  (check-equal? (send (current-buffer) get-name) "Untitled 1.md")
+  (check-true (file-exists? (build-path lib "Untitled 1.md"))))
+
+(test-case "when every Library folder is missing, New Note says so in plain words and creates nothing (#525)"
+  (fresh-lib!)
+  (define gone (build-path dir "gone2"))
+  (setting-set! 'library-folders (list (path->string gone)))
+  (define before (length (all-buffers)))
+  (parameterize ([confirm-add-folder-first? (lambda () #f)])
+    (run-command 'new-note))
+  (check-false (directory-exists? gone))
+  (check-equal? (length (all-buffers)) before)
+  (check-false (regexp-match? #rx"open-output-file"
+                              (send (messages-buffer) document-text 0 (send (messages-buffer) last-position)))))
