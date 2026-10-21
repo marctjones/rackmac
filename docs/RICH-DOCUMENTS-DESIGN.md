@@ -23,12 +23,46 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (updated 2026-10-20)
+## Status and next steps (updated 2026-10-21)
+
+### Hand-over (2026-10-21): start here
+
+**Branch `claude/doc-toolbars-review-03ad50`, clean, not pushed.** `main` has the work up to `11d1c62` (merged as
+`96c52d2`); these commits on the branch are not on `main` yet, each after a green full run (last: app 1,546,
+rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128):
+
+| Commit | What | Where it is written up |
+|---|---|---|
+| `973f048` | #526, option (b): a `.docx` refuses only typing; Accept, Reject, Undo and Save work | below, "Owner decision (#526)" |
+| `79a3ad1` | merge of `main` (menus follow the document); Find and Replace asks `typing-allowed?` | — |
+| `8094155`, `86e0c1b` | the toolbar looks like a macOS toolbar and follows the tab's kind; Edit ▸ Track Changes scoped to `.docx` (#528) | UI-DESIGN §2.3.1 |
+| `0aef3f9`, `427a0ea` | the whole app follows View ▸ Editor Theme (native controls through NSApplication's appearance; the sidebar's bench light in Light; the API's `set-theme!`) | UI-DESIGN §1.0 "Paper and bench" |
+| `02a0d4a` | found in the running app: Editor Theme filled before it is opened (works with no document; `register-submenu! #:eager?`), the Comments panel's detail box follows the theme, the `.docx` banner no longer widens a 1,100 pt window | the commit message |
+
+**Next, in order** (each is small unless marked):
+1. Merge the branch into `main` (the lead session's job), then continue fresh sessions from `main`.
+2. The `.docx` banner's sentence is cut off in a 1,100 pt window with the Comments panel open: shorten it or let it
+   wrap (a two-line `message%`, or a painted label).
+3. #448 `rd-view-edit` (L, Opus): typing in the view; per-paragraph re-projection first (one Accept on 4,000
+   paragraphs re-projects everything in 0.65 s).
+4. #527 leftovers: an author-colour swatch (needs a painted list), a When column (changes every panel; Track 3's call).
+5. #528 leftover (Track 2's files): the docling-* commands' `#:when` from `rackmac/document-kind.rkt`.
+6. #445 (owner): Simple Markup, No Markup, Original. #497 (after #448): Track Changes on/off.
+
+**How to look at the running app** (what this session learned): `racket main.rkt FILE` runs as a bare `racket`
+process with no bundle id, so the computer-use tools cannot target it. What works: `osascript` System Events,
+`tell process "racket"`, clicking menu items and toolbar buttons by name (every toolbar button has its accessibility
+label), and `screencapture -x` for the real screen. Send no keystrokes while the owner is using the Mac: they go to
+whatever window is in front. A first `screencapture` may raise macOS's screen-recording prompt; never click Allow
+for the owner. Put the owner's settings back afterwards (`~/.config/rackmac/settings.rkt`). For before/after images
+without the screen, `tools/window-render.rkt` (`--setting light|dark|system` sets the theme as a person does;
+`--comments`, `--start`).
+
 
 ### Toolbars, page layout and Track Changes (2026-10-20, branch `claude/doc-toolbars-review-03ad50`)
 
 _Asked by the owner: "fix the tool bar layout and visual layouts in docling and docx mode", "add toolbar buttons
-related to track changes and add a side bar related to track changes". Not pushed, not merged._
+related to track changes and add a side bar related to track changes". Parts 1 to 3 are on `main` (`96c52d2`)._
 
 **Part 1, the audit (`cab3ba5`).** Real documents were drawn in the hidden window by a new tool,
 `tools/window-render.rkt` (the whole window: toolbar, tabs, document, panels, status bar; light and dark; never
