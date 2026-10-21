@@ -69,6 +69,10 @@ operations) are done; no reader, serializer or UI exists yet._
   plus `(row-term r)` (or `'eol` when `#f`; the last row takes `'final-eol`); otherwise cells by `(table-cell t i c)`.
 - Dl-table-edit: `(table-copy t)`, `op:...`, `apply-op!`, then read the result with `table-cell`,
   `table-merges`, `table-header-rows` and the cells' flags and `extra`.
+- **Open: §2.3's "after a Save As the writer reports the slices it wrote" is not met** (and `tab-formats`' acceptance repeats it).
+  Likely fix, for the lead to decide: move the column map from `column` onto `source` (each source keeps its own
+  column-id → cell-index map, written when it was read or saved), so a `table-rebase!` (new source, rows repointed
+  with `edited?` #f) leaves every inverse on the undo stack valid: old rows keep their old source and map.
 - Not provided, on purpose: a "rebase onto the text just saved". Moving provenance after a save would change the
   source indexes of columns and break every inverse on the undo stack. An edited row stays `edited?` and is
   re-tokenized at each save; a table whose columns changed re-tokenizes every row (the design's own cost, §2.4).

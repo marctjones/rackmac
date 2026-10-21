@@ -465,7 +465,9 @@
 
 ;; A random operation for the table as it is: (values op may-touch-rows). may-touch-rows is #f when the
 ;; operation can change cells of rows it does not name (anchor moves of a merge, split and merge columns),
-;; else the list of row ids it names. Returns #f for the op when the builder refused.
+;; else the list of row ids it names. (delete-rows and delete-columns on a table with merges say #f: the row
+;; a merge's cell moves into is also touched, and the check of untouched rows is skipped for those steps.)
+;; Returns #f for the op when the builder refused.
 (define (random-op rng t)
   (define N (table-nrows t))
   (define C (table-ncols t))
