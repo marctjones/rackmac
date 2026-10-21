@@ -15,13 +15,18 @@
          "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt" "../rackmac/headings.rkt"
          "../rackmac/library/outline.rkt" (only-in "../rackmac/ui/outline.rkt" empty-outline-row)
          (only-in "../rackmac/docx-lib.rkt" content-item open-docx docx-projection docx-page-geometry
-                  page-geometry-width page-geometry-left page-geometry-right page-geometry-text-width))
+                  page-geometry-width page-geometry-left page-geometry-right page-geometry-text-width)
+         (only-in "../rackmac/ui/tokens.rkt" set-appearance! token-hex)
+         (only-in "../rackmac/docx-theme.rkt" docx-palette)
+         (only-in "../rackmac/hook.rkt" run-hook)
+         (only-in "../rackmac/settings.rkt" setting-set!))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
 (define redline (build-path corpus "pandoc-redline.docx"))
 (define contract (build-path corpus "pandoc-contract.docx"))
 
 (define f (make-main-frame))                ; hidden: show is never called
+(set-appearance! 'light)                    ; attribute values below are the file's own, not adapted for dark
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define copied '())
 (docx-clipboard-writer (lambda (s time) (set! copied (cons s copied))))
@@ -367,3 +372,48 @@
   (check-true (< elapsed budget))
   (kill-buffer! b)
   (delete-file p))
+
+;; The page in dark: its paper, caret and selection come from the tokens, the file's colors are adapted
+;; and nothing is lost, and the switch back restores the file's own colors (docx-theme.rkt).
+(define (view-color v which)      ; "RRGGBB" of the text view's 'page or 'caret color
+  (define tv (send v get-text-view))
+  (define raw (case which [(page) (tell tv backgroundColor)] [else (tell tv insertionPointColor)]))
+  (define c (tell raw colorUsingColorSpace: (tell (objc_lookUpClass "NSColorSpace") sRGBColorSpace)))
+  (define (hex x) (let ([h (number->string (inexact->exact (round (* 255 x))) 16)]) (if (= 1 (string-length h)) (string-append "0" h) h)))
+  (string-upcase (string-append (hex (tell #:type _double c redComponent)) (hex (tell #:type _double c greenComponent))
+                                (hex (tell #:type _double c blueComponent)))))
+
+(test-case "dark appearance, default: the .docx page stays white and the file's own colors are untouched"
+  (define b (open! redline))
+  (define v (main-document-view))
+  (define own (storage-attribute v 'color 0))
+  (set-appearance! 'dark)
+  (run-hook 'theme-changed)
+  (pump)
+  (check-equal? (view-color v 'caret) (hash-ref (docx-palette 'light) 'caret) "the light palette's caret on the white page")
+  (check-equal? (storage-attribute v 'color 0) own "no adaptation")
+  (check-equal? (send v paper-hex) "FFFFFF")
+  (set-appearance! 'light)
+  (kill-buffer! b))
+
+(test-case "Dark Word pages on: dark paper, caret and adapted text in Dark Mode; the setting re-themes the open tab live"
+  (define b (open! redline))
+  (define v (main-document-view))
+  (define light-color (storage-attribute v 'color 0))
+  (set-appearance! 'dark)
+  (run-hook 'theme-changed)
+  (pump)
+  (check-equal? (storage-attribute v 'color 0) light-color "setting off: nothing changes")
+  (setting-set! 'docx-page-follows-theme #t)          ; fires 'setting-changed: the open tab re-themes
+  (pump)
+  (define dp (docx-palette 'dark))
+  (check-equal? (send v paper-hex) (hash-ref dp 'page) "dark paper")
+  (check-equal? (view-color v 'caret) (hash-ref dp 'caret) "caret")
+  (check-not-equal? (storage-attribute v 'color 0) "000000" "no black text on the dark page")
+  (when (equal? light-color "000000") (check-equal? (storage-attribute v 'color 0) (hash-ref dp 'text)))
+  (setting-set! 'docx-page-follows-theme #f)
+  (pump)
+  (check-equal? (send v paper-hex) "FFFFFF")
+  (check-equal? (storage-attribute v 'color 0) light-color "the file's own color is back")
+  (set-appearance! 'light)
+  (kill-buffer! b))

@@ -26,7 +26,7 @@
   #:default 'system
   #:category "Appearance"
   #:choices editor-theme-choices
-  #:doc "The whole app's theme -- pages, toolbar, sidebar, panels and menus: follow the system appearance, or always Light or Dark. A Word document's page stays white unless Dark Word Pages is on.")
+  #:doc "The whole app's theme -- pages, toolbar, sidebar, panels and menus: follow the system appearance, or always Light or Dark. Light keeps every page light in Dark Mode (Always Use a Light Page). A Word document's page stays white in Dark Mode unless Dark Word pages in Dark Mode is on.")
 
 ;; How the system appearance is read: a parameter so tests can stand in for macOS.
 (define appearance-detector (make-parameter detect-theme))

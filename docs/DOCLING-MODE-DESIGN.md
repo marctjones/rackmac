@@ -879,6 +879,12 @@ everywhere. Pictures need no rule: they keep their own pixels on either paper. *
 Light keeps every page light in Dark Mode, so "Always Use a Light Page" is a palette command for that choice, not
 a second setting.
 
+**Opt-in added for `.docx` on 2026-10-20:** the owner first asked for a dark mode for every mode "including the docx
+mode", then decided: **make it a setting, white by default**. Rule C stands as the default. **Settings ▸ Appearance ▸ Dark
+Word pages in Dark Mode** (`docx-page-follows-theme`, off) gives the `.docx` page the dark surface in Dark Mode, with the
+file's own colors kept when readable and lightened when not (`rackmac/docx-theme.rkt`, docs/UI-DESIGN.md §1.6). Always Use
+a Light Page still wins over it.
+
 ### 11.8 Decisions for the owner (all decided 2026-10-19)
 
 The owner accepted every recommendation in this table on 2026-10-19 ("Accept the seven recommended defaults R1 to R7

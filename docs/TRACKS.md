@@ -79,9 +79,15 @@ rackmac-lens 5, rackmac-docx 128, no failures): `d7a5259` Rackmac.app builds aga
 path crashed `raco distribute`) and About Rackmac and Settings… work in the application menu; `96c52d2` toolbars,
 page layout and Track Changes for .docx and Docling (#498, #527; open: #526, #528, #531, #497 for the on/off toggle,
 #445 for the other markup views); `b2ca329` menus follow the active tab's kind (UI-DESIGN §2.10.1; #398's first
-item; live check #529); `afc2ee3` the Emacs preset removed from the roadmap and docs. Not merged: the dark `.docx`
-page (branch `claude/distracted-newton-f33b3b`), being reworked as an opt-in setting (DESIGN.md §1 item 9, as amended
-on 2026-10-20). New: #525 (New Note at launch into a missing Library folder).
+item; live check #529); `afc2ee3` the Emacs preset removed from the roadmap and docs. The dark `.docx` page, as an opt-in setting, merged on 2026-10-21 (below). New: #525 (New Note at launch into a missing Library folder).
+
+**2026-10-20, light and dark for every mode, and the side-panel review** (branch `claude/distracted-newton-f33b3b`, merged into main on 2026-10-21): the
+`.docx` page can follow the appearance through an opt-in setting, **Dark Word pages in Dark Mode** (`docx-page-follows-theme`, off: white stays the default, rule C/R5; `rackmac/docx-theme.rkt`,
+UI-DESIGN §1.6; touched Track 1's `docx-view.rkt`, `docx-render.rkt` comment, `doc-style.rkt` `page-paper`, Track 2's
+`DOCLING-MODE-DESIGN.md` §11.7 note). `tests/surface-themes-test.rkt` and `tests/docx-theme-test.rkt` check every surface in both
+appearances. docs/SIDEBAR-PANELS-DESIGN.md decides which options get an Inspector tab (twelve `sp-*` issues proposed in §7,
+to be filed; nothing built). **Track 1:** when `rd-view-edit` rebuilds `fill!`, keep `adapt-run-colors` on every run and `retheme!`
+on `'theme-changed`; `rd-tabs-view` should take table colors from `table-palette`. Owner: look at a `.docx` in Dark Mode with the setting on.
 
 ## Waiting on the owner
 

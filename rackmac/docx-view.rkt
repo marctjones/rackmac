@@ -31,7 +31,7 @@
          (only-in ffi/unsafe/objc tell tellv define-objc-class objc_lookUpClass objc_getProtocol
                   _id _BOOL super-tell self)
          "docx-document.rkt" "docx-render.rkt" "platform.rkt" "hook.rkt" "command.rkt" "keymap.rkt"
-         "input.rkt" "docx-banner.rkt" "doc-style.rkt" (only-in "ui/tokens.rkt" token-hex)
+         "input.rkt" "docx-banner.rkt" "doc-style.rkt" "docx-theme.rkt" (only-in "ui/tokens.rkt" current-appearance set-appearance!)
          (only-in "docx-lib.rkt" para-view-spans span-start span-end projection-comments
                   docx-page-geometry page-geometry-width page-geometry-left page-geometry-right
                   page-geometry-text-width))
@@ -88,16 +88,16 @@
     [(justified) 3]
     [else 0]))
 
-;; The page: white paper, by the document style sheet's rule for a .docx page (doc-style.rkt `page-paper`:
-;; the file's own colors were chosen for white).
+;; The page: white paper in a light appearance, the dark surface in a dark one (doc-style.rkt `page-paper`, the
+;; colors in docx-theme.rkt). Labels this view adds (a placeholder's name) take the palette's quiet text.
+(define (palette-color role)
+  (hex->color (hash-ref (docx-palette (docx-page-appearance)) role)))
 (define (page-color)
   (case (page-paper 'docx)
     [(white) (tell (cls "NSColor") whiteColor)]
-    [else (tell (cls "NSColor") textBackgroundColor)]))
-
-;; The labels this view adds (a placeholder's name, text the file does not style) take the document style
-;; sheet's placeholder color (doc-style.rkt), in the light palette: the page is white paper.
-(define (placeholder-hex) (substring (token-hex (doc-style-fg (document-style 'placeholder)) 'light) 1))
+    [else (palette-color 'page)]))
+(define (text-hex) (hash-ref (docx-palette (docx-page-appearance)) 'text))
+(define (placeholder-hex) (hash-ref (docx-palette (docx-page-appearance)) 'placeholder))
 
 (define (hex->color hex)
   (define n (or (string->number hex 16) 0))
@@ -232,6 +232,8 @@
     (define banner (new docx-banner% [parent this] [document document]))
     (unless (send banner shown?) (send this change-children (lambda (cs) (remq banner cs))))
     (define/public (get-banner) banner)
+    (define/public (paper-hex)                    ; "RRGGBB" of the paper now, for tests
+      (if (eq? (page-paper 'docx) 'white) "FFFFFF" (hash-ref (docx-palette (docx-page-appearance)) 'page)))
     (define host (new host-panel% [parent this] [on-resize (lambda () (sync-frame!))]))
     (define storage #f) (define lm #f) (define tc #f) (define scroll #f) (define tv #f) (define delegate #f)
     (define labels (vector))            ; by storage index: (list index text x size font bold [placeholder])
@@ -280,6 +282,7 @@
        (tellv tv setRichText: #:type _BOOL #t)
        (tellv tv setAllowsUndo: #:type _BOOL #f)
        (tellv tv setDrawsBackground: #:type _BOOL #f)          ; draw-page! paints the desk and the paper
+       (apply-page-colors!)
        (tellv tv setDelegate: delegate)
        (tellv scroll setDocumentView: tv)
        (tellv tv release)                         ; the scroll view holds it
@@ -287,6 +290,25 @@
        (hash-set! views (cast tv _pointer _intptr) this))
       (layout-page!)
       (fill!))
+
+    ;; The page's colors that are not text: the caret and the selection. Called at build and again when
+    ;; the appearance changes (retheme!); the paper itself is painted by draw-page!.
+    (define (apply-page-colors!)
+      (tellv tv setInsertionPointColor: (palette-color 'caret))
+      (tellv tv setSelectedTextAttributes: (dict (list A-back (palette-color 'selection)))))
+
+    ;; The appearance changed (appearance.rkt's 'theme-changed): the paper and every color drawn from
+    ;; it, the file's own colors adapted again, the selection kept.
+    (define (retheme!)
+      (when tv
+        (define sel (cocoa (tell #:type _NSRange tv selectedRange)))
+        (cocoa (apply-page-colors!))
+        (fill!)
+        (cocoa (tellv tv setSelectedRange: #:type _NSRange sel)
+               (tellv tv setNeedsDisplay: #:type _BOOL #t))))
+    (add-hook! 'theme-changed retheme!)
+    (define (setting-moved name . _) (when (eq? name 'docx-page-follows-theme) (retheme!)))
+    (add-hook! 'setting-changed setting-moved)
 
     ;; Places the paper and the text column for the view's width now (or `w`, for tests): the text
     ;; container's width is the page's text width and its inset puts it on the paper.
@@ -344,12 +366,12 @@
          (define spec (and pv (paragraph-spec pv)))
          (define pstyle (paragraph-style spec))
          (define text (string-append (line-text l) (if last? "" "\n")))
-         (define base-attrs (list A-para pstyle A-font fallback-font A-color (hex->color "000000")))
+         (define base-attrs (list A-para pstyle A-font fallback-font A-color (hex->color (text-hex))))
          (define a (tell (tell (cls "NSMutableAttributedString") alloc)
                          initWithString: (ns text) attributes: (dict base-attrs)))
          (when pv
            (for ([s (in-list (para-view-spans pv))])
-             (define r (run-spec s colors))
+             (define r (adapt-run-colors (run-spec s colors) (docx-page-appearance)))
              (define attrs (run-attributes r))
              (tellv a addAttributes: (dict attrs)
                     range: #:type _NSRange (make-NSRange (span-start s) (- (span-end s) (span-start s))))
@@ -361,7 +383,7 @@
                         range: #:type _NSRange (make-NSRange (car rg) (- (cdr rg) (car rg)))))))
            (define lbl (hash-ref spec 'label))
            (when lbl
-             (define first-run (let ([ss (para-view-spans pv)]) (and (pair? ss) (run-spec (car ss) colors))))
+             (define first-run (let ([ss (para-view-spans pv)]) (and (pair? ss) (adapt-run-colors (run-spec (car ss) colors) (docx-page-appearance)))))
              (set! new-labels (cons (list (line-start l) (car lbl) (caddr lbl)
                                           (if first-run (hash-ref first-run 'size) default-font-size)
                                           (and first-run (hash-ref first-run 'font))
@@ -376,7 +398,7 @@
          (tellv out appendAttributedString: a)
          (tellv a release))
        (for ([c (in-list comments)])
-         (tellv out addAttribute: A-back value: (hex->color comment-color)
+         (tellv out addAttribute: A-back value: (hex->color (docx-comment-fill (docx-page-appearance)))
                 range: #:type _NSRange (make-NSRange (car c) (- (cdr c) (car c)))))
        (tellv storage beginEditing)
        (tellv storage setAttributedString: out)
@@ -417,7 +439,7 @@
           (define loc (tell #:type _NSPoint lm locationForGlyphAtIndex: #:type _ulong g))
           (define placeholder? (and (> (length lb) 6) (eq? (list-ref lb 6) 'placeholder)))
           (define font (font-for (list-ref lb 4) (list-ref lb 3) (list-ref lb 5) placeholder?))
-          (define attrs (dict (list A-font font A-color (hex->color (if placeholder? (placeholder-hex) "000000")))))
+          (define attrs (dict (list A-font font A-color (hex->color (if placeholder? (placeholder-hex) (text-hex))))))
           (define ascender (tell #:type _double font ascender))
           (define x (+ (NSPoint-x origin) (list-ref lb 2)))
           (define y (+ (NSPoint-y origin) (NSPoint-y (NSRect-origin frag)) (NSPoint-y loc) (- ascender)))
@@ -460,9 +482,18 @@
       (when tv
         (cocoa (define w (tell tv window))
                (when w (tellv w makeFirstResponder: tv)))))
+    ;; Paper is white: a dark page prints in the light palette, then the screen goes back (as pdf-export.rkt does).
     (define/public (print!)
-      (when tv (cocoa (tellv (tell (cls "NSPrintOperation") printOperationWithView: tv) runOperation))))
+      (when tv
+        (define was current-appearance)
+        (unless (eq? was 'light) (set-appearance! 'light) (retheme!))
+        (dynamic-wind
+         void
+         (lambda () (cocoa (tellv (tell (cls "NSPrintOperation") printOperationWithView: tv) runOperation)))
+         (lambda () (unless (eq? was 'light) (set-appearance! was) (retheme!))))))
     (define/public (release!)
+      (remove-hook! 'theme-changed retheme!)
+      (remove-hook! 'setting-changed setting-moved)
       (when tv
         (hash-remove! views (cast tv _pointer _intptr))
         (cocoa
