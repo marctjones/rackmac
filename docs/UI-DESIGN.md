@@ -440,7 +440,9 @@ pointer; a tooltip with the name and shortcut and an accessibility label with th
 them); the document's own group between two flexible spaces, as Pages centres its Insert group; the Command Palette
 an icon at the right end, in proportion with the rest (its title is the tooltip). racket/gui sizes a bitmap button
 from its own padding and fixes that as the minimum, so each button is resized natively and the minimum lowered to
-match. Buttons that do not fit fold into More (…) (§3).
+match, through racket/gui's private `mred->wx` (the one way to lower a control's fixed minimum). That can break on a
+Racket upgrade: the symptom is buttons back at 48 pt apart, or an error loading `ui/toolbar-panel.rkt`. Buttons that
+do not fit fold into More (…) (§3).
 
 **The items follow the tab, by the menus' rule** (§2.10.1, the same kinds from `rackmac/document-kind.rkt`, and the
 same moments: a tab switch, a view toggle or any command, a tab turning read-only, the start screen, the window coming

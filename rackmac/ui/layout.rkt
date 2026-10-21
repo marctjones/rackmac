@@ -12,8 +12,7 @@
 (define bar-spacing 8)
 (define dialog-border 16)
 (define dialog-spacing 12)
-(define toolbar-spacing 4)
-(define toolbar-group-gap 8)
+;; The toolbar's sizes and gaps live in ui/toolbar-panel.rkt (docs/UI-DESIGN.md §2.3.1).
 (define status-bar-height (if (eq? (system-type 'os) 'macosx) 22 24))
 (define prose-measure 80)           ; characters per line for prose Languages
 (define prose-inset-y 48)           ; space above a note's first line (space-12): a page, not a pane
