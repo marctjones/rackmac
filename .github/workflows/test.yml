@@ -20,7 +20,7 @@ jobs:
       - name: Install pandoc (Word export/import tests)
         run: brew install pandoc
       - name: Compile
-        run: raco make -v rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt tests/*.rkt main.rkt tools/*.rkt
+        run: raco make -v rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt rackmac/table/*.rkt tests/*.rkt main.rkt tools/*.rkt
       - name: App tests
         env:
           RACKMAC_NO_FRONT: '1'
