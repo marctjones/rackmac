@@ -214,6 +214,7 @@
 (define context-canvas%
   (class editor-canvas%
     (super-new)
+    (define/override (on-focus on?) (super on-focus on?) (run-hook 'keyboard-focus-changed))
     ;; Prose documents sit centered at their measure, like a page (docs/UI-DESIGN.md 1.4):
     ;; the insets grow with the window instead of every paragraph getting margins. Code
     ;; documents keep the normal insets, and so does a document whose `center-measure` local
@@ -243,7 +244,8 @@
   (set! menu-bar (new menu-bar% [parent frame]))
   (set-start-screen-probe! (lambda () show-start-screen?))   ; document-kind.rkt: the start screen is not a document
   (set! toolbar (new toolbar-panel% [parent frame] [mode-getter (lambda () (send (current-buffer) get-mode))]
-                     [document-getter (lambda () (not show-start-screen?))]))
+                     [document-getter (lambda () (not show-start-screen?))]
+                     [read-only-getter document-read-only?]))
   ;; Browser-style document tabs: close boxes, drag to reorder, and a "+" button, drawn the
   ;; same way on macOS and Windows ('flat-portable).
   (set! body (new horizontal-panel% [parent frame] [spacing 0] [border 0]))
@@ -309,6 +311,12 @@
                         (send status-bar refresh)))
 
   (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
+  ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
+  ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
+  ;; buttons are re-asked when the keyboard moves between the document and a list.
+  (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (add-hook! h (lambda _ (send toolbar ensure-mode!))))
+  (add-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
   (add-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
   (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
   (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed

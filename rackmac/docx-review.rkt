@@ -18,6 +18,7 @@
 ;;   say why. The palette lists it dimmed, with why in its help, as it does the markup choices.
 (require racket/class racket/list racket/string
          "command.rkt" "editor.rkt" "toolbar.rkt" "frame.rkt" "hook.rkt" "docx-document.rkt"
+         (only-in "document-kind.rkt" docx-document?)
          (only-in "docx-lib.rkt" projection-suggestions suggestion-start suggestion-end
                   [accept docx-accept] [reject docx-reject]))
 (provide docx-changes change-at next-change previous-change
@@ -58,7 +59,7 @@
 
 ;; ---- applicability ------------------------------------------------------------------------------
 
-(define (the-docx) (and (not (no-document-open?)) (docx-document-of (current-buffer))))
+(define (the-docx) (and (docx-document?) (docx-document-of (current-buffer))))   ; not under the start screen
 (define (has-changes?) (let ([d (the-docx)]) (and d (pair? (docx-changes d)))))
 (define (editable? d) (and d (not (send d read-only-reason))))
 (define (can-resolve-here?) (let ([d (the-docx)]) (and (editable? d) (change-at d) #t)))
@@ -207,13 +208,15 @@
 ;; ---- the toolbar group, the menu ----------------------------------------------------------------
 
 (for ([c '(docx-previous-change docx-next-change docx-accept-change docx-reject-change)])
-  (add-toolbar-item! c #:group 'track-changes #:mode 'docx-mode))
+  (add-toolbar-item! c #:group 'track-changes #:mode 'docx-mode
+                     #:edits? (and (memq c '(docx-accept-change docx-reject-change)) #t)))
 (add-toolbar-item! 'docx-markup-menu #:group 'track-changes #:mode 'docx-mode #:items markup-choices #:label "M▾")
 ;; The reviewing pane, as Word's Review tab has one: the Comments panel lists every change, with a
 ;; filter per author (annotation-panel.rkt).
 (add-toolbar-item! 'toggle-comments #:group 'track-changes #:mode 'docx-mode)
 
-;; Edit ▸ Track Changes ▸, after New Comment…: dimmed outside a Word document (disable, do not hide).
+;; Edit ▸ Track Changes ▸, in a group of its own (60) after Insert Date and New Comment…, on the bar only
+;; for a Word document: a group that belongs to one kind (docs/UI-DESIGN.md §2.10.1, #528).
 (define menu-groups
   '((docx-next-change docx-previous-change)
     (docx-accept-change docx-reject-change docx-accept-all docx-reject-all)
@@ -230,6 +233,7 @@
             (new menu-item% [label (command-menu-label name)] [parent m]
                  [callback (lambda (i e) (run-command/safe name))])))
       (send item enable (command-enabled? c)))))
-(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 56 populate-track-changes!)
+(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 60 populate-track-changes!)
+(register-menu-group-scope! "Edit" 6 docx-document?)
 
 (require (only-in racket/gui/base separator-menu-item% menu-item% checkable-menu-item%))

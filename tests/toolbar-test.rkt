@@ -125,17 +125,17 @@
 
 ;; ---- with nothing open: only the tools that apply (first live look, 2026-09-26) ------------
 
-(test-case "registry: with no document, only New Note, Open and the Command Palette"
+(test-case "registry: with no document, only New Note and Open (the owner's rule, 2026-10-20)"
   (check-equal? (names (toolbar-items-for 'text-mode #:document? #f))
-                '((new-note open-file) (command-palette)))
+                '((new-note open-file)))
   (check-equal? (names (toolbar-items-for 'racket-mode #:document? #f))
-                '((new-note open-file) (command-palette)) "no Run either")
+                '((new-note open-file)) "no Run either")
   (define ext (make-extension "tb"))
   (parameterize ([current-extension ext])
     (add-toolbar-item! 'zoom-in #:group 'tb-view)
     (add-toolbar-item! 'zoom-out #:group 'tb-view #:document? #f))
   (check-equal? (names (toolbar-items-for 'text-mode #:document? #f))
-                '((new-note open-file) (zoom-out) (command-palette))
+                '((new-note open-file) (zoom-out))
                 "an extension's item is a document tool unless it says otherwise")
   (unload-extension! ext))
 
@@ -144,8 +144,8 @@
 (test-case "the start screen's toolbar hides document tools rather than dimming them"
   (close-all!)
   (check-true (start-screen-shown?))
-  (check-equal? (send tb button-commands) '(new-note open-file command-palette))
-  (for ([n '(new-note open-file command-palette)])
+  (check-equal? (send tb button-commands) '(new-note open-file))
+  (for ([n '(new-note open-file)])
     (check-true (enabled? n) (format "~a works with nothing open" n)))
   (doc "" 'text-mode)
   (check-false (start-screen-shown?))
@@ -153,17 +153,17 @@
                 '(new-note open-file save undo redo cut copy paste find command-palette)
                 "the document tools come back with a document")
   (show-start-screen!)                          ; what Help > Start Screen runs
-  (check-equal? (send tb button-commands) '(new-note open-file command-palette)
+  (check-equal? (send tb button-commands) '(new-note open-file)
                 "Help > Start Screen over an open document: the same short row")
   (doc "" 'text-mode)
   (check-not-false (memq 'save (send tb button-commands))))
 
 (test-case "overflow: buttons that do not fit go into More, and the toolbar never widens the window"
   (register-mode! 'tb-wide-mode #:parent 'text-mode)
-  (define extra (for/list ([i (in-range 16)]) (string->symbol (format "tb-wide-~a" i))))
+  (define extra (for/list ([i (in-range 24)]) (string->symbol (format "tb-wide-~a" i))))
   (for ([n (in-list extra)] [i (in-naturals)])
     (register-command! n void #:title (format "Wide Tool ~a" i))
-    (add-toolbar-item! n #:group (if (< i 8) 'wide-a 'wide-b) #:mode 'tb-wide-mode))
+    (add-toolbar-item! n #:group (if (< i 12) 'wide-a 'wide-b) #:mode 'tb-wide-mode))
   (send f resize 900 600)
   (doc "" 'tb-wide-mode)
   (for ([i 20]) (sleep/yield 0.01))

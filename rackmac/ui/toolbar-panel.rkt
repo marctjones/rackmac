@@ -1,16 +1,25 @@
 #lang racket/base
 ;; The toolbar row: native button%s with vector icon bitmaps, built from the toolbar
-;; registry for the current document's Language. Buttons dim when their command's #:when
-;; says it does not apply; hovering shows the command and its shortcut in the status bar.
-;; With no document showing (the start screen), document tools are left off the row.
+;; registry for the current tab: its Language, whether a document is showing (the start screen is
+;; not one) and whether it is read-only (toolbar.rkt says which items each of those keeps). Buttons
+;; dim when their command's #:when says it does not apply; hovering shows the command and its
+;; shortcut in a tooltip and the status bar.
+;;
+;; The look of a macOS toolbar (Pages, TextEdit, Word): every button the same size, a borderless icon
+;; whose bezel shows under the pointer (AppKit's toolbar bezel), a tooltip and an accessibility label
+;; with its name; buttons of one group close together, groups apart; the document's own group (Format,
+;; Paragraph, Track Changes, Run) between two flexible spaces, as Pages centres its Insert group; the
+;; Command Palette at the right end, an icon like the rest. racket/gui sizes a bitmap button from its
+;; own padding, so each button is resized natively and its minimum lowered to match (`style-button!`).
 ;;
 ;; Overflow (docs/UI-DESIGN.md §3, progressive disclosure): the row never makes the window wider than
 ;; the person made it. The buttons that do not fit, from the end of the row back, go into a More button's
 ;; menu, as the Office ribbon and Pages fold theirs; the end-aligned items (Command Palette) always show.
 ;; The panel reports a small minimum width, and refits when its width changes.
 (require racket/class racket/gui/base racket/list racket/string
-         "../toolbar.rkt" "../command.rkt" "../hook.rkt" "icons.rkt" "layout.rkt" "context-menu.rkt"
-         "definition-menu.rkt")
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic (only-in mred/private/wx mred->wx)
+         "../toolbar.rkt" "../command.rkt" "../hook.rkt" "../platform.rkt" "icons.rkt" "layout.rkt"
+         "context-menu.rkt" "definition-menu.rkt")
 (provide toolbar-panel% toolbar-hint)
 
 (define (toolbar-hint name)
@@ -18,11 +27,41 @@
   (define s (command-shortcut name))
   (if c (if s (format "~a (~a)" (command-title c) s) (command-title c)) ""))
 
+;; ---- the buttons' look ---------------------------------------------------------------------------
+;; A toolbar button: button-size square-ish, AppKit's toolbar bezel shown only under the pointer, a
+;; tooltip and an accessibility label. racket/gui fixed the button's minimum from its first frame;
+;; mred->wx lowers it to the new one. Elsewhere than macOS the button is left as racket/gui made it.
+(define button-width 30)
+(define button-height 28)
+(define item-gap 2)          ; between buttons of one group (AppKit's own layout margins add to it)
+(define group-gap 14)        ; between groups
+(define NSBezelStyleToolbar 11)
+(define-cstruct _TPoint ([x _double] [y _double]))
+(define-cstruct _TSize ([w _double] [h _double]))
+(define-cstruct _TRect ([o _TPoint] [s _TSize]))
+(define (ns-string s) (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string s))
+(define (style-button! b tooltip name)
+  (when (mac?)
+    (define ns (send b get-handle))
+    (start-atomic)
+    (tellv ns setBezelStyle: #:type _long NSBezelStyleToolbar)
+    (tellv ns setShowsBorderOnlyWhileMouseInside: #:type _BOOL #t)
+    (tellv ns setToolTip: (ns-string tooltip))
+    (tellv ns setAccessibilityLabel: (ns-string name))
+    (define o (TRect-o (tell #:type _TRect ns frame)))
+    (tellv ns setFrame: #:type _TRect (make-TRect o (make-TSize (exact->inexact button-width) (exact->inexact button-height))))
+    (end-atomic)
+    (define wx (mred->wx b))
+    (send wx set-min-width button-width)
+    (send wx set-min-height button-height)))
+
 (define toolbar-panel%
   (class horizontal-panel%
     (init-field [mode-getter (lambda () 'text-mode)]
                 ;; #f while no document is showing (frame.rkt: the start screen is up)
-                [document-getter (lambda () #t)])
+                [document-getter (lambda () #t)]
+                ;; #t while the tab is read-only: the buttons that change the document go
+                [read-only-getter (lambda () #f)])
     (super-new [stretchable-height #f] [border grid])
     ;; Each rebuild makes a fresh inner row and swaps it in: spacer panes cannot be removed
     ;; from a panel one by one, but a whole panel can be.
@@ -31,6 +70,7 @@
     (define button-items (make-hasheq))     ; button% -> its toolbar-item (for Show Definition)
     (define shown-mode #f)
     (define shown-document? 'unset)
+    (define shown-signature #f)             ; what the row was built for (ensure-mode! compares)
     (define widths (make-hasheq))           ; command name -> its button's width, measured when built
     (define more-width 0)
     (define more-button #f)
@@ -65,9 +105,8 @@
     (define shown-checked (make-hasheq))     ; button% -> the checked state its label shows
     (define (icon-name-for c on?) (or (and on? (command-checked-icon c)) (command-icon c)))
     (define (title-for c on?) (or (and on? (command-checked-title c)) (command-title c)))
-    (define (label-for c end? on? tile)
-      (define icon (icon-for c (icon-name-for c on?) #:tile tile))
-      (if end? (list icon (string-trim (title-for c on?) "…") 'left) icon))
+    (define (label-for c end? on? tile)          ; an icon, end item or not: the title is its tooltip
+      (icon-for c (icon-name-for c on?) #:tile tile))
 
     ;; A toolbar item can name several other commands instead of running one itself (#336's
     ;; Heading button: Heading 1-3, Body Text; Export: Word, PDF): its click opens a popup-menu%
@@ -105,6 +144,7 @@
                                             (set! shown-popup (popup-for name))
                                             (popup-menu-at! top shown-popup x y)))]
                                         [else (run-command/safe name) (run-hook 'focus-editor)]))])])
+             (style-button! b (toolbar-hint name) (string-trim (title-for c on?) "…"))
              (when popup (hash-set! popups name popup))
              (hash-set! buttons b name)
              (hash-set! button-items b it)
@@ -116,7 +156,8 @@
     (define/public (rebuild! [mode (mode-getter)] [document? (and (document-getter) #t)])
       (set! shown-mode mode)
       (set! shown-document? document?)
-      (set! shown-groups (toolbar-items-for mode #:document? document?))
+      (set! shown-groups (items-now mode document?))
+      (set! shown-signature (signature-of shown-groups))
       (build-row! #f)
       (for ([(b name) (in-hash buttons)])
         (define-values (w h) (send b get-graphical-min-size))
@@ -137,11 +178,11 @@
         (append
          (for/fold ([acc '()] [group #f] #:result (reverse acc)) ([it (in-list (leading-items))] [i (in-range k)])
            (define w (hash-ref widths (toolbar-item-command it) 0))
-           (values (if (and group (not (eq? group (toolbar-item-group it)))) (list* w toolbar-group-gap acc) (cons w acc))
+           (values (if (and group (not (eq? group (toolbar-item-group it)))) (list* w group-gap acc) (cons w acc))
                    (toolbar-item-group it)))
-         (if (< k n) (list toolbar-group-gap (max more-width 1)) '())
+         (if (< k n) (list group-gap (max more-width 1)) '())
          (if (pair? (end-items)) (cons 0 (map (lambda (it) (hash-ref widths (toolbar-item-command it) 0)) (end-items))) '())))
-      (+ (apply + kids) (* toolbar-spacing (max 0 (sub1 (length kids)))) (* 2 grid)))
+      (+ (apply + kids) (* item-gap (max 0 (sub1 (length kids)))) (* 2 grid)))
 
     ;; How many leading items fit in width w: all of them when the panel has no width yet.
     (define (fit-count w)
@@ -167,14 +208,17 @@
       (define k (or limit (length leading)))
       (set! shown-limit k)
       (set! overflow (if (< k (length leading)) (list-tail leading k) '()))
-      (define new-row (new horizontal-panel% [parent this] [style '(deleted)] [spacing toolbar-spacing]
+      (define new-row (new horizontal-panel% [parent this] [style '(deleted)] [spacing item-gap]
                            [alignment '(left center)] [stretchable-height #f]))
       (set! row new-row)
-      (for/fold ([group #f]) ([it (in-list leading)] [i (in-range k)])
+      ;; between groups a fixed gap; before the document's own group (the first with a Language) a
+      ;; flexible one, so it sits between the file and edit tools and the palette, as Pages' Insert does
+      (for/fold ([group #f] [flexed? #f]) ([it (in-list leading)] [i (in-range k)])
+        (define flex? (and group (not flexed?) (toolbar-item-mode it) (not (eq? group (toolbar-item-group it)))))
         (when (and group (not (eq? group (toolbar-item-group it))))
-          (new pane% [parent row] [min-width toolbar-group-gap] [stretchable-width #f]))
+          (new pane% [parent row] [min-width group-gap] [stretchable-width (and flex? #t)]))
         (make-button it #f)
-        (toolbar-item-group it))
+        (values (toolbar-item-group it) (or flexed? flex?)))
       (set! more-button
             (and (or (pair? overflow) (zero? more-width))       ; built once unasked, to measure it
                  (let ([b (make-more-button)])
@@ -187,9 +231,10 @@
 
     ;; More: a menu of the items that do not fit, each popup item's choices in a group of its own.
     (define (make-more-button)
-      (when (pair? overflow) (new pane% [parent row] [min-width toolbar-group-gap] [stretchable-width #f]))
+      (when (pair? overflow) (new pane% [parent row] [min-width group-gap] [stretchable-width #f]))
       (define scale (or (get-display-backing-scale) 1.0))
-      (new button% [parent row]
+      (define b
+       (new button% [parent row]
            [label (icon-bitmap "more" #:scale scale #:color (get-label-foreground-color))]
            [callback (lambda (btn e)
                        (queue-callback
@@ -199,6 +244,8 @@
                           (define-values (x y) (send top screen->client sx sy))
                           (set! shown-popup (more-menu))
                           (popup-menu-at! top shown-popup x y))))]))
+      (style-button! b "More tools" "More tools")
+      b)
     (define/public (more-menu)
       (build-popup-menu
        (let loop ([its overflow] [plain '()] [acc '()] [group #f])
@@ -225,9 +272,18 @@
         (set! last-width w)
         (queue-callback (lambda () (refit!)) #f)))
 
+    ;; The groups for the tab now, and what identifies them: the commands, and each one's look.
+    (define (items-now mode document?)
+      (toolbar-items-for mode #:document? document? #:read-only? (and document? (read-only-getter) #t)))
+    (define (signature-of groups) (map (lambda (g) (map toolbar-item-command g)) groups))
+
+    ;; Rebuilds when what the tab should show has changed: its Language, the start screen, read-only,
+    ;; a group's scope (Run where code runs). Cheap when nothing did: the registry is a short list.
     (define/public (ensure-mode! [mode (mode-getter)])
       (define document? (and (document-getter) #t))
-      (unless (and (eq? mode shown-mode) (eq? document? shown-document?)) (rebuild! mode document?)))
+      (unless (and (eq? mode shown-mode) (eq? document? shown-document?)
+                   (equal? (signature-of (items-now mode document?)) shown-signature))
+        (rebuild! mode document?)))
 
     (define/public (refresh-enabled!)
       (define stale? #f)

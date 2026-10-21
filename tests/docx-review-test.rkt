@@ -17,6 +17,7 @@
 (define redline (build-path corpus "pandoc-redline.docx"))
 
 (define f (make-main-frame))                ; hidden: show is never called
+(define (show! b) (set-current-buffer! b) b)
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 
 ;; A copy of the redline, so Save may write it.
@@ -183,16 +184,25 @@
   (kill-buffer! b)
   (delete-file p))
 
-(test-case "Edit > Track Changes: Word's names, dimmed outside a Word document"
+(define (track-changes-menu)
   (define edit (for/first ([m (send (send f get-menu-bar) get-items)] #:when (equal? (send m get-label) "Edit")) m))
   (send edit on-demand)
-  (define sub (for/first ([i (send edit get-items)] #:when (and (is-a? i menu%) (equal? (send i get-label) "Track Changes"))) i))
+  (for/first ([i (send edit get-items)] #:when (and (is-a? i menu%) (equal? (send i get-label) "Track Changes"))) i))
+
+(test-case "Edit > Track Changes: Word's names, on the bar for a Word document only (#528)"
+  (define t (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
+  (pump)
+  (check-false (track-changes-menu) "a group that belongs to .docx tabs is absent elsewhere")
+  (kill-buffer! t)
+  (define b (open! redline))
+  (define sub (track-changes-menu))
   (check-not-false sub)
   (send sub on-demand)
   (define labels (for/list ([i (send sub get-items)] #:unless (is-a? i separator-menu-item%))
                    (regexp-replace #px"(\t.*|  .*)$" (send i get-label) "")))
   (check-equal? labels '("Next Change" "Previous Change" "Accept" "Reject" "Accept All" "Reject All"
-                         "All Markup" "Simple Markup" "No Markup" "Original")))
+                         "All Markup" "Simple Markup" "No Markup" "Original"))
+  (kill-buffer! b))
 
 ;; ---- the reviewing pane: the Comments panel's changes (rd-changes-pane) --------------------------
 

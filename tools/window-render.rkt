@@ -4,8 +4,8 @@
 ;; The before and after images of a change to the window's layout (docs/RICH-DOCUMENTS-DESIGN.md,
 ;; "Status and next steps"; #508 draws a Docling page alone).
 ;;
-;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments]
-;;                                  [--changes] FILE ...
+;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments] [--start]
+;;                                  FILE ...
 ;;
 ;; Each file is opened as the app opens it (`open-file!`) in the real main window, which is never
 ;; shown and never takes focus (RACKMAC_NO_FRONT), with every feature module the app loads. The
@@ -50,15 +50,16 @@
   (send frame resize w h)
   frame)
 
-;; Draws the window holding `path` into out-file. theme: 'light or 'dark.
+;; Draws the window holding `path` into out-file, or the start screen (no document) for path #f.
+;; theme: 'light or 'dark.
 (define (render-window! path out-file #:theme [theme 'light] #:width [w 1280] #:height [h 820]
                         #:panel [panel #f])
   (define f (the-frame w h theme))
   (appearance! theme)                     ; the window's own colours follow; icons keep the first theme's
   (set-theme! theme)
   (run-hook 'theme-changed)
-  (define b (open-file! path))
-  (set-current-buffer! b)
+  (define b (and path (open-file! path)))
+  (when b (set-current-buffer! b))
   (when panel (run-command/safe panel))
   (pump)
   (send f reflow-container)
@@ -80,7 +81,7 @@
   (tellv pool release)
   (end-atomic)
   (when panel (run-command/safe panel))           ; hide it again for the next file
-  (kill-buffer! b)
+  (when b (kill-buffer! b))
   out-file)
 
 (module+ main
@@ -88,6 +89,7 @@
   (define theme 'light)
   (define size '(1280 . 820))
   (define panel #f)
+  (define start? #f)
   (define files
     (command-line
      #:once-each
@@ -96,7 +98,12 @@
      [("--size") s "WxH" (let ([m (regexp-match #rx"^([0-9]+)x([0-9]+)$" s)])
                            (set! size (cons (string->number (cadr m)) (string->number (caddr m)))))]
      [("--comments") "Show the Comments panel" (set! panel 'toggle-comments)]
+     [("--start") "Also draw the start screen (no document), as start-screen-<theme>.png" (set! start? #t)]
      #:args fs fs))
+  (when start?
+    (define file (build-path out (format "start-screen-~a.png" theme)))
+    (render-window! #f file #:theme theme #:width (car size) #:height (cdr size))
+    (printf "~a\n" file))
   (for ([p (in-list files)])
     (define name (path->string (file-name-from-path p)))
     (define file (build-path out (format "~a-~a~a.png" name theme (if panel "-panel" ""))))

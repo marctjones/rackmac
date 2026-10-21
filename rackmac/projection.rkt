@@ -5,7 +5,7 @@
 ;; rows, Select All and Find. Kept here rather than in document.rkt so that file stays as Track 0
 ;; landed it. Panels (rackmac/ui/panel-view.rkt) implement it; so will the picker, the Library
 ;; lists and the outline (tfs-projection).
-(require racket/class "document.rkt")
+(require racket/class "document.rkt" "hook.rkt")
 (provide text-projection<%> list-projection<%> note-projection-focus! last-focused-projection)
 
 (define list-projection<%>
@@ -18,5 +18,7 @@
 ;; the keyboard itself, so it acts on the list the person was in before. Held weakly: a closed
 ;; window's list is not kept alive by having been focused once.
 (define last-focused (make-weak-box #f))
-(define (note-projection-focus! p) (set! last-focused (make-weak-box p)))
+(define (note-projection-focus! p)
+  (set! last-focused (make-weak-box p))
+  (run-hook 'keyboard-focus-changed))     ; the toolbar re-asks Copy, Find and Save
 (define (last-focused-projection) (weak-box-value last-focused #f))
