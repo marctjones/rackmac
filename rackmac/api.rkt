@@ -13,7 +13,7 @@
          message log-message buffer-string selection-string insert-text replace-selection! goto-line!
          buffer-modified? show-messages!
          eval-string
-         set-theme! toggle-theme! set-font-size!
+         (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!]) set-font-size!
          bind-key! unbind-key!
          declare-extension! (rename-out [api-version rackmac-api-version])
          ;; toolbar, status bar and UI helpers
@@ -74,3 +74,11 @@
 (define (clear-code-site! kind name)
   (define old (set-site! kind name #f))
   (when old (register-undo! 'site (lambda () (restore-site! kind name old)))))
+
+;; The theme, for init files and extensions: the Editor Theme setting, so the whole app follows (pages,
+;; toolbar, sidebar, panels and menus: rackmac/appearance.rkt), as View > Editor Theme does. theme.rkt's own
+;; set-theme! recolours only what Rackmac paints, which would leave the native controls behind.
+(define (api-set-theme! name)
+  (unless (memq name '(light dark system)) (raise-argument-error 'set-theme! "(or/c 'light 'dark 'system)" name))
+  (settings:setting-set! 'editor-theme name #:save? #f))   ; for this session, as the API's setting-set! is
+(define (api-toggle-theme!) (api-set-theme! (if (eq? (current-theme-name) 'dark) 'light 'dark)))

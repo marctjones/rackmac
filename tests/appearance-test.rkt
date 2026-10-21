@@ -117,3 +117,14 @@
   (check-not-false (send (main-toolbar) button-for 'open-file))
   (check-not-eq? (send (main-toolbar) button-for 'open-file) before)
   (setting-set! 'editor-theme 'system))
+
+(test-case "an init file's or extension's set-theme! moves the whole app, for this session only"
+  (local-require (prefix-in api: "../rackmac/api.rkt"))
+  (setting-set! 'editor-theme 'system)
+  (api:set-theme! 'dark)
+  (check-eq? (setting-ref 'editor-theme) 'dark)
+  (check-eq? (current-app-appearance) 'dark "the native controls follow, not only the page")
+  (check-eq? (current-theme-name) 'dark)
+  (api:toggle-theme!)
+  (check-eq? (current-app-appearance) 'light)
+  (setting-set! 'editor-theme 'system))
