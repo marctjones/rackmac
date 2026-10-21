@@ -160,3 +160,28 @@
   (define n (car (projection-notes pr)))
   (check-equal? (note-view-label n) "1")
   (check-regexp-match #rx"The Effective Date is the later of the two signature dates" (para-view-text (car (note-view-blocks n)))))
+
+;; rd-view-edit: a document projected again through a cache after each edit is projected exactly as
+;; without one, and the paragraphs an edit did not touch keep their views' text and spans (the view's
+;; line diff compares them by identity), even when an inserted paragraph renumbers them.
+(test-case "projecting through a cache after edits gives the same projection, reusing untouched paragraphs"
+  (local-require "../ops.rkt")
+  (for ([f (in-list (directory-list corpus-dir #:build? #t))] #:when (regexp-match? #rx"[.]docx$" (path->string f)))
+    (define d (open-docx (path->string f)))
+    (define cache (make-projection-cache))
+    (define pr0 (docx-projection d #:cache cache))
+    (check-equal? pr0 (docx-projection d) (format "the first projection through the cache, ~a" f))
+    (define pvs0 (projection-paragraphs (projection-blocks pr0)))
+    (define target (findf (lambda (pv) (> (string-length (para-view-text pv)) 3)) pvs0))
+    (when target
+      (define-values (st1 ch1) (insert-text (make-edit-state d) (cons (para-view-id target) 1) "Q"))
+      (define-values (st2 ch2) (split-paragraph st1 (cons (para-view-id target) 2)))
+      (define d2 (edit-state-docx st2))
+      (define pr2 (docx-projection d2 #:cache cache))
+      (check-equal? pr2 (docx-projection d2) (format "after an insert and a split, ~a" f))
+      (define by-id (for/hash ([pv (in-list (projection-paragraphs (projection-blocks pr2)))]) (values (para-view-id pv) pv)))
+      (for ([pv (in-list pvs0)] #:unless (equal? (para-view-id pv) (para-view-id target)))
+        (define now (hash-ref by-id (para-view-id pv) #f))
+        (when now
+          (check-eq? (para-view-text now) (para-view-text pv) "an untouched paragraph keeps its text object")
+          (check-eq? (para-view-spans now) (para-view-spans pv) "and its spans"))))))
