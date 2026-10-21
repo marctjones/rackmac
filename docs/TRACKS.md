@@ -56,7 +56,7 @@ Merged 2026-10-19 (third round, lead session, after one combined run): `7edfae3`
 `pdf-dc%` renderer; adds `draw-lib` to the library's deps; app wiring is #521 and #522); `eb72411` Track 1's editing
 core (E23.M2); `81d970f` the Docling Reading view design. Track 2's own merges `132cfd3` and `56f8118` landed before.
 The 63 Emacs-preset issues (epic E13, release v0.8) were closed as not planned on 2026-10-19; docs/roadmap.rktd and
-ROADMAP.md still list v0.8.
+ROADMAP.md no longer list v0.8, and E13 is kept as an icebox epic so RM-N numbers stay aligned with GitHub.
 
 Merged 2026-10-19 (Track 2's Reading view session, on the owner's request, after a combined run): `6233d1f`, the
 Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, for their owners:**
@@ -73,6 +73,15 @@ Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, f
   text keeps Word's own default; the sheet does not touch it.
 - **Docling's own:** `docling/sync.rkt` got two fixes (dangling `captions` after a merge; Enter in an inline group
   wrote an invalid text item), and the law tests' random documents now have captioned tables and pictures.
+
+Merged 2026-10-20 (fourth round, lead session, after one combined run: app 1,500, rackmac-markdown 156,
+rackmac-lens 5, rackmac-docx 128, no failures): `d7a5259` Rackmac.app builds again (show-definition.rkt's runtime
+path crashed `raco distribute`) and About Rackmac and Settings… work in the application menu; `96c52d2` toolbars,
+page layout and Track Changes for .docx and Docling (#498, #527; open: #526, #528, #531, #497 for the on/off toggle,
+#445 for the other markup views); `b2ca329` menus follow the active tab's kind (UI-DESIGN §2.10.1; #398's first
+item; live check #529); `afc2ee3` the Emacs preset removed from the roadmap and docs. Not merged: the dark `.docx`
+page (branch `claude/distracted-newton-f33b3b`), being reworked as an opt-in setting (DESIGN.md §1 item 9, as amended
+on 2026-10-20). New: #525 (New Note at launch into a missing Library folder).
 
 ## Waiting on the owner
 

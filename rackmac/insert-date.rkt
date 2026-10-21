@@ -3,7 +3,7 @@
 ;; meeting and call note starts with. ISO form (2026-09-30), which the Library index and
 ;; task dates (#295) read; Insert Date and Time adds the time. The shortcut follows Word:
 ;; Alt+Shift+D on Windows, ⌃⇧D on the Mac (⇧⌘D is Duplicate Line).
-(require racket/class racket/format "command.rkt" "editor.rkt")
+(require racket/class racket/format "command.rkt" "editor.rkt" "document-kind.rkt")
 (provide current-clock date-string date-time-string)
 
 ;; Seconds since the epoch; a parameter so tests can fix the clock.
@@ -27,6 +27,7 @@
   (send b end-edit-sequence))
 
 (define-command (insert-date)
+  #:when line-tools-document?
   #:icon "calendar"
   #:aliases ("today" "date" "insert today's date")
   #:help "Type today's date at the cursor, like 2026-09-30."
@@ -35,6 +36,7 @@
   (insert-at-selection! (date-string)))
 
 (define-command (insert-date-time)
+  #:when line-tools-document?
   #:icon "calendar"
   #:aliases ("now" "time" "timestamp" "insert date and time")
   #:help "Type today's date and the time at the cursor, like 2026-09-30 14:30."

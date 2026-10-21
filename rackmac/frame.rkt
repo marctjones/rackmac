@@ -6,14 +6,14 @@
 ;; the canvas's place; the view handles its own keys and menus reach it as for any document.
 (require racket/class racket/gui/base racket/list racket/string
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
-         "document-view.rkt"
+         "document-view.rkt" "document-kind.rkt"
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
 (provide make-main-frame show-find-bar! hide-find-bar!
          find! replace-current! replace-all! focus-editor! main-frame main-canvas main-tabs
          set-find-options! main-find-bar tab-strip-style
          main-toolbar toolbar-shown? set-toolbar-shown! main-status-bar
          menu-for-title menu-item-for refresh-menu-enabled! tab-context-menu-groups
-         register-submenu!
+         register-submenu! register-menu-group-scope! register-menu-scope!
          register-start-screen! main-start-panel start-screen-shown? show-start-screen!
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
          register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
@@ -129,6 +129,7 @@
     (set! show-start-screen? #t)
     (layout-rows!)
     (start-screen-chrome!)
+    (rebuild-menus!)         ; the menus follow what is showing: with no document, Format goes
     (run-hook 'focus-editor)))
 
 ;; Recomputes visibility from the current flags; called on 'buffers-changed (so the screen
@@ -141,6 +142,7 @@
     (set! show-start-screen? (or forced-start-screen? (no-document-open?)))
     (layout-rows!)
     (start-screen-chrome!)
+    (rebuild-menus!)
     (run-hook 'focus-editor)))
 
 ;; The toolbar and status bar follow the start screen: with it showing there is no document to
@@ -239,6 +241,7 @@
   (set! frame (new main-frame% [label "Rackmac"] [width 1100] [height 760]))
   (set-ui-parent! frame)
   (set! menu-bar (new menu-bar% [parent frame]))
+  (set-start-screen-probe! (lambda () show-start-screen?))   ; document-kind.rkt: the start screen is not a document
   (set! toolbar (new toolbar-panel% [parent frame] [mode-getter (lambda () (send (current-buffer) get-mode))]
                      [document-getter (lambda () (not show-start-screen?))]))
   ;; Browser-style document tabs: close boxes, drag to reorder, and a "+" button, drawn the
@@ -287,9 +290,17 @@
   (add-hook! 'echo (lambda (s) (send status-bar set-message! s) (send status-bar refresh)))
   (add-hook! 'command-registered (lambda (n) (rebuild-menus!)))
   ;; #335: a top menu can come and go with the current document's Language ("Format" for
-  ;; prose); rebuilding on every switch is what a mode-scoped menu costs, same as the toolbar.
-  (add-hook! 'current-buffer-changed (lambda (b) (rebuild-menus!)))
+  ;; prose); rebuilding on every switch is what a mode-scoped menu costs, same as the toolbar. The
+  ;; start screen coming or going rebuilds too (recompute-start-screen!, hooked above, which runs on
+  ;; every switch of tab). Which items are lit is not decided here but each time a menu opens
+  ;; (demand-callback), so only the shape of the bar -- its menus and kind-scoped groups -- needs
+  ;; these hooks. A toggle that changes the kind's view (Formatted/Source, Reading/Structure/JSON)
+  ;; or a tab turning read-only runs one of them, or a command (after-command); a window coming back
+  ;; to the front checks too, in case a file changed under it. Focus moving into a list changes no
+  ;; shape (Save, Copy and Find are re-asked at the next open), so it has no hook.
   (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
+  (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (add-hook! h (lambda _ (refresh-menu-shape!))))
   (add-hook! 'focus-editor focus-editor!)
   (add-hook! 'theme-changed
              (lambda () (send canvas set-canvas-background (canvas-background))
@@ -300,7 +311,8 @@
   (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
   (add-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
   (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
-  (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed)])
+  (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
+            read-only-changed markdown-view-changed window-activated)])
     (add-hook! h (lambda _ (send toolbar refresh-enabled!))))
 
   (send toolbar rebuild!)
@@ -381,6 +393,53 @@
 ;; `#:when`-scoped to prose documents, so `title-applies?` below drops it for a Racket document.
 ;; "Paragraph" is the Docling Language's (lang-docling.rkt): title-applies? hides it in every other document.
 (define menu-titles '("File" "Edit" "Format" "Paragraph" "View" "Tools" "Help"))
+;; docs/UI-DESIGN.md §2.10, rule 1: these are always on the bar, whatever the tab; an item that does
+;; not apply is dimmed, never removed. Every other title (Format, Paragraph, an extension's) belongs
+;; to a kind of document and is on the bar only while it would hold something usable.
+(define always-menus '("File" "Edit" "View" "Tools" "Help"))
+
+;; A group inside an always-present menu that belongs to one kind of document (a .docx's Track
+;; Changes in Review, say) is hidden, separator included, while `applies?` is false. A group is the
+;; tens digit of #:menu-order. Without a scope a group is always there, with its items dimmed or
+;; lit by their #:when. Undoable, like every registry here, so an extension's group leaves with it.
+(define group-scopes (make-hash))     ; (cons title group) -> thunk
+(define (register-menu-group-scope! title group applies?)
+  (define key (cons title group))
+  (define old (hash-ref group-scopes key #f))
+  (hash-set! group-scopes key applies?)
+  (register-undo! 'menu-group-scope
+                  (lambda ()
+                    (if old (hash-set! group-scopes key old) (hash-remove! group-scopes key))
+                    (rebuild-menus!)))
+  (rebuild-menus!))
+
+;; A whole top menu that belongs to a kind of document: on the bar while `applies?` is true, even
+;; when every item is dimmed (a read-only note keeps its Format menu), and off it otherwise. A menu
+;; with no scope is on the bar while any of its items is usable (Paragraph, an extension's menu).
+(define menu-scopes (make-hash))      ; title -> thunk
+(define (register-menu-scope! title applies?)
+  (define old (hash-ref menu-scopes title #f))
+  (hash-set! menu-scopes title applies?)
+  (register-undo! 'menu-scope
+                  (lambda ()
+                    (if old (hash-set! menu-scopes title old) (hash-remove! menu-scopes title))
+                    (rebuild-menus!)))
+  (rebuild-menus!))
+(define (group-applies? title group)
+  (define applies? (hash-ref group-scopes (cons title group) #f))
+  (or (not applies?) (and (applies?) #t)))
+
+;; What decides the shape of the bar, for refresh-menu-shape!: the tab's kind and view, whether it is
+;; read-only, and where each kind-scoped group stands.
+(define (menu-shape)
+  (list (kind-signature)
+        (for/list ([t (in-list (sort (hash-keys menu-scopes) string<?))]) (list t (and ((hash-ref menu-scopes t)) #t)))
+        (for/list ([k (in-list (sort (hash-keys group-scopes) string<? #:key (lambda (k) (format "~a/~a" (car k) (cdr k)))))])
+          (list k (group-applies? (car k) (cdr k))))))
+(define built-shape #f)
+(define (refresh-menu-shape!)
+  (when (and menu-bar (not (equal? (menu-shape) built-shape)))
+    (rebuild-menus!)))
 
 ;; RM-065: menu items enable and disable from #:when. menu% has no per-item enabled hook,
 ;; so each top menu's demand-callback (run right before it opens) walks its own items and
@@ -424,18 +483,27 @@
 ;; carry a menu-order, so the two interleave and group into separators exactly the same way.
 (define (row-order r) (if (command? r) (command-menu-order r) (submenu-spec-order r)))
 
-;; A top menu shows only while it would hold something usable now: at least one command whose
-;; #:when passes (or none at all, since a menu with no #:when is always usable), or a submenu
-;; (which has no #:when of its own -- its contents decide their own state when it opens). File,
-;; Edit, View, Tools and Help commands mostly have no #:when, so this is a no-op for them; it is
-;; how "Format" (menu-titles above) disappears for a document that is not prose.
+;; File, Edit, View, Tools and Help are always on the bar (always-menus above). Any other top menu
+;; shows only while it would hold something usable now: at least one command whose #:when passes
+;; (or none at all, since a menu with no #:when is always usable), or a submenu (which has no #:when
+;; of its own -- its contents decide their own state when it opens). That is how "Format"
+;; (menu-titles above) disappears for a document that is not prose, and "Paragraph" for one that is
+;; not a Docling page.
 (define (title-applies? title with-menu)
+  (or (and (member title always-menus) #t) (kind-menu-applies? title with-menu)))
+(define (kind-menu-applies? title with-menu)
+  (define scope (hash-ref menu-scopes title #f))
+  (if scope
+      (and (scope) #t)
+      (any-command-usable? title with-menu)))
+(define (any-command-usable? title with-menu)
   (define cmds (filter (lambda (c) (equal? (command-menu c) title)) with-menu))
   (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (hash-values submenus)))
   (or (pair? subs) (for/or ([c (in-list cmds)]) (command-enabled? c))))
 
 (define (rebuild-menus!)
   (when menu-bar
+    (set! built-shape (menu-shape))
     (for ([m (send menu-bar get-items)]) (send m delete))
     (hash-clear! menu-items)
     (hash-clear! menu-objects)
@@ -449,7 +517,9 @@
     (for ([title (in-list titles)])
       (define cmds (filter (lambda (c) (equal? (command-menu c) title)) with-menu))
       (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (hash-values submenus)))
-      (define rows (sort (append cmds subs) < #:key row-order))
+      (define rows (sort (filter (lambda (r) (group-applies? title (quotient (row-order r) 10)))
+                                 (append cmds subs))
+                         < #:key row-order))
       (unless (null? rows)
         (define m (new menu% [label title] [parent menu-bar]
                        [demand-callback (lambda (menu) (refresh-menu-enabled!))]))

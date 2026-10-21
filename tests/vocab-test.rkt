@@ -3,8 +3,7 @@
 ;; recents, and Describe. The layer is display-only, so command NAMES are pinned here:
 ;; a user's init.rkt refers to them (bind-key!, run-command), and must never break.
 ;; Emacs vocabulary does not belong in this file's aliases or expectations: the default
-;; product's default is checked here and in tests/no-emacs-test.rkt; the Emacs preset's own
-;; names live only in rackmac/presets/emacs-names.rktd (v0.8, epic E13).
+;; product's default is checked here and in tests/no-emacs-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/mode.rkt"
@@ -91,7 +90,7 @@
     (check-false (string=? (command-help c) "") (format "~a has help" n))
     (check-true (pair? (command-aliases c)) (format "~a has aliases" n))))
 
-(test-case "the Emacs glossary command is gone from the default product (moved to docs/emacs-glossary.md, #263)"
+(test-case "the Emacs glossary command is gone from the default product "
   (check-false (find-command 'show-glossary))
   (check-false (memq 'show-glossary builtin-command-names)))
 
@@ -112,6 +111,7 @@
 (define (top q) (let ([m (palette-matches q)]) (and (pair? m) (car m))))
 
 (test-case "the palette finds commands by office words (the default has no Emacs names)"
+  (set-current-buffer! (new-buffer! "vocab.md" #:mode 'markdown-mode))   ; Paste and Cut apply to a document
   (check-eq? (top "paste") 'paste)
   (check-eq? (top "cut selection") 'cut)
   (check-eq? (top "search") 'find)
@@ -208,7 +208,7 @@
   (run-command 'list-keybindings)
   (check-equal? (send (current-buffer) get-name) "Shortcuts as Text"))
 
-(test-case "the default product's aliases carry no Emacs names (the preset restores them from rackmac/presets/emacs-names.rktd)"
+(test-case "the default product's aliases carry no Emacs names"
   (for ([term '("yank" "kill-region" "isearch" "M-x" "*Messages*" "describe-function"
                 "kill-whole-line" "beginning-of-line" "eval-region")])
     (check-equal? (palette-matches term) '() (format "'~a' should not match by default" term))))

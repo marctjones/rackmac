@@ -4,7 +4,7 @@
 ;; conversions are plain functions so they can be tested without dialogs; the commands add the
 ;; dialogs (parameters, so tests answer them) and report pandoc's own error text plainly.
 (require racket/class racket/gui/base racket/port racket/path racket/string racket/file racket/system
-         "command.rkt" "editor.rkt" "pandoc.rkt" "settings.rkt" "platform.rkt")
+         "command.rkt" "editor.rkt" "document-kind.rkt" "pandoc.rkt" "settings.rkt" "platform.rkt")
 (provide export-docx! import-docx! ask-export-path ask-import-path reveal-after-export
          pandoc-export-args pandoc-import-args import-target)
 
@@ -83,7 +83,7 @@
   (and p (let-values ([(dir name _) (split-path p)]) dir)))
 
 (define-command (export-word)
-  #:when pandoc-available?
+  #:when (lambda () (and (pandoc-available?) (text-document?)))
   #:icon "save-as"
   #:aliases ("docx" "save as word" "export docx" "send to word")
   #:help "Save a copy of this note as a Word document (.docx), using pandoc."

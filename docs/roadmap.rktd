@@ -23,8 +23,7 @@
   ("v0.4 Tasks and links" "Checkboxes, states, tags and dates on notes; wiki links and backlinks; Library search; never lose a note; paste from Word." (E3 E16 E17))
   ("v0.5 Code review"     "Read and review Python and Racket scripts: coloring, gutter, read-only review, compare; calm errors and a real Settings dialog." (E6 E8 E19))
   ("v0.6 Workspace"       "Split panes, session restore, record actions, clipboard history, toolbar customization, a notes tutorial." (E2 E7 E9))
-  ("v0.7 Open"            "Accessibility and the extension platform: API 2, packaging, enable/disable, docs." (E10 E11 E20))
-  ("v0.8 Emacs preset"    "Opt-in Emacs names, keys and layout as a preset built only on the public API." (E13)))
+  ("v0.7 Open"            "Accessibility and the extension platform: API 2, packaging, enable/disable, docs." (E10 E11 E20)))
 
  (epic E0 "Foundation and verification"
   "Delivered core, plus the open verification work that has been floating: real keys in the live window, Windows, CI."
@@ -199,11 +198,11 @@
   (milestone E5.M2 "Get Started tutorial"
    (sub E5.M2.S1 "Interactive practice document"
     (issue tut-format "Practice document format with task check-offs" M todo "tasks complete when the matching command runs" ())
-    (issue tut-content "Tutorial content mapped from the Emacs tutorial" L todo "cursor, select, cut/paste, undo, files, tabs, find, palette, settings" (tut-format))
+    (issue tut-content "Tutorial content for the Get Started practice document" L todo "cursor, select, cut/paste, undo, files, tabs, find, palette, settings" (tut-format))
     (issue tut-menu "Help > Get Started opens it" S todo "" (tut-format))))
   (milestone E5.M3 "Guides"
    (sub E5.M3.S1 "How do I"
-    (issue guides "Task-based guides with Emacs-term callouts" L todo "" ())
+    (issue guides "Task-based guides" L todo "" ())
     (issue help-viewer "In-app help viewer" M todo "" (guides)))))
 
  (epic E6 "Find and replace 2.0"
@@ -325,84 +324,84 @@
     (issue author-guide "Extension author guide" M todo "" ()))))
 
 
- (epic E13 "Emacs compatibility mode"
-  "An optional preset that lets an experienced Emacs user switch the labels and shortcuts to Emacs conventions, as close as possible, using surface preferences only. No architectural changes: the preset is a #lang rackmac extension that loads and unloads through the existing ownership machinery."
+ (epic E13 "Icebox: Emacs compatibility mode (dropped 2026-10-10)"
+  "DROPPED 2026-10-10, not planned (issues kept as icebox so RM-N numbers stay aligned with GitHub). Was: an optional preset that lets an experienced Emacs user switch the labels and shortcuts to Emacs conventions, as close as possible, using surface preferences only. No architectural changes: the preset is a #lang rackmac extension that loads and unloads through the existing ownership machinery."
   "DESIGN section 14 (the vocabulary layer in reverse) and 'Extension model'"
   (milestone E13.M1 "Preset mechanism (surface only)"
    (sub E13.M1.S1 "Presets as reversible extensions"
-    (issue preset-define "define-preset: a named bundle of key bindings, title overrides, menu layout and setting overrides" M todo "declared in #lang rackmac | uses only the public API | no change to the core registry" ())
-    (issue preset-loader "Activate and deactivate a preset by loading it as a built-in extension" M todo "registrations go through the ownership machinery so deactivation restores exactly | activating then deactivating leaves keymaps, titles and menus identical to the start" (preset-define))
-    (issue preset-setting "Setting: Interface style (Standard or Emacs)" S todo "in the settings dialog | persisted | applied at startup" (preset-loader settings-store))
-    (issue preset-command "Switch Interface Style command" S todo "palette entry with aliases emacs mode and emacs keys | takes effect without a restart" (preset-loader))
-    (issue preset-first-run "First-run choice: Standard or Emacs" S todo "offered on the start screen | skippable | reversible any time" (start-view preset-setting)))
+    (issue preset-define "define-preset: a named bundle of key bindings, title overrides, menu layout and setting overrides" M icebox "declared in #lang rackmac | uses only the public API | no change to the core registry" ())
+    (issue preset-loader "Activate and deactivate a preset by loading it as a built-in extension" M icebox "registrations go through the ownership machinery so deactivation restores exactly | activating then deactivating leaves keymaps, titles and menus identical to the start" (preset-define))
+    (issue preset-setting "Setting: Interface style (Standard or Emacs)" S icebox "in the settings dialog | persisted | applied at startup" (preset-loader settings-store))
+    (issue preset-command "Switch Interface Style command" S icebox "palette entry with aliases emacs mode and emacs keys | takes effect without a restart" (preset-loader))
+    (issue preset-first-run "First-run choice: Standard or Emacs" S icebox "offered on the start screen | skippable | reversible any time" (start-view preset-setting)))
    (sub E13.M1.S2 "Display-name and layout overrides"
-    (issue relabel-api "relabel-command! and relabel-mode!: display-title overrides with ownership undo" M todo "titles change in menus, palette and tooltips | name symbols never change | undone on deactivation" ())
-    (issue relabel-palette "Palette matches both the standard and the Emacs title" S todo "typing Paste or Yank finds it in either style" (relabel-api))
-    (issue menu-relocate "relocate-command-menu!: move a command to another menu with ownership undo" M todo "makes an Emacs-style menu layout possible" ())
-    (issue conditional-bindings "Key bindings that apply only while a command's #:when is true" M todo "input dispatch consults #:when | needed for CUA-style Ctrl+C/X/V | small and contained in input.rkt; review whether it counts as architectural before starting" (meta-when))))
+    (issue relabel-api "relabel-command! and relabel-mode!: display-title overrides with ownership undo" M icebox "titles change in menus, palette and tooltips | name symbols never change | undone on deactivation" ())
+    (issue relabel-palette "Palette matches both the standard and the Emacs title" S icebox "typing Paste or Yank finds it in either style" (relabel-api))
+    (issue menu-relocate "relocate-command-menu!: move a command to another menu with ownership undo" M icebox "makes an Emacs-style menu layout possible" ())
+    (issue conditional-bindings "Key bindings that apply only while a command's #:when is true" M icebox "input dispatch consults #:when | needed for CUA-style Ctrl+C/X/V | small and contained in input.rkt; review whether it counts as architectural before starting" (meta-when))))
   (milestone E13.M2 "Emacs key bindings"
    (sub E13.M2.S1 "Movement"
-    (issue ek-move-basic "C-f, C-b, C-n, C-p, C-a, C-e" S todo "character, line, line start and end | Shift extends the selection" (preset-loader))
-    (issue ek-move-word "M-f, M-b, M-<, M->, C-v, M-v" M todo "word, document start and end, page up and down" (preset-loader))
-    (issue ek-meta-key "Meta key options" M todo "Option as Meta or Esc as a prefix on macOS, Alt on Windows | Esc prefix implemented as chords | setting documents that Option-as-Meta stops accented typing" (preset-loader))
-    (issue ek-goto "M-g g and M-g M-g go to line" S todo "" (preset-loader)))
+    (issue ek-move-basic "C-f, C-b, C-n, C-p, C-a, C-e" S icebox "character, line, line start and end | Shift extends the selection" (preset-loader))
+    (issue ek-move-word "M-f, M-b, M-<, M->, C-v, M-v" M icebox "word, document start and end, page up and down" (preset-loader))
+    (issue ek-meta-key "Meta key options" M icebox "Option as Meta or Esc as a prefix on macOS, Alt on Windows | Esc prefix implemented as chords | setting documents that Option-as-Meta stops accented typing" (preset-loader))
+    (issue ek-goto "M-g g and M-g M-g go to line" S icebox "" (preset-loader)))
    (sub E13.M2.S2 "Editing"
-    (issue ek-kill-line "C-k kills to the end of the line" S todo "at the end of a line it kills the newline | consecutive kills append to one clipboard entry" (cmd-kill-line clip-capture))
-    (issue ek-kill-yank "C-w, M-w, C-y and M-y" M todo "cut, copy, paste, paste from history" (clip-picker))
-    (issue ek-undo "C-/, C-_ and C-x u undo" S todo "" (preset-loader))
-    (issue ek-delete "C-d, M-d and M-Backspace" S todo "delete char, word forward, word back" (preset-loader))
-    (issue ek-mark "C-SPC sets the mark; motion extends the selection; C-x C-x exchanges; C-x h selects all" L todo "built on the existing selection-extension parameter | no mark ring" (preset-loader)))
+    (issue ek-kill-line "C-k kills to the end of the line" S icebox "at the end of a line it kills the newline | consecutive kills append to one clipboard entry" (cmd-kill-line clip-capture))
+    (issue ek-kill-yank "C-w, M-w, C-y and M-y" M icebox "cut, copy, paste, paste from history" (clip-picker))
+    (issue ek-undo "C-/, C-_ and C-x u undo" S icebox "" (preset-loader))
+    (issue ek-delete "C-d, M-d and M-Backspace" S icebox "delete char, word forward, word back" (preset-loader))
+    (issue ek-mark "C-SPC sets the mark; motion extends the selection; C-x C-x exchanges; C-x h selects all" L icebox "built on the existing selection-extension parameter | no mark ring" (preset-loader)))
    (sub E13.M2.S3 "Files, buffers, windows, help"
-    (issue ek-files "C-x C-f, C-x C-s, C-x C-w, C-x C-c" M todo "open, save, save as, quit" (preset-loader))
-    (issue ek-buffers "C-x b, C-x k, C-x C-b, C-x left and right" M todo "switch buffer picker, kill buffer, list buffers, previous and next" (preset-loader))
-    (issue ek-windows "C-x 0, C-x 1, C-x 2, C-x 3, C-x o" L todo "needs split panes" (preset-loader pane-commands))
-    (issue ek-help "C-h k, C-h f, C-h b, C-h t, C-h a, C-h ?" M todo "describe key, describe command, list bindings, tutorial, palette search" (preset-loader tut-format))
-    (issue ek-mx "M-x opens the command palette" S todo "Alt-x on Windows and Option-x on macOS" (preset-loader ek-meta-key))
-    (issue ek-search "C-s and C-r incremental search in the find bar" M todo "repeat to advance | Enter stops | C-g cancels and returns to the start" (preset-loader))
-    (issue ek-replace "M-% query-replace and C-M-% with regex" M todo "" (preset-loader replace-onebyone find-regex))
-    (issue ek-quit "C-g quits: closes the palette and find bar, cancels a chord, clears the mark" S todo "" (preset-loader ek-mark))
-    (issue ek-prefix "C-u numeric prefix for repeatable commands (limited)" M todo "repeat count for motion, deletion and insertion | documented as limited, not a general prefix-argument system, so no architectural change" (preset-loader))
-    (issue ek-eval "C-x C-e and C-M-x evaluate" S todo "" (preset-loader))
-    (issue ek-macros "C-x (, C-x ) and C-x e" S todo "" (preset-loader macro-record)))
+    (issue ek-files "C-x C-f, C-x C-s, C-x C-w, C-x C-c" M icebox "open, save, save as, quit" (preset-loader))
+    (issue ek-buffers "C-x b, C-x k, C-x C-b, C-x left and right" M icebox "switch buffer picker, kill buffer, list buffers, previous and next" (preset-loader))
+    (issue ek-windows "C-x 0, C-x 1, C-x 2, C-x 3, C-x o" L icebox "needs split panes" (preset-loader pane-commands))
+    (issue ek-help "C-h k, C-h f, C-h b, C-h t, C-h a, C-h ?" M icebox "describe key, describe command, list bindings, tutorial, palette search" (preset-loader tut-format))
+    (issue ek-mx "M-x opens the command palette" S icebox "Alt-x on Windows and Option-x on macOS" (preset-loader ek-meta-key))
+    (issue ek-search "C-s and C-r incremental search in the find bar" M icebox "repeat to advance | Enter stops | C-g cancels and returns to the start" (preset-loader))
+    (issue ek-replace "M-% query-replace and C-M-% with regex" M icebox "" (preset-loader replace-onebyone find-regex))
+    (issue ek-quit "C-g quits: closes the palette and find bar, cancels a chord, clears the mark" S icebox "" (preset-loader ek-mark))
+    (issue ek-prefix "C-u numeric prefix for repeatable commands (limited)" M icebox "repeat count for motion, deletion and insertion | documented as limited, not a general prefix-argument system, so no architectural change" (preset-loader))
+    (issue ek-eval "C-x C-e and C-M-x evaluate" S icebox "" (preset-loader))
+    (issue ek-macros "C-x (, C-x ) and C-x e" S icebox "" (preset-loader macro-record)))
    (sub E13.M2.S4 "Coexisting with platform shortcuts"
-    (issue ek-platform "Setting: keep platform shortcuts alongside Emacs keys" M todo "defaults on for Cmd on macOS, off for Ctrl on Windows where C-x and C-c conflict" (preset-loader settings-store))
-    (issue ek-cua "CUA behavior: Ctrl+C, X, V copy, cut and paste while text is selected, prefix keys otherwise" M todo "same idea as Emacs cua-mode" (conditional-bindings ek-platform))
-    (issue ek-conflicts "Report which platform shortcuts the active preset shadows" S todo "shown when switching style" (preset-loader conflict-check))
-    (issue ek-macos-option "macOS Option-as-Meta via special-option-key" S todo "warns that accented characters need another method" (ek-meta-key))))
+    (issue ek-platform "Setting: keep platform shortcuts alongside Emacs keys" M icebox "defaults on for Cmd on macOS, off for Ctrl on Windows where C-x and C-c conflict" (preset-loader settings-store))
+    (issue ek-cua "CUA behavior: Ctrl+C, X, V copy, cut and paste while text is selected, prefix keys otherwise" M icebox "same idea as Emacs cua-mode" (conditional-bindings ek-platform))
+    (issue ek-conflicts "Report which platform shortcuts the active preset shadows" S icebox "shown when switching style" (preset-loader conflict-check))
+    (issue ek-macos-option "macOS Option-as-Meta via special-option-key" S icebox "warns that accented characters need another method" (ek-meta-key))))
   (milestone E13.M3 "Commands Emacs users expect"
    (sub E13.M3.S1 "New editing commands (added like any other command)"
-    (issue cmd-kill-line "kill-line" S todo "usable from the palette in any style" ())
-    (issue cmd-open-line "open-line (C-o)" S todo "" ())
-    (issue cmd-transpose "transpose-chars, transpose-words, transpose-lines" M todo "keys C-t, M-t, C-x C-t" (act-swap))
-    (issue cmd-case-word "upcase-word, downcase-word, capitalize-word" S todo "keys M-u, M-l, M-c" (act-case))
-    (issue cmd-join-line "delete-indentation (M-^)" S todo "" ())
-    (issue cmd-blank "delete-blank-lines and just-one-space" S todo "keys C-x C-o and M-SPC" ())
-    (issue cmd-fill "fill-paragraph (M-q)" M todo "" (act-wrap))
-    (issue cmd-zap "zap-to-char (M-z)" S todo "" ())
-    (issue cmd-recenter "recenter-top-bottom (C-l)" S todo "cycles center, top, bottom" ())
-    (issue cmd-comment "comment-dwim (M-;)" S todo "reuses toggle-comment" ())
-    (issue cmd-sexp "forward-sexp and backward-sexp for Racket" M todo "keys C-M-f and C-M-b" ())))
+    (issue cmd-kill-line "kill-line" S icebox "usable from the palette in any style" ())
+    (issue cmd-open-line "open-line (C-o)" S icebox "" ())
+    (issue cmd-transpose "transpose-chars, transpose-words, transpose-lines" M icebox "keys C-t, M-t, C-x C-t" (act-swap))
+    (issue cmd-case-word "upcase-word, downcase-word, capitalize-word" S icebox "keys M-u, M-l, M-c" (act-case))
+    (issue cmd-join-line "delete-indentation (M-^)" S icebox "" ())
+    (issue cmd-blank "delete-blank-lines and just-one-space" S icebox "keys C-x C-o and M-SPC" ())
+    (issue cmd-fill "fill-paragraph (M-q)" M icebox "" (act-wrap))
+    (issue cmd-zap "zap-to-char (M-z)" S icebox "" ())
+    (issue cmd-recenter "recenter-top-bottom (C-l)" S icebox "cycles center, top, bottom" ())
+    (issue cmd-comment "comment-dwim (M-;)" S icebox "reuses toggle-comment" ())
+    (issue cmd-sexp "forward-sexp and backward-sexp for Racket" M icebox "keys C-M-f and C-M-b" ())))
   (milestone E13.M4 "Emacs vocabulary and layout"
    (sub E13.M4.S1 "Labels"
-    (issue ev-terms "Emacs terms replace the office terms in the UI" M todo "buffer, window, frame, region, kill and yank, minibuffer, mode line, major and minor mode" (relabel-api))
-    (issue ev-titles "Emacs command titles" M todo "Find File, Save Buffer, Kill Buffer, Yank" (relabel-api))
-    (issue ev-buffers "Scratch Pad and Activity display as *scratch* and *Messages*" S todo "display names only" (relabel-api))
-    (issue ev-tabs "Tab bar labeled as buffers, with an option to hide it" S todo "" (relabel-api))
-    (issue ev-menus "Emacs-style menu bar: File, Edit, Options, Buffers, Tools, Help and a mode menu" L todo "" (menu-relocate)))
+    (issue ev-terms "Emacs terms replace the office terms in the UI" M icebox "buffer, window, frame, region, kill and yank, minibuffer, mode line, major and minor mode" (relabel-api))
+    (issue ev-titles "Emacs command titles" M icebox "Find File, Save Buffer, Kill Buffer, Yank" (relabel-api))
+    (issue ev-buffers "Scratch Pad and Activity display as *scratch* and *Messages*" S icebox "display names only" (relabel-api))
+    (issue ev-tabs "Tab bar labeled as buffers, with an option to hide it" S icebox "" (relabel-api))
+    (issue ev-menus "Emacs-style menu bar: File, Edit, Options, Buffers, Tools, Help and a mode menu" L icebox "" (menu-relocate)))
    (sub E13.M4.S2 "Mode line and echo area"
-    (issue ev-modeline "Optional text mode line" M todo "for example -:**-  name  L12  (Racket)" (sb-widget))
-    (issue ev-echo "Echo-area style messages and an M-x prompt label on the command bar" S todo "" (relabel-api))
-    (issue ev-toolbar "Setting to hide the toolbar in Emacs style" S todo "" (tb-frame))))
+    (issue ev-modeline "Optional text mode line" M icebox "for example -:**-  name  L12  (Racket)" (sb-widget))
+    (issue ev-echo "Echo-area style messages and an M-x prompt label on the command bar" S icebox "" (relabel-api))
+    (issue ev-toolbar "Setting to hide the toolbar in Emacs style" S icebox "" (tb-frame))))
   (milestone E13.M5 "Guardrails, docs and onboarding"
    (sub E13.M5.S1 "Safety"
-    (issue eg-snapshot "Reversibility test for every preset" M todo "activate then deactivate leaves keymaps, titles and menus identical" (preset-loader))
-    (issue eg-no-core "Preset code may only require the public API" S todo "a test scans the preset file's requires" (preset-define))
-    (issue eg-unsupported "Documented list of what cannot be emulated, with the Rackmac alternative" S todo "general prefix arguments, recursive edit, most of Emacs Lisp" ()))
+    (issue eg-snapshot "Reversibility test for every preset" M icebox "activate then deactivate leaves keymaps, titles and menus identical" (preset-loader))
+    (issue eg-no-core "Preset code may only require the public API" S icebox "a test scans the preset file's requires" (preset-define))
+    (issue eg-unsupported "Documented list of what cannot be emulated, with the Rackmac alternative" S icebox "general prefix arguments, recursive edit, most of Emacs Lisp" ()))
    (sub E13.M5.S2 "Learning"
-    (issue eg-cheatsheet "Emacs-key cheat sheet generated from the active preset" S todo "" (cheat-sheet))
-    (issue eg-tutorial "Emacs-key variant of the Get Started tutorial" L todo "" (tut-format tut-content))
-    (issue eg-mapping "Emacs to Rackmac mapping table for experienced users" S todo "" ())
-    (issue eg-whichkey "which-key popup for the C-x and C-c prefixes in Emacs style" S todo "" (chord-popup)))))
+    (issue eg-cheatsheet "Emacs-key cheat sheet generated from the active preset" S icebox "" (cheat-sheet))
+    (issue eg-tutorial "Emacs-key variant of the Get Started tutorial" L icebox "" (tut-format tut-content))
+    (issue eg-mapping "Emacs to Rackmac mapping table for experienced users" S icebox "" ())
+    (issue eg-whichkey "which-key popup for the C-x and C-c prefixes in Emacs style" S icebox "" (chord-popup)))))
 
  ;; E14-E20: new epics from docs/REPLAN.md (2026-09-25). No milestones/issues yet -- see the
  ;; RE-PLAN note at the top of this file for why (already filed on GitHub as #265-#329).

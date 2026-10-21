@@ -48,6 +48,8 @@
 ;; ---- palette items: columns, category, recents -----------------------------
 
 (test-case "palette items carry title, shortcut, name, search fields and a category"
+  ;; with no document open, Paste and Select All do not apply and rank last (menus follow the document)
+  (set-current-buffer! (new-buffer! "palette-items.md" #:mode 'markdown-mode))
   (define items (palette-items))
   (define (item-for name) (or (findf (lambda (it) (eq? (caddr it) name)) items) (error 'test "missing ~a" name)))
   (check-equal? (car (item-for 'paste)) "Paste")

@@ -7,7 +7,7 @@
          "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
-         "definition-site.rkt" "show-definition.rkt" (only-in syntax/location quote-srcloc))
+         "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
          builtin-command-names reveal-argv launch! quick-open-fallback!)
@@ -22,15 +22,20 @@
 ;; that work on a text%'s lines, words and caret apply only to a text% document: a document with a
 ;; view of its own handles those keys there. Nothing here computes from a document's positions
 ;; unless it is a text%, so a table, whose selection is cells, gets the same Edit commands.
-(define (text-document?) (is-a? (d) text%))
 ;; Undo, Redo, Cut and Paste ask the text% when there is one; a model's document can do them
-;; whenever it is not read-only (the model keeps its own undo log).
+;; whenever it is not read-only (the model keeps its own undo log). Never on the start screen
+;; (its placeholder tab is an empty text%), nor in a read-only tab.
+;; A document may be editable yet refuse typing: a .docx until rd-view-edit (#448) takes accept, reject and
+;; undo through its model but no typed text (its `typing-refusal`). Replace types, so it asks.
+(define (typing-allowed?)
+  (define doc (d))
+  (not (and (object-method-arity-includes? doc 'typing-refusal 0) (send doc typing-refusal))))
 (define (can-edit? op)
   (define doc (d))
-  (cond
-    [(or (is-a? doc text%) (object-method-arity-includes? doc 'can-do-edit-operation? 1))
-     (send doc can-do-edit-operation? op)]          ; a .docx: Undo and Copy, never typing yet
-    [else (not (send doc read-only-reason))]))
+  (and (editable-document?)
+       (if (or (is-a? doc text%) (object-method-arity-includes? doc 'can-do-edit-operation? 1))
+           (send doc can-do-edit-operation? op)      ; a .docx: Undo and Copy, never typing yet
+           #t)))
 ;; The list with the keyboard, if any (Copy, Select All, Find and Save act on it first; see Copy
 ;; below). A parameter so tests can stand in for the keyboard focus, which a hidden window never has.
 (define projection-in-focus (make-parameter focused-text-projection))
@@ -40,15 +45,14 @@
 ;; and Indent/Outdent Lines are for code only; a note's Tab and Enter serve lists instead
 ;; (md-lists-enter, a later issue) and ⌘Return does nothing (Run Selection/Document are not
 ;; even bound outside a code Language's own keymap -- see #:key-keymap code-keymap below).
-(define (code-language? [b (t)]) (and (memq 'prog-mode (map mode-name (mode-chain (send b get-mode)))) #t))
 
 ;; Run Selection/Run Document evaluate text as Racket in the app's own process. A Language whose
 ;; documents are programs of a different kind (Scribble, #419) sets the mode local `runs-in-app`
 ;; to #f, so prose is never evaluated as Racket there; the build for such a Language goes through
 ;; its own sandboxed Preview (docs/PUBLISHING-DESIGN.md, principle 4). The commands also check this
-;; in their bodies, because a key binding does not yet consult #:when (#398).
+;; in their bodies, as a second guard (keys honor #:when since #398).
 (define (runs-in-app? [b (t)]) (mode-local (send b get-mode) 'runs-in-app #t))
-(define (runnable-language? [b (t)]) (and (code-language? b) (runs-in-app? b)))
+(define (runnable-language? [b (t)]) (and (code-language? b) (not (text-first-file? b)) (runs-in-app? b)))
 
 (define-syntax-rule (edit-group b body ...)
   (let ([buf b])
@@ -217,7 +221,8 @@
   (quick-open-fallback!))
 
 (define-command (save)
-  #:when (lambda () (and (not ((projection-in-focus))) (or (send (t) is-modified?) (not (send (t) get-path)))))
+  #:when (lambda () (and (document-open?) (not ((projection-in-focus)))
+                         (or (send (t) is-modified?) (not (send (t) get-path)))))
   #:icon "save"
   #:aliases ("write file" "save document")
   #:help "Save the document to its file (asks for a name the first time)."
@@ -229,6 +234,7 @@
   #:icon "save-as"
   #:aliases ("save a copy" "rename file")
   #:help "Save the document under a new name or location."
+  #:when document-open?
   #:title "Save As…" #:menu "File" #:menu-order 23 #:keys ("Mod-Shift-s") #:keys/windows ("F12")
   (save-buffer-as! (t)))
 
@@ -236,6 +242,7 @@
   #:icon "close"
   #:aliases ("close document" "close file")
   #:help "Close this tab, asking to save unsaved changes first."
+  #:when document-open?
   #:title "Close Tab" #:menu "File" #:menu-order 20 #:keys ("Mod-w") #:keys/windows ("Ctrl-F4")
   #:doc "Close the current document, offering to save unsaved changes."
   (define b (t))
@@ -267,7 +274,7 @@
 ;; RM-071: Copy Path and Reveal in Finder/Explorer. `reveal-argv` is factored out (pure, no
 ;; process started) so tests can check the built command line for both platforms.
 (define-command (copy-tab-path)
-  #:when (lambda () (and (send (t) get-path) #t))
+  #:when (lambda () (and (document-open?) (send (t) get-path) #t))
   #:icon "copy"
   #:aliases ("copy file path" "copy full path")
   #:help "Copy this document's file path to the clipboard."
@@ -297,7 +304,7 @@
     [else #f]))
 
 (define-command (reveal-in-file-manager)
-  #:when (lambda () (and (send (t) get-path) #t))
+  #:when (lambda () (and (document-open?) (send (t) get-path) #t))
   #:icon "open"
   #:aliases ("reveal in finder" "show in explorer" "open containing folder" "reveal in explorer")
   #:help "Show this document's file in Finder or File Explorer."
@@ -316,6 +323,7 @@
   #:icon "chevron-right"
   #:aliases ("switch tab" "next document")
   #:help "Switch to the next tab."
+  #:when (lambda () (> (length (visible-buffers)) 1))
   #:title "Next Tab" #:menu "File" #:menu-order 30
   #:keys ("Ctrl-Tab") #:keys/mac ("Mod-Alt-Right" "Mod-Shift-]") #:keys/windows ("Ctrl-PageDown")
   (cycle-buffer 1))
@@ -324,6 +332,7 @@
   #:icon "chevron-left"
   #:aliases ("prev tab" "previous document")
   #:help "Switch to the previous tab."
+  #:when (lambda () (> (length (visible-buffers)) 1))
   #:title "Previous Tab" #:menu "File" #:menu-order 31
   #:keys ("Ctrl-Shift-Tab") #:keys/mac ("Mod-Alt-Left" "Mod-Shift-[") #:keys/windows ("Ctrl-PageUp")
   (cycle-buffer -1))
@@ -337,7 +346,7 @@
                                 "Reload" "Cancel" #f (ui-parent) '(caution default=2) 2)))))
 
 (define-command (reload-from-disk)
-  #:when (lambda () (and (send (t) get-path) #t))
+  #:when (lambda () (and (document-open?) (send (t) get-path) #t))
   #:icon "history"
   #:aliases ("revert" "reload file" "discard changes")
   #:help "Read the document again from its file, discarding unsaved changes."
@@ -394,6 +403,7 @@
   #:icon "history"
   #:aliases ("undo close tab" "restore tab" "reopen tab")
   #:help "Open the tab you closed most recently again."
+  #:when (lambda () (pair? (closed-tab-paths)))
   #:title "Reopen Closed Tab" #:menu "File" #:menu-order 21 #:keys ("Mod-Shift-t")
   (unless (reopen-closed-tab!) (message "No closed tabs to reopen.")))
 
@@ -409,12 +419,14 @@
                      #:aliases (list (format "tab ~a" n) "switch tab")
                      #:help (if (= n 9) "Switch to the last tab." (format "Switch to tab number ~a." n))
                      #:keys (list (format "Mod-~a" n))
+                     #:when (lambda () (pair? (visible-buffers)))   ; also from the start screen brought back over tabs
                      #:site (quote-srcloc)))
 
 (define-command (print-document)
   #:icon "print"
   #:aliases ("print" "printout")
   #:help "Print the document."
+  #:when document-open?
   #:title "Print…" #:menu "File" #:menu-order 28 #:keys ("Mod-p")   ; last of the group, as in every macOS File menu
   (if (text-document?) (send (t) print #t #t 'standard (ui-parent)) (send (d) print-document!)))
 
@@ -548,7 +560,7 @@ TEMPLATE
   #:title "Cut" #:menu "Edit" #:menu-order 20 #:keys ("Mod-x")
   (send (d) cut))
 (define-command (copy)
-  #:when (lambda () (or (and ((projection-in-focus)) #t) (can-copy?)))
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (and (document-open?) (can-copy?))))
   #:icon "copy"
   #:aliases ("copy selection")
   #:help "Copy the selected text to the clipboard."
@@ -563,6 +575,7 @@ TEMPLATE
   #:title "Paste" #:menu "Edit" #:menu-order 22 #:keys ("Mod-v")
   (send (d) paste))
 (define-command (select-all)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
   #:icon "select-all"
   #:aliases ("select everything")
   #:help "Select the whole document."
@@ -583,6 +596,7 @@ TEMPLATE
         (min (send b last-position) (add1 (send b paragraph-end-position p2)))))
 
 (define-command (find)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
   #:icon "find"
   #:aliases ("search" "find in document")
   #:help "Search for text in this document."
@@ -596,6 +610,7 @@ TEMPLATE
            (unless (send p projection-find! q 'forward) (message "No rows match \"~a\"." q)))]
         [else (message "This list cannot be searched.")]))
 (define-command (replace)
+  #:when (lambda () (and (editable-document?) (typing-allowed?) (not ((projection-in-focus)))))
   #:icon "replace"
   #:aliases ("find and replace" "substitute")
   #:help "Find text and replace it with something else."
@@ -603,12 +618,14 @@ TEMPLATE
   #:keys/mac ("Mod-Alt-f") #:keys/windows ("Ctrl-h")
   (show-find-bar! #t))
 (define-command (find-next)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
   #:icon "arrow-down"
   #:aliases ("next match" "search again")
   #:help "Jump to the next match."
   #:title "Find Next" #:menu "Edit" #:menu-order 32 #:keys/mac ("Mod-g") #:keys/windows ("F3")
   (unless (find-in-list! 'forward) (find! 'forward)))
 (define-command (find-previous)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
   #:icon "arrow-up"
   #:aliases ("previous match")
   #:help "Jump to the previous match."
@@ -632,13 +649,13 @@ TEMPLATE
 ;; Lines --------------------------------------------------------------------
 ;; The code editor's line commands. They are the last group of the Edit menu (menu-order 80+),
 ;; after the groups a note writer uses (Find, Spelling, Insert Date, the text tools), and the
-;; ones that mean nothing in a note are `#:when code-language?`: shown but dimmed there, as the
+;; ones that mean nothing in a note are `#:when editable-code?`: shown but dimmed there, as the
 ;; HIG asks ("disable the action instead of hiding it"), their keys inert (#398), and lit again
 ;; in a Python or Racket file. Move Line Up/Down stay available in notes: ⌥↑/⌥↓ there run Move
 ;; Section Up/Down (outline-structure.rkt), which fall through to these off a heading line.
 
 (define-command (toggle-comment)
-  #:when code-language?
+  #:when editable-code?
   #:icon "comment"
   #:aliases ("uncomment")
   #:help "Turn the selected lines into comments, or back into code."
@@ -675,7 +692,7 @@ TEMPLATE
            [else (send b insert (string-append cs " ") (+ start indent))])))]))
 
 (define-command (duplicate-line)
-  #:when code-language?
+  #:when editable-code?
   #:icon "duplicate"
   #:aliases ("copy line" "duplicate")
   #:help "Copy the current line (or the selected lines) just below."
@@ -689,7 +706,7 @@ TEMPLATE
   (send b set-position (+ e 1)))
 
 (define-command (delete-line)
-  #:when code-language?
+  #:when editable-code?
   #:icon "delete-line"
   #:aliases ("remove line" "delete this line")
   #:help "Delete the current line (or the selected lines)."
@@ -735,13 +752,13 @@ TEMPLATE
   #:icon "arrow-up"
   #:aliases ("swap line up")
   #:help "Move the current line up by one."
-  #:title "Move Line Up" #:menu "Edit" #:menu-order 83 #:keys ("Alt-Up") #:when code-language?
+  #:title "Move Line Up" #:menu "Edit" #:menu-order 83 #:keys ("Alt-Up") #:when editable-code?
   (move-lines! -1))
 (define-command (move-line-down)
   #:icon "arrow-down"
   #:aliases ("swap line down")
   #:help "Move the current line down by one."
-  #:title "Move Line Down" #:menu "Edit" #:menu-order 84 #:keys ("Alt-Down") #:when code-language?
+  #:title "Move Line Down" #:menu "Edit" #:menu-order 84 #:keys ("Alt-Down") #:when editable-code?
   (move-lines! 1))
 
 (define (indent-string b) (send b local-ref 'indent-string "  "))
@@ -767,7 +784,7 @@ TEMPLATE
         (send b insert (indent-string b) (send b paragraph-start-position p))))))
 
 (define-command (indent-lines)
-  #:when code-language?
+  #:when editable-code?
   #:icon "indent"
   #:aliases ("indent region")
   #:help "Indent the selected lines."
@@ -775,7 +792,7 @@ TEMPLATE
   (indent-selected-lines!))
 
 (define-command (outdent-lines)
-  #:when code-language?
+  #:when editable-code?
   #:icon "outdent"
   #:aliases ("unindent" "dedent")
   #:help "Remove one level of indent from the selected lines."
@@ -971,7 +988,7 @@ TEMPLATE
   (define recents (filter values (map find-command (recent-commands))))
   (define others (filter (lambda (c) (not (memq c recents))) (all-commands)))
   (define-values (enabled disabled) (partition command-enabled? others))
-  (define ordered (if (or all? (text-document?))
+  (define ordered (if (or all? (text-document?) (not (document-open?)))   ; the start screen lists everything, too
                       (append recents enabled disabled)
                       (append (filter command-enabled? recents) enabled)))
   (for/list ([c (in-list ordered)])

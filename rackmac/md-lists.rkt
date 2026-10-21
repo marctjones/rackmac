@@ -18,7 +18,7 @@
 (define-command (markdown-enter)
   #:title "Continue List" #:aliases ("list enter" "continue list" "end list")
   #:help "Continue the current list item; on an empty item, end the list."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (cond
     [(not (markdown-document? b)) (run-command 'newline-and-indent)]
@@ -33,7 +33,7 @@
 (define-command (markdown-indent)
   #:title "Indent List Item" #:aliases ("indent list item" "demote list item")
   #:help "Indent the selected list items one level, or the editor's normal Tab elsewhere."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (cond
     [(not (markdown-document? b)) (run-command 'indent-or-insert)]
@@ -52,7 +52,7 @@
 (define-command (markdown-outdent)
   #:title "Outdent List Item" #:aliases ("outdent list item" "promote list item")
   #:help "Outdent the selected list items one level, or the editor's normal Shift+Tab elsewhere."
-  #:when markdown-document?
+  #:when markdown-editable?
   (define b (current-buffer))
   (cond
     [(not (markdown-document? b)) (run-command 'outdent-lines)]

@@ -3,10 +3,13 @@
 ;; entry point runs (View menu, ⌥⌘U, the status segment in status-defaults.rkt, and the Format
 ;; group's last button once it exists), so they never disagree. The views themselves are in
 ;; md-view.rkt; this module adds the command and the hooks that need the open documents.
-(require racket/class "command.rkt" "editor.rkt" "hook.rkt" "md-view.rkt")
-(provide markdown-document?)
+(require racket/class "command.rkt" "editor.rkt" "hook.rkt" "md-view.rkt" "document-kind.rkt")
+(provide markdown-document? markdown-editable?)
 
+;; markdown-document? is the mode alone (hooks ask it of buffers that are not showing); the menus ask
+;; markdown-note? (a note is on screen) and markdown-editable? (and can be changed): document-kind.rkt.
 (define (markdown-document? [b (current-buffer)]) (eq? (send b get-mode) 'markdown-mode))
+(define (markdown-editable?) (and (markdown-note?) (editable-document?)))
 
 (define-command (toggle-markdown-view)
   #:title "Show Markdown Source" #:menu "View" #:menu-order 22
@@ -14,7 +17,7 @@
   #:aliases ("view source" "markdown source" "raw markdown" "formatted view" "show formatted")
   #:help "Switch this note between its formatted view and its Markdown source."
   #:keys/mac ("Mod-Alt-u")
-  #:when markdown-document?
+  #:when markdown-note?
   #:checked (lambda () (and (markdown-document?) (eq? (markdown-view (current-buffer)) 'source)))
   (define b (current-buffer))
   (when (markdown-document? b)
