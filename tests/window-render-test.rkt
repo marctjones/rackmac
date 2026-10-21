@@ -38,8 +38,8 @@
 
 (test-case "the banner and the Comments panel fit the window: neither widens it"
   (define out (make-temporary-file "rackmac-window~a.png"))
-  (render-window! redline out #:width 1280 #:height 820 #:panel 'toggle-comments)
+  (render-window! redline out #:width 1100 #:height 760 #:panel 'toggle-comments)   ; the default window
   (define bs (file->bytes out))
   (define w (integer-bytes->integer bs #f #t 16 20))
-  (check-not-false (memv (/ w 1280) '(1 2)) (format "~a px for a 1,280 pt window" w))
+  (check-not-false (memv (/ w 1100) '(1 2)) (format "~a px for a 1,100 pt window" w))
   (delete-file out))

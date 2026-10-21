@@ -128,3 +128,18 @@
   (api:toggle-theme!)
   (check-eq? (current-app-appearance) 'light)
   (setting-set! 'editor-theme 'system))
+
+(test-case "View > Editor Theme works with no document open, and is filled before it is opened"
+  (local-require (only-in "../rackmac/editor.rkt" no-document-open?))
+  (check-true (no-document-open?) "the start screen")
+  (define sub (menu-for-title "Editor Theme"))
+  (check-not-false sub)
+  ;; not opened (no on-demand): Accessibility, VoiceOver and scripts reach it this way
+  (check-equal? (map (lambda (i) (send i get-label)) (send sub get-items)) '("Use System Setting" "Light" "Dark"))
+  (for ([i (send sub get-items)]) (check-true (send i is-enabled?) (send i get-label)))
+  (define dark (for/first ([i (send sub get-items)] #:when (equal? (send i get-label) "Dark")) i))
+  (send dark command (new control-event% [event-type 'menu]))
+  (check-eq? (setting-ref 'editor-theme) 'dark)
+  (check-eq? (current-app-appearance) 'dark)
+  (check-eq? (current-theme-name) 'dark)
+  (setting-set! 'editor-theme 'system))

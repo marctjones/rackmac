@@ -102,7 +102,7 @@
     (new checkable-menu-item% [label (cdr choice+label)] [parent m] [checked (eq? choice current)]
          [callback (lambda (i e) (setting-set! 'editor-theme choice))])))
 
-(register-submenu! "Editor Theme" #:menu "View" #:menu-order 30 populate!)
+(register-submenu! "Editor Theme" #:menu "View" #:menu-order 30 #:eager? #t populate!)   ; reachable with no document, by VoiceOver too
 
 ;; The page rule's setting by the name people look for (docs/DOCLING-MODE-DESIGN.md §11.7): notes and
 ;; Docling pages follow the appearance; this keeps them light, as a .docx page always is. It is Editor

@@ -233,7 +233,7 @@
             (new menu-item% [label (command-menu-label name)] [parent m]
                  [callback (lambda (i e) (run-command/safe name))])))
       (send item enable (command-enabled? c)))))
-(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 60 populate-track-changes!)
+(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 60 #:eager? #t populate-track-changes!)
 (register-menu-group-scope! "Edit" 6 docx-document?)
 
 (require (only-in racket/gui/base separator-menu-item% menu-item% checkable-menu-item%))
