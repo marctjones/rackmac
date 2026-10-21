@@ -34,6 +34,14 @@
 (enable-recent-tracking!)
 (clear-recent-files!)
 
+;; Polls `ready?` while the event queue runs, up to `limit` seconds; returns whether it held.
+(define (wait-until ready? [limit 5])
+  (define deadline (+ (current-inexact-milliseconds) (* 1000 limit)))
+  (let loop ()
+    (cond [(ready?) #t]
+          [(> (current-inexact-milliseconds) deadline) #f]
+          [else (yield (alarm-evt (+ (current-inexact-milliseconds) 10))) (loop)])))
+
 (define f (make-main-frame))     ; hidden: show is never called
 (define (panel) (main-sidebar))
 (define (folders) (send (panel) get-folders-list))
@@ -93,7 +101,8 @@
   (send fl select-quietly! #f)
   (send fl click-row! row)
   (check-true (no-document-open?) "nothing yet: still inside the click")
-  (let drain () (when (yield) (drain)))
+  ;; bounded wait, not one drain: under load the queued open may not have run yet (#530)
+  (wait-until (lambda () (not (no-document-open?))))
   (check-equal? (send (current-buffer) get-name) "Agenda.md"))
 
 (test-case "⌥⌘S is Show Library on macOS; Save All keeps its menu item without a key"
