@@ -26,7 +26,8 @@ owner, and how the sessions work together._
   Windows-1252 approved.
 - **Still waiting on the owner** (label `waiting:owner`): #461 (ui/palette.rkt, cheatsheet.rkt), #463, #464 (Track 3);
   #445 the other markup views; #522 the PDF renderer comparison; #494/#492 Pollen preview; #467 Excel and Sheets
-  files. Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
+  files; docs/PROFESSIONAL-TOOLS-DESIGN.md (writing aids and practice tools: approve its draft issues, epic E24).
+  Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
   the `.docx` view), #506 (Word).
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
   1. `rd-view-edit` (#448, Opus, high): typing in the `.docx` view.
