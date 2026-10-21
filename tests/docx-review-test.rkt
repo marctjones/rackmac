@@ -17,6 +17,7 @@
 (define redline (build-path corpus "pandoc-redline.docx"))
 
 (define f (make-main-frame))                ; hidden: show is never called
+(define (show! b) (set-current-buffer! b) b)
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 
 ;; A copy of the redline, so Save may write it.
@@ -24,6 +25,13 @@
   (define p (make-temporary-file "rackmac-review~a.docx"))
   (copy-file redline p #t)
   p)
+;; A copy that Word has open: Word's owner file beside it makes the tab read-only.
+(define (copy-open-in-word)
+  (define p (fresh-copy))
+  (define-values (dir name _) (split-path p))
+  (define owner (build-path dir (string-append "~$" (path->string name))))
+  (call-with-output-file owner #:exists 'truncate (lambda (o) (write-bytes (bytes-append (bytes 3) #"Pat" (make-bytes 8 0)) o)))
+  (values p owner))
 (define (open! p #:editable? [editable? #f])
   (define b (parameterize ([docx-editing-enabled editable?]) (open-file! p)))
   (set-current-buffer! b)
@@ -46,9 +54,10 @@
     (check-false (regexp-match? #rx"Review" (command-title (find-command (toolbar-item-command it)))))))
 
 (test-case "Next and Previous Change select each change in order, on a read-only tab, and wrap"
-  (define b (open! redline))
+  (define-values (p owner) (copy-open-in-word))
+  (define b (open! p))
   (define d (current-document))
-  (check-not-false (send b read-only-reason) "a .docx opens read-only today")
+  (check-regexp-match #rx"Word has this document open" (send b read-only-reason))
   (define cs (docx-changes d))
   (check-true (>= (length cs) 4))
   (send d set-position 0 0)
@@ -73,7 +82,27 @@
   (check-false (enabled? 'docx-track-changes) "Track Changes waits for editing")
   (check-false (enabled? 'docx-markup-simple) "Simple Markup waits on #445")
   (check-true (enabled? 'docx-markup-all))
-  (kill-buffer! b))
+  (kill-buffer! b)
+  (delete-file owner) (delete-file p))
+
+(test-case "a .docx opened normally can be reviewed (#526): Accept is on, typing off, Save writes"
+  (define p (fresh-copy))
+  (define b (open! p))                           ; editing not enabled: typing waits for #448
+  (define d (current-document))
+  (check-false (send b read-only-reason))
+  (check-not-false (send d typing-refusal))
+  (send d set-position 0 0)
+  (run! 'docx-next-change)
+  (check-true (enabled? 'docx-accept-change))
+  (check-false (enabled? 'paste) "typing commands stay off")
+  (run! 'docx-accept-all)
+  (check-true (enabled? 'undo) "Undo is on after an Accept")
+  (check-true (enabled? 'save))
+  (check-true (save-buffer! b))
+  (define reread (open-docx p))
+  (check-equal? (docx-text reread #:view 'all) (docx-text reread #:view 'accepted))
+  (kill-buffer! b)
+  (delete-file p))
 
 (test-case "Accept at the caret resolves that change, moves to the next, and Undo puts it back"
   (define p (fresh-copy))
@@ -155,16 +184,25 @@
   (kill-buffer! b)
   (delete-file p))
 
-(test-case "Edit > Track Changes: Word's names, dimmed outside a Word document"
+(define (track-changes-menu)
   (define edit (for/first ([m (send (send f get-menu-bar) get-items)] #:when (equal? (send m get-label) "Edit")) m))
   (send edit on-demand)
-  (define sub (for/first ([i (send edit get-items)] #:when (and (is-a? i menu%) (equal? (send i get-label) "Track Changes"))) i))
+  (for/first ([i (send edit get-items)] #:when (and (is-a? i menu%) (equal? (send i get-label) "Track Changes"))) i))
+
+(test-case "Edit > Track Changes: Word's names, on the bar for a Word document only (#528)"
+  (define t (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
+  (pump)
+  (check-false (track-changes-menu) "a group that belongs to .docx tabs is absent elsewhere")
+  (kill-buffer! t)
+  (define b (open! redline))
+  (define sub (track-changes-menu))
   (check-not-false sub)
   (send sub on-demand)
   (define labels (for/list ([i (send sub get-items)] #:unless (is-a? i separator-menu-item%))
                    (regexp-replace #px"(\t.*|  .*)$" (send i get-label) "")))
   (check-equal? labels '("Next Change" "Previous Change" "Accept" "Reject" "Accept All" "Reject All"
-                         "All Markup" "Simple Markup" "No Markup" "Original")))
+                         "All Markup" "Simple Markup" "No Markup" "Original"))
+  (kill-buffer! b))
 
 ;; ---- the reviewing pane: the Comments panel's changes (rd-changes-pane) --------------------------
 
@@ -240,11 +278,13 @@
   (check-false (regexp-match? #rx"arising before" (send d document-text)))
   ;; on a read-only tab they are dimmed
   (kill-buffer! b)
-  (define r (open! redline))
+  (define-values (q owner) (copy-open-in-word))
+  (define r (open! q))
   (choose! "Suggestions and changes")
   (click-row! 0)
   (check-false (send (pane) action-enabled? "Accept All by Author"))
   (check-false (send (pane) action-enabled? "Accept"))
   (kill-buffer! r)
   (set-panel-shown! 'comments #f)
+  (delete-file owner) (delete-file q)
   (delete-file p))

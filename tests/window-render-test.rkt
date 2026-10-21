@@ -7,6 +7,7 @@
 
 (define-runtime-path letter "../rackmac-docx/tests/corpus/textutil-letter.docx")
 (define-runtime-path contract "../rackmac-docx/tests/corpus/pandoc-contract.docx")
+(define-runtime-path redline "../rackmac-docx/tests/corpus/pandoc-redline.docx")
 
 (test-case "a .docx window drawn to a PNG of the window's size"
   (define out (make-temporary-file "rackmac-window~a.png"))
@@ -33,4 +34,12 @@
   (check-true (andmap (lambda (v) (> v 245)) mid) (format "paper is white: ~a" mid))
   (define desk (rgb (* w 0.32) (* h 0.8)))
   (check-true (andmap (lambda (v) (< v 80)) desk) (format "desk is dark: ~a" desk))
+  (delete-file out))
+
+(test-case "the banner and the Comments panel fit the window: neither widens it"
+  (define out (make-temporary-file "rackmac-window~a.png"))
+  (render-window! redline out #:width 1100 #:height 760 #:panel 'toggle-comments)   ; the default window
+  (define bs (file->bytes out))
+  (define w (integer-bytes->integer bs #f #t 16 20))
+  (check-not-false (memv (/ w 1100) '(1 2)) (format "~a px for a 1,100 pt window" w))
   (delete-file out))

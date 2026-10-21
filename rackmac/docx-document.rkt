@@ -10,8 +10,10 @@
 ;; only the document's own words. Comment anchors and suggestions use (block-id . offset)
 ;; locators (Shared foundations item 4), converted here.
 ;;
-;; Read-only until editing is enabled (rd-view-edit, #448): the reason is the tab's (buffer%'s
-;; read-only-reason), one piece of state. The operations that do change it today -- accepting and
+;; Read-only only when Save must refuse too (Word has the file open; it could not be read): the reason
+;; is the tab's (buffer%'s read-only-reason), one piece of state. Typing waits for rd-view-edit (#448):
+;; `typing-refusal` says why, and `can-do-edit-operation?` turns Cut, Paste and the rest off while Undo,
+;; Redo and Copy stay. The operations that do change the document today -- accepting and
 ;; rejecting tracked changes, and undoing them (docx-review.rkt) -- go through `apply-op!`, which takes
 ;; the core's new state and projects the document again (all of it: per paragraph is #448's job). The view is made by docx-view.rkt
 ;; through `docx-view-maker`, so this module needs no Cocoa and tests run anywhere.
@@ -201,6 +203,18 @@
     (define/public (set-modified m) (when (not m) (note-saved!)))
     (define/public (edit-version) (edit-state-version state))
     (define/public (read-only-reason) (send tab read-only-reason))
+    ;; Why typing does nothing, or #f: the read-only reason, else the one lang-docx.rkt set at load.
+    (define typing-why #f)
+    (define/public (set-typing-refusal! why) (set! typing-why why))
+    (define/public (typing-refusal) (or (read-only-reason) typing-why))
+    ;; As text%'s, for the Edit commands' #:when (commands.rkt can-edit?).
+    (define/public (can-do-edit-operation? op [recursive? #t])
+      (cond
+        [(read-only-reason) (and (memq op '(copy select-all)) #t)]
+        [(eq? op 'undo) (can-undo?)]
+        [(eq? op 'redo) (can-redo?)]
+        [(memq op '(copy select-all)) #t]
+        [else (not (typing-refusal))]))
     (define/public (take-focus!) (when view (send view focus-text!)))
 
     ;; ---- document-view<%> ----

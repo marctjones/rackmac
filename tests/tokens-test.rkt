@@ -44,14 +44,14 @@
   (check-equal? (token-hex 'accent 'dark) "#80A080" "moss, dark")
   (check-equal? (token-hex 'success 'light) (token-hex 'keyword 'light) "moss-ink carries both"))
 
-(test-case "the workbench is the same in both appearances, and its text is readable on it"
-  (for ([r '(bench-heading bench-text bench-rule)])
-    (check-equal? (token-hex r 'light) (token-hex r 'dark) (format "~a" r)))
+(test-case "the workbench follows the appearance with the rest of the app (2026-10-20), its text readable on it"
+  (define (lum hex) (contrast-ratio hex "#000000"))
+  (check-true (> (lum (token-hex 'bench 'light)) (lum (token-hex 'bench 'dark))) "light bench in Light, dark in Dark")
+  (check-true (< (contrast-ratio (token-hex 'bench 'light) (token-hex 'surface 'light)) 1.2) "a step from the paper, not a slab")
   (for* ([app '(light dark)] [r '(bench-heading bench-text)])
     (check-true (>= (ratio r 'bench app) 4.5) (format "~a: ~a on bench" app r))))
 
 (test-case "the selected sidebar row's fill keeps its text readable and its accent marker visible"
-  (check-equal? (token-hex 'bench-hover 'light) (token-hex 'bench-hover 'dark))
   (for ([app '(light dark)])
     (check-not-equal? (token-hex 'bench-hover app) (token-hex 'bench app) "a step off the bench")
     (for ([r '(bench-heading bench-text)])

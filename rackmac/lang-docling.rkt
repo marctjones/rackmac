@@ -287,16 +287,19 @@
   #:when docling-on-text?
   (message "Paragraph > Title, Heading 1 to 6, Text and the rest; or the toolbar's ¶ button."))
 
-(add-toolbar-item! 'toggle-bold #:group 'format #:mode 'docling-mode #:label "B")
-(add-toolbar-item! 'toggle-italic #:group 'format #:mode 'docling-mode #:label "I")
-(add-toolbar-item! 'docling-underline #:group 'format #:mode 'docling-mode #:label "U")
-(add-toolbar-item! 'insert-link #:group 'format #:mode 'docling-mode)
-(add-toolbar-item! 'docling-type-menu #:group 'format #:mode 'docling-mode #:label "¶▾"
+(add-toolbar-item! 'toggle-bold #:group 'format #:mode 'docling-mode #:edits? #t #:label "B")
+(add-toolbar-item! 'toggle-italic #:group 'format #:mode 'docling-mode #:edits? #t #:label "I")
+(add-toolbar-item! 'docling-underline #:group 'format #:mode 'docling-mode #:edits? #t #:label "U")
+(add-toolbar-item! 'insert-link #:group 'format #:mode 'docling-mode #:edits? #t)
+(add-toolbar-item! 'docling-type-menu #:group 'format #:mode 'docling-mode #:edits? #t #:label "¶▾"
                    #:items (for/list ([t (in-list paragraph-types)]) (type-command-name (car t))))
-(add-toolbar-item! 'docling-list-bulleted #:group 'format #:mode 'docling-mode #:label "•")
-(add-toolbar-item! 'docling-list-numbered #:group 'format #:mode 'docling-mode #:label "1.")
+(add-toolbar-item! 'docling-list-bulleted #:group 'format #:mode 'docling-mode #:edits? #t #:label "•")
+(add-toolbar-item! 'docling-list-numbered #:group 'format #:mode 'docling-mode #:edits? #t #:label "1.")
 ;; Move Up, Move Down and Show Source Page are not formatting: they stay in the Paragraph menu, the
 ;; palette and (Show Source Page) each picture's placeholder, not in the Format group, which matches a
 ;; note's group in size and order (toolbar audit, 2026-10-20: eleven buttons made the row wider than
 ;; the window).
+;; The two views: Reading or Structure (the gutter), and the page or its JSON. The formatting buttons are
+;; #:edits?, so the JSON view (read-only) keeps only these.
+(add-toolbar-item! 'toggle-docling-labels #:group 'format #:mode 'docling-mode #:label "¶")
 (add-toolbar-item! 'toggle-docling-source #:group 'format #:mode 'docling-mode)

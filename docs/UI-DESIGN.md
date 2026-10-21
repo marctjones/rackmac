@@ -30,7 +30,7 @@ _Changed 2026-09-25._
 - **Formatted or Source, per document.** Any Markdown document switches between the formatted view and plain
   Markdown source (View menu, a Format-group button, a status segment, ⌥⌘U as in Chrome's View Source); the choice
   is remembered per document; the same formatting keys edit the same characters in both (§2.2.1).
-- **Theme: Skeptical Engineering** (§1.0). Paper for documents, the dark bench for the Library, moss as the one
+- **Theme: Skeptical Engineering** (§1.0). Paper for documents, the bench for the Library, moss as the one
   accent, IBM Plex (Serif for notes, Mono for code, Sans for painted chrome text), Workbench drafting icons. Native
   controls stay native; the theme lives on the surfaces we paint.
 - **Color:** the one token module for what we paint, light ("Paper") and dark ("Bench"). No new roles were needed
@@ -50,9 +50,13 @@ _Changed 2026-09-25 (new)._ Rackmac takes its look from the Skeptical Engineerin
 workshop's other desktop apps build against. Mockup: macOS Paper and Bench, Windows 11 Paper (the owner's design
 canvas, "Rackmac UI — Skeptical Engineering"). What that means inside our scope rules:
 
-- **Paper and bench.** Documents sit on `paper` (warm off-white, not white). The Library sidebar (§2.1) is the dark
-  `bench`, the same in both appearances. The brand's bench-colored *title bar* is not possible: the title bar and
-  menu bar are native, and stay so.
+- **Paper and bench.** Documents sit on `paper` (warm off-white, not white). The Library sidebar (§2.1) is the
+  `bench`. _Changed 2026-10-20 (the owner: "the whole app is either dark or light theme based on the automatic
+  setting or the manual setting"):_ the bench follows the appearance like everything else, a step below the paper in
+  Light (`paper-sunk`) and the dark bench in Dark; it was dark in both. View ▸ Editor Theme (System, Light, Dark)
+  sets the whole app: what we paint from the tokens, and the native controls and menus, through NSApplication's
+  appearance (`rackmac/appearance.rkt`; System leaves it to macOS). The brand's bench-colored *title bar* is not
+  possible: the title bar and menu bar are native, and stay so.
 - **Modern macOS and Windows 11, by layout and not by effects.** From the platforms we take what the brand allows:
   a sidebar-plus-content window, a single toolbar row of native buttons, the platform's own title bar, menus and
   control font, 4 px spacing, generous document margins, keyboard access everywhere. We do not imitate Mica,
@@ -106,8 +110,8 @@ takes (the light value is the token's light value, the dark value its dark value
 | `status-bg` | #EFEFE9 | #242422 | `paper-sunk` | status bar: one step off the page, ruled above |
 | `comment` / `string` / `constant` / `keyword` | #686860 / #6A6030 / #505048 / #3A5C3A | #909088 / #D8C890 / #A0A090 / #A0C0A0 | `ink-quiet` (italic) / `ochre-ink` / `ink-muted` / `moss-ink` | syntax coloring in code Languages |
 | `heading` / `face-error` | #1C1C1C / #7A3526 | #E0E0D8 / #E0A090 | `ink` (bold) / `rust-ink` | note headings; lexer errors |
-| `bench` / `bench-heading` / `bench-text` / `bench-rule` | #1C1C1C / #E0E0D8 / #A0A090 / #505048 | #141413 / same / same / same | `bench-*` | the Library sidebar (§2.1): the workbench does not change when the lights go down |
-| `bench-hover` | #242422 | #242422 | ours (`paper-sunk` dark) | the fill of the selected sidebar row; the system has no bench equivalent of its "sunk fill" for a selection |
+| `bench` / `bench-heading` / `bench-text` / `bench-rule` | #EFEFE9 / #2A2A28 / #505048 / #DCDCD4 | #141413 / #E0E0D8 / #A0A090 / #505048 | light: `paper-sunk`, `ink-body`, `ink-muted`, `rule`; dark: `bench-*` | the Library sidebar (§2.1); light with the app since 2026-10-20 |
+| `bench-hover` | #E2E2DA | #242422 | ours | the fill of the selected sidebar row, a step below the bench |
 
 As built (`rackmac/ui/tokens.rkt`): the match colors are ours (the system's `ochre-tint` is too faint to find text
 by), picked so that `text` on them stays above 4.5:1; dark `match-current` was darkened from the first choice when
@@ -145,7 +149,8 @@ Zoom (`font-size`, existing) scales the "Standard" style, and every note style i
 _Changed 2026-09-25: the prose measure is a page, not 80 columns; sidebar width added._
 
 - **4 px grid** through `panel%` `border`, `spacing`, `horiz-margin`, `vert-margin`: window rows `border 0`,
-  toolbar `spacing 4` with an 8 px gap (a `pane%` spacer) between groups, InfoBar and find row `border 8 spacing 8`,
+  toolbar buttons 30 × 28 pt, 2 pt apart within a group and 14 pt between groups, flexible space around the
+  document's own group (§2.3.1), InfoBar and find row `border 8 spacing 8`,
   dialogs `border 16 spacing 12`, sidebar `border 0`, sidebar section headers 8 px above.
 - **Editor margins:** `horizontal-inset` 16, `vertical-inset` 12 for code. **Prose measure:** `prose-measure`
   (80) characters of the prose face, about 6.5 in at the default zoom; the text is **centered** by widening the
@@ -414,7 +419,7 @@ _Changed 2026-09-25 (new)._
 The toolbar is one row (as built). For prose Languages the registry adds a **Format** group via
 `add-toolbar-item! #:mode 'markdown-mode` (the same `#:mode` scoping that already shows Run only for Racket):
 
-`New Open Save | Undo Redo Cut Copy Paste Find | B I 🔗 H▾ • 1. ☑ Export▾ Source/Formatted ⟨spacer⟩ Search commands`
+`New Open Save | Undo Redo Cut Copy Paste Find ⟨flexible⟩ B I 🔗 H▾ • 1. ☑ Export▾ Source/Formatted ⟨flexible⟩ ⌘palette` (since 2026-10-20, §2.3.1)
 
 _Changed 2026-10-11 (toolbar-menus audit):_ three groups at most -- file, edit, and the Language's own (Format for
 notes, Run for Racket) -- following the HIG's toolbar guidance ("aim for a maximum of three", grouped "by function and
@@ -426,6 +431,47 @@ autosave, the Source toggle) are the owner's call and are listed in the audit, a
 button toggles Formatted / Markdown Source (§2.2.1) and swaps its icon and title to name the other view. The menu
 bar gains **Format** between Edit and View, generated from `#:menu "Format"`, shown only when the current document
 is prose (`#:when`). Buttons dim from `#:when`; hover shows title and shortcut in the status message (as built).
+
+#### 2.3.1 The toolbar follows the document
+
+_New 2026-10-20 (the owner: "make the spacing of the tool bar look like a normal tool bar and make the tool bar items
+change dynamically based on the type of file/buffer that has focus")._
+
+**The look** (`ui/toolbar-panel.rkt`), checked against Pages, TextEdit and Word for Mac in offscreen renders: every
+button the same size (30 × 28 pt, the icon 16 pt), drawn with AppKit's toolbar bezel, which shows only under the
+pointer; a tooltip with the name and shortcut and an accessibility label with the name (VoiceOver); buttons of a group
+2 pt apart (AppKit's own layout margins add about 10), groups 14 pt apart, no separators (macOS toolbars dropped
+them); the document's own group between two flexible spaces, as Pages centres its Insert group; the Command Palette
+an icon at the right end, in proportion with the rest (its title is the tooltip). racket/gui sizes a bitmap button
+from its own padding and fixes that as the minimum, so each button is resized natively and the minimum lowered to
+match, through racket/gui's private `mred->wx` (the one way to lower a control's fixed minimum). That can break on a
+Racket upgrade: the symptom is buttons back at 48 pt apart, or an error loading `ui/toolbar-panel.rkt`. Buttons that
+do not fit fold into More (…) (§3).
+
+**The items follow the tab, by the menus' rule** (§2.10.1, the same kinds from `rackmac/document-kind.rkt`, and the
+same moments: a tab switch, a view toggle or any command, a tab turning read-only, the start screen, the window coming
+back; Copy, Find and Save are re-asked when the keyboard moves between the document and a list). A group that
+belongs to another kind is absent (an item's `#:mode`, or `register-toolbar-group-scope!`); a read-only tab drops the
+buttons that change the document (`#:edits?`: Undo, Redo, Cut, Paste, the formatting buttons, Accept and Reject);
+what could apply but does not right now is dimmed by its command's `#:when`. A person's own buttons (<config>/toolbar.rkt,
+Add to Toolbar) follow the same rules: never on the start screen, only in their Language, and off a read-only tab
+when the command is an editing button.
+
+| Tab | Buttons |
+|---|---|
+| Start screen | New Note, Open (the owner's rule; the palette is still ⇧⌘P) |
+| Markdown note | file, edit; Bold … Checklist, Export, Formatted/Source; palette |
+| Plain text | file, edit; palette |
+| Code | file, edit; Run (Racket; not Scribble, which builds through Preview); palette |
+| Settings, shortcuts, toolbar files | file, edit; no Run; palette |
+| Docling page | file, edit; Bold, Italic, Underline, Link, Paragraph Type, lists, Reading/Structure, Page/JSON; palette |
+| Docling JSON (read-only) | New, Open, Save, Copy, Find; Reading/Structure (dimmed), Page/JSON; palette |
+| `.docx` | file, edit (typing waits for #448, so Cut and Paste are dimmed); Previous, Next, Accept, Reject, Markup, Show Comments; palette |
+| `.docx` that Word has open (read-only) | New, Open, Save, Copy, Find; Previous, Next, Markup, Show Comments; palette |
+| Any read-only tab | no Undo, Redo, Cut, Paste or formatting buttons |
+
+`tests/toolbar-kinds-test.rkt` pins each row (items, order, which are lit), as `tests/menu-kinds-test.rkt` does the
+menus.
 
 ### 2.4 Shortcuts for notes
 

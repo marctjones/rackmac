@@ -2,9 +2,15 @@
 ;; The toolbar registry (no GUI). Items name commands; the window draws them as buttons.
 ;; Items are grouped (a gap between groups), can be limited to a Language (and its
 ;; children, like keymaps), and are unloaded with the extension that added them.
+;;
+;; The bar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1): a group that belongs to
+;; another kind of document is hidden (an item's #:mode, or a group's scope from
+;; register-toolbar-group-scope!), the start screen shows only what works without a document
+;; (#:document? #f), and a read-only tab drops the buttons that change the document (#:edits?).
+;; What could apply but does not right now is dimmed by the command's own #:when.
 (require racket/list "owner.rkt" "hook.rkt" "mode.rkt" "definition-site.rkt")
 (provide (struct-out toolbar-item) add-toolbar-item! remove-toolbar-item!
-         toolbar-items toolbar-items-for toolbar-groups
+         toolbar-items toolbar-items-for toolbar-groups register-toolbar-group-scope! edits-command?
          set-toolbar-layout! toolbar-layout-added toolbar-layout-hidden toolbar-remove-handler)
 
 ;; group: a symbol; groups appear in the order they were first used. end?: pushed to the
@@ -17,8 +23,9 @@
 ;; List" both start with B; docs/UI-DESIGN.md #332 tracks real icons for these). document?: #t
 ;; (the default) for a tool that works on a document, so it is left off the bar while the start
 ;; screen shows and nothing is open; #f for one that makes sense then too (New Note, Open,
-;; Command Palette). Hidden rather than dimmed: a row of dead buttons looks broken.
-(struct toolbar-item (command group mode end? items label document?) #:transparent)
+;; Command Palette). Hidden rather than dimmed: a row of dead buttons looks broken. edits?: #t for a
+;; button that changes the document (Undo, Paste, Bold, Accept), left off a read-only tab's bar.
+(struct toolbar-item (command group mode end? items label document? edits?) #:transparent)
 
 (define items '())          ; in insertion order
 (define groups '())         ; group symbols, first-use order
@@ -50,11 +57,11 @@
 ;; it was written, for Show Definition; used as a value it is the function.
 (define (add-toolbar-item!* command #:group [group 'main] #:mode [mode #f] #:end? [end? #f]
                             #:items [popup-items #f] #:label [label #f] #:document? [document? #t]
-                            #:site [site #f])
+                            #:edits? [edits? #f] #:site [site #f])
   (unless (symbol? command) (raise-argument-error 'add-toolbar-item! "symbol?" command))
   (define old items)
   (define old-groups groups)
-  (define it (toolbar-item command group mode end? popup-items label (and document? #t)))
+  (define it (toolbar-item command group mode end? popup-items label (and document? #t) (and edits? #t)))
   (set! items (append (filter (lambda (x) (not (and (eq? (toolbar-item-command x) command)
                                                     (eq? (toolbar-item-mode x) mode))))
                               items)
@@ -75,11 +82,27 @@
   (register-undo! 'toolbar (lambda () (set! items old) (changed!)))
   (changed!))
 
+;; A group that belongs to a kind of document: shown only while (applies?) says so, as frame.rkt's
+;; register-menu-group-scope! does for a menu's group (Run only where code runs, say).
+(define group-scopes (make-hasheq))   ; group -> thunk
+(define (register-toolbar-group-scope! group applies?)
+  (define old (hash-ref group-scopes group #f))
+  (hash-set! group-scopes group applies?)
+  (register-undo! 'toolbar (lambda () (if old (hash-set! group-scopes group old) (hash-remove! group-scopes group)) (changed!)))
+  (changed!))
+(define (group-shown? g) (let ([a (hash-ref group-scopes g #f)]) (or (not a) (and (a) #t))))
+
+;; Is `command` a button that changes the document (some registered item says so)? A person's own
+;; button for it follows the same rule on a read-only tab.
+(define (edits-command? command)
+  (for/or ([it (in-list items)]) (and (eq? (toolbar-item-command it) command) (toolbar-item-edits? it))))
+
 ;; The items to show for a document in `mode-name`: global ones plus those for the mode or
 ;; any of its parents, ordered by group, with end? items last. Returns a list of groups,
 ;; each a list of items (empty groups dropped). With #:document? #f (no document showing),
-;; only the items that apply without one.
-(define (toolbar-items-for mode-name #:document? [document? #t])
+;; only the items that apply without one; with #:read-only? #t, none that change the document.
+;; A group whose scope says no is left out.
+(define (toolbar-items-for mode-name #:document? [document? #t] #:read-only? [read-only? #f])
   (define chain (map mode-name* (mode-chain mode-name)))
   (define (applies? mode) (or (not mode) (memq mode chain)))
   (define (hidden? command mode)
@@ -88,6 +111,8 @@
   (define registered
     (filter (lambda (x) (and (applies? (toolbar-item-mode x))
                              (or document? (not (toolbar-item-document? x)))
+                             (not (and read-only? (toolbar-item-edits? x)))
+                             (group-shown? (toolbar-item-group x))
                              (not (hidden? (toolbar-item-command x) (toolbar-item-mode x)))))
             items))
   ;; the person's own buttons: each once, not one the bar already shows, never without a document
@@ -95,10 +120,11 @@
     (if document?
         (for/fold ([acc '()] #:result (reverse acc)) ([a (in-list layout-added)])
           (if (or (not (applies? (cdr a)))
+                  (and read-only? (edits-command? (car a)))
                   (memq (car a) (map toolbar-item-command registered))
                   (memq (car a) (map toolbar-item-command acc)))
               acc
-              (cons (toolbar-item (car a) layout-group (cdr a) #f #f #f #t) acc)))
+              (cons (toolbar-item (car a) layout-group (cdr a) #f #f #f #t #f) acc)))
         '()))
   (define visible (append registered added))
   (define (in-group g end?) (filter (lambda (x) (and (eq? (toolbar-item-group x) g) (eq? (toolbar-item-end? x) end?))) visible))

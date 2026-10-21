@@ -48,8 +48,12 @@
     (init-field document)
     (super-new [border bar-border] [spacing 8] [stretchable-height #f] [alignment '(left center)])
     (define warnings (send document content-warnings))
-    (define text (banner-text (send document read-only-reason) warnings))
-    (define label (new message% [parent this] [label (or text "")] [stretchable-width #t]))
+    (define text (banner-text (send document typing-refusal) warnings))   ; read-only, else why typing waits
+    ;; Made empty, then given its sentence: a message% is as wide as the label it was made with, and a
+    ;; long one made the window wider when the Comments panel opened (seen in the app at 1,100 pt).
+    ;; Made this way it takes the room there is and is cut off where there is less.
+    (define label (new message% [parent this] [label ""] [stretchable-width #t] [auto-resize #f]))
+    (send label set-label (or text ""))
     (define details
       (and (pair? warnings)
            (new button% [parent this] [label "Show Details…"] [callback (lambda (b e) (show-details!))])))

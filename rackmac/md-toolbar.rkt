@@ -3,7 +3,8 @@
 ;; Heading popup (Heading 1-3, Body Text), Bulleted, Numbered, Checklist, an
 ;; Export popup (Export to Word…, Export as PDF…; UI-DESIGN §2.4's toolbar row) and the
 ;; Formatted/Markdown Source toggle at the end. Shown only for Markdown documents, the same
-;; #:mode scoping the toolbar already uses to show Run only for Racket (toolbar.rkt). The export
+;; #:mode scoping the toolbar already uses to show Run only for Racket (toolbar.rkt). The formatting
+;; buttons are #:edits?, so a read-only note shows only Export and the view toggle. The export
 ;; commands live in office.rkt and pdf-export.rkt; a popup item whose command is not loaded is
 ;; left out, and Export to Word dims without pandoc (its #:when).
 (require "editor.rkt" "command.rkt" "toolbar.rkt" "md-view-commands.rkt" "md-format.rkt")
@@ -18,14 +19,14 @@
   #:when markdown-document?
   (message "Format > Heading 1, Heading 2, Heading 3 or Body Text; or the toolbar's Heading button."))
 
-(add-toolbar-item! 'toggle-bold #:group 'format #:mode 'markdown-mode #:label "B")
-(add-toolbar-item! 'toggle-italic #:group 'format #:mode 'markdown-mode #:label "I")
-(add-toolbar-item! 'insert-link #:group 'format #:mode 'markdown-mode)
-(add-toolbar-item! 'heading-menu #:group 'format #:mode 'markdown-mode
+(add-toolbar-item! 'toggle-bold #:group 'format #:mode 'markdown-mode #:edits? #t #:label "B")
+(add-toolbar-item! 'toggle-italic #:group 'format #:mode 'markdown-mode #:edits? #t #:label "I")
+(add-toolbar-item! 'insert-link #:group 'format #:mode 'markdown-mode #:edits? #t)
+(add-toolbar-item! 'heading-menu #:group 'format #:mode 'markdown-mode #:edits? #t
                     #:items '(heading-1 heading-2 heading-3 body-text) #:label "H▾")
-(add-toolbar-item! 'toggle-bulleted-list #:group 'format #:mode 'markdown-mode #:label "•")
-(add-toolbar-item! 'toggle-numbered-list #:group 'format #:mode 'markdown-mode #:label "1.")
-(add-toolbar-item! 'toggle-checklist #:group 'format #:mode 'markdown-mode)
+(add-toolbar-item! 'toggle-bulleted-list #:group 'format #:mode 'markdown-mode #:edits? #t #:label "•")
+(add-toolbar-item! 'toggle-numbered-list #:group 'format #:mode 'markdown-mode #:edits? #t #:label "1.")
+(add-toolbar-item! 'toggle-checklist #:group 'format #:mode 'markdown-mode #:edits? #t)
 ;; The Export button's backing command, as heading-menu is for the Heading button: the
 ;; commands it groups are in the File menu already.
 (define-command (export-menu)

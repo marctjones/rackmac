@@ -25,10 +25,17 @@
 ;; Undo, Redo, Cut and Paste ask the text% when there is one; a model's document can do them
 ;; whenever it is not read-only (the model keeps its own undo log). Never on the start screen
 ;; (its placeholder tab is an empty text%), nor in a read-only tab.
+;; A document may be editable yet refuse typing: a .docx until rd-view-edit (#448) takes accept, reject and
+;; undo through its model but no typed text (its `typing-refusal`). Replace types, so it asks.
+(define (typing-allowed?)
+  (define doc (d))
+  (not (and (object-method-arity-includes? doc 'typing-refusal 0) (send doc typing-refusal))))
 (define (can-edit? op)
   (define doc (d))
   (and (editable-document?)
-       (if (is-a? doc text%) (send doc can-do-edit-operation? op) #t)))
+       (if (or (is-a? doc text%) (object-method-arity-includes? doc 'can-do-edit-operation? 1))
+           (send doc can-do-edit-operation? op)      ; a .docx: Undo and Copy, never typing yet
+           #t)))
 ;; The list with the keyboard, if any (Copy, Select All, Find and Save act on it first; see Copy
 ;; below). A parameter so tests can stand in for the keyboard focus, which a hidden window never has.
 (define projection-in-focus (make-parameter focused-text-projection))
@@ -603,7 +610,7 @@ TEMPLATE
            (unless (send p projection-find! q 'forward) (message "No rows match \"~a\"." q)))]
         [else (message "This list cannot be searched.")]))
 (define-command (replace)
-  #:when (lambda () (and (editable-document?) (not ((projection-in-focus)))))
+  #:when (lambda () (and (editable-document?) (typing-allowed?) (not ((projection-in-focus)))))
   #:icon "replace"
   #:aliases ("find and replace" "substitute")
   #:help "Find text and replace it with something else."

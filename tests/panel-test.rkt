@@ -292,3 +292,16 @@
   (check-exn exn:fail:contract? (lambda () (list-view #:rows (lambda () '()) #:filters 'nope)))
   (send dv dispose!)
   (unregister-panel! 'test-dynamic-filters))
+
+(test-case "the detail box follows the theme when it changes, not only when it was made"
+  (local-require (only-in "../rackmac/ui/tokens.rkt" set-appearance! token-hex current-appearance))
+  (define before current-appearance)
+  (define v (new panel-view% [parent fr] [panel p]))      ; pv was disposed above
+  (for ([app '(dark light dark)])
+    (set-appearance! app)
+    (run-hook 'theme-changed)
+    (define-values (bg fg) (send v detail-colors))
+    (check-equal? (list bg fg) (list (token-hex 'surface app) (token-hex 'text app)) (format "~a" app)))
+  (send v dispose!)
+  (set-appearance! before)
+  (run-hook 'theme-changed))

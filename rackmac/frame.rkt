@@ -214,6 +214,7 @@
 (define context-canvas%
   (class editor-canvas%
     (super-new)
+    (define/override (on-focus on?) (super on-focus on?) (run-hook 'keyboard-focus-changed))
     ;; Prose documents sit centered at their measure, like a page (docs/UI-DESIGN.md 1.4):
     ;; the insets grow with the window instead of every paragraph getting margins. Code
     ;; documents keep the normal insets, and so does a document whose `center-measure` local
@@ -243,7 +244,8 @@
   (set! menu-bar (new menu-bar% [parent frame]))
   (set-start-screen-probe! (lambda () show-start-screen?))   ; document-kind.rkt: the start screen is not a document
   (set! toolbar (new toolbar-panel% [parent frame] [mode-getter (lambda () (send (current-buffer) get-mode))]
-                     [document-getter (lambda () (not show-start-screen?))]))
+                     [document-getter (lambda () (not show-start-screen?))]
+                     [read-only-getter document-read-only?]))
   ;; Browser-style document tabs: close boxes, drag to reorder, and a "+" button, drawn the
   ;; same way on macOS and Windows ('flat-portable).
   (set! body (new horizontal-panel% [parent frame] [spacing 0] [border 0]))
@@ -309,6 +311,14 @@
                         (send status-bar refresh)))
 
   (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
+  ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
+  (add-hook! 'theme-changed (lambda () (send toolbar rebuild!)))
+  ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
+  ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
+  ;; buttons are re-asked when the keyboard moves between the document and a list.
+  (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (add-hook! h (lambda _ (send toolbar ensure-mode!))))
+  (add-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
   (add-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
   (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
   (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
@@ -463,12 +473,15 @@
 ;; items fresh each time -- "rebuilt from the store on demand" -- so it is never built once and
 ;; left stale. Registered once by the feature that owns it (e.g. rackmac/library/open-recent.rkt)
 ;; and, like every other registry here, undoable so an extension's own submenu unloads with it.
-(struct submenu-spec (title parent order populate!))
+(struct submenu-spec (title parent order populate! eager?))
 (define submenus (make-hash))         ; title -> submenu-spec
 
-(define (register-submenu! title #:menu parent #:menu-order order populate!)
+;; eager?: also fill it when the menu bar is built, so it is never empty when reached without its demand
+;; callback (Accessibility, VoiceOver, a script), as View > Editor Theme was. Only for a populate! that is
+;; quick and has no side effects: New from Template's seeds the templates folder, so it stays on demand.
+(define (register-submenu! title #:menu parent #:menu-order order #:eager? [eager? #f] populate!)
   (define old (hash-ref submenus title #f))
-  (hash-set! submenus title (submenu-spec title parent order populate!))
+  (hash-set! submenus title (submenu-spec title parent order populate! eager?))
   (register-undo! 'submenu
                   (lambda ()
                     (if old (hash-set! submenus title old) (hash-remove! submenus title))
@@ -537,6 +550,7 @@
             [else
              (define sm (new menu% [label (submenu-spec-title r)] [parent m]
                              [demand-callback (lambda (menu) (populate-submenu! menu r))]))
+             (when (submenu-spec-eager? r) (populate-submenu! sm r))   ; see register-submenu!
              (hash-set! menu-objects (submenu-spec-title r) sm)])
           group)))))
 

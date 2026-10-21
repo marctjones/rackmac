@@ -23,12 +23,46 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (updated 2026-10-20)
+## Status and next steps (updated 2026-10-21)
+
+### Hand-over (2026-10-21): start here
+
+**Branch `claude/doc-toolbars-review-03ad50`, clean, not pushed.** `main` has the work up to `11d1c62` (merged as
+`96c52d2`); these commits on the branch are not on `main` yet, each after a green full run (last: app 1,546,
+rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128):
+
+| Commit | What | Where it is written up |
+|---|---|---|
+| `973f048` | #526, option (b): a `.docx` refuses only typing; Accept, Reject, Undo and Save work | below, "Owner decision (#526)" |
+| `79a3ad1` | merge of `main` (menus follow the document); Find and Replace asks `typing-allowed?` | — |
+| `8094155`, `86e0c1b` | the toolbar looks like a macOS toolbar and follows the tab's kind; Edit ▸ Track Changes scoped to `.docx` (#528) | UI-DESIGN §2.3.1 |
+| `0aef3f9`, `427a0ea` | the whole app follows View ▸ Editor Theme (native controls through NSApplication's appearance; the sidebar's bench light in Light; the API's `set-theme!`) | UI-DESIGN §1.0 "Paper and bench" |
+| `02a0d4a` | found in the running app: Editor Theme filled before it is opened (works with no document; `register-submenu! #:eager?`), the Comments panel's detail box follows the theme, the `.docx` banner no longer widens a 1,100 pt window | the commit message |
+
+**Next, in order** (each is small unless marked):
+1. Merge the branch into `main` (the lead session's job), then continue fresh sessions from `main`.
+2. The `.docx` banner's sentence is cut off in a 1,100 pt window with the Comments panel open: shorten it or let it
+   wrap (a two-line `message%`, or a painted label).
+3. #448 `rd-view-edit` (L, Opus): typing in the view; per-paragraph re-projection first (one Accept on 4,000
+   paragraphs re-projects everything in 0.65 s).
+4. #527 leftovers: an author-colour swatch (needs a painted list), a When column (changes every panel; Track 3's call).
+5. #528 leftover (Track 2's files): the docling-* commands' `#:when` from `rackmac/document-kind.rkt`.
+6. #445 (owner): Simple Markup, No Markup, Original. #497 (after #448): Track Changes on/off.
+
+**How to look at the running app** (what this session learned): `racket main.rkt FILE` runs as a bare `racket`
+process with no bundle id, so the computer-use tools cannot target it. What works: `osascript` System Events,
+`tell process "racket"`, clicking menu items and toolbar buttons by name (every toolbar button has its accessibility
+label), and `screencapture -x` for the real screen. Send no keystrokes while the owner is using the Mac: they go to
+whatever window is in front. A first `screencapture` may raise macOS's screen-recording prompt; never click Allow
+for the owner. Put the owner's settings back afterwards (`~/.config/rackmac/settings.rkt`). For before/after images
+without the screen, `tools/window-render.rkt` (`--setting light|dark|system` sets the theme as a person does;
+`--comments`, `--start`).
+
 
 ### Toolbars, page layout and Track Changes (2026-10-20, branch `claude/doc-toolbars-review-03ad50`)
 
 _Asked by the owner: "fix the tool bar layout and visual layouts in docling and docx mode", "add toolbar buttons
-related to track changes and add a side bar related to track changes". Not pushed, not merged._
+related to track changes and add a side bar related to track changes". Parts 1 to 3 are on `main` (`96c52d2`)._
 
 **Part 1, the audit (`cab3ba5`).** Real documents were drawn in the hidden window by a new tool,
 `tools/window-render.rkt` (the whole window: toolbar, tabs, document, panels, status bar; light and dark; never
@@ -59,9 +93,8 @@ changes).
 - Next and Previous Change work on today's read-only tab, wrapping with a message as Word does.
 - Accept and Reject act on the changes the selection touches (or the one around the caret), through
   `ops.rkt`'s `accept` and `reject`, as one core undo step, then select the next change (Word's Accept and Move
-  to Next). Accept All and Reject All resolve every change. **They need a tab that is not read-only**, so on
-  every `.docx` today they are dimmed and the status bar's Read-only segment says why (see the owner question
-  below). With `docx-editing-enabled` on they work end to end: `docx-document%` `apply-op!` takes the core's new
+  to Next). Accept All and Reject All resolve every change. They need a tab that is not read-only, which since
+  #526 (below) is every `.docx` that Word does not have open. With `docx-editing-enabled` on they work end to end: `docx-document%` `apply-op!` takes the core's new
   state, projects the whole document again (`reproject!`: the view's storage, the tab's derived text, the
   Outline, the Comments panel), marks the tab modified; Undo and Redo step through the core's log; Save writes
   through rd-save's refusals. Timing on the 4,000-paragraph document: one Accept 0.65 s, Undo 0.63 s, Accept
@@ -72,12 +105,17 @@ changes).
 - Simple Markup, No Markup and Original are dimmed, with #445 named in their help: each hides text the storage
   holds, so each needs its own projection and position map, which is the decision #445 waits on.
 
-**Owner question (from Part 2; #526, `rd-review-readonly`).** Accepting or rejecting changes on today's `.docx` tabs means the tab is no longer
-read-only "because editing is not available yet": typing would still be refused by the view, but the status bar's
-Read-only badge, the banner's sentence and `docx-save-refusal`'s first refusal all read that one reason. Either
-(a) keep Accept and Reject dimmed until #448 (as built), or (b) make "editing is not available yet" a typing-only
-refusal of the view, so a `.docx` without an owner file or a change on disk is editable for Accept, Reject and
-Undo, and Save works. (b) is a small change (`lang-docx.rkt`'s load and the banner's text) once chosen.
+**Owner decision (#526, 2026-10-20): option (b).** _"Make 'editing is not available yet' a typing-only refusal so
+Accept, Reject, Undo and Save work on .docx tabs without an owner file."_ Built: a `.docx` is read-only only when
+Save must refuse too (Word's owner file beside it; a file that could not be read). Otherwise the document holds a
+typing refusal (`docx-document%` `typing-refusal`, set by `lang-docx.rkt` while `docx-editing-enabled` is off), the
+banner says "Typing is not available yet. Accept or reject changes, then Save." (kept short: the banner's
+`message%` is as wide as its text and a wider one widened the window), and `can-do-edit-operation?` keeps Cut,
+Paste and the typing commands off while Undo, Redo and Copy work (`commands.rkt` `can-edit?` asks it). The tab's
+own derived text stays locked. The status bar's Read-only segment now shows only for the real reasons. Save keeps
+rd-save's refusals (owner file, changed on disk) and is explicit; autosave snapshots through the codec after each
+accept or reject. On an editable tab the Comments panel hides Reply, Resolve and Reopen (the provider offers no
+comment capabilities until #499), which bends the panel's rule that hidden means "the format can never store it".
 
 **Part 3, the changes sidebar (#527, `rd-changes-pane`), built into the shared Comments panel**, not a second panel
 (DESIGN.md §1, item 6). Every tracked change is a row: Word's word for its kind and the text it is on ("Inserted

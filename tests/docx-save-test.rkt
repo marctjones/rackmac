@@ -44,11 +44,26 @@
 
 ;; ---- the read-only refusal --------------------------------------------------------------------
 
-(test-case "a Word document is read-only until editing exists: Save refuses with the reason, the file is untouched, Save a Copy is offered"
+(test-case "until typing exists a Word document refuses only typing (#526): Save writes what the core changed"
+  (define p (write-docx "review.docx" "Original text."))
+  (define b (open-it p))
+  (check-false (send b read-only-reason) "not read-only: accepting changes and Save work")
+  (check-equal? (send (doc-of b) typing-refusal) docx-typing-refusal)
+  (check-false (send (doc-of b) can-do-edit-operation? 'paste) "typing commands stay off")
+  (check-true (send (doc-of b) can-do-edit-operation? 'copy))
+  (check-true (send b is-locked?) "the tab's derived text is never typed into")
+  (check-false (docx-save-refusal (doc-of b)))
+  (edit! b "Added. ")
+  (check-true (save-buffer! b))
+  (check-equal? (text-in-file p) "Added. Original text.\n")
+  (kill-buffer! b))
+
+(test-case "a read-only Word document: Save refuses with the reason, the file is untouched, Save a Copy is offered"
   (define p (write-docx "readonly.docx" "Original text."))
   (define b (open-it p))
-  (check-equal? (send b read-only-reason) docx-read-only-reason)
-  (check-equal? (docx-save-refusal (doc-of b)) docx-read-only-reason)
+  (define why "Read-only: for this test.")
+  (send b set-read-only! why)
+  (check-equal? (docx-save-refusal (doc-of b)) why)
   (check-false (send b is-modified?) "nothing to save, so the Save command is off")
   (edit! b "Added. ")                     ; programmatically: no view can edit yet
   (check-true (send b is-modified?))
@@ -56,7 +71,7 @@
   (define s0 (stamp p))
   (set! asked '())
   (check-false (with-dialogs 'cancel #f (save-buffer! b)) "refused: Save returns #f")
-  (check-equal? asked (list docx-read-only-reason) "the person is told why, and offered Save a Copy")
+  (check-equal? asked (list why) "the person is told why, and offered Save a Copy")
   (check-equal? (file->bytes p) before)
   (check-equal? (stamp p) s0)
   (check-true (send b is-modified?) "the changes are still unsaved"))

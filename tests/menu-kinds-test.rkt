@@ -285,7 +285,7 @@
   (for ([l '("Insert Date" "Sort Lines" "Find and Replace…")])
     (check-not-false (member l (cdr (assoc "Edit" (cadr json)))) (format "~a dimmed in the JSON view" l))))
 
-(test-case "golden: a Word document is read-only and has a view of its own"
+(test-case "golden: a Word document refuses typing (#526) and has a view of its own"
   (define g (golden/stable 'docx))
   (check-equal? (car g) fixed)
   (for ([l '("Find and Replace…" "Insert Date" "Select Line" "Export as PDF…" "Sort Lines")])

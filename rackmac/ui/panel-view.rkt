@@ -19,7 +19,7 @@
 ;; panel that unloads with its extension leaves nothing behind.
 (require racket/class racket/gui/base racket/list racket/string
          "../panel.rkt" "../hook.rkt" "../projection.rkt" "../patch.rkt" "../text-first.rkt"
-         "bench-table.rkt")
+         "bench-table.rkt" (only-in "tokens.rkt" token))
 
 ;; A document view reads an open tab before the file, as the settings file does.
 (document-text-reader text-first-read)
@@ -186,6 +186,21 @@
            (new text-field% [parent this] [label #f] [style '(multiple)] [min-height 96]
                 [stretchable-height #f])))
     (when detail (send (send detail get-editor) lock #t))
+    ;; The detail box's colours, from the theme: racket/gui's multi-line field keeps the colours of the
+    ;; appearance it was made in, so after View > Editor Theme it stayed white in Dark (seen in the app).
+    (define (restyle-detail!)
+      (when detail
+        (define bench? (eq? surface 'bench))
+        (send detail set-field-background (token (if bench? 'bench 'surface)))
+        (define standard (send (send (send detail get-editor) get-style-list) find-named-style "Standard"))
+        (when standard
+          (define d (new style-delta%))
+          (send d set-delta-foreground (token (if bench? 'bench-text 'text)))
+          (send standard set-delta d))))
+    (restyle-detail!)
+    (define/public (detail-colors)          ; (values background foreground) as "#RRGGBB", for tests
+      (values (color->hex* (send detail get-field-background))
+              (color->hex* (send (send (send (send detail get-editor) get-style-list) find-named-style "Standard") get-foreground))))
     (define note
       (and (view-note v)
            (new message% [parent this] [label ""] [stretchable-width #t] [auto-resize #f])))
@@ -201,10 +216,11 @@
 
     ;; ---- hooks ----
     (define hooked
-      (for/list ([name (in-list (view-refresh-on v))])
-        (define h (lambda args (refresh!)))
-        (add-hook! name h)
-        (cons name h)))
+      (cons (let ([h (lambda args (restyle-detail!))]) (add-hook! 'theme-changed h) (cons 'theme-changed h))
+            (for/list ([name (in-list (view-refresh-on v))])
+              (define h (lambda args (refresh!)))
+              (add-hook! name h)
+              (cons name h))))
     (define disposed? #f)
     (define/public (dispose!)
       (set! disposed? #t)
@@ -320,3 +336,7 @@
         [else (super on-subwindow-char receiver e)]))
 
     (refresh!)))
+
+(define (color->hex* c)
+  (apply string-append "#" (for/list ([v (list (send c red) (send c green) (send c blue))])
+                             (string-upcase (let ([h (number->string v 16)]) (if (= 1 (string-length h)) (string-append "0" h) h))))))
