@@ -392,7 +392,7 @@
                              #:date-format [df (void)])
   (define col (table-column t pos))
   (replace-column-op 'set-column-props pos
-                     (column (column-id col) (column-src col)
+                     (column (column-id col)
                              (if (void? type) (column-type col) type)
                              (if (void? align) (column-align col) align)
                              (if (void? choices) (column-choices col) choices)

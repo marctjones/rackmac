@@ -3,7 +3,7 @@
 ;; builds one (lazy rows over a source text, with a toy parser that splits a row on commas and keeps each
 ;; cell's token), and random tables for the property tests. Pure; no GUI.
 (require racket/list racket/string "../rackmac/table/model.rkt")
-(provide toy-parse toy-table toy-slice-text direct random-table pool)
+(provide toy-parse toy-table toy-slice-text toy-save toy-rebase! direct random-table pool)
 
 ;; A cell's extra is (token . text), the convention the delimited reader will follow: the token is how the
 ;; cell was written, the text is what it said, and a writer uses the token only while the text is unchanged.
@@ -36,7 +36,34 @@
   (define src (source (get-output-string out) toy-parse 'toy))
   (make-table #:rows (for/list ([i (in-list inits)])
                        (if (list? i) (lazy-row src (first i) (second i) (third i)) i))
-              #:columns w #:source-width w #:header-rows h #:merges merges #:meta meta))
+              #:columns w #:header-rows h #:merges merges #:meta meta))
+
+;; Writes the table the way a delimited writer will: a row that is verbatim in this format as its slice, the
+;; others from their cells joined by commas, each with its own terminator ("\n" when it has none). Returns
+;; (values text slice): the text, and the procedure `table-rebase!` takes for the slices it holds. (ASCII
+;; only: the slices are string-port positions.)
+(define (toy-save t #:tag [tag 'toy])
+  (define out (open-output-string))
+  (define marks
+    (for/vector ([i (in-range (table-nrows t))])
+      (define r (table-row t i))
+      (define text (if (and (row-verbatim? t r) (eq? (source-tag (row-src r)) tag))
+                       (substring (source-text (row-src r)) (row-start r) (row-end r))
+                       (string-join (table-row-texts t i) ",")))
+      (define term (or (row-term r) "\n"))
+      (define start (file-position out))
+      (write-string text out)
+      (define end (file-position out))
+      (write-string term out)
+      (vector start end term)))
+  (values (get-output-string out)
+          (lambda (i) (let ([m (vector-ref marks i)]) (values (vector-ref m 0) (vector-ref m 1) (vector-ref m 2))))))
+
+;; Saves, then tells the table what it wrote. Returns the text.
+(define (toy-rebase! t)
+  (define-values (text slice) (toy-save t))
+  (table-rebase! t (source text toy-parse 'toy) slice)
+  text)
 
 ;; The text a row's slice holds, for comparing a verbatim row with a fresh serialization.
 (define (toy-slice-text r)

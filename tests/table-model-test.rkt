@@ -20,15 +20,15 @@
   (define t (toy-table '(("a" "b") ("c" "d") ("e" "f")) #:terminators '("\n" "\r\n" "\r")))
   (check-equal? (for/list ([i 3]) (row-term (table-row t i))) '("\n" "\r\n" "\r"))
   (check-equal? (toy-slice-text (table-row t 1)) "c,d")
-  (check-true (row-verbatim? (table-row t 0)))
-  (check-true (table-columns-pristine? t))
+  (check-true (row-verbatim? t (table-row t 0)))
+  (check-equal? (for/list ([i 3]) (row-verbatim? t (table-row t i))) '(#t #t #t))
   (check-eq? (row-src (table-row t 0)) (row-src (table-row t 2)))
   (check-eq? (source-tag (row-src (table-row t 0))) 'toy))
 
 (test-case "rows given directly have no provenance; ids are the order they were read in"
   (define t (toy-table (list (direct (list "a" (make-cell "b" #:column-header? #t))) '("c" "d"))))
   (check-false (row-src (table-row t 0)))
-  (check-false (row-verbatim? (table-row t 0)))
+  (check-false (row-verbatim? t (table-row t 0)))
   (check-true (cell-column-header? (table-cell t 0 1)))
   (check-false (cell-column-header? (table-cell t 0 0)))
   (check-equal? (list (row-id (table-row t 0)) (row-id (table-row t 1))) '(0 1)))

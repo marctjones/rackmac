@@ -17,7 +17,7 @@ operations) are done; no reader, serializer or UI exists yet._
 
 **`tab-model` (#468), built 2026-10-21** on branch `claude/fervent-ptolemy-7b9720`: `rackmac/table/model.rkt`,
 `rackmac/table/ops.rkt`, `tests/table-model-test.rkt`, `tests/table-ops-test.rkt` (the property tests and the
-1 M-row timing), `tests/table-helpers.rkt` (toy tables and random tables). Commit `5e28825` (code and tests), then this section. 43 new tests, no change to any other test. What it decided, beyond §2:
+1 M-row timing), `tests/table-helpers.rkt` (toy tables and random tables). Commit `5e28825` (code and tests), then this section. The first commit had 43 new tests; the rebase below added 4 (47). No change to any other test. What it decided, beyond §2:
 
 - **One mutable table, one implementation.** `apply-op! table op` changes the table in place and returns
   `(values inverse change)`; an operation fits only the state it was built on (positions are positions in that
@@ -28,15 +28,15 @@ operations) are done; no reader, serializer or UI exists yet._
   "changes with every edit"; `buffer%` does the same). `table-changes-since v` returns the `change`s after `v`
   (rows and columns touched, `structure?` when the grid must lay out again), or `#f` if `v` is older than the log
   (the last 8,192). "Modified since save" is the host's: save records a version.
-- **Rows are immutable structs** `(id src start end term cache extras edited?)`. `src` is a shared `source` (the text
-  as read, the reader's `parse`, and a `tag` naming the format and dialect), so a row's provenance can never be
-  stale: undo puts the old struct back. An edited row keeps its slice and gets `edited?`; a sorted or moved row is
-  the same struct. `row-verbatim?` plus `table-columns-pristine?` (columns still the source's, none added) say a
-  row may be written as its slice. A writer must also compare `source-tag` with the format it is writing.
-- **The column map is the `columns` vector** (display order). `column-src` is the index into a row's parsed cells,
-  or `#f` for an added column, whose values are the rows' `extras` (column id → cell). Column operations never touch
-  or parse a row; a deleted source column is only hidden, so undo brings it back whole. A cell past the end of a
-  ragged row reads as the empty cell.
+- **Rows are immutable structs** `(id src start end term cache extras edited? layout)`. `src` is a shared `source`
+  (the text as read, the reader's `parse`, and a `tag` naming the format and dialect), so a row's provenance can
+  never be stale: undo puts the old struct back. An edited row keeps its slice and gets `edited?`; a sorted or moved
+  row is the same struct. `(row-verbatim? t r)` says a row may be written as its slice: it has one, is unedited, and
+  its `layout` is the table's columns exactly. A writer must also compare `source-tag` with the format it writes.
+- **The column map is each row's `layout`** (column id → index into the row's parsed cells, a hasheqv shared by the
+  rows read together); the `columns` vector holds only ids and properties. A column the layout lacks reads from the
+  row's `extras` (column id → cell), then empty. Column operations never touch or parse a row; a deleted column is
+  only hidden, so undo brings it back whole. A cell past the end of a ragged row reads as the empty cell.
 - **`cell-extra` is opaque to the model** and survives a text edit. The delimited reader should keep `(token . text)`
   (the token as written, the text it decoded to) and a writer uses the token only while the text is unchanged;
   Docling keeps the cell's JSON object there. Flags are `cell-column-header?`, `-row-header?`, `-row-section?`.
@@ -59,23 +59,28 @@ operations) are done; no reader, serializer or UI exists yet._
 
 **The model's API for `tab-delimited`** (and for Track 2's `dl-table-edit`):
 - Read: `(source text parse tag)` with `parse : text start end → (vectorof cell)` (cells' `extra` as above), then
-  `(make-table #:rows (list (lazy-row src start end term) ...) #:columns n #:source-width n #:header-rows h
-  #:meta (hasheq ...))`. `term` is the row's own terminator, `#f` for a last row that had none. Put the table's
+  `(make-table #:rows (list (lazy-row src start end term) ...) #:columns n #:header-rows h #:meta (hasheq ...))`;
+  cell i of every row is column i, with ids 0..n-1. `term` is the row's own terminator, `#f` for a last row that had none. Put the table's
   majority and final line endings in `#:meta` (`'eol`, `'final-eol`): the model keeps them, a writer reads them.
   Rows given directly, as Docling's and Markdown's readers will, are a `(vector cell ...)` in the list; merges go in
   `#:merges`, and the ids of rows and columns are 0, 1, 2 ... in order.
-- Write: for each row position `(table-row t i)`: `(and (row-verbatim? r) (table-columns-pristine? t) (equal?
-  (source-tag (row-src r)) my-tag))` → the slice `(substring (source-text (row-src r)) (row-start r) (row-end r))`
+- Write: for each row position `(table-row t i)`: `(and (row-verbatim? t r) (equal? (source-tag (row-src r))
+  my-tag))` → the slice `(substring (source-text (row-src r)) (row-start r) (row-end r))`
   plus `(row-term r)` (or `'eol` when `#f`; the last row takes `'final-eol`); otherwise cells by `(table-cell t i c)`.
 - Dl-table-edit: `(table-copy t)`, `op:...`, `apply-op!`, then read the result with `table-cell`,
   `table-merges`, `table-header-rows` and the cells' flags and `extra`.
-- **Open: §2.3's "after a Save As the writer reports the slices it wrote" is not met** (and `tab-formats`' acceptance repeats it).
-  Likely fix, for the lead to decide: move the column map from `column` onto `source` (each source keeps its own
-  column-id → cell-index map, written when it was read or saved), so a `table-rebase!` (new source, rows repointed
-  with `edited?` #f) leaves every inverse on the undo stack valid: old rows keep their old source and map.
-- Not provided, on purpose: a "rebase onto the text just saved". Moving provenance after a save would change the
-  source indexes of columns and break every inverse on the undo stack. An edited row stays `edited?` and is
-  re-tokenized at each save; a table whose columns changed re-tokenizes every row (the design's own cost, §2.4).
+- **After a save (Save, Save As, Export that rebinds): `(table-rebase! t (source new-text parse tag) slice)`**, with
+  `(slice i) → (values start end term)`, the slice of the new text that row position `i` was written as. The writer
+  records these as it writes (every row's slice and terminator, the last row's `term` #f when it has none) and
+  passes the new `source`, so `tab-delimited`'s writer returns `(values bytes-or-text slice)` and `tab-formats` calls
+  `table-rebase!` once the write succeeded, same format or not. Afterwards every row is unedited, verbatim in the
+  format just written, and its layout is the columns as written: a column added since the read is now part of the
+  source, and the next save of an untouched table writes the same bytes. It is not an operation: the version and the
+  log stay (the content is unchanged), and `table-content` (texts and structure, no provenance) is equal before and
+  after. Undo across a rebase works: an inverse holds the old rows, each with its own source and layout, and cells of
+  a column that is out of the table but that undo can bring back are carried into the rebased rows' `extras`.
+  Cells' flags and `extra` are those of the new reading, so a host that keeps them (Docling) does not rebase.
+  Call it only for a table that was written in full; it replaces every row struct (69 ms at a million rows, measured).
 - Measured on this Mac (quiet): at 1,000,000 lazy rows a cell edit and its undo are each under 0.01 ms (the test's
   budget is 15 ms, CI's 3x margin on §8's 5 ms), a row insert in the middle about 1 ms.
 

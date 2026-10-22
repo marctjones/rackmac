@@ -98,7 +98,7 @@
     (define r (table-row t i))
     (define orig (hash-ref originals (row-id r) #f))
     (when orig (check-eq? r orig)))
-  (check-false (table-columns-pristine? t)))
+  (for ([i (table-nrows t)]) (check-false (row-verbatim? t (table-row t i)))))
 
 (test-case "column operations and sorting by a column parse only the rows they have to"
   (define t (toy-table (for/list ([i 50]) (list (number->string i) "x" "y"))))
@@ -179,7 +179,6 @@
   (define t (toy-table '(("a" "b" "c") ("d" "e" "f"))))
   (define-values (u1 c1) (apply-op! t (op:insert-columns t 1 1)))
   (check-equal? (table-texts t) '(("a" "" "b" "c") ("d" "" "e" "f")))
-  (check-false (column-src (table-column t 1)))
   (define-values (u2 c2) (apply-op! t (op:set-cells t '((0 1 "new") (1 1 "NEW")))))
   (check-equal? (table-texts t) '(("a" "new" "b" "c") ("d" "NEW" "e" "f")))
   (check-round-trip t (op:delete-columns t 2 2))
@@ -190,7 +189,7 @@
   (check-round-trip t (op:move-columns t 0 2 2))
   (define-values (u4 c4) (apply-op! t (op:move-columns t 0 2 2)))
   (check-equal? (table-texts t) '(("b" "c" "a" "new") ("e" "f" "d" "NEW")))
-  (check-equal? (map column-src (vector->list (table-columns t))) '(1 2 0 #f))
+  (check-equal? (map column-id (vector->list (table-columns t))) '(1 2 0 3))
   (check-exn exn:fail:contract? (lambda () (op:delete-columns t 3 2)))
   (check-true (op-empty? (op:move-columns t 1 1 1))))
 
@@ -412,6 +411,84 @@
   (check-equal? (table-snapshot t) before)
   (check-true (op-empty? (op:compose '()))))
 
+;; ---- rebasing onto what a save wrote -------------------------------------------------------------
+
+(define (all-verbatim? t) (for/and ([i (table-nrows t)]) (row-verbatim? t (table-row t i))))
+
+(test-case "after a save and a rebase every row is verbatim again, and the next save writes the same bytes"
+  (define t (toy-table '(("a" "1" "x") ("b" "2" "y") ("c" "3" "z")) #:terminators '("\r\n" "\n" "\r")))
+  (define original-text (let-values ([(text slice) (toy-save t)]) text))
+  (check-equal? original-text (source-text (row-src (table-row t 0))))        ; untouched: written as read
+  (apply-op! t (op:set-cells t '((1 1 "two"))))
+  (apply-op! t (op:insert-columns t 1 1))
+  (apply-op! t (op:set-cells t '((0 1 "new") (2 1 "NEW"))))
+  (apply-op! t (op:delete-columns t 3 1))
+  (apply-op! t (op:sort-rows t '((0 descending))))
+  (check-false (all-verbatim? t))
+  (define v (table-version t))
+  (define content (table-content t))
+  (define log-length (length (table-change-log t)))
+  (define text (toy-rebase! t))
+  (check-equal? text "c,NEW,3\rb,,two\na,new,1\r\n" "each row went out with its own terminator" )
+  (check-equal? (table-content t) content)
+  (check-equal? (table-version t) v)
+  (check-equal? (length (table-change-log t)) log-length)
+  (check-true (all-verbatim? t))
+  (check-false (for/or ([i (table-nrows t)]) (row-edited? (table-row t i))))
+  (let-values ([(again slice) (toy-save t)]) (check-equal? again text))
+  (check-equal? (map row-term (for/list ([i 3]) (table-row t i))) '("\r" "\n" "\r\n"))
+  ;; an edit after the rebase makes only its row unverbatim
+  (apply-op! t (op:set-cells t '((1 0 "B"))))
+  (check-equal? (for/list ([i 3]) (row-verbatim? t (table-row t i))) '(#t #f #t))
+  (let-values ([(again slice) (toy-save t)]) (check-equal? again "c,NEW,3\rB,,two\na,new,1\r\n")))
+
+(test-case "a column operation after a rebase makes the rows unverbatim, and its undo makes them verbatim again"
+  (define t (toy-table '(("a" "b") ("c" "d"))))
+  (toy-rebase! t)
+  (define-values (undo ch) (apply-op! t (op:delete-columns t 0 1)))
+  (check-false (all-verbatim? t))
+  (apply-op! t undo)
+  (check-true (all-verbatim? t)))
+
+(test-case "undo reaches back across a rebase: edits, rows, and columns inserted, deleted and moved before it"
+  (define t (toy-table '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")) #:header-rows 1))
+  (define initial (table-content t))
+  (define stack '())
+  (define (do! o) (define-values (u c) (apply-op! t o)) (set! stack (cons (cons u (table-content t)) stack)))
+  (do! (op:delete-columns t 1 1))                           ; "b" is out of the table, undo can bring it back
+  (do! (op:insert-columns t 0 1))
+  (do! (op:set-cells t '((1 0 "new") (2 0 "NEW") (1 1 "A"))))
+  (do! (op:move-columns t 0 1 2))
+  (do! (op:delete-rows t 2 1))
+  (do! (op:sort-rows t '((0 descending))))
+  (define content (table-content t))
+  (define hidden-before (row-extras (table-row t 0)))
+  (toy-rebase! t)
+  (check-equal? (table-content t) content)
+  ;; the deleted column's cells were carried over; the text just written does not have them
+  (check-equal? (for/sum ([i (table-nrows t)]) (hash-count (row-extras (table-row t i)))) 2)
+  (define-values (u7 c7) (apply-op! t (op:set-cells t '((1 0 "after")))))
+  (set! stack (cons (cons u7 (table-content t)) stack))
+  ;; undo it all, checking each state against the one that was current when its operation was done
+  (define states (map cdr stack))
+  (for ([entry (in-list stack)] [prev (in-list (append (cdr states) (list initial)))])
+    (apply-op! t (car entry))
+    (check-equal? (table-content t) prev)
+    (check-equal? (table-problems t) '()))
+  (check-equal? (table-content t) initial)
+  (check-equal? (table-texts t) '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")))
+  (check-false (all-verbatim? t) "the rebased rows were written with the columns of that time, not these three"))
+
+(test-case "rows that undo brings back from before a rebase still write as their own slices"
+  (define t (toy-table '(("a" "1") ("b" "2") ("c" "3"))))
+  (define-values (undo ch) (apply-op! t (op:delete-rows t 1 1)))
+  (toy-rebase! t)
+  (apply-op! t undo)                                   ; row "b" comes back with its old source
+  (check-equal? (table-texts t) '(("a" "1") ("b" "2") ("c" "3")))
+  (check-true (all-verbatim? t))
+  (check-false (eq? (row-src (table-row t 0)) (row-src (table-row t 1))))
+  (let-values ([(text slice) (toy-save t)]) (check-equal? text "a,1\nb,2\nc,3\n")))
+
 ;; ---- at a million rows --------------------------------------------------------------------------
 
 (test-case "a cell edit in a table of a million rows takes milliseconds, and so do undo and a row insert"
@@ -426,7 +503,7 @@
              (loop (add1 i) (cons (cons pos (+ pos (string-length s))) acc) (+ pos (string-length s) 1))])))
   (define src (source (get-output-string out) toy-parse 'toy))
   (define t (make-table #:rows (for/list ([p (in-list inits)]) (lazy-row src (car p) (cdr p) "\n"))
-                        #:columns 4 #:source-width 4))
+                        #:columns 4))
   (check-equal? (table-nrows t) n)
   (define (median-ms thunk k)
     (define ts (sort (for/list ([i (in-range k)])
@@ -531,11 +608,13 @@
 ;; One random table taken through `steps` random operations; every check of the acceptance list.
 (define (run-sequence rng steps stats)
   (define t (random-table rng))
-  (define initial (table-snapshot t))
-  (define origin   ; id -> provenance each row was read with
-    (for/hasheqv ([i (table-nrows t)] #:when (row-src (table-row t i)))
+  (define initial (table-content t))
+  (define origin (make-hasheqv))   ; id -> every provenance the row has had (a rebase adds one)
+  (define (note-provenance!)
+    (for ([i (table-nrows t)] #:when (row-src (table-row t i)))
       (define r (table-row t i))
-      (values (row-id r) (list (row-src r) (row-start r) (row-end r) (row-term r)))))
+      (hash-update! origin (row-id r) (lambda (l) (cons (list (row-src r) (row-start r) (row-end r) (row-term r)) l)) '())))
+  (note-provenance!)
   ;; anchors: one on every cell now, a new one now and then
   (define refs
     (for*/list ([r (table-nrows t)] [c (table-ncols t)]) (make-cell-ref t r c)))
@@ -552,6 +631,7 @@
       (check-equal? got (brute-resolve ref))
       (hash-update! stats (if (symbol? got) got 'ok) add1 0)))
   (define snaps (list initial))
+  (define rebases 0)
   (define undos '())
   (for ([step (in-range steps)])
     (define-values (o touched) (random-op rng t))
@@ -576,10 +656,9 @@
        ;; every row that has a source still has the slice it was read with, and a row written as that
        ;; slice says what a fresh serialization says
        (for ([(id r) (in-hash rows1)] #:when (row-src r))
-         (check-equal? (list (row-src r) (row-start r) (row-end r) (row-term r)) (hash-ref origin id)))
-       (when (table-columns-pristine? t)
-         (for ([i (table-nrows t)] #:when (row-verbatim? (table-row t i)))
-           (check-equal? (toy-slice-text (table-row t i)) (string-join (table-row-texts t i) ","))))
+         (check-not-false (member (list (row-src r) (row-start r) (row-end r) (row-term r)) (hash-ref origin id)) "provenance"))
+       (for ([i (table-nrows t)] #:when (row-verbatim? t (table-row t i)))
+         (check-equal? (toy-slice-text (table-row t i)) (string-join (table-row-texts t i) ",")))
        (check-refs!)
        ;; the inverse gives back the table; redo gives back the change; the log says so
        (define-values (redo ch2) (apply-op! t inv))
@@ -591,28 +670,43 @@
        (define-values (inv2 ch3) (apply-op! t redo))
        (check-equal? (table-snapshot t) snap1 (format "redo of ~a" (op-kind o)))
        (check-refs!)
-       (set! snaps (cons snap1 snaps))
+       (set! snaps (cons (table-content t) snaps))
        (set! undos (cons inv2 undos))
        (when (zero? (random 6 rng))
          (when (and (> (table-nrows t) 0) (> (table-ncols t) 0))
-           (set! refs (cons (make-cell-ref t (random (table-nrows t) rng) (random (table-ncols t) rng)) refs))))]))
+           (set! refs (cons (make-cell-ref t (random (table-nrows t) rng) (random (table-ncols t) rng)) refs))))
+       ;; now and then a save, and the rebase onto what it wrote: nothing the table says changes, the
+       ;; version stays, every row is verbatim, saving again writes the same bytes, anchors still resolve
+       (when (zero? (random 8 rng))
+         (define content (table-content t))
+         (define v (table-version t))
+         (define text (toy-rebase! t))
+         (set! rebases (add1 rebases))
+         (hash-update! stats 'rebase add1 0)
+         (check-equal? (table-content t) content)
+         (check-equal? (table-version t) v)
+         (check-equal? (table-problems t) '())
+         (check-true (for/and ([i (table-nrows t)]) (row-verbatim? t (table-row t i))))
+         (let-values ([(again slice) (toy-save t)]) (check-equal? again text))
+         (note-provenance!)
+         (check-refs!))]))
   ;; undo everything: each state comes back, down to the table we began with; then redo everything
   (define redos
     (for/fold ([redos '()]) ([u (in-list undos)] [snap (in-list (cdr snaps))])
       (define-values (r c) (apply-op! t u))
-      (check-equal? (table-snapshot t) snap)
+      (check-equal? (table-content t) snap)
       (cons r redos)))
-  (check-equal? (table-snapshot t) initial)
+  (check-equal? (table-content t) initial)
   (check-true (table-equal? t (let ([c (table-copy t)]) c)))
   (for ([r (in-list redos)] [snap (in-list (cdr (reverse snaps)))])
     (define-values (u c) (apply-op! t r))
-    (check-equal? (table-snapshot t) snap)))
+    (check-equal? (table-content t) snap)))
 
 (test-case "property: random operations on random tables each undo and redo exactly, and keep every promise"
   (define rng (vector->pseudo-random-generator (vector 1 2 3 4 5 6)))
   (define stats (make-hasheq))
   (for ([i (in-range 75)]) (run-sequence rng 150 stats))
-  (define applied (for/sum ([(k v) (in-hash stats)] #:unless (memq k '(refused ok row-deleted column-deleted text-changed))) v))
+  (define applied (for/sum ([(k v) (in-hash stats)] #:unless (memq k '(refused rebase ok row-deleted column-deleted text-changed))) v))
   (printf "table-ops property run: ~a operations applied, ~a refused; anchors ok ~a, row-deleted ~a, column-deleted ~a, text-changed ~a\n"
           applied (hash-ref stats 'refused 0) (hash-ref stats 'ok 0) (hash-ref stats 'row-deleted 0)
           (hash-ref stats 'column-deleted 0) (hash-ref stats 'text-changed 0))
@@ -622,5 +716,6 @@
              set-header-rows set-column-props set-merges set-meta remove-meta split-column merge-columns compose)])
     (check-true (> (hash-ref stats k 0) 20) (format "~a was applied ~a times" k (hash-ref stats k 0))))
   (check-true (> (hash-ref stats 'refused 0) 10))
+  (check-true (> (hash-ref stats 'rebase 0) 100) "rebases happened")
   (for ([k '(ok row-deleted column-deleted text-changed)])
     (check-true (> (hash-ref stats k 0) 0) (format "anchor outcome ~a" k))))
