@@ -1,13 +1,16 @@
 # Parallel tracks: status board
 
-_Updated 2026-10-21 by the lead session that handed over to a fresh lead. Read "Start here" first; each track's design
+_Updated 2026-10-23 by the lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
-## Start here (2026-10-21)
+## Start here (2026-10-23)
 
-- **State.** Local `main` is at the merge of everything (`fa1b060` and this docs commit): no session branch holds
-  unmerged work, and the combined run passed: app 1,560, rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128.
+- **State.** Local `main` has, since the push: the owner's decisions (`f9f90c2`), the professional-tools proposal
+  (`d5fa5e6`), ASSISTANT-DESIGN §11 (`c15baf7`), and two merges on 2026-10-23: `3b1a301` the bug fixes for #525
+  (first half) and #530, `defd371` Track 4's table model (#468). Combined run after them, compiled: app 1,610,
+  rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128, no failures. In flight: `rd-view-edit` (#448) on branch
+  `claude/xenodochial-northcutt-f7b5f3`.
   The owner's own uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and untracked
   `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
 - **Pushed.** The owner said push on 2026-10-21: `origin/main` is at `78db988`. Later merges stay local until the
@@ -33,11 +36,12 @@ owner, and how the sessions work together._
   the `.docx` view), #506 (Word).
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
   1. `rd-view-edit` (#448, Opus, high): typing in the `.docx` view.
-  2. Bugs: #525 (New Note at launch into a missing Library folder), #530 (sidebar click test flake under load).
+  2. #525's second half: what runs New Note at launch (not reproduced; the missing-folder half is merged).
   3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
   4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
      tags #296 and Library search #306; the app wiring of the new library (#521).
-  5. Track 4's model (#468, Sonnet, high): approved 2026-10-21, can start now; touches no shared file.
+  5. Track 4, on the merged model: `tab-delimited` (#469), `tab-docling` (#470), `tab-markdown` (#471), then
+     `tab-formats` (#472) (Sonnet, high); new files only. The model's API is in TABULAR-MODE-DESIGN's status.
   6. Track 0's Windows-1252 (#434, Sonnet): `fileio.rkt`, small.
   7. Track 3: `tfs-panels-sidebar` (#460) and Show Definition behind its setting (Opus, medium).
 - **How to lead cheaply.** One fresh session per piece; the lead merges after one combined run with the owner's
@@ -82,7 +86,7 @@ owner, and how the sessions work together._
 | 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | E23.M2's `rd-ops`, `rd-save` and `rd-view-budget` merged at `eb72411` (2026-10-19). Next: E23.M3, `rd-view-edit` (#448) on Opus, after the owner's four rules (#524); `rd-save-copy-reason` (#523); the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
 | 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11; R1–R7 decided) is **built and merged** at `6233d1f` (#508–#520, left open for whoever closes issues; §11.10 lists the commits). `dl-oracle` has now run against a real docling-core and found one save-half bug, fixed (#453). Next: `dl-comments-edit` (#457); `dl-table-edit` after Track 4's model | — |
 | 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | decided 2026-10-21 (sidebar.rkt is Track 3's; Show Definition behind a setting; panel API experimental); left: #461, #463, #464 |
-| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` once approved; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | design, ownership rows, grid (provisional) and Windows-1252 approved 2026-10-21; left: the live checks #466, Excel and Sheets files #467 |
+| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` merged at `defd371` (#468); next `tab-delimited`, `tab-docling`, `tab-markdown`; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | design, ownership rows, grid (provisional) and Windows-1252 approved 2026-10-21; left: the live checks #466, Excel and Sheets files #467 |
 
 Also on `main` from 2026-10-17: `1ff2900` (5110adc, the extension guard on an uncompiled checkout); `a2e47f9`
 (0724672, the Pollen page preview proposal in docs/PUBLISHING-DESIGN.md); `a87237d` (1345011, Start Pollen Server
