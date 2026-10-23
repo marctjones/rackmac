@@ -10,7 +10,7 @@
 ;; it by name breaks; this module only changes what Cmd+N does.
 (require racket/class racket/gui/base racket/string racket/list racket/path racket/file
          "folders.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../owner.rkt")
-(provide confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
+(provide existing-library-folder confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
          first-heading-title sanitize-note-filename)
 
 ;; "New Note needs a Library folder. Add one now?" -- a parameter (docs/DEVELOPMENT.md: dialogs
@@ -29,6 +29,13 @@
    (lambda (old-name new-name)
      (eq? 1 (message-box/custom "Rackmac" (format "Name this note \"~a\" instead of \"~a\"?" new-name old-name)
                                 "Rename" "Keep This Name" #f (ui-parent) '(default=1) 2)))))
+
+;; The sidebar's target folder, else the first Library folder -- but only one that is still
+;; there: a folder that was moved or deleted is skipped, not written into (#525).
+(define (existing-library-folder)
+  (define target (selected-library-folder))
+  (cond [(and target (directory-exists? target)) target]
+        [else (for/first ([f (in-list (library-folder-paths))] #:when (directory-exists? f)) f)]))
 
 ;; The smallest N whose "Untitled N.md" is free in `folder`: not already a file there, and not
 ;; already the name of another open (unsaved or saved) tab.
@@ -94,14 +101,17 @@
   #:title "New Note" #:menu "File" #:menu-order 10 #:keys ("Mod-n" "Mod-t")
   #:doc "Create \"Untitled N.md\" in your first Library folder (offering to add one if you have none) and open it."
   (define folder
-    (or (selected-library-folder)
+    (or (existing-library-folder)
         (and ((confirm-add-folder-first?))
-             (begin (run-command/safe 'add-library-folder) (selected-library-folder)))))
+             (begin (run-command/safe 'add-library-folder) (existing-library-folder)))))
   (cond
-    [(not folder) (message "New Note needs a Library folder.")]
+    [(not folder)
+     (message (if (null? (library-folder-paths))
+                  "New Note needs a Library folder."
+                  "New Note needs a Library folder that exists: none of yours can be found right now."))]
     [else
      (define p (next-untitled-path folder))
-     (with-handlers ([exn:fail? (lambda (e) (report-error! 'new-note e) (message "Could not create a new note: ~a" (exn-message e)))])
+     (with-handlers ([exn:fail? (lambda (e) (report-error! 'new-note e) (message "Could not create a new note in \"~a\". Check that the folder is there and can be written to." folder))])
        (display-to-file "" p #:exists 'error)
        (define b (open-file! p))
        (hash-set! pending-rename b #t)
