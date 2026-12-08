@@ -11,7 +11,7 @@
 ;; about to show it. Words that match are found in the note's own text, so a line is whatever
 ;; the person would see, and `pos` is where Enter puts the caret.
 (require racket/list racket/string racket/file
-         "index.rkt" "../saved-searches.rkt")
+         "index.rkt" "../saved-searches.rkt" "../fileio.rkt")
 (provide (struct-out search-result) (struct-out search-match)
          search-library result-matches query-words search-query-problem)
 
@@ -43,7 +43,9 @@
 ;; (any case), else -- for a query of tags and dates -- the task lines that matched `due:`.
 (define (result-matches r q #:index [idx (current-library-index)] #:limit [limit 5])
   (define words (query-words q))
-  (define text (with-handlers ([exn:fail? (lambda (e) "")]) (file->string (search-result-path r))))
+  (define text (with-handlers ([exn:fail? (lambda (e) "")])
+                 ;; as the index and an open note read it, so `pos` is a buffer position (CRLF files too)
+                 (let-values ([(t enc eol note) (decode-file (file->bytes (search-result-path r)))]) t)))
   (cond
     [(pair? words)
      (define rx (regexp (string-append "(?i:" (string-join (map regexp-quote (map (lambda (w) (string-trim w "\"")) words)) "|") ")")))

@@ -90,4 +90,27 @@
   (send p refresh-index-sections!)
   (check-equal? (length (send (send p get-linked-list) all-rows)) 5))
 
+(define (wait-until pred [secs 10])
+  (define deadline (+ (current-inexact-milliseconds) (* 1000 secs)))
+  (let loop ()
+    (cond [(pred) #t]
+          [(> (current-inexact-milliseconds) deadline) #f]
+          [else (yield (alarm-evt (+ (current-inexact-milliseconds) 10))) (loop)])))
+
+(test-case "live after save, through the app: saving a linking note updates the open note's Linked From"
+  (define f2 (make-main-frame))
+  (define p (main-sidebar))
+  (set-current-buffer! (open-file! (path-of "Smith Matter.md")))
+  (send p refresh-linked!)
+  (define (rows) (map outline-row-label (send (send p get-linked-list) all-rows)))
+  (check-false (member "Fresh: Linking to [[Smith matter]] now." (rows)))
+  ;; a new note is written in a buffer and saved: the index's worker indexes it, announces it, and
+  ;; the sidebar rebuilds on the announcement, with the Smith note still the open one
+  (define fresh (new-buffer! "Fresh.md" #:mode 'markdown-mode))
+  (send fresh insert "# Fresh\n\nLinking to [[Smith matter]] now.\n")
+  (send fresh save-to! (build-path dir "Fresh.md"))
+  (set-current-buffer! (open-file! (path-of "Smith Matter.md")))
+  (check-true (wait-until (lambda () (member "Fresh: Linking to [[Smith matter]] now." (rows)))))
+  (kill-buffer! fresh))
+
 (disable-library-index!)

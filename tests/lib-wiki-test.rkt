@@ -73,7 +73,7 @@
   (define b (note-with "See [["))
   (send b set-position (send b last-position))
   (define offered #f)
-  (parameterize ([choose-wiki-completion (lambda (ns) (set! offered (names ns)) "Engagement letter")])
+  (parameterize ([choose-wiki-completion (lambda (ns) (set! offered (names ns)) (findf (lambda (n) (equal? (index-note-title n) "Engagement letter")) ns))])
     (offer-wiki-completions! b (send b last-position)))
   (check-equal? (length offered) 4)
   (check-equal? (send b document-text 0 (send b last-position)) "See [[Engagement letter]]")
@@ -82,7 +82,7 @@
 (test-case "a choice before existing ]] does not close them twice; cancelling changes nothing"
   (define b (note-with "See [[]] now"))
   (send b set-position 6)
-  (parameterize ([choose-wiki-completion (lambda (ns) "Memo")])
+  (parameterize ([choose-wiki-completion (lambda (ns) (findf (lambda (n) (equal? (index-note-name n) "Memo.md")) ns))])
     (offer-wiki-completions! b 6))
   (check-equal? (send b document-text 0 (send b last-position)) "See [[Memo]] now")
   (define c (note-with "x [["))
@@ -125,5 +125,40 @@
     (send b3 link-click-at! 3))
   (check-equal? (file->string (build-path dir "Brand New.md")) "# Brand New\n")
   (check-true (regexp-match? #rx"Brand New[.]md$" (here))))
+
+(test-case "typing [[ inside a code span or a fenced block does not open the picker"
+  (define asked 0)
+  (parameterize ([choose-wiki-completion (lambda (ns) (set! asked (add1 asked)) #f)])
+    (define b (note-with "use `a["))
+    (send b insert "[")
+    (define c (note-with "```\nx["))
+    (send c insert "[")
+    (yield (alarm-evt (+ (current-inexact-milliseconds) 100)))
+    (check-equal? asked 0)))
+
+(test-case "export can write a link to the note's file instead of plain words (the setting)"
+  (define note-path (build-path dir "t.md"))
+  (check-equal? (wiki-export-text "See [[Engagement letter]] and [[Memo|the memo]] and [[Nobody]].\n" note-path)
+                "See Engagement letter and the memo and Nobody.\n" "plain words by default")
+  (setting-set! 'wiki-link-export 'links)
+  (check-equal? (wiki-export-text "See [[Engagement letter]] and [[Memo|the memo]] and [[Nobody]] and [[Smith Matter|S]].\n" note-path)
+                "See [Engagement letter](Engagement%20Letter.md) and the memo and Nobody and [S](Smith%20Matter.md).\n"
+                "one note: a relative link; two notes, or none: words")
+  (check-equal? (wiki-export-text "[[Engagement letter]]" #f) "Engagement letter" "an unsaved note has no folder to be relative to")
+  (setting-set! 'wiki-link-export 'text))
+
+(test-case "[[ offers every note, however many: the late ones too"
+  (for ([i (in-range 250)])
+    (write! (format "Many/Zulu ~a.md" (+ 100 i)) (format "# Zulu ~a\n" (+ 100 i)))
+    (library-index-update-file! idx (path->string (simplify-path (build-path dir (format "Many/Zulu ~a.md" (+ 100 i)))))))
+  (check-true (> (length (wiki-completions "" #:index idx)) 250))
+  (define b (note-with "x [["))
+  (send b set-position (send b last-position))
+  (define total 0)
+  (parameterize ([choose-wiki-completion
+                  (lambda (ns) (set! total (length ns)) (findf (lambda (n) (equal? (index-note-title n) "Zulu 349")) ns))])
+    (offer-wiki-completions! b (send b last-position)))
+  (check-true (> total 250))
+  (check-equal? (send b document-text 0 (send b last-position)) "x [[Zulu 349]]"))
 
 (disable-library-index!)

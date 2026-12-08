@@ -10,7 +10,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
          "../command.rkt" "../editor.rkt" "../owner.rkt" "../document-view.rkt")
-(provide ask-library-search open-search-hit! search-rows (struct-out search-row))
+(provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
 
 ;; Where Enter goes: a note and the match in it.
 (struct hit (path pos len) #:transparent)
@@ -45,8 +45,9 @@
 
 (define (clip s n) (if (> (string-length s) n) (string-append (substring s 0 (- n 1)) "…") s))
 
-;; (initial-query) -> (hit or #f). The real window.
-(define (search-dialog initial)
+;; Builds the window, unshown: (values dialog get-result), where get-result is the `hit` Return
+;; chose, or #f. `search-dialog` shows it; tests drive it without showing it.
+(define (make-search-dialog initial)
   (define result #f)
   (define dlg (new dialog% [label "Search Library"] [parent (ui-parent)] [width 640] [height 460]))
   (define shown '())
@@ -91,8 +92,13 @@
   (set! status (new message% [parent dlg] [label ""] [stretchable-width #t]))
   (refresh!)
   (send tf focus)
+  (values dlg (lambda () result) tf lb status))
+
+;; (initial-query) -> (hit or #f). The real window.
+(define (search-dialog initial)
+  (define-values (dlg result tf lb status) (make-search-dialog initial))
   (send dlg show #t)
-  result)
+  (result))
 
 (define ask-library-search (make-parameter search-dialog))
 

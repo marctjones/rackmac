@@ -20,13 +20,14 @@
            (for/list ([n (in-list notes)]) (list (index-note-title n) (index-note-path n) (index-note-path n)))
            #:detail-heading "Where"))))
 
-;; (notes) -> the text to put between the brackets, or #f: what `[[` offers.
+;; (notes) -> the chosen index-note, or #f: what `[[` offers. Every Markdown note in the Library,
+;; however many; the picker's box narrows them.
 (define choose-wiki-completion
   (make-parameter
    (lambda (notes)
      (pick "Link to a note"
            (for/list ([n (in-list notes)])
-             (list (index-note-title n) (index-note-name n) (wiki-insert-text n)))
+             (list (index-note-title n) (index-note-name n) n))
            #:detail-heading "File"))))
 
 ;; (name folder) -> boolean: no note has this name; make it?
@@ -80,7 +81,8 @@
   (when (and (eq? b (current-buffer)) (= (send b get-start-position) at) (library-index-ready?))
     (define notes (wiki-completions ""))
     (unless (null? notes)
-      (define text ((choose-wiki-completion) notes))
+      (define chosen ((choose-wiki-completion) notes))
+      (define text (and chosen (wiki-insert-text chosen)))      ; one query, for the one note
       (when text
         (define closed? (and (<= (+ at 2) (send b last-position))
                              (equal? (send b document-text at (+ at 2)) "]]")))
@@ -88,12 +90,20 @@
         (send b insert s at)
         (send b set-position (+ at (string-length s)))))))
 
+;; Is position `s` inside a `code span` on its line, or a fenced block? There `[[` is just text.
+(define (in-code? b s)
+  (define before (send b document-text 0 s))
+  (define line (car (regexp-match #rx"[^\n]*$" before)))
+  (or (odd? (length (regexp-match* #rx"`" line)))
+      (odd? (length (regexp-match* #px"(?m:^ {0,3}(?:```|~~~))" before)))))
+
 ;; One `[` typed right after another `[` in a Markdown note. A paste, an undo or a load comes in
 ;; as a longer (or no) insertion, so it never opens the picker.
 (define (on-text-edited b s old-end new-len)
   (when (and (= new-len 1) (= old-end s) (>= s 1)
              (eq? (send b get-mode) 'markdown-mode)
-             (equal? (send b document-text (sub1 s) (add1 s)) "[["))
+             (equal? (send b document-text (sub1 s) (add1 s)) "[[")
+             (not (in-code? b s)))
     (queue-callback (lambda () (offer-wiki-completions! b (add1 s))) #f)))
 
 (add-hook! 'text-edited on-text-edited)
