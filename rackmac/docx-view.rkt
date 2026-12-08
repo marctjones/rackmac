@@ -535,7 +535,7 @@
     (define committing-now? #f)
     (define compose-origin #f)            ; (start . length) of the text the composition replaces
     (define/public (marking! on? tv-obj rep)
-      (when (and on? (not composing-now?))
+      (when (and on? (not (tell #:type _BOOL tv-obj hasMarkedText)))      ; the first mark of a composition
         (define r (if (= (NSRange-location rep) NSNotFound)
                       (tell #:type _NSRange tv-obj selectedRange)
                       rep))
