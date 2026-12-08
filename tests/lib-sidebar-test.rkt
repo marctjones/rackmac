@@ -142,14 +142,20 @@
   (send (panel) on-subwindow-char fl (new key-event% [key-code #\return]))   ; Return on a folder closes it
   (check-false (member "Engagement.md" (labels fl))))
 
-(test-case "Tab goes filter row -> Recent -> Folders -> Outline -> document; Shift+Tab goes back"
+(test-case "Tab goes filter row -> Recent -> Folders -> Tags -> Outline -> Linked From -> document; Shift+Tab goes back"
   (define p (panel))
   (define fr (send p get-filter-row))
+  (define tags (send p get-tags-list))
+  (define linked (send p get-linked-list))
   (check-eq? (send p next-focus fr #f) (recent))
   (check-eq? (send p next-focus (recent) #f) (folders))
-  (check-eq? (send p next-focus (folders) #f) (outline))
-  (check-eq? (send p next-focus (outline) #f) 'document)
-  (check-eq? (send p next-focus (outline) #t) (folders))
+  (check-eq? (send p next-focus (folders) #f) tags)
+  (check-eq? (send p next-focus tags #f) (outline))
+  (check-eq? (send p next-focus (outline) #f) linked)
+  (check-eq? (send p next-focus linked #f) 'document)
+  (check-eq? (send p next-focus linked #t) (outline))
+  (check-eq? (send p next-focus (outline) #t) tags)
+  (check-eq? (send p next-focus tags #t) (folders))
   (check-eq? (send p next-focus (folders) #t) (recent))
   (check-eq? (send p next-focus fr #t) 'document)
   (check-true (send p on-subwindow-char fr (new key-event% [key-code #\tab])) "the panel handles Tab itself")
@@ -160,9 +166,15 @@
   (send p toggle-section! 'recent)
   (check-eq? (send p next-focus fr #f) (recent))
   (send p toggle-section! 'outline)
-  (check-eq? (send p next-focus (folders) #f) 'document)
+  (check-eq? (send p next-focus tags #f) linked)
   (check-equal? (setting-ref 'library-collapsed-sections) '(outline))
-  (send p toggle-section! 'outline))
+  (send p toggle-section! 'outline)
+  (send p toggle-section! 'linked-from)
+  (send p toggle-section! 'tags)
+  (check-eq? (send p next-focus (folders) #f) (outline))
+  (check-eq? (send p next-focus (outline) #f) 'document)
+  (send p toggle-section! 'linked-from)
+  (send p toggle-section! 'tags))
 
 (test-case "the filter row is a painted row that opens Quick Open on Return, Space or a click"
   (check-true (is-a? (send (panel) get-filter-row) filter-row%))
@@ -358,6 +370,7 @@
 (test-case "keyboard focus on a list shows as an accent ring on the selected row, not only a color"
   (define fl (folders))
   (send fl select-quietly! (row-for fl "Agenda.md"))
+  (send fl scroll-by! (- (send fl get-scroll)))        ; the layout's height decides what scrolled into view
   (define-values (x y w h) (apply values (bench-slot-rect (slot-for fl (send fl get-selected)))))
   (define (at focused?) (render-bitmap 240 200 (lambda (dc) (send fl paint-to-dc dc 240 200 #:focused? focused?))))
   (check-equal? (bitmap-pixel-hex (at #t) 120 y) (token-hex 'accent) "ringed while the list has the keyboard")
@@ -525,6 +538,7 @@
 (test-case "the keyboard focus ring is 2 px (the brand's stroke-focus), inside the row"
   (define fl (folders))
   (send fl select-quietly! (row-for fl "Agenda.md"))
+  (send fl scroll-by! (- (send fl get-scroll)))
   (define-values (x y w h) (apply values (bench-slot-rect (slot-for fl (send fl get-selected)))))
   (define bm (render-bitmap 240 200 (lambda (dc) (send fl paint-to-dc dc 240 200 #:focused? #t))))
   (check-equal? focus-width 2)

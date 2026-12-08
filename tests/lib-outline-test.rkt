@@ -157,9 +157,11 @@
   (set-current-buffer! b)
   (send (panel) refresh-outline!)
   (define p (panel))
-  (check-eq? (send p next-focus (send p get-folders-list) #f) (outline))
-  (check-eq? (send p next-focus (outline) #f) 'document)
-  (check-eq? (send p next-focus (outline) #t) (send p get-folders-list))
+  (check-eq? (send p next-focus (send p get-folders-list) #f) (send p get-tags-list))   ; #296: Tags sits before the Outline
+  (check-eq? (send p next-focus (send p get-tags-list) #f) (outline))
+  (check-eq? (send p next-focus (outline) #f) (send p get-linked-list))                  ; #305: Linked From follows it
+  (check-eq? (send p next-focus (send p get-linked-list) #f) 'document)
+  (check-eq? (send p next-focus (outline) #t) (send p get-tags-list))
   (send (outline) on-char (new key-event% [key-code 'down]))
   (check-equal? (outline-row-label (send (outline) get-selected)) "Title")
   (send (outline) on-char (new key-event% [key-code 'down]))

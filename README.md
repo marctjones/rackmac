@@ -207,6 +207,7 @@ everything, including commands without a shortcut.
 | Edit | Find Next | ⌘G | F3 |
 | Edit | Find Previous | ⇧⌘G | Shift+F3 |
 | Edit | Go to Line… | ⌃G | Ctrl+G |
+| Edit | Search Library… | ⇧⌘F | Ctrl+Shift+F |
 | Edit | Insert Date | ⌃⇧D | Alt+Shift+D |
 | Edit | Toggle Comment | ⌘/ | Ctrl+/ |
 | Edit | Duplicate Line | ⇧⌘D | Ctrl+Shift+D |

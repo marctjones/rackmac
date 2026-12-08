@@ -40,6 +40,7 @@ owner, and how the sessions work together._
   3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
   4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
      tags #296 and Library search #306; the app wiring of the new library (#521).
+     **Built on `claude/intelligent-sinoussi-ceae68` (2026-12-08, not merged): #304, #305, #296, #306; #521 deliberately left; see PROFESSIONAL-TOOLS-DESIGN §6.**
   5. Track 4, on the merged model: `tab-delimited` (#469), `tab-docling` (#470), `tab-markdown` (#471), then
      `tab-formats` (#472) (Sonnet, high); new files only. The model's API is in TABULAR-MODE-DESIGN's status.
   6. Track 0's Windows-1252 (#434, Sonnet): `fileio.rkt`, small.

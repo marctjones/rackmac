@@ -14,6 +14,7 @@
 ;; outside Rackmac adds, renames or removes a file or folder.
 (require racket/class racket/gui/base racket/list racket/path racket/file racket/string
          "folders.rkt" "recents.rkt" "open-recent.rkt" "outline.rkt"
+         "linked-from.rkt" "tags-section.rkt"          ; #305 Linked From, #296 Tags
          "../command.rkt" "../commands.rkt" "../editor.rkt" "../frame.rkt" "../hook.rkt"
          "../settings.rkt" "../platform.rkt" "../input.rkt" "../context-menu.rkt" "../owner.rkt"
          "../ui/sidebar.rkt" "../ui/outline.rkt" "../ui/context-menu.rkt")
@@ -36,7 +37,7 @@
 
 (define-setting library-collapsed-sections
   #:contract (lambda (v) (and (list? v) (andmap symbol? v))) #:default '()
-  #:doc "Library sections you have collapsed (recent, folders, outline)."
+  #:doc "Library sections you have collapsed (recent, folders, tags, outline, linked-from)."
   #:category "Library")
 
 (define-setting library-show-all-files
@@ -309,6 +310,21 @@
     (define outline-list (new outline-list% [parent column]
                               [on-activate (lambda (r how) (outline-activate! r))]))
 
+    ;; Tags (#296) and Linked From (#305): the index's tags with their counts, and the notes that link
+    ;; to this one. Both are painted lists of their own, like the Outline, and stay short (they
+    ;; scroll) so the Outline keeps the room.
+    (define tags-header (new section-header% [parent column] [label "Tags"]
+                             [on-toggle (lambda () (toggle-section! 'tags))]))
+    (define tags-list (new outline-list% [parent column]
+                           [on-activate (lambda (r how) (let ([t (tag-row-name r)]) (when t (open-tag! t))))]))
+    (define linked-header (new section-header% [parent column] [label "Linked From"]
+                               [on-toggle (lambda () (toggle-section! 'linked-from))]))
+    (define linked-list (new outline-list% [parent column]
+                             [on-activate (lambda (r how) (let ([d (outline-row-data r)]) (when d (open-linked! d))))]))
+    (for ([l (list tags-list linked-list)]) (send l stretchable-height #f))
+
+    (define/public (get-tags-list) tags-list)
+    (define/public (get-linked-list) linked-list)
     (define/public (get-filter-row) filter-row)
     (define/public (get-recent-list) recent-list)
     (define/public (get-folders-list) folders-list)
@@ -324,13 +340,19 @@
       (send recent-header set-collapsed! (and (collapsed? 'recent) #t))
       (send folders-header set-collapsed! (and (collapsed? 'folders) #t))
       (send outline-header set-collapsed! (and (collapsed? 'outline) #t))
+      (send tags-header set-collapsed! (and (collapsed? 'tags) #t))
+      (send linked-header set-collapsed! (and (collapsed? 'linked-from) #t))
       (send column change-children
             (lambda (cs) (append (list filter-row recent-header)
                                  (if (collapsed? 'recent) '() (list recent-list))
                                  (list folders-header)
                                  (if (collapsed? 'folders) '() (list folders-list))
+                                 (list tags-header)
+                                 (if (collapsed? 'tags) '() (list tags-list))
                                  (list outline-header)
-                                 (if (collapsed? 'outline) '() (list outline-list))))))
+                                 (if (collapsed? 'outline) '() (list outline-list))
+                                 (list linked-header)
+                                 (if (collapsed? 'linked-from) '() (list linked-list))))))
 
     ;; ---- activation ----
     ;; A mouse activation runs after the list has finished handling the click: opening a file
@@ -367,6 +389,25 @@
 
     (define/public (refresh-outline!)
       (send outline-list set-rows! (outline-rows-for (current-buffer))))
+
+    ;; Tags and Linked From read the Library index, which the worker keeps current: they are rebuilt
+    ;; when it announces a change ('library-index-changed, after a save has been indexed) and when
+    ;; the open document changes. Never run from a keystroke, so typing does not query.
+    (define max-short-list 90)           ; points: a list taller than this scrolls
+    (define (fit-short! lst)
+      (send lst min-height (min max-short-list (max 1 (inexact->exact (ceiling (send lst content-height)))))))
+    (define/public (refresh-tags!)
+      (send tags-list set-rows! (tag-rows))
+      (fit-short! tags-list))
+    (define/public (refresh-linked!)
+      (define b (current-buffer))
+      (define p (and b (send b get-path)))
+      (send linked-list set-rows!
+            (if p
+                (linked-from-rows (path->string (simplify-path (path->complete-path p))))
+                (list (empty-outline-row "Not saved yet."))))
+      (fit-short! linked-list))
+    (define/public (refresh-index-sections!) (refresh-tags!) (refresh-linked!))
 
     ;; The Outline's selection follows the caret's section (docs/UI-DESIGN.md §2.5), the same
     ;; idea as Recent/Folders following the open document.
@@ -484,13 +525,15 @@
       (when (and f (not (eq? f (send folders-list get-selected))))
         (send folders-list select-quietly! f)))
 
-    (define/public (refresh-all!) (refresh-folders!) (refresh-recent!) (refresh-outline!))
+    (define/public (refresh-all!) (refresh-folders!) (refresh-recent!) (refresh-outline!) (refresh-index-sections!))
 
     (define/public (refresh-colors!)
-      (for ([c (list filter-row recent-header folders-header outline-header)]) (send c refresh))
+      (for ([c (list filter-row recent-header folders-header outline-header tags-header linked-header)]) (send c refresh))
       (send recent-list refresh-colors!)
       (send folders-list refresh-colors!)
       (send outline-list refresh-colors!)
+      (send tags-list refresh-colors!)
+      (send linked-list refresh-colors!)
       (refresh))
     (inherit refresh)
 
@@ -503,7 +546,9 @@
       (append (list filter-row)
               (if (collapsed? 'recent) '() (list recent-list))
               (if (collapsed? 'folders) '() (list folders-list))
-              (if (collapsed? 'outline) '() (list outline-list))))
+              (if (collapsed? 'tags) '() (list tags-list))
+              (if (collapsed? 'outline) '() (list outline-list))
+              (if (collapsed? 'linked-from) '() (list linked-list))))
     (define/public (next-focus from shift?)
       (define order (focus-order))
       (define idx (index-of order from))
@@ -570,6 +615,8 @@
    ;; 'headings-changed relays each Language's own headings hook (rackmac/headings.rkt).
    (add-hook! 'headings-changed (lambda (b) (when (eq? b (current-buffer)) (send panel refresh-outline!))))
    (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-outline!)))
+   (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-linked!)))
+   (add-hook! 'library-index-changed (lambda (paths) (send panel refresh-index-sections!)))   ; #296, #305
    (add-hook! 'status-changed (lambda () (send panel follow-caret!)))
    (add-hook! 'setting-changed (lambda (name)
                                  (when (memq name '(library-folders library-show-all-files))

@@ -94,3 +94,33 @@ Already filed, no new issue: #297, #300, #304, #305, #314, #439, #440, #444, E7.
 2. Create epic E24 Practice tools from the † rows, and amend PRODUCT.md to bring them in scope?
 3. Which release should E24 aim at (after v0.6 Workspace, or after v0.7 Open)?
 4. Should `matters` supersede #223 (icebox), which then closes as replaced?
+
+## 6. Status and next steps (2026-12-08): Linked notes, tags and Library search built
+
+Branch `claude/intelligent-sinoussi-ceae68`, four issues of v0.4 on top of the Library index (#302). Not merged.
+
+| Issue | Built | Where |
+|---|---|---|
+| #304 wiki links | Typing the second `[` of `[[` in a Markdown note opens a picker of the Library's notes (the picker's box narrows them); the choice goes between the brackets and closes them. ⌘-click on `[[Title]]` opens the note by title, file name or file name without extension, any case; two matches ask; none offers to create the note beside the current one (or in the first Library folder). Word export writes a link as its words (`[[T\|shown]]` → shown, `[[T]]` → T; code left alone), or, with the new setting `wiki-link-export` set to "links" (REPLAN: "plain text or relative links (setting)"), as a relative link to the note's file when one note matches. `[[` lists every Markdown note, however many. Typing `[[` in a code span or fence opens nothing. | `library/wiki.rkt` (pure, and the `wiki-link-export` setting), `library/wiki-ui.rkt`, one branch in `md-links-open.rkt`, one call in `office.rkt` |
+| #305 backlinks | **Linked From** section below the Outline: a row per linking line ("Note: the line"), then **Unlinked mentions** (notes that say the title as a phrase and do not link; titles under three letters never match). Choosing a row opens the note at the link or the words. Rebuilt on `'library-index-changed` (the index's own announcement after a save is committed) and when the open document changes. | `library/linked-from.rkt`, sidebar |
+| #296 tags | **Tags** section above the Outline: each tag once, any case, with its note count. The index already extracted `#tag` and front-matter `tags:` and ignored code (tests existed). Choosing a tag opens its note, or asks among several. | `library/tags-section.rkt`, sidebar |
+| #306 lib-search | Edit > Search Library… (⇧⌘F): one box, results grouped by note with the lines that matched, Return opens at the match; Up/Down move from the box. Query language is Saved Searches' (`parse-query`), now with `tag:name` and `folder:name`; `"a phrase"` now means the words together, in order. `search-library` and `result-matches` are GUI-free for the assistant's `search_library` tool. 5,000 notes: 15–40 ms per query (best of five). | `library/search.rkt`, `library/search-ui.rkt`, `saved-searches.rkt`, `index.rkt` (`library-index-search-paths`, `#:phrase?`) |
+
+Decisions to know:
+
+- **#521 (wire `rackmac-markdown`'s `index-document`) not done, on purpose.** The index already extracts through the same parser (`index-facts.rkt` walks the AST), nothing here needs `document-links/tags`, and swapping the extractor under a working index was risk without a user-visible gain. It stays a separate refactor.
+- **Tags choose-to-open, not filter.** UI-DESIGN §2.5 says selecting a tag filters Recent and Folders. Filtering the lazily filled Folders tree is a larger change to `sidebar.rkt` (Track 3's, #460); choosing a tag lists its notes instead. Search Library takes `tag:name` for the same list.
+- **PDF export** is not rewritten: it prints the formatted view, where a wiki link already shows as its words. `pandoc-export-args` keeps its `wikilinks_title_after_pipe` extension as a backstop for any link left in code-adjacent text.
+- **Heading in a wiki link** (`[[Note#Heading]]`) resolves to the note; it does not yet jump to the heading (the target string `md-links.rkt` hands over drops it).
+- **Ambiguous names** are two notes with one title or file name anywhere in the Library; the picker shows paths.
+- Sidebar order is now Recent, Folders, Tags, Outline, Linked From (Tab visits them in that order). On a short window Folders and Outline get less room; the new lists stop growing at 90 pt and scroll, and each section collapses.
+- `tests/lib-sidebar-test.rkt` and `lib-outline-test.rkt`: the Tab order changed with the sections; the two ring-painting checks now reset the list's scroll, since they depended on how tall the layout happened to make the Folders list.
+
+Owner-only checks in the live app (not claimed done):
+
+1. Type `[[` in a note: the picker appears, narrows as you type, Return inserts `Title]]` with the caret after it; Esc leaves `[[`.
+2. ⌘-click a `[[Title]]`: opens it; two same-titled notes ask; an unknown name offers to create.
+3. The sidebar: Tags, Outline and Linked From fit and look right at your window size, in light and dark; collapse and Tab behave.
+4. Save a note that links to the open one: its row appears in Linked From without reloading.
+5. ⇧⌘F: the window, typing, Down/Up/Return, Esc; Return lands with the match selected.
+6. Export a note with `[[links]]` to Word: they read as words.
