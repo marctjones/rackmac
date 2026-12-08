@@ -7,6 +7,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt"
+         "external-change.rkt" "ui/change-banner.rkt"
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
 (provide make-main-frame show-find-bar! hide-find-bar!
          find! replace-current! replace-all! focus-editor! main-frame main-canvas main-tabs
@@ -17,7 +18,7 @@
          register-start-screen! main-start-panel start-screen-shown? show-start-screen!
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
          register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
-         main-document-view)
+         main-document-view main-change-banner)
 
 (define frame #f)
 (define (main-frame) frame)
@@ -34,6 +35,7 @@
 (define (layout-rows!)
   (send frame change-children
         (lambda (cs) (append (if show-toolbar? (list toolbar) '())
+                             (if (and change-banner show-change-banner?) (list change-banner) '())
                              (list body)
                              (if show-find? (list find-bar) '()) (list status-bar))))
   ;; #273: the middle row is `body`, a horizontal panel: the Library sidebar (when there is one
@@ -76,6 +78,29 @@
   (set! show-right-slot? (and on? #t))
   (when frame (layout-rows!)))
 (define menu-bar #f)
+;; #80: the row that says the current document's file changed, was deleted or renamed.
+(define change-banner #f)
+(define (main-change-banner) change-banner)
+(define show-change-banner? #f)
+(define (refresh-change-banner!)
+  (when (and frame change-banner)
+    (define b (current-buffer))
+    (define on? (and (not (placeholder-buffer? b)) (send change-banner show-for! b)))
+    (unless (eq? on? show-change-banner?)
+      (set! show-change-banner? on?)
+      (layout-rows!))
+    (refresh-tabs!)))
+;; What each button does; Compare and the two Save buttons are ordinary commands.
+(define (change-banner-action! b act)
+  (case act
+    [(reload) (reload-from-disk! b)]
+    [(keep-mine) (keep-mine! b)]
+    [(follow-rename) (follow-rename! b)]
+    [(compare) (run-command/safe 'compare-with-disk)]
+    [(save) (run-command/safe 'save)]
+    [(save-as) (run-command/safe 'save-as)])
+  (refresh-change-banner!)
+  (focus-editor!))
 (define tabs #f)
 (define canvas #f)
 (define status-bar #f)
@@ -248,6 +273,8 @@
                      [read-only-getter document-read-only?]))
   ;; Browser-style document tabs: close boxes, drag to reorder, and a "+" button, drawn the
   ;; same way on macOS and Windows ('flat-portable).
+  (set! change-banner (new change-banner% [parent frame] [on-action change-banner-action!]))
+  (send frame change-children (lambda (cs) (remq change-banner cs)))   ; hidden until a file changes
   (set! body (new horizontal-panel% [parent frame] [spacing 0] [border 0]))
   (set! tabs (new document-tabs% [parent body] [choices '("untitled")]
                   [style tab-strip-style]
@@ -279,6 +306,8 @@
              (lambda (b)
                (when (and (send b is-shown?) (not (placeholder-buffer? b))) (set! forced-start-screen? #f))
                (recompute-start-screen!)))
+  (add-hook! 'external-change-changed (lambda (b) (refresh-change-banner!)))
+  (add-hook! 'current-buffer-changed (lambda (b) (refresh-change-banner!)))
   (add-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
   (add-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
   (add-hook! 'status-changed (lambda () (send status-bar refresh)))
@@ -368,7 +397,8 @@
       (when was-shown? (set! shown-view #f) (show-buffer! (current-buffer))))))
 
 (define (tab-label b)
-  (string-append (if (send b is-modified?) "• " "") (send b get-name)))
+  (define note (buffer-disk-note b))   ; "deleted"/"renamed": the file is not where it was (#81)
+  (string-append (if (send b is-modified?) "• " "") (send b get-name) (if note (format " (~a)" note) "")))
 
 (define (refresh-tabs!)
   (when tabs

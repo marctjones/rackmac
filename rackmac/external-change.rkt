@@ -1,0 +1,191 @@
+#lang racket/base
+;; A file changed, deleted or renamed behind an open document's back (#79, #80, #81, epic E3
+;; "Never lose work"). No GUI here: this module decides what happened and what is safe to do;
+;; ui/change-banner.rkt draws the answer and frame.rkt places it.
+;;
+;; Each document with a file remembers the file's *stamp* -- modify time (nanoseconds), size
+;; and identity (device + inode) -- from the moment it was opened, reloaded or saved. When the
+;; window comes back to the front, or a tab is switched to, the stamp is compared with the file:
+;;
+;;   same stamp                      nothing to do
+;;   different, document unmodified  reloaded at once, with a note in the status bar (Word does
+;;                                   the same); the cursor stays where it was
+;;   different, document modified    a banner offers Reload, Keep Mine and Compare; nothing is
+;;                                   touched until the person chooses. Reload first writes the
+;;                                   edits to the recovery store (recovery.rkt), so even that
+;;                                   choice can be walked back.
+;;   file gone, same inode beside it renamed: the banner offers Follow Rename
+;;   file gone                       deleted or moved: the text stays, the tab is marked, and
+;;                                   the document counts as modified so closing it asks first
+;;
+;; Our own saves and reloads restamp the document (hooks 'after-save, 'after-reload and
+;; 'after-open-file), so they never look like an outside change.
+(require racket/class racket/file racket/list racket/path
+         "hook.rkt" "editor.rkt" "recovery.rkt")
+(provide (struct-out stamp) file-stamp buffer-stamp
+         (struct-out pending)
+         buffer-pending buffer-disk-note banner-message banner-actions
+         check-buffer! check-all-buffers!
+         reload-from-disk! keep-mine! follow-rename! forget-pending!
+         enable-external-change-detection!)
+
+;; mtime in nanoseconds (the seconds-only clock would miss two writes in one second), size, and
+;; identity = (device . inode).
+(struct stamp (mtime size identity) #:transparent)
+
+;; #f when `p` is not a file.
+(define (file-stamp p)
+  (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
+    (and (file-exists? p)
+         (let ([st (file-or-directory-stat p)])
+           (stamp (hash-ref st 'modify-time-nanoseconds) (hash-ref st 'size)
+                  (cons (hash-ref st 'device-id) (hash-ref st 'inode)))))))
+
+;; What the person has been told and still has to answer. `kind`: 'changed, 'deleted or
+;; 'renamed; `where`: the new path of a renamed file, else #f; `was-clean?`: we marked the
+;; document modified ourselves (deleted/renamed) and it has not been edited since, so following
+;; a rename may clear the mark again.
+(struct pending (kind where was-clean?) #:transparent)
+
+(define stamps (make-weak-hasheq))     ; document -> stamp of the file as we last read or wrote it
+(define pendings (make-weak-hasheq))   ; document -> pending
+
+(define (buffer-stamp b) (hash-ref stamps b #f))
+(define (buffer-pending b) (hash-ref pendings b #f))
+(define (note-disk-state! b)
+  (define p (send b get-path))
+  (hash-remove! pendings b)
+  (hash-set! stamps b (and p (file-stamp p))))
+(define (set-pending! b v)
+  (if v (hash-set! pendings b v) (hash-remove! pendings b))
+  (run-hook 'external-change-changed b))
+(define (forget-pending! b) (when (buffer-pending b) (set-pending! b #f)))
+
+;; A word for the tab (frame.rkt appends it), or #f.
+(define (buffer-disk-note b)
+  (define pd (buffer-pending b))
+  (and pd (case (pending-kind pd) [(deleted) "deleted"] [(renamed) "renamed"] [else "changed"])))
+
+;; ---- what the banner says and offers (#80) -------------------------------------------------
+
+(define (banner-message b)
+  (define pd (buffer-pending b))
+  (define name (send b get-name))
+  (and pd
+       (case (pending-kind pd)
+         [(changed) (format "~a was changed by another program. You have unsaved edits." name)]
+         [(deleted) (format "~a was deleted or moved. Your text is still here." name)]
+         [(renamed) (format "~a was renamed to ~a. Your text is still here."
+                            name (path->string (file-name-from-path (pending-where pd))))])))
+
+;; (label . action) in the order shown; the UI maps an action symbol to its function.
+(define (banner-actions b)
+  (define pd (buffer-pending b))
+  (if pd
+      (case (pending-kind pd)
+        [(changed) '(("Reload" . reload) ("Keep Mine" . keep-mine) ("Compare…" . compare))]
+        [(deleted) '(("Save" . save) ("Save As…" . save-as) ("Dismiss" . keep-mine))]
+        [(renamed) '(("Follow Rename" . follow-rename) ("Save Here Again" . save) ("Dismiss" . keep-mine))])
+      '()))
+
+;; ---- checking (#79) -------------------------------------------------------------------------
+
+;; Another file in the same folder with the identity the document's file had: a rename.
+(define (find-renamed old p)
+  (define-values (dir name d?) (split-path (path->complete-path p)))
+  (and old (path? dir) (directory-exists? dir)
+       (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
+         (for/first ([q (in-list (directory-list dir #:build? #t))]
+                     #:when (let ([s (file-stamp q)]) (and s (equal? (stamp-identity s) (stamp-identity old)))))
+           q))))
+
+(define (snapshot-quietly! b)
+  (with-handlers ([exn:fail? (lambda (e) (report-error! 'recovery e))]) (snapshot-buffer! b)))
+
+;; Compares the document with its file and acts as described at the top. Returns 'unchanged,
+;; 'reloaded, 'changed, 'deleted, 'renamed or 'untracked (no file path).
+(define (check-buffer! b)
+  (define p (send b get-path))
+  (define old (buffer-stamp b))
+  (define cur (and p (file-stamp p)))
+  (define pd (buffer-pending b))
+  (cond
+    [(or (not p) (messages-buffer? b)) 'untracked]
+    [(not (hash-has-key? stamps b)) (note-disk-state! b) 'unchanged]   ; opened without our hook
+    [(not cur)
+     (cond
+       [pd (pending-kind pd)]                                          ; already told
+       [(not old) 'unchanged]                                          ; never existed (a new file)
+       [else
+        (define moved (find-renamed old p))
+        (define clean? (not (send b is-modified?)))
+        (snapshot-quietly! b)                                          ; the text survives a crash too
+        (send b set-modified #t)                                       ; closing now asks first
+        (set-pending! b (pending (if moved 'renamed 'deleted) moved clean?))
+        (message "~a was ~a. Your text is still here." (send b get-name) (if moved "renamed" "deleted or moved"))
+        (if moved 'renamed 'deleted)])]
+    [(and old (equal? (stamp-mtime cur) (stamp-mtime old)) (equal? (stamp-size cur) (stamp-size old)))
+     (when (and pd (not (eq? (pending-kind pd) 'changed))) (note-disk-state! b) (set-pending! b #f))
+     (if pd (pending-kind pd) 'unchanged)]                             ; a file that came back as it was
+    [(and pd (eq? (pending-kind pd) 'changed) (equal? (hash-ref seen b #f) cur)) 'changed]   ; told already
+    [(or (not (send b is-modified?)) (and pd (pending-was-clean? pd)))
+     (reload-from-disk! b)
+     (message "Reloaded ~a: it was changed by another program." (send b get-name))
+     'reloaded]
+    [else
+     (hash-set! seen b cur)
+     (set-pending! b (pending 'changed #f #f))
+     'changed]))
+
+(define seen (make-weak-hasheq))   ; document -> the file stamp the 'changed banner was shown for
+
+(define (check-all-buffers!)
+  (for ([b (in-list (all-buffers))] #:when (send b is-shown?))
+    (with-handlers ([exn:fail? (lambda (e) (report-error! 'external-change e))])
+      (check-buffer! b))))
+
+;; ---- the banner's answers (#80, #81) ----------------------------------------------------------
+
+;; Reload: the file's text replaces the document's. Edits not yet saved go to the recovery store
+;; first. Returns #f when the file is gone.
+(define (reload-from-disk! b)
+  (when (send b is-modified?) (snapshot-quietly! b))
+  (and (reload-buffer! b)
+       (begin (note-disk-state! b) (run-hook 'external-change-changed b) #t)))
+
+;; Keep Mine: the document stays as it is; the file's current stamp is accepted, so this change
+;; is not announced again (a later one is). The next Save overwrites the file, which is the
+;; choice just made.
+(define (keep-mine! b)
+  (define p (send b get-path))
+  (hash-set! stamps b (and p (file-stamp p)))
+  (set-pending! b #f))
+
+;; Follow Rename: the document now belongs to the renamed file.
+(define (follow-rename! b)
+  (define pd (buffer-pending b))
+  (when (and pd (eq? (pending-kind pd) 'renamed))
+    (send b set-path! (pending-where pd))
+    (send b set-name! (path->string (file-name-from-path (pending-where pd))))
+    (hash-set! stamps b (file-stamp (pending-where pd)))
+    (when (pending-was-clean? pd) (send b set-modified #f))
+    (set-pending! b #f)))
+
+;; ---- wiring -----------------------------------------------------------------------------------
+
+(define (on-state-known b) (when (send b get-path) (note-disk-state! b) (run-hook 'external-change-changed b)))
+(define (on-text-edited b)
+  (define pd (buffer-pending b))
+  (when (and pd (pending-was-clean? pd))
+    (hash-set! pendings b (struct-copy pending pd [was-clean? #f]))))
+(define (on-tab-switched b) (unless (placeholder-buffer? b) (check-buffer! b)))
+(define (on-before-close b) (hash-remove! pendings b))
+
+(define (enable-external-change-detection!)
+  (add-hook! 'after-open-file on-state-known)
+  (add-hook! 'after-save on-state-known)
+  (add-hook! 'after-reload on-state-known)
+  (add-hook! 'text-changed on-text-edited)
+  (add-hook! 'window-activated check-all-buffers!)
+  (add-hook! 'current-buffer-changed on-tab-switched)
+  (add-hook! 'before-close-buffer on-before-close))
