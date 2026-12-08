@@ -19,9 +19,12 @@
 ;; the change is inert to anything that reads the Markdown by its own parser (a Word/PDF
 ;; exporter): parsers trim cell whitespace the same way, so realigning columns can't change what
 ;; they see (#343's "export unchanged").
-(require racket/list "../rackmac-markdown/main.rkt")
+(require racket/list "../rackmac-markdown/main.rkt"
+         (only-in "table/ops.rkt" apply-op! op:insert-rows op:delete-rows op:insert-columns op:delete-columns
+                  op:sort-rows natural-compare)
+         "table/markdown.rkt")
 (provide (struct-out table-at) table-at-caret
-         extract-header extract-rows render-table
+         extract-header extract-rows render-table   ; render-table now lives in table/markdown.rkt
          tab-target row-blank? list-insert blank-row
          insert-row-above insert-row-below delete-row
          insert-column-left insert-column-right delete-column
@@ -106,57 +109,6 @@
   (for/list ([r (in-list (table-rows t))])
     (for/list ([c (in-list r)]) (substring text (block-start c) (block-end c)))))
 
-;; Splits `extra` spaces around `s` for column width `width` under alignment `a`.
-(define (pad-cell s width a)
-  (define extra (max 0 (- width (string-length s))))
-  (case a
-    [(right) (values (make-string extra #\space) "")]
-    [(center) (let ([l (quotient extra 2)]) (values (make-string l #\space) (make-string (- extra l) #\space)))]
-    [else (values "" (make-string extra #\space))]))
-
-;; A delimiter cell of `w` characters (at least 3, so there's room for a leading and/or trailing
-;; `:` and at least one `-`) matching alignment `a`.
-(define (delim-cell-text w a)
-  (case a
-    [(left) (string-append ":" (make-string (sub1 w) #\-))]
-    [(right) (string-append (make-string (sub1 w) #\-) ":")]
-    [(center) (string-append ":" (make-string (max 1 (- w 2)) #\-) ":")]
-    [else (make-string w #\-)]))
-
-;; One rendered row "| c1 | c2 | ... |" whose first character sits at absolute position `pos0` in
-;; the text `render-table` is building. Returns the row's own text and, for each cell, the
-;; (start . end) span of its real content (never the alignment padding), as absolute positions
-;; in that same text -- what every command in md-tables.rkt selects after an edit.
-(define (render-row cells widths aligns pos0)
-  (for/fold ([text "|"] [pos (add1 pos0)] [spans '()] #:result (values text (reverse spans)))
-            ([c (in-list cells)] [w (in-list widths)] [a (in-list aligns)])
-    (define-values (lp rp) (pad-cell c w a))
-    (define seg (string-append " " lp c rp " |"))
-    (define s0 (+ pos 1 (string-length lp)))
-    (define s1 (+ s0 (string-length c)))
-    (values (string-append text seg) (+ pos (string-length seg)) (cons (cons s0 s1) spans))))
-
-;; Renders `header`/`rows` (each a list of ncols raw cell-text strings) under `aligns` into
-;; canonical, column-aligned GFM table text: every column padded to its widest cell (at least 3
-;; characters). Returns the text, the header's per-cell content spans, and each row's. Idempotent
-;; -- re-rendering the header/rows read back out of its own output reproduces the same text byte
-;; for byte -- which is #343's round-trip: aligning an already-aligned table is a no-op.
-(define (render-table header rows aligns)
-  (define ncols (length aligns))
-  (define widths
-    (for/list ([i (in-range ncols)])
-      (apply max 3 (for/list ([r (in-list (cons header rows))]) (string-length (list-ref r i))))))
-  (define delim-cells (for/list ([w (in-list widths)] [a (in-list aligns)]) (delim-cell-text w a)))
-  (define-values (header-text header-spans) (render-row header widths aligns 0))
-  (define delim-pos (add1 (string-length header-text)))
-  (define-values (delim-text delim-spans) (render-row delim-cells widths aligns delim-pos))
-  (define-values (rows-text row-spans final-pos)
-    (for/fold ([txt ""] [spans '()] [pos (+ delim-pos (string-length delim-text))])
-              ([r (in-list rows)])
-      (define-values (line-text line-spans) (render-row r widths aligns (add1 pos)))
-      (values (string-append txt "\n" line-text) (cons line-spans spans) (+ pos 1 (string-length line-text)))))
-  (values (string-append header-text "\n" delim-text rows-text) header-spans (reverse row-spans)))
-
 ;; ============================================================================================
 ;; Cell navigation: Tab / Shift-Tab (#343, #414)
 ;; ============================================================================================
@@ -196,29 +148,36 @@
 
 (define (blank-row ncols) (make-list ncols ""))
 
+;; Each command below reads the table into the generic model (rackmac/table/markdown.rkt), runs the
+;; operation of rackmac/table/ops.rkt on it, and reads the lists back out: the grid and a note's Format
+;; menu run the same code. A cell the operation does not touch comes back exactly as it was written.
+(define (via-ops header rows aligns build)
+  (define t (markdown-table header rows aligns))
+  (apply-op! t (build t))
+  (markdown-table-parts t))
+
 (define (insert-row-above header rows aligns row col)
   (define at (max 0 (if (integer? row) row -1)))
-  (values header (list-insert rows at (blank-row (length header))) aligns at col))
+  (define-values (h r a) (via-ops header rows aligns (lambda (t) (op:insert-rows t (add1 at) 1))))
+  (values h r a at col))
 
 (define (insert-row-below header rows aligns row col)
   (define at (add1 (if (integer? row) row -1)))
-  (values header (list-insert rows at (blank-row (length header))) aligns at col))
+  (define-values (h r a) (via-ops header rows aligns (lambda (t) (op:insert-rows t (add1 at) 1))))
+  (values h r a at col))
 
 ;; No-op on the header/delimiter (there's no row there to delete) and on an already-empty table.
 (define (delete-row header rows aligns row col)
   (cond
     [(or (not (integer? row)) (null? rows)) (values header rows aligns row col)]
     [else
-     (define new-rows (append (take rows row) (drop rows (add1 row))))
-     (define target (if (null? new-rows) 'header (min row (sub1 (length new-rows)))))
-     (values header new-rows aligns target col)]))
+     (define-values (h r a) (via-ops header rows aligns (lambda (t) (op:delete-rows t (add1 row) 1))))
+     (define target (if (null? r) 'header (min row (sub1 (length r)))))
+     (values h r a target col)]))
 
 (define (insert-column header rows aligns row at)
-  (values (list-insert header at "")
-          (for/list ([r (in-list rows)]) (list-insert r at ""))
-          (list-insert aligns at #f)
-          (if (integer? row) row 'header)
-          at))
+  (define-values (h r a) (via-ops header rows aligns (lambda (t) (op:insert-columns t at 1))))
+  (values h r a (if (integer? row) row 'header) at))
 
 (define (insert-column-left header rows aligns row col) (insert-column header rows aligns row col))
 (define (insert-column-right header rows aligns row col) (insert-column header rows aligns row (add1 col)))
@@ -229,28 +188,29 @@
   (cond
     [(<= ncols 1) (values header rows aligns row col)]
     [else
-     (define (rm lst) (append (take lst col) (drop lst (add1 col))))
-     (define new-header (rm header))
-     (values new-header (for/list ([r (in-list rows)]) (rm r)) (rm aligns)
-             (if (integer? row) row 'header) (min col (sub1 (length new-header))))]))
+     (define-values (h r a) (via-ops header rows aligns (lambda (t) (op:delete-columns t col 1))))
+     (values h r a (if (integer? row) row 'header) (min col (sub1 (length h))))]))
 
 ;; ============================================================================================
 ;; Sort Table by Column (#415)
 ;; ============================================================================================
 
-;; Whether `rows`, compared case-insensitively on column `col`, are already non-decreasing --
-;; used to toggle the sort direction without remembering anything between commands: running the
-;; command again on a column already sorted ascending by it reverses to descending, matching the
-;; common spreadsheet toggle.
+;; Whether `rows`, compared on column `col` the way the sort compares them (digit runs by value, case
+;; ignored, blanks left out), are already non-decreasing -- used to toggle the sort direction without
+;; remembering anything between commands: running the command again on a column already sorted ascending
+;; by it reverses to descending, matching the common spreadsheet toggle.
 (define (column-ascending? rows col)
-  (define keys (for/list ([r (in-list rows)]) (list-ref r col)))
-  (for/and ([a (in-list keys)] [b (in-list (cdr keys))]) (not (string-ci<? b a))))
+  (define keys (filter (lambda (k) (not (string=? k "")))
+                       (for/list ([r (in-list rows)]) (decode-markdown-cell (list-ref r col)))))
+  (or (null? keys)
+      (for/and ([a (in-list keys)] [b (in-list (cdr keys))]) (<= (natural-compare a b) 0))))
 
-;; Sorts `rows` by column `col`, case-insensitively and stably (ties keep their relative order --
-;; Racket's `sort` is a stable mergesort regardless of which way the comparator points, so this
-;; holds for descending too). Header and rows are otherwise untouched.
+;; Sorts `rows` by column `col` the way the table model sorts: digit runs by value, so "PRIV-9" comes before
+;; "PRIV-10", case ignored, blanks last, ties in their old order (also when descending). The header and the
+;; cells themselves are untouched.
 (define (sort-by-column header rows aligns row col)
   (define descending? (column-ascending? rows col))
-  (define cmp (if descending? string-ci>? string-ci<?))
-  (define sorted (sort rows cmp #:key (lambda (r) (list-ref r col))))
-  (values header sorted aligns (if (integer? row) row 'header) col))
+  (define-values (h r a)
+    (via-ops header rows aligns
+             (lambda (t) (op:sort-rows t (list (list col (if descending? 'descending 'ascending)))))))
+  (values h r a (if (integer? row) row 'header) col))
