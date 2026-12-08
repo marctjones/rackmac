@@ -42,7 +42,7 @@ Rules for anyone (person or agent) changing this repository.
 
 ## Tests
 
-- Run everything: `raco make rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt tests/*.rkt main.rkt && raco test tests`
+- Run everything: `raco make rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt rackmac/table/*.rkt tests/*.rkt main.rkt && raco test tests`
 - Docling documents: `tests/data/docling/` holds a few of Docling's own sample files (MIT, see the README
   there). `RACKMAC_DOCLING_CORPUS=<a docling checkout> raco test tests/docling-json-test.rkt` also
   round-trips every ground-truth JSON in Docling's repository. When Python and `docling-core` are installed,
