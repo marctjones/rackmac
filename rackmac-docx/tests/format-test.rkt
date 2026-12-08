@@ -3,7 +3,7 @@
 ;; property, survives a save and a re-read, and is one undo step.
 (require racket/list racket/string rackunit
          "../xml.rkt" "../package.rkt" "../model.rkt" "../projection.rkt" "../styles.rkt"
-         "../ops.rkt" "../format.rkt" "build.rkt")
+         "../ops.rkt" "../format.rkt" "../track.rkt" "../revisions.rkt" "build.rkt")
 
 (define styles-xml
   (string-append
@@ -183,3 +183,51 @@
   (check-false (hyperlink-at s3 '("A" . 10)))
   (define-values (u ch) (undo s1))
   (check-equal? (edit-state->bytes u) (edit-state->bytes st)))
+
+;; ---- track mode: §3.3 rule 6 ---------------------------------------------------------------------
+
+(define (tracked st [who "Sam"]) (set-tracking st (tracking-handlers who)))
+
+(test-case "track mode: bold writes w:rPrChange holding the old properties; accept keeps, reject restores"
+  (define st (tracked (st-of (p "A" (r "Hello world" "<w:i/>")))))
+  (define s1 (op1 toggle-run-format st (rng "A" 0 5) 'bold))
+  (check-true (contains? (pxml s1 "A") "<w:rPrChange"))
+  (check-true (contains? (pxml s1 "A") "w:author=\"Sam\""))
+  (check-true (hash-ref (props-at s1 "A" 0) 'bold))
+  (check-true (hash-ref (props-at s1 "A" 0) 'italic))
+  (check-equal? (length (list-revisions (docx-body (d-of s1)))) 1)
+  (define acc (op1 accept s1 'all))
+  (check-false (contains? (pxml acc "A") "rPrChange"))
+  (check-true (hash-ref (props-at acc "A" 0) 'bold))
+  (define rej (op1 reject s1 'all))
+  (check-false (contains? (pxml rej "A") "rPrChange"))
+  (check-false (hash-ref (props-at rej "A" 0) 'bold))
+  (check-true (hash-ref (props-at rej "A" 0) 'italic) "the old properties come back, italic included")
+  ;; one more format change by the same author keeps the first record
+  (define s2 (op1 toggle-run-format s1 (rng "A" 0 5) 'underline))
+  (check-equal? (length (regexp-match* #rx"<w:rPrChange" (pxml s2 "A"))) 1)
+  (check-false (hash-ref (props-at (op1 reject s2 'all) "A" 0) 'bold))
+  ;; the file keeps it
+  (check-equal? (length (list-revisions (docx-body (reload s1)))) 1)
+  ;; undo
+  (define-values (u ch) (undo s1))
+  (check-equal? (edit-state->bytes u) (edit-state->bytes st)))
+
+(test-case "track mode: paragraph properties write w:pPrChange; reject restores the old properties"
+  (define st (tracked (st-of (p "A" #:ppr "<w:jc w:val=\"left\"/><w:ind w:left=\"720\"/>" (r "text")))))
+  (define s1 (op1 set-alignment st (rng "A" 0 0) "center"))
+  (check-true (contains? (pxml s1 "A") "<w:pPrChange"))
+  (check-equal? (para-state-jc (paragraph-state s1 (rng "A" 0 0))) "center")
+  (check-equal? (para-state-jc (paragraph-state (op1 reject s1 'all) (rng "A" 0 0))) "left")
+  (check-equal? (para-state-jc (paragraph-state (op1 accept s1 'all) (rng "A" 0 0))) "center")
+  (check-false (contains? (pxml (op1 accept s1 'all) "A") "pPrChange"))
+  (check-true (contains? (pxml (op1 reject s1 'all) "A") "w:left=\"720\"") "other properties survive")
+  ;; styles and lists are paragraph properties too
+  (define s2 (op1 set-paragraph-style s1 (rng "A" 0 0) "Heading1"))
+  (check-true (contains? (pxml s2 "A") "<w:pStyle w:val=\"Heading1\"/>"))
+  (check-equal? (length (regexp-match* #rx"<w:pPrChange" (pxml s2 "A"))) 1)
+  (check-false (contains? (pxml (op1 reject s2 'all) "A") "pStyle")))
+
+(test-case "track mode: links are refused with a reason"
+  (define st (tracked (st-of (p "A" (r "Hello")))))
+  (check-exn exn:fail:docx-op? (lambda () (set-hyperlink st (rng "A" 0 5) "https://example.com"))))

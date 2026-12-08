@@ -25,19 +25,24 @@
 ;; not tracked (Word resolves and comments with Track Changes on); every other operation is refused in
 ;; track mode for now (formatting changes, rule 6, are #497's), as `run-op` does for an operation with no
 ;; handler. A deletion that would touch a field or an object other than a tab or break is refused too.
-(require racket/list "xml.rkt" "model.rkt" (submod "ops.rkt" internals)
+(require racket/list "xml.rkt" "model.rkt" (submod "ops.rkt" internals) "track-format.rkt"
          (only-in "ops.rkt" edit-state edit-state-docx no-changes paragraph-length))
 (provide tracking-handlers)
 
 (define (tracking-handlers author)
   (define (who) (let ([a (if (procedure? author) (author) author)]) (if (and (string? a) (not (string=? a ""))) a "Author")))
-  (hash 'insert-text (lambda (st loc text) (track-insert-text st loc text (who) (now-string)))
+  (hash-union/format who
+        'insert-text (lambda (st loc text) (track-insert-text st loc text (who) (now-string)))
         'delete-range (lambda (st range) (track-delete-range st range (who) (now-string)))
         'split-paragraph (lambda (st loc) (track-split-paragraph st loc (who) (now-string)))
         'join-paragraphs (lambda (st id) (track-join-paragraphs st id (who) (now-string)))
         'accept (lambda (st t) (plain-resolve st t 'accept))
         'reject (lambda (st t) (plain-resolve st t 'reject))
         'add-comment plain-add-comment))
+
+;; Rule 6 (formatting: w:rPrChange, w:pPrChange) is track-format.rkt's (rd-surface-edit, #449).
+(define (hash-union/format who . kvs)
+  (for/fold ([h (apply hash kvs)]) ([(k v) (in-hash (format-handlers who))]) (hash-set h k v)))
 
 ;; ---- revisions ---------------------------------------------------------------------------------
 
