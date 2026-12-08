@@ -4,7 +4,8 @@
 ;; app, Markdown files open in Rackmac, other files and folders open in their default app.
 ;; Relative paths resolve against the note's folder (md-links.rkt).
 (require racket/class racket/system racket/gui/base net/sendurl
-         "editor.rkt" "hook.rkt" "platform.rkt" "md-links.rkt")
+         "editor.rkt" "hook.rkt" "platform.rkt" "md-links.rkt"
+         "library/wiki-ui.rkt")   ; #304: [[Title]] opens by the Library's titles
 (provide open-externally follow-link!)
 
 ;; How a URL or a file is handed to the system: a parameter so tests never launch anything.
@@ -19,6 +20,11 @@
 (define open-externally (make-parameter system-open))
 
 (define (follow-link! b target)
+  (if (regexp-match? #rx"^\\[\\[" target)
+      (follow-wiki! b target)
+      (follow-other-link! b target)))
+
+(define (follow-other-link! b target)
   (define-values (kind where) (resolve-link target (send b get-path)))
   (case kind
     [(url) ((open-externally) where) (message "Opening ~a" where)]

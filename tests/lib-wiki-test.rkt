@@ -1,0 +1,129 @@
+#lang racket/base
+;; Wiki links (#304 wiki-links): which notes a [[Title]] names (title, file name, any case; two
+;; notes asks), what `[[` offers, how a link reads after export, and the typing and ⌘-click paths
+;; through a note, with the questions answered by parameters.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
+         "../rackmac/library/index.rkt" "../rackmac/library/wiki.rkt" "../rackmac/library/wiki-ui.rkt"
+         "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links-open.rkt")
+
+(define f (make-main-frame))
+(send f reflow-container)
+
+(define dir (make-temporary-file "rackmac-wiki~a" 'directory))
+(define (write! rel s)
+  (define p (build-path dir rel))
+  (make-directory* (let-values ([(b n d) (split-path p)]) b))
+  (display-to-file s p #:exists 'truncate))
+(write! "Smith Matter.md" "# Smith matter\n\nSee [[Engagement Letter]].\n")
+(write! "Engagement Letter.md" "---\ntitle: Engagement letter\n---\ntext\n")
+(write! "Memo.md" "# Budget\n")
+(write! "Other/Memo.md" "# Budget\n")
+(write! "Plain.txt" "plain\n")
+
+(void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-home~a" 'directory))))
+(setting-set! 'library-folders (list (path->string dir)))
+(enable-library-index! #:file 'memory)         ; the app's index, which the picker and ⌘-click ask
+(check-true (library-index-wait!))
+(define idx (current-library-index))
+(define (names ns) (sort (map (lambda (n) (path->string (let-values ([(b nm d) (split-path (index-note-path n))]) nm))) ns) string<?))
+
+(test-case "a target names the note by title, file name or stem, in any case"
+  (check-equal? (names (wiki-matches "[[engagement LETTER]]" #:index idx)) '("Engagement Letter.md") "title")
+  (check-equal? (names (wiki-matches "[[Smith Matter]]" #:index idx)) '("Smith Matter.md") "stem, title differs")
+  (check-equal? (names (wiki-matches "[[Smith Matter.md]]" #:index idx)) '("Smith Matter.md") "file name")
+  (check-equal? (names (wiki-matches "[[Engagement Letter#Terms|the letter]]" #:index idx)) '("Engagement Letter.md")
+                "heading and alias are not part of the name")
+  (check-equal? (names (wiki-matches "[[Budget]]" #:index idx)) '("Memo.md" "Memo.md") "two notes: ambiguous")
+  (check-equal? (wiki-matches "[[Nobody]]" #:index idx) '()))
+
+(test-case "[[ offers Markdown notes, those starting with what was typed first"
+  (check-equal? (names (wiki-completions "" #:index idx)) '("Engagement Letter.md" "Memo.md" "Memo.md" "Smith Matter.md"))
+  (check-equal? (names (wiki-completions "mat" #:index idx)) '("Smith Matter.md") "inside the title")
+  (check-equal? (names (wiki-completions "eng" #:index idx)) '("Engagement Letter.md"))
+  (check-equal? (map index-note-title (wiki-completions "m" #:index idx)) '("Budget" "Budget" "Engagement letter" "Smith matter") "file-name prefix first, then the rest"))
+
+(test-case "what goes between the brackets resolves to the note: the title, else the file name"
+  (define smith (car (wiki-completions "smith" #:index idx)))
+  (check-equal? (wiki-insert-text smith #:index idx) "Smith matter")
+  (check-equal? (names (wiki-matches (wiki-insert-text smith #:index idx) #:index idx)) '("Smith Matter.md"))
+  (define memo (car (wiki-completions "memo" #:index idx)))
+  (check-equal? (wiki-insert-text memo #:index idx) "Memo" "the title is shared, so the file name"))
+
+(test-case "export: a link reads as its words; code is left alone"
+  (check-equal? (rewrite-wiki-links "See [[Engagement Letter]] and [[Memo|the memo]] and [[Memo#Terms]].\n")
+                "See Engagement Letter and the memo and Memo.\n")
+  (check-equal? (rewrite-wiki-links "Code `[[x]]` and\n```\n[[y]]\n```\nthen [[z]]\n")
+                "Code `[[x]]` and\n```\n[[y]]\n```\nthen z\n")
+  (check-equal? (rewrite-wiki-links "no links, [one](two) [[ ]]\n") "no links, [one](two) [[ ]]\n"))
+
+;; ---- through a note --------------------------------------------------------------------------
+
+(define (open-at-path p) (let ([b (open-file! p)]) (set-current-buffer! b) b))
+(define (note-with text)
+  (define b (new-buffer! "t.md" #:mode 'markdown-mode))
+  (send b insert text)
+  (send b set-path! (build-path dir "t.md"))
+  (set-current-buffer! b)
+  b)
+(define (here) (path->string (send (current-buffer) get-path)))
+
+(test-case "typing [[ offers the notes; the choice goes between the brackets and closes them"
+  (define b (note-with "See [["))
+  (send b set-position (send b last-position))
+  (define offered #f)
+  (parameterize ([choose-wiki-completion (lambda (ns) (set! offered (names ns)) "Engagement letter")])
+    (offer-wiki-completions! b (send b last-position)))
+  (check-equal? (length offered) 4)
+  (check-equal? (send b document-text 0 (send b last-position)) "See [[Engagement letter]]")
+  (check-equal? (send b get-start-position) (send b last-position) "the caret is after the link"))
+
+(test-case "a choice before existing ]] does not close them twice; cancelling changes nothing"
+  (define b (note-with "See [[]] now"))
+  (send b set-position 6)
+  (parameterize ([choose-wiki-completion (lambda (ns) "Memo")])
+    (offer-wiki-completions! b 6))
+  (check-equal? (send b document-text 0 (send b last-position)) "See [[Memo]] now")
+  (define c (note-with "x [["))
+  (send c set-position 4)
+  (parameterize ([choose-wiki-completion (lambda (ns) #f)])
+    (offer-wiki-completions! c 4))
+  (check-equal? (send c document-text 0 (send c last-position)) "x [["))
+
+(test-case "the picker opens only when [ is typed after [; a paste or a moved caret opens nothing"
+  (define b (note-with "a"))
+  (define asked 0)
+  (parameterize ([choose-wiki-completion (lambda (ns) (set! asked (add1 asked)) #f)])
+    (send b insert "[[" 1)                       ; pasted: two characters at once
+    (send b insert "x")
+    (yield 'wait)
+    (check-equal? asked 0)
+    (define c (note-with "a["))
+    (send c insert "[" 2)                        ; typed
+    (send c set-position 3)
+    (let loop ([n 0]) (when (and (zero? asked) (< n 50)) (yield (alarm-evt (+ (current-inexact-milliseconds) 20))) (loop (add1 n))))
+    (check-equal? asked 1)
+    (check-equal? (send c document-text 0 (send c last-position)) "a[[" "no choice: the cancel left it")))
+
+(test-case "⌘-click on [[Title]] opens the one note; two notes ask; none offers to create"
+  (define b (note-with "[[Engagement letter]] [[Budget]] [[Brand New]] [[Plain]]"))
+  (check-true (send b link-click-at! 3))
+  (check-true (regexp-match? #rx"Engagement Letter[.]md$" (here)))
+  (define asked #f)
+  (define chosen (path->string (build-path dir "Other" "Memo.md")))
+  (define b2 (note-with "[[Budget]]"))
+  (parameterize ([choose-wiki-note (lambda (name ns) (set! asked (names ns)) chosen)])
+    (send b2 link-click-at! 3))
+  (check-equal? asked '("Memo.md" "Memo.md"))
+  (check-equal? (here) (path->string (simplify-path (build-path dir "Other" "Memo.md"))))
+  (define b3 (note-with "[[Brand New]]"))
+  (parameterize ([confirm-create-wiki-note (lambda (name folder) #f)])
+    (send b3 link-click-at! 3))
+  (check-false (file-exists? (build-path dir "Brand New.md")) "declined: nothing made")
+  (parameterize ([confirm-create-wiki-note (lambda (name folder) (equal? name "Brand New"))])
+    (send b3 link-click-at! 3))
+  (check-equal? (file->string (build-path dir "Brand New.md")) "# Brand New\n")
+  (check-true (regexp-match? #rx"Brand New[.]md$" (here))))
+
+(disable-library-index!)
