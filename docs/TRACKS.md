@@ -25,6 +25,14 @@ owner, and how the sessions work together._
   the sidebar, Search Library ⇧⌘F (#304, #305, #296, #306); the parallel cached CI; and a fix to the flaky
   label-drawing test in `docx-view-test.rkt` (the view now counts distinct labels, not draw passes).
   Earlier merges (to 2026-10-23) are listed below.
+- **Epic E3 "Never lose work" (branch `claude/never-lose-work-aefec8`, not merged):** #79 file stamps and a check
+  when the window comes back (`rackmac/external-change.rkt`); #80 the non-modal banner (Reload, Keep Mine, Compare…;
+  `rackmac/ui/change-banner.rkt`, a row in `frame.rkt`); #81 deleted and renamed files keep their text and mark the
+  tab; #82 Compare with Disk (`rackmac/compare.rkt`, a read-only unified diff tab); #89 session restore
+  (`rackmac/session.rkt`, setting "Restore Previous Session", `session.rktd`). Shared files touched: `frame.rkt`,
+  `app.rkt`, `editor.rkt` (an `after-reload` hook), `commands.rkt` (a `before-quit` hook). Live-app checks for the owner:
+  edit a note in another program while it is open (clean: reloads; edited: banner), delete and rename an open file,
+  quit and relaunch to see the tabs and cursors come back.
 - **Still waiting on the owner** (label `waiting:owner`): #461, #463, #464 (Track 3); #445 the other markup views;
   #522 the PDF renderer comparison; #494/#492 Pollen preview; #467 Excel and Sheets files;
   docs/PROFESSIONAL-TOOLS-DESIGN.md (epic E24); ASSISTANT-DESIGN.md §11. Checks only the owner can make: #466
