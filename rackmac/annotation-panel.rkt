@@ -14,7 +14,7 @@
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/file
          "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
          "fileio.rkt" "insert-date.rkt" "document-kind.rkt")
-(provide ask-comment-text ask-reply-text panel-document save-review-as-note!
+(provide ask-comment-text ask-reply-text ask-edit-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 
 ;; Dialogs that ask something are parameters, so tests answer them.
@@ -22,6 +22,9 @@
   (make-parameter (lambda (title) (get-text-from-user title "Comment:" (ui-parent) ""))))
 (define ask-reply-text
   (make-parameter (lambda (title) (get-text-from-user title "Reply:" (ui-parent) ""))))
+;; (title current-text) -> the new text, or #f
+(define ask-edit-text
+  (make-parameter (lambda (title current) (get-text-from-user title "Comment:" (ui-parent) current))))
 
 ;; The document the panel shows: the current one, or #f when none is open (asking for the
 ;; current buffer then would make a placeholder document).
@@ -148,6 +151,16 @@
                                        (when (and s (not (string=? (string-trim s) ""))) (reply-to! d a s))))
                       #:when (lambda (r) (and r (can? (panel-document) 'reply)))
                       #:shown? (stores? 'reply))
+        (panel-action "Edit…"
+                      (with-document (lambda (d a)
+                                       (define s ((ask-edit-text) "Edit Comment" (annotation-text a)))
+                                       (when (and s (not (string=? (string-trim s) "")) (not (equal? s (annotation-text a))))
+                                         (edit-annotation! d a s))))
+                      #:when (lambda (r) (and r (eq? (annotation-kind (thread r)) 'comment) (can? (panel-document) 'edit)))
+                      #:shown? (stores? 'edit))
+        (panel-action "Delete" (with-document delete-annotation!)
+                      #:when (lambda (r) (and r (eq? (annotation-kind (thread r)) 'comment) (can? (panel-document) 'delete)))
+                      #:shown? (stores? 'delete))
         (panel-action "Resolve" (with-document resolve-annotation!)
                       #:when (lambda (r) (and (eq? (state-of r) 'open) (can? (panel-document) 'resolve)))
                       #:shown? (stores? 'resolve))

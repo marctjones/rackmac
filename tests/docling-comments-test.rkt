@@ -2,7 +2,7 @@
 ;; A Docling page's comments in the shared Comments panel (docling-view.rkt, annotations.rkt,
 ;; docs/DOCLING-MODE-DESIGN.md §0, §2): read from the notes layer with the page, anchored on the
 ;; commented paragraph's text, carried across edits by Track 3's session store, shown with their
-;; author and time, not editable yet, and never written: the file's notes layer is as it was.
+;; author and time, and never written unless they are changed: the file's notes layer is as it was.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
@@ -46,12 +46,12 @@
   (check-equal? (annotation-text (third as)) "Anonymous feedback on this paragraph.")
   (check-false (anchor-stale? (annotation-anchor a1))))
 
-(test-case "the panel can show them but not change them yet"
+(test-case "the panel can show them and change them (docling-comments-edit-test), but not reply to or resolve them"
   (define b (open comments))
   (check-eq? (annotations-editable b) #t)
-  (for ([cap '(add edit delete reply resolve suggest)])
-    (check-false (annotation-capable? b cap) (symbol->string cap)))
-  (check-exn exn:fail:user? (lambda () (new-comment! b 1 5 "x")))
+  (for ([cap '(add edit delete)]) (check-true (annotation-capable? b cap) (symbol->string cap)))
+  (for ([cap '(reply resolve suggest)]) (check-false (annotation-capable? b cap) (symbol->string cap)))
+  (check-exn exn:fail:user? (lambda () (reply-to! b (first (document-annotations b)) "x")))
   (define newer (open-text "newer.json" (string-replace (fixture comments) "\"1.10.0\"" "\"1.11.0\"")))
   (check-regexp-match #rx"read-only" (annotations-editable newer))
   (check-equal? (length (document-annotations newer)) 3 "a newer schema's comments are still shown"))
