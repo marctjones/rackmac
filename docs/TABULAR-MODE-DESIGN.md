@@ -10,7 +10,76 @@ CS, headless (scripts summarized at the end). Numbers that are estimates rather 
 decision recorded here: a generic table model owns a table, and every file format is a serializer of it (§0).
 Decisions still open are in §10._
 
-## Status and next steps (2026-10-21, after `tab-model`)
+## Status and next steps (2026-12-08, after `tab-delimited`, `tab-docling`, `tab-markdown` and `tab-formats`)
+
+_Phase 0 is built, on branch `claude/bold-lederberg-bfad68` (one commit per issue, `main` merged in, not pushed): the model, the three
+readers and writers, and the registry. No grid, document or menu exists yet: `tab-codec` and `tab-grid` are next. New
+files only, apart from one existing file noted below. The 2026-10-21 section after this one is kept for the model's API
+and its gotchas._
+
+**What was built** (modules under `rackmac/table/`, tests under `tests/table-*-test.rkt`):
+
+| Issue | Commit | Module | What it does |
+|---|---|---|---|
+| #469 `tab-delimited` | `9a35777` | `delimited.rkt` | `read-delimited text` → `(values table problem)`; `write-delimited t` → `(values text slice)`; `sniff-dialect`; `dialect` (delimiter, quote, style `minimal`/`all`/`text`/`mixed`); `delimited-source` for `table-rebase!` |
+| #470 `tab-docling` | `db3b2e6` | `docling.rkt` | `read-docling-table doc i`, `docling-table->jdoc t doc` (the table put back in its document), `table->docling-jdoc t` (Save As Docling's minimal document) |
+| #471 `tab-markdown` | `e27ed54` | `markdown.rkt`, and `rackmac/md-table-model.rkt` | `read-markdown-table text`, `write-markdown-table t`, `markdown-table` and `markdown-table-parts` over lists of cell strings; `render-table` moved here and is re-exported |
+| #472 `tab-formats` | `390f1bf` | `formats.rkt` | the registry (`csv`, `tsv`, `semicolon`, `markdown`, `docling`), capabilities of §3.2, `format-losses`, `loss-message`, `export-table`, `save-table-as!`, `read-format`, `write-format`, `format-for-path` |
+
+**Decisions made while building** (each is the smallest reading of §2.3, §3.2–3.5; say if one is wrong):
+- **Delimited.** A quote opens a quoted field only at the start of a field; a quote in the middle is a character. The
+  scan counts delimiters outside quotes per record, so the table is as wide as the widest record (ragged rows read
+  empty and are not padded when written unless edited into the gap). A cell's `extra` is `(token . text)`; a line break
+  inside a cell reads as `\n` and is written with `'cell-eol` (the file's own, else the majority). The table's meta has
+  `'dialect`, `'eol` (majority), `'final-eol` (`""` for none) and `'cell-eol`. The first row is a header by default
+  (`#:header-rows 1`). An unclosed quote returns the table anyway (the rest of the text is the last record) with an
+  `unclosed-quote` (line and position); the sentence of §3.3 is built in `formats.rkt`. Measured: a 100,000-record scan
+  takes about 42 ms best of three on a machine with load average 94 (the test allows 150 ms).
+- **Docling.** Rows are given directly. Each cell keeps its whole JSON object and its place in `table_cells` in a
+  `dextra`; cells are written in the order read, new ones after them in grid order; `text`, offsets, spans and flags
+  are set only where they differ, so key order and number lexemes stay. A slot no cell covers is kept as an empty cell
+  marked `'uncovered`, written as no cell, with the class's empty cell in `grid`. New cells take the class's field order;
+  a new cell in a header row is a `column_header`. Cells that overlap or lack offsets are kept in meta `'docling-lost`
+  and written back as they were. A cell with a `ref` key is listed in `'docling-rich` for a host to show read-only.
+  The caption is meta `'caption`; editing it writes the text item `captions` points to.
+- **Markdown.** The model's cell text is decoded (`\|` → `|`, `<br>` → a line break); the source is kept in the cell and
+  written back while the text is unchanged. A table read from text and unchanged since is written as the text it was
+  read from; any edit writes the canonical, aligned form (what Tab already does in a note).
+- **Formats.** Extras are format-specific, so every writer trusts only its own (the Markdown one has its own struct;
+  the delimited one checks the source's tag). `csv` keeps a semicolon file's semicolons; `tsv` and `semicolon` force
+  theirs. `save-table-as!` refuses a lossy save unless `#:confirm` is given and returns true; it rebases a lossless
+  save in a delimited format (and sets meta `'dialect` through `op:set-meta` when the dialect changed, which bumps the
+  version); a lossy one is not rebased, and the host reads the file's text back with `read-format`. `export-table`
+  never touches the table.
+- **The one existing file changed:** `rackmac/md-table-model.rkt` (the issue's scope). Its row and column commands and
+  Sort Table by Column now run `table/ops.rkt` on the generic model; every signature is the same and
+  `tests/md-tables-test.rkt` and `tests/paste-table-test.rkt` are unchanged and green. Sort now compares like the
+  model (digit runs by value, case ignored, blanks last), so "PRIV-9" sorts before "PRIV-10" in a note, and the
+  second run reverses it. `tab-hosts` can now call the same operations.
+
+**Not settled.** docling-core is not installed on the machine this was built on, so §3.4's two questions are open:
+- How docling-core fills a `grid` slot no cell covers. `tests/table-docling-test.rkt` has a probe that removes a cell
+  from the 3 × 3 table, loads it with docling-core and compares that slot with what the writer assumes; it runs when
+  `docling-core` imports and says so once when it does not. **Run it once** (`pip install docling-core`, then
+  `raco test tests/table-docling-test.rkt`); a failure names what to change (`new-cell-obj`'s use for an uncovered slot).
+- Whether docling-core writes rich table cells. No corpus file has one, so nothing can probe it.
+- The oracle also checks every Docling file the tests write (untouched, edited, rows and columns added, a merge
+  shrunk, a caption edited, Save As); those checks were skipped here too.
+
+**Owner-only checks, still open** (none is done; this track cannot do them):
+- [ ] #466: the grid's live checks, B5 first (native key pass of an `NSTableView`; the grid choice is provisional on it),
+      then A2–A7 and A9 as the spike's write-up lists.
+- [ ] #467: Excel and Sheets files for `tests/data/tabular/real/` (the line-break question for Excel; the byte order mark).
+- [ ] Run the docling-core probe above.
+
+**Next:** `tab-codec` (S, Track 0's codec and `table-mode`), `tab-grid` (L, on `NSTableView`) and the rest of phase 1.
+`dl-table-edit` (Track 2) can start: `docling.rkt` reads and writes the table of a `jdoc` and `table-copy` plus
+`apply-op!` edits it. `tab-bench`'s edit limit and cell-cache eviction are still open. `docs/TRACKS.md` was not edited
+(the lead's); its Track 4 row should say phase 0 is built.
+
+_Earlier status:_
+
+### Status 2026-10-21, after `tab-model`
 
 _For the session that continues this work from `main`. The spike, the corpus and `tab-model` (the model and its
 operations) are done; no reader, serializer or UI exists yet._
