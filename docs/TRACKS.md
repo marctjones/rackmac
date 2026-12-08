@@ -1,50 +1,44 @@
 # Parallel tracks: status board
 
-_Updated 2026-10-23 by the lead session. Read "Start here" first; each track's design
+_Updated 2026-12-08 by the lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
-## Start here (2026-10-23)
+## Start here (2026-12-08)
 
-- **State.** Local `main` has, since the push: the owner's decisions (`f9f90c2`), the professional-tools proposal
-  (`d5fa5e6`), ASSISTANT-DESIGN §11 (`c15baf7`), and two merges on 2026-10-23: `3b1a301` the bug fixes for #525
-  (first half) and #530, `defd371` Track 4's table model (#468). Combined run after them, compiled: app 1,610,
-  rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128, no failures. Since then (2026-12-08): `cfc9c1a` merged `rd-view-edit` (#448), typing in the `.docx` view (see RICH-DOCUMENTS-DESIGN's status section; owner-only checks #505 and #506 still open). Formerly in flight on branch
-  `claude/xenodochial-northcutt-f7b5f3`.
-  The owner's own uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and untracked
-  `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
-- **Pushed.** The owner said push on 2026-10-21: `origin/main` is at `78db988`. Later merges stay local until the
-  owner says push again.
-- **The built app.** `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (it works again since
-  `d7a5259`); `open dist/Rackmac.app` runs it with "Rackmac" in the menu bar.
-- **Merged since 2026-10-19:** the Docling editor's structure, lists and Reading view (#454–#459, #508–#520); the
-  rackmac-markdown library lane (E20); the `.docx` editing core (E23.M2), Track Changes toolbar, menu and changes
-  pane (#498, #527), resolving tracked changes on a `.docx` (#526); menus and toolbars that follow the active tab
-  (UI-DESIGN §2.10.1, #528 except its Docling part); normal macOS toolbar spacing; the opt-in dark `.docx` page;
-  the Emacs preset removed from the plan (its 63 issues closed).
-- **Owner decisions of 2026-10-21** (recorded in each track's design doc; `waiting:owner` removed from the issues
-  they freed): Track 4's design approved, its ownership rows added to DESIGN.md §1, grid `NSTableView` provisional on
-  B5; #524's four `.docx` editing rules confirmed as built (#524 closed, #448 free); library/sidebar.rkt is Track 3's
-  (#460); Show Definition behind a "Show developer items" setting; the panel API ships experimental; #434
-  Windows-1252 approved.
-- **Still waiting on the owner** (label `waiting:owner`): #461 (ui/palette.rkt, cheatsheet.rkt), #463, #464 (Track 3);
-  #445 the other markup views; #522 the PDF renderer comparison; #494/#492 Pollen preview; #467 Excel and Sheets
-  files; docs/PROFESSIONAL-TOOLS-DESIGN.md (writing aids and practice tools: approve its draft issues, epic E24);
-  ASSISTANT-DESIGN.md §11 (several assistants on one document over a local Ollama model; decision 9 reversed on
-  2026-10-21; four questions and twelve draft issues in §11.9–§11.10).
-  Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
-  the `.docx` view), #506 (Word).
+- **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `2efe4a7`, pushed
+  2026-12-08). There are no open track branches and no sibling worktrees; a session starts from `main`, works on
+  its own branch, and the lead merges it and deletes the branch. CI is green on `2efe4a7` (run 48101789697).
+  Last combined local run before the CI fix: app 1,754, library 316 (`rackmac-markdown`, `rackmac-lens`,
+  `rackmac-docx`), no failures.
+- **Owner files.** The owner's uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and
+  untracked `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
+- **CI** (`.github/workflows/test.yml`, about 16 minutes): jobs `build` (compile and cache), `app-tests` (four
+  shards), `library-tests`, `package-and-app`, and the aggregate `ci-ok`, which is the one check to require.
+  Follow-ups: balance the shards by measured time; find why `library-tests` takes about 12 minutes on CI against
+  about 1 locally.
+- **The built app.** `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app`; `open dist/Rackmac.app`
+  runs it.
+- **Merged into `main` on 2026-12-08:** typing in the `.docx` view (#448, `cfc9c1a`); Windows-1252 decoding (#434);
+  Docling comment edit and delete (#457); tabular formats in Markdown tables and Docling JSON (#469–#472);
+  `.docx` formatting commands with tracked formatting changes (#449); notes: wiki links, Linked From and Tags in
+  the sidebar, Search Library ⇧⌘F (#304, #305, #296, #306); the parallel cached CI; and a fix to the flaky
+  label-drawing test in `docx-view-test.rkt` (the view now counts distinct labels, not draw passes).
+  Earlier merges (to 2026-10-23) are listed below.
+- **Still waiting on the owner** (label `waiting:owner`): #461, #463, #464 (Track 3); #445 the other markup views;
+  #522 the PDF renderer comparison; #494/#492 Pollen preview; #467 Excel and Sheets files;
+  docs/PROFESSIONAL-TOOLS-DESIGN.md (epic E24); ASSISTANT-DESIGN.md §11. Checks only the owner can make: #466
+  (grid), #529 (menus), #505 (keyboard in the `.docx` view), #506 (Word); also look at the new notes features, the
+  `.docx` formatting and the Docling comment editing in the live app. Not decided: a LICENSE, the repository
+  description (it still says "Emacs-style desktop editor"), a GitHub ruleset requiring `ci-ok`, and "Delete branch
+  on merge".
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
-  1. `rd-surface-edit` (#449) is built on branch `claude/agitated-faraday-64a2f4` (not merged: see RICH-DOCUMENTS-DESIGN's status); then `rd-track` (#497), the Track Changes toggle.
-  2. #525's second half: what runs New Note at launch (not reproduced; the missing-folder half is merged).
-  3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
-  4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
-     tags #296 and Library search #306; the app wiring of the new library (#521).
-     **Built on `claude/intelligent-sinoussi-ceae68` (2026-12-08, not merged): #304, #305, #296, #306; #521 deliberately left; see PROFESSIONAL-TOOLS-DESIGN §6.**
-  5. Track 4, on the merged model: `tab-delimited` (#469), `tab-docling` (#470), `tab-markdown` (#471), then
-     `tab-formats` (#472) (Sonnet, high); new files only. The model's API is in TABULAR-MODE-DESIGN's status.
-  6. Track 0's Windows-1252 (#434, Sonnet): `fileio.rkt`, small.
-  7. Track 3: `tfs-panels-sidebar` (#460) and Show Definition behind its setting (Opus, medium).
+  1. `rd-track` (#497), the Track Changes toggle, and `rd-surface-edit`'s follow-ups; then `rd-comments-edit`
+     (#499), `rd-footnotes`, `rd-tables`.
+  2. Docling: #528's Docling part and #453 if docling-core is installed; `dl-table-edit` on Track 4's model.
+  3. #525's second half: what runs New Note at launch (not reproduced; the missing-folder half is merged).
+  4. Notes: the app wiring of the new library (#521); the rest of v0.4's issues.
+  5. Track 3: `tfs-panels-sidebar` (#460) and Show Definition behind its setting (Opus, medium).
 - **How to lead cheaply.** One fresh session per piece; the lead merges after one combined run with the owner's
   go-ahead, closes issues, updates this page, and hands over before its context gets large.
 
@@ -84,12 +78,12 @@ owner, and how the sessions work together._
 | Track | What | Plan (status section) | On `main` | Next, in order | Waits on the owner |
 |---|---|---|---|---|---|
 | 0 | Shared foundations: codec and sniffing, recovery through the codec, `document<%>`, anchors, read-only with a reason, one strike painter, `author-name` | DESIGN.md §1; DOCLING-MODE-DESIGN.md §10.4 | `28d2e4b` (684262e, 900c303); `56a8a58` (e67ec8f) | Windows-1252 decoding (#434), approved 2026-10-21 | — |
-| 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | E23.M2's `rd-ops`, `rd-save` and `rd-view-budget` merged at `eb72411` (2026-10-19). Next: E23.M3, `rd-view-edit` (#448) on Opus, after the owner's four rules (#524); `rd-save-copy-reason` (#523); the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
-| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11; R1–R7 decided) is **built and merged** at `6233d1f` (#508–#520, left open for whoever closes issues; §11.10 lists the commits). `dl-oracle` has now run against a real docling-core and found one save-half bug, fixed (#453). `dl-comments-edit` (#457) is built on branch `claude/intelligent-dewdney-ce5287` (§10.7), not merged. Next: `dl-table-edit` after Track 4's model | — |
+| 1 | `.docx` editor | RICH-DOCUMENTS-DESIGN.md, "Status and next steps (2026-10-17, second session)" | `09534c5` (cfe7471): the core; `91f4618` (20fa2d4): `rd-surface`, `rd-view-read`, `rd-banner`, `rd-open`, `rd-comments-pane`, a `.docx` opens read-only in a native view; the app depends on `rackmac-docx` | E23.M2's `rd-ops`, `rd-save` and `rd-view-budget` merged at `eb72411` (2026-10-19). `rd-view-edit` (#448, typing in the `.docx` view) and `rd-surface-edit` (#449, formatting) merged 2026-12-08. Next: `rd-track` (#497); `rd-save-copy-reason` (#523); the read-side rows (`rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`, `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`) and the markup choices in between. The plan for all of `.docx` is the issues labelled `epic:E23` | keyboard checks; checks that need Word; the release slot (RICH-DOCUMENTS decision 8) |
+| 2 | Docling editor | DOCLING-MODE-DESIGN.md §10 | `56a8a58` (79f0e51): the read-only viewer; `74aee6e` (9cfdcf2): `dl-sync`, `dl-format`, `dl-oracle` (never yet run against a real docling-core), `dl-comments-view`, `dl-outline-source`; the 2026-10-18 merge (branch `claude/charming-bose-9b6ab2`): `dl-structure`, `dl-lists`, `dl-open-with` (never run against a real `docling`), `dl-source-page`, a Paragraph menu and toolbar group | The Reading view (DOCLING-MODE-DESIGN §11; R1–R7 decided) is **built and merged** at `6233d1f` (#508–#520, left open for whoever closes issues; §11.10 lists the commits). `dl-oracle` has now run against a real docling-core and found one save-half bug, fixed (#453). `dl-comments-edit` (#457) merged 2026-12-08 (§10.7). Next: `dl-table-edit` on Track 4's model | — |
 | 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | decided 2026-10-21 (sidebar.rkt is Track 3's; Show Definition behind a setting; panel API experimental); left: #461, #463, #464 |
-| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` merged at `defd371` (#468); next `tab-delimited`, `tab-docling`, `tab-markdown`; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | design, ownership rows, grid (provisional) and Windows-1252 approved 2026-10-21; left: the live checks #466, Excel and Sheets files #467 |
+| 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` merged at `defd371` (#468); `tab-delimited`, `tab-docling`, `tab-markdown` and `tab-formats` (#469–#472) merged 2026-12-08; next: Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | design, ownership rows, grid (provisional) and Windows-1252 approved 2026-10-21; left: the live checks #466, Excel and Sheets files #467 |
 
-**Track 0, Windows-1252 (#434), built on branch `claude/silly-chatterjee-a0c9e9`, not merged (2026-12-08):** `fileio.rkt`
+**Track 0, Windows-1252 (#434), merged 2026-12-08:** `fileio.rkt`
 decodes a non-UTF-8 file that has any byte 0x80–0x9F as `'windows-1252` (curly quotes, dashes, €); otherwise it is still
 `'latin-1`. The five undefined bytes map to U+0081, U+008D, U+008F, U+0090, U+009D, so every byte sequence round-trips; Save
 writes the same bytes; a character with no cp1252 byte (including U+0080) raises the usual `exn:fail:rackmac-encoding`.
