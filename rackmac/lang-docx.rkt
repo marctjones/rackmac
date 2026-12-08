@@ -15,6 +15,7 @@
 (require racket/class racket/file racket/list racket/path racket/string "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
+         "docx-format.rkt"                  ; Bold, Italic, Underline, alignment, lists, styles, links (#449)
          "hook.rkt" "headings.rkt"
          (only-in "docx-lib.rkt" open-docx [document-text docx-text] para-view-props))
 (provide docx-sniff docx-typing-refusal docx-document-of docx-search-text
@@ -167,5 +168,7 @@
   #:parent 'text-mode
   #:files '("*.docx")
   #:sniff docx-sniff
+  #:keymap docx-keymap
+  #:locals `((inline-format . ,docx-inline-format))
   #:codec (codec docx-load! docx-save)
   #:doc "A Word document (.docx), shown with its formatting, numbering, tracked changes and comments. Read-only for now; Save never overwrites a file that changed on disk or that Word has open.")
