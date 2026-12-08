@@ -1,38 +1,142 @@
 # Runs the whole test suite on macOS on every push and pull request (#284).
 # Windows is deferred (label platform:windows); add a windows-latest job when that work starts.
+#
+# Shape (was one serial job of 21-24 minutes that finally hit its 30-minute timeout):
+#   build ──► app-tests (4 shards) ─┐
+#   library-tests ──────────────────┼──► ci-ok   (require this one check in the branch ruleset)
+#   package-and-app ────────────────┘
+# `build` compiles once and saves compiled/ under a key of the Racket version, the architecture and a
+# hash of every source file; the shards restore it and still run `raco make`, which recompiles
+# anything stale instead of failing with "instantiate-linklet: mismatch".
 name: test
 
 on:
   push:
   pull_request:
 
+# A newer push to the same ref supersedes the older run.
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  RACKET_VERSION: '9.3'
+  # Everything `raco make` has to compile, as before. tests/ and tools/ are included so the shards
+  # and the app build start from compiled files.
+  COMPILE_GLOBS: >-
+    rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt
+    rackmac/table/*.rkt tests/*.rkt main.rkt tools/*.rkt
+
 jobs:
-  macos:
+  build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+      # architecture: arm64 matches macos-latest (Apple silicon). The action's default is x64, which
+      # ran every step of the old job under Rosetta.
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+          architecture: arm64
+      - name: Compiled-files cache key
+        id: key
+        run: echo "key=compiled-${{ runner.os }}-${{ runner.arch }}-racket${{ env.RACKET_VERSION }}-${{ hashFiles('**/*.rkt', '**/*.rktd', '**/*.scrbl', '**/info.rkt') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore compiled files
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            **/compiled
+          key: ${{ steps.key.outputs.key }}
+      # Always run: a cache hit makes this a quick up-to-date check; anything out of date is rebuilt.
+      - name: Compile
+        run: |
+          # shellcheck disable=SC2086  # the globs are meant to expand
+          raco make -v $COMPILE_GLOBS
+
+  app-tests:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
         with:
-          version: '9.3'
+          version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          architecture: arm64
       - name: Install pandoc (Word export/import tests)
         run: brew install pandoc
-      - name: Compile
-        run: raco make -v rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt rackmac/table/*.rkt tests/*.rkt main.rkt tools/*.rkt
-      - name: App tests
+      - name: Restore compiled files
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            **/compiled
+          key: ${{ needs.build.outputs.cache-key }}
+      - name: Compile (no-op unless the cache missed or is stale)
+        run: |
+          # shellcheck disable=SC2086  # the globs are meant to expand
+          raco make $COMPILE_GLOBS
+      # Every .rkt under tests/ (what `raco test tests` ran), dealt round-robin to NSHARDS shards in
+      # sorted order, so a new test file is picked up automatically and neighbouring heavy files
+      # (docling-*, docx-*, lib-*) land on different shards.
+      - name: App tests (shard ${{ matrix.shard }} of 4)
         env:
           RACKMAC_NO_FRONT: '1'
-        run: raco test tests
+          SHARD: ${{ matrix.shard }}
+          NSHARDS: '4'
+        run: |
+          files=$(find tests -name '*.rkt' -not -path '*/compiled/*' | LC_ALL=C sort | awk -v s="$SHARD" -v n="$NSHARDS" '(NR-1) % n == s')
+          echo "$files" | wc -l
+          # shellcheck disable=SC2086  # file names have no spaces; word splitting is intended
+          raco test $files
+
+  library-tests:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+          architecture: arm64
       - name: Markdown library tests
         run: raco test rackmac-markdown
       - name: Lens-law helper tests
         run: raco test rackmac-lens
       - name: Word core tests
         run: raco test rackmac-docx
-      # After the checkout tests, which run uninstalled. The checkout root is not a package (#285):
-      # rackmac/ (the app) and rackmac-markdown/ (the library) are, installed side by side.
+
+  package-and-app:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+          architecture: arm64
+      - name: Install pandoc (Word export/import tests)
+        run: brew install pandoc
+      # The checkout tests run uninstalled (app-tests, library-tests). The checkout root is not a
+      # package (#285): rackmac/ (the app) and rackmac-markdown/ (the library) are, installed side by side.
       - name: App and Markdown library install as packages
         env:
           RACKMAC_NO_FRONT: '1'
@@ -68,3 +172,20 @@ jobs:
           test "$status" = 0 && grep -qx ok "$H/out.txt"
       - name: Bundle size
         run: du -sh dist/Rackmac.app
+
+  # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
+  # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).
+  ci-ok:
+    if: always()
+    needs: [build, app-tests, library-tests, package-and-app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All required jobs succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do
+            test "$r" = success || { echo "a required job did not succeed ($r)"; exit 1; }
+          done
