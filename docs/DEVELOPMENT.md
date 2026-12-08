@@ -73,6 +73,14 @@ Rules for anyone (person or agent) changing this repository.
   else the installed collection. Nothing needs installing to work from the checkout: `racket
   main.rkt` puts the checkout on the collection path itself. CI tests the uninstalled checkout,
   then installs both packages and checks `racket -l rackmac/api`.
+- CI (`.github/workflows/test.yml`, macOS, Apple-silicon Racket 9.3 CS): `build` compiles once and caches
+  every `compiled/` directory under a key of the Racket version, architecture and a hash of all
+  sources; `app-tests` runs `tests/**/*.rkt` in 4 shards (sorted files dealt round-robin, so new
+  tests are picked up with no list to edit); `library-tests` runs the markdown, lens and docx
+  suites; `package-and-app` checks the package install and builds and smoke-tests `Rackmac.app`.
+  `ci-ok` needs them all and is the one check to require in a branch ruleset. Each job re-runs
+  `raco make`, so a stale cache is rebuilt, never trusted. A newer push to a ref cancels its older
+  run. To reproduce a shard locally: `RACKMAC_NO_FRONT=1 raco test <files>`.
 - The Mac app (#286): `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (not
   committed) from package copies in a private `PLTADDONDIR` (`dist/build/addon`): `raco exe
   --gui` on a generated launcher that requires `(submod rackmac/app main)` (giving app.rkt
