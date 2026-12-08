@@ -2,7 +2,8 @@
 ;; Turning file bytes into editor text and back, without losing anything. Pure (no GUI).
 ;;
 ;; decode-file: bytes -> (values text encoding eol note)
-;;   encoding: 'utf-8, 'utf-8-bom, 'utf-16le, 'utf-16be, 'latin-1 or 'binary
+;;   encoding: 'utf-8, 'utf-8-bom, 'utf-16le, 'utf-16be, 'windows-1252, 'latin-1 or 'binary
+;;     (a file that is not valid UTF-8 is 'windows-1252 when it has any byte 0x80-0x9F, else 'latin-1)
 ;;   eol:      "\n", "\r\n" or "\r"  (the text itself always uses "\n")
 ;;   note:     #f, or a sentence to show the user (fallback encoding, mixed endings, binary)
 ;; decode-text: bytes -> (values text encoding note), the same choice of encoding with the line
@@ -18,7 +19,7 @@
 
 (define (encoding-label e)
   (case e [(utf-8) "UTF-8"] [(utf-8-bom) "UTF-8 with BOM"] [(utf-16le) "UTF-16 LE"]
-    [(utf-16be) "UTF-16 BE"] [(latin-1) "Latin-1"] [(binary) "Binary"] [else (format "~a" e)]))
+    [(utf-16be) "UTF-16 BE"] [(latin-1) "Latin-1"] [(windows-1252) "Windows-1252"] [(binary) "Binary"] [else (format "~a" e)]))
 
 ;; The status bar's line-ending segment and the Line Endings… command share this label.
 (define (eol-label e) (cond [(equal? e "\n") "LF"] [(equal? e "\r\n") "CRLF"] [(equal? e "\r") "CR"] [else (format "~a" e)]))
@@ -53,6 +54,35 @@
           [else (define v (- cp #x10000))
                 (put (+ #xD800 (quotient v #x400))) (put (+ #xDC00 (remainder v #x400)))]))
   (get-output-bytes out))
+
+;; ---- Windows-1252 -------------------------------------------------------------
+;; Bytes 0x80-0x9F, as Unicode. The five bytes cp1252 leaves undefined (0x81 0x8D 0x8F 0x90 0x9D)
+;; map to U+0081 etc. as the WHATWG standard does, so every byte sequence round-trips.
+(define cp1252-high
+  (vector #x20AC #x81 #x201A #x0192 #x201E #x2026 #x2020 #x2021 #x02C6 #x2030 #x0160 #x2039 #x0152 #x8D #x017D #x8F
+          #x90 #x2018 #x2019 #x201C #x201D #x2022 #x2013 #x2014 #x02DC #x2122 #x0161 #x203A #x0153 #x9D #x017E #x0178))
+(define cp1252-reverse
+  (for/hasheqv ([u (in-vector cp1252-high)] [i (in-naturals #x80)]) (values u i)))
+
+(define (bytes->string/cp1252 bs)
+  (define s (bytes->string/latin-1 bs))
+  (define out (string-copy s))
+  (for ([b (in-bytes bs)] [i (in-naturals)] #:when (<= #x80 b #x9F))
+    (string-set! out i (integer->char (vector-ref cp1252-high (- b #x80)))))
+  out)
+
+(define (string->bytes/cp1252 s)
+  (define out (make-bytes (string-length s)))
+  (for ([c (in-string s)] [i (in-naturals)])
+    (define u (char->integer c))
+    (define b (cond [(or (< u #x80) (<= #xA0 u #xFF)) u]
+                    [else (hash-ref cp1252-reverse u #f)]))
+    (unless b
+      (raise (exn:fail:rackmac-encoding
+              (format "\"~a\" cannot be saved in a Windows-1252 file. Remove it, or save a copy as UTF-8." c)
+              (current-continuation-marks))))
+    (bytes-set! out i b))
+  out)
 
 ;; ---- line endings -------------------------------------------------------
 
@@ -117,6 +147,9 @@
              "This looks like a binary file, so it is open read-only.")]
     [(with-handlers ([exn:fail:contract? (lambda (e) #f)]) (bytes->string/utf-8 bs))
      => (lambda (s) (values s 'utf-8 #f))]
+    [(for/or ([b (in-bytes bs)]) (<= #x80 b #x9F))
+     (values (bytes->string/cp1252 bs) 'windows-1252
+             "This file is not valid UTF-8, so it was opened as Windows-1252 and will be saved that way.")]
     [else
      (values (bytes->string/latin-1 bs) 'latin-1
              "This file is not valid UTF-8, so it was opened as Latin-1 and will be saved that way.")]))
@@ -135,6 +168,7 @@
                (format "\"~a\" cannot be saved in a Latin-1 file. Remove it, or save a copy as UTF-8." bad)
                (current-continuation-marks))))
      (string->bytes/latin-1 s)]
+    [(windows-1252) (string->bytes/cp1252 s)]
     [(binary) (raise (exn:fail:rackmac-encoding "Binary files are read-only in Rackmac." (current-continuation-marks)))]
     [else (error 'encode-text "unknown encoding ~a" enc)]))
 

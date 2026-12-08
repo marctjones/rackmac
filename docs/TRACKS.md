@@ -88,6 +88,13 @@ owner, and how the sessions work together._
 | 3 | Text-first surfaces, panels, small languages | TEXT-FIRST-SURFACES-DESIGN.md §13 | `de558ad`, `e20719d` (ca9f8f4); `8c314b9` (5ab7847): the `'sidebar` place and bench table, the Read-only segment, hidden capabilities, `#lang rackmac/keymap`, the provider `#:quote`, §11's later list | §13.3: the sidebar host, the Keyboard Shortcuts rows, menus for the new commands, per-Language settings; `tfs-activity-log` waits on #341 | decided 2026-10-21 (sidebar.rkt is Track 3's; Show Definition behind a setting; panel API experimental); left: #461, #463, #464 |
 | 4 | Tabular (CSV, TSV) editor | TABULAR-MODE-DESIGN.md, "Status and next steps (2026-10-17)" | `d7e63d3` (6844ae7): design; `2b73db4` (b2d7454): the grid spike (19 PASS, 1 FAIL A1, 8 NOT RUN; GO `NSTableView`, provisional on B5's native key pass) and the corpus (Numbers files) | `tab-model` merged at `defd371` (#468); next `tab-delimited`, `tab-docling`, `tab-markdown`; Excel and Sheets files; the eight live checks in docs/spikes/table-grid.md | design, ownership rows, grid (provisional) and Windows-1252 approved 2026-10-21; left: the live checks #466, Excel and Sheets files #467 |
 
+**Track 0, Windows-1252 (#434), built on branch `claude/silly-chatterjee-a0c9e9`, not merged (2026-12-08):** `fileio.rkt`
+decodes a non-UTF-8 file that has any byte 0x80–0x9F as `'windows-1252` (curly quotes, dashes, €); otherwise it is still
+`'latin-1`. The five undefined bytes map to U+0081, U+008D, U+008F, U+0090, U+009D, so every byte sequence round-trips; Save
+writes the same bytes; a character with no cp1252 byte (including U+0080) raises the usual `exn:fail:rackmac-encoding`.
+The status bar and File info show "Windows-1252" through `encoding-label`. API unchanged (the new symbol is one more
+`encoding` value; callers that test for `'latin-1` by name: none in `rackmac/`). Tests: `tests/fileio-test.rkt`.
+
 Also on `main` from 2026-10-17: `1ff2900` (5110adc, the extension guard on an uncompiled checkout); `a2e47f9`
 (0724672, the Pollen page preview proposal in docs/PUBLISHING-DESIGN.md); `a87237d` (1345011, Start Pollen Server
 listens on this Mac only); `db866ab` (Shared foundations) and `cf07c97` (the Pollen tests no longer open a real
