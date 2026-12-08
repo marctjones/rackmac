@@ -82,6 +82,7 @@
 (define (except . ks) (filter (lambda (k) (not (memq k ks))) all-kinds))
 (define documents (except 'start))
 (define text-documents (except 'start 'docx))         ; a text% behind the tab: not a .docx
+;; a .docx takes typing since rd-view-edit (#448), so the rows below add it where typing is what lights them
 (define editable-documents (except 'start 'docling-json 'docx 'read-only))
 (define line-tool-documents '(note note-source text code scribble text-first))   ; editable, not Docling
 (define code-documents '(code scribble text-first))
@@ -93,10 +94,10 @@
   `((close-tab ,documents) (save-as ,documents) (print-document ,documents)
     (reload-from-disk ,on-disk)
     (export-pdf ,text-documents)
-    (paste ,editable-documents) (select-all ,documents)
+    (paste ,(append editable-documents '(docx))) (select-all ,documents)
     (select-line ,text-documents)
     (find ,documents) (find-next ,documents) (find-previous ,documents)
-    (replace ,editable-documents)
+    (replace ,(append editable-documents '(docx)))
     (goto-line ,code-documents)
     (insert-date ,line-tool-documents) (insert-date-time ,line-tool-documents)
     (sort-lines ,line-tool-documents)
@@ -285,10 +286,10 @@
   (for ([l '("Insert Date" "Sort Lines" "Find and Replace…")])
     (check-not-false (member l (cdr (assoc "Edit" (cadr json)))) (format "~a dimmed in the JSON view" l))))
 
-(test-case "golden: a Word document refuses typing (#526) and has a view of its own"
+(test-case "golden: a Word document takes typing (#448), dims what is not for it, and has a view of its own"
   (define g (golden/stable 'docx))
   (check-equal? (car g) fixed)
-  (for ([l '("Find and Replace…" "Insert Date" "Select Line" "Export as PDF…" "Sort Lines")])
+  (for ([l '("Insert Date" "Select Line" "Export as PDF…" "Sort Lines")])
     (check-not-false (member l (apply append (map cdr (cadr g)))) (format "~a dimmed in a .docx" l)))
   (for ([l '("Find…" "Copy" "Select All" "Close Tab" "Print…" "Save As…")])
     (check-false (member l (apply append (map cdr (cadr g)))) (format "~a lit in a .docx" l))))
