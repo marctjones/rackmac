@@ -18,14 +18,16 @@
 ;; the core's new state and projects the document again (all of it: per paragraph is #448's job). The view is made by docx-view.rkt
 ;; through `docx-view-maker`, so this module needs no Cocoa and tests run anywhere.
 (require racket/class racket/list racket/string racket/gui/base
-         "document.rkt" "document-view.rkt" "hook.rkt" (only-in "editor.rkt" message)
+         "document.rkt" (only-in "settings.rkt" setting-ref) "document-view.rkt" "hook.rkt" (only-in "editor.rkt" message)
          (only-in "docx-lib.rkt" open-docx docx->bytes docx-projection docx-report report-warnings
-                  make-edit-state edit-state-docx edit-state-version exn:fail:docx-op?
+                  make-projection-cache make-edit-state edit-state-docx edit-state-version edit-state-track exn:fail:docx-op exn:fail:docx-op?
+                  [insert-text core-insert-text] [delete-range core-delete-range] [split-paragraph core-split-paragraph]
+                  edit-group no-changes merge-last-undo set-tracking tracking-handlers changes-changed
                   [undo docx-undo] [redo docx-redo] edit-state-can-undo? edit-state-can-redo?
                   projection-blocks projection-comments projection-suggestions
                   para-view? para-view-id para-view-text table-view? table-view-rows
                   cell-view-blocks cell-view-grid-span cell-view-v-merge island-view? island-view-text))
-(provide docx-document% (struct-out line) docx-view-maker docx-clipboard-writer docx-document-of docx-save-check)
+(provide docx-document% (struct-out line) docx-view-maker docx-clipboard-writer docx-clipboard-reader docx-document-of docx-save-check)
 
 ;; One line of the document. kind: 'para, 'cell (a paragraph in a table cell) or 'island.
 ;; start: its offset in the document's text. pv: the para-view, or #f for an island. cell: for a
@@ -38,6 +40,8 @@
 ;; Writing the clipboard, a parameter so tests never touch the real one.
 (define docx-clipboard-writer
   (make-parameter (lambda (s time) (send the-clipboard set-clipboard-string s time))))
+(define docx-clipboard-reader
+  (make-parameter (lambda () (send the-clipboard get-clipboard-string 0))))
 
 ;; (document) -> #f, or why Save must not write this document's file (read-only, Word has it open, the
 ;; file changed on disk); set by lang-docx.rkt, which knows the file. commands.rkt asks through the
@@ -62,13 +66,23 @@
     (define saved-version (edit-state-version state))
     (define proj #f) (define lines '()) (define text "") (define starts (vector)) (define line-vec (vector))
     (define by-id (hash))
+    ;; Projecting again after an edit (#448): the cache keeps each paragraph's view while the paragraph is
+    ;; the same object, so what is left is deciding which lines differ. `project!` derives everything
+    ;; from the model and returns the window that changed, as a vector: (os oe ne first old-end new-end),
+    ;; the old text's [os, oe) became the new text's [os, ne), lines [first, old-end) became
+    ;; [first, new-end); or #f when it cannot say (the first time). Lines compared are equal? on their
+    ;; fields, which the cache keeps eq? for a paragraph nobody touched, so the comparison is quick.
+    (define cache (make-projection-cache))
     (define (project! m)
-      (set! proj (docx-projection m))
+      (define old-vec line-vec)
+      (define old-text text)
+      (set! proj (docx-projection m #:cache cache))
       (set! lines (flatten-blocks (projection-blocks proj)))
-      (set! text (string-join (map line-text lines) "\n"))
-      (set! starts (for/vector ([l (in-list lines)]) (line-start l)))
       (set! line-vec (list->vector lines))
-      (set! by-id (for/hash ([l (in-list lines)] #:when (line-id l)) (values (line-id l) l))))
+      (set! text (string-join (map line-text lines) "\n"))
+      (set! starts (for/vector #:length (vector-length line-vec) ([l (in-vector line-vec)]) (line-start l)))
+      (set! by-id (for/hash ([l (in-list lines)] #:when (line-id l)) (values (line-id l) l)))
+      (line-window old-vec line-vec old-text text))
     (project! model)
     (define report (docx-report model))
     (define sel-start 0)
@@ -82,34 +96,53 @@
     ;; differs from what was last saved, which is what turns Save on.
     (define/public (set-edit-state! st)
       (set! state st)
+      (note-modified!))
+    (define (note-modified!)
       (when (object-method-arity-includes? tab 'set-modified 1)
         (send tab set-modified (not (= (edit-state-version state) saved-version))))
       (run-hook 'status-changed))
     ;; Applies op, `state -> (values state changes)`, a core operation, to the document: one undo step in
     ;; the core's log. When the document changed, projects it again, refreshes the view, the tab's
     ;; derived text and the panels, and returns #t; a refusal from the core is said, and changes nothing.
-    (define/public (apply-op! op)
+    ;; caret: a thunk giving where the caret goes, asked once the new text is known. defer?: the view's
+    ;; callbacks run where nothing may wait (atomic mode), so what is not the model or the native view
+    ;; (the tab's mirror, hooks, messages) is queued, in order.
+    (define/public (apply-op! op #:caret [caret #f] #:defer? [defer? #f])
+      (define (later thunk) (if defer? (queue-callback thunk) (thunk)))
       (define-values (st ch)
-        (with-handlers ([exn:fail:docx-op? (lambda (e) (message (exn-message e)) (values state #f))])
+        (with-handlers ([exn:fail:docx-op? (lambda (e) (let ([m (exn-message e)]) (later (lambda () (message m)))) (values state #f))])
           (op state)))
       (cond
         [(eq? st state) #f]
         [else
          (set! state st)
-         (reproject!)
-         (set-edit-state! st)
+         (set! typing-pos #f)
+         (reproject! caret later)
+         (later note-modified!)
          #t]))
-    (define (reproject!)
-      (project! (edit-state-docx state))
+    ;; Only the lines that differ are derived again, written into the tab's mirror and given to the view
+    ;; (one Accept on a 4,000-paragraph document touches a few paragraphs, not the page).
+    (define (reproject! [caret #f] [later (lambda (t) (t))])
+      (define w (project! (edit-state-docx state)))
       (define len (string-length text))
       (set! sel-start (min sel-start len))
       (set! sel-end (min sel-end len))
-      ;; the tab's own text is the document's, derived and locked (lang-docx.rkt)
+      (let ([c (and caret (caret))])        ; where the person's caret goes, in the new text
+        (when c (set! sel-start (min c len)) (set! sel-end sel-start)))
+      (define piece (if w (substring text (vector-ref w 0) (vector-ref w 2)) text))
+      (later (lambda () (mirror-to-tab! w piece)))
+      (when view (send view refill! w) (send view show-selection! sel-start sel-end))
+      (later (lambda () (run-hook 'docx-reprojected tab) (run-hook 'annotations-changed tab))))
+    ;; the tab's own text is the document's, derived and locked (lang-docx.rkt): the window's new text
+    (define (mirror-to-tab! w piece)
       (when (object-method-arity-includes? tab 'call-with-write-access 1)
-        (send tab call-with-write-access (lambda () (send tab erase) (send tab insert text 0))))
-      (when view (send view refill!) (send view show-selection! sel-start sel-end))
-      (run-hook 'docx-reprojected tab)
-      (run-hook 'annotations-changed tab))
+        (send tab call-with-write-access
+              (lambda ()
+                (cond
+                  [w (define os (vector-ref w 0)) (define oe (vector-ref w 1))
+                     (when (< os oe) (send tab delete os oe))
+                     (when (< 0 (string-length piece)) (send tab insert piece os))]
+                  [else (send tab erase) (send tab insert piece 0)])))))
     (define/public (can-undo?) (edit-state-can-undo? state))
     (define/public (can-redo?) (edit-state-can-redo? state))
     ;; Called after a save: what is now on disk is this state.
@@ -118,6 +151,7 @@
     (define/public (save-refusal) ((docx-save-check) this))
     (define/public (get-projection) proj)
     (define/public (get-lines) lines)
+    (define/public (get-line-vector) line-vec)
     (define/public (get-tab) tab)
     (define/public (content-report) report)
     (define/public (content-warnings) (report-warnings report))
@@ -125,11 +159,14 @@
 
     ;; The line holding position pos (the one it starts, at a line's end).
     (define/public (line-at pos)
+      (define i (line-index-at pos))
+      (and i (vector-ref line-vec i)))
+    (define/public (line-index-at pos)
       (define n (vector-length starts))
       (and (> n 0)
            (let loop ([lo 0] [hi (sub1 n)])          ; the last line whose start <= pos
              (if (>= lo hi)
-                 (vector-ref line-vec lo)
+                 lo
                  (let ([mid (quotient (+ lo hi 1) 2)])
                    (if (<= (vector-ref starts mid) pos) (loop mid hi) (loop lo (sub1 mid))))))))
     ;; (block-id . offset) <-> a position. An island has no block id: its locator is #f.
@@ -158,20 +195,96 @@
       (run-hook 'status-changed))
     ;; Called by the view when the person moves the selection there.
     (define/public (note-selection! s e)
+      (unless (and typing-pos (= s typing-pos) (= e typing-pos)) (set! typing-pos #f))
       (unless (and (= s sel-start) (= e sel-end))
         (set! sel-start s)
         (set! sel-end e)
         (run-hook 'status-changed)))
     (define/public (select-all) (set-position 0 (string-length text)))
 
-    ;; Typing waits for rd-view-edit (#448): insert and delete change nothing. Undo and redo step through
-    ;; the core's log, which holds what apply-op! did (accepting and rejecting changes).
-    (define/public (insert . _) (void))
-    (define/public (delete . _) (void))
+;; ---- typing (rd-view-edit, #448) ----
+    ;; Where the caret stands after the last typed character, so that the next one extends its undo step
+    ;; (Word undoes a typed run at once); any other operation or a move of the caret ends the run.
+    (define typing-pos #f)
+    (define/public (set-track-changes! on?)
+      (set! state (set-tracking state (and on? (tracking-handlers (lambda () (setting-ref 'author-name))))))
+      (run-hook 'status-changed))
+    (define/public (track-changes?) (and (edit-state-track state) #t))
+    ;; The text system's own edit, [start, start+len) becoming str, as the view sees it: one undo step
+    ;; (several characters of typing continue one), through the core's operations, in track mode the
+    ;; tracked ones. `sel` is the caret as the view has it now. Returns #t when the document changed;
+    ;; a refusal is said and changes nothing. A newline in str is Return.
+    (define/public (replace-text! start len str [sel (cons sel-start sel-end)] #:defer? [defer? #f])
+      (define why (typing-refusal))
+      (cond
+        [why (if defer? (queue-callback (lambda () (message why))) (message why)) #f]
+        [(or (< start 0) (< len 0) (> (+ start len) (string-length text))) #f]
+        [(and (zero? len) (string=? str "")) #f]
+        [else
+         (define s (position->locator start))
+         (define e (position->locator (+ start len)))
+         (cond
+           [(not (and s e))
+            (if defer? (queue-callback (lambda () (message "That part of the document cannot be edited."))) (message "That part of the document cannot be edited."))
+            #f]
+           [else (replace-locs! start len str s e sel defer?)])]))
+    (define (replace-locs! start len str s e sel defer?)
+      (define tracked? (and (edit-state-track state) #t))
+      (define tail (- (string-length (line-text (hash-ref by-id (car e)))) (cdr e)))   ; characters after the range in its paragraph
+      (define pieces (regexp-split #rx"\n" str))
+      (define last-id (car e))
+      (define (proc st)
+        ;; the text goes in at the end of the range, then the range goes: the end's place is not moved by either
+        (define-values (st1 id)
+          (let loop ([st st] [loc e] [ps pieces] [first? #t])
+            (cond
+              [(null? ps) (values st (car loc))]
+              [else
+               (define-values (st* loc*)
+                 (if first?
+                     (values st loc)
+                     (let-values ([(sp ch) (core-split-paragraph st loc)])
+                       (define nid (for/first ([i (in-list (changes-changed ch))] #:unless (equal? i (car loc))) i))
+                       (unless nid (raise (exn:fail:docx-op "Rackmac cannot do that edit: Return did not make a paragraph." (current-continuation-marks))))
+                       (values sp (cons nid 0)))))
+               (define-values (st2 ch2) (core-insert-text st* loc* (car ps)))
+               (loop st2 (cons (car loc*) (+ (cdr loc*) (string-length (car ps)))) (cdr ps) #f)])))
+        (set! last-id id)
+        (cond
+          [(> len 0) (let-values ([(st3 ch3) (core-delete-range st1 (cons s e))]) (values st3 no-changes))]
+          [else (values st1 no-changes)]))
+      (define typed? (and (zero? len) (= (string-length str) 1) (not (string=? str "\n"))))
+      (define continues? (and typed? (eqv? typing-pos start)))
+      (define backspace? (and (= (car sel) (cdr sel)) (= (cdr sel) (+ start len)) (> len 0) (string=? str "")))
+      (define (caret)
+        (define back (and tracked? backspace? (hash-ref by-id (car s) #f)))
+        (cond
+          [back (+ (line-start back) (min (cdr s) (string-length (line-text back))))]
+          [else
+           (define l (hash-ref by-id last-id #f))
+           (and l (+ (line-start l) (max 0 (- (string-length (line-text l)) tail))))]))
+      (define done? (apply-op! (lambda (st) (edit-group st proc)) #:caret caret #:defer? defer?))
+      (when (and done? continues?) (set! state (merge-last-undo state)))
+      (when done? (set! typing-pos (and typed? sel-end)))
+      done?)
+    ;; As text%'s, over the selection when no range is given.
+    (define/public (insert str [start 'same] [end 'same] [scroll? #t])
+      (define s (if (number? start) start sel-start))
+      (define e (if (number? end) end (if (number? start) start sel-end)))
+      (void (replace-text! s (max 0 (- e s)) str)))
+    (define/public (delete [start 'start] [end 'back])
+      (define-values (s e)
+        (cond [(number? start) (values start (if (number? end) end (add1 start)))]
+              [(< sel-start sel-end) (values sel-start sel-end)]
+              [else (values (max 0 (sub1 sel-start)) sel-start)]))
+      (void (replace-text! s (- e s) "")))
     (define/public (undo) (apply-op! docx-undo))
     (define/public (redo) (apply-op! docx-redo))
-    (define/public (cut . _) (void))
-    (define/public (paste . _) (void))
+    (define/public (cut . _)
+      (when (< sel-start sel-end) (send this copy) (delete sel-start sel-end)))
+    (define/public (paste . _)
+      (define t ((docx-clipboard-reader)))
+      (when (and (string? t) (not (string=? t ""))) (insert (regexp-replace* #rx"\r\n?" t "\n"))))
 
     ;; As text%'s: the position of the next match of str from start toward end, or #f.
     (define/public (find-string str [direction 'forward] [start 'start] [end 'eof] [get-start? #t] [case? #t])
@@ -205,7 +318,9 @@
     (define/public (read-only-reason) (send tab read-only-reason))
     ;; Why typing does nothing, or #f: the read-only reason, else the one lang-docx.rkt set at load.
     (define typing-why #f)
-    (define/public (set-typing-refusal! why) (set! typing-why why))
+    (define/public (set-typing-refusal! why)
+      (set! typing-why why)
+      (when view (send view refresh-editable!)))
     (define/public (typing-refusal) (or (read-only-reason) typing-why))
     ;; As text%'s, for the Edit commands' #:when (commands.rkt can-edit?).
     (define/public (can-do-edit-operation? op [recursive? #t])
@@ -236,6 +351,39 @@
     (define/public (focus-text!) (send this focus))
     (define/public (release!) (void))
     (define/public (print!) (void))))
+
+;; ---- what changed between two projections -------------------------------------------------------
+
+(define (same-line? a b with-start?)
+  (and (equal? (line-id a) (line-id b)) (eq? (line-kind a) (line-kind b))
+       (or (not with-start?) (= (line-start a) (line-start b)))
+       (let ([x (line-text a)] [y (line-text b)]) (or (eq? x y) (string=? x y)))
+       (equal? (line-pv a) (line-pv b)) (equal? (line-cell a) (line-cell b)) (equal? (line-island a) (line-island b))))
+
+;; The window between the old lines and the new ones: (vector os oe ne first old-end new-end) as
+;; project! says, the common first and last lines left out; #f when either side has no lines.
+;; When nothing follows the window the line before it is part of it, for its newline.
+(define (line-window ov nv old-text new-text)
+  (define on (vector-length ov))
+  (define nn (vector-length nv))
+  (cond
+    [(or (zero? on) (zero? nn)) #f]
+    [else
+     (define lim (min on nn))
+     (define pre0 (let loop ([i 0]) (if (and (< i lim) (same-line? (vector-ref ov i) (vector-ref nv i) #t)) (loop (add1 i)) i)))
+     (cond
+       [(and (= pre0 on) (= pre0 nn)) (vector 0 0 0 0 0 0)]
+       [else
+        (define suf (let loop ([k 0])
+                      (if (and (< k (- lim pre0)) (same-line? (vector-ref ov (- on 1 k)) (vector-ref nv (- nn 1 k)) #f))
+                          (loop (add1 k))
+                          k)))
+        (define pre (if (and (zero? suf) (> pre0 0)) (sub1 pre0) pre0))
+        (define (start-at v i t) (if (< i (vector-length v)) (line-start (vector-ref v i)) (string-length t)))
+        (define os (start-at ov pre old-text))
+        (define oe (if (zero? suf) (string-length old-text) (start-at ov (- on suf) old-text)))
+        (define ne (if (zero? suf) (string-length new-text) (start-at nv (- nn suf) new-text)))
+        (vector os oe ne pre (- on suf) (- nn suf))])]))
 
 ;; ---- lines from the projection's blocks --------------------------------------------------------
 
