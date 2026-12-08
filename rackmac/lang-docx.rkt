@@ -171,4 +171,4 @@
   #:keymap docx-keymap
   #:locals `((inline-format . ,docx-inline-format))
   #:codec (codec docx-load! docx-save)
-  #:doc "A Word document (.docx), shown with its formatting, numbering, tracked changes and comments. Read-only for now; Save never overwrites a file that changed on disk or that Word has open.")
+  #:doc "A Word document (.docx), shown with its formatting, numbering, tracked changes and comments. Typing and formatting (bold, italic, underline, alignment, indents, lists, styles, links) edit it; Save never overwrites a file that changed on disk or that Word has open.")

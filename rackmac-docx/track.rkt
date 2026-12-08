@@ -23,8 +23,8 @@
 ;;    deleting it again changes nothing.
 ;; Adjacent deletions by one author at one level become one w:del. Accept, reject and add-comment are
 ;; not tracked (Word resolves and comments with Track Changes on); every other operation is refused in
-;; track mode for now (formatting changes, rule 6, are #497's), as `run-op` does for an operation with no
-;; handler. A deletion that would touch a field or an object other than a tab or break is refused too.
+;; track mode, as `run-op` does for an operation with no handler; formatting (rule 6) has its handlers in
+;; track-format.rkt (#449). A deletion that would touch a field or an object other than a tab or break is refused too.
 (require racket/list "xml.rkt" "model.rkt" (submod "ops.rkt" internals) "track-format.rkt"
          (only-in "ops.rkt" edit-state edit-state-docx no-changes paragraph-length))
 (provide tracking-handlers)

@@ -35,7 +35,7 @@ owner, and how the sessions work together._
   Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
   the `.docx` view), #506 (Word).
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
-  1. `rd-surface-edit` (#449) and `rd-track` (#497) on the merged typing: formatting commands, then the Track Changes toggle (`rd-view-edit` is merged, `cfc9c1a`).
+  1. `rd-surface-edit` (#449) is built on branch `claude/agitated-faraday-64a2f4` (not merged: see RICH-DOCUMENTS-DESIGN's status); then `rd-track` (#497), the Track Changes toggle.
   2. #525's second half: what runs New Note at launch (not reproduced; the missing-folder half is merged).
   3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
   4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
