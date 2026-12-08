@@ -130,8 +130,12 @@
   (define-objc-class RackmacDocxDelegate* (cls "NSObject")
     #:protocols ((objc_getProtocol "NSTextViewDelegate"))
     []
-    ;; Read-only: refuse every edit, whatever the text system attempts.
-    (-a _BOOL (textView: [_id tv] shouldChangeTextInRange: [_NSRange r] replacementString: [_id s]) #f)
+    ;; The text system never edits the storage: the edit goes to the document as an operation and the
+    ;; storage is the projection of what it did (refuse and re-project, docs/spikes/docx-view.md), except
+    ;; while an input method composes, when the marked text lives in the storage alone until it commits.
+    (-a _BOOL (textView: [_id tv] shouldChangeTextInRange: [_NSRange r] replacementString: [_id s])
+       (define v (view-of tv))
+       (and v (send v text-edit! (NSRange-location r) (NSRange-length r) (if s (from-ns s) ""))))
     ;; NSLayoutManagerDelegate: caps and small caps (see the header).
     (-a _ulong (layoutManager: [_id lm] shouldGenerateGlyphs: [_pointer glyphs] properties: [_pointer props]
                 characterIndexes: [_pointer idxs] font: [_id font] forGlyphRange: [_NSRange gr])
@@ -152,6 +156,32 @@
        (when v (send v draw-page! self dirty))
        (super-tell #:type _void drawRect: #:type _NSRect dirty)
        (when v (send v draw-labels! self dirty)))
+    ;; Input methods: composing is shown from the storage and the model hears nothing; the commit, by
+    ;; insertText: or unmarkText, is one edit.
+    (-a _void (setMarkedText: [_id s] selectedRange: [_NSRange sel] replacementRange: [_NSRange rep])
+       (define v (view-of self))
+       (when v (send v marking! #t self rep))
+       (super-tell #:type _void setMarkedText: s selectedRange: #:type _NSRange sel replacementRange: #:type _NSRange rep)
+       (when v (send v marking! #f self rep)))
+    (-a _void (insertText: [_id s] replacementRange: [_NSRange rep])
+       (define v (view-of self))
+       (define composing? (and v (tell #:type _BOOL self hasMarkedText)))
+       (define start (and composing? (NSRange-location (tell #:type _NSRange self markedRange))))
+       (when composing? (send v committing! #t))
+       (super-tell #:type _void insertText: s replacementRange: #:type _NSRange rep)
+       (when composing?
+         (send v committing! #f)
+         (send v commit-marked! start (from-ns (if (tell #:type _BOOL s isKindOfClass: (cls "NSAttributedString")) (tell s string) s)))))
+    (-a _void (unmarkText)
+       (define v (view-of self))
+       (define composing? (and v (tell #:type _BOOL self hasMarkedText)))
+       (define r (and composing? (tell #:type _NSRange self markedRange)))
+       (define str (and composing? (from-ns (tell (tell self textStorage) string))))
+       (when composing? (send v committing! #t))
+       (super-tell #:type _void unmarkText)
+       (when composing?
+         (send v committing! #f)
+         (send v commit-marked! (NSRange-location r) (substring str (NSRange-location r) (+ (NSRange-location r) (NSRange-length r))))))
     ;; Command keys (and Control and function keys) go to Rackmac's keymaps first.
     (-a _void (keyDown: [_id ev])
        (define v (view-of self))
@@ -277,7 +307,7 @@
        (tellv tv setAutoresizingMask: #:type _uint64 2)
        (tellv tv setMaxSize: #:type _NSSize (make-NSSize 1e7 1e7))
        (tellv tv setTextContainerInset: #:type _NSSize (make-NSSize page-margin (+ desk-margin page-margin)))
-       (tellv tv setEditable: #:type _BOOL #f)
+       (tellv tv setEditable: #:type _BOOL #f)           ; refresh-editable! turns it on once typing is allowed
        (tellv tv setSelectable: #:type _BOOL #t)
        (tellv tv setRichText: #:type _BOOL #t)
        (tellv tv setAllowsUndo: #:type _BOOL #f)
@@ -289,7 +319,8 @@
        (tellv host-view addSubview: scroll)
        (hash-set! views (cast tv _pointer _intptr) this))
       (layout-page!)
-      (fill!))
+      (fill!)
+      (refresh-editable!))
 
     ;; The page's colors that are not text: the caret and the selection. Called at build and again when
     ;; the appearance changes (retheme!); the paper itself is painted by draw-page!.
@@ -343,68 +374,146 @@
       (tellv (cls "NSBezierPath") strokeRect: #:type _NSRect
              (rect (- paper-x 0.5) (- desk-margin 0.5) (+ paper-w 1.0) (max 0.0 (- h desk-margin)))))
 
-    ;; After the document changed (accept, reject, undo): the storage again, from its new lines.
-    (define/public (refill!)
+;; After the document changed (an edit, accept, reject, undo): the storage again. w is the window
+    ;; docx-document% found (its `project!`): only those lines are replaced when that is safe, so one edit
+    ;; costs the paragraphs it touched, not the page; #f, a change in who is colored what, in what the
+    ;; comments highlight beyond the window, or a storage that is not the document's (marked text under
+    ;; way) fills it all.
+    (define/public (refill! [w #f])
       (when tv
-        (fill!)
-        (cocoa (tellv tv setNeedsDisplay: #:type _BOOL #t))))
+        (refresh-editable!)
+        (cond
+          [(composing?) (set! stale? #t)]
+          [else
+           (unless (and w (not stale?) (patch! w)) (fill!))
+           (set! stale? #f)
+           (cocoa (tellv tv setNeedsDisplay: #:type _BOOL #t))])))
+    (define stale? #f)                  ; the storage fell behind the document while text was being composed
+    (define colors (hash))              ; author -> color, as the storage was last drawn
+    (define comment-list '())           ; the comments' ranges as last drawn
+    (define stored-length 0)            ; the storage's length when it last matched the document
+    (define (composing?) (and tv (cocoa (tell #:type _BOOL tv hasMarkedText))))
 
-    ;; The storage, from the document's lines: one attributed run per span, a paragraph style per
-    ;; line, the labels kept aside for drawing.
+    ;; Whether typing reaches the document: the text view takes the caret and input methods only then.
+    (define/public (refresh-editable!)
+      (when tv
+        (define yes (not (send document typing-refusal)))
+        (cocoa (unless (eq? yes (tell #:type _BOOL tv isEditable))
+                 (tellv tv setEditable: #:type _BOOL yes)))))
+
+    (define (all-colors lines)
+      (author-colors (append* (for/list ([l (in-vector lines)] #:when (line-pv l)) (para-view-spans (line-pv l))))))
+    (define (comment-list-now)
+      (comment-ranges (send document get-projection) (lambda (loc) (send document locator->position loc))))
+
+    ;; One line of the storage, as an attributed string the caller releases: its text and a newline unless
+    ;; it is the document's last, a paragraph style, and one attributed run per span. The same builder
+    ;; serves the whole document and a window of it, so the colors adapted to the page, the revisions and
+    ;; the small caps are the same either way (and `retheme!` finds them all).
+    (define (line-astring l last?)
+      (define pv (line-pv l))
+      (define spec (and pv (paragraph-spec pv)))
+      (define pstyle (paragraph-style spec))
+      (define fallback-font (font-for #f default-font-size #f #f))
+      (define text (string-append (line-text l) (if last? "" "\n")))
+      (define base-attrs (list A-para pstyle A-font fallback-font A-color (hex->color (text-hex))))
+      (define a (tell (tell (cls "NSMutableAttributedString") alloc)
+                      initWithString: (ns text) attributes: (dict base-attrs)))
+      (when pv
+        (for ([s (in-list (para-view-spans pv))])
+          (define r (adapt-run-colors (run-spec s colors) (docx-page-appearance)))
+          (define attrs (run-attributes r))
+          (tellv a addAttributes: (dict attrs)
+                 range: #:type _NSRange (make-NSRange (span-start s) (- (span-end s) (span-start s))))
+          ;; small caps: the lowercase letters at the smaller size (their glyphs become capitals)
+          (when (and (hash-ref r 'small-caps) (not (hash-ref r 'caps)))
+            (define small (scaled-font (cadr attrs) small-caps-scale))
+            (for ([rg (in-list (lowercase-stretches (line-text l) (span-start s) (span-end s)))])
+              (tellv a addAttribute: A-font value: small
+                     range: #:type _NSRange (make-NSRange (car rg) (- (cdr rg) (car rg))))))))
+      (when (line-island l)
+        (tellv a addAttributes: (dict (list A-color (hex->color (placeholder-hex))))
+               range: #:type _NSRange (make-NSRange 0 (string-length (line-text l)))))
+      a)
+
+    ;; The labels drawn in the margin: numbering labels and the placeholders of empty islands, by storage
+    ;; index. Derived from the lines alone, so a renumbering that moved no text still moves them.
+    (define (labels-of lines)
+      (list->vector
+       (append*
+        (for/list ([l (in-vector lines)])
+          (define pv (line-pv l))
+          (define spec (and pv (paragraph-spec pv)))
+          (define lbl (and spec (hash-ref spec 'label)))
+          (append
+           (if lbl
+               (let ([first-run (let ([ss (para-view-spans pv)]) (and (pair? ss) (adapt-run-colors (run-spec (car ss) colors) (docx-page-appearance))))])
+                 (list (list (line-start l) (car lbl) (caddr lbl)
+                             (if first-run (hash-ref first-run 'size) default-font-size)
+                             (and first-run (hash-ref first-run 'font))
+                             (and first-run (hash-ref first-run 'bold)))))
+               '())
+           (if (and (line-island l) (string=? (line-text l) ""))
+               (list (list (line-start l) (island-label (line-island l)) 0.0 default-font-size #f #f 'placeholder))
+               '()))))))
+
+    (define (shade-comments! out ranges from)
+      (for ([c (in-list ranges)])
+        (define s (max (car c) from))
+        (define e (min (cdr c) (+ from (cocoa (tell #:type _ulong out length)))))
+        (when (< s e)
+          (tellv out addAttribute: A-back value: (hex->color (docx-comment-fill (docx-page-appearance)))
+                 range: #:type _NSRange (make-NSRange (- s from) (- e s))))))
+
+    ;; The storage, from all of the document's lines.
     (define (fill!)
-      (define lines (send document get-lines))
-      (define colors (author-colors (append* (for/list ([l (in-list lines)] #:when (line-pv l)) (para-view-spans (line-pv l))))))
-      (define comments (comment-ranges (send document get-projection) (lambda (loc) (send document locator->position loc))))
-      (define new-labels '())
+      (define lines (send document get-line-vector))
+      (set! colors (all-colors lines))
+      (set! comment-list (comment-list-now))
+      (set! labels (labels-of lines))
       (cocoa
        (define out (tell (tell (cls "NSMutableAttributedString") alloc) init))
-       (define fallback-font (font-for #f default-font-size #f #f))
-       (define last-k (sub1 (length lines)))
-       (for ([l (in-list lines)] [k (in-naturals)])
-         (define last? (= k last-k))
-         (define pv (line-pv l))
-         (define spec (and pv (paragraph-spec pv)))
-         (define pstyle (paragraph-style spec))
-         (define text (string-append (line-text l) (if last? "" "\n")))
-         (define base-attrs (list A-para pstyle A-font fallback-font A-color (hex->color (text-hex))))
-         (define a (tell (tell (cls "NSMutableAttributedString") alloc)
-                         initWithString: (ns text) attributes: (dict base-attrs)))
-         (when pv
-           (for ([s (in-list (para-view-spans pv))])
-             (define r (adapt-run-colors (run-spec s colors) (docx-page-appearance)))
-             (define attrs (run-attributes r))
-             (tellv a addAttributes: (dict attrs)
-                    range: #:type _NSRange (make-NSRange (span-start s) (- (span-end s) (span-start s))))
-             ;; small caps: the lowercase letters at the smaller size (their glyphs become capitals)
-             (when (and (hash-ref r 'small-caps) (not (hash-ref r 'caps)))
-               (define small (scaled-font (cadr attrs) small-caps-scale))
-               (for ([rg (in-list (lowercase-stretches (line-text l) (span-start s) (span-end s)))])
-                 (tellv a addAttribute: A-font value: small
-                        range: #:type _NSRange (make-NSRange (car rg) (- (cdr rg) (car rg)))))))
-           (define lbl (hash-ref spec 'label))
-           (when lbl
-             (define first-run (let ([ss (para-view-spans pv)]) (and (pair? ss) (adapt-run-colors (run-spec (car ss) colors) (docx-page-appearance)))))
-             (set! new-labels (cons (list (line-start l) (car lbl) (caddr lbl)
-                                          (if first-run (hash-ref first-run 'size) default-font-size)
-                                          (and first-run (hash-ref first-run 'font))
-                                          (and first-run (hash-ref first-run 'bold)))
-                                    new-labels))))
-         (when (and (line-island l) (string=? (line-text l) ""))
-           (set! new-labels (cons (list (line-start l) (island-label (line-island l)) 0.0 default-font-size #f #f 'placeholder)
-                                  new-labels)))
-         (when (line-island l)
-           (tellv a addAttributes: (dict (list A-color (hex->color (placeholder-hex))))
-                  range: #:type _NSRange (make-NSRange 0 (string-length (line-text l)))))
+       (define last-k (sub1 (vector-length lines)))
+       (for ([l (in-vector lines)] [k (in-naturals)])
+         (define a (line-astring l (= k last-k)))
          (tellv out appendAttributedString: a)
          (tellv a release))
-       (for ([c (in-list comments)])
-         (tellv out addAttribute: A-back value: (hex->color (docx-comment-fill (docx-page-appearance)))
-                range: #:type _NSRange (make-NSRange (car c) (- (cdr c) (car c)))))
+       (shade-comments! out comment-list 0)
        (tellv storage beginEditing)
        (tellv storage setAttributedString: out)
        (tellv storage endEditing)
-       (tellv out release))
-      (set! labels (list->vector (reverse new-labels))))
+       (set! stored-length (tell #:type _ulong storage length))
+       (tellv out release)))
+
+    ;; The window's lines, in place of the old ones. #f when a full fill is needed instead.
+    (define (patch! w)
+      (define lines (send document get-line-vector))
+      (define os (vector-ref w 0)) (define oe (vector-ref w 1)) (define ne (vector-ref w 2))
+      (define new-colors (all-colors lines))
+      (define new-comments (comment-list-now))
+      (define delta (- ne oe))
+      (cond
+        [(not (= (cocoa (tell #:type _ulong storage length)) stored-length)) #f]
+        [(not (equal? new-colors colors)) #f]
+        [(not (equal? (outside-parts comment-list os oe delta) (outside-parts new-comments os ne 0))) #f]
+        [else
+         (set! comment-list new-comments)
+         (set! labels (labels-of lines))
+         (when (or (< os oe) (< os ne))
+           (cocoa
+            (define out (tell (tell (cls "NSMutableAttributedString") alloc) init))
+            (define last-k (sub1 (vector-length lines)))
+            (for ([k (in-range (vector-ref w 3) (vector-ref w 5))])
+              (define a (line-astring (vector-ref lines k) (= k last-k)))
+              (tellv out appendAttributedString: a)
+              (tellv a release))
+            (shade-comments! out new-comments os)
+            (tellv storage beginEditing)
+            (tellv storage replaceCharactersInRange: #:type _NSRange (make-NSRange os (- oe os)) withAttributedString: out)
+            (tellv storage endEditing)
+            (set! stored-length (tell #:type _ulong storage length))
+            (tellv out release)))
+         #t]))
 
     ;; The scroll view fills the host: autoresizing keeps it so once the host has a size, and
     ;; this sets it whenever racket/gui lays the host out (a hidden window's host starts at 0 x 0).
@@ -416,6 +525,68 @@
     ;; ---- callbacks (from the subclasses; quick, nothing that runs hooks synchronously) ----
     (define/public (selection-moved! s e)
       (queue-callback (lambda () (send document note-selection! s e))))
+
+    ;; ---- typing (rd-view-edit, #448) ----
+    ;; The text system asks to change [loc, loc+len) to str. Answer #t only while composing (marked
+    ;; text edits the storage on its own); otherwise the document does it as one operation, here and
+    ;; now (the storage and the caret are right when this returns; what may wait is queued), and the
+    ;; text system's own edit is refused.
+    (define composing-now? #f)
+    (define committing-now? #f)
+    (define compose-origin #f)            ; (start . length) of the text the composition replaces
+    (define/public (marking! on? tv-obj rep)
+      (when (and on? (not (tell #:type _BOOL tv-obj hasMarkedText)))      ; the first mark of a composition
+        (define r (if (= (NSRange-location rep) NSNotFound)
+                      (tell #:type _NSRange tv-obj selectedRange)
+                      rep))
+        (set! compose-origin (cons (NSRange-location r) (NSRange-length r))))
+      (set! composing-now? on?))
+    (define/public (committing! on?) (set! committing-now? on?))
+    (define/public (text-edit! loc len str)
+      (cond
+        [(or composing-now? committing-now?) #t]
+        [else
+         (define sel (tell #:type _NSRange tv selectedRange))
+         (send document replace-text! loc len str
+               (cons (NSRange-location sel) (+ (NSRange-location sel) (NSRange-length sel)))
+               #:defer? #t)
+         #f]))
+    ;; The composition ended with `str` at `start` in the storage. The model has not heard of it: put the
+    ;; storage back as the document has it over the lines the composition touched (all of it if the
+    ;; document moved meanwhile), then make the edit through the document, which draws the result.
+    (define/public (commit-marked! start str)
+      (define from (if compose-origin (car compose-origin) start))
+      (define replaced (if compose-origin (cdr compose-origin) 0))
+      (set! compose-origin #f)
+      (cond
+        [stale? (fill!) (set! stale? #f)]
+        [else (restore-lines! from replaced (string-length str))])
+      (define sel (cocoa (tell #:type _NSRange tv selectedRange)))
+      (send document replace-text! from replaced str
+            (cons (NSRange-location sel) (+ (NSRange-location sel) (NSRange-length sel)))
+            #:defer? #t))
+    ;; The storage over the document's lines that cover [from, from+replaced), which holds `now` characters
+    ;; there instead (the composed text), as the document says it should be.
+    (define (restore-lines! from replaced now)
+      (define lines (send document get-line-vector))
+      (define n (vector-length lines))
+      (define i0 (send document line-index-at from))
+      (define i1 (send document line-index-at (+ from replaced)))
+      (define ls (line-start (vector-ref lines i0)))
+      (define last-l (vector-ref lines i1))
+      (define le (+ (line-start last-l) (string-length (line-text last-l)) (if (= i1 (sub1 n)) 0 1)))
+      (cocoa
+       (define out (tell (tell (cls "NSMutableAttributedString") alloc) init))
+       (for ([k (in-range i0 (add1 i1))])
+         (define a (line-astring (vector-ref lines k) (= k (sub1 n))))
+         (tellv out appendAttributedString: a)
+         (tellv a release))
+       (shade-comments! out comment-list ls)
+       (tellv storage beginEditing)
+       (tellv storage replaceCharactersInRange: #:type _NSRange (make-NSRange ls (+ (- le ls) (- now replaced))) withAttributedString: out)
+       (tellv storage endEditing)
+       (set! stored-length (tell #:type _ulong storage length))
+       (tellv out release)))
 
     ;; Labels: each drawn at its paragraph's first line, at its x, on the text's baseline; only the
     ;; ones whose paragraph starts in the rectangle being drawn, so scrolling a long document does
@@ -513,7 +684,18 @@
     (super-new)
     (define/override (on-size w h) (super on-size w h) (on-resize))))
 
-(define page-margin 36.0)                 ; half an inch of paper around the text
+(define page-margin 36.0)
+(define NSNotFound #x7FFFFFFFFFFFFFFF)       ; the range location AppKit uses for "no range"
+
+;; The parts of the ranges that lie outside the window [ws, we), in the coordinates after the edit
+;; (shift moves what follows the window), sorted: a window patch is safe for the comment highlights
+;; when these are the same before and after, since what is outside is not rewritten.
+(define (outside-parts ranges ws we shift)
+  (sort (append*
+         (for/list ([r (in-list ranges)])
+           (append (if (< (car r) ws) (list (cons (car r) (min (cdr r) ws))) '())
+                   (if (> (cdr r) we) (list (cons (+ (max (car r) we) shift) (+ (cdr r) shift))) '()))))
+        (lambda (a b) (or (< (car a) (car b)) (and (= (car a) (car b)) (< (cdr a) (cdr b)))))))                 ; half an inch of paper around the text
 
 ;; The key-event% code for an NSEvent: its character without modifiers (the unshifted one, so
 ;; ⇧⌘[ is [ with Shift), or a symbol for the keys that type nothing.

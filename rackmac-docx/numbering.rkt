@@ -143,11 +143,16 @@
 
 ;; ---- the pass ----------------------------------------------------------------------------------
 
+;; A part's root parsed once: roots are immutable, and a document projected again after each edit
+;; (projection.rkt's cache) passes the same ones.
+(define parses (make-weak-hasheq))
+(define (parsed root parse) (if root (hash-ref! parses root (lambda () (parse root))) (parse root)))
+
 ;; blocks: the body in the view to number (pass (accept-all body) for the accepted view).
 ;; -> hash para-id -> label, for every numbered paragraph with an id.
 (define (numbering-labels blocks numbering-root styles-root)
-  (define-values (abstracts nums) (parse-numbering numbering-root))
-  (define styles (parse-styles styles-root))
+  (define-values (abstracts nums) (apply values (parsed numbering-root (lambda (r) (call-with-values (lambda () (parse-numbering r)) list)))))
+  (define styles (parsed styles-root parse-styles))
   (define counters (make-hash))       ; abstract id -> mutable vector of 10 (#f or count)
   (define started (make-hash))        ; (cons numId ilvl) -> #t once the num has numbered that level
   (define out (make-hash))

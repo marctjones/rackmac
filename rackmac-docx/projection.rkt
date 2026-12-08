@@ -19,7 +19,7 @@
 (provide (struct-out para-view) (struct-out table-view) (struct-out cell-view) (struct-out island-view) (struct-out span)
          (struct-out projection) (struct-out anchored-comment) (struct-out suggestion)
          (struct-out story-view) (struct-out note-view)
-         docx-projection projection-paragraphs object-char line-break-char page-break-char
+         docx-projection make-projection-cache projection-paragraphs object-char line-break-char page-break-char
          marker-names island-text)   ; ops.rkt counts offsets with the same rules
 
 (struct para-view (id label props text spans mark) #:transparent)    ; mark: #f or (list kind author date)
@@ -173,26 +173,66 @@
 
 ;; ---- the document ----------------------------------------------------------------------------
 
-(define (docx-projection d)
-  (define f (docx-formatting d))
-  (define labels (numbering-labels (docx-body d) (formatting-numbering f) (part-root d "styles")))
+
+;; A memo for projecting one document again after each edit (rd-view-edit): its formatting, kept while
+;; the package (styles, numbering, theme and settings) is the same object, and each paragraph's view and
+;; comment markers, keyed by the paragraph itself. An edit replaces only the paragraphs it changes and
+;; the model shares the rest, so a keystroke projects one paragraph; the result is the same as without
+;; the memo.
+(struct projection-cache ([parts #:mutable] [formatting #:mutable] [styles-root #:mutable] paras))
+(define (make-projection-cache) (projection-cache #f #f #f (make-weak-hasheq)))
+
+(define (docx-projection d #:cache [cache #f])
+  (define parts (docx-pkg d))
+  (define f
+    (cond
+      [(and cache (projection-cache-formatting cache) (eq? parts (projection-cache-parts cache)))
+       (projection-cache-formatting cache)]
+      [else
+       (define f (docx-formatting d))
+       (when cache
+         (hash-clear! (projection-cache-paras cache))
+         (set-projection-cache-parts! cache parts)
+         (set-projection-cache-formatting! cache f)
+         (set-projection-cache-styles-root! cache (part-root d "styles")))
+       f]))
+  (define memo (and cache (projection-cache-paras cache)))
+  (define styles-root (if cache (projection-cache-styles-root cache) (part-root d "styles")))
+  (define labels (numbering-labels (docx-body d) (formatting-numbering f) styles-root))
   (define starts (make-hash))
   (define ends (make-hash))
   (define refs (make-hash))
   (define counter 0)
   (define (next-id!) (set! counter (add1 counter)) (format "s~a" counter))
-  (define suggestions '())
-  (define (add-suggestions! ss) (set! suggestions (append suggestions ss)))
+  (define suggestions '())                ; in reverse
+  (define (add-suggestions! ss) (set! suggestions (append (reverse ss) suggestions)))
+  ;; A paragraph's view and its comment markers, from the memo when it holds the paragraph. The label
+  ;; is attached afterwards (project-para only stores it), so renumbering keeps each view's text and
+  ;; spans the same objects, which is what the view's line diff compares.
+  (define (para-view-of b label)
+    (define hit (and memo (hash-ref memo b #f)))
+    (define on-comment
+      (lambda (what cid off)
+        (define h (case what [(start) starts] [(end) ends] [else refs]))
+        (unless (hash-has-key? h cid) (hash-set! h cid (cons (para-id b) off)))))
+    (define pv
+      (cond
+        [hit
+         (for ([ev (in-list (cdr hit))]) (apply on-comment ev))
+         (car hit)]
+        [else
+         (define events '())
+         (define pv (project-para f b #f (lambda ev (set! events (cons ev events)) (apply on-comment ev))))
+         (when memo (hash-set! memo b (cons pv (reverse events))))
+         pv]))
+    (if label (struct-copy para-view pv [label label]) pv))
   (define (project-blocks bs)
     (filter values
             (for/list ([b (in-list bs)])
               (cond
                 [(para? b)
                  (define id (para-id b))
-                 (define pv (project-para f b (hash-ref labels id #f)
-                                          (lambda (what cid off)
-                                            (define h (case what [(start) starts] [(end) ends] [else refs]))
-                                            (unless (hash-has-key? h cid) (hash-set! h cid (cons id off))))))
+                 (define pv (para-view-of b (hash-ref labels id #f)))
                  (add-suggestions! (paragraph-suggestions pv next-id!))
                  (let ([pc (and (para-ppr b) (x-kid (para-ppr b) 'w:pPrChange))])
                    (when pc
@@ -232,7 +272,7 @@
       (define r (hash-ref refs id #f))
       (anchored-comment c (or s r) (or e s r))))
   (define-values (stories notes) (project-stories d f project-blocks))
-  (projection blocks comments suggestions stories notes))
+  (projection blocks comments (reverse suggestions) stories notes))
 
 ;; ---- headers, footers, notes ---------------------------------------------------------------
 

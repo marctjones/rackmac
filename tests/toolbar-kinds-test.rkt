@@ -80,7 +80,7 @@
              docling-underline insert-link docling-type-menu -docling-list-bulleted -docling-list-numbered
              toggle-docling-labels toggle-docling-source command-palette)
     (docling-json new-note open-file -save -copy find -toggle-docling-labels toggle-docling-source command-palette)
-    (docx new-note open-file -save -undo -redo -cut copy -paste find docx-previous-change docx-next-change
+    (docx new-note open-file -save -undo -redo cut copy paste find docx-previous-change docx-next-change
           -docx-accept-change -docx-reject-change docx-markup-menu toggle-comments command-palette)
     (docx-in-word new-note open-file -save copy find docx-previous-change docx-next-change docx-markup-menu
                   toggle-comments command-palette)))

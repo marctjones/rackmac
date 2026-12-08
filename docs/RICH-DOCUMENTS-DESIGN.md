@@ -23,7 +23,63 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (updated 2026-10-21)
+## Status and next steps (updated 2026-12-08)
+
+### rd-view-edit (#448) built: typing in the `.docx` view (2026-12-08)
+
+**Branch `claude/rd-view-edit`** (cut from `claude/xenodochial-northcutt-f7b5f3`, whose two commits `bbfed23` projection
+cache and `9613fb2` track handlers it keeps, with `main` at `20ba9b7` merged in; not pushed, not merged). TRACKS.md's
+"in flight" line should name this branch. What it does, in the brief's order:
+
+1. **Per-paragraph re-projection.** `docx-document%` projects with the cache and `line-window` finds the lines that
+   differ (`equal?` on the line fields, `eq?` for an untouched paragraph's view); `project!` returns the window
+   `(os oe ne first old-end new-end)`. The tab's mirror is patched in that window (delete, insert), and the view
+   (`refill!`, `patch!`) replaces only that storage range with the same per-line builder the full fill uses, so
+   `adapt-run-colors` stays on every run and `retheme!` is unchanged. It falls back to a full fill when who-is-which-colour
+   changes, when a comment highlight reaches outside the window and differs there, or when the storage is not the
+   document's (marked text under way). Two core changes make the cache hit: `diff-documents` compares aligned
+   paragraphs pairwise, and `resolve-para` returns an untouched paragraph as itself. Measured on 4,000 paragraphs
+   (tests/docx-edit-test.rkt prints them): a keystroke about 10 ms against about 50 ms for a projection from scratch;
+   one Accept about 14 ms (it was 0.65 s). The tests compare ratios, so load does not fail them.
+2. **Interception.** The delegate's `shouldChangeTextInRange:replacementString:` calls `docx-view%` `text-edit!`, which
+   gives the document `replace-text!` (start, length, string, the caret as the view has it) and answers NO. One
+   `edit-group`: the string goes in at the range's end (Return is `split-paragraph`), then the range is deleted;
+   untracked or tracked (`set-track-changes!` installs `tracking-handlers` with the `author-name` setting: the seam
+   for #497, not its toggle). The caret comes from the result, not from arithmetic: after the new text, or, for a
+   tracked deletion, before it for Backspace and after it for Delete or a selection. Typing a single character that
+   continues the last typed one merges into one undo step (`merge-last-undo`); a move of the caret ends the run.
+   The model and the native view are updated in the callback; everything that may wait (the tab mirror, hooks,
+   messages, the modified flag) is queued in order, because ObjC callbacks run in atomic mode. `insert`, `delete`,
+   `cut`, `paste` of `document<%>` are now `replace-text!` calls; undo and redo are the core's.
+3. **Marked text.** `setMarkedText:`, `insertText:` and `unmarkText` are overridden: while composing, the storage is
+   edited by the text system and the model hears nothing; the commit puts the storage back as the document has it over
+   the lines touched (`restore-lines!`) and makes one `replace-text!`. A refill during composition is deferred.
+4. **Autosave, restore, flip.** The tab mirror's edits fire `'text-changed`, so autosave is scheduled by typing
+   (no change to recovery.rkt, Track 0's). A tab marked modified from outside (a restore from a backup) now makes its
+   document say so until Save (`mark-modified-by-tab!`, lang-docx.rkt). `docx-editing-enabled` is on by default; after
+   Save a Copy of a tab that was read-only because Word had the original open, the copy is editable.
+5. **Tests.** tests/docx-edit-test.rkt (model: typing, Return, join, paste, caret, coalescing, track mode, refusals, a
+   random oracle against a projection from scratch, the 4,000-paragraph timings) and tests/docx-view-edit-test.rkt
+   (**spike checks 6, 7 and 8, through the `NSTextView`**: `insertText:`, `deleteBackward:`, `setMarkedText:`,
+   `unmarkText`; the patched storage equals a full fill). Tests of the editing-off state now say so
+   (`(parameterize ([docx-editing-enabled #f]) ...)`).
+
+**Left, in order:** `rd-surface-edit` and #449 (formatting commands: toggles against `run-format`); `rd-track` (#497:
+the Track Changes on/off command and indicator on top of `set-track-changes!`; the banner's "Edit Anyway" for
+protected documents and the tracked-changes-only case); `rd-comments-edit` (#499); `rd-footnotes`; `rd-tables`;
+Backspace at a table cell's start and a delete across cells are refused by the core with its sentence (not tested in
+the view); the read-side rows of the earlier brief. Known limits: an input method's composition that replaces a
+selection restores correctly only for a selection inside the lines it touches; typing in a header, footnote or
+comment text is not offered (the view shows the body); drag-and-drop of text inside the view goes through the same
+`replace-text!` as a delete and an insert (two steps).
+
+**Checks only the owner can make** (not done; the headless tests drive the view's methods, not a keyboard):
+1. Japanese or Chinese input, the accent popup, dictation, autocorrect, smart quotes and text replacement in the
+   `.docx` view (#505): marked text shows, the commit lands once, ⌘Z undoes it as one step, nothing odd in the status
+   bar.
+2. ⌘S, ⌘W, ⌘Z, ⇧⌘Z reach the menus while the view has focus (#505); a real click into the text and out again.
+3. Word opens a file saved after typing, Return, deleting and tracked typing without a repair prompt (#506).
+4. A long document (the 200-page one): typing feels immediate; scrolling after an edit does not stall.
 
 ### Hand-over (2026-10-21): start here
 

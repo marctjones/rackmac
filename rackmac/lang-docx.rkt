@@ -23,9 +23,9 @@
 ;; Short: the banner's message% is as wide as its text, and a wider one widens the window.
 (define docx-typing-refusal "Typing is not available yet. Accept or reject changes, then Save.")
 
-;; Off until the view can edit (rd-view-edit, #448): every .docx opens refusing typing, with that reason.
+;; On since rd-view-edit (#448). Off, every .docx opens refusing typing, with that reason (tests turn it off).
 ;; A Word owner file makes the tab read-only with its own reason, which stays once editing is on.
-(define docx-editing-enabled (make-parameter #f))
+(define docx-editing-enabled (make-parameter #t))
 
 ;; ---- Word's owner file --------------------------------------------------------------------------
 
@@ -129,7 +129,20 @@
              (when d
                (send d note-saved!)
                (define p (send b get-path))
-               (send b local-set! 'docx-disk-stamp (and p (file-stamp p))))))
+               (send b local-set! 'docx-disk-stamp (and p (file-stamp p)))
+               ;; Save a Copy of a document that was read-only because Word had the original open: the copy
+               ;; is nobody else's, so the tab is editable again (any other reason stays).
+               (define why (send b read-only-reason))
+               (when (and why p (regexp-match? #rx"^Read-only: Word has this document open" why)
+                          (not (docx-owner-file-reason p)))
+                 (send b set-read-only! #f)
+                 (send b lock #t)             ; the tab's text is derived: never typed into
+                 (send d refresh-typing!)))))
+;; A tab marked modified from outside (a restore from a backup, recovery.rkt) makes its document say so too.
+(add-hook! 'buffer-modified-changed
+           (lambda (b)
+             (define d (docx-document-of b))
+             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
 
 ;; The Outline (headings are a Language capability, headings.rkt): the paragraphs whose style gives them
 ;; an outline level, as Word's Navigation pane lists them (Heading 1 is level 0 there, 1 here; a Title

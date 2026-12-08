@@ -42,7 +42,7 @@
   (check-true (docx-sniff head))
   (check-false (docx-sniff #"PK\3\4[Content_Types].xml xl/workbook.xml") "a spreadsheet is not a Word document")
   (check-false (docx-sniff #"plain text"))
-  (define b (open! redline))
+  (define b (parameterize ([docx-editing-enabled #f]) (open! redline)))
   (check-eq? (send b get-mode) 'docx-mode)
   (define d (current-document))
   (check-true (is-a? d docx-document%))
@@ -179,7 +179,7 @@
   (kill-buffer! b))
 
 (test-case "Copy, Select All and Find act on the Word document"
-  (define b (open! redline))
+  (define b (parameterize ([docx-editing-enabled #f]) (open! redline)))
   (define d (current-document))
   (send d set-position 0 10)
   (run-command 'copy)
@@ -268,7 +268,7 @@
   (check-equal? (length rows) 3)
   (check-equal? (map caddr rows) (list '("rd3" . 4) '("rd5" . 0) #f))
   (check-equal? (cadr (car rows)) "Sales")
-  (define b (open! redline))
+  (define b (parameterize ([docx-editing-enabled #f]) (open! redline)))
   (define v (main-document-view))
   (define banner (send v get-banner))
   (check-true (send banner shown?))

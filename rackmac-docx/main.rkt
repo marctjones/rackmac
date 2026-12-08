@@ -4,7 +4,7 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "page.rkt"
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "track.rkt" "page.rkt"
          (only-in "objects.rkt" what-label what-status))
 
 (define loc/c (cons/c string? exact-nonnegative-integer?))
@@ -49,7 +49,8 @@
           [docx-formatting (-> docx? formatting?)]
           [paragraph-format (-> formatting? para? hash?)]
           [run-format (-> formatting? para? run? hash?)]
-          [docx-projection (-> docx? projection?)]
+          [docx-projection (->* (docx?) (#:cache any/c) projection?)]
+          [make-projection-cache (-> any/c)]
           [projection-paragraphs (-> list? (listof para-view?))]
           [docx-report (-> docx? (listof content-item?))]
           [report-warnings (-> (listof content-item?) (listof content-item?))]
@@ -86,6 +87,8 @@
           [edit-group (-> edit-state? (-> edit-state? (values edit-state? changes?)) (values edit-state? changes?))]
           [merge-changes (-> changes? changes? changes?)]
           [set-tracking (-> edit-state? (or/c #f hash?) edit-state?)]
+          [tracking-handlers (-> (or/c string? (-> any/c)) hash?)]
+          [merge-last-undo (-> edit-state? edit-state?)]
           [commit-docx (-> edit-state? docx? (values edit-state? changes?))]
           [call-with-id-source (-> docx? (-> any) any)]
           [scrub-package (->* (docx?) (#:revisions (or/c 'keep 'accept 'reject) #:comments? boolean? #:authors? boolean?
