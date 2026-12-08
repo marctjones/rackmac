@@ -267,14 +267,15 @@
     (define host (new host-panel% [parent this] [on-resize (lambda () (sync-frame!))]))
     (define storage #f) (define lm #f) (define tc #f) (define scroll #f) (define tv #f) (define delegate #f)
     (define labels (vector))            ; by storage index: (list index text x size font bold [placeholder])
-    (define drawn 0)
+    (define drawn (make-hasheqv))                 ; storage index -> #t, for the labels drawn since the last reset
     (define geometry (docx-page-geometry (send document get-model)))
     (define paper-x 0.0) (define paper-w 0.0)       ; across the text view, set by layout-page!
     (define/public (paper-span) (values paper-x paper-w))
     (define/public (get-storage) storage)
     (define/public (get-text-view) tv)
-    (define/public (labels-drawn) drawn)          ; since the last reset: AppKit may draw in pieces
-    (define/public (reset-labels-drawn!) (set! drawn 0))
+    (define/public (labels-drawn) (hash-count drawn)) ; distinct labels since the last reset: AppKit may draw in
+                                                      ; pieces or twice (a cache-display pass), so passes are not counted
+    (define/public (reset-labels-drawn!) (hash-clear! drawn))
     (define/public (get-labels) (vector->list labels))
     (define/public (get-host) host)
 
@@ -615,7 +616,7 @@
           (define x (+ (NSPoint-x origin) (list-ref lb 2)))
           (define y (+ (NSPoint-y origin) (NSPoint-y (NSRect-origin frag)) (NSPoint-y loc) (- ascender)))
           (tellv (ns (list-ref lb 1)) drawAtPoint: #:type _NSPoint (make-NSPoint x y) withAttributes: attrs)
-          (set! drawn (add1 drawn)))))
+          (hash-set! drawn idx #t))))
 
     ;; The first label at or after storage index i (labels are in index order).
     (define (first-label-at i)
