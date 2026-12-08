@@ -145,10 +145,10 @@
   (check-equal? (map para-mark-revision (all-paragraphs (docx-body (d-of (op1 join-paragraphs st0 "A1"))))) '(del #f #f)
                 "join-paragraphs is a deleted mark too"))
 
-(test-case "track mode: accept and reject still work, formatting is refused for now, undo restores"
+(test-case "track mode: accept and reject still work, formatting is a tracked change (rule 6, format-test.rkt), undo restores"
   (define st0 (tracked (p "A1" (r "Pay ") (ins 5 "Sam" (r "all ")) (r "fees."))))
   (check-equal? (para-text (car (all-paragraphs (docx-body (d-of (op1 accept st0 'all)))))) "Pay all fees.")
-  (check-true (refused? (lambda () (set-run-property st0 '(("A1" . 0) . ("A1" . 3)) 'w:b #t))))
+  (check-true (regexp-match? #rx"rPrChange" (x->string (block->x (car (all-paragraphs (docx-body (d-of (op1 set-run-property st0 '(("A1" . 0) . ("A1" . 3)) 'w:b #t)))))))) "formatting is recorded as a change")
   (define s1 (op1 insert-text st0 '("A1" . 0) "Then "))
   (check-equal? (docx-body (d-of (op1 undo s1))) (docx-body (d-of st0)))
   (check-equal? (op1 undo s1) (op1 undo s1))
