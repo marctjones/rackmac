@@ -12,7 +12,7 @@
 (define target/c (or/c string? (listof string?) range/c))
 
 (provide selection-format paragraph-state toggle-run-format set-alignment change-indent set-line-spacing toggle-space
-         style-id-for paragraph-style-ids set-paragraph-style list-kind-of toggle-list change-list-level (struct-out para-state)
+         style-id-for paragraph-style-ids set-paragraph-style list-kind-of toggle-list change-list-level set-hyperlink hyperlink-at (struct-out para-state)
          (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          (struct-out x) (struct-out xcomment) (struct-out xpi)

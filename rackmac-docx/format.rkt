@@ -24,7 +24,7 @@
          toggle-run-format
          set-alignment change-indent set-line-spacing toggle-space
          style-id-for paragraph-style-ids set-paragraph-style
-         list-kind-of toggle-list change-list-level
+         list-kind-of toggle-list change-list-level set-hyperlink hyperlink-at
          (struct-out para-state))
 
 ;; ---- reading the document ----------------------------------------------------------------------
@@ -339,3 +339,92 @@
                               (x 'Relationships (list (cons 'xmlns "http://schemas.openxmlformats.org/package/2006/relationships")) (list new-rel)) '())))]))
   (define-values (st2 ch) (commit-docx st (struct-copy docx d [pkg pk3])))
   (values st2 num-id))
+
+;; ---- links -------------------------------------------------------------------------------------
+
+(define hyperlink-type "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink")
+
+;; The address of the external link that holds position loc, or #f.
+(define (hyperlink-at st loc)
+  (define d (edit-state-docx st))
+  (define p (para-by-id d (car loc)))
+  (define v (hash-ref (current-views d) (car loc) #f))
+  (define sp (and v (for/first ([sp (in-list (para-view-spans v))]
+                                #:when (and (span-link sp) (<= (span-start sp) (cdr loc)) (<= (cdr loc) (span-end sp))))
+               sp)))
+  (define link (and sp (span-link sp)))
+  (cond
+    [(not link) #f]
+    [else (define r (for/first ([r (in-list (part-rels (docx-pkg d) (docx-main d)))] #:when (equal? (rel-id r) link)) r))
+          (if r (rel-target r) link)]))
+
+;; The relationship id for an external address, adding it to the main part's rels when new.
+(define (with-link-rel d url)
+  (define pk (docx-pkg d))
+  (define main (docx-main d))
+  (define rels (part-rels pk main))
+  (define existing (for/first ([r (in-list rels)] #:when (and (equal? (rel-type r) hyperlink-type) (equal? (rel-target r) url) (equal? (rel-mode r) "External"))) r))
+  (cond
+    [existing (values d (rel-id existing))]
+    [else
+     (define n (add1 (for/fold ([m 0]) ([r (in-list rels)])
+                       (define k (let ([mt (regexp-match #px"^rId([0-9]+)$" (or (rel-id r) ""))]) (and mt (string->number (cadr mt)))))
+                       (if k (max m k) m))))
+     (define id (format "rId~a" n))
+     (define rels-part (rels-name main))
+     (define rx (package-xdoc pk rels-part))
+     (define new-rel (x 'Relationship (list (cons 'Id id) (cons 'Type hyperlink-type) (cons 'Target url) (cons 'TargetMode "External")) '()))
+     (define pk2 (package-set pk rels-part
+                              (if rx
+                                  (struct-copy xdoc rx [root (struct-copy x (xdoc-root rx) [kids (append (x-kids (xdoc-root rx)) (list new-rel))])])
+                                  (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '()
+                                        (x 'Relationships (list (cons 'xmlns "http://schemas.openxmlformats.org/package/2006/relationships")) (list new-rel)) '()))))
+     (values (struct-copy docx d [pkg pk2]) id)]))
+
+;; Makes the text of range (inside one paragraph) a link to `url`; a #f url takes the link off. Runs get
+;; the document's "Hyperlink" character style, or blue and underlined when it has none. Not in track mode.
+(define (set-hyperlink st range url)
+  (when (edit-state-track st) (refuse "links are not tracked yet: turn Track Changes off to add or remove one"))
+  (define d (edit-state-docx st))
+  (define pieces (range-pieces d range))
+  (unless (= (length pieces) 1) (refuse "a link goes on text within one paragraph"))
+  (define pc (car pieces))
+  (define s (cadr pc))
+  (define e (caddr pc))
+  (when (= s e) (refuse "select the text to make into a link"))
+  (define-values (d1 rid) (if url (with-link-rel d url) (values d #f)))
+  (define char-style (for/first ([st (in-hash-values (styles-table (styles-of d)))]
+                                 #:when (and (equal? (style-type st) "character") (string-ci=? (or (style-name st) "") "Hyperlink")))
+                       (style-id st)))
+  (define (style-run r)
+    (define rpr (run-rpr r))
+    (define r1 (set-rpr-property rpr 'w:rStyle (and url char-style char-style)))
+    (define r2 (if (and url (not char-style))
+                   (set-rpr-property (set-rpr-property r1 'w:color '((w:val . "0563C1"))) 'w:u "single")
+                   (if (and (not url) (not char-style))
+                       (set-rpr-property (set-rpr-property r1 'w:color #f) 'w:u #f)
+                       r1)))
+    (struct-copy run r [rpr r2]))
+  (define table
+    (hash (para-id (car pc))
+          (lambda (p)
+            (define-values (L rest) (let-values ([(l r sp) (cut-kids (para-kids p) '() s)]) (values l r)))
+            (define-values (M R) (let-values ([(l r sp) (cut-kids rest '() (- e s))]) (values l r)))
+            (define (link-wrap? k) (and (wrap? k) (eq? (wrap-name k) 'w:hyperlink)))
+            (define (plain? k) (or (and (run? k) (extendable? k)) (and (x? k) (memq (x-name k) marker-names))))
+            (define new-m
+              (cond
+                [(and (= (length M) 1) (link-wrap? (car M)))             ; the range is a whole link: change or remove it
+                 (define w (car M))
+                 (define inner (map (lambda (k) (if (run? k) (style-run k) k)) (wrap-kids w)))
+                 (if url
+                     (list (struct-copy wrap w [attrs (cons (cons 'r:id rid) (filter (lambda (a) (not (memq (car a) '(r:id w:anchor)))) (wrap-attrs w)))]
+                                        [kids inner]))
+                     inner)]
+                [(andmap plain? M)
+                 (cond [url (list (wrap 'w:hyperlink (list (cons 'r:id rid) (cons 'w:history "1"))
+                                        (map (lambda (k) (if (run? k) (style-run k) k)) M)))]
+                       [else M])]
+                [else (refuse "that text cannot be made a link (it holds a field, a link or a tracked change)")]))
+            (struct-copy para p [kids (append L new-m R)]))))
+  (commit-docx st (with-body d1 (replace-paragraphs (docx-body d1) table))))
