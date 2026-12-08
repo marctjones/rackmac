@@ -20,6 +20,7 @@
          "command.rkt" "editor.rkt" "toolbar.rkt" "frame.rkt" "keymap.rkt"
          (only-in "document-kind.rkt" docx-document?)
          "docx-document.rkt"
+         (only-in "md-format.rkt")       ; Bold, Italic, Strikethrough and Insert Link, which a .docx shares (inline-format)
          (only-in "docx-lib.rkt" selection-format paragraph-state toggle-run-format set-alignment change-indent
                   set-line-spacing toggle-space style-id-for set-paragraph-style
                   toggle-list set-hyperlink hyperlink-at para-state-list-kind))

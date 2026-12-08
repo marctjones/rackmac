@@ -217,7 +217,7 @@
   (check-true (send v key-down! (key "z" 6 (arithmetic-shift 1 20))) "⌘Z is bound: taken")
   (pump)
   (check-equal? (send d document-text) (send b get-text) "and does nothing, since Undo does not apply")
-  (check-false (send v key-down! (key "j" 38 (arithmetic-shift 1 20))) "an unbound command key stays with the view")
+  (check-false (send v key-down! (key "y" 16 (arithmetic-shift 1 20))) "an unbound command key stays with the view (⌘J is Justify since #449)")
   (kill-buffer! b))
 
 (test-case "closing the tab frees the native view"
