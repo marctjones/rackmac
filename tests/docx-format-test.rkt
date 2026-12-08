@@ -115,6 +115,8 @@
   (check-true (contains? (xml-of "00000001") "<w:jc w:val=\"center\"/>"))
   (check-equal? (key-command (current-buffer) "Mod-e") 'docx-align-center)
   (check-equal? (key-command (current-buffer) "Mod-l") 'docx-align-left)
+  (check-equal? (key-command (current-buffer) "Mod-]") 'docx-indent-more)
+  (check-equal? (key-command (current-buffer) "Mod-[") 'docx-indent-less)
   (run! 'docx-indent-more)
   (check-true (contains? (xml-of "00000001") "w:left=\"720\""))
   (run! 'docx-line-double)
@@ -231,3 +233,15 @@
   (define note-names (map car (filter pair? (format-menu-labels))))
   (check-not-false (member "Heading 1" note-names))
   (for ([n '("Underline" "Center" "Increase Indent" "Normal")]) (check-false (member n note-names) (format "~a is not in a note's Format menu" n))))
+
+(test-case "taking a paragraph out of a list renumbers the untouched paragraphs after it, in the patched view"
+  (open-sample)
+  (select! 2 2) (run! 'docx-numbered-list)
+  (select! 60 60) (run! 'docx-numbered-list)        ; paragraph two, labelled 2.
+  (define two (map (lambda (l) l) (send (view) get-labels)))
+  (select! 2 2) (run! 'docx-numbered-list)           ; off for paragraph one: paragraph two becomes 1.
+  (define after (send (view) get-labels))
+  (check-equal? (length after) 1)
+  (send (view) refill!)
+  (check-equal? (send (view) get-labels) after "the patched labels are what a full fill draws")
+  (check-not-equal? after two "the label of the paragraph nobody touched changed"))
