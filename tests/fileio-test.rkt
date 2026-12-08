@@ -110,3 +110,34 @@
   (for ([bs (list #"" #"\r" #"\r\n" #"a\r" #"\r\r\n" #"a\nb" #"a\r\nb\rc\n\r" #"x\r\n\r\n\ry")])
     (define-values (text enc eol note) (decode-file bs))
     (check-equal? text (regexp-replace* #rx"\r\n?" (bytes->string/utf-8 bs) "\n") (format "~s" bs))))
+
+(test-case "Windows-1252: bytes 0x80-0x9F decode as cp1252, round-trip, and are remembered (#434)"
+  (define smart #"\223quoted\224 \226 \200 5 caf\351\r\n")
+  (define-values (text enc eol note) (decode-file smart))
+  (check-equal? text "\u201Cquoted\u201D \u2013 \u20AC 5 caf\u00E9\n")
+  (check-eq? enc 'windows-1252)
+  (check-equal? eol "\r\n")
+  (check-regexp-match #rx"Windows-1252" note)
+  (check-equal? (encoding-label enc) "Windows-1252")
+  (check-equal? (encode-text text enc eol) smart "Save writes the same bytes")
+  (check-equal? (encode-text "new \u201Cx\u201D" 'windows-1252 "\n") #"new \223x\224")
+  (check-exn (lambda (e) (and (exn:fail:rackmac-encoding? e) (regexp-match? #rx"Windows-1252" (exn-message e))))
+             (lambda () (encode-text "\u4E2D" 'windows-1252 "\n")))
+  (check-exn exn:fail:rackmac-encoding? (lambda () (encode-text "\u0080" 'windows-1252 "\n"))
+             "U+0080 has no cp1252 byte of its own"))
+
+(test-case "Windows-1252: the five undefined bytes map to U+0081 etc. and round-trip"
+  (for ([b '(#x81 #x8D #x8F #x90 #x9D)])
+    (define bs (bytes 97 b 98))
+    (define-values (text enc eol note) (decode-file bs))
+    (check-eq? enc 'windows-1252)
+    (check-equal? text (string #\a (integer->char b) #\b))
+    (check-equal? (encode-text text enc eol) bs))
+  (define all (apply bytes (for/list ([i 256] #:unless (zero? i)) i)))
+  (define-values (t e n) (decode-text (bytes-append all #"\377")))
+  (check-eq? e 'windows-1252)
+  (check-equal? (encode-text t e "\n") (bytes-append all #"\377") "every non-NUL byte survives"))
+
+(test-case "Windows-1252: a file with no bytes 0x80-0x9F stays Latin-1; valid UTF-8 is untouched"
+  (check-eq? (cadr (call-with-values (lambda () (decode-file #"caf\351")) list)) 'latin-1)
+  (check-eq? (cadr (call-with-values (lambda () (decode-file #"\342\200\234x")) list)) 'utf-8))
