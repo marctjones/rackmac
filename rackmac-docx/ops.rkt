@@ -598,15 +598,26 @@
                   (diff-documents old new))]))
 
 (define (diff-documents old new)
-  (define (index d) (for/hash ([p (in-list (all-paragraphs (docx-body d)))] #:when (para-id p)) (values (para-id p) p)))
-  (define o (index old))
-  (define n (index new))
-  (changes (for/list ([p (in-list (all-paragraphs (docx-body new)))]
-                      #:when (and (para-id p) (let ([q (hash-ref o (para-id p) #f)]) (not (and q (equal? q p))))))
-             (para-id p))
-           (for/list ([p (in-list (all-paragraphs (docx-body old)))]
-                      #:when (and (para-id p) (not (hash-has-key? n (para-id p)))))
-             (para-id p))))
+  (define ops (all-paragraphs (docx-body old)))
+  (define nps (all-paragraphs (docx-body new)))
+  (cond
+    ;; The usual case, an edit inside paragraphs: the same paragraphs in the same order, so compare them
+    ;; pairwise (eq? first: an untouched paragraph is the same object), without indexing either document.
+    [(and (= (length ops) (length nps)) (for/and ([a (in-list ops)] [b (in-list nps)]) (equal? (para-id a) (para-id b))))
+     (changes (for/list ([a (in-list ops)] [b (in-list nps)]
+                         #:when (and (para-id b) (not (or (eq? a b) (equal? a b)))))
+                (para-id b))
+              '())]
+    [else
+     (define (index ps) (for/hash ([p (in-list ps)] #:when (para-id p)) (values (para-id p) p)))
+     (define o (index ops))
+     (define n (index nps))
+     (changes (for/list ([p (in-list nps)]
+                         #:when (and (para-id p) (let ([q (hash-ref o (para-id p) #f)]) (not (and q (equal? q p))))))
+                (para-id p))
+              (for/list ([p (in-list ops)]
+                         #:when (and (para-id p) (not (hash-has-key? n (para-id p)))))
+                (para-id p)))]))
 
 (define (plain-insert-text st loc text)
   (unless (loc? loc) (refuse "a place is (paragraph-id . offset)"))
