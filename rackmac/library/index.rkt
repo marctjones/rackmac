@@ -40,10 +40,11 @@
 ;;   (library-index-dates #:path #:from #:to #:keyword)
 ;;                                        -> (listof index-date?)        ; path date keyword pos
 ;;       line context: every ISO date written in a note, by date then path.
-;;   (library-index-search text #:limit #:open #:close)
+;;   (library-index-search text #:limit #:open #:close #:phrase?)
 ;;                                        -> (listof index-hit?)         ; path title snippet
 ;;       full-text search, best first; `text` is plain words (never FTS syntax: each word is
-;;       quoted, the last one matches as a prefix); the snippet (one line) marks matches with
+;;       quoted, the last one matches as a prefix; #:phrase? #t instead matches the words together, in
+;;       order, as written: "Smith matter" and not "matter ... Smith"); the snippet (one line) marks matches with
 ;;       #:open/#:close (default "[" "]").
 ;;   (library-index-ready?)               -> boolean?                    ; the first pass is done
 ;;
@@ -527,16 +528,18 @@
 
 ;; Plain words to an FTS5 query: each word a quoted string (so no word is ever FTS syntax), the
 ;; last one a prefix. #f when there are no words.
-(define (fts-query text)
+(define (fts-query text [phrase? #f])
   (define words (string-split text))
   (and (pair? words)
+       (if phrase?
+           (string-append "\"" (string-replace (string-join words " ") "\"" "\"\"") "\"")   ; one phrase, words in order
        (string-join (for/list ([w (in-list words)] [i (in-naturals 1)])
                       (string-append "\"" (string-replace w "\"" "\"\"") "\"" (if (= i (length words)) "*" "")))
-                    " ")))
+                    " "))))
 
-(define (library-index-search text #:limit [limit 50] #:open [open "["] #:close [close "]"]
+(define (library-index-search text #:limit [limit 50] #:open [open "["] #:close [close "]"] #:phrase? [phrase? #f]
                               #:index [idx (current-library-index)])
-  (define q (fts-query text))
+  (define q (fts-query text phrase?))
   (cond
     [(not q) '()]
     [(and idx (library-index-fts? idx))
