@@ -91,6 +91,7 @@
      (define pos (send b get-start-position))
      (send b load-path! p)
      (send b set-position (min pos (send b last-position)))
+     (run-hook 'after-reload b)             ; external-change.rkt (#79) notes the file's new state
      (run-hook 'buffers-changed)
      #t]))
 
