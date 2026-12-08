@@ -32,14 +32,18 @@
       (string-replace (string-replace (string-replace s "\r\n" "<br>") "\n" "<br>") "\r" "<br>")
       s))
 
+;; The cell as written and the text it decoded to. Its own struct, so a cell that came from another format
+;; (a CSV token, a Docling object) is never mistaken for Markdown source.
+(struct mdsrc (src text))
+
 (define (source-cell src)
   (define text (decode-markdown-cell src))
-  (make-cell text #:extra (cons src text)))
+  (make-cell text #:extra (mdsrc src text)))
 
 (define (cell->source c)
   (define x (cell-extra c))
-  (if (and (pair? x) (string? (car x)) (equal? (cdr x) (cell-text c)))
-      (car x)
+  (if (and (mdsrc? x) (equal? (mdsrc-text x) (cell-text c)))
+      (mdsrc-src x)
       (encode-markdown-cell (cell-text c))))
 
 ;; ---- the model ---------------------------------------------------------------------------------

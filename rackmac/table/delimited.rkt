@@ -24,7 +24,7 @@
 (require racket/list racket/string racket/unsafe/ops "model.rkt")
 (provide (struct-out dialect) (struct-out unclosed-quote)
          csv-dialect tsv-dialect dialect-tag dialect-for-extension sniff-dialect
-         read-delimited write-delimited table->delimited-text)
+         read-delimited write-delimited table->delimited-text delimited-source)
 
 ;; delimiter and quote are characters; style is how fields are quoted: 'minimal (only where the content
 ;; needs it), 'all, 'text (everything but numbers) or 'mixed (no rule; an edited cell keeps its old way).
@@ -315,3 +315,8 @@
 (define (table->delimited-text t #:dialect [d #f])
   (define-values (text slice) (write-delimited t #:dialect d))
   text)
+
+;; The `source` a reader makes for `text` in dialect d: what `table-rebase!` takes together with the slices
+;; `write-delimited` reports, once the text has been written to a file.
+(define (delimited-source text d)
+  (source text (make-parse (dialect-delimiter d) (dialect-quote d)) (dialect-tag d)))

@@ -211,8 +211,8 @@
   d1)
 
 ;; The `tables[i]` object for the table: the original item with `data` replaced, or a new table item.
-(define (docling-table->item t #:index [index 0])
-  (define item (table-meta-ref t 'docling-item))
+(define (docling-table->item t #:index [index 0] #:fresh? [fresh? #f])
+  (define item (and (not fresh?) (table-meta-ref t 'docling-item)))
   (define data (docling-table-data t))
   (if item
       (jset item "data" data)
@@ -249,7 +249,7 @@
 (define (table->docling-jdoc t #:name [name "table"])
   (define cap (let ([c (table-meta-ref t 'caption)]) (and (string? c) (positive? (string-length c)) c)))
   (define t-item
-    (let ([i (docling-table->item t #:index 0)])
+    (let ([i (docling-table->item t #:index 0 #:fresh? #t)])   ; its refs point into the document it came from
       (if cap
           (jset (jset i "children" (list (obj "$ref" "#/texts/0"))) "captions" (list (obj "$ref" "#/texts/0")))
           i)))
