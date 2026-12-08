@@ -513,7 +513,7 @@ TEMPLATE
   #:aliases ("exit" "close app" "quit application")
   #:help "Close Rackmac, asking to save unsaved changes first."
   #:title "Quit" #:menu "File" #:menu-order 50 #:keys/mac ("Mod-q") #:keys/windows ("Alt-F4")
-  (when (confirm-quit?) (exit 0)))
+  (when (confirm-quit?) (run-hook 'before-quit) (exit 0)))
 
 ;; ---- editing -------------------------------------------------------------
 

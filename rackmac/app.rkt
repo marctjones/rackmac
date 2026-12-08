@@ -15,6 +15,7 @@
          "appearance.rkt"
          "office.rkt"
          "recovery.rkt"
+         "session.rkt"                   ; #89: reopen the tabs and cursors of the last session
          "external-change.rkt"           ; #79-#81: a file changed, deleted or renamed behind an open document
          "clipboard-history.rkt"          ; #118: records every Copy/Cut, off until enabled below
          "ui/settings-dialog.rkt"
@@ -57,6 +58,7 @@
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
   (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
+  (enable-session-saving!)           ; #89: the open documents, written as tabs change and at quit
   (enable-external-change-detection!) ; #79: compare each file's stamp when the window comes to the front
   (enable-clipboard-history!)        ; #118: off until a real run asks for it
   (enable-spell-checking!)           ; #351: the system spell checker; tests use a fake one
@@ -72,6 +74,7 @@
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
   (define f (make-main-frame))
   (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
+  (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
   (maybe-skip-start-screen!)         ; #277: honors "skip the start screen" if nothing opened above
   (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
