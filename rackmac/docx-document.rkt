@@ -99,7 +99,9 @@
       (note-modified!))
     (define (note-modified!)
       (when (object-method-arity-includes? tab 'set-modified 1)
-        (send tab set-modified (not (= (edit-state-version state) saved-version))))
+        (set! mirroring? #t)
+        (send tab set-modified (is-modified?))
+        (set! mirroring? #f))
       (run-hook 'status-changed))
     ;; Applies op, `state -> (values state changes)`, a core operation, to the document: one undo step in
     ;; the core's log. When the document changed, projects it again, refreshes the view, the tab's
@@ -136,17 +138,24 @@
     ;; the tab's own text is the document's, derived and locked (lang-docx.rkt): the window's new text
     (define (mirror-to-tab! w piece)
       (when (object-method-arity-includes? tab 'call-with-write-access 1)
+        (set! mirroring? #t)
         (send tab call-with-write-access
               (lambda ()
                 (cond
                   [w (define os (vector-ref w 0)) (define oe (vector-ref w 1))
                      (when (< os oe) (send tab delete os oe))
                      (when (< 0 (string-length piece)) (send tab insert piece os))]
-                  [else (send tab erase) (send tab insert piece 0)])))))
+                  [else (send tab erase) (send tab insert piece 0)])))
+        (set! mirroring? #f)))
     (define/public (can-undo?) (edit-state-can-undo? state))
     (define/public (can-redo?) (edit-state-can-redo? state))
     ;; Called after a save: what is now on disk is this state.
-    (define/public (note-saved!) (set! saved-version (edit-state-version state)))
+    (define/public (note-saved!) (set! saved-version (edit-state-version state)) (set! forced-modified? #f))
+    ;; A document restored from a backup is modified though its state is as fresh as the file's: the tab
+    ;; says so (recovery.rkt) and lang-docx.rkt tells the document, which keeps saying so until Save.
+    (define forced-modified? #f)
+    (define mirroring? #f)             ; the tab's text is being rewritten from the document: not the person's doing
+    (define/public (mark-modified-by-tab!) (unless mirroring? (set! forced-modified? #t)))
     ;; Why Save must not write the file, or #f.
     (define/public (save-refusal) ((docx-save-check) this))
     (define/public (get-projection) proj)
@@ -312,12 +321,13 @@
       (substring text start (if (eq? end 'eof) (string-length text) end)))
     (define/public (file-bytes) (docx->bytes (edit-state-docx state)))
     (define/public (save-to! p) (call-with-output-file p (lambda (o) (write-bytes (file-bytes) o)) #:exists 'truncate))
-    (define/public (is-modified?) (not (= (edit-state-version state) saved-version)))
+    (define/public (is-modified?) (or forced-modified? (not (= (edit-state-version state) saved-version))))
     (define/public (set-modified m) (when (not m) (note-saved!)))
     (define/public (edit-version) (edit-state-version state))
     (define/public (read-only-reason) (send tab read-only-reason))
     ;; Why typing does nothing, or #f: the read-only reason, else the one lang-docx.rkt set at load.
     (define typing-why #f)
+    (define/public (refresh-typing!) (when view (send view refresh-editable!)) (run-hook 'status-changed))
     (define/public (set-typing-refusal! why)
       (set! typing-why why)
       (when view (send view refresh-editable!)))

@@ -44,9 +44,9 @@
 
 ;; ---- the read-only refusal --------------------------------------------------------------------
 
-(test-case "until typing exists a Word document refuses only typing (#526): Save writes what the core changed"
+(test-case "with editing off a Word document refuses only typing (#526): Save writes what the core changed"
   (define p (write-docx "review.docx" "Original text."))
-  (define b (open-it p))
+  (define b (parameterize ([docx-editing-enabled #f]) (open-it p)))
   (check-false (send b read-only-reason) "not read-only: accepting changes and Save work")
   (check-equal? (send (doc-of b) typing-refusal) docx-typing-refusal)
   (check-false (send (doc-of b) can-do-edit-operation? 'paste) "typing commands stay off")
