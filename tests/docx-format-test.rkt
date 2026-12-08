@@ -198,3 +198,36 @@
     (check-not-false (memq c in-docx) (format "~a on a .docx" c)))
   (define in-text (for/list ([g (in-list (toolbar-items-for 'text-mode))] #:when #t [it (in-list g)]) (toolbar-item-command it)))
   (check-false (memq 'docx-underline in-text)))
+
+(define (format-menu-labels)
+  (define bar (send (main-frame) get-menu-bar))
+  (define m (for/first ([m (in-list (send bar get-items))] #:when (equal? (send m get-label) "Format")) m))
+  (and m (begin (send m on-demand)
+                (for/list ([i (in-list (send m get-items))])
+                  (if (is-a? i separator-menu-item%) "---"
+                      (cons (regexp-replace #px"(\t.*|  .*)$" (send i get-label) "") (send i is-enabled?)))))))
+
+(test-case "the Format menu of a .docx holds what applies to it, and a note's Format menu is as it was"
+  (open-sample)
+  (select! 4 11)
+  (define labels (format-menu-labels))
+  (define names (filter pair? labels))
+  (define (item n) (assoc n names))
+  (for ([n '("Bold" "Italic" "Strikethrough" "Underline" "Insert Link…" "Center" "Align Right" "Justify" "Increase Indent" "Decrease Indent"
+             "Single Line Spacing" "1.5 Line Spacing" "Double Line Spacing" "Space Before Paragraph" "Space After Paragraph"
+             "Bulleted List" "Numbered List" "Normal" "Heading 1")])
+    (check-true (and (item n) (cdr (item n)) #t) (format "~a is lit in a .docx" n)))
+  (check-false (cdr (item "Title")) "Title is in the menu but this document has no Title style")
+  (for ([n '("Heading 2" "Heading 3")]) (check-false (cdr (item n)) (format "~a: the document has no such style" n)))
+  (for ([n '("Checklist" "Quote" "Mark Done" "Insert Row Above" "Sort Table by Column" "Body Text")])
+    (check-false (item n) (format "~a is Markdown's, not in a .docx's Format menu" n)))
+  ;; Inline Code, Insert Horizontal Rule and Insert Table share a menu group with Bold and Insert Link
+  ;; (md-format.rkt's orders 12, 21, 22 are in groups 1 and 2): they stay, dimmed, as on a Docling page.
+  (for ([n '("Inline Code" "Insert Horizontal Rule" "Insert Table")])
+    (check-false (cdr (item n)) (format "~a is dimmed in a .docx" n)))
+  ;; a note keeps its own menu, with none of ours
+  (define note (new-buffer! "n.md" #:mode 'markdown-mode))
+  (set-current-buffer! note)
+  (define note-names (map car (filter pair? (format-menu-labels))))
+  (check-not-false (member "Heading 1" note-names))
+  (for ([n '("Underline" "Center" "Increase Indent" "Normal")]) (check-false (member n note-names) (format "~a is not in a note's Format menu" n))))
