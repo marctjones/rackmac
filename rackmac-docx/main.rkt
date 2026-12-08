@@ -4,14 +4,16 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "track.rkt" "page.rkt"
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "track.rkt" "page.rkt" "format.rkt"
          (only-in "objects.rkt" what-label what-status))
 
 (define loc/c (cons/c string? exact-nonnegative-integer?))
 (define range/c (cons/c loc/c loc/c))
 (define target/c (or/c string? (listof string?) range/c))
 
-(provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
+(provide selection-format paragraph-state toggle-run-format set-alignment change-indent set-line-spacing toggle-space
+         style-id-for paragraph-style-ids set-paragraph-style list-kind-of toggle-list change-list-level (struct-out para-state)
+         (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          (struct-out x) (struct-out xcomment) (struct-out xpi)
          rev-author rev-date rev-id (struct-out revision) (struct-out label) (struct-out comment)
