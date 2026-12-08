@@ -115,7 +115,7 @@
     (show-word-count ,documents)))
 
 (define always-on
-  '(new-note open-file quick-open add-library-folder open-settings quit
+  '(new-note open-file quick-open library-search add-library-folder open-settings quit
     toggle-toolbar toggle-library toggle-full-screen show-activity-log command-palette
     edit-templates new-document open-scratch-pad
     describe-key show-cheat-sheet describe-command list-keybindings about))

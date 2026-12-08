@@ -46,6 +46,8 @@
 ;;       quoted, the last one matches as a prefix; #:phrase? #t instead matches the words together, in
 ;;       order, as written: "Smith matter" and not "matter ... Smith"); the snippet (one line) marks matches with
 ;;       #:open/#:close (default "[" "]").
+;;   (library-index-search-paths text #:limit #:phrase?)
+;;                                        -> (listof string?)            ; the same notes, best first, no snippets
 ;;   (library-index-ready?)               -> boolean?                    ; the first pass is done
 ;;
 ;; index-link: path kind target heading resolved pos line context. kind 'wiki, 'file (a Markdown
@@ -102,7 +104,7 @@
          library-index-note library-index-notes library-index-headings
          library-index-note-tags library-index-all-tags library-index-notes-with-tag
          library-index-links library-index-links-to library-index-resolve-wiki
-         library-index-tasks library-index-dates library-index-search library-index-ready?
+         library-index-tasks library-index-dates library-index-search library-index-search-paths library-index-ready?
          ;; the app's index
          enable-library-index! disable-library-index! current-library-index library-index-wait!
          ;; lower level, synchronous (the worker, and tests)
@@ -556,6 +558,19 @@
                 (for/list ([v (in-list (query-rows r "SELECT path, title FROM files WHERE title LIKE ? ORDER BY title LIMIT ?"
                                                    (string-append "%" (string-trim text) "%") limit))])
                   (index-hit (vector-ref v 0) (vector-ref v 1) ""))))]))
+
+;; The paths of the notes whose text has `text`, best first -- `library-index-search` without the
+;; snippets, which cost more than the matching when thousands of notes match.
+(define (library-index-search-paths text #:limit [limit 50] #:phrase? [phrase? #f] #:index [idx (current-library-index)])
+  (define q (fts-query text phrase?))
+  (cond
+    [(not q) '()]
+    [(and idx (library-index-fts? idx))
+     (reading idx '()
+              (lambda (r)
+                (query-list r "SELECT f.path FROM fts JOIN files f ON f.id = fts.rowid
+                               WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?" q limit)))]
+    [else (map index-hit-path (library-index-search text #:limit limit #:phrase? phrase? #:index idx))]))
 
 ;; ---- the app's index: a worker thread ----------------------------------------------------------
 

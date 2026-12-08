@@ -12,12 +12,16 @@
 ;; a search adds one line; nothing else in the note changes.
 ;;
 ;; The query: terms separated by spaces, all of which a note must match.
-;;   #smith                notes tagged smith (a #tag in the text, or tags: in front matter)
+;;   #smith  or  tag:smith
+;;                         notes tagged smith (a #tag in the text, or tags: in front matter)
+;;   folder:Clients  or  folder:"Smith Matter"
+;;                         notes in a folder whose path has that in it (any case)
 ;;   TODO  or  is:open     notes with an open task;  DONE  or  is:done: with a done one
 ;;   due:today  due:tomorrow  due:week  due:month  due:overdue  due:2026-11-01
 ;;   due:2026-11-01..2026-11-30
 ;;                         notes with an open task due then (week: the next seven days, from today)
-;;   "a phrase", or words  notes whose text has them (the Library index's full-text search)
+;;   "a phrase", or words  notes whose text has them (the Library index's full-text search); a phrase
+;;                         needs its words together, in that order
 ;; The parsing is pure; running a query asks the Library index (rackmac/library/index.rkt).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/date
          "patch.rkt" "text-first.rkt" "command.rkt" "editor.rkt" "picker.rkt" "platform.rkt"
@@ -74,7 +78,7 @@
 
 ;; ---- the query (pure) -------------------------------------------------------------------------
 
-;; kind: 'tag (value: the tag), 'state ('open or 'done), 'due (value: (cons from to), date strings,
+;; kind: 'tag (value: the tag), 'folder (value: part of a folder's path), 'state ('open or 'done), 'due (value: (cons from to), date strings,
 ;; either #f), or 'text (value: the words). problem: #f, or why the term is not understood.
 (struct query-term (kind value) #:transparent)
 
@@ -83,13 +87,15 @@
   (for/list ([tok (in-list (tokens q))])
     (cond
       [(and (> (string-length tok) 1) (char=? (string-ref tok 0) #\#)) (query-term 'tag (substring tok 1))]
+      [(regexp-match #rx"^tag:#?(.+)$" tok) => (lambda (m) (query-term 'tag (cadr m)))]
+      [(regexp-match #rx"^folder:(.+)$" tok) => (lambda (m) (query-term 'folder (string-trim (cadr m) "\"")))]
       [(member tok '("TODO" "is:open")) (query-term 'state 'open)]
       [(member tok '("DONE" "is:done")) (query-term 'state 'done)]
       [(regexp-match #rx"^due:(.*)$" tok) => (lambda (m) (query-term 'due (due-range (cadr m) now)))]
       [else (query-term 'text (string-trim tok "\""))])))
 
 ;; Words, with "quoted phrases" kept whole.
-(define (tokens q) (regexp-match* #px"\"[^\"]*\"|\\S+" q))
+(define (tokens q) (regexp-match* #px"\\S*\"[^\"]*\"|\\S+" q))
 
 (define (day now n) (parameterize ([date-display-format 'iso-8601])
                       (date->string (seconds->date (+ now (* n 86400))))))
@@ -119,33 +125,48 @@
 
 (define saved-search-now (make-parameter current-seconds))
 
-;; The paths of the notes that match every term, sorted. A query with a term Rackmac does not
+;; The paths of the notes that match every term, sorted (#:ranked? #t: best match for the first
+;; word or phrase first; the terms other than words come after them, so they never lead). A query with a term Rackmac does not
 ;; understand matches nothing.
-(define (run-query q #:index [idx (current-library-index)])
+(define (run-query q #:index [idx (current-library-index)] #:ranked? [ranked? #f])
   (define terms (parse-query q ((saved-search-now))))
   (define texts (filter (lambda (t) (eq? (query-term-kind t) 'text)) terms))
-  (define sets
-    (append
-     (for/list ([t (in-list terms)] #:unless (eq? (query-term-kind t) 'text))
+  (define filter-sets
+    (for/list ([t (in-list terms)] #:unless (eq? (query-term-kind t) 'text))
        (case (query-term-kind t)
          [(tag) (map index-note-path (library-index-notes-with-tag (query-term-value t) #:index idx))]
+         [(folder) (define want (string-foldcase (query-term-value t)))
+                   (for/list ([n (in-list (library-index-notes #:index idx))]
+                              #:when (let-values ([(dir name d?) (split-path (index-note-path n))])
+                                       (and (path? dir) (string-contains? (string-foldcase (path->string dir)) want))))
+                     (index-note-path n))]
          [(state) (map index-task-path (library-index-tasks #:state (query-term-value t) #:index idx))]
          [(due) (define r (query-term-value t))
                 (if r
                     (map index-task-path (library-index-tasks #:state 'open #:due-from (car r) #:due-to (cdr r)
                                                               #:due? #t #:index idx))
-                    '())]))
-     (if (pair? texts)
-         (list (map index-hit-path (library-index-search (string-join (map query-term-value texts) " ")
-                                                         #:limit 500 #:index idx)))
-         '())))
+                    '())])))
+  ;; (no small limit: a word common to every note must still meet a `tag:` that narrows it)
+  ;; each word, and each "quoted phrase" (words together, in order), is a term of its own
+  (define text-sets
+    (for/list ([t (in-list texts)])
+      (define v (query-term-value t))
+      (library-index-search-paths v #:limit 50000 #:phrase? (and (string-contains? v " ") #t) #:index idx)))
+  (define sets (if ranked? (append text-sets filter-sets) (append filter-sets text-sets)))
   ;; the note of searches is in the Library too, and holds every query's words and tags: never a result
   (define (own-note? p) (equal? (path->string (file-name-from-path* p)) "Saved searches.md"))
-  (if (null? sets)
-      '()
-      (sort (filter (lambda (p) (not (own-note? p)))
-                    (remove-duplicates (for/fold ([acc (car sets)]) ([s (in-list (cdr sets))]) (filter (lambda (p) (member p s)) acc))))
-            string<?)))
+  ;; `member` over a list would be quadratic over thousands of notes: each set is hashed
+  (define (hashed s) (for/hash ([p (in-list s)]) (values p #t)))
+  (define found
+    (if (null? sets)
+        '()
+        (filter (lambda (p) (not (own-note? p)))
+                (remove-duplicates
+                 (for/fold ([acc (car sets)]) ([s (in-list (cdr sets))])
+                   (define h (hashed s))
+                   (filter (lambda (p) (hash-ref h p #f)) acc))))))
+  ;; ranked? keeps the order of the first set, which is the best match first when it is the words'
+  (if (and ranked? (pair? texts)) found (sort found string<?)))
 
 ;; ---- the note in the Library, and the commands ---------------------------------------------------
 
