@@ -23,13 +23,13 @@
          annotation-provider-list annotation-provider-add! annotation-provider-update!
          annotation-provider-editable annotation-provider-reveal! annotation-provider-accept!
          annotation-provider-reject! annotation-provider-capabilities annotation-provider-ids-at-selection annotation-provider-quote
-         annotation-provider-resolve-author!
+         annotation-provider-resolve-author! annotation-provider-delete!
          register-annotation-provider! annotation-provider-for
          make-session-store session-store? session-store-set! session-annotations
          offset-range? annotation-range annotation-quote
          document-annotations find-annotation annotations-editable annotation-at
          annotation-capable? annotation-ids-at-selection
-         new-comment! new-suggestion! reply-to! resolve-annotation! reopen-annotation!
+         new-comment! new-suggestion! edit-annotation! delete-annotation! reply-to! resolve-annotation! reopen-annotation!
          can-accept? accept-suggestion! reject-suggestion! reveal-annotation!
          suggestion-authors resolve-by-author!
          review->markdown review-note-name)
@@ -102,11 +102,13 @@
 ;; quote: doc annotation -> the text the annotation is on, or #f; for a document a model owns,
 ;; whose locators are not offset ranges (a .docx's (block-id . offset) pairs), so the panel can
 ;; say "Replace X with Y". #f, the default, quotes an offset range from the document's text.
+;; delete!: doc annotation -> void, removing the one with that id; #f, the default, leaves deleting to
+;; formats whose capabilities say 'delete (a session store removes it from its list).
 ;; resolve-author!: doc author mode -> void, accepting ('accept) or rejecting ('reject) every open
 ;; suggestion by author at once (a .docx does it as one operation, one undo step); #f, the default,
 ;; accepts or rejects them one by one.
 (struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection
-                                  quote resolve-author!))
+                                  quote resolve-author! delete!))
 
 (define annotation-capabilities '(add edit delete reply resolve suggest))
 
@@ -118,10 +120,11 @@
                                   #:capabilities [capabilities (lambda (doc) annotation-capabilities)]
                                   #:ids-at-selection [ids-at-selection #f]
                                   #:quote [quote #f]
-                                  #:resolve-author! [resolve-author! #f])
+                                  #:resolve-author! [resolve-author! #f]
+                                  #:delete! [delete! #f])
   (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
                        (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))
-                       quote resolve-author!))
+                       quote resolve-author! delete!))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))
@@ -172,7 +175,9 @@
      #:add! (lambda (doc a) (hash-set! table doc (append (get doc) (list a))) a)
      #:update! (lambda (doc a)
                  (hash-set! table doc (for/list ([x (in-list (get doc))])
-                                        (if (equal? (annotation-id x) (annotation-id a)) a x))))))
+                                        (if (equal? (annotation-id x) (annotation-id a)) a x))))
+     #:delete! (lambda (doc a)
+                 (hash-set! table doc (filter (lambda (x) (not (equal? (annotation-id x) (annotation-id a)))) (get doc))))))
   (hash-set! store-tables p table)
   (add-hook! 'text-edited (lambda (doc s old-end new-len) (carry-all! table doc s old-end new-len)))
   p)
@@ -296,6 +301,19 @@
   (check-editable 'new-suggestion! doc 'suggest)
   (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor doc (cons start end)) #:text text
                              #:kind 'suggestion #:replacement replacement)))
+
+;; Changes the words of a comment (not a suggestion's replacement), where the format can store that.
+(define (edit-annotation! doc a text)
+  (check-editable 'edit-annotation! doc 'edit)
+  (update! doc (struct-copy annotation (current doc a) [text text])))
+
+(define (delete-annotation! doc a)
+  (check-editable 'delete-annotation! doc 'delete)
+  (define c (current doc a))
+  (define del (annotation-provider-delete! (annotation-provider-for doc)))
+  (unless del (raise-user-error 'delete-annotation! "this document's format cannot delete that"))
+  (del doc c)
+  (run-hook 'annotations-changed doc))
 
 (define (reply-to! doc a text)
   (check-editable 'reply-to! doc 'reply)

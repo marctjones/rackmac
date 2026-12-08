@@ -13,7 +13,7 @@
 (require racket/list racket/string "json.rkt")
 (provide (struct-out block) (struct-out run) (struct-out cell) (struct-out comment)
          docling-document? docling-version docling-blocks docling-item docling-layers
-         parse-comment-text picture-text? float-captions graph-entries)
+         parse-comment-text format-comment-text author-initials seconds->comment-time new-comment-ref? picture-text? float-captions graph-entries)
 
 ;; kind: 'text, 'table, 'picture or 'other (key-value and form items, shown, not modeled).
 ;; label: Docling's own label ("title", "section_header", "list_item", "caption", ...).
@@ -89,6 +89,30 @@
   (if (and m (or (cadr m) (cadddr m)))
       (values (cadr m) (caddr m) (cadddr m) (list-ref m 4))
       (values #f #f #f s)))
+
+;; The inverse: what a comment's item says. Either part of the prefix may be missing, and with
+;; neither the text stands alone, as `parse-comment-text` reads it.
+(define (format-comment-text author initials time text)
+  (define who (and author (not (string=? author ""))
+                   (if (and initials (not (string=? initials ""))) (format "author: ~a (~a)" author initials) (format "author: ~a" author))))
+  (define at (and time (not (string=? time "")) (format "time: ~a" time)))
+  (define parts (filter values (list who at)))
+  (if (null? parts) text (format "[~a]: ~a" (string-join parts ", ") text)))
+
+;; "Marc Jones" -> "MJ".
+(define (author-initials name)
+  (list->string (for/list ([w (in-list (string-split name))] #:when (char-alphabetic? (string-ref w 0)))
+                  (char-upcase (string-ref w 0)))))
+
+;; Seconds since the epoch -> "2026-01-04T05:48:07.000+00:00", the form Docling's Word reader writes.
+(define (seconds->comment-time secs)
+  (define d (seconds->date secs #f))
+  (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
+  (format "~a-~a-~aT~a:~a:~a.000+00:00" (date-year d) (two (date-month d)) (two (date-day d))
+          (two (date-hour d)) (two (date-minute d)) (two (date-second d))))
+
+;; A comment made here has a reference of its own that is not a `#/…` one, until it is saved.
+(define (new-comment-ref? ref) (and (string? ref) (regexp-match? #rx"^new:comment:" ref)))
 
 ;; A comment reference names a comment_section group (its texts are the comment) or a text.
 (define (item-comments d it)

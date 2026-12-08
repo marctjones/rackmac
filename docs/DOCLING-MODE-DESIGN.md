@@ -225,8 +225,8 @@ Editing changes only what Docling can say:
 8. **Tables**: cell text, adding and deleting rows and columns; spans are kept and are not created.
 9. **Comments**: add, edit and delete in Docling's own layout (a `comment_section` group in the `notes` layer, the
    `[author: …, time: …]: ` prefix, a reference in the item's `comments`), from the shared annotation panel, with the
-   author from the shared `author-name` setting (Shared foundations item 6). This waits on the owner's decision about
-   `PRODUCT.md:83` (item 8); until then comments are shown, never written.
+   author from the shared `author-name` setting (Shared foundations item 6). Item 8 was approved on 2026-10-18 and
+   `dl-comments-edit` is built (§10.7).
 10. **Decorations are guarded.** Backspace only special-cases source snips (`buffer.rkt:168-171`), so the mode
     augments `can-delete?` and `can-insert?` to keep markers, gutter labels, joining spaces and page dividers from
     being deleted or typed into.
@@ -436,7 +436,7 @@ Sizes as in §8 (`S` under half a day, `M` one to two days, `L` three to five).
     `rackmac/table/model.rkt` value and runs `rackmac/table/ops.rkt`; each edit replaces the snip. The structure
     machinery is ready for it: a table is a block (`entry`) like any other, a new block kind only needs a
     patch in `sync.rkt` `blocks->jdoc` (today only text blocks are patched, created and deleted).
-11. **`dl-comments-edit`** (M): waits on decision item 8 (`PRODUCT.md:83`). Structure commands already keep a
+11. **`dl-comments-edit`** (M): **done** (§10.7). Structure commands already keep a
     merged-away item's comments on the item that absorbed it (`place-absorbs`).
 12. **The Reading view** (§11, 2026-10-19): thirteen issues, #508 `dl-render-tool` to #520 `dl-page-color`
     (§11.9). **Built** on branch `claude/agitated-morse-1f1536` (§11.10), not yet merged; the owner accepted
@@ -462,14 +462,51 @@ touched (`md-format.rkt`, `commands.rkt`, `modes.rkt`, `app.rkt`, `toolbar.rkt` 
 - *`docling-core` has still never been run* on any saved file (§10.1, `dl-oracle`), including the new structural
   cases in `docling-oracle-test.rkt`.
 
+### 10.7 `dl-comments-edit` (#457), built 2026-12-08, branch `claude/intelligent-dewdney-ce5287`
+
+Add, edit and delete comments in a Docling page, from the shared Comments panel. The provider's capabilities are
+`'(add edit delete)`; Docling's comment has no replies, resolved state or suggestions, so the panel hides those.
+
+- **Where the change lives.** A comment is part of its paragraph's `block` (`block-comments`), as the structure
+  commands treat it. `docling-view.rkt` changes the block's comments and puts the paragraph back with
+  `replace-entries!`: one edit sequence, so one undo step, and the annotations are made again from the blocks (no
+  second store to keep in step). Undo and redo of the three operations are tested, down to the bytes.
+  `comment-sites` is the one walk that gives each annotation its id, paragraph and comment.
+- **The save half** (`docling/sync.rkt` `patch-comments!`): a block's comments are compared with the block as loaded,
+  by the reference of each comment's text item. A `new:comment:N` reference is **added**: a `comment_section` group
+  (`notes` layer, `name` `comment-N`, last in `#/body`'s children) with one text item whose text is
+  `[author: Name (Initials), time: 2026-…T…000+00:00]: text` (`format-comment-text`, the inverse of
+  `parse-comment-text`), and a reference in the item's `comments`. A loaded reference that is gone is **deleted**:
+  the reference leaves the item, and the group and text go unless another item still lists them (a group of several
+  texts loses only that text). Same reference, different text, is **edited**: `text` and `orig` of the text item,
+  its prefix kept as read. An unedited comment writes nothing, and an add followed by a delete saves the file as it
+  was read. A comment on a block made by Enter is written with the block.
+- **Author, initials, time.** From the shared `author-name` setting and the clock (`new-comment!`); initials are the
+  first letters of the words of the name. Only text blocks hold comments here: a comment on a table or picture is
+  refused with a message (`dl-table-edit` will change that). On several paragraphs selected, the comment goes on the
+  paragraph that holds the start.
+- **Shared files touched, additively** (Track 3 owns them; the `.docx` side's `rd-comments-edit` #499 needs the same):
+  `annotations.rkt` gains `edit-annotation!`, `delete-annotation!` and a provider keyword `#:delete!` (a session store
+  implements it; the default is no deletion), and `annotation-panel.rkt` gains the **Edit…** and **Delete** actions
+  (shown only where the format's capabilities say `edit` / `delete`) and the `ask-edit-text` parameter. A Docling-only
+  UI would have been a second panel, which §1 item 6 rules out.
+- **Tests:** `docling-comments-edit-test` (12: layout, reload with author/initials/time, edit, delete, undo/redo,
+  survival through typing, Enter and re-render, a shared group, a table refused, the panel's actions, the session
+  store, and docling-core when installed, skipped without it); `docling-comments-test` updated.
+- **Question recorded, default taken:** should a Docling comment keep the *whole* paragraph as its anchor (the file has
+  no range, so yes)? And should Reply and Resolve exist for Docling (no: the format has no thread or state, and the
+  design says not to invent an encoding)? Both defaults stand until the owner says otherwise.
+- **Owner-only live checks:** open `docx_comments.docx.json` (or a real Docling file) in the app; Edit > New Comment…
+  on a selection, Edit… and Delete from the panel, ⌘Z after each, Save, reopen: the comment, its author and time are
+  back; load the saved file with `docling-core` (`DoclingDocument.load_from_json`) once it is installed.
+
 ### 10.3 Open owner decisions, and agreements with other tracks
 
-- **Blocked on others:** `dl-comments-edit` on item 8 (below); `dl-table-edit` on Track 4's `rackmac/table/model.rkt`
+- **Blocked on others:** `dl-table-edit` on Track 4's `rackmac/table/model.rkt`
   and `table/docling.rkt` (not built); Windows-1252 decoding on the owner's approval of Track 4. Everything else
   in §8 is built.
 
-- **Shared foundations item 8** (`PRODUCT.md:83`, comments and tracked changes in files): `dl-comments-edit`
-  waits on it.
+- **Shared foundations item 8** (`PRODUCT.md:83`, comments and tracked changes in files): approved 2026-10-18.
 - **Windows-1252 instead of Latin-1** for non-UTF-8 files with bytes 0x80–0x9F (Track 4's request (d),
   TABULAR-MODE-DESIGN §2.7): waits on the owner's approval of Track 4. When it lands, the five bytes cp1252 leaves
   undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D) need a mapping that round-trips (to U+0081 and so on, as WHATWG does).

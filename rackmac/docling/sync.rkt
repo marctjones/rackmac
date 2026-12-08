@@ -38,7 +38,15 @@
 ;;    edit is returned as it is.
 ;;  - A changed label sets the fields the new label carries and drops the old label's (`label-fields`).
 ;;
-;; Not done here: tables (dl-table-edit), comments (dl-comments-edit).
+;;  - Comments (dl-comments-edit). A text block's `comments` are compared with the block as loaded, by the
+;;    reference of each comment's text item. A comment whose reference is `new:comment:…` is added: a
+;;    `comment_section` group (`notes` layer, last in the body's children, named `comment-N`) holding one
+;;    text item with the "[author: …, time: …]: " prefix, and a reference to the group in the block's item.
+;;    A loaded comment that is gone is removed from the item (and its group and text deleted, unless
+;;    another item still lists it). A loaded comment whose text differs rewrites its text item's `text` and
+;;    `orig`, keeping the prefix as it was read when author, initials and time did not change.
+;;
+;; Not done here: tables (dl-table-edit).
 (require racket/list racket/string "json.rkt" "model.rkt")
 (provide blocks->jdoc delete-items array-keys tree-problems (struct-out place))
 
@@ -160,7 +168,8 @@
     (when (and o (not (equal? e o)))
       (set! changed? #t)
       (parameterize ([need-host? (takes-children? W places e)])
-        (patch-block! W (block-ref e) o e))))
+        (patch-block! W (block-ref e) o e)
+        (patch-comments! W o e))))
   (define new-blocks
     (for/list ([e (in-list edited)] #:when (and (eq? (block-kind e) 'text) (not (hash-ref originals (block-ref e) #f)))) e))
   (define gone
@@ -501,7 +510,9 @@
       (for ([r (in-list (place-absorbs pl))]) (hash-set! absorber r (block-ref e)))))
   ;; 1. the items of the new blocks, not yet in any parent
   (for ([e (in-list new-blocks)])
-    (create-block! W (block-ref e) e (hash-ref places (block-ref e) (lambda () (place "#/body" '() #f '())))))
+    (create-block! W (block-ref e) e (hash-ref places (block-ref e) (lambda () (place "#/body" '() #f '()))))
+    (for ([c (in-list (block-comments e))] #:when (new-comment-ref? (comment-ref c)))
+      (add-comment! W (entry-of W (block-ref e)) c)))
   ;; 2. a block that took over others' children
   (for ([e (in-list edited)])
     (define pl (hash-ref places (block-ref e) #f))
@@ -573,6 +584,106 @@
 
 (define (run-formatted? r)
   (or (run-bold r) (run-italic r) (run-underline r) (run-strike r) (not (eq? (run-script r) 'baseline)) (and (run-link r) #t)))
+
+;; ---- comments (dl-comments-edit) -----------------------------------------------------------------
+
+;; The items that stand for block `o` as it was loaded: any of them may list the comments.
+(define (block-items W o)
+  (define-values (shape gref) (shape-of W o))
+  (define ref (block-ref o))
+  (case shape
+    [(single) (list ref)]
+    [(group) (cons gref (map run-ref (block-runs o)))]
+    [else (list* ref gref (map run-ref (block-runs o)))]))
+
+;; `o`'s comments set against `e`'s, by the reference of each comment's text item (a block merged
+;; into `e` brings comments with references `o` never had; deleting that block moves them, so they
+;; are not read here).
+(define (patch-comments! W o e)
+  (define oc (block-comments o))
+  (define ec (block-comments e))
+  (unless (equal? oc ec)
+    (define key (block-ref o))
+    (define old-by (for/hash ([c (in-list oc)]) (values (comment-ref c) c)))
+    (define new-by (for/hash ([c (in-list ec)]) (values (comment-ref c) c)))
+    (for ([c (in-list oc)] #:unless (hash-ref new-by (comment-ref c) #f))
+      (remove-comment! W o c))
+    (for ([c (in-list ec)])
+      (define old (hash-ref old-by (comment-ref c) #f))
+      (cond
+        [old (unless (equal? old c) (edit-comment! W old c))]
+        [(new-comment-ref? (comment-ref c))
+         (add-comment! W (or (host-of W key) (entry-of W key)) c)]))))
+
+(define (comment-item-text c)
+  (format-comment-text (comment-author c) (comment-initials c) (comment-time c) (comment-text c)))
+
+(define (add-comment! W host c)
+  (define n (for/sum ([k (in-range (+ (vector-length (hash-ref (ws-vecs W) "groups")) (hash-ref (ws-added W) "groups" 0)))])
+              (define g (get W (format "#/groups/~a" k)))
+              (if (and g (equal? (jref g "label" "") "comment_section")) 1 0)))
+  (define text (comment-item-text c))
+  (define gref
+    (add! W "groups"
+          (lambda (ref) (jobj (list (cons "self_ref" ref) (cons "parent" (ref-obj "#/body")) (cons "children" '())
+                                    (cons "content_layer" "notes") (cons "name" (format "comment-~a" n))
+                                    (cons "label" "comment_section"))))))
+  (define tref
+    (add! W "texts"
+          (lambda (ref) (jobj (list (cons "self_ref" ref) (cons "parent" (ref-obj gref)) (cons "children" '())
+                                    (cons "content_layer" "notes") (cons "label" "text") (cons "prov" '())
+                                    (cons "orig" text) (cons "text" text))))))
+  (update! W gref (lambda (g) (set-children g (list tref))))
+  (add-child! W "#/body" gref)
+  (update! W host (lambda (it) (jset it "comments" (append (jref it "comments" '()) (list (ref-obj gref)))))))
+
+(define (edit-comment! W old new)
+  (define tref (comment-ref old))
+  (when (get W tref)
+    (update! W tref
+             (lambda (it)
+               (define cur (jref it "text" ""))
+               (define body (comment-text old))
+               (define same-head? (and (equal? (comment-author old) (comment-author new))
+                                       (equal? (comment-initials old) (comment-initials new))
+                                       (equal? (comment-time old) (comment-time new))))
+               (define n (string-length cur))
+               (define k (string-length body))
+               (set-text it (if (and same-head? (>= n k) (string=? (substring cur (- n k)) body))
+                                (string-append (substring cur 0 (- n k)) (comment-text new))
+                                (comment-item-text new)))))))
+
+;; Takes the comment whose text item is `c`'s out of block `o`'s items. A group of several comments
+;; loses just that text; otherwise the reference goes, and the group and its text with it unless some
+;; other item still lists it.
+(define (remove-comment! W o c)
+  (define tref (comment-ref c))
+  (for* ([i (in-list (block-items W o))] #:when (get W i)
+         [r (in-list (filter values (map ref-of (jref (get W i) "comments" '()))))]
+         #:when (get W r))
+    (define texts (if (group-ref? r) (children-refs (get W r)) (list r)))
+    (when (member tref texts)
+      (cond
+        [(and (group-ref? r) (pair? (remove tref texts)))
+         (remove-child! W r tref)
+         (delete! W tref)]
+        [else
+         (update! W i (lambda (it) (jset it "comments" (filter (lambda (x) (not (equal? (ref-of x) r))) (jref it "comments" '())))))
+         (unless (comment-listed? W r)
+           (define parent (or (ref-of (jref (get W r) "parent" #f)) "#/body"))
+           (when (group-ref? r) (for ([t (in-list texts)]) (when (get W t) (delete! W t))))
+           (when (get W parent) (remove-child! W parent r))
+           (delete! W r))]))))
+
+;; Whether any item of the document (as it now is) lists `r` among its comments.
+(define (comment-listed? W r)
+  (for*/or ([k (in-list array-keys)]
+            [i (in-range (+ (vector-length (hash-ref (ws-vecs W) k)) (hash-ref (ws-added W) k 0)))]
+            [ref (in-value (format "#/~a/~a" k i))]
+            #:unless (hash-ref (ws-deleted W) ref #f)
+            [it (in-value (get W ref))]
+            #:when it)
+    (for/or ([x (in-list (jref it "comments" '()))]) (equal? (ref-of x) r))))
 
 ;; A block that is gone: its items are deleted. `heir`: the key of the block it was merged into, if
 ;; any. The comments on its items go to that block's host; children nobody took become children of

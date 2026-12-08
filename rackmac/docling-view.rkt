@@ -430,18 +430,23 @@
 ;; group that the commented items list (docs/DOCLING-MODE-DESIGN.md §0). They are read from the
 ;; loaded document with the page and shown in the shared Comments panel, through Track 3's session
 ;; store: filled at load and after every re-render, which clears `outdated`, and carried across
-;; edits by the store itself (an anchor is the commented paragraph's text). Not editable until the
-;; owner decides item 8 (dl-comments-edit): no capabilities, so the panel offers none, and the
-;; document's own read-only reason, if it has one, is what `editable` says. The file's notes layer
-;; is never touched, so comments save as they were read.
+;; edits by the store itself (an anchor is the commented paragraph's text).
+;;
+;; They are edited on the page's blocks (dl-comments-edit): adding, editing or deleting one changes the
+;; `comments` of the block of the paragraph it is on and puts that paragraph back, as the structure
+;; commands do, so it is one undo step, the annotations are made again from the blocks, and the save half
+;; (docling/sync.rkt) writes the notes layer from the blocks. The store itself only carries ranges.
+;; The capabilities are add, edit and delete: Docling's comment has no replies or resolved state. The
+;; document's own read-only reason, if it has one, is what `editable` says.
 (define comment-store (make-session-store))
 (define docling-annotation-provider
   (make-annotation-provider
    #:list (annotation-provider-list comment-store)
-   #:add! (annotation-provider-add! comment-store)
-   #:update! (annotation-provider-update! comment-store)
+   #:add! (lambda (b a) (add-comment! b a))
+   #:update! (lambda (b a) (edit-comment! b a))
+   #:delete! (lambda (b a) (delete-comment! b a))
    #:editable (lambda (doc) (or (send doc read-only-reason) #t))
-   #:capabilities (lambda (doc) '())))
+   #:capabilities (lambda (doc) '(add edit delete))))
 
 ;; "2026-01-04T05:48:07.000+00:00" -> seconds since the epoch, or #f.
 (define (iso->seconds s)
@@ -458,10 +463,10 @@
                             0))
          (- (find-seconds sec mi h d mo y #f) offset))))
 
-;; The annotations of the page as it is: one for each (comment, commented item), anchored on that
-;; item's text. The id is the comment group's reference and the item's place among those that list
-;; it (a comment can name several items); a group with several texts is named by each text's own.
-(define (page-annotations b)
+;; Each (comment, commented item) of the page as it is, in reading order: (list id paragraph comment). The
+;; id is the comment group's reference and the item's place among those that list it (a comment can
+;; name several items); a group with several texts is named by each text's own.
+(define (comment-sites b)
   (define d (docling-document-of b))
   (define seen (make-hash))
   (for*/list ([p (in-range (add1 (send b last-paragraph)))]
@@ -476,11 +481,71 @@
     (define key (or group text-ref))
     (define n (hash-ref seen key 0))
     (hash-set! seen key (add1 n))
-    (make-annotation #:id (cons key n)
+    (list (cons key n) p c)))
+
+;; The annotations of the page as it is: one for each (comment, commented item), anchored on that
+;; item's text.
+(define (page-annotations b)
+  (for/list ([s (in-list (comment-sites b))])
+    (define p (cadr s))
+    (define c (caddr s))
+    (make-annotation #:id (car s)
                      #:anchor (make-anchor b (cons (add1 (send b paragraph-start-position p)) (send b paragraph-end-position p)))
                      #:author (or (comment-author c) "")
                      #:time (iso->seconds (comment-time c))
                      #:text (comment-text c))))
+
+;; ---- changing comments (dl-comments-edit) ------------------------------------------------------
+
+(define (site-of b a)
+  (or (for/first ([s (in-list (comment-sites b))] #:when (equal? (car s) (annotation-id a))) s)
+      (raise-user-error 'comments "That comment is no longer in the document.")))
+
+;; The page with paragraph `p`'s block given the comments `(f comments)`: the paragraph is put back as
+;; one edit, and the selection stays. Only a text paragraph holds comments here.
+(define (change-comments! b p f)
+  (define pairs (page-entries b))
+  (define j (entry-index-of pairs p))
+  (unless (and j (docling-editable? b)) (raise-user-error 'comments "This document cannot be changed now."))
+  (define es (map cdr pairs))
+  (define e (list-ref es j))
+  (define blk (entry-block e))
+  (unless (eq? (block-kind blk) 'text)
+    (raise-user-error 'comments "Comments can be added to text, not to a table or picture, in a Docling document yet."))
+  (define s (send b get-start-position))
+  (define e* (send b get-end-position))
+  (replace-entries! b (list-set es j (struct-copy entry e [block (struct-copy block blk [comments (f (block-comments blk))])])))
+  (send b set-position (min s (send b last-position)) (min e* (send b last-position))))
+
+(define next-comment 0)
+
+;; The annotation as the panel makes it (its author, its time, its text and where it anchors): a comment
+;; on the paragraph that holds the start of the range, as a reference of its own until it is saved.
+(define (add-comment! b a)
+  (define loc (anchor-locator (annotation-anchor a)))
+  (define p (send b position-paragraph (if (offset-range? loc) (car loc) 0)))
+  (define author (let ([n (annotation-author a)]) (and (not (string=? n "")) n)))
+  (set! next-comment (add1 next-comment))
+  (define ref (format "new:comment:~a" next-comment))
+  (define c (comment author (and author (let ([i (author-initials author)]) (and (not (string=? i "")) i)))
+                     (and (annotation-time a) (seconds->comment-time (annotation-time a)))
+                     (annotation-text a) ref))
+  (change-comments! b p (lambda (cs) (append cs (list c))))
+  (or (find-annotation b (cons ref 0)) a))
+
+;; The panel's edit: the comment's text, its author and time as they were.
+(define (edit-comment! b a)
+  (define s (site-of b a))
+  (define c (caddr s))
+  (unless (equal? (comment-text c) (annotation-text a))
+    (change-comments! b (cadr s)
+                      (lambda (cs) (for/list ([x (in-list cs)])
+                                     (if (equal? (comment-ref x) (comment-ref c)) (struct-copy comment x [text (annotation-text a)]) x))))))
+
+(define (delete-comment! b a)
+  (define s (site-of b a))
+  (define c (caddr s))
+  (change-comments! b (cadr s) (lambda (cs) (filter (lambda (x) (not (equal? (comment-ref x) (comment-ref c)))) cs))))
 
 (define (set-annotations! b as) (session-store-set! comment-store b as))
 
