@@ -28,8 +28,7 @@ foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked chang
 ### rd-view-edit (#448) built: typing in the `.docx` view (2026-12-08)
 
 **Branch `claude/rd-view-edit`** (cut from `claude/xenodochial-northcutt-f7b5f3`, whose two commits `bbfed23` projection
-cache and `9613fb2` track handlers it keeps, with `main` at `20ba9b7` merged in; not pushed, not merged). TRACKS.md's
-"in flight" line should name this branch. What it does, in the brief's order:
+cache and `9613fb2` track handlers it keeps, with `main` at `20ba9b7` merged in; merged into local `main` as `cfc9c1a` on 2026-12-08; not pushed). What it does, in the brief's order:
 
 1. **Per-paragraph re-projection.** `docx-document%` projects with the cache and `line-window` finds the lines that
    differ (`equal?` on the line fields, `eq?` for an untouched paragraph's view); `project!` returns the window

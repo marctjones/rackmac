@@ -9,7 +9,7 @@ owner, and how the sessions work together._
 - **State.** Local `main` has, since the push: the owner's decisions (`f9f90c2`), the professional-tools proposal
   (`d5fa5e6`), ASSISTANT-DESIGN §11 (`c15baf7`), and two merges on 2026-10-23: `3b1a301` the bug fixes for #525
   (first half) and #530, `defd371` Track 4's table model (#468). Combined run after them, compiled: app 1,610,
-  rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128, no failures. In flight: `rd-view-edit` (#448) on branch
+  rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128, no failures. Since then (2026-12-08): `cfc9c1a` merged `rd-view-edit` (#448), typing in the `.docx` view (see RICH-DOCUMENTS-DESIGN's status section; owner-only checks #505 and #506 still open). Formerly in flight on branch
   `claude/xenodochial-northcutt-f7b5f3`.
   The owner's own uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and untracked
   `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
@@ -35,7 +35,7 @@ owner, and how the sessions work together._
   Checks only the owner can make: #466 (grid live checks, B5), #529 (menus in the live app), #505 (keyboard in
   the `.docx` view), #506 (Word).
 - **Recommended next work** (each its own session from `main`, briefed with its track's status section):
-  1. `rd-view-edit` (#448, Opus, high): typing in the `.docx` view.
+  1. `rd-surface-edit` (#449) and `rd-track` (#497) on the merged typing: formatting commands, then the Track Changes toggle (`rd-view-edit` is merged, `cfc9c1a`).
   2. #525's second half: what runs New Note at launch (not reproduced; the missing-folder half is merged).
   3. Track 2: `dl-comments-edit` (#457), #528's Docling part, #453 if docling-core is installed.
   4. Notes (the product's core audience): v0.4's open issues, starting with wiki links #304, backlinks #305,
