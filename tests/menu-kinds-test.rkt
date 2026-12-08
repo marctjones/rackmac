@@ -171,7 +171,7 @@
   (check-equal? (shape 'scribble) '(#f #f))
   (check-equal? (shape 'docling) '(#t #t))
   (check-equal? (shape 'docling-json) '(#t #f) "the JSON view keeps Format (dimmed) and loses Paragraph")
-  (check-equal? (shape 'docx) '(#f #f))
+  (check-equal? (shape 'docx) '(#t #f) "a .docx has Format (#449)")
   (check-equal? (shape 'text-first) '(#f #f))
   (check-equal? (shape 'read-only) '(#f #f)))
 
@@ -288,7 +288,7 @@
 
 (test-case "golden: a Word document takes typing (#448), dims what is not for it, and has a view of its own"
   (define g (golden/stable 'docx))
-  (check-equal? (car g) fixed)
+  (check-equal? (car g) (list "File" "Edit" "Format" "View" "Tools" "Help") "Format joined the bar with #449")
   (for ([l '("Insert Date" "Select Line" "Export as PDF…" "Sort Lines")])
     (check-not-false (member l (apply append (map cdr (cadr g)))) (format "~a dimmed in a .docx" l)))
   (for ([l '("Find…" "Copy" "Select All" "Close Tab" "Print…" "Save As…")])

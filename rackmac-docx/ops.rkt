@@ -1033,6 +1033,6 @@
            measure-kids locate unit-v unit-w unit-before unit-after outside? field-extents
            insert-into-kids cut-kids cut-items items-stack-after delete-in-kids
            deep-last-run deep-first-run strip-rpr-change merge-text-items text->items mk-t
-           next-id! now-string ppr-order ordered-insert
+           next-id! now-string ppr-order ordered-insert set-rpr-property map-runs-in-kids extendable?
            plain-insert-text plain-delete-range plain-split-paragraph plain-join-paragraphs
-           plain-add-comment plain-resolve))
+           plain-add-comment plain-resolve plain-set-paragraph-property plain-set-list-level))

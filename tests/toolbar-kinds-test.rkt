@@ -80,7 +80,9 @@
              docling-underline insert-link docling-type-menu -docling-list-bulleted -docling-list-numbered
              toggle-docling-labels toggle-docling-source command-palette)
     (docling-json new-note open-file -save -copy find -toggle-docling-labels toggle-docling-source command-palette)
-    (docx new-note open-file -save -undo -redo cut copy paste find docx-previous-change docx-next-change
+    (docx new-note open-file -save -undo -redo cut copy paste find
+          toggle-bold toggle-italic docx-underline insert-link docx-style-menu docx-align-menu docx-bulleted-list docx-numbered-list
+          docx-previous-change docx-next-change
           -docx-accept-change -docx-reject-change docx-markup-menu toggle-comments command-palette)
     (docx-in-word new-note open-file -save copy find docx-previous-change docx-next-change docx-markup-menu
                   toggle-comments command-palette)))
@@ -95,12 +97,12 @@
   (define (cmds k) (in-kind! k) (map (lambda (n) (string->symbol (regexp-replace #rx"^-" (symbol->string n) ""))) (bar)))
   (for ([k '(note docling docx code)])
     (define here (cmds k))
-    (check-equal? (and (memq 'toggle-bold here) #t) (and (memq k '(note docling)) #t) (format "Bold on ~a" k))
+    (check-equal? (and (memq 'toggle-bold here) #t) (and (memq k '(note docling docx)) #t) (format "Bold on ~a" k))
     (check-equal? (and (memq 'docx-next-change here) #t) (eq? k 'docx) (format "Track Changes on ~a" k))
     (check-equal? (and (memq 'run-selection here) #t) (eq? k 'code) (format "Run on ~a" k)))
   (for ([k '(note-read-only docling-json docx-in-word)])
     (define here (cmds k))
-    (for ([c '(undo redo cut paste toggle-bold docling-type-menu docx-accept-change)])
+    (for ([c '(undo redo cut paste toggle-bold docling-type-menu docx-accept-change docx-underline docx-align-menu docx-numbered-list)])
       (check-false (memq c here) (format "~a is off a read-only ~a tab" c k)))))
 
 (test-case "the bar changes when the tab turns read-only, and back"

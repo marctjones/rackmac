@@ -25,6 +25,71 @@ foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked chang
 
 ## Status and next steps (updated 2026-12-08)
 
+### rd-surface-edit (#449) built: formatting commands on the `.docx` (2026-12-08)
+
+**Branch `claude/agitated-faraday-64a2f4`** (cut from `main` at `1fc6c2f`, `main` merged in; not merged, not pushed).
+Every command is a core operation (`rackmac-docx/format.rkt`, new), run inside one `edit-group` and re-projected
+per paragraph: one undo step, the patched view equals a full fill, and the file saved
+and read again has the property.
+
+1. **Characters.** Bold, Italic, Strikethrough and Underline toggle against what the text shows (the projection's
+   spans): all of the selection on means off, else on. Off removes the direct property and, when a style still
+   makes the text bold (a heading), writes `w:val="0"` (`w:u "none"`), as Word does. ⌘B, ⌘I, ⌘K and Strikethrough
+   are Markdown's commands: `docx-mode` sets the `inline-format` local, as Docling does, so no second command and
+   no key clash. ⌘U is `docx-underline`. With nothing selected the word at the caret is formatted; pending
+   formatting at a bare caret is not built.
+2. **Paragraphs.** Alignment (Align Left ⌘L, Center ⌘E, Align Right ⌘R, Justify ⌘J), Increase and Decrease Indent
+   (⌘] ⌘[; half an inch on `w:ind`, or a list level for a numbered paragraph), single, 1.5 and double line spacing,
+   and space before and after (12 pt, toggling). `w:ind` and `w:spacing` are merged into the attributes the
+   paragraph has, so a hanging indent survives a change of spacing. ⌘L, ⌘] and ⌘[ belong to other commands in the
+   registry (Select Line, Indent Lines, Outdent Lines), so a `.docx` binds them in its own mode keymap
+   (`docx-keymap`); they are not in the README table. ⌘E, ⌘R, ⌘J and ⌘U are.
+3. **Styles.** Normal, Title, Heading 1, 2 and 3, found by name in the document's `styles.xml` (a style id is not its
+   name); a command is dimmed where the document does not define the style. Normal removes the direct `w:pStyle`.
+   A picker over every style the document defines is not built.
+4. **Lists.** Bulleted and Numbered toggle: an existing `w:num` whose first level is the wanted kind is reused,
+   else an `abstractNum` and a `num` are added to `numbering.xml` (the part, its relationship and its content type
+   are made when the file has none). Taking a paragraph out of a list renumbers the later ones, in the patched view
+   too (tested). Tab and Shift-Tab to change a list level while typing are not built; ⌘] and ⌘[ do it.
+5. **Links.** `set-hyperlink` wraps whole runs of one paragraph in `w:hyperlink` with an external relationship (one
+   per address), changes the address of a link the selection is exactly, or removes it with an empty address. Runs
+   get the document's "Hyperlink" character style, or blue and underlined when it has none. It refuses a range
+   that holds a field, another link or a tracked change, and **in track mode** (Word does not record a link as a
+   formatting revision; the default here is to refuse with a sentence).
+6. **Track mode (§3.3 rule 6).** `rackmac-docx/track-format.rkt`, merged into `tracking-handlers`: a run property
+   written with Track Changes on keeps the old `w:rPr` in a `w:rPrChange`, a paragraph property (alignment,
+   indent, spacing, style, numbering) the old `w:pPr` in a `w:pPrChange`. A record by the same author is kept, so
+   Reject restores the first state; one by another author is replaced (a `w:rPrChange` cannot nest). Accept and
+   Reject are `revisions.rkt`'s, unchanged. **`rd-track` (#497) was not needed first**: it owns the on/off command
+   and indicator on top of `set-track-changes!`, and the banner cases; it need not touch rule 6 any more
+   (`track.rkt`'s header said formatting was its job).
+7. **Menus and toolbar.** The Format menu is now on the bar for a `.docx`: Bold, Italic, Strikethrough, Insert Link,
+   then groups 7 to 10 (Underline and alignment; indents and spacing; lists; styles), hidden everywhere else
+   (`register-menu-group-scope!`). Markdown's groups 3 to 6 (headings, lists, Mark Done, table rows) are hidden on a
+   `.docx`. **Inline Code, Insert Horizontal Rule and Insert Table remain, dimmed**, because they share groups 1 and 2
+   with Bold and Insert Link (as on a Docling page); hiding them takes a change in `md-format.rkt`'s orders, which
+   belongs to the notes session. The toolbar's Format group on a `.docx`: B, I, U, link, Styles, Alignment, bullets,
+   numbers, all dimmed with the tab. Commands are dimmed while typing is refused.
+8. **Tests.** `rackmac-docx/tests/format-test.rkt` (core: each property, style-derived bold, merged attributes,
+   lists with and without a numbering part, links, track mode accept and reject, undo to the original bytes) and
+   `tests/docx-format-test.rkt` (the commands by name in the hidden window: storage, file, undo, keys, labels,
+   menu and toolbar). The kind goldens (`menu-kinds-test`, `toolbar-kinds-test`) and the README shortcut table
+   changed for the new Format menu and keys.
+
+**Left:** Tab and Shift-Tab in a list; a style picker; pending (caret) formatting; font, size and colour (not in
+this issue); the toolbar buttons do not show their on state (the Bold button does not light for bold text; ⌘B
+state needs `#:checked` on Markdown's commands); links in track mode; Inline Code, Horizontal Rule and Table in a
+`.docx`'s Format menu (see 7).
+
+**Checks only the owner can make** (not done; the headless tests call the commands, not the keyboard or Word):
+- [ ] #505 the keyboard in the live view: ⌘B ⌘I ⌘U ⌘E ⌘R ⌘J ⌘L ⌘] ⌘[ reach the commands while the text view has the
+  focus, and ⌘L does not select a line in a `.docx`.
+- [ ] #506 Word opens a saved result without a repair prompt after: a new numbered and bulleted list in a file that
+  had no `numbering.xml`; a link; bold, alignment and a heading with Track Changes on (and Word's Reject All gives
+  the original formatting).
+- [ ] The Format menu and toolbar group look right at the window's usual width (the toolbar row has the Track Changes
+  group after them).
+
 ### rd-view-edit (#448) built: typing in the `.docx` view (2026-12-08)
 
 **Branch `claude/rd-view-edit`** (cut from `claude/xenodochial-northcutt-f7b5f3`, whose two commits `bbfed23` projection
@@ -63,7 +128,7 @@ cache and `9613fb2` track handlers it keeps, with `main` at `20ba9b7` merged in;
    `unmarkText`; the patched storage equals a full fill). Tests of the editing-off state now say so
    (`(parameterize ([docx-editing-enabled #f]) ...)`).
 
-**Left, in order:** `rd-surface-edit` and #449 (formatting commands: toggles against `run-format`); `rd-track` (#497:
+**Left, in order:** ~~`rd-surface-edit` and #449~~ (built, see above); `rd-track` (#497:
 the Track Changes on/off command and indicator on top of `set-track-changes!`; the banner's "Edit Anyway" for
 protected documents and the tracked-changes-only case); `rd-comments-edit` (#499); `rd-footnotes`; `rd-tables`;
 Backspace at a table cell's start and a delete across cells are refused by the core with its sentence (not tested in

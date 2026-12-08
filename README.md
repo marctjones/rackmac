@@ -228,6 +228,10 @@ everything, including commands without a shortcut.
 | Format | Checklist | ⇧⌘L | Ctrl+Shift+L |
 | Format | Quote | ⇧⌘9 | Ctrl+Shift+9 |
 | Format | Mark Done | ⇧⌘U | Ctrl+Shift+U |
+| Format | Underline | ⌘U | Ctrl+U |
+| Format | Center | ⌘E | Ctrl+E |
+| Format | Align Right | ⌘R | Ctrl+R |
+| Format | Justify | ⌘J | Ctrl+J |
 | View | Zoom In | ⌘=, ⇧⌘= | Ctrl+=, Ctrl+Shift+= |
 | View | Zoom Out | ⌘- | Ctrl+- |
 | View | Actual Size | ⌘0 | Ctrl+0 |
