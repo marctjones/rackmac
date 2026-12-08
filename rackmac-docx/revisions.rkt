@@ -145,7 +145,10 @@
   (define d (and m (decide kind (x-attrs m))))
   (define goes? (or (and (memq kind '(mark-del moveFrom)) (eq? d 'accept)) (and (memq kind '(mark-ins moveTo)) (eq? d 'reject))))
   (define ppr (if (memq d '(accept reject)) (clear-mark ppr1) ppr1))
-  (values (struct-copy para p [ppr ppr] [kids (resolve-inlines (para-kids p) decide)]) goes?))
+  ;; A paragraph with nothing to resolve stays the very same object: the view's projection cache
+  ;; (projection.rkt) recognizes it, so one Accept re-derives the paragraphs it touched, not all of them.
+  (define kids (resolve-inlines (para-kids p) decide))
+  (values (if (and (equal? ppr ppr0) (equal? kids (para-kids p))) p (struct-copy para p [ppr ppr] [kids kids])) goes?))
 
 ;; ---- blocks --------------------------------------------------------------------------------
 

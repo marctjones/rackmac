@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/list racket/string
          "../rackmac/docx-document.rkt"
-         (only-in "../rackmac/docx-lib.rkt" open-docx projection-suggestions)
+         (only-in "../rackmac/docx-lib.rkt" open-docx projection-suggestions suggestion-start suggestion-end [accept core-accept])
          "../rackmac-docx/tests/build.rkt")
 
 ;; A stand-in for the tab: it keeps the derived text the way the real, locked buffer% does.
@@ -206,4 +206,21 @@
   (printf "docx edit: 4,000 paragraphs, a keystroke ~a ms (median of 15), a projection from scratch ~a ms\n"
           (round median) (round scratch))
   (check-true (< median (* 0.6 scratch)) "an edit costs less than projecting the document again")
+  (check-true (agrees? d t)))
+
+(test-case "one Accept on 4,000 paragraphs re-derives the paragraph it resolves, not the document"
+  (define (para-xml i)
+    (if (= i 2000)
+        "<w:p w14:paraId=\"P2000\"><w:r><w:t xml:space=\"preserve\">Before </w:t></w:r><w:ins w:id=\"7\" w:author=\"Pat\" w:date=\"2026-01-01T00:00:00Z\"><w:r><w:t>added words</w:t></w:r></w:ins><w:r><w:t xml:space=\"preserve\"> after.</w:t></w:r></w:p>"
+        (p (format "P~a" i) (format "Paragraph ~a of the long agreement, with a few words in it for good measure." i))))
+  (define-values (d t) (make (apply string-append (for/list ([i (in-range 4000)]) (para-xml i)))))
+  (define before (send d get-line-vector))
+  (define sug (car (projection-suggestions (send d get-projection))))
+  (define (ms thunk) (let ([t0 (current-inexact-milliseconds)]) (thunk) (- (current-inexact-milliseconds) t0)))
+  (define scratch (ms (lambda () (fresh d))))
+  (define took (ms (lambda () (send d apply-op! (lambda (st) (core-accept st (cons (suggestion-start sug) (suggestion-end sug))))))))
+  (printf "docx edit: Accept on 4,000 paragraphs ~a ms, a projection from scratch ~a ms\n" (round took) (round scratch))
+  (check-true (null? (projection-suggestions (send d get-projection))) "the change is resolved")
+  (check-true (for/and ([i (in-range 2001 4000)]) (eq? (line-pv (vector-ref before i)) (line-pv (vector-ref (send d get-line-vector) i)))))
+  (check-true (< took (* 0.8 scratch)) "cheaper than projecting the document again")
   (check-true (agrees? d t)))
