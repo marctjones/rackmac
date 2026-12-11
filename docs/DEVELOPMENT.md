@@ -123,5 +123,6 @@ Rules for anyone (person or agent) changing this repository.
   `v0.N.0-alpha.K` on `main` (N = the release being built, K counting up from 1), pushed, with a GitHub
   pre-release whose notes name the milestone and its issues. The phase still ends in `v0.N.0`. Versions
   stay v0.x.
-- **Handoff.** Long sessions keep `docs/HANDOFF.md` current after every tag: last tag, branches and
-  worktrees in flight, what each agent is doing, and the next issues, so a fresh session can pick up.
+- **Handoff.** Long sessions keep `docs/TRACKS.md` ("Start here") current after every merge: the branch and CI state,
+  what is in flight, what waits on the owner and the next work, so a fresh session can pick up. (`docs/HANDOFF.md`, the
+  older per-tag file, was removed on 2026-12-10; `git log -- docs/HANDOFF.md` has it.)

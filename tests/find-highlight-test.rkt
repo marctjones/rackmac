@@ -1,5 +1,5 @@
 #lang racket/base
-;; Highlight-all for the find bar (RM-109, docs/HANDOFF.md E6.M1.S1): every match gets a
+;; Highlight-all for the find bar (RM-109, E6.M1.S1): every match gets a
 ;; background wash while the query is non-empty; the active match (the buffer's current
 ;; selection) gets a stronger one; both clear when told to, and painting is never an edit.
 ;; find-bar-test itself lives in window-test.rkt (the real find bar, wired to a hidden window);

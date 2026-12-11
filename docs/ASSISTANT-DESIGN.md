@@ -140,7 +140,7 @@ Link…) run their dialogs for the person, never for the model; the tool result 
 ### 2.2 Risk classes
 
 `rackmac/assistant/policy.rkt` classifies commands in a table (not a `define-command` keyword: that would touch
-`commands.rkt`, the collision point of HANDOFF; a `#:effect` keyword can be added at API 2):
+`commands.rkt`, the collision point between parallel tracks; a `#:effect` keyword can be added at API 2):
 
 - **read**: navigation, view toggles, find, show/hide panels, zoom, palette, Go to Line.
 - **edit**: anything that changes document text (undo, redo, paste, formatting, sort lines, …) and `propose_*`.
@@ -414,8 +414,8 @@ each: `app.rkt`, `tests/vocab-test.rkt`, `tests/menu-snapshot-test.rkt`, `docs/`
 | **E21.M4 Review Document** | ask for a review, walk the suggestions, accept or reject each, save the review as a note; Fix Grammar | `as-review-model`, `as-review-panel`, `as-review-note`, `as-fix-grammar`, `as-recordings-3` |
 | **E21.M5 Library and recipes** | run a recipe on a folder and get a summary note; write and share recipes; run bulk work overnight at half price | `as-tools-library`, `as-recipes-user`, `as-recipes-api`, `as-bulk-now`, `as-batches`, `as-models-refresh`, `as-docs-2` |
 
-Each milestone closes with a `v0.6.0-alpha.K` tag and a Fable review of delivered-versus-acceptance, as HANDOFF
-does for v0.3.
+Each milestone closes with a `v0.6.0-alpha.K` tag and a Fable review of delivered-versus-acceptance, as the v0.3 milestones
+were reviewed.
 
 ### 8.2 Issues
 
