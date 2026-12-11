@@ -4,7 +4,7 @@
 ;; reject tracked changes (§3.3), compare two versions into a redline (§1), save it with the
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
-(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "track.rkt" "page.rkt" "format.rkt"
+(require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "comment-ops.rkt" "track.rkt" "page.rkt" "format.rkt"
          (only-in "objects.rkt" what-label what-status))
 
 (define loc/c (cons/c string? exact-nonnegative-integer?))
@@ -82,6 +82,11 @@
                               (values edit-state? changes?))]
           [add-comment (->* (edit-state? range/c string? #:author string?) (#:initials string? #:date string?)
                             (values edit-state? changes?))]
+          [reply-to-comment (->* (edit-state? string? string? #:author string?) (#:initials string? #:date string?)
+                                 (values edit-state? changes?))]
+          [set-comment-done (-> edit-state? string? boolean? (values edit-state? changes?))]
+          [edit-comment (-> edit-state? string? string? (values edit-state? changes?))]
+          [delete-comment (-> edit-state? string? (values edit-state? changes?))]
           [accept (-> edit-state? (or/c 'all (cons/c 'author string?) range/c) (values edit-state? changes?))]
           [reject (-> edit-state? (or/c 'all (cons/c 'author string?) range/c) (values edit-state? changes?))]
           [undo (-> edit-state? (values edit-state? changes?))]

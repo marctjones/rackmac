@@ -21,11 +21,12 @@
 ;;    Return then Backspace joins the paragraphs again.
 ;; 7. Deleted text cannot be edited: typing inside a deletion goes to its nearer edge (ops.rkt), and
 ;;    deleting it again changes nothing.
-;; Adjacent deletions by one author at one level become one w:del. Accept, reject and add-comment are
+;; Adjacent deletions by one author at one level become one w:del. Accept, reject and the comment operations (comment-ops.rkt) are
 ;; not tracked (Word resolves and comments with Track Changes on); every other operation is refused in
 ;; track mode, as `run-op` does for an operation with no handler; formatting (rule 6) has its handlers in
 ;; track-format.rkt (#449). A deletion that would touch a field or an object other than a tab or break is refused too.
 (require racket/list "xml.rkt" "model.rkt" (submod "ops.rkt" internals) "track-format.rkt"
+         (only-in "comment-ops.rkt" plain-reply-to-comment plain-set-comment-done plain-edit-comment plain-delete-comment)
          (only-in "ops.rkt" edit-state edit-state-docx no-changes paragraph-length))
 (provide tracking-handlers)
 
@@ -38,7 +39,9 @@
         'join-paragraphs (lambda (st id) (track-join-paragraphs st id (who) (now-string)))
         'accept (lambda (st t) (plain-resolve st t 'accept))
         'reject (lambda (st t) (plain-resolve st t 'reject))
-        'add-comment plain-add-comment))
+        'add-comment plain-add-comment
+        'reply-to-comment plain-reply-to-comment 'set-comment-done plain-set-comment-done
+        'edit-comment plain-edit-comment 'delete-comment plain-delete-comment))
 
 ;; Rule 6 (formatting: w:rPrChange, w:pPrChange) is track-format.rkt's (rd-surface-edit, #449).
 (define (hash-union/format who . kvs)
