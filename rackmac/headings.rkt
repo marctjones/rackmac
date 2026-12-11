@@ -1,7 +1,7 @@
 #lang racket/base
-;; The flattened heading outline of a parsed Markdown document (#298 outline-panel;
-;; docs/UI-DESIGN.md §2.1, §2.5): every `heading` block (ATX or setext, levels 1-6), in document
-;; order, with its span and its plain text (markup and inline styling stripped, for display).
+;; The heading outline of a parsed Markdown document (#298 outline-panel;
+;; docs/UI-DESIGN.md §2.1, §2.5): every top-level `heading` block (ATX or setext, levels 1-6), in document
+;; order (none nested in a block quote or list item, #413), with its span and its plain text (markup and inline styling stripped, for display).
 ;;
 ;; This walks the AST rackmac-markdown/main.rkt already exposes (document-blocks, block-inlines,
 ;; and every block/inline struct), so it needs no new mdlib API: `document-headings` is a pure
@@ -55,20 +55,12 @@
 ;; plain text.
 (struct doc-heading (level start end text) #:transparent)
 
-;; The document's headings, in document order, wherever they occur (top level, or nested in a
-;; block quote or list item -- CommonMark allows both).
-(define (document-headings doc) (headings-in (document-blocks doc)))
-
-(define (headings-in blocks)
-  (append-map
-   (lambda (b)
-     (cond
-       [(heading? b) (list (doc-heading (heading-level b) (block-start b) (block-end b) (heading-text b)))]
-       [(block-quote? b) (headings-in (block-quote-children b))]
-       [(list-block? b) (headings-in (list-block-children b))]
-       [(list-item? b) (headings-in (list-item-children b))]
-       [else '()]))
-   blocks))
+;; The document's top-level headings, in document order. A heading nested in a block quote or list
+;; item is not an outline entry (#413): the Promote/Demote and Move Section commands
+;; (rackmac/md-outline.rkt) only see top-level headings, and the sidebar must agree with them.
+(define (document-headings doc)
+  (for/list ([b (in-list (document-blocks doc))] #:when (heading? b))
+    (doc-heading (heading-level b) (block-start b) (block-end b) (heading-text b))))
 
 (define (heading-text h) (string-trim (inlines->text (block-inlines h))))
 

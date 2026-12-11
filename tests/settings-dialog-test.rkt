@@ -124,3 +124,15 @@
   (remove-hook! 'before-command spy)
   (check-true ran)
   (check-false (send dlg is-shown?)))
+
+(test-case "the dialog fits the display: requested height under the cap, buttons outside the scroller (#430)"
+  (define-values (dlg control-for) (make-settings-dialog))
+  (define-values (dw dh) (get-display-size))
+  (define mh (apply + (for/list ([c (in-list (send dlg get-children))])
+                        (let-values ([(w h) (send c get-graphical-min-size)]) h))))
+  (check-true (<= (settings-dialog-height-cap) (* 0.8 dh)) "cap is below the display height")
+  (check-true (<= mh (settings-dialog-height-cap)) (format "min height ~a within cap" mh))
+  (define body (car (send dlg get-children)))
+  (check-true (is-a? body vertical-panel%) "categories live in one scrolling vertical panel")
+  (check-not-false (find-by-label dlg button% "Close"))
+  (check-false (find-by-label body button% "Close") "Close is outside the scroller"))

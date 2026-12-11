@@ -33,9 +33,9 @@
 (test-case "a heading with nothing after the hashes still has a span (label-for gives it a name)"
   (check-equal? (levels+labels "##\n\nParagraph\n") '((2 . ""))))
 
-(test-case "headings nested in a block quote or a list item are still found, in document order"
-  (check-equal? (levels+labels "> ## Quoted\n\n- ## In a list item\n")
-                '((2 . "Quoted") (2 . "In a list item"))))
+(test-case "headings nested in a block quote, list item or fenced block are not outline entries (#413: agrees with md-outline.rkt)"
+  (check-equal? (levels+labels "# Top\n\n> ## Quoted\n\n- ## In a list item\n\n```\n## Fenced\n```\n\n## Next\n")
+                '((1 . "Top") (2 . "Next"))))
 
 (test-case "no headings: an empty list, not an error"
   (check-equal? (headings-of "Just a paragraph.\n") '()))

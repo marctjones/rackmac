@@ -9,7 +9,7 @@
          "document-view.rkt" "document-kind.rkt"
          "external-change.rkt" "ui/change-banner.rkt"
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
-(provide make-main-frame show-find-bar! hide-find-bar!
+(provide make-main-frame set-file-drop-handler! show-find-bar! hide-find-bar!
          find! replace-current! replace-all! focus-editor! main-frame main-canvas main-tabs
          set-find-options! main-find-bar tab-strip-style
          main-toolbar toolbar-shown? set-toolbar-shown! main-status-bar
@@ -218,14 +218,39 @@
           (send this popup-menu menu (send e get-x) (send e get-y))))
       (super on-subwindow-event receiver e))))
 
+;; The link-on-drop hook (#411): (buffer path position) -> boolean. Set from rackmac/library/, which
+;; this module cannot require.
+(define file-drop-handler #f)
+(define (set-file-drop-handler! f) (set! file-drop-handler f))
+
+;; Where the pointer is over the editor canvas, as a position in its document; #f off the canvas.
+(define (drop-position)
+  (define ed (send canvas get-editor))
+  (define-values (mx my) (get-current-mouse-state*))
+  (and ed mx
+       (let-values ([(cx cy) (send canvas screen->client mx my)]
+                    [(cw ch) (send canvas get-client-size)])
+         (and (<= 0 cx cw) (<= 0 cy ch) (send canvas is-shown?)
+              (let-values ([(ex ey) (send canvas dc-location-to-editor-location cx cy)])
+                (send ed find-position ex ey))))))
+(define (get-current-mouse-state*)
+  (define-values (p mods) (get-current-mouse-state))
+  (if p (values (send p get-x) (send p get-y)) (values #f #f)))
+
 (define main-frame%
   (class frame%
     (super-new)
     (send this accept-drop-files #t)
     ;; Closing goes through the `quit` command so unsaved buffers are handled in one place.
     (define/augment (can-close?) (run-command/safe 'quit) #f)
+    ;; #411: a file dropped on the open note's editor canvas may become a link there instead (the
+    ;; handler, registered by rackmac/library/drop-link.rkt, returns #t when it inserted one);
+    ;; anywhere else -- the tabs, the start screen -- it opens, as ever.
     (define/override (on-drop-file path)
-      (set-current-buffer! (open-file! path)))
+      (unless (and file-drop-handler canvas (not (no-document-open?))
+                   (let-values ([(pos) (drop-position)])
+                     (and pos (file-drop-handler (current-buffer) path pos))))
+        (set-current-buffer! (open-file! path))))
     ;; #254: the system appearance may have changed while we were in the background.
     (define/override (on-activate on?)
       (super on-activate on?)
