@@ -47,7 +47,9 @@
     (check-not-false (memq c (cmds 'docx-mode)) (format "~a" c))
     (for ([m '(docling-mode markdown-mode text-mode)])
       (check-false (memq c (cmds m)) (format "~a is not on a ~a tab" c m))))
-  (check-false (memq 'docx-track-changes (cmds 'docx-mode)) "no dead toggle on the toolbar")
+  (check-equal? (car (map toolbar-item-command (car (toolbar-items-for 'docx-mode)))) 'toggle-bold "the Format group is first")
+  (check-not-false (memq 'docx-track-changes (cmds 'docx-mode)) "Track Changes (#497) leads the group (tests/docx-track-test.rkt)")
+  (check-false (memq 'docx-track-changes (cmds 'docling-mode)))
   (check-not-false (memq 'toggle-comments (cmds 'docx-mode)) "the reviewing pane's button")
   (check-false (memq 'toggle-comments (cmds 'docling-mode)))
   (for ([it (append* (toolbar-items-for 'docx-mode))])
@@ -79,7 +81,7 @@
   (run! 'docx-accept-all)
   (run! 'docx-accept-change)
   (check-equal? (send d document-text) text0)
-  (check-false (enabled? 'docx-track-changes) "Track Changes waits for editing")
+  (check-false (enabled? 'docx-track-changes) "Track Changes is dimmed on a read-only tab")
   (check-false (enabled? 'docx-markup-simple) "Simple Markup waits on #445")
   (check-true (enabled? 'docx-markup-all))
   (kill-buffer! b)
@@ -200,7 +202,7 @@
   (send sub on-demand)
   (define labels (for/list ([i (send sub get-items)] #:unless (is-a? i separator-menu-item%))
                    (regexp-replace #px"(\t.*|  .*)$" (send i get-label) "")))
-  (check-equal? labels '("Next Change" "Previous Change" "Accept" "Reject" "Accept All" "Reject All"
+  (check-equal? labels '("Track Changes" "Next Change" "Previous Change" "Accept" "Reject" "Accept All" "Reject All"
                          "All Markup" "Simple Markup" "No Markup" "Original"))
   (kill-buffer! b))
 

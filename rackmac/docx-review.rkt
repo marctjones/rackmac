@@ -13,11 +13,11 @@
 ;;   status bar saying why. Save stays explicit and keeps rd-save's refusals.
 ;; - Markup: All Markup is the view; Simple Markup, No Markup and Original need a projection per markup
 ;;   and wait on the owner (#445), so they show dimmed.
-;; - Track Changes itself (recording edits as revisions, #497) needs editing in the view (#448). It is
-;;   left off the toolbar and the menu rather than shown as a dead button: the toolbar has no tooltip to
-;;   say why. The palette lists it dimmed, with why in its help, as it does the markup choices.
+;; - Track Changes itself (recording edits as revisions, #497) is the first item of the group and of the
+;;   submenu, a checked item (⇧⌘E, as Word's Mac has it) with "Track Changes" in the status bar while on.
 (require racket/class racket/list racket/string
-         "command.rkt" "editor.rkt" "toolbar.rkt" "frame.rkt" "hook.rkt" "docx-document.rkt"
+         "command.rkt" "editor.rkt" "toolbar.rkt" "frame.rkt" "hook.rkt" "docx-document.rkt" "status.rkt"
+         (only-in "docx-format.rkt" docx-keymap)
          (only-in "document-kind.rkt" docx-document?)
          (only-in "docx-lib.rkt" projection-suggestions suggestion-start suggestion-end
                   [accept docx-accept] [reject docx-reject]))
@@ -166,13 +166,32 @@
   #:when can-resolve-all?
   (resolve-all! 'reject))
 
-;; Track Changes, the recording of edits: not until editing (see the header).
+;; Track Changes, the recording of edits (rd-track, #497): on, the typing, deleting, Return and formatting
+;; the person does are recorded as w:ins, w:del and w:rPrChange by the `author-name` with the time
+;; (§3.3); off, they edit the text directly. The state belongs to the document (its tab), is not saved
+;; in the file, and starts off; accepting, rejecting and comments are the same either way, as in Word.
+;; Dimmed with the tab's typing: it is the mode of editing, so where nothing can be edited there is
+;; nothing to record.
+(define (can-track?) (let ([d (the-docx)]) (and (editable? d) (not (send d typing-refusal)) #t)))
+(define (tracking?) (let ([d (the-docx)]) (and d (send d track-changes?) #t)))
 (define-command (docx-track-changes)
-  #:title "Track Changes"
-  #:aliases ("track changes" "turn on track changes" "record changes" "redline mode")
-  #:help "Record your edits as Word revisions. Not available yet: it needs editing in Word documents (#448, #497). Rackmac shows the changes already in a document and resolves them."
-  #:when (lambda () #f)
-  (void))
+  #:title "Track Changes" #:category "Edit" #:keys ("Mod-Shift-e") #:key-keymap docx-keymap
+  #:aliases ("track changes" "turn on track changes" "turn off track changes" "record changes" "redline mode")
+  #:help "Record your edits in this Word document as tracked changes by you, as Word does; choose it again to edit without recording."
+  #:when can-track? #:checked tracking?
+  (define d (the-docx))
+  (when (and d (can-track?))
+    (send d set-track-changes! (not (send d track-changes?)))
+    (message (if (send d track-changes?)
+                 "Track Changes is on: your edits are recorded as changes by you."
+                 "Track Changes is off: your edits are made directly."))))
+
+;; "Track Changes" in the status bar while the document records; a click turns it off.
+(add-status-segment! 'track-changes
+  (lambda () (and (docx-document?) (tracking?) "Track Changes"))
+  #:command 'docx-track-changes
+  #:hint "Track Changes is on: your edits are recorded as changes by you. Click to turn it off."
+  #:priority 70)
 
 ;; ---- markup ---------------------------------------------------------------------------------------
 
@@ -207,6 +226,7 @@
 
 ;; ---- the toolbar group, the menu ----------------------------------------------------------------
 
+(add-toolbar-item! 'docx-track-changes #:group 'track-changes #:mode 'docx-mode #:edits? #t #:label "Track")
 (for ([c '(docx-previous-change docx-next-change docx-accept-change docx-reject-change)])
   (add-toolbar-item! c #:group 'track-changes #:mode 'docx-mode
                      #:edits? (and (memq c '(docx-accept-change docx-reject-change)) #t)))
@@ -218,7 +238,8 @@
 ;; Edit ▸ Track Changes ▸, in a group of its own (60) after Insert Date and New Comment…, on the bar only
 ;; for a Word document: a group that belongs to one kind (docs/UI-DESIGN.md §2.10.1, #528).
 (define menu-groups
-  '((docx-next-change docx-previous-change)
+  '((docx-track-changes)
+    (docx-next-change docx-previous-change)
     (docx-accept-change docx-reject-change docx-accept-all docx-reject-all)
     (docx-markup-all docx-markup-simple docx-markup-none docx-markup-original)))
 (define (populate-track-changes! m)
