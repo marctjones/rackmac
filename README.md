@@ -266,6 +266,8 @@ everything, including commands without a shortcut.
 | Editing | Delete Word Back | ⌥⌫ | Ctrl+Backspace |
 | Editing | Delete Word Forward | ⌥⌦ | Ctrl+Delete |
 | Editing | Delete to Line Start | ⌘⌫ | — |
+| Editing | Collapse Section | ⌥⌘[ | — |
+| Editing | Expand Section | ⌥⌘] | — |
 | Editing | Track Changes | ⇧⌘E | Ctrl+Shift+E |
 
 Native macOS text navigation (Ctrl+A/E/K/F/B/N/P) is left alone on Mac. On Windows, unbound

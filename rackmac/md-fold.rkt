@@ -241,7 +241,7 @@
 ;; ---- commands ---------------------------------------------------------------------------------
 
 (define-command (collapse-section)
-  #:title "Collapse Section" #:menu "View" #:menu-order 24
+  #:title "Collapse Section"
   #:aliases ("collapse section" "fold section" "fold heading")
   #:help "Hide the body of the section the caret is in, leaving its heading and a … to click."
   #:keys/mac ("Mod-Alt-[")
@@ -249,7 +249,7 @@
   (collapse-section! (current-buffer)))
 
 (define-command (expand-section)
-  #:title "Expand Section" #:menu "View" #:menu-order 25
+  #:title "Expand Section"
   #:aliases ("expand section" "unfold section" "unfold heading")
   #:help "Show the hidden body of the folded section on the caret's line."
   #:keys/mac ("Mod-Alt-]")
