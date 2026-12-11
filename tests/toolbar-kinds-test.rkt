@@ -82,7 +82,7 @@
     (docling-json new-note open-file -save -copy find -toggle-docling-labels toggle-docling-source command-palette)
     (docx new-note open-file -save -undo -redo cut copy paste find
           toggle-bold toggle-italic docx-underline insert-link docx-style-menu docx-align-menu docx-bulleted-list docx-numbered-list
-          docx-previous-change docx-next-change
+          docx-track-changes docx-previous-change docx-next-change
           -docx-accept-change -docx-reject-change docx-markup-menu toggle-comments command-palette)
     (docx-in-word new-note open-file -save copy find docx-previous-change docx-next-change docx-markup-menu
                   toggle-comments command-palette)))

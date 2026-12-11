@@ -23,7 +23,53 @@ an earlier draft of this document said otherwise, the foundations win, and the s
 foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked changes in files; until it is decided,
 `rd-ops` and Phase 4 wait (§8). The core of Phases 1 and 2 is built (§8, "As built").
 
-## Status and next steps (updated 2026-12-08)
+## Status and next steps (updated 2026-12-10)
+
+### rd-track (#497) built: the Track Changes toggle (2026-12-10)
+
+**Branch `rd-track-497`** (cut from `main` at `baf18e8`; not merged, not pushed). The rules of §3.3 were already
+in the core (`track.rkt`, rules 1 to 5 and 7; `track-format.rkt`, rule 6; `revisions.rkt`, rule 8) and the
+document had `set-track-changes!`; what was missing was the person's control of it, which this adds:
+
+1. **The command.** `docx-track-changes` in `rackmac/docx-review.rkt` (it was dimmed with no body): a checked
+   toggle, **⇧⌘E** (Word for Mac's key; bound in `docx-keymap`, so a note's ⇧⌘E is untouched; category "Edit"),
+   aliases "track changes", "turn on/off track changes", "record changes", "redline mode". It says "Track Changes is
+   on: your edits are recorded as changes by you." or "...is off: your edits are made directly." Dimmed with the
+   other editing commands wherever typing is refused or the tab is read-only (`typing-refusal`).
+2. **Where it is.** First item of the Edit ▸ Track Changes submenu, a checkable item that follows the state
+   (the group's own menu group, 60), and the first button of the Track Changes toolbar group ("Track", an editing
+   button, so it goes with Accept and Reject on a read-only tab). The toolbar does not show the on state (no
+   toolbar button does; the design's "Left" list in #449 says so). **The status bar does:** a "Track Changes"
+   segment (priority 70, `rackmac/status.rkt`) while the open `.docx` records; clicking it turns it off, its hint
+   says what on means.
+3. **The state.** Per document (the tab's `docx-document%`), off when a file opens, not saved in the file, not an
+   undo step and not a modification (toggling it leaves the tab unmodified; Undo undoes the edit and leaves the
+   mode as the person set it). Typing, deleting (Backspace, Delete, a selection), typing over a selection,
+   Return and formatting all go through the core's tracked handlers when it is on; the author is the `author-name`
+   setting read at each edit and the date is the time of the edit. Accept, Reject and comments are the same on or
+   off, as in Word.
+4. **Tests.** `tests/docx-track-test.rkt` (new: the command, key, checked state, indicator, per-document state,
+   plain edit off and recorded edit on with author and date, typing over a selection and Return, the saved file
+   read again, Reject All restoring the original text, Accept All while recording, Undo, dimming, the menu item,
+   the toolbar), a whole-session test in `rackmac-docx/tests/track-test.rkt` (all rules, two authors, accept gives
+   the edited text, reject the original, reject by author restores the other author's text), and the changed
+   goldens: `toolbar-kinds-test.rkt` (the `.docx` bar), `docx-review-test.rkt` (the toolbar group and the submenu's
+   labels), the README shortcut table.
+5. **Not built (still owned by `rd-protection-ui`, §8):** opening in track mode when the file's own
+   `w:trackRevisions` setting is on or its protection is "tracked changes only" (the core reads it,
+   `protection.rkt`; nothing turns the toggle on from it, and a protected document still opens as the banner says),
+   **Edit Anyway** for protected documents, and writing `w:trackRevisions` back on Save so Word opens the file with
+   Track Changes on. The Markup choices other than All Markup wait on #445. Deleting a field or an object with
+   Track Changes on is refused with a sentence (§3.3 as built). Link edits are refused in track mode (#449, item 5).
+
+**Checks only the owner can make** (not done; the headless tests run the command, the menu and the model, not the
+keyboard in the live app, and not Word):
+- [ ] #505 ⇧⌘E reaches the command while the text view has the focus; the status bar's "Track Changes" appears and
+  clicking it turns it off; typing and Backspace in the live view show underlined and struck text in the author's colour.
+- [ ] #506 Word opens a file saved after tracked typing, deleting, Return, a join and formatting without a repair
+  prompt, shows each change as authored by the `author-name` with the time, and **Accept All and Reject All in Word
+  give the same text as Rackmac's** (the issue's acceptance line; Rackmac's own results are tested, Word's are not).
+- [ ] The toolbar's Track button and the submenu's check mark look right at the window's usual width.
 
 ### rd-surface-edit (#449) built: formatting commands on the `.docx` (2026-12-08)
 
@@ -128,9 +174,8 @@ cache and `9613fb2` track handlers it keeps, with `main` at `20ba9b7` merged in;
    `unmarkText`; the patched storage equals a full fill). Tests of the editing-off state now say so
    (`(parameterize ([docx-editing-enabled #f]) ...)`).
 
-**Left, in order:** ~~`rd-surface-edit` and #449~~ (built, see above); `rd-track` (#497:
-the Track Changes on/off command and indicator on top of `set-track-changes!`; the banner's "Edit Anyway" for
-protected documents and the tracked-changes-only case); `rd-comments-edit` (#499); `rd-footnotes`; `rd-tables`;
+**Left, in order:** ~~`rd-surface-edit` and #449~~ (built, see above); ~~`rd-track` (#497)~~ (built 2026-12-10, see
+above; the banner's "Edit Anyway" and the tracked-changes-only case are `rd-protection-ui`'s); `rd-comments-edit` (#499); `rd-footnotes`; `rd-tables`;
 Backspace at a table cell's start and a delete across cells are refused by the core with its sentence (not tested in
 the view); the read-side rows of the earlier brief. Known limits: an input method's composition that replaces a
 selection restores correctly only for a selection inside the lines it touches; typing in a header, footnote or
@@ -220,8 +265,8 @@ changes).
   through rd-save's refusals. Timing on the 4,000-paragraph document: one Accept 0.65 s, Undo 0.63 s, Accept
   All 0.52 s, all of it whole-document re-projection: per-paragraph re-projection is #448's item 1 and worth it.
 - The Comments panel's Accept and Reject do the same (`docx-comments.rkt`); its cache is keyed by projection.
-- Track Changes itself (recording edits) needs #448 and #497: left off the toolbar and the menu (the toolbar has
-  no tooltip to say why); the palette lists it dimmed, with why in its help.
+- Track Changes itself (recording edits) was left off the toolbar and the menu until #448 and #497 (a dead button
+  has no tooltip to say why); it is now the first item of the group and the submenu (2026-12-10, "rd-track" above).
 - Simple Markup, No Markup and Original are dimmed, with #445 named in their help: each hides text the storage
   holds, so each needs its own projection and position map, which is the decision #445 waits on.
 

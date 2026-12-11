@@ -165,3 +165,21 @@
   (set-box! who "Second Author")
   (define s2 (op1 insert-text s1 '("A1" . 4) "y"))
   (check-equal? (map cadr (spans-of s2 "A1")) '("First Author" #f "Second Author")))
+
+(test-case "rule 8 over a whole session: typing, deleting, Return and formatting by two authors; accept gives the edited text, reject the original"
+  (define st0 (tracked (string-append (p "A1" (r "The fee is ") (ins 5 "Sam" (r "due ")) (r "in thirty days."))
+                                      (p "B2" (r "Notice in writing.")))))
+  (define original (rejected st0))
+  (define s1 (op1 insert-text st0 '("A1" . 4) "agreed "))                         ; rule 1
+  (define s2 (op1 delete-range s1 (cons '("A1" . 18) '("A1" . 22))))             ; rules 2 and 4: "due " is Sam's
+  (define s3 (op1 split-paragraph s2 '("B2" . 7)))                                ; rule 5
+  (define s4 (op1 set-run-property s3 '(("B2" . 0) . ("B2" . 3)) 'w:b #t))        ; rule 6
+  (check-true (saved-equal? s4) "saved and read again, equal to the model")
+  (check-equal? (rejected s4) original "Reject All gives back the original, whoever made the change")
+  (check-true (> (rev-count s4 'ins) 1))
+  (check-true (> (rev-count s4 'del) 0))
+  (check-true (string-contains? (accepted s4) "The agreed fee is in thirty days."))
+  (check-false (string-contains? (accepted s4) "due "))
+  (define mine-rejected (op1 reject s4 (cons 'author me)))
+  (check-true (string-contains? (string-join (map para-text (all-paragraphs (docx-body (d-of mine-rejected)))) "\n") "due ")
+              "rejecting only my changes restores Sam's insertion that my deletion covered"))
