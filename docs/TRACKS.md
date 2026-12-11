@@ -15,6 +15,8 @@ owner, and how the sessions work together._
   `scribble-build-test.rkt` runs at the same time, because it scans the whole machine's `ps` output for the worker
   path; run those two files with `-j 1` (CI deals test files round-robin over four runners, so they are on shards 0 and 1, never one machine). Follow-up: make that check count only
   workers this test started.
+- **Checking `.docx` output without Word:** `racket tools/validate-docx.rkt` (Open XML SDK validator plus pandoc, 33
+  before/after file pairs; all pass as of 2026-12-10). Not part of CI. Word's own checks (#505, #506) still wait on the owner.
 - **CI** (`.github/workflows/test.yml`, about 16 minutes): jobs `build` (compile and cache), `app-tests` (four
   shards), `library-tests`, `package-and-app`, and the aggregate `ci-ok`, which is the one check to require.
   Follow-ups: balance the shards by measured time; find why `library-tests` takes about 12 minutes on CI against

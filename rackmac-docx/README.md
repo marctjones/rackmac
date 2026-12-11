@@ -57,4 +57,11 @@ need neither. To run the round trip on your own documents without copying them a
 RACKMAC_DOCX_CORPUS=~/Documents/Contracts raco test rackmac-docx/tests/roundtrip-test.rkt
 ```
 
+Validate what the editor writes, without Word: `racket tools/validate-docx.rkt` applies each editing operation
+(tracked and plain insert and delete, add, reply, resolve, edit and delete a comment, a redline from Compare, a save
+with no edit) to the public corpus, then checks the files with Microsoft's Open XML SDK validator (the errors an edit
+adds) and with pandoc as an independent reader (accept, reject and comments must agree). It needs `dotnet` and
+`pandoc`; either missing is skipped. A pass is evidence, not proof, that Word opens the files: the checks that need
+Word itself stay in docs/RICH-DOCUMENTS-DESIGN.md §7.2 (#506).
+
 License: MIT, like `rackmac-markdown`.

@@ -2,3 +2,5 @@ compiled/
 .DS_Store
 .github-sync-state.rktd
 dist/
+tools/docx-validate/bin/
+tools/docx-validate/obj/
