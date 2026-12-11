@@ -12,7 +12,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt" "layout.rkt"
          "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt")
-(provide make-settings-dialog)
+(provide make-settings-dialog settings-dialog-height-cap)
 
 ;; ---- settings.rkt open in a tab ----------------------------------------------------------------
 ;; The settings file is text first (rackmac/settings.rkt): when it is open in a tab, the tab is the
@@ -79,6 +79,12 @@
     (new message% [parent parent] [label (format "Set by ~a" (site-label code-site))])
     (new button% [parent parent] [label "Show"] [callback (lambda (b e) (show-definition! code-site))])))
 
+;; The tallest the Settings dialog may be asked to be (#430): 80% of the main display's height,
+;; never over 720 pt, so the button row is on screen even on a small laptop.
+(define (settings-dialog-height-cap)
+  (define-values (w h) (get-display-size))
+  (max 300 (min 720 (inexact->exact (floor (* 0.8 h))))))
+
 ;; Builds the dialog, unshown. Returns (values dialog control-for), where (control-for name) is
 ;; the check-box%/choice%/text-field% for that registered setting (or #f).
 (define (make-settings-dialog)
@@ -98,9 +104,11 @@
                          [else (super on-subwindow-event receiver e)]))
                      (super-new))
                    [label "Settings…"] [parent (ui-parent)]
-                   [width 480] [style '(resize-border)]))
+                   [width 480] [height (settings-dialog-height-cap)] [style '(resize-border)]))
+  ;; The categories scroll (#430): a 'vscroll panel reports a small minimum height, so the dialog
+  ;; is sized to the cap and the button row below it is always on screen.
   (define body (new vertical-panel% [parent dlg] [border dialog-border] [spacing dialog-spacing]
-                    [alignment '(left top)]))
+                    [alignment '(left top)] [style '(vscroll auto-vscroll)]))
   (define categories (sort (remove-duplicates (map setting-category (all-settings))) string<?))
   (for ([category (in-list categories)])
     (define box (new group-box-panel% [label category] [parent body] [alignment '(left top)]
