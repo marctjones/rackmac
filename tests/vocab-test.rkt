@@ -11,7 +11,7 @@
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/tools-menu.rkt"
          "../rackmac/md-view-commands.rkt" "../rackmac/pdf-export.rkt" "../rackmac/spell.rkt"
          "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
-         "../rackmac/outline-structure.rkt" "../rackmac/md-tables.rkt" "../rackmac/lang-scribble.rkt"
+         "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/lang-scribble.rkt"
          "../rackmac/lang-docling.rkt"
          "../rackmac/record-actions.rkt" "../rackmac/selection-tools.rkt"
          racket/runtime-path)
@@ -56,6 +56,7 @@
     toggle-bulleted-list toggle-numbered-list toggle-checklist toggle-quote mark-done
     markdown-enter markdown-indent markdown-outdent                                             ; #337
     promote-heading demote-heading move-section-up move-section-down                            ; #299
+    collapse-section expand-section                                                             ; #300
     heading-menu export-menu                                                                    ; #336
     toggle-library new-note-here new-library-folder rename-library-item                ; #273
     trash-library-item reveal-library-item copy-library-path

@@ -32,6 +32,8 @@
          "md-lists.rkt"
          "md-toolbar.rkt"
          "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
+         "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
+         "md-front-matter.rkt"           ; #408: YAML front matter folded to one line
          "templates.rkt"                 ; #353: File > New from Template, Tools > Edit Templates
          "record-actions.rkt"            ; #121: Tools > Start Recording, Stop Recording
          "selection-tools.rkt"           ; #125-#129: Change Case, Sort Lines, Swap, Wrap, Trim
