@@ -50,6 +50,7 @@
          "shortcuts-file.rkt"            ; <config>/shortcuts.rkt, #lang rackmac/keymap
          "toolbar-file.rkt"              ; <config>/toolbar.rkt, #lang rackmac/toolbar; Add to Toolbar…
          "saved-searches.rkt"            ; Saved Searches…, a note of searches in the Library
+         "library/drop-link.rkt"         ; #411: a file dropped into a note becomes a link
          "library/search-ui.rkt"         ; #306: Search Library… (⇧⌘F)
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
