@@ -336,3 +336,19 @@
     (check-true (string-contains? html "NOT-VISIBLE"))
     (check-false (string-contains? html "hunter2-must-not-leak")))
   (delete-directory/files d))
+
+;; The sanitizer deletes files it does not recognise in the output folder, so a caller-named output
+;; folder that already holds someone's files must be refused, untouched.
+(test-case "a non-empty output folder is refused and nothing in it is touched"
+  (define d (make-temporary-file "rackmac-dest~a" 'directory))
+  (define doc (build-path d "ok.scrbl"))
+  (display-to-file "#lang scribble/base\n@title{Ok}\nhello\n" doc)
+  (define mine (build-path d "out"))
+  (make-directory mine)
+  (display-to-file "keep me" (build-path mine "notes.txt"))
+  (display-to-file "%PDF-1.4" (build-path mine "contract.pdf"))
+  (define r (build-scribble doc #:dest mine #:read-roots (list d)))
+  (check-true (scribble-failed? r))
+  (check-equal? (file->string (build-path mine "notes.txt")) "keep me")
+  (check-true (file-exists? (build-path mine "contract.pdf")))
+  (delete-directory/files d))

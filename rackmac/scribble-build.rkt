@@ -168,6 +168,10 @@
     [(not racket) (scribble-failed 'setup racket-install-hint #f #f)]
     [(not (and src* (file-exists? src*)))
      (scribble-failed 'setup (format "~a does not exist" src) #f #f)]
+    ;; The output folder is rewritten and swept by the sanitizer (files it does not recognise are
+    ;; deleted), so a folder a caller names must be empty: never someone's existing files.
+    [(and dest (directory-exists? dest) (pair? (directory-list dest)))
+     (scribble-failed 'setup (format "the output folder ~a is not empty; a preview needs a folder of its own" dest) #f #f)]
     [else
      (define made-dest? (not dest))
      (define out (simple-form-path
