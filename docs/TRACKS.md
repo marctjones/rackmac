@@ -9,14 +9,12 @@ owner, and how the sessions work together._
 - **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `7e0d860`, pushed
   2026-12-08). There are no open track branches and no sibling worktrees; a session starts from `main`, works on
   its own branch, and the lead merges it and deletes the branch. CI is green on `7e0d860` (run 48125528167, 18 minutes).
-  Last combined local run (2026-12-10, `7e0d860` plus the owner's uncommitted files): app 1,787, library 316
+  Last combined local run (2026-12-10, `7e0d860` plus the Scribble guard and `open-clean-test.rkt`, committed the same day): app 1,787, library 316
   (`rackmac-markdown` 156, `rackmac-lens` 5, `rackmac-docx` 155), no failures once the two Scribble files run apart. Under
   `raco test -j 4`, `scribble-preview-test.rkt:193` ("no worker processes are left behind") fails if
   `scribble-build-test.rkt` runs at the same time, because it scans the whole machine's `ps` output for the worker
   path; run those two files with `-j 1` (CI deals test files round-robin over four runners, so they are on shards 0 and 1, never one machine). Follow-up: make that check count only
   workers this test started.
-- **Owner files.** The owner's uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and
-  untracked `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
 - **CI** (`.github/workflows/test.yml`, about 16 minutes): jobs `build` (compile and cache), `app-tests` (four
   shards), `library-tests`, `package-and-app`, and the aggregate `ci-ok`, which is the one check to require.
   Follow-ups: balance the shards by measured time; find why `library-tests` takes about 12 minutes on CI against
