@@ -25,6 +25,7 @@
 (define-runtime-path feature-pollen-server "../rackmac/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
 (define-runtime-path feature-status "../rackmac/status-defaults.rkt")    ; Tools > Word Count
 (define-runtime-path feature-comments "../rackmac/annotation-panel.rkt")  ; Shared foundations item 6
+(define-runtime-path feature-table "../rackmac/lang-table.rkt")          ; the Table menu
 (define-runtime-path feature-projection "../rackmac/projection-commands.rkt") ; Open as Document
 
 (define golden-names
@@ -73,11 +74,15 @@
     get-pollen start-pollen-server stop-pollen-server                                 ; #428
     show-word-count insert-horizontal-rule insert-table                           ; toolbar-menus audit
     toggle-comments new-comment save-review-as-note                               ; the Comments panel
+    grid-insert-row-above grid-insert-row-below grid-delete-rows grid-move-rows-up grid-move-rows-down   ; the Table menu
+    grid-insert-column-left grid-insert-column-right grid-delete-columns grid-move-column-left
+    grid-move-column-right grid-sort-ascending grid-sort-descending grid-first-row-is-header grid-clear-contents
     open-as-document))                                                            ; lists as text
 
 (test-case "feature command names are stable, with help and aliases"
   (dynamic-require library-sidebar #f)
   (dynamic-require feature-templates #f)
+  (dynamic-require feature-table #f)
   (dynamic-require feature-preview #f)
   (dynamic-require feature-pollen #f)
   (dynamic-require feature-pollen-server #f)

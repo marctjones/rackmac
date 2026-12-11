@@ -432,7 +432,7 @@
 ;; hold something usable: unlike the other fixed menus, every one of its commands is
 ;; `#:when`-scoped to prose documents, so `title-applies?` below drops it for a Racket document.
 ;; "Paragraph" is the Docling Language's (lang-docling.rkt): title-applies? hides it in every other document.
-(define menu-titles '("File" "Edit" "Format" "Paragraph" "View" "Tools" "Help"))
+(define menu-titles '("File" "Edit" "Format" "Paragraph" "Table" "View" "Tools" "Help"))
 ;; docs/UI-DESIGN.md §2.10, rule 1: these are always on the bar, whatever the tab; an item that does
 ;; not apply is dimmed, never removed. Every other title (Format, Paragraph, an extension's) belongs
 ;; to a kind of document and is on the bar only while it would hold something usable.

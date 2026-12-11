@@ -10,6 +10,7 @@
 ;;   code        Racket, Scribble, Pollen and every other Language under prog-mode
 ;;   docling     a Docling page -- `active-view` says 'reading, 'structure or 'json
 ;;   docx        a Word document in its native view
+;;   table       a CSV or TSV file in the table grid
 ;;   text-first  the settings, shortcuts and toolbar layout files: text that Rackmac itself reads
 ;; Read-only and "a list has the keyboard" are not kinds but states a tab (or the window) can be in
 ;; on top of its kind: `document-read-only?` here, and commands.rkt's `projection-in-focus`.
@@ -21,7 +22,7 @@
 (provide document-open? active-kind active-view kind-signature
          set-start-screen-probe!
          document-read-only? editable-document? editable-text-document? text-document?
-         code-language? markdown-note? docling-page? docx-document? text-first-file?
+         code-language? markdown-note? docling-page? docx-document? table-document? text-first-file?
          line-tools-document? editable-code?)
 
 ;; frame.rkt says whether the start screen is up, including when it was brought back over open tabs.
@@ -39,6 +40,7 @@
 
 (define (markdown-note? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'markdown-mode)))
 (define (docx-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docx-mode)))
+(define (table-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'table-mode)))
 (define (docling-page? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docling-mode)))
 (define (code-language? [b (current-buffer)]) (and (document-open?) (in-chain? 'prog-mode b)))
 
@@ -57,6 +59,7 @@
   (define b (current-buffer))
   (cond [(not (document-open?)) 'start]
         [(docx-document? b) 'docx]
+        [(table-document? b) 'table]
         [(docling-page? b) 'docling]
         [(markdown-note? b) 'markdown]
         [(text-first-file? b) 'text-first]
