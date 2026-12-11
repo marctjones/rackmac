@@ -10,9 +10,59 @@ CS, headless (scripts summarized at the end). Numbers that are estimates rather 
 decision recorded here: a generic table model owns a table, and every file format is a serializer of it (§0).
 Decisions still open are in §10._
 
+## Status 2026-12-10, after `tab-codec` and the first `tab-grid`
+
+_A CSV, TSV or `.tab` file now opens in a grid. Built on branch `claude/tab-grid-9f3b70` (not pushed or merged). It was
+tested with no person at a window: every check below that says "tested" ran headless against the real
+`NSTableView` in a hidden window with `RACKMAC_NO_FRONT=1`, and none used the keyboard or mouse._
+
+**What was built** (tests in `tests/table-codec-test.rkt`, `table-document-test.rkt`, `table-grid-test.rkt`):
+
+| Module | What it does |
+|---|---|
+| `rackmac/table-codec.rkt` | `open-table-bytes` (bytes → table, encoding, or why it is not a table) and `table->file-bytes`, `rebase-table!`. Uses `decode-text`, not `decode-file`, so line endings stay as the file has them. Tested byte-identical open → save for all 16 corpus files (UTF-8, BOM, UTF-16LE, Windows-1252, CR, CRLF, mixed, ragged, no final newline) and after a save. |
+| `rackmac/table-document.rkt` | `table-document%` (`document-view<%>`): rectangular selection with an active cell, every edit as one `ops.rkt` operation and one undo step, Excel's clipboard (TSV with quoting, a block pastes as a block and grows the table, one value fills a range), Find over the tab-separated projection, Save (`file-bytes` has no side effects; `note-saved!` rebases after the write). No Cocoa. |
+| `rackmac/table-view.rkt` | the grid: `NSTableView` in an `NSScrollView`, columns A, B, C…, a row-number gutter, header row in a medium weight, banded rows, cell selection painted by a subclass (B4), arrow, ⇧-arrow, ⌘-arrow, Tab, Return, Delete and type-to-replace keys (§5.2), editing in a cell (B3) committing as one undo step, click on a column letter or row number selects it; command keys go to Rackmac's keymaps (B5, as `docx-view.rkt`). |
+| `rackmac/lang-table.rkt` | `table-mode` (`*.csv`, `*.tsv`, `*.tab`), the codec, the **Table** menu (Insert Row Above/Below, Delete Rows, Move Rows Up/Down (⌥↑, ⌥↓), Insert Column Left/Right, Delete Columns, Move Column Left/Right, Sort A to Z / Z to A by the active column, First Row Is Header, Clear Contents), a status segment ("4 rows · 3 columns" or "12 cells selected"). Table has no Format menu. |
+| shared files | `document-kind.rkt` (`table-document?`, kind `table`), `frame.rkt` (`"Table"` in `menu-titles`), `app.rkt` (requires `lang-table.rkt`). |
+
+**The refusals of §3.3**: a NUL byte opens as read-only text (Track 0's rule); a quote that never closes opens as editable
+text with the sentence of §3.3 in the tab's `file-note` and the message line; a `PK` zip named `.csv` opens read-only with
+"This file is an Excel workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. Not done: the
+Excel owner-file note, the Import button, View ▸ Show as Table.
+
+**Decisions made while building** (say if one is wrong):
+- **Command names are `grid-…`**, not `table-…`: `rackmac/md-tables.rkt` already owns `table-insert-row-above` and the rest, and a duplicate name
+  silently replaced the Format menu's items (found by `menu-snapshot-test`).
+- **The header row is shown as a body row in bold**, and columns are lettered A, B, C: the first row's text is data, as in Excel, and a header
+  row's text is never lost or renamed. First Row Is Header decides only the bold and whether Sort keeps it on top.
+- **The tab's own text is derived at load and after Save**, not on every edit (a million rows would cost a million cells per keystroke).
+  Word count and Library indexing therefore see the saved table, not the unsaved one.
+- **⌥↑ ⌥↓ are bound in `table-mode`'s keymap by name** (as Docling does), since the global map already has them for Move Line.
+- **Insert Row/Column inserts as many as are selected** (Excel's rule), and the new rows are selected.
+
+**Not built** (each is a named work item): `tab-cell-edit`'s cell bar and ⌘Return, `tab-text-view` (Show as Text), `tab-bench` (the edit
+limit is a guess; no 100 k or 1 M timing of the real grid was taken), `tab-fill` (⌘D, ⌘R), `tab-find` (scope and Whole Cell),
+`tab-sort-filter` (Sort Rows… with two keys, Filter), `tab-dedupe`, `tab-split-merge`, `tab-types`, `tab-hosts`, and from `tab-clipboard`
+the HTML pasteboard writer and pasting Excel's rich ranges (plain TSV paste works). Merged cells are not drawn: the model has them for
+Docling, B4's overlay views are not ported. Column widths are not remembered. Save As, Export and the Save As loss sheet (`save-table-as!`
+exists) have no command. The status bar's encoding and line-ending segments show the file's values.
+
+**Needs a person at a real window** (none was done; B5 still gates the grid choice):
+1. B5: with the grid focused in a foreground app press ⌘Z, ⌘S, ⌘C, ⌘V, ⌘F: they must reach the menu commands (the grid forwards through the keymaps; the native key-equivalent pass was never run).
+2. Click a cell, shift-click, drag a rectangle, click a column letter and a row number: the painted selection must match; a double-click edits.
+3. Type over a cell: the first character must replace the text, the caret must stay after it, and Return, Tab, ⇧Tab and Escape must commit, move and cancel. (Tested only through `edit-ended!`, which is what the field's delegate calls.)
+4. Input methods (Japanese Hiragana, the accent pop-up, dictation) in a cell.
+5. Arrow keys while a cell is being edited must move the caret, not the selection.
+6. Scrolling a 100 k and a 1 M-row file with a trackpad; the open time of a 100 MB file (`tab-bench`).
+7. Light and dark appearance: the accent selection, the ring, the bold header row, the gutter's grey.
+8. VoiceOver reading a cell's column, row and value.
+9. Window resize and split resize; many tabs opened and closed (memory; the views are freed in the test).
+10. Open a real Excel and a Google Sheets CSV (#467).
+
 ## Status and next steps (2026-12-08, after `tab-delimited`, `tab-docling`, `tab-markdown` and `tab-formats`)
 
-_Phase 0 is built, on branch `claude/bold-lederberg-bfad68` (one commit per issue, `main` merged in, not pushed): the model, the three
+_(Written before the status above.) Phase 0 is built, on branch `claude/bold-lederberg-bfad68` (one commit per issue, `main` merged in, not pushed): the model, the three
 readers and writers, and the registry. No grid, document or menu exists yet: `tab-codec` and `tab-grid` are next. New
 files only, apart from one existing file noted below. The 2026-10-21 section after this one is kept for the model's API
 and its gotchas._
