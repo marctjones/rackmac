@@ -23,7 +23,7 @@
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
          enable-spell-checking! spell-checkable? spell-misspellings spell-flush! spell-pending?
          spell-check-document! misspelling-at-selection replace-misspelling! learn-spelling!
-         ignore-spelling! spell-context-groups check-text-mask paint-wavy-line! spelling-menu-items)
+         ignore-spelling! spell-context-groups spell-held spell-release-held! check-text-mask paint-wavy-line! spelling-menu-items)
 
 (lazy-require ["spell-mac.rkt" (mac-spell-available? mac-misspellings mac-guesses mac-learn-word!)])
 
@@ -54,8 +54,10 @@
 ;; ranges: the misspellings found so far, sorted disjoint (start . end); dirty: position ranges
 ;; still to check, merged and sorted; ignored: words Ignore Spelling set aside in this document;
 ;; parsed: (text . document) when the note's own parser is not current (Markdown Source view).
+;; held: misspellings withheld because the caret is in the word (#397: a word still being typed is
+;; not flagged); they join `dirty` again, and so are flagged, once the caret has left them.
 (struct sp ([checkable? #:mutable] [ranges #:mutable] [dirty #:mutable] [ignored #:mutable]
-            [parsed #:mutable]))
+            [parsed #:mutable] [held #:mutable]))
 (define states (make-weak-hasheq))
 
 ;; Prose Languages only, and never the Activity log (a Plain Text document of messages).
@@ -65,11 +67,14 @@
 (define (spell-checkable? b) (and (prose-doc? b) (not (send b large?))))
 
 (define (state-of b)
-  (hash-ref! states b (lambda () (sp (prose-doc? b) '() '() (hash) #f))))
+  (hash-ref! states b (lambda () (sp (prose-doc? b) '() '() (hash) #f '()))))
 
 (define (spell-misspellings b)
   (define st (hash-ref states b #f))
   (if st (sp-ranges st) '()))
+;; Test hooks (#397): the words withheld for the caret, and releasing them as the timer does.
+(define (spell-held b) (let ([st (hash-ref states b #f)]) (if st (sp-held st) '())))
+(define (spell-release-held! b) (release-held! b (state-of b)))
 (define (spell-pending? b)
   (define st (hash-ref states b #f))
   (and st (pair? (sp-dirty st))))
@@ -86,6 +91,7 @@
 (define (mark-all! b)
   (define st (state-of b))
   (set-sp-ranges! st '())
+  (set-sp-held! st '())
   (set-sp-parsed! st #f)
   (set-sp-checkable?! st (prose-doc? b))
   (set-sp-dirty! st (if (sp-checkable? st) (list (cons 0 (send b last-position))) '()))
@@ -94,15 +100,27 @@
 
 ;; [s, old-end) became new-len characters. Misspellings before the edit stay, the ones after
 ;; it move, and the ones it touched (including a word typed onto) are dropped until rechecked.
+;; The exception (#397) is an insertion of only non-word characters (a space, a period) right
+;; against a flagged word: the word is not changed, so its underline stays rather than flickering
+;; off until the recheck; the paragraph is still marked.
+(define (word-char? c) (or (char-alphabetic? c) (char-numeric? c) (memv c '(#\' #\’ #\_))))
 (define (on-edit! b s old-end new-len)
   (define st (state-of b))
   ;; (the Activity log is made as a plain document and only then known as the log)
   (when (and (sp-checkable? st) (not (messages-buffer? b)))
     (define delta (- new-len (- old-end s)))
     (define (shift r) (cons (+ (car r) delta) (+ (cdr r) delta)))
-    (set-sp-ranges! st (for/list ([r (in-list (sp-ranges st))]
-                                  #:unless (and (>= (cdr r) s) (<= (car r) old-end)))
-                         (if (> (car r) old-end) (shift r) r)))
+    (define boundary-insert?
+      (and (= s old-end) (> new-len 0)
+           (not (for/or ([c (in-string (send b document-text s (+ s new-len)))]) (word-char? c)))))
+    (define (touched? r)
+      (and (>= (cdr r) s) (<= (car r) old-end)
+           (not (and boundary-insert? (or (= (cdr r) s) (= (car r) s))))))
+    (define (update rs)
+      (for/list ([r (in-list rs)] #:unless (touched? r))
+        (if (>= (car r) (if boundary-insert? (max old-end s) (add1 old-end))) (shift r) r)))
+    (set-sp-ranges! st (update (sp-ranges st)))
+    (set-sp-held! st (update (sp-held st)))
     (set-sp-dirty! st
       (merge-ranges
        (cons (cons s (+ s new-len))
@@ -171,14 +189,24 @@
   (define text (send b document-text s e #:keep-positions? #t))
   (define found ((spell-checker-misspellings (current-spell-checker)) (check-text-mask text s doc)))
   (define ignored (sp-ignored st))
-  (define new
+  (define all-new
     (for/list ([r (in-list found)]
                #:unless (hash-ref ignored (substring text (car r) (cdr r)) #f))
       (cons (+ s (car r)) (+ s (cdr r)))))
+  ;; The word the caret is in or against is still being typed: withhold it until the caret leaves.
+  (define caret (and (hold-caret-word?) (= (send b get-start-position) (send b get-end-position))
+                     (send b get-start-position)))
+  (define (at-caret? r) (and caret (<= (car r) caret) (<= caret (cdr r))))
+  (define new (filter (lambda (r) (not (at-caret? r))) all-new))
+  (set-sp-held! st (append (filter (lambda (r) (not (and (>= (car r) s) (<= (cdr r) e)))) (sp-held st))
+                           (filter at-caret? all-new)))
   (define-values (before rest) (splitf-at (sp-ranges st) (lambda (r) (< (cdr r) s))))
   (define after (dropf rest (lambda (r) (<= (car r) e))))
   (set-sp-ranges! st (append before new after))
   (invalidate-lines! b s e))
+
+;; #f while Check Document Now runs: an explicit check flags every word, the caret's too.
+(define hold-caret-word? (make-parameter #t))
 
 ;; Check the marked paragraphs, a chunk of about `chunk` characters at a time, until `budget`
 ;; milliseconds have passed (#f: until done). Returns #t when nothing is left to check.
@@ -220,7 +248,8 @@
   (set-sp-checkable?! st (prose-doc? b))
   (set-sp-dirty! st (if (sp-checkable? st) (list (cons 0 (send b last-position))) '()))
   (set-sp-ranges! st '())
-  (spell-flush! b))
+  (set-sp-held! st '())
+  (parameterize ([hold-caret-word? #f]) (spell-flush! b)))
 
 ;; One timer for every document: first after typing pauses, then back to back in slices.
 (define idle-delay 300)
@@ -235,10 +264,27 @@
     (define more?
       (for/or ([b (in-list (all-buffers))])
         (define st (hash-ref states b #f))
+        (release-held! b st)
         (and st (pair? (sp-dirty st))
              (cond [(not (and (sp-checkable? st) (spell-checkable? b))) (set-sp-dirty! st '()) #f]
                    [else (not (work! b st slice-ms))]))))
-    (when more? (schedule! 1))))
+    (cond [more? (schedule! 1)]
+          ;; a withheld word waits for the caret to leave it: look again after the next pause
+          [(for/or ([b (in-list (all-buffers))])
+             (define st (hash-ref states b #f))
+             (and st (pair? (sp-held st))))
+           (schedule!)])))
+
+;; Withheld words the caret has left (or a selection now covers) are checked again.
+(define (release-held! b st)
+  (when (pair? (sp-held st))
+    (define a (send b get-start-position))
+    (define z (send b get-end-position))
+    (define-values (stay go)
+      (partition (lambda (r) (and (= a z) (<= (car r) a) (<= a (cdr r)))) (sp-held st)))
+    (unless (null? go)
+      (set-sp-held! st stay)
+      (set-sp-dirty! st (merge-ranges (append go (sp-dirty st)))))))
 
 ;; ---- drawing --------------------------------------------------------------------------------
 
