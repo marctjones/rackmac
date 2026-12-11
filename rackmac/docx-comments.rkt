@@ -16,12 +16,19 @@
 ;; Accept and Reject resolve a change through the core (docx-review.rkt's commands do the same), once
 ;; the tab is not read-only; while it is, the provider's editable answer is the tab's read-only reason,
 ;; so they show disabled with it. A resolved change is gone from the document, so the panel's
-;; "resolved" update after one is a no-op here. Comments cannot be added, replied to or resolved yet
-;; (rd-comments-edit, #499): on an editable tab the provider offers no comment capabilities, which the
-;; panel shows by hiding those buttons.
+;; "resolved" update after one is a no-op here.
+;;
+;; Comments (rd-comments-edit, #499) are edited through the core too: New Comment adds one on the
+;; selection, Reply answers a thread, Resolve and Reopen set its w15:done, Edit changes its words, Delete
+;; removes it with its replies and its markers; each is one undo step and is written to comments.xml and
+;; commentsExtended.xml on Save. The panel's shared actions hand the provider a whole changed annotation;
+;; `#:update!` reads which change it is by comparing with the stored one (text, a reply more, state).
 (require racket/class racket/list racket/string racket/date
          "annotations.rkt" "document.rkt" "docx-document.rkt"
-         (only-in "docx-lib.rkt" [accept docx-accept] [reject docx-reject] para-view-spans)
+         (only-in "docx-lib.rkt" [accept docx-accept] [reject docx-reject] para-view-spans
+                  [add-comment docx-add-comment] [reply-to-comment docx-reply] [set-comment-done docx-set-done]
+                  [edit-comment docx-edit-comment] [delete-comment docx-delete-comment])
+         (only-in "settings.rkt" setting-ref)
          (only-in "docx-render.rkt" author-colors author-palette)
          (only-in "docx-lib.rkt" projection-comments projection-suggestions
                   anchored-comment-comment anchored-comment-start anchored-comment-end
@@ -126,9 +133,44 @@
   (and s e (cons s e)))
 
 (define (read-only b)
-  (or (send b read-only-reason) "Comments in Word documents cannot be added, answered or resolved yet."))
+  (or (send b read-only-reason) "Rackmac cannot change that comment."))
 
 (define (refuse b a) (raise-user-error 'docx (read-only b)))
+
+;; The person writing: the author-name setting, as the Track Changes toggle uses it.
+(define (author) (let ([a (setting-ref 'author-name)]) (if (and (string? a) (not (string=? a ""))) a "Author")))
+
+;; Runs a core comment operation on b's document, said and undone like any edit; the document or a refusal.
+(define (edit! b a proc)
+  (define d (docx-document-of b))
+  (when (or (not d) (send b read-only-reason)) (refuse b a))
+  (send d apply-op! proc)
+  d)
+
+(define (add-comment! b a)
+  (define loc (anchor-locator (annotation-anchor a)))
+  (define d0 (docx-document-of b))
+  (define s (and d0 (pair? loc) (send d0 position->locator (car loc))))
+  (define e (and d0 (pair? loc) (send d0 position->locator (cdr loc))))
+  (unless (and s e) (raise-user-error 'docx "Select text inside a paragraph to comment on."))
+  (define before (map annotation-id (docx-annotations b)))
+  (edit! b a (lambda (st) (docx-add-comment st (cons s e) (annotation-text a) #:author (author))))
+  (or (for/first ([n (in-list (docx-annotations b))] #:unless (member (annotation-id n) before)) n) a))
+
+;; The panel's whole-annotation updates, as the one change each is.
+(define (update-comment! b a)
+  (define cur (findf (lambda (x) (equal? (annotation-id x) (annotation-id a))) (docx-annotations b)))
+  (cond
+    [(and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved)) (void)]
+    [(or (not cur) (eq? (annotation-kind a) 'suggestion)) (refuse b a)]
+    [(not (equal? (annotation-text a) (annotation-text cur)))
+     (edit! b a (lambda (st) (docx-edit-comment st (annotation-id a) (annotation-text a))))]
+    [(> (length (annotation-replies a)) (length (annotation-replies cur)))
+     (define r (last (annotation-replies a)))
+     (edit! b a (lambda (st) (docx-reply st (annotation-id a) (reply-text r) #:author (author))))]
+    [(not (eq? (annotation-state a) (annotation-state cur)))
+     (edit! b a (lambda (st) (docx-set-done st (annotation-id a) (eq? (annotation-state a) 'resolved))))]
+    [else (void)]))
 
 ;; Accept or reject suggestion a's change in b's document, through the core.
 (define (resolve! b a mode)
@@ -139,12 +181,17 @@
 (define docx-provider
   (make-annotation-provider
    #:list docx-annotations
-   #:add! (lambda (b a) (refuse b a))
+   #:add! add-comment!
    ;; the panel marks a suggestion resolved after accepting or rejecting it: the change is already gone
-   #:update! (lambda (b a) (unless (and (eq? (annotation-kind a) 'suggestion) (eq? (annotation-state a) 'resolved))
-                             (refuse b a)))
+   #:update! update-comment!
+   ;; the selection is the view's, not the tab's text's
+   #:selection (lambda (b) (define d (docx-document-of b))
+                 (if d (cons (send d get-start-position) (send d get-end-position)) (cons 0 0)))
+   #:delete! (lambda (b a) (edit! b a (lambda (st) (docx-delete-comment st (annotation-id a)))) (void))
    #:editable (lambda (b) (or (send b read-only-reason) #t))
-   #:capabilities (lambda (b) (if (send b read-only-reason) annotation-capabilities '()))
+   ;; a read-only tab lists every action (shown disabled, with the reason); an editable one stores comments
+   ;; (add, answer, resolve, edit, delete) but not suggestions, which are tracked changes made in the text
+   #:capabilities (lambda (b) (if (send b read-only-reason) annotation-capabilities '(add edit delete reply resolve)))
    #:reveal! (lambda (b a)
                (define d (docx-document-of b))
                (define r (and d (range-of d a)))

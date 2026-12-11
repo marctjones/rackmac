@@ -25,6 +25,58 @@ foundations item 8, the wording of `PRODUCT.md:83` on comments and tracked chang
 
 ## Status and next steps (updated 2026-12-10)
 
+### rd-comments-edit (#499) built: reply, resolve, reopen, edit and delete (2026-12-10)
+
+**Branch `claude/rd-comments-edit-499-781401`** (cut from `main` at `a9f6a80`; not merged, not pushed; #499 stays
+open until the lead merges it and the owner checks Word, #506). Add was already there as a top-level comment; this
+adds the rest of Shared foundations item 8, in the core and in the shared Comments panel:
+
+1. **The core: `rackmac-docx/comment-ops.rkt`**, exported through `main.rkt` with contracts: `reply-to-comment`,
+   `set-comment-done`, `edit-comment`, `delete-comment`. Each is an operation like `add-comment` (one undo step; a
+   refusal is `exn:fail:docx-op`; the same in track mode, where `track.rkt` installs the plain versions, as Word
+   comments with Track Changes on and writes no revision). What they write:
+   - **Reply:** a new `w:comment` (its own `w:id`, a `w14:paraId` on each paragraph) and a `w15:commentEx` whose
+     `w15:paraIdParent` is the thread's **top** comment's last-paragraph `paraId` (a reply to a reply stays flat, as in
+     Word). Its body markers go beside the top comment's: `commentRangeStart` and `commentRangeEnd` right after the
+     top's, a reference run right after the top's, so the reply is anchored where its parent is. `commentsExtended.xml`
+     (relationship and content type) is created when the file has none; a comment written by another program with no
+     `w14:paraId` gets one, because the thread is named by it. A reply to a comment with no reference in the text is
+     refused.
+   - **Resolve and reopen:** `w15:done` on every comment of the thread (Word marks the replies too), creating the
+     entries or the part when missing; an operation that changes nothing returns the same state.
+   - **Edit:** the comment's paragraphs are replaced; id, author, date, anchor and the last paragraph's `paraId` stay,
+     so replies and the resolved state stay attached.
+   - **Delete:** a top comment goes with its replies, a reply alone. The `w:comment`, its `commentRangeStart`,
+     `commentRangeEnd` and reference run (found in paragraphs, table cells, hyperlinks and revisions, and at block
+     level) and its entries in `commentsExtended.xml`, `commentsIds.xml` and `commentsExtensible.xml` (the last through
+     the `durableId` that `commentsIds.xml` names for the comment's paragraph) are removed; the commented text stays.
+2. **The app.** `rackmac/docx-comments.rkt`'s provider is now editable: `#:add!`, `#:update!` and `#:delete!` call the
+   core through `docx-document%`'s `apply-op!` (so the view, the tab, the Comments panel and the undo log follow),
+   with capabilities `add edit delete reply resolve` (no `suggest`: a Word suggestion is a tracked change). A read-only
+   tab still lists every action, shown disabled with the reason. The shared model hands `#:update!` a whole changed
+   annotation; the provider reads which change it is (new text, one more reply, a new state). The author is the
+   `author-name` setting, as for Track Changes. **Shared change:** `annotations.rkt` gained an optional
+   `#:selection` on providers (and `annotation-selection`), because a `.docx` tab's selection lives in its native
+   view, not in the tab's mirrored text; Edit ▸ New Comment… reads it through that.
+3. **No new commands, menu items, toolbar buttons or shortcuts.** Reply…, Edit…, Delete, Resolve and Reopen are the
+   panel's own actions (shown for a format that stores them, as for Docling's #457); Edit ▸ New Comment… and the
+   toolbar's Comments button were already on a `.docx`. So there is no README shortcut row and no menu or toolbar
+   golden change.
+4. **Tests.** `rackmac-docx/tests/comment-ops-test.rkt` (reply and its markers, a reply to a reply, a comment with no
+   `paraId`, resolve and reopen across a thread, edit, delete of a reply, a thread, and markers in a hyperlink and a
+   table cell with the three newer parts pruned, track mode, undo back to the original package) and
+   `tests/docx-comments-edit-test.rkt` (the capabilities, New Comment on the view's selection, reply, resolve, reopen,
+   edit, delete, undo and redo, Track Changes on, a read-only tab, Save and a re-read finding the same threads).
+5. **Not checked, needs Word (#506):** Word's own view of the threads and the resolved state; that Word opens a file
+   with a reply (its form of the reply markers: start and end right after the parent's, a reference run after the
+   parent's) and one with an edited or deleted comment without a repair prompt; the newer parts
+   (`commentsIds.xml`, `commentsExtensible.xml`) are pruned on delete but never created or extended by add or reply
+   (Word tolerates a comment without entries there). Nothing was validated against the OOXML schemas (the docx skill's
+   validator needs `defusedxml`, not installed). Not checked live in the running app either.
+6. **Left:** a comment's text keeps no run formatting after an edit (plain text, as `add-comment` writes); a reply to
+   a comment whose markers sit at block level (outside any paragraph) is refused; replies on a comment inside a
+   header, footer, footnote or text box (the ops edit the body only).
+
 ### rd-track (#497) built: the Track Changes toggle (2026-12-10)
 
 **Branch `rd-track-497`** (cut from `main` at `baf18e8`; not merged, not pushed). The rules of §3.3 were already
@@ -389,7 +441,7 @@ those rows are in the files' headers and in `git log`.
    `read-only-reason` still describes the old path: clear it for the copy when flipping the default; the banner's "Edit Anyway" for protected documents and the tracked-changes-only case
    (edit in track mode) wait for rd-track.
 Then, as §8 lists: `rd-surface-edit`, `#449` (editing commands: toggles against `run-format`), `rd-track` (#497),
-`rd-comments-edit` (#499: replies, resolve; `add-comment` makes top-level comments only), `rd-footnotes`, `rd-tables`
+`rd-comments-edit` (#499, built 2026-12-10: replies, resolve, reopen, edit, delete; `add-comment` makes top-level comments only), `rd-footnotes`, `rd-tables`
 (row and cell operations; ops edit body and cell paragraphs only, not headers, footnotes or comment text), and the
 read-side rows still open from the earlier brief: `rd-protection-ui`, `rd-fields-ui`, `rd-scrub-ui`, `rd-stories-view`,
 `rd-tabs-view`, `rd-page-estimate`, `rd-compare-ui`, and the Markup choices (All Markup is the only one).

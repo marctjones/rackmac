@@ -24,6 +24,7 @@
          annotation-provider-editable annotation-provider-reveal! annotation-provider-accept!
          annotation-provider-reject! annotation-provider-capabilities annotation-provider-ids-at-selection annotation-provider-quote
          annotation-provider-resolve-author! annotation-provider-delete!
+         annotation-selection
          register-annotation-provider! annotation-provider-for
          make-session-store session-store? session-store-set! session-annotations
          offset-range? annotation-range annotation-quote
@@ -107,8 +108,11 @@
 ;; resolve-author!: doc author mode -> void, accepting ('accept) or rejecting ('reject) every open
 ;; suggestion by author at once (a .docx does it as one operation, one undo step); #f, the default,
 ;; accepts or rejects them one by one.
+;; selection: doc -> (start . end), the selected text in the same positions an offset-range anchor
+;; uses; the default reads the document's get-start-position and get-end-position. A .docx tab's
+;; selection lives in its native view, not in the tab's text, so its provider says where it is.
 (struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection
-                                  quote resolve-author! delete!))
+                                  quote resolve-author! delete! selection))
 
 (define annotation-capabilities '(add edit delete reply resolve suggest))
 
@@ -121,10 +125,12 @@
                                   #:ids-at-selection [ids-at-selection #f]
                                   #:quote [quote #f]
                                   #:resolve-author! [resolve-author! #f]
-                                  #:delete! [delete! #f])
+                                  #:delete! [delete! #f]
+                                  #:selection [selection #f])
   (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
                        (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))
-                       quote resolve-author! delete!))
+                       quote resolve-author! delete!
+                       (or selection (lambda (doc) (cons (send doc get-start-position) (send doc get-end-position))))))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))
@@ -257,6 +263,9 @@
                #:when (let-values ([(as ae) (annotation-range a)]) (and as (<= as s) (<= e ae))))
       a))
   (map annotation-id (sort hits < #:key (lambda (a) (let-values ([(as ae) (annotation-range a)]) (- ae as))))))
+
+;; The selected text of doc, (start . end), as its provider reads it.
+(define (annotation-selection doc) ((annotation-provider-selection (annotation-provider-for doc)) doc))
 
 (define (annotation-ids-at-selection doc)
   ((annotation-provider-ids-at-selection (annotation-provider-for doc)) doc))
