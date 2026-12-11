@@ -1,16 +1,20 @@
 # Parallel tracks: status board
 
-_Updated 2026-12-08 by the lead session. Read "Start here" first; each track's design
+_Updated 2026-12-10 by the lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
-## Start here (2026-12-08)
+## Start here (2026-12-10)
 
-- **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `2efe4a7`, pushed
+- **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `7e0d860`, pushed
   2026-12-08). There are no open track branches and no sibling worktrees; a session starts from `main`, works on
-  its own branch, and the lead merges it and deletes the branch. CI is green on `2efe4a7` (run 48101789697).
-  Last combined local run before the CI fix: app 1,754, library 316 (`rackmac-markdown`, `rackmac-lens`,
-  `rackmac-docx`), no failures.
+  its own branch, and the lead merges it and deletes the branch. CI is green on `7e0d860` (run 48125528167, 18 minutes).
+  Last combined local run (2026-12-10, `7e0d860` plus the owner's uncommitted files): app 1,787, library 316
+  (`rackmac-markdown` 156, `rackmac-lens` 5, `rackmac-docx` 155), no failures when run serially. Under
+  `raco test -j 4`, `scribble-preview-test.rkt:193` ("no worker processes are left behind") fails if
+  `scribble-build-test.rkt` runs at the same time, because it scans the whole machine's `ps` output for the worker
+  path; run those two files with `-j 1` (CI's shards keep them apart). Follow-up: make that check count only
+  workers this test started.
 - **Owner files.** The owner's uncommitted `rackmac/scribble-build.rkt`, `tests/scribble-build-test.rkt` and
   untracked `tests/open-clean-test.rkt` stay in the main checkout: never commit, stash or revert them.
 - **CI** (`.github/workflows/test.yml`, about 16 minutes): jobs `build` (compile and cache), `app-tests` (four
@@ -25,7 +29,7 @@ owner, and how the sessions work together._
   the sidebar, Search Library ⇧⌘F (#304, #305, #296, #306); the parallel cached CI; and a fix to the flaky
   label-drawing test in `docx-view-test.rkt` (the view now counts distinct labels, not draw passes).
   Earlier merges (to 2026-10-23) are listed below.
-- **Epic E3 "Never lose work" (branch `claude/never-lose-work-aefec8`, not merged):** #79 file stamps and a check
+- **Epic E3 "Never lose work" (merged into `main` 2026-12-08, `7e0d860`; branch deleted):** #79 file stamps and a check
   when the window comes back (`rackmac/external-change.rkt`); #80 the non-modal banner (Reload, Keep Mine, Compare…;
   `rackmac/ui/change-banner.rkt`, a row in `frame.rkt`); #81 deleted and renamed files keep their text and mark the
   tab; #82 Compare with Disk (`rackmac/compare.rkt`, a read-only unified diff tab); #89 session restore
@@ -59,8 +63,7 @@ owner, and how the sessions work together._
   merge commit, after a combined test run, and only with the owner's go-ahead; each track then merges `main` back.
   Nothing is pushed unless the owner says so.
 - **Compile before testing,** with CI's line (`.github/workflows/test.yml`, the Compile step) plus the settings
-  folders, which CI's line lacks: `rackmac/settings/*.rkt rackmac/settings/lang/*.rkt` (and `rackmac/keymap/*.rkt`
-  once Track 3 merges). Then compile the libraries, which CI's line does not cover: `raco make
+  folders, which CI's line lacks: `rackmac/settings/*.rkt rackmac/settings/lang/*.rkt` and `rackmac/keymap/*.rkt` `rackmac/keymap/lang/*.rkt`. Then compile the libraries, which CI's line does not cover: `raco make
   rackmac-markdown/*.rkt rackmac-markdown/tests/*.rkt rackmac-lens/*.rkt rackmac-lens/tests/*.rkt rackmac-docx/*.rkt
   rackmac-docx/tests/*.rkt`. Then run `RACKMAC_NO_FRONT=1 raco test tests`, `raco test rackmac-markdown`,
   `raco test rackmac-lens` and `raco test rackmac-docx`. Stale compiled files fail with "instantiate-linklet:
