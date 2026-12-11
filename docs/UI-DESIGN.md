@@ -353,6 +353,8 @@ styles, paragraph margins and a few snips (§5.3):
 | YAML front matter | collapsed to one dim line "title · tags" with a disclosure; open shows the block in `mono` | v0.4 fold snip |
 | markup hidden on inactive lines | **not in v0.3**; a v0.4 experiment (`md-hide-markup`) using zero-width snips; the owner decides the default (REPLAN §9) | — |
 
+_As built (#300, #408, 2026-12-10):_ `rackmac/md-fold.rkt` (Collapse/Expand Section ⌥⌘[ / ⌥⌘]) and `rackmac/md-front-matter.rkt`. A fold is one `source-snip<%>` whose `get-text` is the hidden source and whose count is its length, so positions stay source offsets; the find bar runs the `'reveal-range` hook before it selects a match, which expands a fold the match is in. Front matter opens closed ("▸ title · tags"); open, only its first `---` is a snip ("▾ ---") and a click closes and re-summarizes it. Folds are not saved, are expanded in the Source view, and a block being typed under the caret stays open.
+
 _As built (#266, #268, 2026-09-26):_ `rackmac/md-style.rkt`. Each run's role stack from `style-runs` folds into
 one delta style derived from the document's base style ("Prose"); the single-role ones are named ("Heading 1".."6",
 "Markup", "Strong", "Emphasis", "Code", "Code Block", "Link", "Quote"). Join styles are not used: snip-lib's join

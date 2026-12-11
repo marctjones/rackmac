@@ -35,6 +35,7 @@
   (class* snip% (clickable-snip<%>)
     (init-field source)                       ; the hidden characters
     (init [(label* label) "…"])               ; what is drawn
+    (init-field [pill? #t])                   ; boxed (a section's …), or a plain dim line
     (field [label label*])
     (super-new)
     (send this set-snipclass fold-snip-class)
@@ -42,6 +43,11 @@
 
     (define/public (get-source) source)
     (define/public (get-label) label)
+    ;; 'section for what Collapse Section makes; md-front-matter.rkt's snips say otherwise
+    (define/public (kind) 'section)
+    ;; Put the hidden characters back for find (the snip's own idea of "shown"); see reveal-range!
+    (define/public (reveal! b pos)
+      (send b insert source pos (+ pos (string-length source)) #f))
 
     (define/override (get-text offset num [flattened? #f])
       (define n (string-length source))
@@ -69,7 +75,7 @@
       (values w h d))
     (define/override (get-extent dc x y [w #f] [h #f] [descent #f] [space #f] [lspace #f] [rspace #f])
       (define-values (tw th td) (text-size dc))
-      (when w (set-box! w (+ tw (* 2 pad) 4)))
+      (when w (set-box! w (+ tw (if pill? (+ (* 2 pad) 4) 4))))
       (when h (set-box! h th))
       (when descent (set-box! descent td))
       (when space (set-box! space 0))
@@ -82,13 +88,14 @@
       (define old-font (send dc get-font))
       (define old-fg (send dc get-text-foreground))
       (define old-mode (send dc get-text-mode))
-      (send dc set-pen (color-token 'stroke) 1 'solid)
-      (send dc set-brush (color-token 'surface) 'solid)
-      (send dc draw-rounded-rectangle (+ x 2) (+ y 1) (+ tw (* 2 pad)) (- th 2) 4)
+      (when pill?
+        (send dc set-pen (color-token 'stroke) 1 'solid)
+        (send dc set-brush (color-token 'surface) 'solid)
+        (send dc draw-rounded-rectangle (+ x 2) (+ y 1) (+ tw (* 2 pad)) (- th 2) 4))
       (send dc set-font (send (send this get-style) get-font))
       (send dc set-text-foreground (color-token 'text-2))
       (send dc set-text-mode 'transparent)
-      (send dc draw-text label (+ x 2 pad) y)
+      (send dc draw-text label (+ x 2 (if pill? pad 0)) y)
       (send dc set-text-mode old-mode)
       (send dc set-text-foreground old-fg)
       (send dc set-font old-font)
@@ -103,10 +110,10 @@
   (and (eq? (send b get-mode) 'markdown-mode) (not (eq? (markdown-view b) 'source))))
 
 ;; The fold snips of the document, as (pos . snip).
-(define (fold-snips b)
+(define (fold-snips b #:kind [kind #f])
   (let loop ([s (send b find-first-snip)] [p 0] [acc '()])
     (if s
-        (loop (send s next) (+ p (send s get-count)) (if (fold-snip? s) (cons (cons p s) acc) acc))
+        (loop (send s next) (+ p (send s get-count)) (if (and (fold-snip? s) (or (not kind) (eq? kind (send s kind)))) (cons (cons p s) acc) acc))
         (reverse acc))))
 
 ;; The span a fold of heading `h` hides, as (cons start end), or #f when the section is empty:
@@ -130,6 +137,7 @@
   ;; the characters come back in one style; the parser styles them
   (render-markdown! b)
   (send b set-position pos pos))
+(provide unfold!)
 
 (define (fold! b range)
   (define s (car range))
@@ -146,7 +154,7 @@
 
 ;; Every fold back to its characters (the Source view, another Language, leaving Markdown).
 (define (expand-all-folds! b)
-  (define have (fold-snips b))
+  (define have (fold-snips b #:kind 'section))
   (when (pair? have)
     (send b call-as-decoration
           (lambda ()
@@ -180,7 +188,7 @@
        [(not range) #f]
        [else
         ;; folds inside the section go back to text first, so the new fold holds all of it
-        (for ([f (in-list (reverse (fold-snips b)))]
+        (for ([f (in-list (reverse (fold-snips b #:kind 'section)))]
               #:when (<= (car range) (car f) (cdr range)))
           (unfold-silently! b (car f) (cdr f)))
         (fold! b range)
@@ -193,7 +201,7 @@
 ;; Expand the fold on the caret's line (the heading's own), or the one the caret is next to.
 (define (expand-section! b [pos (send b get-start-position)])
   (define para (send b position-paragraph pos))
-  (define f (for/first ([f (in-list (fold-snips b))]
+  (define f (for/first ([f (in-list (fold-snips b #:kind 'section))]
                         #:when (= para (send b position-paragraph (car f))))
               f))
   (and f (begin (unfold! b (car f) (cdr f)) #t)))
@@ -205,8 +213,7 @@
   (when (pair? hit)
     (send b call-as-decoration
           (lambda ()
-            (for ([f (in-list (reverse hit))])
-              (send b insert (send (cdr f) get-source) (car f) (+ (car f) (send (cdr f) get-count)) #f))))
+            (for ([f (in-list (reverse hit))]) (send (cdr f) reveal! b (car f)))))
     (render-markdown! b)))
 
 ;; ---- keeping folds in step with the text ------------------------------------------------------
@@ -214,7 +221,7 @@
 ;; A fold must sit directly after a top-level heading; one that does not (the heading was edited
 ;; away) goes back to text.
 (define (drop-stale-folds! b . _)
-  (define have (fold-snips b))
+  (define have (fold-snips b #:kind 'section))
   (when (and (pair? have) (not (send b is-locked?)))
     (define doc (and (formatted? b) (markdown-parser-document b)))
     (define ends (if doc (map outline-heading-end (document-outline doc)) '()))
