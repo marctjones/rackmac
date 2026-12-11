@@ -39,10 +39,10 @@
   (check-equal? (note-facts-title (facts "#\n\n# Real\n")) "Real" "an empty heading is skipped")
   (check-equal? (note-facts-title (facts "# TODO Call the client\n")) "Call the client" "the state keyword is not title"))
 
-(test-case "headings: every level, nested ones too, with offsets and 1-based lines"
+(test-case "headings: every level, top-level only (#413), with offsets and 1-based lines"
   (check-equal? (map (lambda (h) (list (heading-fact-level h) (heading-fact-text h) (heading-fact-pos h) (heading-fact-line h)))
-                     (note-facts-headings (facts "# One\n\ntext\n\n> ## Quoted\n")))
-                '((1 "One" 0 1) (2 "Quoted" 15 5)) "a nested heading's span starts after the quote marker"))
+                     (note-facts-headings (facts "# One\n\ntext\n\n> ## Quoted\n\n## Two\n")))
+                '((1 "One" 0 1) (2 "Two" 26 7)) "a heading nested in a quote is not indexed"))
 
 (test-case "tags: inline and front matter, in headings, lists and tables; never inside code"
   (define f (facts "---\ntags: [Client, billing]\n---\n# Plan #Q3\n\nSee #acme/north and `#notatag`.\n\n```\n#nor-this\n```\n\n- item #work\n\n| a |\n|---|\n| #cell |\n"))
