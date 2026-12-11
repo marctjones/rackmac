@@ -44,7 +44,8 @@
     [else
      (define l (open-table-bytes bs (send b get-path)))
      (send b local-set! 'encoding (loaded-enc l))
-     (case (loaded-kind l)
+     (case (if (and (eq? (loaded-kind l) 'table) (zero? (table-nrows (loaded-table l)))) 'empty (loaded-kind l))
+       [(empty) (show-as-text! b bs (lambda (b) (void)))]      ; nothing to put in a grid: type it as text
        [(binary) (show-as-text! b bs (lambda (b) (send b set-read-only! (loaded-note l))))]
        [(unclosed-quote)
         (show-as-text! b bs (lambda (b) (void)))

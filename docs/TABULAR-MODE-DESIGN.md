@@ -26,10 +26,21 @@ tested with no person at a window: every check below that says "tested" ran head
 | `rackmac/lang-table.rkt` | `table-mode` (`*.csv`, `*.tsv`, `*.tab`), the codec, the **Table** menu (Insert Row Above/Below, Delete Rows, Move Rows Up/Down (⌥↑, ⌥↓), Insert Column Left/Right, Delete Columns, Move Column Left/Right, Sort A to Z / Z to A by the active column, First Row Is Header, Clear Contents), a status segment ("4 rows · 3 columns" or "12 cells selected"). Table has no Format menu. |
 | shared files | `document-kind.rkt` (`table-document?`, kind `table`), `frame.rkt` (`"Table"` in `menu-titles`), `app.rkt` (requires `lang-table.rkt`). |
 
+**Found by driving the real handlers** (`tests/table-grid-test.rkt` sends synthetic `NSEvent`s to the subclass's own `keyDown:`,
+`mouseDown:` and `mouseDragged:` and forces a draw): a selector call with a wrong argument type (the guard that was added to
+choose the table style) stopped the grid from being made at all; `NSTableView`'s default inset style put the first column 10 pt in, so
+the gutter could not be hit at its left edge (the grid now sets the plain style); Replace All wrote the whole projection back and
+mangled a table until `insert` and `delete` honoured their offset ranges (a replace inside one cell edits that cell's text; Replace All
+sets the cells that differ in one undo step when the text still has the table's shape, and says so and changes nothing when it does not); an
+Escape sends no end-of-edit to the delegate (spike B3), which left the grid believing it was still editing, so it now also hears the
+field editor's `cancelOperation:` and checks the native editor before it starts an edit. Handlers decide synchronously and queue
+their effect, as `docx-view.rkt` does.
+
 **The refusals of §3.3**: a NUL byte opens as read-only text (Track 0's rule); a quote that never closes opens as editable
 text with the sentence of §3.3 in the tab's `file-note` and the message line; a `PK` zip named `.csv` opens read-only with
-"This file is an Excel workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. Not done: the
-Excel owner-file note, the Import button, View ▸ Show as Table.
+"This file is an Excel workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. An empty file opens as editable text (a grid needs one row). Not done: the
+Excel owner-file note, the Import button, View ▸ Show as Table (the unclosed-quote sentence therefore says to close and open the file again; the
+older `formats.rkt` sentence still says Show as Table).
 
 **Decisions made while building** (say if one is wrong):
 - **Command names are `grid-…`**, not `table-…`: `rackmac/md-tables.rkt` already owns `table-insert-row-above` and the rest, and a duplicate name
@@ -58,7 +69,10 @@ exists) have no command. The status bar's encoding and line-ending segments show
 7. Light and dark appearance: the accent selection, the ring, the bold header row, the gutter's grey.
 8. VoiceOver reading a cell's column, row and value.
 9. Window resize and split resize; many tabs opened and closed (memory; the views are freed in the test).
-10. Open a real Excel and a Google Sheets CSV (#467).
+10. ⌘C, ⌘V and ⌘Z while a cell is being edited (they should act on the cell's text, then on the table).
+11. Open a real Excel and a Google Sheets CSV (#467).
+
+_Cost not measured:_ opening a file scans every record and copies the whole table into the tab's derived text, so a very large file opens slowly until `tab-bench` and a lazy mirror.
 
 ## Status and next steps (2026-12-08, after `tab-delimited`, `tab-docling`, `tab-markdown` and `tab-formats`)
 

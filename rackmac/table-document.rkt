@@ -50,7 +50,7 @@
    "\n"))
 ;; The cells of pasted text, as a list of rows of strings; a final line break does not make an empty row.
 (define (tsv->rows text)
-  (define s (regexp-replace #rx"\r\n?" text "\n"))
+  (define s (regexp-replace* #rx"\r\n?" text "\n"))
   (define t (if (and (positive? (string-length s)) (char=? (string-ref s (sub1 (string-length s))) #\newline))
                 (substring s 0 (sub1 (string-length s)))
                 s))
@@ -256,12 +256,52 @@
                   #:kind 'paste))
                #:select (lambda ()
                           (set! ar r0) (set! ac c0) (set! fr (+ r0 h -1)) (set! fc (+ c0 w -1)))))
+    ;; Typing and Replace call these with an offset range of the projection. A range inside one cell edits that
+    ;; cell's text only ("Open" in "Open matter" replaced leaves " matter"); anything else is the active cell(s).
+    (define (range-in-cell start end)       ; (list r c from to) in the cell's own text, or #f
+      (and (number? start)
+           (let-values ([(r c) (offset->cell start)])
+             (define off (cell-offset r c))
+             (define len (string-length (table-cell-text table r c)))
+             (define e (if (number? end) end start))
+             (and (<= off start) (<= start e) (<= e (+ off len))
+                  (list r c (- start off) (- e off))))))
     (define/public (insert str [start 'same] [end 'same] [scroll? #t])
+      (define in (range-in-cell start end))
       (cond
+        [in (define old (table-cell-text table (car in) (cadr in)))
+            (set-cell-text! (car in) (cadr in) (string-append (substring old 0 (caddr in)) str (substring old (cadddr in))))]
+        [(and (number? start) (number? end) (< start end)) (replace-range! str start end)]
         [(regexp-match? #rx"[\t\r\n]" str) (paste-rows! (tsv->rows str))]
         [(> (selection-count) 1) (paste-rows! (list (list str)))]
         [else (set-cell-text! fr fc str)]))
-    (define/public (delete [start 'start] [end 'back]) (clear-selection!))
+    ;; Replace All writes the whole projection back. When the new text still has the table's shape (as many
+    ;; lines as rows, as many tab-separated fields as columns) the cells that differ are set in one operation,
+    ;; one undo step; any other range across cells is refused rather than guessed at (a cell holding a tab or a
+    ;; line break makes the projection ambiguous).
+    (define (replace-range! str start end)
+      (refresh-text!)
+      (define whole? (and (= start 0) (= end (string-length text-cache))))
+      (define lines (string-split str "\n" #:trim? #f))
+      (define fields (for/list ([l (in-list lines)]) (string-split l "\t" #:trim? #f)))
+      (cond
+        [(and whole? (= (length fields) (table-nrows table)) (andmap (lambda (f) (= (length f) (table-ncols table))) fields))
+         (run-op! (lambda ()
+                    (op:set-cells table
+                                  (for*/list ([(f r) (in-parallel (in-list fields) (in-naturals))]
+                                              [(txt c) (in-parallel (in-list f) (in-naturals))]
+                                              #:unless (equal? txt (table-cell-text table r c)))
+                                    (list r c txt)))))]
+        [else (message "That change would reach across cells, so the table was left as it is.") #f]))
+    ;; the find bar brackets its edits in these; a table's edits are single operations already
+    (define/public (begin-edit-sequence) (void))
+    (define/public (end-edit-sequence) (void))
+    (define/public (delete [start 'start] [end 'back])
+      (define in (range-in-cell start end))
+      (cond
+        [in (define old (table-cell-text table (car in) (cadr in)))
+            (set-cell-text! (car in) (cadr in) (string-append (substring old 0 (caddr in)) (substring old (cadddr in))))]
+        [else (clear-selection!)]))
 
     ;; ---- the text the rest of the app sees ----
     (define text-cache #f) (define text-cache-version #f) (define starts #f)

@@ -53,8 +53,12 @@
 (define (from-ns o) (and o (tell #:type _string o UTF8String)))
 (define (run-now thunk) (thunk))
 
+(define sel_registerName (and table-view-available? (get-ffi-obj "sel_registerName" #f (_fun _string -> _pointer))))
+(define sel_getName (and table-view-available? (get-ffi-obj "sel_getName" #f (_fun _pointer -> _string))))
 (define fill-rect (and table-view-available? (get-ffi-obj "NSRectFillUsingOperation" #f (_fun _NSRect _ulong -> _void))))
 
+;; NSTextAlignment: Apple silicon uses the iOS values (center 1, right 2), Intel the old AppKit ones (see docx-view.rkt).
+(define ios-alignment? (eq? (system-type 'arch) 'aarch64))
 ;; The grid's metrics, in points.
 (define row-height 20.0)
 (define default-column-width 120.0)
@@ -68,6 +72,13 @@
 
 (define RackmacTableSource #f)
 (define RackmacGrid #f)
+
+;; The grid whose table holds this text field.
+(define (grid-of-field tf)
+  (define tv (let loop ([v tf]) (cond [(not v) #f]
+                                      [(tell #:type _BOOL v isKindOfClass: (cls "NSTableView")) v]
+                                      [else (loop (tell v superview))])))
+  (and tv (grid-of tv)))
 
 (define (eval-objc-classes!)
   (define-objc-class RackmacTableSource* (cls "NSObject")
@@ -85,13 +96,16 @@
     (-a #:async-apply run-now _void (tableView: [_id tv] didClickTableColumn: [_id col])
         (define g (grid-of tv))
         (when g (send g header-clicked! (from-ns (tell col identifier)))))
+    ;; Escape sends cancelOperation: and, per spike check B3, nothing to controlTextDidEndEditing:, so the
+    ;; grid hears of it here (the field editor's command), and the answer NO leaves AppKit to cancel.
+    (-a #:async-apply run-now _BOOL (control: [_id c] textView: [_id tvw] doCommandBySelector: [_pointer sel])
+        (define g (grid-of-field c))
+        (when (and g (equal? (sel_getName sel) "cancelOperation:")) (send g edit-cancelled!))
+        #f)
     ;; Return, Tab and Backtab (16, 17, 18) and a click away (0) commit; Escape (23) does not.
     (-a #:async-apply run-now _void (controlTextDidEndEditing: [_id note])
         (define tf (tell note object))
-        (define tv (let loop ([v tf]) (cond [(not v) #f]
-                                            [(tell #:type _BOOL v isKindOfClass: (cls "NSTableView")) v]
-                                            [else (loop (tell v superview))])))
-        (define g (and tv (grid-of tv)))
+        (define g (grid-of-field tf))
         (define movement
           (tell #:type _long (tell (tell note userInfo) objectForKey: (ns "NSTextMovement")) integerValue))
         (when g (send g edit-ended! (from-ns (tell tf stringValue)) movement))))
@@ -101,14 +115,16 @@
     (-a #:async-apply run-now _void (mouseDown: [_id ev])
         (define g (grid-of self))
         (cond
+          ;; decided here, done later: selecting runs hooks and repaints, which must not happen inside the callback
           [g (define at (cell-at self ev))
-             (send g mouse-down! (and at (car at)) (and at (cdr at))
-                   (shift? ev) (tell #:type _long ev clickCount))]
+             (define extend? (shift? ev))
+             (define clicks (tell #:type _long ev clickCount))
+             (queue-callback (lambda () (send g mouse-down! (and at (car at)) (and at (cdr at)) extend? clicks)))]
           [else (super-tell #:type _void mouseDown: ev)]))
     (-a #:async-apply run-now _void (mouseDragged: [_id ev])
         (define g (grid-of self))
         (define at (and g (cell-at self ev)))
-        (when (and at (>= (cdr at) 0)) (send g mouse-dragged! (car at) (cdr at))))
+        (when (and at (>= (cdr at) 0)) (queue-callback (lambda () (send g mouse-dragged! (car at) (cdr at))))))
     ;; The grid's own keys, then Rackmac's keymaps; whatever neither takes is dropped (NSTableView's own
     ;; handling would move a row selection that is not drawn).
     (-a #:async-apply run-now _void (keyDown: [_id ev])
@@ -184,6 +200,8 @@
        (tellv scroll setHasHorizontalScroller: #:type _BOOL #t)
        (tellv scroll setAutoresizingMask: #:type _uint64 18)
        (set! tv (tell (tell RackmacGrid alloc) initWithFrame: #:type _NSRect bounds))
+       (when (tell #:type _BOOL tv respondsToSelector: #:type _pointer (sel_registerName "setStyle:"))
+         (tellv tv setStyle: #:type _long 4))                              ; plain: no inset, cells start at the edge
        (tellv tv setRowHeight: #:type _double row-height)
        (tellv tv setIntercellSpacing: #:type _NSSize (make-NSSize 1.0 1.0))
        (tellv tv setGridStyleMask: #:type _uint64 3)                    ; solid grid lines, both ways
@@ -243,7 +261,7 @@
       (cond
         [(equal? id "g")
          (tellv tf setStringValue: (ns (number->string (add1 row))))
-         (tellv tf setAlignment: #:type _long 1)
+         (tellv tf setAlignment: #:type _long (if ios-alignment? 1 2))   ; centred
          (tellv tf setTextColor: (tell (cls "NSColor") secondaryLabelColor))]
         [else
          (define c (string->number id))
@@ -277,7 +295,10 @@
     (define (union a b)
       (define x0 (min (rx a) (rx b))) (define y0 (min (ry a) (ry b)))
       (rect x0 y0 (- (max (+ (rx a) (rw a)) (+ (rx b) (rw b))) x0) (- (max (+ (ry a) (rh a)) (+ (ry b) (rh b))) y0)))
+    (define draws 0)
+    (define/public (draw-count) draws)
     (define/public (draw-selection! view)
+      (set! draws (add1 draws))
       (define-values (r0 c0 r1 c1) (send document selection-range))
       (define-values (fr fc) (send document active-cell))
       (define accent (tell (cls "NSColor") controlAccentColor))
@@ -309,6 +330,7 @@
     ;; and selected.
     (define/public (begin-edit! [initial #f])
       (define-values (r c) (send document active-cell))
+      (when (and editing (not (native-editing?))) (set! editing #f))     ; a cancel nobody told us of
       (unless (or editing (send document read-only-reason) (not tv))
         (cocoa
          (define view (tell tv viewAtColumn: #:type _long (add1 c) row: #:type _long r makeIfNecessary: #:type _BOOL #t))
@@ -317,12 +339,23 @@
            (when initial (tellv view setStringValue: (ns initial)))
            (set! editing (cons r c))
            (tellv tv editColumn: #:type _long (add1 c) row: #:type _long r withEvent: #f select: #:type _BOOL (not initial))))))
+    (define (native-editing?)
+      (define cell editing)
+      (and cell tv
+           (cocoa (define v (tell tv viewAtColumn: #:type _long (add1 (cdr cell)) row: #:type _long (car cell) makeIfNecessary: #:type _BOOL #f))
+                  (and v (tell v currentEditor) #t))))
+    ;; Escape: the cell keeps its text, and shows it (a typed first character is taken back).
+    (define/public (edit-cancelled!)
+      (set! editing #f)
+      (queue-callback (lambda () (refresh!) (focus-grid!))))
     ;; The field ended editing (from the delegate, or a test). movement: AppKit's NSTextMovement.
     (define/public (edit-ended! text movement)
       (define cell editing)
       (set! editing #f)
+      (when (eqv? movement 23) (set! cell #f))
       (queue-callback
        (lambda ()
+         (unless cell (refresh!) (focus-grid!))
          (when cell
            (when (and text (memv movement '(16 17 18 0)))
              (send document set-cell-text! (car cell) (cdr cell) text))
@@ -369,22 +402,35 @@
         [(eq? code 'escape) #t]
         [(printable? chars) (begin-edit! chars) #t]
         [else #f]))
+    ;; Whether the grid takes the key itself (what handle-key! does), decided without touching anything.
+    (define/public (grid-key? code chars cmd? ctrl? alt?)
+      (cond [(and cmd? (memq code '(left right up down))) #t]
+            [(or cmd? ctrl? alt?) #f]
+            [(memq code '(left right up down home end prior next delete backspace escape)) #t]
+            [(memv code '(#\tab #\return #\backspace)) #t]
+            [else (printable? chars)]))
+    ;; AppKit's keyDown: calls this inside its callback, so only the decision is made here: the key's effect
+    ;; (selecting, editing, running a command) is queued.
     (define/public (key-down! ev)
       (define cmd? (modifier-bit ev 20)) (define ctrl? (modifier-bit ev 18))
       (define alt? (modifier-bit ev 19)) (define shift (modifier-bit ev 17))
       (define code (key-code-of ev))
       (define chars (from-ns (tell ev characters)))
-      (or (handle-key! code chars shift cmd? ctrl? alt?)
-          (let* ([k (and code (or cmd? ctrl? alt? (symbol? code))
-                         (event->key (new key-event% [key-code code] [shift-down shift] [control-down ctrl?]
-                                          [meta-down (if (mac?) cmd? alt?)] [alt-down alt?])))]
-                 [tab (send document get-tab)])
-            (define-values (kind name) (if k (lookup-key (send tab get-keymaps) (list k)) (values #f #f)))
-            (cond
-              [(eq? kind 'command)
-               (queue-callback (lambda () (define c (find-command name)) (when (and c (command-enabled? c)) (run-command/safe name))))
-               #t]
-              [else #f]))))
+      (cond
+        [(grid-key? code chars cmd? ctrl? alt?)
+         (queue-callback (lambda () (handle-key! code chars shift cmd? ctrl? alt?)))
+         #t]
+        [else
+         (define k (and code (or cmd? ctrl? alt? (symbol? code))
+                        (event->key (new key-event% [key-code code] [shift-down shift] [control-down ctrl?]
+                                         [meta-down (if (mac?) cmd? alt?)] [alt-down alt?]))))
+         (define tab (send document get-tab))
+         (define-values (kind name) (if k (lookup-key (send tab get-keymaps) (list k)) (values #f #f)))
+         (cond
+           [(eq? kind 'command)
+            (queue-callback (lambda () (define c (find-command name)) (when (and c (command-enabled? c)) (run-command/safe name))))
+            #t]
+           [else #f])]))
 
     ;; ---- for tests ----
     (define/public (native-row-count) (cocoa (tell #:type _long tv numberOfRows)))

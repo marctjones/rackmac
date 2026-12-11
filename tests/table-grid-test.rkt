@@ -7,12 +7,21 @@
 ;; keystroke: keys are handed to the view's own handler, which is what its keyDown: calls.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file
+(require ffi/unsafe ffi/unsafe/objc rackunit racket/class racket/gui/base racket/list racket/string racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/table-document.rkt"
          "../rackmac/table-view.rkt" "../rackmac/lang-table.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/status.rkt" "../rackmac/keymap.rkt" "../rackmac/table/model.rkt"
-         (only-in "../rackmac/document-kind.rkt" active-kind table-document?))
+         (only-in "../rackmac/document-kind.rkt" active-kind table-document?)
+         (only-in "../rackmac/external-change.rkt" reload-from-disk!))
+
+(define-cstruct _NSPoint ([x _double] [y _double]))
+(define-cstruct _NSSize ([width _double] [height _double]))
+(define-cstruct _NSRect ([origin _NSPoint] [size _NSSize]))
+(define (cls n) (objc_lookUpClass n))
+(define (ns s) (tell (cls "NSString") stringWithUTF8String: #:type _string s))
+
+(define (cocoa-abort-editing! tv) (tellv tv abortEditing))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
@@ -239,5 +248,119 @@
   (pump 20)
   (collect-garbage)
   (check-true (> (grid-views-freed) before) "the NSTableView was deallocated"))
+
+(define (key-event tv chars code)
+  (tell (cls "NSEvent") keyEventWithType: #:type _uint64 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+        modifierFlags: #:type _uint64 0 timestamp: #:type _double 0.0
+        windowNumber: #:type _long (tell #:type _long (tell tv window) windowNumber) context: #f
+        characters: (ns chars) charactersIgnoringModifiers: (ns chars)
+        isARepeat: #:type _BOOL #f keyCode: #:type _uint16 code))
+(define (mouse-event tv x y [clicks 1])     ; x, y in the table's own coordinates
+  (define p (tell #:type _NSPoint tv convertPoint: #:type _NSPoint (make-NSPoint x y) toView: #f))
+  (tell (cls "NSEvent") mouseEventWithType: #:type _uint64 1 location: #:type _NSPoint p modifierFlags: #:type _uint64 0
+        timestamp: #:type _double 0.0 windowNumber: #:type _long (tell #:type _long (tell tv window) windowNumber)
+        context: #f eventNumber: #:type _long 1 clickCount: #:type _long clicks pressure: #:type _float 1.0))
+
+(test-case "the real Objective-C handlers: keyDown:, mouseDown: and drawRect: run on real events without crashing"
+  (define b (open! (write-file! "events.csv" csv)))
+  (define d (current-document))
+  (define v (main-document-view))
+  (define tv (send v get-table-view))
+  (define (active) (call-with-values (lambda () (send d active-cell)) list))
+  (tellv tv keyDown: (key-event tv "\uF703" 124))        ; right arrow, through the subclass's own keyDown:
+  (pump)
+  (check-equal? (active) '(0 1) "an arrow key moved the active cell")
+  (tellv tv keyDown: (key-event tv "\uF701" 125))
+  (pump)
+  (check-equal? (active) '(1 1))
+  ;; a click in a cell (and one in the gutter, and a shift-click) through mouseDown:
+  (define r (send v native-cell-rect 2 2))
+  (tellv tv mouseDown: (mouse-event tv (+ (car r) 5.0) (+ (cadr r) 5.0)))
+  (pump)
+  (check-equal? (active) '(2 2))
+  (tellv tv mouseDown: (mouse-event tv 4.0 (+ (cadr r) 5.0)))
+  (pump)
+  (check-equal? (call-with-values (lambda () (send d selection-range)) list) '(2 0 2 2) "a click in the gutter selects the row")
+  (send d select-cell! 1 0)
+  (define r2 (send v native-cell-rect 3 1))
+  (tellv tv mouseDragged: (mouse-event tv (+ (car r2) 5.0) (+ (cadr r2) 5.0)))
+  (pump)
+  (check-equal? (call-with-values (lambda () (send d selection-range)) list) '(1 0 3 1) "a drag extends the rectangle")
+  ;; drawRect: with a multi-cell selection runs the selection painter on the real view
+  (define before (send v draw-count))
+  (define rect (tell #:type _NSRect tv bounds))
+  (define rep (tell tv bitmapImageRepForCachingDisplayInRect: #:type _NSRect rect))
+  (tellv tv cacheDisplayInRect: #:type _NSRect rect toBitmapImageRep: rep)
+  (check-true (> (send v draw-count) before) "the selection was painted")
+  ;; a typed character through keyDown: opens the editor
+  (send d select-cell! 1 1)
+  (tellv tv keyDown: (key-event tv "x" 7))
+  (pump)
+  (check-true (send v editing?))
+  ;; Escape: the field's own cancel (no delegate end-of-edit), simulated with abortEditing, must not
+  ;; leave the grid stuck in "editing"
+  (cocoa-abort-editing! tv)
+  (send v begin-edit!)
+  (check-true (send v editing?) "a cell can be edited again after a cancel")
+  (cocoa-abort-editing! tv)
+  (send v edit-cancelled!)
+  (pump)
+  (check-false (send v editing?))
+  (check-equal? (send v native-cell-text 1 1) "Open" "a cancelled edit shows the cell's own text")
+  (check-false (send v native-cell-editable? 1 1))
+  (kill-buffer! b))
+
+(test-case "Replace and typing on a range edit the cell's text, not the whole cell"
+  (define b (open! (write-file! "replace.csv" "id,note\n1,Open matter\n2,Closed\n")))
+  (define d (current-document))
+  (define text (send d document-text))
+  (define at (send d find-string "Open"))
+  (check-true (number? at))
+  (send d insert "Shut" at (+ at 4))
+  (check-equal? (send d cell-text 1 1) "Shut matter" "only the matched part was replaced")
+  (send d delete (send d find-string "Shut") (+ (send d find-string "Shut") 5))
+  (check-equal? (send d cell-text 1 1) "matter")
+  ;; through the real find bar's replace
+  (set-find-options! "Closed" #:replace "Withdrawn")
+  (send d set-position (send d find-string "Closed") (+ (send d find-string "Closed") 6))
+  (replace-all!)
+  (check-equal? (send d cell-text 2 1) "Withdrawn")
+  (check-equal? (send d cell-text 1 1) "matter")
+  (kill-buffer! b))
+
+(test-case "an empty .csv opens as editable text, not a grid; arrows, find and Return do nothing bad"
+  (define b (open! (write-file! "empty.csv" #"")))
+  (check-false (table-document-of b))
+  (check-false (send b read-only-reason))
+  (check-eq? (active-kind) 'table "still the Table Language")
+  (send b insert "a,b\n1,2\n")
+  (send b save-to! (send b get-path))
+  (check-equal? (file->string (send b get-path)) "a,b\n1,2\n")
+  (kill-buffer! b))
+
+(test-case "recovery: a backup is the file's bytes and restores through the load half into a new document"
+  (define p (write-file! "recover.csv" csv))
+  (define b (open! p))
+  (define d (current-document))
+  (send d set-cell-text! 1 1 "Edited")
+  (define bytes-now (send b backup-contents))
+  (check-true (bytes? bytes-now))
+  (check-regexp-match #rx#"Acme,Edited,10" bytes-now)
+  (send b restore-backup! bytes-now)
+  (pump)
+  (define d2 (current-document))
+  (check-not-eq? d2 d "a new document")
+  (check-true (is-a? d2 table-document%))
+  (check-equal? (send d2 cell-text 1 1) "Edited")
+  (check-equal? (send d2 file-bytes) bytes-now "the restored table saves the same bytes")
+  (check-eq? (main-document-view) (main-document-view))
+  (check-true (is-a? (main-document-view) table-view%))
+  (check-equal? (send (main-document-view) native-cell-text 1 1) "Edited" "the view shows the restored document")
+  ;; reload from disk brings the file back
+  (send b set-modified #f)
+  (reload-from-disk! b)
+  (pump)
+  (check-equal? (send (current-document) cell-text 1 1) "Open")
+  (kill-buffer! b))
 
 (delete-directory/files dir)

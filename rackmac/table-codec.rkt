@@ -36,7 +36,7 @@
      (cond
        [problem
         (loaded 'unclosed-quote t text enc
-                (format "A quote mark on line ~a never closes, so this file is shown as text. Fix it, then choose Show as Table."
+                (format "A quote mark on line ~a never closes, so this file is shown as text. Fix it, then close and open the file again."
                         (unclosed-quote-line problem)))]
        [else (loaded 'table t text enc note)])]))
 
