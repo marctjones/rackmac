@@ -169,6 +169,7 @@
         [else
          (define-values (idx wrapped?) (step-match-index matches anchor dir))
          (define m (list-ref matches idx))
+         (run-hook 'reveal-range (current-document) (car m) (cdr m))   ; #300: unfold a fold the match is in
          (send (current-document) set-position (car m) (cdr m))
          (if mark-stepped?
              (show-count! (format "~a~a of ~a" (if wrapped? "Wrapped · " "") (add1 idx) (format-count (length matches))) 'accent)
