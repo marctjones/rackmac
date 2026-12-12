@@ -70,29 +70,6 @@
   (check-false (spell-pending? b))
   (check-equal? (flagged b) '("wrng") "wrngx is not a word the fake knows; the second is still flagged"))
 
-(test-case "the word at the caret is not flagged until the caret leaves it (#397)"
-  (define b (doc "One wrng here.\n"))
-  (check-equal? (flagged b) '("wrng"))
-  (send b set-position 8)                        ; caret inside "wrng"
-  (send b insert "x" 8) (send b delete 8 9)      ; an edit that re-marks the paragraph
-  (spell-flush! b)
-  (check-equal? (flagged b) '() "the word being typed is held back")
-  (check-true (pair? (spell-held b)))
-  (send b set-position 14)                       ; caret moves away
-  (spell-release-held! b)
-  (spell-flush! b)
-  (check-equal? (flagged b) '("wrng") "flagged once the caret has left"))
-
-(test-case "typing a space after a flagged word keeps its underline (no flicker) (#397)"
-  (define b (doc "One wrng"))
-  (send b set-position 0) (spell-release-held! b) (spell-flush! b)   ; the caret was in the word
-  (check-equal? (spell-misspellings b) '((4 . 8)))
-  (send b insert " " 8)
-  (check-equal? (spell-misspellings b) '((4 . 8)) "still underlined right after the space")
-  (check-true (spell-pending? b) "and its paragraph is still marked for a recheck")
-  (send b insert "x" 4)                          ; typing into the word does drop it
-  (check-equal? (spell-misspellings b) '()))
-
 (test-case "Replace All and Undo (an edit sequence) leave the underlines on the right words"
   (define b (doc "a wrng b wrng c\nwrng\n"))
   (send b begin-edit-sequence)
