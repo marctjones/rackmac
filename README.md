@@ -239,6 +239,8 @@ everything, including commands without a shortcut.
 | View | Show Library | ⌥⌘S | — |
 | View | Show Markdown Source | ⌥⌘U | — |
 | View | Word Wrap | — | Alt+Z |
+| View | Collapse Section | ⌥⌘[ | — |
+| View | Expand Section | ⌥⌘] | — |
 | View | Toggle Full Screen | ⌃⌘F | F11 |
 | View | Command Palette… | ⇧⌘P | Ctrl+Shift+P, Alt+Q |
 | Tools | Run Selection | ⌘↩ | Ctrl+Enter |
@@ -266,8 +268,6 @@ everything, including commands without a shortcut.
 | Editing | Delete Word Back | ⌥⌫ | Ctrl+Backspace |
 | Editing | Delete Word Forward | ⌥⌦ | Ctrl+Delete |
 | Editing | Delete to Line Start | ⌘⌫ | — |
-| Editing | Collapse Section | ⌥⌘[ | — |
-| Editing | Expand Section | ⌥⌘] | — |
 | Editing | Track Changes | ⇧⌘E | Ctrl+Shift+E |
 
 Native macOS text navigation (Ctrl+A/E/K/F/B/N/P) is left alone on Mac. On Windows, unbound

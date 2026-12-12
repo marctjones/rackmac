@@ -109,6 +109,7 @@
     (zoom-in ,text-documents) (zoom-out ,text-documents) (zoom-reset ,text-documents)
     (toggle-word-wrap ,text-documents)
     (toggle-markdown-view (note note-source))
+    (collapse-section (note note-source)) (expand-section (note note-source))   ; Markdown notes only
     (toggle-comments ,documents)
     (set-language ,text-documents)
     (run-selection (code)) (run-document (code))        ; not Scribble (its own Preview), not the text-first files
@@ -241,7 +242,7 @@
                 (append (take edit-document-items 6) '("Go to Line…") (drop edit-document-items 6)
                         (remove "Go to Line…" edit-code-only)))
   (check-equal? (cdr (assoc "View" (cadr g)))
-                '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Set Language…"))
+                '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Set Language…"))
   (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Word Count"))
   (check-equal? (cdr (assoc "Help" (cadr g))) '()))
 
@@ -259,12 +260,12 @@
 (test-case "golden: plain text and code"
   (define text (golden/stable 'text))
   (check-equal? (car text) fixed)
-  (check-equal? (cdr (assoc "View" (cadr text))) '("Show Markdown Source"))
+  (check-equal? (cdr (assoc "View" (cadr text))) '("Show Markdown Source" "Collapse Section" "Expand Section"))
   (check-equal? (cdr (assoc "Tools" (cadr text))) '("Run Selection" "Run Document"))
   (define code (golden/stable 'code))
   (check-equal? (car code) fixed)
   (check-equal? (cdr (assoc "Edit" (cadr code))) '())
-  (check-equal? (cdr (assoc "View" (cadr code))) '("Show Markdown Source"))
+  (check-equal? (cdr (assoc "View" (cadr code))) '("Show Markdown Source" "Collapse Section" "Expand Section"))
   (check-equal? (cdr (assoc "Tools" (cadr code))) '()))
 
 (test-case "golden: Scribble runs through its Preview, so Run Selection and Run Document are dimmed"
