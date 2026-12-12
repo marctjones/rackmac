@@ -23,7 +23,7 @@
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
          enable-spell-checking! spell-checkable? spell-misspellings spell-flush! spell-pending?
          spell-check-document! misspelling-at-selection replace-misspelling! learn-spelling!
-         ignore-spelling! spell-context-groups spell-held spell-release-held! check-text-mask paint-wavy-line! spelling-menu-items)
+         ignore-spelling! spell-context-groups spell-held spell-release-held! spell-ticks check-text-mask paint-wavy-line! spelling-menu-items)
 
 (lazy-require ["spell-mac.rkt" (mac-spell-available? mac-misspellings mac-guesses mac-learn-word!)])
 
@@ -259,21 +259,29 @@
   (when (typing-check?)
     (unless timer (set! timer (new timer% [notify-callback tick!])))
     (send timer start delay #t)))
+(define ticks 0)
+(define (spell-ticks) ticks)   ; test hook: how often the timer has fired
 (define (tick!)
+  (set! ticks (add1 ticks))
   (when (typing-check?)
     (define more?
       (for/or ([b (in-list (all-buffers))])
         (define st (hash-ref states b #f))
-        (release-held! b st)
+        (when st (release-held! b st))
         (and st (pair? (sp-dirty st))
              (cond [(not (and (sp-checkable? st) (spell-checkable? b))) (set-sp-dirty! st '()) #f]
                    [else (not (work! b st slice-ms))]))))
-    (cond [more? (schedule! 1)]
-          ;; a withheld word waits for the caret to leave it: look again after the next pause
-          [(for/or ([b (in-list (all-buffers))])
-             (define st (hash-ref states b #f))
-             (and st (pair? (sp-held st))))
-           (schedule!)])))
+    ;; A withheld word is looked at again when the caret moves (status-changed, below), never by
+    ;; polling: a timer that rescheduled itself while a word stayed held kept the process alive.
+    (when more? (schedule! 1))))
+
+;; The caret moved: if some buffer withholds a word, look again after the next pause.
+(add-hook! 'status-changed
+           (lambda _
+             (when (for/or ([b (in-list (all-buffers))])
+                     (define st (hash-ref states b #f))
+                     (and st (pair? (sp-held st))))
+               (schedule!))))
 
 ;; Withheld words the caret has left (or a selection now covers) are checked again.
 (define (release-held! b st)

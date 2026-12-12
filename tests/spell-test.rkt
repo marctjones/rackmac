@@ -83,6 +83,20 @@
   (spell-flush! b)
   (check-equal? (flagged b) '("wrng") "flagged once the caret has left"))
 
+(test-case "a held word does not keep the timer rescheduling itself (#397: the test process never exited)"
+  (define b (doc "One wrng here.\n"))
+  (send b set-position 8)
+  (send b insert "x" 8) (send b delete 8 9)
+  (spell-flush! b)
+  (check-true (pair? (spell-held b)))
+  (sleep/yield 1.2)                              ; several idle delays with the caret still in the word
+  (define n (spell-ticks))
+  (sleep/yield 1.2)
+  (check-equal? (spell-ticks) n "no further ticks while the caret stays: nothing polls")
+  (send b set-position 14)                       ; the caret leaving is what looks again
+  (sleep/yield 1.0)
+  (check-equal? (flagged b) '("wrng")))
+
 (test-case "typing a space after a flagged word keeps its underline (no flicker) (#397)"
   (define b (doc "One wrng"))
   (send b set-position 0) (spell-release-held! b) (spell-flush! b)   ; the caret was in the word
