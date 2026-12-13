@@ -290,9 +290,39 @@ names a class, and Matters itself uses only these functions.
 - **Matters uses only the seam**: no `send` left in `rackmac/ext/matters.rkt`; its dead "front matter is folded" check
   is gone (M3 did not hold).
 
-**Phase 0b, not done:** route `commands.rkt`'s ~90 buffer calls and the other core modules through the seam;
-contracts on the rest of `rackmac/api`; move `library/linked-from.rkt` (the next consumer) onto it. Phase 0's "done
-when" above is not met until 0b is.
+**Phase 0b, built 2026-12-13 on branch `te-seam-0b`:**
+- **`commands.rkt`** edits through the seam: its line tools (comment, duplicate, delete, move, indent, outdent,
+  newline), word and line motion, delete-by-word, Select Line and Select All, Word Wrap and the Help page no longer send
+  a `text%` method. What it still sends is `buffer%`'s own file and tab API (`get-name`, `get-path`, `save-to!`,
+  `set-mode!`, `local-ref`, `is-modified?`, `set-modified`, `rehighlight!`, `set-shown!`) and the `document<%>` methods
+  of `(current-document)` (`undo`, `redo`, `cut`, `copy`, `paste`, `can-do-edit-operation?`), which a document from
+  another engine implements too; plus `print`, which is the view's.
+- **Seam functions added** (contracts in `rackmac/buffer-api.rkt`, tests in `tests/seam-test.rkt`): `insert-text`,
+  `replace-selection!`, `delete-selection!`, `move-caret!`, `goto-line!`, `set-buffer-text!` (a read-only page of text
+  the app writes), `buffer-word-wrap?`, `set-buffer-word-wrap!`, `buffer-line-text`, `buffer-selected-lines`,
+  `buffer-selection-start`, `buffer-selection-end`. `insert-text`, `replace-selection!` and `goto-line!` moved out of
+  `editor.rkt` into the seam.
+- **Other core modules moved**, by count: `selection-tools.rkt`, `md-format.rkt`, `outline-structure.rkt`,
+  `status-defaults.rkt`, `insert-date.rkt`, `paste-table.rkt`, `library/wiki-ui.rkt`, `library/drop-link.rkt`,
+  `library/new-note.rkt`, `library/search-ui.rkt` and `library/linked-from.rkt` (the Library's second consumer, after
+  Matters, now only on the seam).
+- **Contracts on the rest of `rackmac/api`**: every plain function it exports (commands, hooks, buffers, messages,
+  `eval-string`, settings read, panels, toolbar and status removal). Macros (`define-command`, `define-setting`,
+  `bind-key!`, `define-panel`) and the keyword-heavy constructors (`add-toolbar-item!`, `register-panel!` and the like)
+  keep their own argument checks.
+- **No gate names a class.** Phase 0a left none that tests `text%`; the remaining feature probes are
+  `object-method-arity-includes?` on a method name (a capability), and `is-a?` on a snip class inside the engine.
+- **Left on `text%` on purpose**, because each is the engine or its view, not a command on a document: `buffer.rkt`
+  itself; the renderers and decoration code (`docling-view.rkt`, `docling-edit.rkt`, `docling-table.rkt`, `md-fold.rkt`,
+  `md-front-matter.rkt`, `md-checkbox.rkt`, `md-style.rkt`, `highlight.rkt`, `find-highlight.rkt`, `strike.rkt`, which
+  place snips, styles and folds and go with the renderer in Phase 3); `spell.rkt` and `ui/find-bar.rkt` (they
+  read and select by `text%` position with the view's help); `editor.rkt`'s tab bookkeeping; the Library's
+  `recents.rkt` and `sidebar.rkt` (they ask the caret of any tab, including a model-owned one, where the seam refuses);
+  the model-owned documents' own tab shims (`docx-*.rkt`, `table-document.rkt`, `lang-*.rkt`). These move when
+  their engine does (Phases 1 to 3).
+- **Two small behaviour notes.** A selection whose end is before its start (Format commands on an empty selection)
+  now becomes a caret at its start, where `text%` moved it to the end of the text. Opening a Library link in a document a model owns no
+  longer sets a caret (it has no text position to put one at).
 
 **Phase 1: `rackmac-text/`, the model (medium).** Layers 1 to 4 as a pure package: the chunk tree, change sets, markers,
 decorations, the undo tree, states and transactions. **Done when** property tests pass (random edits against a string
