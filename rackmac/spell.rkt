@@ -355,6 +355,7 @@
 (define (learn-spelling! b r)
   (define word (range-text b r))
   ((spell-checker-learn! (current-spell-checker)) word)
+  (engine-note-learned! word)
   (for ([d (in-list (all-buffers))]) (drop-word! d word)))
 
 ;; Ignore: correct in this document, for as long as it is open.
@@ -401,8 +402,9 @@
   #:when (lambda () (and (document-open?) (or (spell-checkable? (current-buffer)) (engine-spell-checkable? (current-buffer)))))
   (define b (current-buffer))
   (define target (or (engine-spell-doc b) b))   ; the engine's document holds an engine tab's text
-  (spell-check-document! b)
-  (define ranges (spell-misspellings b))
+  (define ranges (if (engine-spell-doc b)
+                     (engine-check-document! b)
+                     (begin (spell-check-document! b) (spell-misspellings b))))
   (define caret (send target get-end-position))
   (define next (or (for/first ([r (in-list ranges)] #:when (>= (car r) caret)) r)
                    (and (pair? ranges) (car ranges))))

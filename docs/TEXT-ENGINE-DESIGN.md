@@ -1238,8 +1238,10 @@ is by then.
   points, so the GUI thread runs between any two steps of the worker, but a foreign call runs to its end, and
   `spell-mac.rkt` runs each NSSpellChecker call atomically (its autorelease pool). A whole-document call would
   hold the GUI thread for its whole length however it is threaded. So the worker never hands the checker more
-  than a chunk, and yields between chunks: by `spell-mac.rkt`'s timings a 1,000-character chunk is a few ms, the
-  most a keystroke can wait behind the real checker.
+  than a chunk, and yields between chunks. **Measured** (Apple silicon, the real checker, the test below): a
+  283 KB generated note checked on the worker in 0.7 to 0.8 s while the GUI thread looped on `sleep/yield`, its
+  longest wait between two turns 5 to 8 ms; the chunks found exactly what one call over the whole masked text
+  finds (499 ranges).
 - **The caret's word** (#397, as on `text%`): a misspelling the caret is in or against when its batch arrives
   is withheld; any transaction that leaves the caret outside it draws it; an edit to it drops it. Check
   Document Now flags it anyway.
@@ -1253,9 +1255,11 @@ is by then.
   guesses, Learn Spelling, Ignore Spelling) and the registry's items for the tab's Language. A guess replaces the
   word through the document's `insert`: **one transaction, one undo step**, the caret after the word, the mark
   gone with the word. Learn drops the word from every tab (an effect matching the marks' text) and tells the
-  checker; Ignore keeps the word for that document (the worker skips it in later checks) and drops it. **Check
+  checker; Ignore keeps the word for that document (the worker skips it in later checks) and drops it. A batch
+  arriving after either drops the word too (the job had the words of when it was made). **Check
   Document Now** on an engine tab runs the same check on the GUI thread, all at once (an explicit command, which
   then selects the next misspelling and says how many there are), through the same request and result effects.
+  With Check Spelling While Typing off it counts and selects but leaves nothing drawn, as on `text%`.
 - **The setting** (`check-spelling-while-typing`) off resets every engine tab's field (nothing drawn, the whole
   text dirty, any check cancelled); on again, they are checked. A tab larger than `large-file-threshold` (counted
   in the engine's text: its tab's `text%` is empty) is not checked, as on `text%`.
@@ -1278,11 +1282,12 @@ is by then.
 - **`document.rkt`:** only the extension list of `make-engine-state` changed (`spell-marks-extension` added);
   `view.rkt` re-exports it, so no `require` changed there. Its comment above still names only undo, folds and
   Find's matches.
-- **Tests.** `tests/text-engine-spell-test.rkt` (22 cases): the field alone (the first check; an edit
+- **Tests.** `tests/text-engine-spell-test.rkt` (26 cases): the field alone (the first check; an edit
   moving, dropping at an edge and keeping a comma's neighbour; a result for an older state mapped forward through
   two edits, the edited word dropped, a stale token ignored; batches replacing their lines' marks; the caret's
-  word held and released; Learn, Ignore, reset; whole-line regions); the mark styles (Find's, spelling's, an
-  extension's, validation, every token role known); the worker (chunks of whole lines, a long line cut at a
+  word held and released; Learn, Ignore, reset; a request and a result between two keystrokes leaving them one
+  undo step; whole-line regions); the mark styles (Find's, spelling's, an extension's, validation, its roles
+  exactly `ui/tokens.rkt`'s); the worker (chunks of whole lines, a long line cut at a
   space, offsets into the text, ignored words, the checker on the worker's thread, cancelling); and on engine
   tabs in the hidden main window: misspellings shown as `'spelling` marks with nothing modified and no undo step;
   **typing never waits on the checker**, twice: with a checker blocked on a semaphore the GUI thread types five
@@ -1292,25 +1297,25 @@ is by then.
   end before it does (Racket preempts the worker); misspellings following edits and undo; the right-click menu
   built for an engine view (the word selected, the guesses, Learn and Ignore, the editor's items; a guess
   replacing in one undo step, the caret after it; a click inside a selection keeping it); Learn, Ignore (also
-  through a later check) and Check Document Now (enabled, the caret's word flagged, the next one selected); the
-  setting off and on; a `text%` tab and a Markdown file left to `spell.rkt`; and the view's pixels (a wavy
+  through a later check, and while a check is in flight) and Check Document Now (enabled, the caret's word
+  flagged, the next one selected; with the setting off, counted and selected, nothing drawn); the setting off
+  and on; macOS's NSSpellChecker on the worker (above; skipped elsewhere); a `text%` tab and a Markdown file left to `spell.rkt`; and the view's pixels (a wavy
   underline in `error`, three pixel rows high, in light and dark, with no wash; a selected misspelled word still
   drawn selected; an extension's background and straight underline; a frame drawn in rows equal to one drawn
   whole, at 1x and 2x, through a check, an edit into a flagged word and a reset). `tests/spell-test.rkt` passes
   unchanged; `text-engine-features-test` now expects Check Document Now enabled on an engine tab.
 - **The whole suite**, one file at a time with the setting off (its default), after `raco make` of every module
-  under `rackmac/` and `tools/`: 186 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,123 test
-  cases; fourteen are helpers with no tests, and the Docling corpus checks were skipped as usual.
-  `docx-view-test` (the paper's color to the view's bottom) and `window-render-test` (a Racket internal error
-  reading a PNG) failed once in the sweep and passed when run alone; neither touches what changed here. The
-  setting on is covered by the files that turn it on themselves.
+  under `rackmac/` and `tools/`: 186 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,130 test
+  cases; thirteen are helpers with no tests, and the Docling corpus checks were skipped as usual. No log holds a
+  contract violation. (An earlier sweep had `docx-view-test` and `window-render-test` fail once each under load;
+  both passed alone, and in this one.) The setting on is covered by the files that turn it on themselves.
 - **Deferred.** The request checks the dirty ranges' whole lines, so an edit to a long single-line text
   rechecks the whole line (a 5 MB one-line file: every chunk, after each pause); checking only the words around
   the edit is the next step. A batch replaces marks by filtering the whole decoration set when its lines held
   any (O(marks) per batch); an edit does so only when it touches a mark (it looks near each replacement first). The words Ignore keeps live as long as the engine document does: a reload makes a
   new one and forgets them, as it forgets the marks (they are found again).
-- **Not verified:** the real NSSpellChecker on the worker (every test runs the fake checker; the chunk's few ms
-  are `spell-mac.rkt`'s timings, not measured here); the underline in a shown window (only drawn offscreen
+- **Not verified:** the real checker in the running app (one test runs it on the worker; every other runs the
+  fake); the underline in a shown window (only drawn offscreen
   through `render-frame`, through the tests' pixels); a right-click by mouse (the menu is built from the view's
   `context-click-at!` and never popped up); no keystroke was sent. Misspellings with Word Wrap off and sideways
   scrolling were neither drawn nor tested.

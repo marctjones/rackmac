@@ -10,7 +10,10 @@
 ;; is sent to it, and the context menu is built, never popped up.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/gui/base racket/list
+(require rackunit racket/class racket/file racket/gui/base racket/list racket/string racket/lazy-require
+         (only-in "../rackmac/platform.rkt" mac?)
+         (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
+         "../rackmac-markdown/tests/notes-gen.rkt"
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
          (only-in "../rackmac/commands.rkt")
          (only-in "../rackmac/command.rkt" find-command command-enabled? run-command)
@@ -27,6 +30,9 @@
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
          "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/spell-worker.rkt"
          "../rackmac-text/main.rkt")
+
+;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.
+(lazy-require ["../rackmac/spell-mac.rkt" (mac-spell-available? mac-misspellings)])
 
 ;; ---- a fake checker: flags the words in `bad`; can block or spin; records its threads ----------
 
@@ -140,6 +146,20 @@
   (check-equal? (state-spell-dirty s2) '((0 . 13)) "checked again from the start")
   (check-equal? (state-spell-dirty (apply-transaction s1 (spell-reset-transaction s1 #:check-all? #f))) '()))
 
+(test-case "the field: a check's effects between keystrokes leave typing one undo step"
+  (define (type s pos str ms)
+    (apply-transaction s (make-transaction s #:changes (list (list pos pos str)) #:selection (selection-cursor (+ pos (string-length str)))
+                                           #:annotations (list (cons user-event-annotation 'typing) (cons time-annotation ms)))))
+  (define s0 (st ""))
+  (define s1 (type s0 0 "a" 1000.0))
+  (define s2 (apply-transaction s1 (spell-request-transaction s1 'u (dirty->regions (editor-state-text s1) (state-spell-dirty s1)))))
+  (define s3 (apply-transaction s2 (spell-result-transaction s2 'u '((0 . 1)) '())))
+  (define s4 (type s3 1 "b" 1100.0))
+  (check-equal? (editor-state-string s4) "ab")
+  (define s5 (apply-transaction s4 (undo-transaction s4)))
+  (check-equal? (editor-state-string s5) "" "one step: the request and the result between the keystrokes split nothing")
+  (check-false (history-can-undo? (state-history s5))))
+
 (test-case "dirty->regions: whole lines, merged"
   (define t (string->text "one two\nthree\n\nfour five\n"))
   (check-equal? (dirty->regions t '((1 . 2))) '((0 . 7)))
@@ -160,8 +180,8 @@
   (check-exn exn:fail? (lambda () (make-mark-style #:underline 'dotted)))
   (check-equal? (spec->mark-style 'something-else) (spec->mark-style (mark-style 'nope #f 'accent))
                 "an unknown spec, or a style with unknown roles, is drawn as a match wash, never an error")
-  (check-equal? (sort (filter known-style-role? (roles)) symbol<?) (roles)
-                "mark-style.rkt knows every ui/tokens.rkt role"))
+  (check-equal? (sort style-roles symbol<?) (roles) "mark-style.rkt's roles are exactly ui/tokens.rkt's")
+  (check-false (known-style-role? 'bogus)))
 
 ;; ---- the worker -------------------------------------------------------------------------------------
 
@@ -378,6 +398,41 @@
   (check-equal? (send d text-selection) '(4 . 8) "the next misspelling selected")
   (close! b))
 
+(test-case "Ignore while a check is in flight: its batch does not flag the word again"
+  (define b (tab "One wrng here.\n"))
+  (define d (engine-document-of b))
+  (settle! b)
+  (check-equal? (flagged b) '("wrng"))
+  (send d insert "Two " 0 0)
+  (set! gate (make-semaphore 0))
+  (let drain () (when (semaphore-try-wait? entered) (drain)))
+  (check-not-false (engine-spell-request! b))
+  (check-not-false (sync/timeout 5 entered) "the check is blocked, with the words ignored as they were")
+  (engine-ignore-word! b "wrng")
+  (check-equal? (flagged b) '())
+  (define g gate)
+  (set! gate #f)
+  (for ([i 100]) (semaphore-post g))
+  (settle! b)
+  (check-equal? (flagged b) '() "the batch's wrng was set aside when it arrived")
+  (close! b))
+
+(test-case "Check Document Now with Check Spelling While Typing off: it counts and selects, and draws nothing"
+  (define b (tab "A wrng and a lyne.\n"))
+  (define d (engine-document-of b))
+  (setting-set! 'check-spelling-while-typing #f #:save? #f)
+  (send d set-position 0)
+  (define said #f)
+  (define (echo . args) (set! said (apply format args)))
+  (add-hook! 'echo echo)
+  (run-command 'check-document-now)
+  (remove-hook! 'echo echo)
+  (check-equal? (send d text-selection) '(2 . 6) "the first one selected")
+  (check-equal? said "2 possible spelling mistakes.")
+  (check-equal? (flagged b) '() "none drawn while the setting is off")
+  (setting-set! 'check-spelling-while-typing #t #:save? #f)
+  (close! b))
+
 (test-case "the setting off clears an engine tab's marks; on again, it is checked again"
   (define b (tab "A wrng one.\n"))
   (settle! b)
@@ -409,6 +464,40 @@
   (engine-on! #f)
   (check-false (engine-spell-doc b))
   (close! b))
+
+;; ---- the real checker, on the worker -----------------------------------------------------------------
+
+(test-case "macOS's NSSpellChecker on the worker: a 280 KB note checked while the GUI thread keeps running (skipped elsewhere)"
+  (cond
+    [(not (and (mac?) (mac-spell-available?))) (printf "spell: NSSpellChecker worker test skipped (not macOS)\n")]
+    [else
+     (define text (string-replace (generate-notes 5000 1) "meeting" "meetting"))
+     (define t (string->text text))
+     (define found '())
+     (define job (submit-spell-job!
+                  (make-spell-job t (list (cons 0 (text-length t)))
+                                  #:misspellings mac-misspellings
+                                  #:mask (lambda (s) (check-text-mask s 0 #f))
+                                  #:post! (lambda (rs fs final?) (set! found (append found fs))))))
+     ;; the GUI thread, meanwhile: how long it ever waits between two turns of its loop
+     (define t0 (current-inexact-milliseconds))
+     (define-values (max-gap turns)
+       (let loop ([last t0] [gap 0.0] [n 0])
+         (cond
+           [(or (spell-job-done? job) (> (- last t0) 120000)) (values gap n)]
+           [else (sleep/yield 0.002)
+                 (define now (current-inexact-milliseconds))
+                 (loop now (max gap (- now last 2.0)) (add1 n))])))
+     (define total (- (current-inexact-milliseconds) t0))
+     (printf "spell: NSSpellChecker on the worker: ~a chars in ~a ms; the GUI thread's longest wait ~a ms over ~a turns\n"
+             (string-length text) (round total) (round max-gap) turns)
+     (check-true (spell-job-done? job) "the check finished")
+     ;; the same answer as one call over the whole (masked) text: chunking loses nothing (the
+     ;; `meetting`s it misses are in URLs, which are masked, or in `_meetting_`, one word to the checker)
+     (check-equal? (sort found < #:key car) (mac-misspellings (check-text-mask text 0 #f))
+                   "the chunks find what one call over the whole text finds")
+     (check-true (> (length found) 400))
+     (check-true (< max-gap 100) (format "the GUI thread never waited ~a ms" (round max-gap)))]))
 
 ;; ---- the view's pixels ------------------------------------------------------------------------------
 

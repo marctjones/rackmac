@@ -32,7 +32,7 @@
 (provide engine-spell-doc engine-spell-checkable? engine-misspellings engine-misspelling-at-selection
          engine-range-text engine-replace-misspelling! engine-drop-word! engine-ignore-word!
          engine-check-document! engine-spell-reset-all! engine-spell-request! engine-spell-idle?
-         engine-spell-job engine-spell-schedule! engine-spell-held)
+         engine-spell-job engine-spell-schedule! engine-spell-held engine-note-learned!)
 
 (define (typing-check?) (setting-ref 'check-spelling-while-typing))
 
@@ -60,6 +60,7 @@
 
 (define jobs (make-weak-hasheq))           ; document -> the job in flight
 (define ignored-words (make-weak-hasheq))  ; document -> immutable hash of words Ignore Spelling set aside
+(define learned-words (hash))               ; words Learn Spelling added since launch (every document)
 (define token-counter 0)
 
 ;; Test hooks: the job in flight for tab b, or #f; whether nothing is in flight or left to check.
@@ -99,23 +100,31 @@
        [(not s1) #f]
        [else
         (define es (current-eventspace))
+        (define snap (editor-state-text s1))
         (define job
-          (make-job d (editor-state-text s1) regions
+          (make-job d snap regions
                     (lambda (rs found final?)   ; on the worker's thread
                       (parameterize ([current-eventspace es])
-                        (queue-callback (lambda () (deliver! d token rs found final?)))))))
+                        (queue-callback (lambda () (deliver! d token snap rs found final?)))))))
         (hash-set! jobs d job)
         (submit-spell-job! job)])]))
 
 ;; A batch from the worker, on the GUI thread. Inside an edit group it waits for the group's end.
-(define (deliver! d token rs found final?)
+;; A word Learned or Ignored after the job was made is dropped here (the worker had the words of
+;; then); snap is the snapshot's text, which the ranges are offsets into.
+(define (deliver! d token snap rs found final?)
   (cond
     [(send d in-edit-group?)
-     (queue-callback (lambda () (deliver! d token rs found final?)) #f)]
+     (queue-callback (lambda () (deliver! d token snap rs found final?)) #f)]
     [else
      (define s (state-of d))
+     (define ignored (hash-ref ignored-words d (hash)))
+     (define (set-aside? r)
+       (define w (text-ref-string snap (car r) (cdr r)))
+       (or (hash-ref ignored w #f) (hash-ref learned-words w #f)))
      (when (equal? (state-spell-in-flight s) token)
-       (dispatch! d (spell-result-transaction s token rs found #:final? final?)))
+       (dispatch! d (spell-result-transaction s token rs (filter (lambda (r) (not (set-aside? r))) found)
+                                              #:final? final?)))
      (when final?
        (hash-remove! jobs d)
        (unless (null? (state-spell-dirty (state-of d))) (engine-spell-schedule!)))]))
@@ -198,6 +207,10 @@
   (when (and d (not (send d in-edit-group?)))
     (dispatch! d (spell-drop-word-transaction (state-of d) word))))
 
+;; Learn Spelling: word is correct everywhere from now on (the checker keeps it; this keeps a check
+;; already in flight from flagging it again).
+(define (engine-note-learned! word) (set! learned-words (hash-set learned-words word #t)))
+
 ;; Ignore Spelling: word is correct in tab b for as long as it is open, checks included.
 (define (engine-ignore-word! b word)
   (define d (engine-spell-doc b))
@@ -206,7 +219,8 @@
     (engine-drop-word! b word)))
 
 ;; Check Document Now: the whole text, now, on the GUI thread; every word flagged, the caret's too.
-;; Returns the misspellings.
+;; Returns the misspellings. With Check Spelling While Typing off nothing stays drawn (as on text%,
+;; which paints none then): the command only selects the next one and counts them.
 (define (engine-check-document! b)
   (define d (engine-spell-doc b))
   (cond
@@ -225,4 +239,6 @@
      (for ([bt (in-list (reverse batches))])
        (dispatch! d (spell-result-transaction (state-of d) token (first bt) (second bt)
                                               #:final? (third bt) #:hold? #f)))
-     (state-spell-ranges (state-of d))]))
+     (define found (state-spell-ranges (state-of d)))
+     (unless (typing-check?) (dispatch! d (spell-reset-transaction (state-of d))))
+     found]))

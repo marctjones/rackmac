@@ -12,7 +12,7 @@
 ;;               by a ui/tokens.rkt role (so it follows light and dark).
 ;; Any other spec is drawn as a `match` wash (the view's behaviour before this module).
 (require racket/contract/base)
-(provide (struct-out mark-style) known-style-role? spec->mark-style
+(provide (struct-out mark-style) known-style-role? style-roles spec->mark-style
          (contract-out
           [make-mark-style (->* ()
                                 (#:background (or/c #f symbol?)
@@ -26,7 +26,7 @@
 (struct mark-style (background underline underline-color) #:transparent)
 
 ;; The roles ui/tokens.rkt has (listed here, not read from it, to keep this module free of
-;; racket/draw; tests/text-engine-spell-test.rkt checks the two lists agree).
+;; racket/draw; tests/text-engine-spell-test.rkt checks the two lists are the same).
 (define style-roles
   '(surface text text-2 text-disabled stroke line-highlight selection accent match match-current
     info success warning error status-bg comment string constant keyword heading face-error
