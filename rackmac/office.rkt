@@ -3,7 +3,7 @@
 ;; through pandoc (rackmac/pandoc.rkt). Notes stay Markdown; these convert copies. The
 ;; conversions are plain functions so they can be tested without dialogs; the commands add the
 ;; dialogs (parameters, so tests answer them) and report pandoc's own error text plainly.
-(require racket/class racket/gui/base racket/port racket/path racket/string racket/file racket/system
+(require racket/class racket/gui/base racket/port racket/path racket/string racket/file racket/system (only-in "buffer-caret.rkt" buffer-text)
          "command.rkt" "editor.rkt" "document-kind.rkt" "pandoc.rkt" "settings.rkt" "platform.rkt"
          (only-in "library/wiki.rkt" wiki-export-text))
 (provide export-docx! import-docx! ask-export-path ask-import-path reveal-after-export
@@ -92,7 +92,7 @@
   (define b (current-buffer))
   (define out ((ask-export-path) (default-name b #".docx") (docs-dir-of b)))
   (when out
-    (define-values (ok? err) (export-docx! (wiki-export-text (send b document-text) (send b get-path)) out)) ; #304: a Word file has no notes to open
+    (define-values (ok? err) (export-docx! (wiki-export-text (buffer-text b) (send b get-path)) out)) ; #304: a Word file has no notes to open
     (cond [ok? (message "Exported to ~a" (path->string out)) ((reveal-after-export) out)]
           [else (message "Word export failed: ~a" err)])))
 

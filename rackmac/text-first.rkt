@@ -6,7 +6,7 @@
 ;; immediately and the tab does not suddenly show as unsaved; one with unsaved edits waits for the
 ;; person's Save. Used by the settings file (rackmac/ui/settings-dialog.rkt) and panels' document
 ;; views (rackmac/ui/panel-view.rkt).
-(require racket/class racket/file "editor.rkt" "patch.rkt")
+(require racket/class racket/file "editor.rkt" "patch.rkt" (only-in "buffer-caret.rkt" buffer-text))
 (provide text-first-read text-first-write! text-first-tab)
 
 (define (text-first-tab path) (find-buffer-by-path (simplify-path (path->complete-path path))))
@@ -14,7 +14,7 @@
 ;; The text now: the tab's if the file is open, else the file's, else #f.
 (define (text-first-read path)
   (define b (text-first-tab path))
-  (cond [b (send b document-text)]
+  (cond [b (buffer-text b)]
         [(file-exists? path) (file->string path)]
         [else #f]))
 

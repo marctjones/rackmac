@@ -5,7 +5,14 @@
 (require racket/class racket/gui/base racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "input.rkt" "theme.rkt" "fileio.rkt" "platform.rkt"
          "doc-text.rkt" "paste-dispatch.rkt" "document.rkt")
-(provide buffer% large-file-threshold)
+(provide buffer% large-file-threshold set-plain-text-claimer!)
+
+;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
+;; or #f to keep text-mode: (path -> mode name or #f). The new engine's Language sets it while its
+;; preference is on (lang-plain-text.rkt; docs/TEXT-ENGINE-DESIGN.md §8, Phase 3). The Language it
+;; names has a codec, which gets the file's bytes; the tab's own text% is left empty.
+(define plain-text-claimer (lambda (path) #f))
+(define (set-plain-text-claimer! proc) (set! plain-text-claimer proc))
 
 ;; Documents longer than this many characters open without syntax coloring (it re-lexes the
 ;; whole document after edits, which gets slow). A parameter so tests can lower it.
@@ -275,7 +282,12 @@
       (define claimed (mode-for-path p head-line head))
       (define c (and claimed (mode-codec claimed)))
       (define-values (text enc eol note) (if c (values #f 'utf-8 "\n" #f) (decode-file bs)))
-      (define mode (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
+      (define mode0 (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
+      ;; plain text, not binary, that another engine's Language may take (its codec reads the bytes)
+      (define taken (and (not c) (eq? mode0 'text-mode) (not (eq? enc 'binary))
+                         (let ([m (plain-text-claimer p)]) (and m (mode-codec m) m))))
+      (define mode (or taken mode0))
+      (define c* (or c (and taken (mode-codec taken))))
       (local-set! 'encoding enc)
       (local-set! 'eol eol)
       (local-set! 'file-note note)
@@ -284,15 +296,18 @@
       (send this set-max-undo-history 0)
       (send this begin-edit-sequence #f)
       (send this erase)
-      (when text (send this insert text))
+      (when (and text (not taken)) (send this insert text))
       (send this end-edit-sequence)
       (send this set-max-undo-history 'forever)
       (send this set-position 0)
       (set! buf-path p)
       (define-values (base fname dir?) (split-path p))
       (set! buf-name (path->string fname))
+      ;; a document of the new engine read the old file: it goes (its codec, if the file is still
+      ;; for it, attaches a new one), so a Language change below never mistakes it for this file
+      (let ([d (local-ref 'document #f)]) (when (is-a? d text-model<%>) (local-remove! 'document)))
       (set-mode! mode)
-      (when c ((codec-load c) this bs))
+      (when c* ((codec-load c*) this bs))
       (when (eq? enc 'binary) (set-read-only! note))    ; never write a binary file back
       (send this set-modified #f))
     ;; Encodes first, so an unsavable character aborts the save before anything is written;

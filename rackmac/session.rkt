@@ -9,7 +9,8 @@
 ;; Saving waits until launch has finished restoring (`session-ready`): the first hook run at
 ;; startup sees no documents at all, and must not overwrite the very list about to be read.
 (require racket/class racket/list racket/path
-         "hook.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "store.rkt")
+         "hook.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "store.rkt"
+         (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document))
 (provide save-session! load-session restore-session! restore-session-on-launch!
          enable-session-saving! (struct-out restored))
 
@@ -43,7 +44,7 @@
   (define cur (and (pair? bs) (current-buffer)))
   (store-set! (session-file-path) 'session
               (list (for/list ([b (in-list bs)])
-                      (list (path->string (send b get-path)) (send b get-start-position)))
+                      (list (path->string (send b get-path)) (caret-of b)))
                     (and (memq cur bs) (path->string (send cur get-path)))
                     (current-library-folders))))
 
@@ -66,6 +67,14 @@
 ;; folders-changed?: the Library folders differ from the ones the session was saved with.
 (struct restored (opened missing folders-changed?) #:transparent)
 
+;; The caret of any tab, and putting it back, through the seam: a tab in the new engine holds no
+;; text% to ask (buffer-caret.rkt), and a tab a model owns reads as 0.
+(define (caret-of b) (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
+(define (restore-caret! b pos)
+  (define d (text-model-document b))
+  (cond [d (send d set-position (min pos (send d text-length)))]
+        [else (send b set-position (min pos (send b last-position)))]))
+
 (define (restore-session!)
   (define-values (entries active folders) (load-session))
   (define opened '())
@@ -77,7 +86,7 @@
       [else
        (with-handlers ([exn:fail? (lambda (x) (set! missing (cons (car e) missing)) (report-error! 'session x))])
          (define b (open-file! p))
-         (send b set-position (min (cadr e) (send b last-position)))
+         (restore-caret! b (cadr e))
          (set! opened (cons b opened)))]))
   (set! opened (reverse opened))
   (define front (and active (for/first ([b (in-list opened)]

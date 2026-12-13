@@ -3,7 +3,7 @@
 ;; tab that lists the document's lines against the file's, as a unified diff -- unchanged lines
 ;; plain, "−" for lines only in your version, "+" for lines only on disk -- with long unchanged
 ;; stretches folded to a line saying how many. Your document is never touched.
-(require racket/class racket/list racket/string racket/file
+(require racket/class racket/list racket/string racket/file (only-in "buffer-caret.rkt" buffer-text)
          "command.rkt" "editor.rkt" "mode.rkt" "fileio.rkt")
 (provide line-diff unified-diff comparison-text compare-with-disk!)
 
@@ -99,7 +99,7 @@
     [else
      (define-values (disk enc eol note) (decode-file (file->bytes p)))
      (define c (new-buffer! (format "~a — Compare" (send b get-name))))
-     (send c insert (comparison-text (send b get-name) (send b document-text) disk))
+     (send c insert (comparison-text (send b get-name) (buffer-text b) disk))
      (send c set-position 0)
      (send c set-modified #f)
      (send c set-read-only! "This is a comparison, not a document. Close it when you are done.")

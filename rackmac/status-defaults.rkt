@@ -25,7 +25,7 @@
   (define gen (hash-ref generations b 0))
   (define cached (hash-ref cache b #f))
   (cond [(and cached (= (car cached) gen)) (cdr cached)]
-        [else (define n (count-words (send b document-text)))
+        [else (define n (count-words (buffer-text b)))
               (hash-set! cache b (cons gen n))
               n]))
 
@@ -47,7 +47,7 @@
   (define sel (buffer-selection-or-false b))
   (define s (if sel (car sel) 0))
   (define e (if sel (cdr sel) 0))
-  (define text (if (> e s) (send b document-text s e) (send b document-text)))
+  (define text (if (> e s) (buffer-text b s e) (buffer-text b)))
   (define words (if (> e s) (count-words text) (word-count b)))
   (define lines (add1 (for/sum ([c (in-string text)]) (if (char=? c #\newline) 1 0))))
   (format "~a~a, ~a, ~a" (if (> e s) "Selection: " "") (plural words "word") (plural (string-length text) "character")
@@ -81,9 +81,8 @@
 (define (line-col-text b)
   (define sel (buffer-selection-or-false b))
   (define pos (if sel (car sel) 0))
-  (define para (send b position-paragraph pos))
-  (define col (- pos (send b paragraph-start-position para)))
-  (format "Ln ~a, Col ~a" (add1 para) (add1 col)))
+  (define-values (line col) (buffer-line+column b pos))
+  (format "Ln ~a, Col ~a" line col))
 
 (add-status-segment! 'words
   (lambda ()
