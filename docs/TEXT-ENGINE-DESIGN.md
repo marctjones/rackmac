@@ -15,12 +15,11 @@ engine. No amount of API work adds it while Racket's `text%` is the document:
 - **Positions that survive edits.** `document.rkt`'s `anchor` records an edit version and is stale after any edit
   (`anchor-stale?`) **(read)**. Comments, bookmarks, redline anchors and "the link on line 40" all want positions
   that move with the text, which are Emacs's markers.
-- **Decorations that leave the text alone.** Rackmac already emulates them, cleverly, in two ways (§2). Both stop
-  short: the text under a fold lives inside one snip, and an edit inside that range splits the snip back into plain text
-  (`md-fold.rkt`'s `split`), so the fold does not survive an edit to what it hides. Matters declined to edit a folded
-  front-matter block for this family of reasons (PLATFORM-DESIGN §9.2, M3). **Not verified:** M3 describes the folded
-  block as one U+FFFC in `buffer-string`, but `fold-snip%`'s `get-text` returns the hidden source, which suggests
-  `buffer-string` sees the full text; only the live app can say which.
+- **Decorations that leave the text alone.** Rackmac already emulates them, cleverly, in two ways (§2), and they hold
+  up better than this document first said. **Run** (`tests/seam-test.rkt`, a real Formatted view with a canvas): a closed
+  front-matter block's text is in `buffer-string`, an edit inside it applies, the fold stays closed and re-summarizes,
+  and undo is clean, so Matters' finding M3 did not hold. Where they stop short: an edit inside a collapsed **section**
+  opens that fold, each decoration redoes its own position tracking, and none of it is available to an extension.
 - **Several cursors, several views of one document (splits), an undo tree.** Designed in DESIGN.md §4.2, §4.4 and §8,
   not built. `text%` has one selection and a linear undo.
 - **Large files, and readers that do not block typing.** A snapshot that costs nothing to take would let the Library
@@ -135,9 +134,9 @@ decoration set is a sorted range set mapped through each change. Four kinds:
 | `widget` | put something at a position that takes no text | inline image previews |
 | `line` | style a whole line, or mark it in a margin | Docling's block labels in the left margin |
 
-A `replace` decoration ends the M3 family of bugs: the text under a fold is still ordinary text at ordinary positions,
-so an extension can edit the front matter of a folded note, and the fold maps through the change instead of being split
-away.
+With a `replace` decoration the text under a fold is ordinary text at ordinary positions by construction, so every
+fold, not only the front-matter one that `md-front-matter.rkt` re-summarizes by hand, survives an edit to what it hides,
+and an extension can add a fold of its own.
 
 ### 4.4 Layer 4: state, transactions and how extensions take part
 
@@ -247,6 +246,24 @@ engine can say yes. Without both, a new engine's documents would lose Find, line
 conformance test edits, groups undo, maps a marker through edits and reads lines without one `send`, no gate in core
 names a class, and Matters itself uses only these functions.
 
+**Phase 0a, built 2026-12-12 on branch `phase0-seam`** (conformance test `tests/seam-test.rkt`):
+- `rackmac/buffer-api.rkt`, exported from `rackmac/api`: `buffer-path`, `buffer-read-only-reason`, `buffer-length`,
+  `buffer-substring`, `replace-range!` (one undo step; `#f` when the document refuses), `call-with-edit-group`,
+  `buffer-selection`, `set-buffer-selection!`, lines numbered from 1, and `text-buffer?`. These are the first API exports
+  under contracts.
+- **Markers on `text%`**: `make-marker` with `#:side`, `marker-position`, `delete-marker!`, moved by the `text-edited` hook
+  (never by a decoration swap), held weakly. Checked against a plain-string model over random edits.
+- **The capability check**: `document-supports?` in `document.rkt`; `buffer%` says `text`; the four places that tested
+  for the `text%` class now ask it, so every gate built on `text-document?` follows with no caller changed.
+- **The hook table** (`rackmac/hook-names.rkt`, M7): all 47 hooks the core runs, with their arguments and whether
+  extensions may rely on them; the test fails if a `run-hook` in `rackmac/` is missing from it.
+- **Matters uses only the seam**: no `send` left in `rackmac/ext/matters.rkt`; its dead "front matter is folded" check
+  is gone (M3 did not hold).
+
+**Phase 0b, not done:** route `commands.rkt`'s ~90 buffer calls and the other core modules through the seam;
+contracts on the rest of `rackmac/api`; move `library/linked-from.rkt` (the next consumer) onto it. Phase 0's "done
+when" above is not met until 0b is.
+
 **Phase 1: `rackmac-text/`, the model (medium).** Layers 1 to 4 as a pure package: the chunk tree, change sets, markers,
 decorations, the undo tree, states and transactions. **Done when** property tests pass (random edits against a string
 oracle; apply then invert is the identity; mapping through a composition equals mapping through each change in turn) and
@@ -265,13 +282,13 @@ derived text (word count, Library search) must read through the seam instead. Fi
 session restore and recovery move onto the state. **Done when** the whole suite passes with the setting on and off, and a
 week of the owner's own use finds no lost text.
 
-**Phase 4: Markdown moves (large).** Folds and the front-matter summary become `replace` decorations (M3 is gone),
+**Phase 4: Markdown moves (large).** Folds and the front-matter summary become `replace` decorations (a section fold then survives an edit inside it),
 checkboxes become `replace` decorations with a click handler, image previews become widgets, and the formatted styles
 become `mark` decorations from the parser. Then `buffer%` stops being a `text%`, and the derived-text tabs of the `.docx` and
 CSV models read the state instead of a mirror. **Done when** the setting is removed.
 
-The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), M3's
-end and decorations everywhere (Phase 4).
+The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), folds
+that survive edits and decorations for extensions (Phase 4).
 
 ## 9. Risks
 
@@ -286,7 +303,8 @@ end and decorations everywhere (Phase 4).
 
 ## 10. Questions for the owner
 
-1. Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?
+1. ~~Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?~~ **Decided 2026-12-12
+   (owner): yes, seam first, the model package alongside, the renderer last.** Phase 0 started the same day (§8, Phase 0a).
 2. Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule, which keeps custom painting to
    surfaces that are Rackmac's own? The editor surface is already listed as one, so it seems so, but it is the owner's rule.
 3. Which matters more if the spike cannot satisfy both: VoiceOver and the system's text services (B), or full control (A)?
@@ -300,6 +318,6 @@ end and decorations everywhere (Phase 4).
 `docx-view.rkt`, `ext/matters.rkt`), and Racket 9.3's Cocoa backend for input methods and accessibility. **Not verified:**
 every count in §1 (approximate `grep` counts); that TextKit 2 can be driven through Racket's FFI as the `.docx` view drives
 `NSTextView` (that view uses the older API, not checked); any performance figure; that markers kept through `buffer%`'s
-insert and delete callbacks (Phase 0) are exact for every edit path, including undo of fold changes; which description of
-M3 is right (§1); whether anything besides the two derived-text readers named in Phase 3 reads a tab's copy; and
+insert and delete callbacks (Phase 0) are exact for every edit path, including undo of fold changes (Phase 0a's random-edit test covers
+insertions, deletions and undo on plain text, and two fold cases, not every path); whether anything besides the two derived-text readers named in Phase 3 reads a tab's copy; and
 anything in the live app.

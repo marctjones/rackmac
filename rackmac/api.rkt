@@ -4,7 +4,8 @@
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "eval.rkt" "theme.rkt"
          "owner.rkt" "version.rkt" "toolbar.rkt" "status.rkt" "picker.rkt" "context-menu.rkt"
          (rename-in "settings.rkt" [setting-set! settings:setting-set!])
-         "definition-site.rkt" "panel.rkt" "panels.rkt")
+         "definition-site.rkt" "panel.rkt" "panels.rkt" "buffer-api.rkt"
+         (only-in "hook-names.rkt" hook-names hook-description hook-public?))
 (provide (all-from-out racket/class)
          define-command run-command find-command all-commands
          define-mode register-mode!
@@ -35,7 +36,18 @@
                      [form-view panel-form-view] [document-view panel-document-view]
                      [row panel-row] [row-key panel-row-key] [row-cells panel-row-cells]
                      [row-data panel-row-data] [row-children panel-row-children])
-         panel-field panel-shown? set-panel-shown! show-panel-dialog!)
+         panel-field panel-shown? set-panel-shown! show-panel-dialog!
+         ;; the buffer functions (rackmac/buffer-api.rkt; docs/TEXT-ENGINE-DESIGN.md, Phase 0): read and
+         ;; change a document's text by position, without any text% method. Of buffer%'s own methods,
+         ;; only these are public and kept: get-name, get-path, get-mode, local-ref, local-set!,
+         ;; read-only-reason, document-text and is-modified?. Anything else reached with `send` may
+         ;; change when the text engine does.
+         text-buffer? buffer-path buffer-read-only-reason buffer-length buffer-substring
+         replace-range! call-with-edit-group buffer-selection set-buffer-selection!
+         buffer-line-count buffer-position->line buffer-line-start buffer-line-end
+         marker? make-marker marker-position marker-buffer marker-side delete-marker!
+         ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
+         hook-names hook-description hook-public?)
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
 ;; (bind-key! "Mod-b" 'my-command #:mode 'racket-mode)       ; only in one mode

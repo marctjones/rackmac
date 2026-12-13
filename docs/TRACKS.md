@@ -9,6 +9,7 @@ owner, and how the sessions work together._
 - **Platform direction (2026-12-12, proposals awaiting the owner):** `docs/PLATFORM-DESIGN.md` §10 (the sidebar
   section host and document providers) and `docs/TEXT-ENGINE-DESIGN.md` (a text engine of Rackmac's own: a seam over
   `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
+  `docs/HANDOFF-2026-12-12-PHASE0.md` (Phase 0a of the text engine, branch `phase0-seam`), after
   `docs/HANDOFF-2026-12-13.md`.
 
 - **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `7e0d860`, pushed

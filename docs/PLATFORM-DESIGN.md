@@ -217,7 +217,11 @@ writer for the one-line `key: value` subset (quoting handled), about 40 lines. I
 list. Smallest fix: `(front-matter-ref text key)` and `(front-matter-set text key value)` as pure functions in the API
 (both return text or an edit), which the Library index could share.
 
-**M3. A folded front-matter block cannot be edited by position.** Needed: change a line inside the front matter of an open
+**M3. A folded front-matter block cannot be edited by position. Did not hold (2026-12-12):** run with a real Formatted view
+and canvas (`tests/seam-test.rkt`), a closed block's text is in `buffer-string` (`fold-snip%`'s `get-text` is the hidden
+source), an edit inside it applies, the fold stays closed and re-summarizes, and undo is clean. The guess below came from
+headless buffers, which have no snips. Set Matter's "folded" refusal was dead code and is removed. The original finding:
+Needed: change a line inside the front matter of an open
 note. Lacking: in the Formatted view the block is one fold snip, a single U+FFFC in `buffer-string` (`md-front-matter.rkt`
 header), so the line has no position. Workaround: Set Matter says "front matter is folded, open it, then try again" and does
 nothing. **Not verified live:** headless buffers have no snips, so the folded case is only tested as a pure function. This is
@@ -284,7 +288,7 @@ inside `Rackmac.app` (the `(quote name)` path); the code follows how `api-module
 
 Hit: **G3** (M1, M2, M6), **G6** (M7, M4 partly), **G7** (M8, M9: no notion of a built-in), **G8** (M5). Not hit: **G1, G4,
 G5** (Matters has no view, codec or export). **G2** not hit, because a `'right` panel was enough; Matters would be better in the
-Library sidebar and cannot be, still. The first four of M1, M2, M3 and M5 would also be needed by Tags and Linked
+Library sidebar and cannot be, still. (M3 later turned out not to hold.) The first four of M1, M2, M3 and M5 would also be needed by Tags and Linked
 From (step 3), so they are the ones to do first.
 
 ### 9.5 Not verified
@@ -430,7 +434,8 @@ attached document has one, kept in step by `mirror-to-tab!`).
 
 G2 first, then G1, as §5's steps 3 and 4 already say. G2 is smaller, half of it is tested, and Matters belongs in
 the sidebar (§9.4). Inside G2, `bench-table%`'s missing methods come before the host, because the host cannot draw
-Tags or Linked From without them. M3 and M5 (§9.2) are independent of both and can go first or alongside.
+Tags or Linked From without them. M5 (§9.2) is independent of both and can go first or alongside; its first part is built (`docs/TEXT-ENGINE-DESIGN.md`,
+Phase 0a). M3 did not hold.
 
 ### 10.5 New questions for the owner (they continue §7)
 

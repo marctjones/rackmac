@@ -7,6 +7,7 @@
          "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
+         (only-in "document.rkt" document-supports?)
          "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
@@ -33,7 +34,7 @@
 (define (can-edit? op)
   (define doc (d))
   (and (editable-document?)
-       (if (or (is-a? doc text%) (object-method-arity-includes? doc 'can-do-edit-operation? 1))
+       (if (object-method-arity-includes? doc 'can-do-edit-operation? 1)
            (send doc can-do-edit-operation? op)      ; a .docx: Undo and Copy, never typing yet
            #t)))
 ;; The list with the keyboard, if any (Copy, Select All, Find and Save act on it first; see Copy
@@ -540,7 +541,7 @@ TEMPLATE
 ;; since a list is not a file. Otherwise they act on the current document.
 (define (can-copy?)
   (define doc (d))
-  (if (is-a? doc text%) (send doc can-do-edit-operation? 'copy) #t))
+  (if (document-supports? doc 'text) (send doc can-do-edit-operation? 'copy) #t))
 (define ask-find-in-list
   (make-parameter (lambda (title) (get-text-from-user "Find" (format "Find in ~a:" title) (ui-parent) ""))))
 (define list-query #f)

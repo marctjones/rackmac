@@ -93,8 +93,8 @@
 ;; hash: matter name -> list of (cons title path-string), notes in title order. A note open in a
 ;; tab counts as the tab says (unsaved edits too), not as the file says.
 (define (scan-matters)
-  (define open (for/hash ([b (in-list (all-buffers))] #:when (send b get-path))
-                 (values (simplify-path (path->complete-path (send b get-path))) b)))
+  (define open (for/hash ([b (in-list (all-buffers))] #:when (and (text-buffer? b) (buffer-path b)))
+                 (values (simplify-path (path->complete-path (buffer-path b))) b)))
   (define groups (make-hash))
   (for ([p (in-list (library-note-files))])
     (define b (hash-ref open p #f))
@@ -120,12 +120,12 @@
   (and (not (string=? t "")) t))
 
 ;; The edit that gives `text` the matter `name`, as (list start end replacement) over the text's
-;; positions, or #f when it cannot be made (a folded front-matter block: API gap M3). Pure.
+;; positions. Pure. A folded front-matter block is no obstacle: its text is in `buffer-string` and
+;; editing inside it keeps the fold (M3 did not hold; tests/seam-test.rkt).
 (define (set-matter-text text name [field (matter-field)])
   (define nl (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
   (define new-line (string-append field ": " (yaml-value name)))
   (cond
-    [(and (positive? (string-length text)) (char=? (string-ref text 0) (integer->char #xFFFC))) #f]
     [(front-matter-lines text)
      ;; walk the lines with their positions
      (let loop ([pos 0] [ls (lines-of text)] [i 0])
@@ -166,18 +166,9 @@
 ;; ---- commands ---------------------------------------------------------------------------------
 
 (define (set-matter! name [b (current-buffer)])
-  (define text (buffer-string b))                                ; position-aligned with the tab
-  (define edit (set-matter-text text name))
-  (cond
-    [(not edit) (message "This note's front matter is folded. Open it (click the summary line), then try again.") #f]
-    [(send b read-only-reason) (message "This note is read-only.") #f]
-    [else
-     (define-values (start end new) (apply values edit))
-     (send b begin-edit-sequence)
-     (when (< start end) (send b delete start end))
-     (send b insert new start)
-     (send b end-edit-sequence)
-     #t]))
+  (define-values (start end new) (apply values (set-matter-text (buffer-string b) name)))   ; position-aligned with the tab
+  (or (replace-range! start end new b)                          ; one undo step, or refused
+      (begin (message "This note is read-only.") #f)))
 
 ;; A new note in the Library, through the app's own New Note, then the front matter in it.
 (define (new-note-for-matter! name)
@@ -185,11 +176,10 @@
   (run-command 'new-note)
   (define b (current-buffer))
   (cond
-    [(and (not (eq? b before)) (send b get-path))
-     (send b begin-edit-sequence)
-     (send b insert (new-note-text name) (send b last-position))
-     (send b end-edit-sequence)
-     (send b set-position (send b last-position))
+    [(and (not (eq? b before)) (text-buffer? b) (buffer-path b))
+     (define end (buffer-length b))
+     (replace-range! end end (new-note-text name) b)
+     (set-buffer-selection! (buffer-length b) (buffer-length b) b)
      (message "New note for ~a" name)
      b]
     [else #f]))                                                  ; New Note said why (no folder)

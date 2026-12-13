@@ -7,6 +7,7 @@
 ;; highlight-all wash, which is painted on the text%.
 (require racket/class racket/gui/base
          "../search.rkt" "../editor.rkt" "../doc-text.rkt" "../theme.rkt" "../find-highlight.rkt" "../hook.rkt"
+         (only-in "../document.rkt" document-supports?)
          "icons.rkt" "layout.rkt" "tokens.rkt" "status-bar.rkt")
 (provide find-bar%)
 
@@ -136,7 +137,7 @@
       (define b (current-document))
       (when (and highlighted-buffer (not (eq? highlighted-buffer b)))
         (clear-find-highlights! highlighted-buffer))
-      (set! highlighted-buffer (and (is-a? b text%) b))
+      (set! highlighted-buffer (and (document-supports? b 'text) b))
       (when highlighted-buffer
         (set-find-highlights! highlighted-buffer (if (find-error? matches) '() matches)))
       result)
