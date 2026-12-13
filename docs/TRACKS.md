@@ -13,6 +13,9 @@ owner, and how the sessions work together._
   check on a worker, Phase 3 step 4; owns the view's mark styles) and #546 (the chrome, step 4: palette, pickers,
   Library search), side by side; #547 (filters, listeners and state fields for extensions) follows #544. Document
   providers describe a panel, not a view of their own (owner; PLATFORM-DESIGN §10.5 question 6).
+  **Lead changed 2026-12-13 (owner):** the two earlier lead sessions are archived; a fresh lead session in the
+  main checkout supervises Wave C, merges its branches (`claude/te-api-544-5ee058`, `claude/te-spell-545-d1aba4`,
+  `claude/chrome-4-546-0ee899`) and then starts #547 and Wave D.
 - **Platform direction (2026-12-12, proposals awaiting the owner):** `docs/PLATFORM-DESIGN.md` §10 (the sidebar
   section host and document providers) and `docs/TEXT-ENGINE-DESIGN.md` (a text engine of Rackmac's own: a seam over
   `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
