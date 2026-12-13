@@ -380,3 +380,30 @@
                      (spell-checker mac-misspellings mac-guesses mac-learn-word!)])
        (define b (doc "Notes on the meetting with `wrng` code.\n" 'markdown-mode "real"))
        (check-equal? (flagged b) '("meetting")))]))
+
+(define (thread-with-result thunk)
+  (define result #f)
+  (define th (thread (lambda () (set! result (thunk)))))
+  (lambda () (thread-wait th) result))
+
+;; The real checker survives concurrent Racket threads: several threads call it at once and yield
+;; between calls, as the GUI's timers and key handlers do, and every answer matches the
+;; single-threaded one. A guard, not a reproduction: the live app once aborted with objc `badPop`
+;; (2026-12-12, one crash report) and the pools are now made and drained atomically, but this test
+;; also passes without that change, so it does not prove the cause.
+(test-case "the macOS checker's pools hold up under concurrent threads (no badPop abort)"
+  (cond
+    [(not (and (mac?) (mac-spell-available?))) (printf "spell: pool stress test skipped (not macOS)\n")]
+    [else
+     (define text "This is wrng and meetting here.")
+     (define expected (mac-misspellings text))          ; the single-threaded answer
+     (check-true (pair? expected))
+     (define results
+       (for/list ([t (in-range 4)])
+         (thread-with-result
+          (lambda ()
+            (for/and ([i (in-range 150)])
+              (sleep 0)
+              (and (equal? (mac-misspellings text) expected)
+                   (begin (sleep 0) (pair? (mac-guesses "wrng")))))))))
+     (check-true (andmap (lambda (r) (r)) results))]))

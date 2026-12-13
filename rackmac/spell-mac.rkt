@@ -37,7 +37,7 @@
 ;;   `_NSRange` results the same way (list-box.rkt), so no x86_64-specific code is expected.
 ;; - Fallback: none needed on macOS. Elsewhere spell.rkt could drive `hunspell -a` or `aspell -a`
 ;;   (the ispell pipe protocol) when one is installed; until then the checker there finds nothing.
-(require ffi/unsafe ffi/unsafe/objc)
+(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic)
 (provide mac-spell-available? mac-misspellings mac-guesses
          mac-learn-word! mac-unlearn-word! mac-has-learned-word?)
 
@@ -59,9 +59,13 @@
 
 ;; Every call runs in its own autorelease pool: the checker returns autoreleased objects, and
 ;; outside the GUI's event loop (tests, idle timers) nothing else would drain them.
+;; The pool is made and drained atomically (as docx-view.rkt's `cocoa` does): racket/gui's event
+;; pump replaces the root pool, and a Racket thread switch between making a pool and draining it
+;; pops pools out of order, which aborts the process (objc `AutoreleasePoolPage::badPop`).
 (define (with-pool thunk)
+  (start-atomic)
   (define pool (tell (tell NSAutoreleasePool alloc) init))
-  (dynamic-wind void thunk (lambda () (tell pool drain))))
+  (dynamic-wind void thunk (lambda () (tell pool drain) (end-atomic))))
 
 ;; The misspelled ranges of `s` as (start . end), in order. `s` must have no characters above
 ;; U+FFFF (see the findings above), so offsets are the same in both encodings.
