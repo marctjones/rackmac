@@ -11,7 +11,7 @@
          define-mode register-mode!
          add-hook! remove-hook! run-hook
          current-buffer set-current-buffer! all-buffers new-buffer! open-file! kill-buffer!
-         message log-message buffer-string selection-string insert-text replace-selection! goto-line!
+         message log-message buffer-string selection-string
          buffer-modified? show-messages!
          eval-string
          (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!]) set-font-size!
@@ -42,6 +42,8 @@
          ;; only these are public and kept: get-name, get-path, get-mode, local-ref, local-set!,
          ;; read-only-reason, document-text and is-modified?. Anything else reached with `send` may
          ;; change when the text engine does.
+         insert-text replace-selection! delete-selection! move-caret! goto-line! set-buffer-text!
+         buffer-word-wrap? set-buffer-word-wrap! buffer-line-text buffer-selected-lines
          text-buffer? buffer-path buffer-read-only-reason buffer-length buffer-substring
          replace-range! call-with-edit-group buffer-selection set-buffer-selection!
          buffer-line-count buffer-position->line buffer-line-start buffer-line-end
