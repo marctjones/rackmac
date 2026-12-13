@@ -31,6 +31,18 @@
   [buffer-substring (->* (exact-nonnegative-integer? exact-nonnegative-integer?) (any/c) string?)]
   [replace-range! (->* (exact-nonnegative-integer? exact-nonnegative-integer? string?) (any/c) boolean?)]
   [call-with-edit-group (->* ((-> any)) (any/c) any)]
+  [insert-text (->* (string?) (any/c) any)]
+  [replace-selection! (->* (string?) (any/c) any)]
+  [delete-selection! (->* () (any/c) any)]
+  [move-caret! (->* ((or/c 'left 'right 'up 'down) any/c (or/c 'simple 'word 'line 'page)) (any/c) any)]
+  [goto-line! (->* (exact-integer?) (any/c) any)]
+  [set-buffer-text! (->* (string?) (any/c) any)]
+  [buffer-word-wrap? (->* () (any/c) boolean?)]
+  [set-buffer-word-wrap! (->* (any/c) (any/c) void?)]
+  [buffer-line-text (->* (exact-positive-integer?) (any/c) string?)]
+  [buffer-selected-lines (->* () (any/c) (values exact-positive-integer? exact-positive-integer?))]
+  [buffer-selection-start (->* () (any/c) exact-nonnegative-integer?)]
+  [buffer-selection-end (->* () (any/c) exact-nonnegative-integer?)]
   [buffer-selection (->* () (any/c) (values exact-nonnegative-integer? exact-nonnegative-integer?))]
   [set-buffer-selection! (->* (exact-nonnegative-integer? exact-nonnegative-integer?) (any/c) void?)]
   [buffer-line-count (->* () (any/c) exact-positive-integer?)]
@@ -111,6 +123,9 @@
 
 ;; ---- the selection ----------------------------------------------------------------------------
 
+(define (buffer-selection-start [b (current-buffer)]) (send (check-buffer 'buffer-selection-start b) get-start-position))
+(define (buffer-selection-end [b (current-buffer)]) (send (check-buffer 'buffer-selection-end b) get-end-position))
+
 (define (buffer-selection [b (current-buffer)])
   (check-buffer 'buffer-selection b)
   (values (send b get-start-position) (send b get-end-position)))
@@ -120,6 +135,22 @@
   (check-buffer 'set-buffer-selection! b)
   (check-range 'set-buffer-selection! b start end)
   (send b set-position start end))
+
+;; Types str at the caret, replacing the selection; the caret ends after it. #f-less: a document that
+;; refuses the edit (read-only, locked, guarded) drops it without a word, as typing does.
+(define (insert-text str [b (current-buffer)])
+  (send (check-buffer 'insert-text b) insert str))
+(define (replace-selection! str [b (current-buffer)])
+  (send (check-buffer 'replace-selection! b) insert str))
+
+;; Deletes the selection (what Delete does when something is selected).
+(define (delete-selection! [b (current-buffer)])
+  (send (check-buffer 'delete-selection! b) delete))
+
+;; Moves the caret one `unit` toward `dir`, extending the selection when extend? is true. A caret
+;; move, not an edit.
+(define (move-caret! dir extend? unit [b (current-buffer)])
+  (send (check-buffer 'move-caret! b) move-position dir (and extend? #t) unit))
 
 ;; ---- lines, numbered from 1 (a line is what ends at a line break, not a wrapped row) -----------
 
@@ -146,6 +177,43 @@
   (check-buffer 'buffer-line-end b)
   (check-line 'buffer-line-end b line)
   (send b paragraph-end-position (sub1 line)))
+
+;; Moves the caret to the start of line n, clamped to the lines there are.
+(define (goto-line! n [b (current-buffer)])
+  (check-buffer 'goto-line! b)
+  (send b set-position (send b paragraph-start-position (max 0 (min (send b last-paragraph) (sub1 n))))))
+
+;; The text of line `line`, as buffer-substring reads it.
+(define (buffer-line-text line [b (current-buffer)])
+  (buffer-substring (buffer-line-start line b) (buffer-line-end line b) b))
+
+;; The first and last line the selection covers; a selection that ends at the very start of a line
+;; does not count that line.
+(define (buffer-selected-lines [b (current-buffer)])
+  (check-buffer 'buffer-selected-lines b)
+  (define s (send b get-start-position))
+  (define e (send b get-end-position))
+  (define e* (if (and (> e s) (= e (send b paragraph-start-position (send b position-paragraph e)))) (sub1 e) e))
+  (values (add1 (send b position-paragraph s)) (add1 (send b position-paragraph e*))))
+
+;; ---- the whole text, and the view's wrapping ---------------------------------------------------
+
+;; Makes the buffer a read-only page holding exactly str: for text the app writes (Help, a message
+;; log), not for what a person edits. Not an edit: no undo step, no change report, the buffer reads as
+;; unmodified, the caret at the start, and the text locked.
+(define (set-buffer-text! str [b (current-buffer)])
+  (check-buffer 'set-buffer-text! b)
+  (send b lock #f)
+  (send b erase)
+  (send b insert str)
+  (send b set-position 0)
+  (send b set-modified #f)
+  (send b lock #t))
+
+(define (buffer-word-wrap? [b (current-buffer)]) (and (send (check-buffer 'buffer-word-wrap? b) auto-wrap) #t))
+(define (set-buffer-word-wrap! on? [b (current-buffer)])
+  (send (check-buffer 'set-buffer-word-wrap! b) auto-wrap (and on? #t))
+  (void))
 
 ;; ---- markers ----------------------------------------------------------------------------------
 

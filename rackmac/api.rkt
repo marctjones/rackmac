@@ -1,53 +1,82 @@
 #lang racket/base
 ;; The public API: what init files and live-evaluated code get with (require rackmac/api).
-(require racket/class
+(require racket/class racket/contract
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "eval.rkt" "theme.rkt"
          "owner.rkt" "version.rkt" "toolbar.rkt" "status.rkt" "picker.rkt" "context-menu.rkt"
          (rename-in "settings.rkt" [setting-set! settings:setting-set!])
          "definition-site.rkt" "panel.rkt" "panels.rkt" "buffer-api.rkt"
          (only-in "hook-names.rkt" hook-names hook-description hook-public?))
 (provide (all-from-out racket/class)
-         define-command run-command find-command all-commands
+         define-command
          define-mode register-mode!
-         add-hook! remove-hook! run-hook
-         current-buffer set-current-buffer! all-buffers new-buffer! open-file! kill-buffer!
-         message log-message buffer-string selection-string insert-text replace-selection! goto-line!
-         buffer-modified? show-messages!
-         eval-string
-         (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!]) set-font-size!
+         (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!])
          bind-key! unbind-key!
          declare-extension! (rename-out [api-version rackmac-api-version])
          ;; toolbar, status bar and UI helpers
-         add-toolbar-item! remove-toolbar-item!
-         add-status-segment! remove-status-segment!
-         add-context-item! remove-context-item!
-         command-enabled? command-title command-icon command-help command-shortcut
-         ui-parent pick
+         add-toolbar-item! add-status-segment! add-context-item!
+         command-enabled? command-title command-icon command-help
+         pick
          ;; settings (rackmac/settings.rkt): name/contract/default/doc/category/scope,
          ;; resolved document -> Language -> global; #:document and #:language are explicit
          ;; here (no default to current-buffer, so calling setting-ref for a global setting
          ;; never has the side effect of creating a Scratch Pad document).
-         define-setting setting-ref setting-set! setting-save!
+         define-setting setting-set!
          ;; panels (rackmac/panel.rkt, docs/TEXT-FIRST-SURFACES-DESIGN.md §6): descriptions an
          ;; extension registers, drawn by Rackmac's native renderer; the view and row names carry
          ;; a panel- prefix so they never collide with an existing extension's own definitions
-         define-panel register-panel! unregister-panel! panel-action
+         define-panel register-panel! panel-action
          (rename-out [list-view panel-list-view] [table-view panel-table-view] [tree-view panel-tree-view]
                      [form-view panel-form-view] [document-view panel-document-view]
                      [row panel-row] [row-key panel-row-key] [row-cells panel-row-cells]
                      [row-data panel-row-data] [row-children panel-row-children])
-         panel-field panel-shown? set-panel-shown! show-panel-dialog!
+         panel-field panel-shown?
          ;; the buffer functions (rackmac/buffer-api.rkt; docs/TEXT-ENGINE-DESIGN.md, Phase 0): read and
          ;; change a document's text by position, without any text% method. Of buffer%'s own methods,
          ;; only these are public and kept: get-name, get-path, get-mode, local-ref, local-set!,
          ;; read-only-reason, document-text and is-modified?. Anything else reached with `send` may
          ;; change when the text engine does.
+         insert-text replace-selection! delete-selection! move-caret! goto-line! set-buffer-text!
+         buffer-word-wrap? set-buffer-word-wrap! buffer-line-text buffer-selected-lines buffer-selection-start buffer-selection-end
          text-buffer? buffer-path buffer-read-only-reason buffer-length buffer-substring
          replace-range! call-with-edit-group buffer-selection set-buffer-selection!
          buffer-line-count buffer-position->line buffer-line-start buffer-line-end
          marker? make-marker marker-position marker-buffer marker-side delete-marker!
          ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
-         hook-names hook-description hook-public?)
+         hook-names hook-description hook-public?
+         ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the
+         ;; caller. The rest of the exports are macros, constructors with many keywords, or values
+         ;; whose arguments are checked where they are used.
+         (contract-out
+          [run-command (-> symbol? any)]
+          [find-command (-> symbol? any)]
+          [all-commands (-> any)]
+          [add-hook! (->* (symbol? procedure?) (#:priority real?) any)]
+          [remove-hook! (-> symbol? procedure? any)]
+          [run-hook (->* (symbol?) () #:rest list? any)]
+          [current-buffer (-> any)]
+          [set-current-buffer! (-> any/c any)]
+          [all-buffers (-> any)]
+          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c) any)]
+          [open-file! (-> path-string? any)]
+          [kill-buffer! (-> any/c any)]
+          [message (->* (string?) () #:rest list? any)]
+          [log-message (->* (string?) () #:rest list? any)]
+          [show-messages! (-> any)]
+          [buffer-string (->* () (any/c) string?)]
+          [selection-string (->* () (any/c) string?)]
+          [buffer-modified? (->* () (any/c) any)]
+          [eval-string (-> string? any)]
+          [set-font-size! (-> real? any)]
+          [command-shortcut (-> symbol? any)]
+          [ui-parent (-> any)]
+          [remove-toolbar-item! (->* (symbol?) (#:mode (or/c symbol? #f)) any)]
+          [remove-status-segment! (-> symbol? any)]
+          [remove-context-item! (->* (symbol?) (#:mode (or/c symbol? #f)) any)]
+          [setting-ref (->* (symbol?) (#:document any/c #:language any/c) any)]
+          [setting-save! (-> symbol? any/c any)]
+          [unregister-panel! (-> symbol? any)]
+          [set-panel-shown! (-> symbol? any/c any)]
+          [show-panel-dialog! (-> symbol? any)]))
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
 ;; (bind-key! "Mod-b" 'my-command #:mode 'racket-mode)       ; only in one mode

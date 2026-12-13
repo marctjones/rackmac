@@ -8,7 +8,8 @@
 ;;
 ;; "Live after save": library/sidebar.rkt rebuilds the section on 'library-index-changed, which
 ;; the index runs once its worker has committed a save, and when the open document changes.
-(require racket/class racket/list racket/string racket/path
+(require racket/class "../buffer-api.rkt"
+         racket/list racket/string racket/path
          "index.rkt" "../ui/outline.rkt" "../editor.rkt" "../document-view.rkt")
 (provide linked-from-rows linked-from-mentions open-linked! empty-linked-from-text
          (struct-out link-ref) (struct-out mention-ref))
@@ -66,12 +67,12 @@
   (define path (if (link-ref? data) (link-ref-path data) (mention-ref-path data)))
   (define b (open-file! path))
   (set-current-buffer! b)
-  (define doc (buffer-document b))
   (define pos
     (cond
-      [(link-ref? data) (min (link-ref-pos data) (send b last-position))]
+      [(not (text-buffer? b)) 0]
+      [(link-ref? data) (min (link-ref-pos data) (buffer-length b))]
       [else
-       (define text (send b document-text))
+       (define text (buffer-substring 0 (buffer-length b) b))
        (define m (regexp-match-positions (regexp (string-append "(?i:" (regexp-quote (mention-ref-title data)) ")")) text))
        (if m (caar m) 0)]))
-  (send doc set-position pos pos))
+  (when (text-buffer? b) (set-buffer-selection! pos pos b)))

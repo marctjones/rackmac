@@ -9,7 +9,7 @@
          new-buffer! open-file! kill-buffer! find-buffer-by-path unique-name
          message log-message messages-buffer show-messages!
          ui-parent set-ui-parent!
-         buffer-string selection-string insert-text replace-selection! goto-line! buffer-modified?
+         buffer-string selection-string buffer-modified?
          unsaved-buffers)
 
 (define buffers '())
@@ -176,9 +176,4 @@
 (define (buffer-string [b (current-buffer)]) (send b document-text #:keep-positions? #t))
 (define (selection-string [b (current-buffer)])
   (send b document-text (send b get-start-position) (send b get-end-position)))
-(define (insert-text s [b (current-buffer)]) (send b insert s))
-(define (replace-selection! s [b (current-buffer)]) (send b insert s))
 (define (buffer-modified? [b (current-buffer)]) (send b is-modified?))
-(define (goto-line! n [b (current-buffer)])
-  (define last (send b last-paragraph))
-  (send b set-position (send b paragraph-start-position (max 0 (min last (sub1 n))))))

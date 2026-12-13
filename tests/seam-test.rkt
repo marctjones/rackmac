@@ -224,6 +224,54 @@
   (check-equal? (length (fold-snips b)) 1 "the section opened; the front matter stayed folded")
   (check-equal? (marker-position m) where "the same length, so the marker after it did not move"))
 
+;; ---- the Phase 0b functions ---------------------------------------------------------------------
+
+(test-case "caret, selection, typing and line helpers work without a send"
+  (define b (text-tab "one\ntwo\nthree"))
+  (set-buffer-selection! 5 5 b)
+  (check-equal? (list (buffer-selection-start b) (buffer-selection-end b)) '(5 5))
+  (check-equal? (buffer-line-text 2 b) "two")
+  (set-buffer-selection! 1 6 b)
+  (let-values ([(a z) (buffer-selected-lines b)]) (check-equal? (list a z) '(1 2)))
+  (set-buffer-selection! 0 4 b)
+  (let-values ([(a z) (buffer-selected-lines b)])
+    (check-equal? (list a z) '(1 1) "a selection ending at the start of a line does not count that line"))
+  (goto-line! 3 b)
+  (check-equal? (buffer-selection-start b) 8)
+  (goto-line! 99 b)
+  (check-equal? (buffer-selection-start b) 8 "clamped to the last line")
+  (replace-selection! "X" b)
+  (check-equal? (buffer-substring 8 9 b) "X")
+  (check-equal? (buffer-selection-start b) 9 "the caret ends after the text")
+  (insert-text "Y" b)
+  (check-equal? (buffer-substring 8 10 b) "XY")
+  (move-caret! 'left #f 'word b)
+  (check-equal? (buffer-selection-start b) 8)
+  (move-caret! 'right #t 'line b)
+  (check-equal? (buffer-selection-end b) (buffer-length b) "extends to the end of the line")
+  (delete-selection! b)
+  (check-equal? (buffer-substring 0 (buffer-length b) b) "one\ntwo\n"
+                "the rest of the line was deleted")
+  (check-exn exn:fail:contract? (lambda () (buffer-line-text 0 b))))
+
+(test-case "word wrap and whole-text replacement"
+  (define b (text-tab "abc"))
+  (set-buffer-word-wrap! #t b)
+  (check-true (buffer-word-wrap? b))
+  (set-buffer-word-wrap! #f b)
+  (check-false (buffer-word-wrap? b))
+  (set-buffer-text! "Help text" b)
+  (check-equal? (buffer-substring 0 (buffer-length b) b) "Help text")
+  (check-false (buffer-modified? b))
+  (check-equal? (buffer-selection-start b) 0)
+  (check-false (replace-range! 0 1 "h" b) "the page is read-only: the edit is refused"))
+
+(test-case "the API's plain functions are under contracts too"
+  (check-exn exn:fail:contract? (lambda () (run-command "not-a-symbol")))
+  (check-exn exn:fail:contract? (lambda () (add-hook! 'text-edited 5)))
+  (check-exn exn:fail:contract? (lambda () (set-font-size! "big")))
+  (check-exn exn:fail:contract? (lambda () (eval-string 'x))))
+
 ;; ---- the hook table --------------------------------------------------------------------------
 
 (test-case "every hook the core runs is in the table, and every entry is run somewhere"

@@ -8,6 +8,10 @@
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
          (only-in "document.rkt" document-supports?)
+         (only-in "buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
+                  move-caret! goto-line! set-buffer-text! buffer-word-wrap? set-buffer-word-wrap! buffer-line-text
+                  buffer-selected-lines buffer-selection set-buffer-selection! buffer-length buffer-line-count
+                  buffer-line-start buffer-line-end buffer-position->line buffer-substring)
          "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
@@ -55,21 +59,19 @@
 (define (runs-in-app? [b (t)]) (mode-local (send b get-mode) 'runs-in-app #t))
 (define (runnable-language? [b (t)]) (and (code-language? b) (not (text-first-file? b)) (runs-in-app? b)))
 
+;; The commands below edit through rackmac/buffer-api.rkt (docs/TEXT-ENGINE-DESIGN.md, Phase 0b), so
+;; none of them names a text% method. Lines are numbered from 1 there.
 (define-syntax-rule (edit-group b body ...)
-  (let ([buf b])
-    (send buf begin-edit-sequence)
-    (begin0 (let () body ...) (send buf end-edit-sequence))))
+  (call-with-edit-group (lambda () body ...) b))
 
-;; Paragraph (line) range covered by the selection; a selection that ends at the very
+;; The first and last line the selection covers; a selection that ends at the very
 ;; start of a line does not count that line.
-(define (selected-lines b)
-  (define s (send b get-start-position))
-  (define e (send b get-end-position))
-  (define e* (if (and (> e s) (= e (send b paragraph-start-position (send b position-paragraph e)))) (sub1 e) e))
-  (values (send b position-paragraph s) (send b position-paragraph e*)))
+(define (selected-lines b) (buffer-selected-lines b))
 
-(define (line-text b p)
-  (send b document-text (send b paragraph-start-position p) (send b paragraph-end-position p) #:keep-positions? #t))
+(define (line-text b p) (buffer-line-text p b))
+
+(define (insert-at! b str pos) (replace-range! pos pos str b))
+(define (delete-range! b start end) (replace-range! start end "" b))
 
 ;; ---- files ---------------------------------------------------------------
 
@@ -583,7 +585,7 @@ TEMPLATE
   #:title "Select All" #:menu "Edit" #:menu-order 23 #:keys ("Mod-a")
   (define p ((projection-in-focus)))
   (cond [p (when (is-a? p list-projection<%>) (send p projection-select-all!))]
-        [(text-document?) (send (d) set-position 0 (send (d) last-position))]
+        [(text-document?) (set-buffer-selection! 0 (buffer-length (d)) (d))]
         [else (send (d) select-all)]))
 (define-command (select-line)
   #:when text-document?
@@ -593,8 +595,8 @@ TEMPLATE
   #:title "Select Line" #:menu "Edit" #:menu-order 24 #:keys ("Mod-l")
   (define b (t))
   (define-values (p1 p2) (selected-lines b))
-  (send b set-position (send b paragraph-start-position p1)
-        (min (send b last-position) (add1 (send b paragraph-end-position p2)))))
+  (set-buffer-selection! (buffer-line-start p1 b)
+                         (min (buffer-length b) (add1 (buffer-line-end p2 b))) b))
 
 (define-command (find)
   #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
@@ -680,17 +682,17 @@ TEMPLATE
                         (- (string-length txt) (string-length (string-trim txt #:right? #f)))))))
      (edit-group b
        (for ([p (in-list (reverse lines))])       ; bottom-up so earlier positions stay valid
-         (define start (send b paragraph-start-position p))
+         (define start (buffer-line-start p b))
          (define txt (line-text b p))
          (cond
            [(string=? (string-trim txt) "") (void)]      ; leave blank lines alone
            [all-commented?
             (define lead (- (string-length txt) (string-length (string-trim txt #:right? #f))))
             (define after (+ start lead (string-length cs)))
-            (define space? (and (< after (send b paragraph-end-position p))
-                                (string=? (send b document-text after (add1 after) #:keep-positions? #t) " ")))
-            (send b delete (+ start lead) (if space? (add1 after) after))]
-           [else (send b insert (string-append cs " ") (+ start indent))])))]))
+            (define space? (and (< after (buffer-line-end p b))
+                                (string=? (buffer-substring after (add1 after) b) " ")))
+            (delete-range! b (+ start lead) (if space? (add1 after) after))]
+           [else (insert-at! b (string-append cs " ") (+ start indent))])))]))
 
 (define-command (duplicate-line)
   #:when editable-code?
@@ -700,11 +702,11 @@ TEMPLATE
   #:title "Duplicate Line" #:menu "Edit" #:menu-order 81 #:keys ("Mod-Shift-d")
   (define b (t))
   (define-values (p1 p2) (selected-lines b))
-  (define a (send b paragraph-start-position p1))
-  (define e (send b paragraph-end-position p2))
-  (define block (send b document-text a e))
-  (edit-group b (send b insert (string-append "\n" block) e))
-  (send b set-position (+ e 1)))
+  (define a (buffer-line-start p1 b))
+  (define e (buffer-line-end p2 b))
+  (define block (buffer-substring a e b))
+  (edit-group b (insert-at! b (string-append "\n" block) e))
+  (set-buffer-selection! (+ e 1) (+ e 1) b))
 
 (define-command (delete-line)
   #:when editable-code?
@@ -714,40 +716,39 @@ TEMPLATE
   #:title "Delete Line" #:menu "Edit" #:menu-order 82 #:keys ("Mod-Shift-k")
   (define b (t))
   (define-values (p1 p2) (selected-lines b))
-  (define last (send b last-paragraph))
-  (define a (send b paragraph-start-position p1))
-  (define e (send b paragraph-end-position p2))
+  (define last (buffer-line-count b))
+  (define a (buffer-line-start p1 b))
+  (define e (buffer-line-end p2 b))
   (edit-group b
-    (cond [(< p2 last) (send b delete a (add1 e))]
-          [(> p1 0) (send b delete (sub1 a) e)]
-          [else (send b delete a e)])))
+    (cond [(< p2 last) (delete-range! b a (add1 e))]
+          [(> p1 1) (delete-range! b (sub1 a) e)]
+          [else (delete-range! b a e)])))
 
 (define (move-lines! dir)
   (define b (t))
   (define-values (p1 p2) (selected-lines b))
-  (define last (send b last-paragraph))
-  (define s (send b get-start-position))
-  (define e (send b get-end-position))
-  (define a (send b paragraph-start-position p1))
-  (define z (send b paragraph-end-position p2))
-  (define block (send b document-text a z))
+  (define last (buffer-line-count b))
+  (define-values (s e) (buffer-selection b))
+  (define a (buffer-line-start p1 b))
+  (define z (buffer-line-end p2 b))
+  (define block (buffer-substring a z b))
   (cond
     [(and (= dir 1) (< p2 last))
-     (define c (send b paragraph-end-position (add1 p2)))
-     (define next (send b document-text (add1 z) c))
+     (define c (buffer-line-end (add1 p2) b))
+     (define next (buffer-substring (add1 z) c b))
      (edit-group b
-       (send b delete a c)
-       (send b insert (string-append next "\n" block) a))
+       (delete-range! b a c)
+       (insert-at! b (string-append next "\n" block) a))
      (define shift (add1 (string-length next)))
-     (send b set-position (+ s shift) (+ e shift))]
-    [(and (= dir -1) (> p1 0))
-     (define ps (send b paragraph-start-position (sub1 p1)))
-     (define prev (send b document-text ps (sub1 a)))
+     (set-buffer-selection! (+ s shift) (+ e shift) b)]
+    [(and (= dir -1) (> p1 1))
+     (define ps (buffer-line-start (sub1 p1) b))
+     (define prev (buffer-substring ps (sub1 a) b))
      (edit-group b
-       (send b delete ps z)
-       (send b insert (string-append block "\n" prev) ps))
+       (delete-range! b ps z)
+       (insert-at! b (string-append block "\n" prev) ps))
      (define shift (add1 (string-length prev)))
-     (send b set-position (- s shift) (- e shift))]))
+     (set-buffer-selection! (- s shift) (- e shift) b)]))
 
 (define-command (move-line-up)
   #:icon "arrow-up"
@@ -774,7 +775,7 @@ TEMPLATE
   (define-values (p1 p2) (selected-lines b))
   (if (> p2 p1)
       (indent-selected-lines!)
-      (send b insert (indent-string b))))
+      (replace-selection! (indent-string b) b)))
 
 (define (indent-selected-lines!)
   (define b (t))
@@ -782,7 +783,7 @@ TEMPLATE
   (edit-group b
     (for ([p (in-range p2 (sub1 p1) -1)])
       (unless (string=? (line-text b p) "")
-        (send b insert (indent-string b) (send b paragraph-start-position p))))))
+        (insert-at! b (indent-string b) (buffer-line-start p b))))))
 
 (define-command (indent-lines)
   #:when editable-code?
@@ -803,13 +804,13 @@ TEMPLATE
   (define-values (p1 p2) (selected-lines b))
   (edit-group b
     (for ([p (in-range p2 (sub1 p1) -1)])
-      (define start (send b paragraph-start-position p))
+      (define start (buffer-line-start p b))
       (define txt (line-text b p))
-      (cond [(string-prefix? txt ind) (send b delete start (+ start (string-length ind)))]
-            [(string-prefix? txt "\t") (send b delete start (add1 start))]
+      (cond [(string-prefix? txt ind) (delete-range! b start (+ start (string-length ind)))]
+            [(string-prefix? txt "\t") (delete-range! b start (add1 start))]
             [else
              (define n (min (string-length ind) (- (string-length txt) (string-length (string-trim txt #:right? #f)))))
-             (when (> n 0) (send b delete start (+ start n)))]))))
+             (when (> n 0) (delete-range! b start (+ start n)))]))))
 
 (define-command (newline-and-indent)
   #:when text-document?
@@ -818,11 +819,12 @@ TEMPLATE
   #:title "Newline and Indent" #:keys ("Enter")
   #:doc "Insert a newline that keeps the current line's indentation."
   (define b (t))
-  (define p (send b position-paragraph (send b get-start-position)))
+  (define-values (sel-start sel-end) (buffer-selection b))
+  (define p (buffer-position->line sel-start b))
   (define txt (line-text b p))
   (define lead (car (regexp-match #px"^[ \t]*" txt)))
   (edit-group b
-    (send b insert (string-append "\n" lead) (send b get-start-position) (send b get-end-position))))
+    (replace-range! sel-start sel-end (string-append "\n" lead) b)))
 
 ;; Motion (Shift extends the selection automatically; see input.rkt) ----------
 
@@ -831,32 +833,34 @@ TEMPLATE
   #:aliases ("previous word")
   #:help "Move the cursor to the start of the previous word."
   #:title "Word Left" #:keys/mac ("Alt-Left") #:keys/windows ("Ctrl-Left")
-  (send (t) move-position 'left (ext?) 'word))
+  (move-caret! 'left (ext?) 'word (t)))
 (define-command (word-right)
   #:when text-document?
   #:aliases ("next word")
   #:help "Move the cursor to the end of the next word."
   #:title "Word Right" #:keys/mac ("Alt-Right") #:keys/windows ("Ctrl-Right")
-  (send (t) move-position 'right (ext?) 'word))
+  (move-caret! 'right (ext?) 'word (t)))
 (define-command (line-start)
   #:when text-document?
   #:aliases ("home")
   #:help "Move the cursor to the start of the line."
   #:title "Line Start" #:keys ("Home") #:keys/mac ("Mod-Left")
-  (send (t) move-position 'left (ext?) 'line))
+  (move-caret! 'left (ext?) 'line (t)))
 (define-command (line-end)
   #:when text-document?
   #:aliases ("end")
   #:help "Move the cursor to the end of the line."
   #:title "Line End" #:keys ("End") #:keys/mac ("Mod-Right")
-  (send (t) move-position 'right (ext?) 'line))
+  (move-caret! 'right (ext?) 'line (t)))
 (define-command (doc-start)
   #:when text-document?
   #:aliases ("top of document")
   #:help "Move the cursor to the start of the document."
   #:title "Document Start" #:keys/mac ("Mod-Up") #:keys/windows ("Ctrl-Home")
   (define b (t))
-  (if (ext?) (send b set-position 0 (send b get-end-position)) (send b set-position 0)))
+  (if (ext?)
+      (let-values ([(s e) (buffer-selection b)]) (set-buffer-selection! 0 e b))
+      (set-buffer-selection! 0 0 b)))
 (define-command (doc-end)
   #:when text-document?
   #:aliases ("bottom of document")
@@ -864,26 +868,26 @@ TEMPLATE
   #:title "Document End" #:keys/mac ("Mod-Down") #:keys/windows ("Ctrl-End")
   (define b (t))
   (if (ext?)
-      (send b set-position (send b get-start-position) (send b last-position))
-      (send b set-position (send b last-position))))
+      (let-values ([(s e) (buffer-selection b)]) (set-buffer-selection! s (buffer-length b) b))
+      (set-buffer-selection! (buffer-length b) (buffer-length b) b)))
 (define-command (page-up)
   #:when text-document?
   #:aliases ("previous page")
   #:help "Move up by one screen."
   #:title "Page Up" #:keys ("PageUp")
-  (send (t) move-position 'up (ext?) 'page))
+  (move-caret! 'up (ext?) 'page (t)))
 (define-command (page-down)
   #:when text-document?
   #:aliases ("next page")
   #:help "Move down by one screen."
   #:title "Page Down" #:keys ("PageDown")
-  (send (t) move-position 'down (ext?) 'page))
+  (move-caret! 'down (ext?) 'page (t)))
 
 (define (delete-by! dir kind)
   (define b (t))
-  (when (= (send b get-start-position) (send b get-end-position))
-    (send b move-position dir #t kind))
-  (send b delete))
+  (let-values ([(s e) (buffer-selection b)])
+    (when (= s e) (move-caret! dir #t kind b)))
+  (delete-selection! b))
 
 (define-command (delete-word-back)
   #:when text-document?
@@ -938,9 +942,9 @@ TEMPLATE
   #:aliases ("line wrap")
   #:help "Wrap long lines to fit the window, or let them run off the edge."
   #:title "Word Wrap" #:menu "View" #:menu-order 23 #:keys/windows ("Alt-z")   ; a checked item needs no "Toggle"
-  #:checked (lambda () (and (send (t) auto-wrap) #t))
+  #:checked (lambda () (buffer-word-wrap? (t)))
   (define b (t))
-  (send b auto-wrap (not (send b auto-wrap))))
+  (set-buffer-word-wrap! (not (buffer-word-wrap? b)) b))
 
 (define-command (toggle-toolbar)
   #:aliases ("show toolbar" "hide toolbar")
@@ -1025,7 +1029,8 @@ TEMPLATE
 ;; ---- tools ---------------------------------------------------------------
 
 (define (current-line-text b)
-  (line-text b (send b position-paragraph (send b get-start-position))))
+  (let-values ([(sel-start sel-end) (buffer-selection b)])
+    (line-text b (buffer-position->line sel-start b))))
 
 (define-command (run-selection)
   #:when runnable-language?
@@ -1061,12 +1066,7 @@ TEMPLATE
 (define (show-text-buffer! name text)
   (define b (or (for/first ([x (all-buffers)] #:when (equal? (send x get-name) name)) x)
                 (new-buffer! name)))
-  (send b lock #f)
-  (send b erase)
-  (send b insert text)
-  (send b set-position 0)
-  (send b set-modified #f)
-  (send b lock #t)
+  (set-buffer-text! text b)
   (send b set-shown! #t)
   (set-current-buffer! b))
 
