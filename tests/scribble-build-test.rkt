@@ -145,7 +145,10 @@
   (define p (doc! "bomb.scrbl"
                   "#lang scribble/manual\n@title{Bomb}\n@(let loop ([l '()]) (loop (cons (make-bytes 1000000 1) l)))\n"))
   (define-values (r secs) (timed (build-scribble p #:memory-limit 200)))
-  (check-failed r 'memory #rx"200 MB")
+  ;; Two guards race on a bomb: the sandbox's own limit (the message says "200 MB") and the parent's
+  ;; resident-memory ceiling (it says that ceiling, 656 MB on CI). Which one trips first depends on
+  ;; the machine, and both are the right failure, so the message need only name a size.
+  (check-failed r 'memory #rx"[0-9]+ MB")
   (check-true (< secs 30) (format "took ~a s" secs)))
 
 ;; ---- what a document may not do -----------------------------------------------------------------
