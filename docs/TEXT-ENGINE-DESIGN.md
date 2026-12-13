@@ -811,7 +811,8 @@ four packages copy-installed into a private add-on folder, as `build-mac-app.rkt
 - **Command keys in a field**, read from gui-lib's source, not tried live: the menu bar's `performKeyEquivalent:` sends
   a Command key to the key window's first responder (`wx/cocoa/menu-bar.rkt`), so in a dialog Command-V reaches the
   focused field. In the main window, where the menu bar's own shortcuts are handled first (Edit > Paste), the find
-  row must check this before it relies on it.
+  row must check this before it relies on it. *Settled in step 2, below, from the source and the main window's own
+  dispatch; still not tried with keystrokes.*
 - **Tab, Return and Escape in a window that is shown**, with the person's own keys (no keystrokes were sent: the
   tests drive `on-char` directly, and gui-lib's source says the canvas gets them); **which control has the focus when
   Settings opens** (if it is the first checkbox, a stray Space toggles it); whether Tab to a row below the visible part
@@ -828,10 +829,12 @@ it (native controls counted on 2026-12-13):
 
 1. **The find row** (`ui/find-bar.rkt`: a `text-field%`, 6 `button%`, 4 `check-box%`, 2 `message%`): the first text
    field in the main window, where typing and focus moving between the field and the document matter every day.
+   *Done in step 2, below.*
 2. **Banners** (`ui/change-banner.rkt`, `docx-banner.rkt`, `recovery.rkt`: labels and buttons): small, and the first
-   use beside the document.
+   use beside the document. *Done in step 2, below* (`recovery.rkt`'s is a dialog, not a row).
 3. **The toolbar** (`ui/toolbar-panel.rkt`, 6 `button%` with icons): needs an icon button (a `button-control%` drawing
-   `icons.rkt`'s paths), and a toolbar's controls take no focus.
+   `icons.rkt`'s paths), and a toolbar's controls take no focus. Step 2 built `icon-button-control%` for the find row;
+   the toolbar's buttons are borderless, so it needs a borderless look of it.
 4. **The palette and pickers** (`picker.rkt`, `palette.rkt`, `library/search-ui.rkt`: a field over a `list-box%` with
    columns): needs the list with columns, from `bench-table%`'s row drawing.
 5. **The sidebar's filter row** (`ui/sidebar.rkt`: its `text-field%`; its lists are already painted) and the right-hand
@@ -843,6 +846,122 @@ it (native controls counted on 2026-12-13):
 8. **The rest** (`docx-document.rkt`, `table-document.rkt`), then the chrome's "done when" above: no `racket/gui`
    control in the window but the canvases, the layout panels, the menu bar, right-click menus, alert boxes and the
    system panels.
+
+**The chrome, step 2, built 2026-12-13 on branch `claude/chrome-2-7261b9` (#538): the find row and the banners.**
+
+*What changed.* No native control is left in these surfaces; their behaviour is the same apart from the Command keys
+and focus described below.
+
+- **The find row** (`ui/find-bar.rkt`): the Find and Replace fields are `find-field%`, a `text-field-control%`; Match
+  case, Whole word, Regular expression and In selection `checkbox-control%`s; Advanced, Replace and Replace All
+  `button-control%`s; Previous, Next and Close `icon-button-control%`s; the count a `bar-label-control%`, 210 px as
+  before, its color its role (`accent` for matches, `error` for none or a bad pattern). The count is no longer a
+  bitmap drawn into a `message%`, so its "⚠" fallback is gone.
+- **The banners** (`ui/change-banner.rkt`, `docx-banner.rkt`): the sentence a stretchable `bar-label-control%`, the
+  buttons `button-control%`s.
+- **The recovery dialog** (`recovery.rkt`; the order's third "banner" is a modal dialog): `label-control%`s, a
+  `checkbox-control%` per document and OK a default `button-control%` with the focus when the dialog opens.
+  `make-recovery-dialog` builds it without showing it, for tests.
+- **Two controls added**, in `controls/bar.rkt` (re-exported by `main.rkt`; no existing control or `gfx.rkt`
+  function changed). `icon-button-control%` is a push button showing one of `icons.rkt`'s paths (`icon-path`, filled
+  with `fill-path!`) in the text color; its `label` is what `get-label` answers and is not drawn. `bar-label-control%`
+  is a label whose width is the row's, not its text's: it may stretch, shortens its text with "…", and its color role
+  can change after it is made (`set-role!`). `label-control%` sets its width from its text on every `set-label`; in a
+  banner, that brings back the bug `docx-banner.rkt` records (a long sentence widened the window).
+- **Spacing.** Each control's canvas has `focus-margin` (3 px) round its box, so these rows take that much off their
+  border and spacing to keep UI-DESIGN's 8 px between boxes.
+- `tools/window-render.rkt --find QUERY` draws a window with the Find and Replace row open and Advanced shown.
+
+*What was decided on the way:*
+
+- **Command keys reach the field.** Settled from gui-lib's source (Racket 9.3) and tested at the Racket level. The
+  path is in two steps:
+  - *Cocoa.* `RacketView` does not implement `performKeyEquivalent:`, so a Command key goes to the main menu.
+    Racket's `RacketBarMenu` (`wx/cocoa/menu-bar.rkt`) lets only the Apple menu handle it. It sends anything else to
+    the key window's first responder (`keyDown:`), which is the focused canvas.
+  - *Racket.* `dispatch-on-char` (`wx/cocoa/window.rkt`) calls `on-subwindow-char` on the frame, then each panel
+    down to the focused window, then `on-char`. `frame%`'s `on-subwindow-char` (`mrtop.rkt`) asks the menu bar first
+    (`on-menu-char`, `handle-menu-key`). That matches only items with a shortcut, and Rackmac's menus have none
+    (`frame.rkt`'s header). Next comes keyboard traversal, which declines any key the focused window says it handles
+    (`handles-key-code`). A `canvas%` without tab focus says that of every key (`wxcanvas.rkt`).
+  - So Command-A, C, X, V, Z and Shift-Command-Z reach the field's `on-char`, and the field acts on them. The
+    document's text, selection and undo are untouched.
+  - Edit menu items *chosen with the mouse* while the field has focus still act on the document, as they did with
+    the native field: the commands send to `(d)` (`commands.rkt`, not changed here).
+- **Other Command keys go to the document's keymap**, once the field has declined them, as the Library sidebar does.
+  So Command-G, Shift-Command-G and Command-S work from the field. With the native field they did nothing.
+  - The forwarding is in the field's `handle-key`, after its own keys, never in `on-subwindow-char`: that runs
+    first, and Command-V would then paste into the document.
+  - Only Command with a character is sent. Command with an arrow, Home, End or Delete stays in the field, whether
+    the field uses it or not, as in the sidebar, so it never moves the document's caret.
+  - Command-F is the field's own: it selects the query again. Sent to the document, Find would replace the query
+    with the document's selection, which after a step is the match, so a pattern or another case would be lost.
+    Option-Command-F (Find and Replace) is still sent, and does that, as it does from the document.
+- **Focus.**
+  - In the main window only the two fields take focus. The find row's checkboxes and buttons, and the banners'
+    buttons, are made with `takes-focus? #f`: they are clicked, as on macOS without Full Keyboard Access. A click on
+    Next or Match case leaves the keyboard in the field. A click on a banner's button leaves it in the document while
+    the banner goes away, so focus is never left on a removed canvas.
+  - Tab and Shift-Tab move between Find and Replace (`control%`'s Tab order, which holds just these two in the main
+    window).
+  - In the Find field, Return steps forward and Shift-Return back; in Replace, Return replaces. Escape in either
+    closes the row, and `focus-editor` gives the document the keyboard. Both are taken in the field's
+    `on-subwindow-char`, as the native field took them.
+  - In the recovery dialog OK is the default, so Return in any row restores the documents still checked. OK is
+    given the focus as the dialog opens (`queue-callback` before the modal `show`), so a stray Space presses OK
+    rather than turning the first document's Restore off; see *Not verified*.
+- **A hidden window is laid out only when asked.** `window-test`'s centred-measure case read the canvas's width
+  without laying the window out; with the native find row something in the earlier cases had laid it out, and now
+  the canvas is still 13 px wide there. The case now calls `reflow-container` first, and checks the same thing.
+  Which native control did it was not looked for.
+- **The rows are smaller.** The find row's least size is 777 x 38 px (66 with Replace), against the native row's
+  915 x 62 (108): opening Find never makes the window wider.
+
+*Checked:*
+
+- **`tests/find-row-test.rkt`**, 13 cases, in the real main window. Keys are delivered as `dispatch-on-char` delivers
+  them: the frame, each panel, the field's own `on-subwindow-char`, then `on-char`. It checks:
+  - the menu bar has no shortcuts and claims no Command key;
+  - Select All, Copy, Cut, Paste, Undo and Redo act on the field (through a test clipboard) and leave the
+    document's text and selection;
+  - Command-G and Shift-Command-G reach the document's keymap from the field; Command-F selects the query and
+    keeps it (a pattern, after a step); Command with an arrow, Home, End or Delete leaves the document's caret;
+  - Return and Shift-Return step;
+  - Escape in either field closes the row and gives the document the keyboard;
+  - only the two fields are in the Tab order, and Tab and Shift-Tab move between them;
+  - the count's role and fixed width, and a banner sentence that never widens its label;
+  - the recovery dialog's default button, Tab order, Restore/Discard choices, and Return from a checkbox finding
+    and pressing OK;
+  - the icon button drawn light and dark at 1x and 2x (its icon at 4.5:1 or better, focus in the accent, hover,
+    pressed and disabled each different), pressed by a click and by Space;
+  - the bar label's color by role and its fixed width.
+- **What a hidden window cannot show.** A window never shown is never the key window, so gui-lib's
+  `get-focus-window` is `#f` there. For the keys traversal reads (Return, Tab, Escape, Space, arrows), the test asks
+  the frame's menu bar, system menu and traversal as `frame%` does with the field focused, and checks the field's
+  `handles-key-code` itself. Every other key goes through the frame's real `on-subwindow-char`.
+- `change-banner-test` also checks that a shown banner has nothing in the Tab order.
+- `tools/paint-snapshot.rkt`: all 104 cases identical before and after.
+- `tools/window-render.rkt`, never shown, looked at: the Find and Replace row with Advanced, light and dark, and a
+  read-only `.docx`'s banner, light. The change banner and the recovery dialog were not drawn.
+- `docx-view-test` failed once (its paper check, "white to the bottom of the view") in the first run on this branch,
+  then passed 13 times in a row with no change; the cause was not found, so it may be a flake that predates this.
+- The whole suite, one file at a time (179 files under `tests/` and `rackmac-text/tests/`, each alone with a 240 s
+  limit, after `raco make` of every module under `rackmac/`): every file passes, 2,026 test cases. Eleven files are
+  helpers with no tests, and the Docling corpus checks were skipped as usual without `RACKMAC_DOCLING_CORPUS`. No
+  log holds a contract violation or a stack trace.
+
+*Not verified:*
+
+- **No keystrokes were sent.** The Cocoa step (menu bar to first responder) is read from the source, not driven. So
+  is gui-lib's `no-focus` canvas style keeping a click on a checkbox from taking the focus, and the recovery dialog's
+  OK having the focus once it is up. AppKit adds its own
+  items with key equivalents (Emoji & Symbols, Control-Command-Space) to a menu named Edit. What they do with the
+  field focused is untried.
+- **Full Keyboard Access.** With it on, a person expects Tab to reach checkboxes and buttons. Here they cannot, a
+  choice to revisit with the toolbar, whose controls take no focus either.
+- Input methods and dead keys in the field, as in step 1. The caret does not blink. The query shows as selected
+  only once the field has the focus.
+- The scroll wheel question of step 1 does not arise here: none of these rows scrolls.
 
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:

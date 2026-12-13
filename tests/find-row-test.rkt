@@ -136,6 +136,16 @@
   (check-equal? (field-selection) "")
   (deliver! (field) (key #\f #:cmd #t))
   (check-equal? (field-selection) "cat" "Command-F selected the query")
+  (set-find-options! "c.t" #:regex? #t)
+  (deliver! (field) (key #\g #:cmd #t))
+  (deliver! (field) (key #\f #:cmd #t))
+  (check-equal? (send (field) get-value) "c.t" "Command-F keeps the query, not the match it stepped to")
+  ;; Command with an arrow, Home, End or Delete stays in the field: never the document's caret
+  (send b set-position 4)
+  (for ([code '(up down left right home end delete #\backspace)])
+    (deliver! (field) (key code #:cmd #t)))
+  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(4 4)
+                "the document's caret did not move")
   (check-equal? (send b get-text) "cat dog cat")
   (hide-find-bar!))
 
@@ -216,10 +226,8 @@
   (check-equal? (sort (decisions) string<? #:key car) '(("a" . restore) ("b" . restore)))
   (send (cadr boxes) press!)
   (check-equal? (sort (decisions) string<? #:key car) '(("a" . restore) ("b" . discard)))
-  ;; Return in a checkbox presses OK, which closes the dialog
-  (parameterize ([focus-mover void])
-    (send (car boxes) on-char (key #\return)))
-  (check-false (send dlg is-shown?)))
+  ;; Return in a checkbox finds OK as the window's default button and presses it
+  (check-true (press-default! (car boxes)) "Return in a checkbox presses OK"))
 
 ;; ---- the two new controls -----------------------------------------------------------------------
 

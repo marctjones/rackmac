@@ -300,8 +300,9 @@
   (check-equal? (map (lambda (b) (send b get-name)) (visible-buffers)) '("other") "Don't Save closes it"))
 
 (test-case "code has comfortable margins; prose sits centered on a page"
-  ;; The window is never shown, so nothing lays it out unless asked: the native find row's
-  ;; controls used to as a side effect of earlier tests; Rackmac's own (§8, the chrome) do not.
+  ;; The window is never shown, so it is laid out only when asked. With the find row's native
+  ;; controls, something in the earlier tests laid it out; with Rackmac's own (TEXT-ENGINE-DESIGN
+  ;; §8, the chrome, step 2) the canvas is still 13 px wide here, so lay it out first.
   (send f reflow-container)
   (define b (doc "(define x 1)"))
   (send b set-mode! 'racket-mode)

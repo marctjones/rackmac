@@ -26,7 +26,7 @@
 ;; The find row's field: Return and Shift-Return (step) and Escape (close) are taken in
 ;; on-subwindow-char, before the field's own keys, as the native field's were; a Command key the
 ;; field does not use itself goes to the document's keymap, after the field has declined it (so
-;; Command-V pastes here and never in the document).
+;; Command-V pastes here and never in the document), unless it is a Command arrow or Delete.
 (define find-field%
   (class text-field-control%
     (init-field on-enter on-escape)
@@ -35,11 +35,21 @@
         [(escape) (on-escape) #t]
         [(#\return #\newline numpad-enter) (on-enter (send ev get-shift-down)) #t]
         [else (super on-subwindow-char r ev)]))
+    ;; Command-F in the field selects its text again, as Tab into it does; sent to the document,
+    ;; Find would replace the query with the document's selection (the match just stepped to).
+    ;; Otherwise a Command key with a character (Command-G, Command-S...) goes to the document
+    ;; once the field has declined it; Command with an arrow, Home, End or Delete never does,
+    ;; whether the field uses it or not (the Library sidebar's rule).
     (define/override (handle-key e)
-      (or (super handle-key e)
-          (and (send e get-meta-down)
-               (not (memq (send e get-key-code) '(release shift rshift control rcontrol menu)))
-               (dispatch-key-event (current-buffer) e))))
+      (define code (send e get-key-code))
+      (define cmd? (send e get-meta-down))
+      (cond
+        [(and cmd? (eqv? code #\f) (not (send e get-alt-down)) (not (send e get-shift-down)))
+         (send this on-tab-in) #t]
+        [(super handle-key e) #t]
+        [(and cmd? (char? code) (not (memv code '(#\backspace #\rubout #\tab #\return #\space))))
+         (dispatch-key-event (current-buffer) e)]
+        [else #f]))
     (super-new)))
 
 
