@@ -6,11 +6,12 @@
 ;; children are indented under their parent.
 ;;
 ;; Split like the sidebar's lists, so tests paint to a bitmap-dc% and Track 4's ui/grid.rkt can
-;; share the cell painter without the canvas:
+;; share the cell painter without the canvas. Everything draws through the drawing layer
+;; (ui/gfx.rkt); the drawing functions take a gfx surface or a dc<%>:
 ;;
-;;   fit-column-widths  natural widths -> widths that fill the table (pure, no dc)
-;;   draw-table-cell    one cell's text, truncated with "…", in a box (pure, over any dc)
-;;   draw-bench-table   the header and the visible rows (pure, over any dc)
+;;   fit-column-widths  natural widths -> widths that fill the table (pure, no surface)
+;;   draw-table-cell    one cell's text, truncated with "…", in a box (pure, over any surface)
+;;   draw-bench-table   the header and the visible rows (pure, over any surface)
 ;;   table-row-at       which row a y position is on (pure)
 ;;   bench-table%       a thin canvas% over them, with the same methods as panel-view.rkt's
 ;;                      panel-list%, and a list-projection<%> for Copy, Select All and Find
@@ -18,7 +19,8 @@
 ;; Only the rows inside the viewport are measured for truncation and painted, so a list of
 ;; hundreds of comments or tracked changes builds nothing per row but its cells' strings.
 (require racket/class racket/gui/base racket/list racket/string racket/math
-         "tokens.rkt" "layout.rkt" "sidebar.rkt" "../panel.rkt" "../projection.rkt")
+         "tokens.rkt" "layout.rkt" "sidebar.rkt" "../panel.rkt" "../projection.rkt"
+         (except-in "gfx.rkt" text-width))
 (provide fit-column-widths draw-table-cell draw-bench-table table-row-at
          table-row-height table-cell-pad
          bench-table%)
@@ -28,8 +30,8 @@
 (define table-cell-pad 8)              ; space-2, left and right of a cell's text
 
 ;; One row's height: a line of row-font text with the painted lists' padding above and below.
-(define (table-row-height dc)
-  (+ (line-height dc) (* 2 (list-row-pad))))
+(define (table-row-height g)
+  (+ (line-height g) (* 2 (list-row-pad))))
 
 ;; naturals: each column's natural width (its widest text plus padding). Returns the widths
 ;; drawn, summing to w: when the columns fit, each gets its natural width and the last takes
@@ -43,44 +45,40 @@
 
 ;; ---- the cell painter (shareable) ---------------------------------------------------------
 
-(define (extent-width dc s font)
-  (define-values (w h d a) (send dc get-text-extent s font))
+(define (extent-width g s font)
+  (define-values (w h d a) (text-extent g s font))
   w)
 
 ;; The longest prefix of s that fits in room px with "…" (s itself when it fits), by bisection.
-(define (fit-text dc s room font)
+(define (fit-text g s room font)
   (cond
-    [(<= (extent-width dc s font) room) s]
+    [(<= (extent-width g s font) room) s]
     [else
      (define (cut n) (string-append (string-trim (substring s 0 n) #:left? #f) "…"))
      (let loop ([lo 0] [hi (string-length s)])
        (if (<= (- hi lo) 1)
            (cut lo)
            (let ([mid (quotient (+ lo hi) 2)])
-             (if (<= (extent-width dc (cut mid) font) room) (loop mid hi) (loop lo mid)))))]))
+             (if (<= (extent-width g (cut mid) font) room) (loop mid hi) (loop lo mid)))))]))
 
 ;; Draws s in the box (x y w h): one line, vertically centered, `pad` px in from each side,
 ;; truncated with "…" to fit, left or right aligned. indent: extra px before the text (a tree's
-;; depth). Sets the dc's font and text color; nothing else.
-(define (draw-table-cell dc s x y w h #:font [font row-font] #:ink [ink (token 'bench-text)]
+;; depth).
+(define (draw-table-cell g0 s x y w h #:font [font row-font] #:ink [ink (token 'bench-text)]
                          #:align [align 'left] #:pad [pad table-cell-pad] #:indent [indent 0])
+  (define g (->gfx g0))
   (define room (- w (* 2 pad) indent))
   (when (> room 4)
-    (define t (fit-text dc s room font))
-    (define-values (tw th td ta) (send dc get-text-extent t font))
-    (send dc set-font font)
-    (send dc set-text-foreground ink)
+    (define t (fit-text g s room font))
+    (define-values (tw th td ta) (text-extent g t font))
     (define tx (if (eq? align 'right) (- (+ x w) pad tw) (+ x pad indent)))
-    (send dc draw-text t tx (+ y (/ (- h th) 2)))))
+    (draw-text! g t tx (+ y (/ (- h th) 2)) font ink)))
 
 ;; ---- the table (pure) ---------------------------------------------------------------------
 
-(define (fill! dc color x y w h)
-  (send dc set-pen color 1 'transparent)
-  (send dc set-brush color 'solid)
-  (send dc draw-rectangle x y w h))
+(define (fill! g color x y w h) (fill-rect! g color x y w h))
 
-(define (header-height dc headers) (if headers (table-row-height dc) 0))
+(define (header-height g headers) (if headers (table-row-height g) 0))
 
 ;; The index of the row at y (canvas coordinates), or #f above the first or below the last.
 (define (table-row-at y scroll header-h row-h n)
@@ -88,22 +86,23 @@
   (and (>= y header-h) (>= cy 0)
        (let ([i (exact-floor (/ cy row-h))]) (and (< i n) i))))
 
-;; Paints the table on dc, w by h. headers: column titles, or #f for no header row (a list).
+;; Paints the table on g (a gfx surface or dc<%>), w by h. headers: column titles, or #f for no header row (a list).
 ;; entries: a vector of (cons depth cells). widths: from fit-column-widths. selected: an index
 ;; or #f; all?: every row selected (Select All). scroll: px the rows are scrolled up. empty: the
 ;; line shown when there are no rows.
-(define (draw-bench-table dc w h #:headers headers #:entries entries #:widths widths
+(define (draw-bench-table g0 w h #:headers headers #:entries entries #:widths widths
                           #:selected [selected #f] #:all? [all? #f] #:focused? [focused? #f]
                           #:hover [hover #f] #:scroll [scroll 0] #:empty [empty ""])
-  (send dc set-smoothing 'aligned)
-  (fill! dc (token 'bench) 0 0 w h)
-  (define rh (table-row-height dc))
-  (define hh (header-height dc headers))
+  (define g (->gfx g0))
+  (gfx-set-smoothing! g 'aligned)
+  (fill! g (token 'bench) 0 0 w h)
+  (define rh (table-row-height g))
+  (define hh (header-height g headers))
   (define n (vector-length entries))
   (define xs (let loop ([ws widths] [x 0]) (if (null? ws) '() (cons x (loop (cdr ws) (+ x (car ws)))))))
   (cond
     [(zero? n)
-     (draw-table-cell dc empty 0 (+ hh list-pad) w rh #:pad list-inset)]
+     (draw-table-cell g empty 0 (+ hh list-pad) w rh #:pad list-inset)]
     [else
      (define first-row (max 0 (exact-floor (/ (- scroll list-pad) rh))))
      (for ([i (in-range first-row n)])
@@ -113,28 +112,28 @@
        (when sel?
          ;; as the sidebar's lists: a bench-hover fill, the 2 px accent marker, and with the
          ;; keyboard in the table the focus ring (on the selected row only, not on Select All)
-         (fill! dc (token 'bench-hover) 0 y w rh)
-         (fill! dc (token 'accent) 0 y list-marker rh)
-         (when (and focused? (eqv? i selected)) (focus-ring! dc list-marker y (- w list-marker) rh)))
+         (fill! g (token 'bench-hover) 0 y w rh)
+         (fill! g (token 'accent) 0 y list-marker rh)
+         (when (and focused? (eqv? i selected)) (focus-ring! g list-marker y (- w list-marker) rh)))
        (when (and (eqv? i hover) (not sel?))
-         (fill! dc (token 'bench-hover) 0 y w rh))
+         (fill! g (token 'bench-hover) 0 y w rh))
        (define e (vector-ref entries i))
        (define ink (if sel? (token 'bench-heading) (token 'bench-text)))
        (for ([c (in-list (cdr e))] [x (in-list xs)] [cw (in-list widths)] [k (in-naturals)])
-         (draw-table-cell dc c x y cw rh #:ink ink #:indent (if (= k 0) (* list-indent (car e)) 0))))])
+         (draw-table-cell g c x y cw rh #:ink ink #:indent (if (= k 0) (* list-indent (car e)) 0))))])
   ;; the header last, so rows scrolled under it are covered
   (when headers
-    (fill! dc (token 'bench) 0 0 w hh)
+    (fill! g (token 'bench) 0 0 w hh)
     (for ([t (in-list headers)] [x (in-list xs)] [cw (in-list widths)])
-      (draw-table-cell dc t x 0 cw hh #:font header-font #:ink (token 'bench-heading)))
-    (fill! dc (token 'bench-rule) 0 (- hh 1) w 1))
+      (draw-table-cell g t x 0 cw hh #:font header-font #:ink (token 'bench-heading)))
+    (fill! g (token 'bench-rule) 0 (- hh 1) w 1))
   ;; a thin bench-rule thumb while the rows overflow, as the sidebar's lists draw
   (define total (+ (* n rh) (* 2 list-pad)))
   (define room (- h hh))
   (when (and (> total room) (> room 0))
     (define th (max 16 (* room (/ room total))))
     (define ty (+ hh (* (/ scroll (- total room)) (- room th))))
-    (fill! dc (token 'bench-rule) (- w 4) ty 3 th)))
+    (fill! g (token 'bench-rule) (- w 4) ty 3 th)))
 
 ;; ---- the canvas ---------------------------------------------------------------------------
 ;; The same methods panel-view.rkt's panel-list% has (reload!, selected-row, select-key!,
@@ -143,7 +142,7 @@
   (class* canvas% (list-projection<%>)
     (init-field view title [on-change void] [on-default void])
     (super-new [style '(no-autoclear)])
-    (inherit get-client-size get-dc refresh focus has-focus? set-canvas-background)
+    (inherit get-client-size refresh focus has-focus? set-canvas-background)
     (set-canvas-background (token 'bench))
 
     (define headers (and (memq (view-kind view) '(table tree)) (view-columns view)))
@@ -191,20 +190,20 @@
       (and i #t))
 
     ;; ---- geometry ----
-    (define (row-h) (table-row-height (get-dc)))
-    (define (head-h) (header-height (get-dc) headers))
+    (define (row-h) (table-row-height (canvas-gfx this)))
+    (define (head-h) (header-height (canvas-gfx this) headers))
     (define/public (column-widths [w #f])
       (define-values (cw ch) (get-client-size))
       (unless naturals
-        (define dc (get-dc))
+        (define g (canvas-gfx this))
         (define pad (* 2 table-cell-pad))
         (set! naturals
               (for/list ([k (in-range ncols)])
-                (define head (if headers (+ pad (extent-width dc (list-ref headers k) header-font)) 0))
+                (define head (if headers (+ pad (extent-width g (list-ref headers k) header-font)) 0))
                 (exact-ceiling
                  (for/fold ([m head]) ([e (in-vector entries)])
                    (max m (+ pad (* (if (= k 0) list-indent 0) (car e))
-                             (extent-width dc (list-ref (cdr e) k) row-font))))))))
+                             (extent-width g (list-ref (cdr e) k) row-font))))))))
       (fit-column-widths naturals (or w cw)))
     (define (content-height) (+ (* (vector-length entries) (row-h)) (* 2 list-pad)))
     (define (max-scroll)
@@ -229,7 +228,7 @@
                         #:scroll scroll #:empty (view-empty view)))
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
-      (paint-to-dc (get-dc) w h))
+      (paint-to-dc (canvas-gfx this) w h))
     (define/override (on-focus on?) (when on? (note-projection-focus! this)) (refresh))
     (define/override (on-size w h) (clamp-scroll!) (refresh))
     (define/public (refresh-colors!) (set-canvas-background (token 'bench)) (refresh))

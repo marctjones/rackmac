@@ -9,7 +9,8 @@
 ;;   outline-row          one row: level (0 for the empty state), label, opaque `data`,
 ;;                        selectable? and wrap? (the empty state wraps; headings truncate)
 ;;   layout-outline-rows  the rows and where they go, indented by level (pure)
-;;   draw-outline-rows    paints them on a dc (pure, so tests render it to a bitmap-dc%)
+;;   draw-outline-rows    paints them through the drawing layer (ui/gfx.rkt; pure, and it takes a
+;;                        dc<%> too, so tests render it to a bitmap-dc%)
 ;;   outline-list%        the painted, keyboard-navigable list
 ;;
 ;; Nothing here knows about documents or Markdown: rackmac/library/outline.rkt (#298) fills the
@@ -19,7 +20,7 @@
          "tokens.rkt" "layout.rkt"
          (only-in "sidebar.rkt" row-font row-text-color marker-width text-width line-height
                   truncate-to wrap-to double-click-ms wheel-step focus-ring! find-next-row)
-         "../projection.rkt")
+         "../projection.rkt" (except-in "gfx.rkt" text-width))
 (provide (struct-out outline-row) heading-row empty-outline-row
          outline-list% layout-outline-rows draw-outline-rows (struct-out outline-slot))
 
@@ -43,8 +44,9 @@
 (define (text-left depth) (+ list-inset (* depth list-indent)))
 
 ;; Every row's slot, in paint order, and the height of the whole list.
-(define (layout-outline-rows rows w dc)
-  (define lh (line-height dc))
+(define (layout-outline-rows rows w g0)
+  (define g (->gfx g0))
+  (define lh (line-height g))
   (define slots '())
   (define y list-pad)
   (for ([r (in-list rows)])
@@ -52,8 +54,8 @@
     (define tx (text-left depth))
     (define room (max 16 (- w tx 8)))
     (define lines (if (outline-row-wrap? r)
-                      (wrap-to dc (outline-row-label r) room)
-                      (list (truncate-to dc (outline-row-label r) room))))
+                      (wrap-to g (outline-row-label r) room)
+                      (list (truncate-to g (outline-row-label r) room))))
     (define h (+ (* (max 1 (length lines)) lh) (* 2 (row-pad))))
     (set! slots (cons (outline-slot r depth (list 0 y w h) tx lines) slots))
     (set! y (+ y h)))
@@ -61,21 +63,16 @@
 
 ;; ---- drawing (pure) -------------------------------------------------------------------------
 
-(define (fill-rect! dc color x y w h)
-  (send dc set-pen color 1 'transparent)
-  (send dc set-brush color 'solid)
-  (send dc draw-rectangle x y w h))
-
 ;; selected: a row (or #f). focused?: the list has the keyboard. scroll: how far the content is
 ;; scrolled up, in pixels. layout: (cons slots total) already computed for this width, or #f.
-(define (draw-outline-rows dc w h rows #:selected [selected #f] #:focused? [focused? #f]
+(define (draw-outline-rows g0 w h rows #:selected [selected #f] #:focused? [focused? #f]
                            #:scroll [scroll 0] #:layout [layout #f])
-  (send dc set-smoothing 'aligned)
-  (fill-rect! dc (token 'bench) 0 0 w h)
+  (define g (->gfx g0))
+  (gfx-set-smoothing! g 'aligned)
+  (fill-rect! g (token 'bench) 0 0 w h)
   (define-values (slots total)
-    (if layout (values (car layout) (cdr layout)) (layout-outline-rows rows w dc)))
-  (define lh (line-height dc))
-  (send dc set-font row-font)
+    (if layout (values (car layout) (cdr layout)) (layout-outline-rows rows w g)))
+  (define lh (line-height g))
   (for ([s (in-list slots)])
     (define r (outline-slot-row s))
     (define-values (x y0 rw rh) (apply values (outline-slot-rect s)))
@@ -85,17 +82,17 @@
       (when sel?
         ;; the same selection brand as the bench: a sunk fill, the 2 px accent marker at the
         ;; sidebar's edge, and (with the keyboard in the list) the 2 px accent focus ring
-        (fill-rect! dc (token 'bench-hover) 0 y w rh)
-        (fill-rect! dc (token 'accent) 0 y marker-width rh)
-        (when focused? (focus-ring! dc marker-width y (- w marker-width) rh)))
-      (send dc set-text-foreground (if sel? (token 'bench-heading) (row-text-color)))
+        (fill-rect! g (token 'bench-hover) 0 y w rh)
+        (fill-rect! g (token 'accent) 0 y marker-width rh)
+        (when focused? (focus-ring! g marker-width y (- w marker-width) rh)))
+      (define ink (if sel? (token 'bench-heading) (row-text-color)))
       (for ([line (in-list (outline-slot-lines s))] [i (in-naturals)])
-        (send dc draw-text line (outline-slot-text-x s) (+ y (row-pad) (* i lh))))))
+        (draw-text! g line (outline-slot-text-x s) (+ y (row-pad) (* i lh)) row-font ink))))
   ;; a thin bench-rule thumb while the rows overflow (no native scrollbar: its gutter is light)
   (when (> total h 0)
     (define th (max 16 (* h (/ h total))))
     (define ty (* (/ scroll (- total h)) (- h th)))
-    (fill-rect! dc (token 'bench-rule) (- w 4) ty 3 th)))
+    (fill-rect! g (token 'bench-rule) (- w 4) ty 3 th)))
 
 ;; ---- the list ---------------------------------------------------------------------------------
 ;; on-activate: (row how) with how 'click, 'double or 'key -- a left click on a row, a second
@@ -106,7 +103,7 @@
   (class* canvas% (list-projection<%>)
     (init-field [on-activate void] [on-selected void])
     (super-new [style '(no-autoclear)])
-    (inherit get-client-size get-dc refresh has-focus? focus min-height set-canvas-background)
+    (inherit get-client-size refresh has-focus? focus min-height set-canvas-background)
     (set-canvas-background (token 'bench))
 
     (define rows '())
@@ -121,7 +118,7 @@
     (define cache #f)               ; (list width slots total), or #f when stale
     (define (layout-for w)
       (unless (and cache (equal? (car cache) w))
-        (define-values (slots total) (layout-outline-rows rows w (get-dc)))
+        (define-values (slots total) (layout-outline-rows rows w (canvas-gfx this)))
         (set! cache (list w slots total)))
       (values (cadr cache) (caddr cache)))
     (define/public (all-rows) rows)
@@ -207,7 +204,7 @@
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
       (clamp-scroll!)
-      (paint-to-dc (get-dc) w h))
+      (paint-to-dc (canvas-gfx this) w h))
     (define/override (on-focus on?) (when on? (note-projection-focus! this)) (refresh))
     (define/override (on-size w h) (set! cache #f) (clamp-scroll!) (refresh))
 

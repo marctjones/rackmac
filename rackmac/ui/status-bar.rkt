@@ -3,10 +3,11 @@
 ;; by the 'echo hook, as the old two-message% panel was). Right: clickable segments from the
 ;; registry (rackmac/status.rkt), underlined in accent on hover, with a hint in the message
 ;; area. Layout and drawing are pure functions of their inputs (docs/UI-DESIGN.md 5.3/5.4),
-;; so tests render to a bitmap-dc% instead of a real window.
+;; so tests render to a bitmap-dc% instead of a real window. Everything is drawn and measured
+;; through the drawing layer (ui/gfx.rkt); the drawing functions take a gfx surface or a dc<%>.
 (require racket/class racket/gui/base racket/list
          "../status.rkt" "../hook.rkt" "../command.rkt" "../theme.rkt" "tokens.rkt" "layout.rkt"
-         "definition-menu.rkt")
+         "definition-menu.rkt" "gfx.rkt")
 (provide status-bar% layout-segments render-status font-for-width truncate-to-width
          (struct-out seg-view) compute-segments)
 
@@ -24,9 +25,7 @@
 (define normal-font (ui-font normal-control-font))
 (define (font-for-width w) (if (< w 480) small-font normal-font))
 
-(define (text-w dc s)
-  (define-values (w h d a) (send dc get-text-extent s))
-  w)
+(define (text-w g s font) (text-width g s font))
 
 ;; Build the (message . segments) list `layout-segments`/`render-status` take, from the
 ;; registry and the current message text. Segments whose thunk errors or returns #f drop out.
@@ -56,15 +55,17 @@
 
 ;; ---- pure layout -----------------------------------------------------------
 
-;; segments: (list message-view right-view ...), as `compute-segments` returns. `dc` must
-;; already have its font set (render-status does this; a caller of layout-segments alone
-;; sets it first, so measuring matches drawing). Returns a parallel list of (or/c (list x y
-;; w h) #f): the message always gets a rect; a right segment is #f when it was dropped for
-;; width, lowest #:priority first.
-(define (layout-segments segments width dc [height status-bar-height])
+;; segments: (list message-view right-view ...), as `compute-segments` returns. `g`: a gfx
+;; surface or dc<%> to measure on; the text is measured in (font-for-width width), the font
+;; render-status draws it in. Returns a parallel list of (or/c (list x y w h) #f): the message
+;; always gets a rect; a right segment is #f when it was dropped for width, lowest #:priority
+;; first.
+(define (layout-segments segments width g0 [height status-bar-height])
+  (define g (->gfx g0))
+  (define font (font-for-width width))
   (define rights (cdr segments))
-  (define sep-w (text-w dc seg-sep))
-  (define (seg-w s) (+ (* 2 seg-pad) (text-w dc (seg-view-text s))))
+  (define sep-w (text-w g seg-sep font))
+  (define (seg-w s) (+ (* 2 seg-pad) (text-w g (seg-view-text s) font)))
   (define (row-width rs) (if (null? rs) 0 (+ (apply + (map seg-w rs)) (* (sub1 (length rs)) sep-w))))
   (define (fits? rs) (<= (+ (row-width rs) (if (pair? rs) seg-pad 0) min-message-width) width))
   (define ascending (sort rights < #:key seg-view-priority))
@@ -91,62 +92,58 @@
           (define hit (assq s placed))
           (and hit (cdr hit)))))
 
-;; Truncate `s` to fit `w`, adding "…" when it does not, per docs/UI-DESIGN.md 2 (the status
-;; message). `dc` must already have its font set.
-(define (truncate-to-width dc s w)
+;; Truncate `s` to fit `w` in `font`, adding "…" when it does not, per docs/UI-DESIGN.md 2 (the
+;; status message). `g0`: a gfx surface or dc<%> to measure on.
+(define (truncate-to-width g0 s w #:font [font normal-font])
+  (define g (->gfx g0))
   (cond
     [(<= w 0) ""]
-    [(<= (text-w dc s) w) s]
+    [(<= (text-w g s font) w) s]
     [else
      (let loop ([n (sub1 (string-length s))])
        (cond [(<= n 0) "…"]
              [else
               (define candidate (string-append (substring s 0 n) "…"))
-              (if (<= (text-w dc candidate) w) candidate (loop (sub1 n)))]))]))
+              (if (<= (text-w g candidate font) w) candidate (loop (sub1 n)))]))]))
 
 ;; ---- pure rendering ---------------------------------------------------------
 
-(define (draw-message! dc text rect)
+(define (draw-message! g font ink text rect)
   (when (and rect (> (third rect) 0))
     (define x (first rect)) (define y (second rect)) (define w (third rect)) (define h (fourth rect))
-    (define shown (truncate-to-width dc text w))
-    (define-values (tw th td ta) (send dc get-text-extent shown))
-    (send dc draw-text shown x (+ y (/ (- h th) 2)))))
+    (define shown (truncate-to-width g text w #:font font))
+    (define-values (tw th td ta) (text-extent g shown font))
+    (draw-text! g shown x (+ y (/ (- h th) 2)) font ink)))
 
-(define (draw-segment! dc s rect hover? focused?)
+(define (draw-segment! g font ink s rect hover? focused?)
   (when rect
     (define x (first rect)) (define y (second rect)) (define w (third rect)) (define h (fourth rect))
     (define text (seg-view-text s))
-    (define-values (tw th td ta) (send dc get-text-extent text))
+    (define-values (tw th td ta) (text-extent g text font))
     (define tx (+ x (/ (- w tw) 2)))
     (define ty (+ y (/ (- h th) 2)))
-    (send dc draw-text text tx ty)
+    (draw-text! g text tx ty font ink)
     (when hover?
-      (send dc set-pen (token 'accent) 1 'solid)
-      (send dc draw-line tx (+ ty th 1) (+ tx tw) (+ ty th 1)))
+      (stroke-line! g (token 'accent) 1 tx (+ ty th 1) (+ tx tw) (+ ty th 1)))
     ;; keyboard focus: the same 2 px accent ring the painted lists draw (layout.rkt's
     ;; focus-width), inside the segment's clickable box; a dashed 1 px box read as a relic
     (when focused?
       (define inset (/ focus-width 2))
-      (send dc set-pen (token 'accent) focus-width 'solid)
-      (send dc set-brush "black" 'transparent)
-      (send dc draw-rectangle (+ x inset) (+ y inset) (- w focus-width) (- h focus-width)))))
+      (stroke-rect! g (token 'accent) focus-width (+ x inset) (+ y inset) (- w focus-width) (- h focus-width)))))
 
 ;; model: (compute-segments message). hover/focused: the hovered/keyboard-focused segment's
-;; name, or #f. A pure function of its inputs, so tests draw it to a bitmap-dc%.
-(define (render-status dc w h model hover [focused #f])
-  (send dc set-pen "black" 0 'transparent)
-  (send dc set-brush (token 'status-bg) 'solid)
-  (send dc draw-rectangle 0 0 w h)
-  (send dc set-pen (token 'stroke) 1 'solid)
-  (send dc draw-line 0 0 w 0)
-  (send dc set-font (font-for-width w))
-  (define rects (layout-segments model w dc h))
-  (send dc set-text-foreground (token 'text))
-  (draw-message! dc (seg-view-text (car model)) (car rects))
-  (send dc set-text-foreground (token 'text-2))
+;; name, or #f. A pure function of its inputs, so tests draw it to a bitmap-dc%. g0: a gfx
+;; surface or a dc<%>.
+(define (render-status g0 w h model hover [focused #f])
+  (define g (->gfx g0))
+  (fill-rect! g (token 'status-bg) 0 0 w h)
+  (stroke-line! g (token 'stroke) 1 0 0 w 0)
+  (define font (font-for-width w))
+  (define rects (layout-segments model w g h))
+  (draw-message! g font (token 'text) (seg-view-text (car model)) (car rects))
+  (define ink (token 'text-2))
   (for ([s (in-list (cdr model))] [r (in-list (cdr rects))])
-    (draw-segment! dc s r (eq? hover (seg-view-name s)) (eq? focused (seg-view-name s)))))
+    (draw-segment! g font ink s r (eq? hover (seg-view-name s)) (eq? focused (seg-view-name s)))))
 
 ;; ---- the widget --------------------------------------------------------------
 
@@ -155,7 +152,7 @@
     ;; #f while no document is showing (frame.rkt: the start screen is up)
     (init-field [document-getter (lambda () #t)])
     (super-new [style '()] [stretchable-width #t] [stretchable-height #f] [min-height status-bar-height])
-    (inherit get-dc get-width get-height refresh)
+    (inherit get-width get-height refresh)
 
     (define message "")
     (define hover #f)
@@ -164,15 +161,10 @@
     (define/public (set-message! s) (set! message s))
     (define/public (current-model) (compute-segments message #:document? (and (document-getter) #t)))
 
-    (define (measuring-dc)
-      (define dc (get-dc))
-      (send dc set-font (font-for-width (get-width)))
-      dc)
-
     (define/public (hit-test x y)
       (define w (get-width)) (define h (get-height))
       (define model (current-model))
-      (define rects (layout-segments model w (measuring-dc) h))
+      (define rects (layout-segments model w (canvas-gfx this) h))
       (for/or ([s (in-list model)] [r (in-list rects)])
         (and r (>= x (first r)) (< x (+ (first r) (third r)))
              (>= y (second r)) (< y (+ (second r) (fourth r)))
@@ -205,8 +197,7 @@
          (set! focused (list-ref names (modulo (+ i delta) (length names))))]))
 
     (define/override (on-paint)
-      (define dc (get-dc)) (define w (get-width)) (define h (get-height))
-      (render-status dc w h (current-model) hover focused))
+      (render-status (canvas-gfx this) (get-width) (get-height) (current-model) hover focused))
 
     (define/override (on-event e)
       (case (send e get-event-type)

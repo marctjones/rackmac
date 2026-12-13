@@ -7,12 +7,13 @@
 ;;   section-header%   "Recent" / "Folders" in the ui-small font, a bench-rule above
 ;;   bench-list%       a painted list (flat, or a tree of folders) on the bench
 ;;   layout-bench-rows the list's rows and where they go (pure)
-;;   draw-bench-list   paints them on a dc (pure, so tests render it to a bitmap-dc%)
+;;   draw-bench-list   paints them through the drawing layer (pure; tests pass a bitmap-dc%)
 ;;   rule-column%      the 1 px bench-rule edge next to the tabs
 ;;
 ;; Nothing here knows about the Library itself: rackmac/library/sidebar.rkt fills the lists
-;; and says what activating a row does. Drawing is split into plain functions over a dc so
-;; tests render to a bitmap-dc% (tests/ui-harness.rkt) without ever showing a window.
+;; and says what activating a row does. Drawing is split into plain functions over a surface of
+;; the drawing layer (ui/gfx.rkt), which also take a dc<%>, so tests render to a bitmap-dc%
+;; (tests/ui-harness.rkt) without ever showing a window.
 ;;
 ;; Why not mrlib/hierlist (the first build, 2026-09-26): its selected-row fill is the OS
 ;; highlight color, captured once when the library is instantiated; the disclosure arrows are
@@ -22,7 +23,7 @@
 ;; rows from a pure layout function, the height taken from that same layout.
 (require racket/class racket/gui/base racket/list racket/string
          "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "../command.rkt" "context-menu.rkt"
-         "../projection.rkt")
+         "../projection.rkt" (except-in "gfx.rkt" text-width) (prefix-in gfx: (only-in "gfx.rkt" text-width)))
 (provide filter-row% section-header% bench-list% rule-column% bench-row% find-next-row
          draw-filter-row draw-section-header
          layout-bench-rows draw-bench-list (struct-out bench-slot)
@@ -45,8 +46,8 @@
 
 (define (row-text-color) (token 'bench-text))
 
-(define (text-extent dc s)
-  (define-values (w h d a) (send dc get-text-extent s))
+(define (text-size g s font)
+  (define-values (w h d a) (text-extent g s font))
   (values w h))
 
 ;; ---- painted rows -------------------------------------------------------------------------
@@ -54,65 +55,50 @@
 ;; The filter row: a 1 px bench-rule box (a field look, without a native field), "Find a
 ;; note" on the left, the Quick Open shortcut on the right; focused, a 2 px accent marker at
 ;; the left edge and the label in bench-heading.
-(define (draw-filter-row dc w h #:focused? [focused? #f] #:shortcut [shortcut (command-shortcut 'quick-open)])
-  (send dc set-smoothing 'aligned)
-  (send dc set-pen (token 'bench) 1 'solid)
-  (send dc set-brush (token 'bench) 'solid)
-  (send dc draw-rectangle 0 0 w h)
+(define (draw-filter-row g0 w h #:focused? [focused? #f] #:shortcut [shortcut (command-shortcut 'quick-open)])
+  (define g (->gfx g0))
+  (gfx-set-smoothing! g 'aligned)
+  (fill-rect! g (token 'bench) 0 0 w h)
   ;; the field's box: a 1 px bench-rule outline with the brand's radius-sm corners (inputs are
   ;; rounded on both platforms: macOS fields, Windows 11's 4 px TextBox), nothing pill-shaped
-  (send dc set-smoothing 'smoothed)
-  (send dc set-pen (token 'bench-rule) 1 'solid)
-  (send dc set-brush (token 'bench) 'transparent)
-  (send dc draw-rounded-rectangle 8.5 6.5 (max 0 (- w 17)) (max 0 (- h 13)) radius-sm)
-  (send dc set-smoothing 'aligned)
+  (gfx-set-smoothing! g 'smoothed)
+  (stroke-rounded-rect! g (token 'bench-rule) 1 8.5 6.5 (max 0 (- w 17)) (max 0 (- h 13)) radius-sm)
+  (gfx-set-smoothing! g 'aligned)
   (when focused?
-    (send dc set-pen (token 'accent) 1 'transparent)
-    (send dc set-brush (token 'accent) 'solid)
-    (send dc draw-rectangle 0 0 2 h))
+    (fill-rect! g (token 'accent) 0 0 2 h))
   ;; the Workbench search glyph inside the box, as a search field carries one on both
   ;; platforms; it takes the label's color, like an icon beside text in the design system
   (define ink (if focused? (token 'bench-heading) (token 'bench-text)))
   (define glyph 14)
-  (send dc set-pen ink 1 'transparent)
-  (send dc set-brush ink 'solid)
-  (send dc set-smoothing 'smoothed)
-  (send dc draw-path (icon-dc-path "search" glyph) 16 (/ (- h glyph) 2) 'winding)
-  (send dc set-smoothing 'aligned)
-  (send dc set-font row-font)
-  (define-values (lw lh) (text-extent dc "Find a note"))
-  (send dc set-text-foreground ink)
-  (send dc draw-text "Find a note" (+ 16 glyph 6) (/ (- h lh) 2))
+  (gfx-set-smoothing! g 'smoothed)
+  (fill-path! g ink (icon-path "search" glyph) 16 (/ (- h glyph) 2))
+  (gfx-set-smoothing! g 'aligned)
+  (define-values (lw lh) (text-size g "Find a note" row-font))
+  (draw-text! g "Find a note" (+ 16 glyph 6) (/ (- h lh) 2) row-font ink)
   (when shortcut
-    (send dc set-font header-font)
-    (define-values (sw sh) (text-extent dc shortcut))
-    (send dc set-text-foreground (token 'bench-text))
-    (send dc draw-text shortcut (max 16 (- w 16 sw)) (/ (- h sh) 2))))
+    (define-values (sw sh) (text-size g shortcut header-font))
+    (draw-text! g shortcut (max 16 (- w 16 sw)) (/ (- h sh) 2) header-font (token 'bench-text))))
 
 ;; A section label in the ui-small font (not uppercase mono: bench-quiet fails contrast), with
 ;; a bench-rule line above every section but the first.
-(define (draw-section-header dc w h label #:rule? [rule? #t] #:collapsed? [collapsed? #f])
-  (send dc set-smoothing 'aligned)
-  (send dc set-pen (token 'bench) 1 'solid)
-  (send dc set-brush (token 'bench) 'solid)
-  (send dc draw-rectangle 0 0 w h)
+(define (draw-section-header g0 w h label #:rule? [rule? #t] #:collapsed? [collapsed? #f])
+  (define g (->gfx g0))
+  (gfx-set-smoothing! g 'aligned)
+  (fill-rect! g (token 'bench) 0 0 w h)
   (when rule?
-    (send dc set-pen (token 'bench-rule) 1 'solid)
-    (send dc draw-line 0 0 w 0))
-  (send dc set-font header-font)
+    (stroke-line! g (token 'bench-rule) 1 0 0 w 0))
   (define text (if collapsed? (string-append label " (hidden)") label))
-  (define-values (tw th) (text-extent dc text))
-  (send dc set-text-foreground (token 'bench-text))
-  (send dc draw-text text list-inset (- h th 4)))
+  (define-values (tw th) (text-size g text header-font))
+  (draw-text! g text list-inset (- h th 4) header-font (token 'bench-text)))
 
 (define filter-row%
   (class canvas%
     (init-field [on-activate void])
     (super-new [min-height filter-row-height] [stretchable-height #f])
-    (inherit get-client-size get-dc refresh has-focus?)
+    (inherit get-client-size refresh has-focus?)
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
-      (draw-filter-row (get-dc) w h #:focused? (has-focus?)))
+      (draw-filter-row (canvas-gfx this) w h #:focused? (has-focus?)))
     (define/override (on-focus on?) (refresh))
     (define/override (on-event e) (when (send e button-up? 'left) (on-activate)))
     (define/override (on-char e)
@@ -123,23 +109,20 @@
     (init-field label [rule? #t] [on-toggle void])
     (field [collapsed? #f])
     (super-new [style '(no-focus)] [min-height section-header-height] [stretchable-height #f])
-    (inherit get-client-size get-dc refresh)
+    (inherit get-client-size refresh)
     (define/public (set-collapsed! on?) (set! collapsed? on?) (refresh))
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
-      (draw-section-header (get-dc) w h label #:rule? rule? #:collapsed? collapsed?))
+      (draw-section-header (canvas-gfx this) w h label #:rule? rule? #:collapsed? collapsed?))
     (define/override (on-event e) (when (send e button-up? 'left) (on-toggle)))))
 
 (define rule-column%
   (class canvas%
     (super-new [style '(no-focus)] [min-width 1] [stretchable-width #f])
-    (inherit get-client-size get-dc)
+    (inherit get-client-size)
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
-      (define dc (get-dc))
-      (send dc set-pen (token 'bench-rule) 1 'solid)
-      (send dc set-brush (token 'bench-rule) 'solid)
-      (send dc draw-rectangle 0 0 (max 1 w) h))))
+      (fill-rect! (canvas-gfx this) (token 'bench-rule) 0 0 (max 1 w) h))))
 
 
 ;; ---- rows ---------------------------------------------------------------------------------
@@ -205,16 +188,16 @@
 (define chevron-left list-chevron-left)
 (define marker-width list-marker)
 
-(define (text-width dc s)
-  (define-values (w h d a) (send dc get-text-extent s row-font))
-  w)
-(define (line-height dc)
-  (define-values (w h d a) (send dc get-text-extent "Xg" row-font))
+;; The measuring helpers take a gfx surface or a dc<%> (ui/outline.rkt and tests pass either).
+(define (text-width g s) (gfx:text-width (->gfx g) s row-font))
+(define (line-height g)
+  (define-values (w h d a) (text-extent (->gfx g) "Xg" row-font))
   h)
 
-(define (truncate-to dc s room)
+(define (truncate-to g0 s room)
+  (define g (->gfx g0))
   (cond
-    [(<= (text-width dc s) room) s]
+    [(<= (text-width g s) room) s]
     [else
      ;; the longest prefix that fits with "…", by bisection
      (define (cut n) (string-append (string-trim (substring s 0 n) #:left? #f) "…"))
@@ -222,15 +205,16 @@
        (if (<= (- hi lo) 1)
            (cut lo)
            (let ([mid (quotient (+ lo hi) 2)])
-             (if (<= (text-width dc (cut mid)) room) (loop mid hi) (loop lo mid)))))]))
+             (if (<= (text-width g (cut mid)) room) (loop mid hi) (loop lo mid)))))]))
 
-(define (wrap-to dc s room)
+(define (wrap-to g0 s room)
+  (define g (->gfx g0))
   (let loop ([words (string-split s)] [line ""] [out '()])
     (cond
       [(null? words) (reverse (if (string=? line "") out (cons line out)))]
       [else
        (define try (if (string=? line "") (car words) (string-append line " " (car words))))
-       (if (or (string=? line "") (<= (text-width dc try) room))
+       (if (or (string=? line "") (<= (text-width g try) room))
            (loop (cdr words) try out)
            (loop words "" (cons line out)))])))
 
@@ -239,8 +223,9 @@
 
 ;; roots: the top rows. Returns the slots of every visible row (the children of open folders
 ;; included), in paint order, and the height of the whole list.
-(define (layout-bench-rows roots w dc #:flat? [flat? #f])
-  (define lh (line-height dc))
+(define (layout-bench-rows roots w g0 #:flat? [flat? #f])
+  (define g (->gfx g0))
+  (define lh (line-height g))
   (define slots '())
   (define y list-pad)
   (let walk ([rows roots] [depth 0])
@@ -248,8 +233,8 @@
       (define tx (text-left depth flat?))
       (define room (max 16 (- w tx 8)))
       (define lines (if (send r wraps?)
-                        (wrap-to dc (send r get-label) room)
-                        (list (truncate-to dc (send r get-label) room))))
+                        (wrap-to g (send r get-label) room)
+                        (list (truncate-to g (send r get-label) room))))
       (define h (+ (* (max 1 (length lines)) lh) (* 2 (row-pad))))
       (set! slots (cons (bench-slot r depth (list 0 y w h) tx lines) slots))
       (set! y (+ y h))
@@ -259,31 +244,25 @@
 
 ;; ---- drawing (pure) -----------------------------------------------------------------------
 
-(define (fill-rect! dc color x y w h)
-  (send dc set-pen color 1 'transparent)
-  (send dc set-brush color 'solid)
-  (send dc draw-rectangle x y w h))
-
 ;; The keyboard focus ring: a `focus-width` accent outline just inside (x y w h), the one
 ;; shape every painted surface uses for focus (the brand's stroke-focus; docs/UI-DESIGN.md 1.4).
-(define (focus-ring! dc x y w h)
+(define (focus-ring! g x y w h)
   (define inset (/ focus-width 2))
-  (send dc set-pen (token 'accent) focus-width 'solid)
-  (send dc set-brush (token 'accent) 'transparent)
-  (send dc draw-rectangle (+ x inset) (+ y inset) (max 1 (- w focus-width)) (max 1 (- h focus-width))))
+  (stroke-rect! (->gfx g) (token 'accent) focus-width
+                (+ x inset) (+ y inset) (max 1 (- w focus-width)) (max 1 (- h focus-width))))
 
 ;; The list's rows on the bench. selected / hover: rows (or #f). focused?: the list has the
 ;; keyboard. scroll: how far the content is scrolled up, in pixels.
 ;; layout: (cons slots total) already computed for this width, or #f to compute it here.
-(define (draw-bench-list dc w h roots #:flat? [flat? #f] #:selected [selected #f]
+(define (draw-bench-list g0 w h roots #:flat? [flat? #f] #:selected [selected #f]
                          #:focused? [focused? #f] #:hover [hover #f] #:scroll [scroll 0]
                          #:layout [layout #f])
-  (send dc set-smoothing 'aligned)
-  (fill-rect! dc (token 'bench) 0 0 w h)
+  (define g (->gfx g0))
+  (gfx-set-smoothing! g 'aligned)
+  (fill-rect! g (token 'bench) 0 0 w h)
   (define-values (slots total)
-    (if layout (values (car layout) (cdr layout)) (layout-bench-rows roots w dc #:flat? flat?)))
-  (define lh (line-height dc))
-  (send dc set-font row-font)
+    (if layout (values (car layout) (cdr layout)) (layout-bench-rows roots w g #:flat? flat?)))
+  (define lh (line-height g))
   (for ([s (in-list slots)])
     (define r (bench-slot-row s))
     (define-values (x y0 rw rh) (apply values (bench-slot-rect s)))
@@ -295,28 +274,26 @@
         ;; 2 px accent marker at the sidebar's edge and the label in bench-heading; with the
         ;; keyboard in the list, the 2 px accent focus ring as well (a change of shape, not
         ;; only color), drawn inside the row so it never bleeds into its neighbours
-        (fill-rect! dc (token 'bench-hover) 0 y w rh)
-        (fill-rect! dc (token 'accent) 0 y marker-width rh)
-        (when focused? (focus-ring! dc marker-width y (- w marker-width) rh)))
+        (fill-rect! g (token 'bench-hover) 0 y w rh)
+        (fill-rect! g (token 'accent) 0 y marker-width rh)
+        (when focused? (focus-ring! g marker-width y (- w marker-width) rh)))
       (when (send r is-folder?)
-        (define p (icon-dc-path (if (send r is-open?) "chevron-down" "chevron-right") chevron-size))
+        (define p (icon-path (if (send r is-open?) "chevron-down" "chevron-right") chevron-size))
         ;; bench-text at rest; accent while the pointer is on the row (brand: hover turns nav
         ;; chevrons moss)
         (define c (if (eq? r hover) (token 'accent) (token 'bench-text)))
-        (send dc set-pen c 1 'transparent)
-        (send dc set-brush c 'solid)
-        (send dc set-smoothing 'smoothed)
-        (send dc draw-path p (+ chevron-left (* (bench-slot-depth s) indent))
-              (+ y (row-pad) (/ (- lh chevron-size) 2)) 'winding)
-        (send dc set-smoothing 'aligned))
-      (send dc set-text-foreground (if sel? (token 'bench-heading) (token 'bench-text)))
+        (gfx-set-smoothing! g 'smoothed)
+        (fill-path! g c p (+ chevron-left (* (bench-slot-depth s) indent))
+                    (+ y (row-pad) (/ (- lh chevron-size) 2)))
+        (gfx-set-smoothing! g 'aligned))
+      (define ink (if sel? (token 'bench-heading) (token 'bench-text)))
       (for ([line (in-list (bench-slot-lines s))] [i (in-naturals)])
-        (send dc draw-text line (bench-slot-text-x s) (+ y (row-pad) (* i lh))))))
+        (draw-text! g line (bench-slot-text-x s) (+ y (row-pad) (* i lh)) row-font ink))))
   ;; a thin bench-rule thumb while the rows overflow (no native scrollbar: its gutter is light)
   (when (> total h 0)
     (define th (max 16 (* h (/ h total))))
     (define ty (* (/ scroll (- total h)) (- h th)))
-    (fill-rect! dc (token 'bench-rule) (- w 4) ty 3 th)))
+    (fill-rect! g (token 'bench-rule) (- w 4) ty 3 th)))
 
 ;; ---- the list -----------------------------------------------------------------------------
 ;; on-activate: (row how) with how 'click, 'double or 'key -- a left click on a row, a second
@@ -347,7 +324,7 @@
                 [on-selected void] [fit-to-rows? #f]
                 [title "Library"])          ; what Open as Document names its copy
     (super-new [style '(no-autoclear)])
-    (inherit get-client-size get-dc refresh has-focus? focus min-height set-canvas-background)
+    (inherit get-client-size refresh has-focus? focus min-height set-canvas-background)
     (set-canvas-background (token 'bench))
 
     (define roots '())
@@ -366,7 +343,7 @@
     (define cache #f)               ; (list width slots total), or #f when stale
     (define (layout-for w)
       (unless (and cache (equal? (car cache) w))
-        (define-values (slots total) (layout-bench-rows roots w (get-dc) #:flat? flat?))
+        (define-values (slots total) (layout-bench-rows roots w (canvas-gfx this) #:flat? flat?))
         (set! cache (list w slots total)))
       (values (cadr cache) (caddr cache)))
     (define/public (rows-changed!) (set! cache #f) (refresh))
@@ -474,7 +451,7 @@
     (define/override (on-paint)
       (define-values (w h) (get-client-size))
       (clamp-scroll!)
-      (paint-to-dc (get-dc) w h))
+      (paint-to-dc (canvas-gfx this) w h))
     (define/override (on-focus on?) (when on? (note-projection-focus! this)) (refresh))
     (define/override (on-size w h) (set! cache #f) (clamp-scroll!) (refresh))
 
