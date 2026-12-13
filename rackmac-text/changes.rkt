@@ -18,9 +18,11 @@
 ;; past it: Emacs's marker insertion type.
 ;;
 ;; Composition is exact for the text (applying a then b is applying their composition), and so for
-;; undo. For mapping it is exact except at the edges of the ranges both change: no one change set can
-;; say both "delete b, then insert Q where it was" and "insert Q after b, then delete b" (§4.2 has
-;; the example). So anything that lives through edits (markers, selections, properties,
+;; undo. For mapping it is exact only off the composition's replaced ranges: the canonical form
+;; merges replacements that touch, so a composition loses the boundary between a's replacement and
+;; b's where they meet, and a position at or inside the merged range goes to its start or end
+;; (§4.2 has the example, and the trade: separate touching sections would narrow this, at the cost
+;; of equal? change sets). So anything that lives through edits (markers, selections, properties,
 ;; decorations) is mapped through each change in turn, and composition is used for text and undo.
 (require racket/list "rope.rkt")
 (provide changes? changes changes-single changes-empty

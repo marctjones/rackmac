@@ -317,7 +317,9 @@
           [(leaf? n)
            ;; The byte just after the k-th newline, then its character offset.
            (define bs (leaf-bs n))
+           (define len (bytes-length bs))
            (define i (let scan ([i 0] [k k])
+                       (unless (unsafe-fx< i len) (error 'text-line->offset "a chunk's line count is wrong"))
                        (if (unsafe-fx= (unsafe-bytes-ref bs i) 10)
                            (if (unsafe-fx= k 1) (unsafe-fx+ i 1) (scan (unsafe-fx+ i 1) (unsafe-fx- k 1)))
                            (scan (unsafe-fx+ i 1) k))))

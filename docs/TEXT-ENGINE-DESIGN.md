@@ -94,8 +94,9 @@ and two joins. Only the two chunks at the edit's edges are re-chunked with the n
 run is still short), so a long run of typing never fragments the tree. Chunks hold at most 1,024 bytes by default and at
 least half of that less 6 (`text-chunk-max` is a parameter; the tests run at 16 to 64 bytes so short strings split, merge
 and rotate); a chunk never splits a UTF-8 sequence. **The benchmarks changed this section's "1 to 4 KB" to 1 KB** (§8,
-Phase 1): a keystroke re-chunks the chunk it lands in, so typing costs grow with the chunk (3.5 µs at 1 KB, 4.9 µs at
-2 KB, 31 µs at 8 KB at the end of 100 MB) while load time and memory do not change. Lines are numbered from 1, as the seam numbers them. Only `\n` breaks a
+Phase 1): a keystroke re-chunks the chunk it lands in, so typing costs grow with the chunk (3.0 µs at 512 bytes, 3.5 µs
+at 1 KB, 4.9 µs at 2 KB, 8.1 µs at 4 KB, 14.3 µs at 8 KB at the end of 100 MB) while load time and memory do not change.
+1 KB rather than 512 bytes: half the leaves and nodes for half a microsecond, both far inside a 16 ms budget. Lines are numbered from 1, as the seam numbers them. Only `\n` breaks a
 line: a `\r\n` counts once and its line ends before the `\r`, so a pair split across two chunks cannot count twice; a lone
 `\r` is kept but is not a break. Bytes that are not UTF-8 become U+FFFD as the file is read, chunk by chunk, or are refused
 with `#:invalid 'error`. A file is built bottom-up from its bytes in one pass, never through a string of the whole file.
@@ -141,8 +142,14 @@ Composition is exact for applying and inverting (and so for undo), and associati
 positions the way two changes in turn do at the edges of what both replace. `"abcd"` becomes `"aQcd"` either by deleting
 `b` and then inserting `Q` at 1, or by inserting `Q` at 2 and then deleting `b`: both compose to "replace `b` with `Q`",
 yet position 1 with side `'after` ends at 2 the first way and at 1 the second (`tests/changes-test.rkt` keeps the
-example). What the tests check instead: mapping through a composition equals mapping through each change in turn for
-every position off the composition's replaced ranges, and inside one both land in the same range's new text. So
+example). The gap is wider than the ranges both changes replace: the canonical form merges replacements that touch, so
+where one change's replacement meets the other's, the composition has one range and no boundary between them, and a
+position at either one's edge goes to the merged range's start or end (the property test found such a case at the
+first try, with a position the first change did not touch). What the tests check instead: mapping through a
+composition equals mapping through each change in turn for every position off the composition's replaced ranges, and
+inside one both land in the same range's new text. Keeping touching replacements as separate sections would narrow
+the gap but not close it (the example above still holds), and would give up `equal?` change sets; the canonical form
+was kept. So
 everything that lives through edits (markers, selections, properties, decorations) maps through each transaction's change
 in turn, and composition is used for the text and for grouping undo steps (the edges of a grouped typing step map as one
 replacement when it is undone). Collaboration would also need a transform (rebasing one change over another), which is
@@ -222,7 +229,7 @@ filters, applies, then runs the listeners, logging a listener's error without un
 a map through a change set. Three annotations are built in: the user event (`'typing`, `'delete`, `'paste`, `'undo`...),
 whether to add to history, and the time. Undo is an ordinary extension, `history-field`, over an immutable undo tree
 (`history.rkt`): each node holds the change from its parent, its inverse and the selections before and after; Redo
-follows the branch last left, or a named child; typing or deleting within 500 ms of the last joins its step. The
+follows the branch last left, or a named child; typing or deleting within 500 ms of the last (by the time annotation; with none, nothing joins) joins its step. The
 selection is several ranges, sorted and merged, with a main one; a caret moves past typing at it, and a range does not
 grow at its edges. §7's `define-state-field`, `define-decorations` and `add-transaction-filter!` are Phase 3's names over
 these constructors, registered through `owner.rkt`.
@@ -417,11 +424,12 @@ inserted at the end, averaged over 2,000, "state" being a whole `editor-state` w
 | | chunk tree, 1 KB | 0.03 s | 5.7 MB | 2.4 µs | 0.01 µs | 3.0 µs (0.06 ms) |
 | | editor-state, 1 KB | 0.03 s | 5.7 MB | 2.2 µs | 0.01 µs | 5.9 µs (0.08 ms) |
 | 10 MB, short lines | `text%` | 3.9 s | 199 MB | 1.4 µs | 1.3 µs | 6.1 µs |
-| | chunk tree, 2 KB (first run) | 0.06 s | 11 MB | 4.5 µs | 2.3 µs | 7.8 µs |
+| | chunk tree, 1 KB | 0.04 s | 11.5 MB | 0.9 µs | 1.0 µs | 3.3 µs (0.08 ms) |
 
-Chunk size, the chunk tree on the 100 MB file: 512 bytes, 2.8 µs a keystroke; 1 KB, 3.5 µs; 2 KB, 4.9 µs; 4 KB, 14.6 µs
-and 8 KB, 30.6 µs (those two before the scan fix below); load (0.44 s) and memory (106 MB, 1.06 bytes per byte of file)
-the same at every size. **What they changed:** the default chunk went from 2 KB to 1 KB (§4.1); and a first run's
+Chunk size, the chunk tree on the 100 MB file, keystroke: 512 bytes, 2.8 to 3.0 µs; 1 KB, 3.5 µs; 2 KB, 4.9 µs; 4 KB,
+8.1 µs; 8 KB, 14.3 µs; load (0.44 to 0.5 s) and memory (106 to 112 MB, about 1.1 bytes per byte of file) the same at
+every size. Lookups vary by about a third between runs (1.4 to 2.0 µs for position → line on the 100 MB file); every
+figure here is from after the scan fix below. **What they changed:** the default chunk went from 2 KB to 1 KB (§4.1); and a first run's
 lookups of 4 to 5 µs led to scanning chunks with fixnum-unsafe reads and to skipping the scan in an ASCII chunk, which
 halved them. **What they say for Phase 2:** the model is not the bottleneck for §6's criteria 1 and 2 (load in well under
 2 s; a keystroke in microseconds, against a 16 ms budget, where `text%` spends 1.6 ms on a long line and 38 s and 2 GB

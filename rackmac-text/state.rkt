@@ -77,7 +77,7 @@
 (define user-event-annotation (annotation-type 'user-event))
 ;; #f keeps a transaction out of undo.
 (define add-to-history-annotation (annotation-type 'add-to-history))
-;; Milliseconds, for grouping typing into one undo step.
+;; Milliseconds, for grouping typing into one undo step (without it, no step joins the last).
 (define time-annotation (annotation-type 'time))
 
 ;; ---- states and transactions ----------------------------------------------------------------------
@@ -194,7 +194,8 @@
     (define h (car old))
     (define moved (for/first ([e (transaction-effects tr)] #:when (effect-of? e history-move-effect)) (effect-value e)))
     (define ev (transaction-annotation tr user-event-annotation))
-    (define time (or (transaction-annotation tr time-annotation) (current-inexact-milliseconds)))
+    ;; With no time annotation a step is never joined to the last: the update stays pure.
+    (define time (transaction-annotation tr time-annotation))
     (cond
       [moved (cons moved #f)]
       [(not (transaction-doc-changed? tr)) old]
@@ -203,13 +204,13 @@
       [(eq? (transaction-annotation tr add-to-history-annotation #t) #f) (cons empty-history #f)]
       [else
        (define last (cdr old))
-       (define group? (and last (memq ev group-events) (eq? ev (car last)) (<= (- time (cdr last)) group-ms)))
+       (define group? (and last time (cdr last) (memq ev group-events) (eq? ev (car last)) (<= (- time (cdr last)) group-ms)))
        (define cs (transaction-changes tr))
        (define start (transaction-start tr))
        (cons (history-record h cs (changes-invert cs (editor-state-text start))
                              #:selection-before (editor-state-selection start)
                              #:selection-after (editor-state-selection new-state)
-                             #:time time #:group? (and group? #t))
+                             #:time (or time 0) #:group? (and group? #t))
              (and (memq ev group-events) (cons ev time)))])))
 
 (define history-field (state-field 'history #:init (cons empty-history #f) #:update (history-update 500)))
