@@ -1302,7 +1302,7 @@ is by then.
   under `rackmac/` and `tools/`: 186 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,123 test
   cases; fourteen are helpers with no tests, and the Docling corpus checks were skipped as usual.
   `docx-view-test` (the paper's color to the view's bottom) and `window-render-test` (a Racket internal error
-  reading a PNG) failed once in the sweep and passed when run alone, twice; neither touches what changed here. The
+  reading a PNG) failed once in the sweep and passed when run alone; neither touches what changed here. The
   setting on is covered by the files that turn it on themselves.
 - **Deferred.** The request checks the dirty ranges' whole lines, so an edit to a long single-line text
   rechecks the whole line (a 5 MB one-line file: every chunk, after each pause); checking only the words around
