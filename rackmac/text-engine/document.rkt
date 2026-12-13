@@ -89,12 +89,18 @@
     ;; Whether an edit would be refused: the tab is read-only, or the text is a locked page.
     (define/public (edit-refusal) (or (read-only-reason) (and locked? "This page cannot be edited.")))
     ;; Replaces from s to e with str as one undo step (inside a group, part of the group's), the
-    ;; selection mapped through it as text%'s positional insert maps it. #t if made.
+    ;; selection mapped through it as text%'s positional insert maps it: each end at or after the
+    ;; edit moves past the new text, so a range whose end is where text goes in grows to hold it
+    ;; (the state's own mapping would not grow a range at its edges). #t if made.
     (define/public (text-replace! s e str)
       (cond
         [(edit-refusal) #f]
         [else
-         (apply-tr! (make-transaction (st) #:changes (list (list s e str))
+         (define cs (changes (text-length) (list (list s e str))))
+         (define m (main))
+         (define (mp p) (changes-map-pos cs p #:side 'after))
+         (apply-tr! (make-transaction (st) #:changes cs
+                                      #:selection (selection-single (mp (sel-range-anchor m)) (mp (sel-range-head m)))
                                       #:annotations (list (cons user-event-annotation 'input))))
          #t]))
     ;; Moves the caret as an arrow key does: dir 'left 'right 'up 'down, unit 'simple 'word 'line

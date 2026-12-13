@@ -17,6 +17,7 @@
 (require racket/class racket/gui/base racket/list racket/string racket/lazy-require
          "command.rkt" "editor.rkt" "hook.rkt" "mode.rkt" "settings.rkt" "platform.rkt"
          "context-menu.rkt" "frame.rkt" "document-kind.rkt" "md-style.rkt" (only-in "ui/tokens.rkt" token)
+         (only-in "document.rkt" text-model<%>)
          (only-in "markdown-lib.rkt"
                   parse-document document-text all-extensions style-runs run-start run-end run-roles
                   run-node link? link-kind))
@@ -64,9 +65,9 @@
 (define (prose-doc? b)
   (and (memq 'text-mode (map mode-name (mode-chain (send b get-mode))))
        (not (messages-buffer? b))
-       ;; its text is the tab's own text%: the new engine's tab holds none (docs/TEXT-ENGINE-DESIGN.md
+       ;; not the new engine's: its tab's text% holds no text (docs/TEXT-ENGINE-DESIGN.md
        ;; §8, Phase 3, step 3 moves spell checking onto the engine's state)
-       (eq? (send b local-ref 'document b) b)))
+       (not (is-a? (send b local-ref 'document #f) text-model<%>))))
 (define (spell-checkable? b) (and (prose-doc? b) (not (send b large?))))
 
 (define (state-of b)

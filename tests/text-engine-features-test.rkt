@@ -10,7 +10,7 @@
 ;; engine tab.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/date
+(require rackunit racket/class racket/file racket/date racket/gui/base
          "../rackmac/buffer-api.rkt"
          (only-in "../rackmac/editor.rkt" current-document current-buffer set-current-buffer! kill-buffer!
                   open-file! buffer-modified?)
@@ -24,6 +24,9 @@
          (only-in "../rackmac/document-kind.rkt" text-document? text%-document? line-tools-document?)
          "../rackmac/selection-tools.rkt" (only-in "../rackmac/spell.rkt")
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
+         (only-in "../rackmac/pdf-export.rkt" ask-pdf-path)
+         (only-in "../rackmac/office.rkt" ask-export-path reveal-after-export)
+         (only-in "../rackmac/pandoc.rkt" pandoc-available?)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt")
 
@@ -49,6 +52,7 @@
 (define (undo! b) (send (buffer-document b) undo))
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
 (define (enabled? name) (command-enabled? (find-command name)))
+(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 
 (define-syntax-rule (both name (engine-id) body ...)
   (for ([engine-id (in-list '(text% engine))])
@@ -192,6 +196,35 @@
   ;; Language) is the tab's own API, tested on engine tabs in text-engine-plain-text-test.rkt
   (check-true (enabled? 'set-line-endings))
   (check-true (enabled? 'set-language))
+  (close! b))
+
+(both "Export as PDF, and Export to Word when pandoc is there, write the tab's text" (engine)
+  (define b (tab "A note\nwith two lines\n" engine))
+  (define pdf (build-path dir (format "export-~a.pdf" engine)))
+  (check-true (enabled? 'export-pdf))
+  (parameterize ([ask-pdf-path (lambda (suggested d) pdf)]) (run-command 'export-pdf))
+  (check-true (and (file-exists? pdf) (> (file-size pdf) 0)))
+  (when (pandoc-available?)
+    (define docx (build-path dir (format "export-~a.docx" engine)))
+    (check-true (enabled? 'export-word))
+    (parameterize ([ask-export-path (lambda (suggested d) docx)] [reveal-after-export void])
+      (run-command 'export-word))
+    (check-true (and (file-exists? docx) (> (file-size docx) 0))))
+  (close! b))
+
+(test-case "Return and Tab typed in the engine's view run Newline and Indent and Insert Indent"
+  (define b (tab "  item\nnext" 'engine 6 6))
+  (define v (send (engine-document-of b) current-view))
+  (define (key c #:shift [shift #f]) (send v handle-key-event! (new key-event% [key-code c] [shift-down shift])) (pump))
+  (key #\return)
+  (check-equal? (text b) "  item\n  \nnext" "the indent is kept, as text% keeps it")
+  (key #\tab)
+  (check-equal? (text b) "  item\n    \nnext")
+  (set-buffer-selection! 0 (buffer-length b) b)
+  (key #\tab)
+  (check-equal? (text b) "    item\n      \n  next" "with lines selected, Tab indents each line that is not empty")
+  (key #\tab #:shift #t)
+  (check-equal? (text b) "    item\n      \n  next" "Shift-Tab is Outdent Lines, a code command: inert in plain text, as in text%")
   (close! b))
 
 ;; ---- the code editor's line commands: off for plain text, the same bodies ----------------------

@@ -546,7 +546,8 @@
       taken)
 
     ;; What a key event does: Command, Control and Option with an arrow (or Option with Delete)
-    ;; move by word or line here; any other key with Command or Control goes to on-key first.
+    ;; move by word or line here; any other key with Command or Control, and Return and Tab, go to
+    ;; on-key first.
     (define/public (handle-key-event! e)
       (define code (send e get-key-code))
       (define cmd? (send e get-meta-down))
@@ -560,6 +561,9 @@
          (handle-key! code #:extend? shift? #:by (cond [cmd? 'line] [alt? 'word] [else 'char]))]
         [(or cmd? ctrl? (and alt? (not (char? code))) (and (symbol? code) (not (memq code '(wheel-up wheel-down wheel-left wheel-right numpad-enter)))))
          (and on-key (on-key e))]
+        ;; Return and Tab go to on-key first, as text%'s keymap takes them (Newline and Indent,
+        ;; Insert Indent); typed here when on-key does not take them
+        [(and on-key (memv code '(#\return #\tab)) (on-key e)) #t]
         [else (handle-key! code #:extend? shift?)]))
 
     (define/override (on-char e)

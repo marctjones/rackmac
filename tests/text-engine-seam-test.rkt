@@ -178,6 +178,37 @@
   (check-equal? (text b) "Help text")
   (kill-buffer! b))
 
+(both "an insertion at a range's edge maps the selection as text% does: the end grows" (b engine)
+  (define b (tab "0123456789" engine))
+  (set-buffer-selection! 2 5 b)
+  (replace-range! 5 5 "ab" b)
+  (check-equal? (sel b) '(2 7) "inserted at the range's end: the range holds it")
+  (replace-range! 2 2 "cd" b)
+  (check-equal? (sel b) '(4 9) "inserted at its start: the range moves on")
+  (replace-range! 5 6 "XYZ" b)
+  (check-equal? (sel b) '(4 11) "replaced inside it: it grows by the difference")
+  (close! b))
+
+(both "move-caret! inside an edit group reads the group's text" (b engine)
+  (define b (tab "one two
+three" engine))
+  (set-buffer-selection! 0 0 b)
+  (call-with-edit-group
+   (lambda ()
+     (replace-range! 0 0 "zero " b)
+     (set-buffer-selection! 0 0 b)
+     (move-caret! 'right #f 'word b)
+     (check-equal? (sel b) '(4 4) "a word to the right, in the group's text")
+     (move-caret! 'right #f 'line b)
+     (check-equal? (sel b) '(12 12) "to the line's end")
+     (move-caret! 'down #f 'simple b)
+     (check-equal? (buffer-position->line (buffer-selection-start b) b) 2)
+     (move-caret! 'left #t 'simple b)
+     (check-equal? (- (buffer-selection-end b) (buffer-selection-start b)) 1))
+   b)
+  (check-equal? (text b) "zero one two\nthree")
+  (close! b))
+
 ;; ---- markers -----------------------------------------------------------------------------------
 
 (both "markers move with insertions and deletions, and honour their side" (b engine)

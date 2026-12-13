@@ -261,7 +261,8 @@
 (struct marker ([pos #:mutable] buffer side [doc #:mutable]) #:authentic)
 
 (define marker-tables (make-weak-hasheq))   ; tab -> (weak hasheq marker -> #t)
-(define watched (make-weak-hasheq))         ; engine document -> its watcher (so it is made once)
+(define watched (make-ephemeron-hasheq))    ; engine document -> its watcher (made once; the watcher
+                                            ; refers to its document, so not a weak hash, which would keep it)
 
 (define (markers-of b) (hash-ref marker-tables b #f))
 
