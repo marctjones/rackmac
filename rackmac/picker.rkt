@@ -1,18 +1,24 @@
 #lang racket/base
 ;; One picker for everything: command palette, quick open, buffer switcher, mode chooser,
 ;; the shortcut cheat sheet. Type to fuzzy-filter, Up/Down to move, Enter to choose, Esc to
-;; cancel. Extended per docs/UI-DESIGN.md §2/§7.3 with extra columns, a footer message% that
+;; cancel. Extended per docs/UI-DESIGN.md §2/§7.3 with extra columns, a footer line that
 ;; tracks the highlighted row, a helpful empty state, and custom placement; callers that use
 ;; none of that (Quick Open, Language, Line Endings) are unaffected.
+;;
+;; The window is a racket/gui `dialog%`; what is in it is Rackmac's own (docs/TEXT-ENGINE-DESIGN.md
+;; §8, "The chrome", step 4): a text-field-control%, a list-control% with columns and a header, and a
+;; label-control% for the footer, all on ui/controls/. Up, Down, Return and Escape are the dialog's,
+;; taken before the focused control sees them, so they work from the field and from the list alike.
 (require racket/class racket/gui/base racket/list racket/string "fuzzy.rkt" "editor.rkt"
-         "platform.rkt" "projection.rkt" "ui/projection-copy.rkt")
+         "platform.rkt" "projection.rkt" "ui/projection-copy.rkt"
+         "ui/controls/list.rkt" "ui/controls/text-field.rkt" "ui/controls/simple.rkt")
 (provide pick pick-item-fields picker-list%)
 
 ;; The picker's rows as a list-projection<%> (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): each row's
 ;; columns joined by a tab. The picker is modal, so it handles ⌘C and ⌘A on its list itself
 ;; rather than waiting for the menu bar (Ctrl+C and Ctrl+A on Windows).
 (define picker-list%
-  (class* list-box% (list-projection<%>)
+  (class* list-control% (list-projection<%>)
     (init-field title [lines (lambda () '())] [find-row! (lambda (q dir) #f)])
     (super-new)
     (inherit get-selection)
@@ -77,14 +83,11 @@
               (rank q items)))
     (cond
       [(and (null? shown) no-match)
-       (define blanks (cons (list (no-match q)) (build-list (sub1 ncols) (lambda (_) (list "")))))
-       (send/apply lb set (car blanks) (cdr blanks))
-       (with-handlers ([exn:fail? void]) (send lb select 0 #f))]
+       (send lb set (list (list (no-match q))))
+       (send lb set-selection 0)]
       [else
-       (define col-lists (cons (map car shown) (for/list ([_ (in-range 1 ncols)] [k (in-naturals)])
-                                                  (map (lambda (it) (list-ref (cells it) k)) shown))))
-       (send/apply lb set (car col-lists) (cdr col-lists))
-       (when (pair? shown) (send lb select 0))])
+       (send lb set (for/list ([it (in-list shown)]) (cons (car it) (cells it))))
+       (send lb set-selection (and (pair? shown) 0))])
     (update-footer!))
 
   ;; Each shown row as a line, columns joined by a tab (the empty state shows none).
@@ -102,7 +105,7 @@
            (for/first ([k (in-range 1 (add1 n))]
                        #:when (string-contains? (string-foldcase (list-ref ls (modulo ((if (eq? dir 'forward) + -) from k) n))) fq))
              (modulo ((if (eq? dir 'forward) + -) from k) n))))
-    (when hit (send lb select hit) (send lb set-first-visible-item (max 0 (- hit 8))) (update-footer!))
+    (when hit (send lb set-selection hit) (update-footer!))
     (and hit #t))
 
   (define (move! delta)
@@ -110,8 +113,7 @@
     (when (pair? shown)
       (define cur (or (send lb get-selection) 0))
       (define n (max 0 (min (sub1 (length shown)) (+ cur delta))))
-      (send lb select n)
-      (send lb set-first-visible-item (max 0 (- n 8))))
+      (send lb set-selection n))
     (update-footer!))
 
   (define (accept!)
@@ -132,6 +134,8 @@
                [(escape) (send this show #f) #t]
                [(down) (move! 1) #t]
                [(up) (move! -1) #t]
+               [(next) (move! 8) #t]
+               [(prior) (move! -8) #t]
                [(#\return #\newline numpad-enter) (accept!) #t]
                [else (super on-subwindow-char receiver ev)]))
            (super-new))
@@ -140,24 +144,18 @@
   (cond [(and placement (placement width height)) => (lambda (pos) (send dlg move (car pos) (cdr pos)))]
         [placement (send dlg center)])
 
-  (set! tf (new text-field% [parent dlg] [label #f] [init-value initial]
-                [callback (lambda (t e) (refresh!))]))
-  (set! lb (new picker-list% [parent dlg] [label #f] [choices '()]
+  (set! tf (new text-field-control% [parent dlg] [label #f] [init-value initial]
+                [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field) (refresh!)))]))
+  (set! lb (new picker-list% [parent dlg]
                 [columns columns]
-                [style '(single column-headers)]
+                ;; the last columns are narrow; the first takes the rest
+                [fixed (if (= ncols 2) (list 160) (for/list ([_ (in-range 1 ncols)]) 120))]
                 [title prompt] [lines shown-lines] [find-row! find-row!]
                 [callback (lambda (l e)
                             (send l note-selection!)
                             (if (eq? (send e get-event-type) 'list-box-dclick) (accept!) (update-footer!)))]))
-  (cond
-    [(= ncols 2)
-     (send lb set-column-width 0 440 100 900)
-     (send lb set-column-width 1 160 60 400)]
-    [else
-     (send lb set-column-width 0 300 150 900)
-     (for ([k (in-range 1 ncols)]) (send lb set-column-width k 120 60 300))])
   (when footer
-    (set! footer-msg (new message% [parent dlg] [label ""] [stretchable-width #t])))
+    (set! footer-msg (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2])))
   (refresh!)
   (send tf focus)
   (send dlg show #t)

@@ -30,16 +30,18 @@
 
 (define label-control%
   (class control%
-    (init [(text label) ""] [font control-font] [role 'text])
-    (define s text) (define f font) (define r role)
+    ;; stretch?: a line that takes the width its parent gives it (a dialog's footer, a status line)
+    ;; and shortens with "…" when the text is wider, rather than asking its parent to widen.
+    (init [(text label) ""] [font control-font] [role 'text] [stretch? #f])
+    (define s text) (define f font) (define r role) (define stretch stretch?)
     (define-values (w0 h0) (label-size s f))
-    (super-new [takes-focus? #f] [min-width w0] [min-height h0])
+    (super-new [takes-focus? #f] [min-width (if stretch? 1 w0)] [min-height h0] [stretchable-width stretch?])
     (inherit refresh min-width)
     (define/override (get-label) s)
     (define/override (set-label new)
       (set! s new)
       (define-values (w h) (label-size s f))
-      (min-width w)
+      (unless stretch (min-width w))
       (refresh))
     (define/override (draw-control g w h st) (draw-label g w h s st #:font f #:role r))))
 

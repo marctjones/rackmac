@@ -995,6 +995,43 @@ a size, a glyph and a state, as the other controls' drawing is.
 - Hover and pressed were drawn and tested, not watched with a real pointer; the tooltip's appearance on the canvas's
   view and VoiceOver's reading of the label were not tried.
 
+**The chrome, step 4, built 2026-12-13 on branch `claude/chrome-4-546-0ee899` (#546): the palette, the pickers and Library search.**
+
+*What changed.* `picker.rkt`, `ui/palette.rkt` and `library/search-ui.rkt` use no native control. The window is still
+`racket/gui`'s `dialog%`; inside it are a `text-field-control%`, a `list-control%` with columns and a header, and, for the
+footer and the Library's status line, a `label-control%`. The Command Palette, Explain a Command, Show Definition, the
+cheat sheet, Quick Open, the Language, Line Endings and template pickers, and Saved Searches all go through `pick`, so
+they moved together; Search Library has its own dialog (`make-search-dialog`) on the same three controls.
+- **The list has columns** (`ui/controls/list.rkt`). A row is a string or a list of strings; `#:columns` (init `columns`)
+  gives the header labels and draws a header row (bold `text-2`, a 1 px rule under it); `fixed` gives the widths of the
+  columns after the first, which sit against the right edge while the first takes what is left (`column-layout`, pure and
+  tested). Cells too wide are shortened with "…" (`fit-text`), never clipped. The header takes one row of the visible
+  rows (`list-visible-rows #:header?`), a click on it selects nothing, and `get-row` returns every cell where `get-string`
+  keeps `list-box%`'s meaning (the first column). One-column lists draw and behave as before (`draw-list` is unchanged for
+  callers that pass strings). `tools/controls-sheet.rkt` has a "columns" row for a person to look at.
+- **The label can stretch** (`label-control%`, init `stretch?`): a footer or status line takes the width its parent gives
+  it and shortens with "…" rather than asking the dialog to widen, since the palette's footer text (help, where the command
+  is defined, the key hint) is wider than the 640 px dialog.
+- **Keys.** Up, Down, PageUp, PageDown, Return and Escape are the dialog's `on-subwindow-char`, taken before the focused
+  control sees them, so they work from the field and from the list alike (the field would otherwise read Up and Down as
+  Home and End). Typing, Left, Right, Cmd-A/C/V/X/Z are the field's own; Tab moves between field and list on
+  `control.rkt`'s order. The first focus is in the field. Cmd-C and Cmd-A on the list (the projection copy of §4 of
+  TEXT-FIRST-SURFACES-DESIGN) are the dialog's, as before; `picker-list%` is now a `list-control%` that implements
+  `list-projection<%>`.
+- **One bug closed on the way.** Library search's list asked for `'list-box-dbclick`, which `list-box%` never sent, so a
+  double click did nothing; the control's `'list-box-dclick` (Return or a double click) now chooses.
+- **Tests.** `controls-test.rkt`: `column-layout`, a list with columns (cells, header, clicks below the header, the header's
+  row) and its drawing. `palette-test.rkt` and `lib-search-test.rkt`: the same cases against the new controls; the
+  keys go through the dialog's `on-subwindow-char`, the mouse selection through `set-selection` and a `'list-box` event.
+  `picker-test.rkt`, `projection-test.rkt` run unchanged.
+
+*Not verified.* The dialogs were not opened in the running app: the tests drive them with constructed events, and
+`tools/controls-sheet.rkt` draws the columned list in light and dark. Not looked at on screen: the palette's real
+placement without a title bar, the footer's "…" at 640 px, the pointer's hover and scroll wheel over the list, and a
+long list's scroll bar. #540 (the picker test's crash under `.claude/worktrees/`): `raco test tests/picker-test.rkt` in
+default mode passed three runs in a row on this branch's worktree, where #540's note says `main` crashes most runs; no cause was found, so
+it may only be timing.
+
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:
 today a tab is always a `buffer%` holding the document's text as a locked, derived `text%` copy, kept in step by hand

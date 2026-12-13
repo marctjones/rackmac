@@ -1,5 +1,5 @@
 #lang racket/base
-;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt dressed
+;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt (on Rackmac's own controls) dressed
 ;; up with placement over the top third of the main window, a Category column, a help
 ;; footer and a helpful empty state (docs/UI-DESIGN.md §2, §7.3; issues #257, #30, #31, #39).
 (require racket/class racket/string racket/gui/base

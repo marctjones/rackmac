@@ -116,7 +116,7 @@
       (type! d "zoom")
       (define footer (footer-of d))
       (define before (send footer get-label))
-      (send (lb-of d) select 1)
+      (send (lb-of d) set-selection 1)
       (send (lb-of d) command (new control-event% [event-type 'list-box]))
       (define after (send footer get-label))
       (check-not-equal? before after "a mouse selection change updates the footer too")

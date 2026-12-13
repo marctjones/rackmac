@@ -14,44 +14,79 @@
 ;; row only: what each tab shows is the caller's (frame.rkt's document tabs keep their own panel).
 (require racket/class racket/gui/base racket/list racket/math
          "../gfx.rkt" "../layout.rkt" "look.rkt" "control.rkt")
-(provide list-control% draw-list list-row-height list-visible-rows
+(provide list-control% draw-list list-row-height list-visible-rows column-layout
          tabs-control% draw-tabs tabs-layout)
 
 ;; ---- the list -----------------------------------------------------------------------------------
 
 (define (list-row-height) (+ (exact-ceiling (text-height)) (* 2 (list-row-pad))))
 (define bar-room 6)                 ; the scroll bar's lane at the right
+(define column-gap 8)               ; between a column's text and the next column's
+(define default-column-width 120)   ; a column after the first, unless the list is told otherwise
 
-;; How many whole rows fit in a list h high (inside its 1 px border and list-pad).
-(define (list-visible-rows h) (max 1 (quotient (- h 2 (* 2 list-pad)) (list-row-height))))
+;; How many whole rows fit in a list h high (inside its 1 px border and list-pad). A list with a
+;; header row has one row less.
+(define (list-visible-rows h #:header? [header? #f])
+  (max 1 (quotient (- h 2 (if header? (list-row-height) 0) (* 2 list-pad)) (list-row-height))))
 
-;; items: strings. top: the first row shown. selection, hover: row indexes or #f.
-(define (draw-list g0 w h items top selection hover st #:empty [empty #f])
+;; A row is a string (a list of one column) or a list of strings, one per column; short rows are
+;; padded with "".
+(define (->row x) (if (list? x) x (list x)))
+(define (cell row k) (if (< k (length row)) (list-ref row k) ""))
+
+;; Where each column's text goes in a list w wide with `ncols` columns: a list of (list x text-w).
+;; Columns after the first have the widths in `fixed` (default 120 each) and sit against the right
+;; edge; the first takes what is left. `overflow?`: the scroll bar's lane is kept free.
+(define (column-layout w ncols fixed overflow?)
+  (define right (- w list-inset (if overflow? bar-room 0)))
+  (define widths (for/list ([k (in-range 1 ncols)])
+                   (if (< (sub1 k) (length fixed)) (list-ref fixed (sub1 k)) default-column-width)))
+  (define xs (let loop ([ws (reverse widths)] [x right] [acc '()])
+               (if (null? ws) acc (loop (cdr ws) (- x (car ws)) (cons (- x (car ws)) acc)))))
+  (define first-end (if (null? xs) right (max (+ list-inset 40) (car xs))))
+  (cons (list list-inset (max 0 (- first-end list-inset (if (null? xs) 0 column-gap))))
+        (for/list ([x (in-list xs)] [cw (in-list widths)]) (list x (max 0 (- cw column-gap))))))
+
+;; items: strings or lists of strings (rows). top: the first row shown. selection, hover: row
+;; indexes or #f. columns: header labels, or #f for no header. fixed: the widths of the columns
+;; after the first.
+(define (draw-list g0 w h items top selection hover st #:empty [empty #f] #:columns [columns #f] #:fixed [fixed '()])
   (define g (->gfx g0))
   (gfx-set-smoothing! g 'aligned)
   (define on? (cstate-enabled? st))
   (draw-box! g 0 0 w h #:fill 'surface #:line 'stroke #:radius 0)
   (define rh (list-row-height))
   (define n (length items))
-  (define shown (list-visible-rows h))
+  (define header-h (if columns rh 0))
+  (define shown (list-visible-rows h #:header? (and columns #t)))
   (define overflow? (> n shown))
-  (define text-w (- w (* 2 list-inset) (if overflow? bar-room 0)))
-  (for ([s (in-list (drop items (min top n)))] [i (in-naturals top)] #:break (>= (- i top) shown))
-    (define y (+ 1 list-pad (* (- i top) rh)))
+  (define ncols (if columns (length columns) (for/fold ([m 1]) ([r (in-list items)]) (max m (length (->row r))))))
+  (define cols (column-layout w ncols fixed overflow?))
+  (define rows-top (+ 1 header-h list-pad))
+  (when columns
+    (for ([s (in-list columns)] [c (in-list cols)])
+      (define t (fit-text g s (cadr c) control-bold-font))
+      (define-values (tw th) (text-size g t control-bold-font))
+      (draw-text! g t (car c) (floor (+ 1 (/ (- rh th) 2))) control-bold-font (ink (if on? 'text-2 'text-disabled))))
+    (fill-rect! g (ink 'stroke) 1 rh (- w 2) 1))
+  (for ([r (in-list (drop items (min top n)))] [i (in-naturals top)] #:break (>= (- i top) shown))
+    (define y (+ rows-top (* (- i top) rh)))
     (cond
       [(eqv? i selection)
        (fill-rect! g (ink (if on? 'selection 'line-highlight)) 1 y (- w 2) rh)
        (when on? (fill-rect! g (ink 'accent) 1 y list-marker rh))]
       [(and on? (eqv? i hover)) (fill-rect! g (ink 'line-highlight) 1 y (- w 2) rh)])
-    (define t (fit-text g s text-w))
-    (define-values (tw th) (text-size g t))
-    (draw-text! g t list-inset (floor (+ y (/ (- rh th) 2))) control-font (text-ink st)))
+    (define row (->row r))
+    (for ([c (in-list cols)] [k (in-naturals)])
+      (define t (fit-text g (cell row k) (cadr c)))
+      (define-values (tw th) (text-size g t))
+      (draw-text! g t (car c) (floor (+ y (/ (- rh th) 2))) control-font (text-ink st))))
   (when (and empty (zero? n))
     (define-values (tw th) (text-size g empty))
-    (draw-text! g (fit-text g empty (- w (* 2 list-inset))) list-inset (+ 1 list-pad (/ (- rh th) 2))
+    (draw-text! g (fit-text g empty (- w (* 2 list-inset))) list-inset (+ rows-top (/ (- rh th) 2))
                 control-font (ink 'text-2)))
   (when overflow?
-    (define track-y (+ 1 list-pad)) (define track-h (- h 2 (* 2 list-pad)))
+    (define track-y rows-top) (define track-h (- h 1 rows-top list-pad))
     (define bar-h (max 12 (* track-h (/ shown n))))
     (define bar-y (+ track-y (* (- track-h bar-h) (/ top (max 1 (- n shown))))))
     (draw-box! g (- w 1 bar-room -1) bar-y 3 bar-h #:fill 'stroke #:line #f #:radius 1.5))
@@ -63,11 +98,17 @@
 
 (define list-control%
   (class control%
+    ;; choices: rows, as `draw-list` takes them. columns: header labels (a header row is drawn) or
+    ;; #f. fixed: widths of the columns after the first.
     (init [choices '()] [selection #f] [min-width 120] [min-height 80] [empty #f]
+          [columns #f] [fixed '()]
           [stretchable-width #t] [stretchable-height #t])
-    (define items choices)
+    (define items (map ->row choices))
     (define sel selection)
     (define empty-text empty)
+    (define header (and columns #t))
+    (define column-labels columns)
+    (define fixed-widths fixed)
     (define top 0)
     (define hover-row #f)
     (define last-click #f)              ; (cons row ms) of the last click, for a double click
@@ -79,27 +120,31 @@
     ;; As list-box%'s: no callback; the row is scrolled into view.
     (define/public (set-selection i) (set! sel i) (reveal!) (refresh))
     (define/public (get-number) (length items))
-    (define/public (get-string i) (list-ref items i))
-    (define/public (get-string-selection) (and sel (list-ref items sel)))
+    ;; The first column's text, as list-box%'s get-string; get-row has every column's.
+    (define/public (get-string i) (car (list-ref items i)))
+    (define/public (get-row i) (list-ref items i))
+    (define/public (get-string-selection) (and sel (get-string sel)))
     (define/public (get-top-row) top)
     (define/public (set choices)
-      (set! items choices)
+      (set! items (map ->row choices))
       (set! sel (and sel (< sel (length items)) sel))
+      (set! hover-row #f)
       (set! top (min top (max-top)))
       (refresh))
-    (define/public (append s) (set! items (append* items (list (list s)))) (refresh))
+    (define/public (append s) (set (append* items (list (list s)))))
     (define/public (clear) (set! sel #f) (set '()))
 
-    (define (shown) (list-visible-rows (get-height)))
+    (define (shown) (list-visible-rows (get-height) #:header? header))
     (define (max-top) (max 0 (- (length items) (shown))))
+    (define (rows-top) (+ 1 (if header (list-row-height) 0) list-pad))
     (define (reveal!)
       (when sel
         (cond [(< sel top) (set! top sel)]
               [(>= sel (+ top (shown))) (set! top (- sel (shown) -1))]))
       (set! top (max 0 (min top (max-top)))))
     (define (row-at y)
-      (define i (+ top (quotient (- y 1 list-pad) (list-row-height))))
-      (and (>= y (+ 1 list-pad)) (< -1 i (length items)) (< (- i top) (shown)) i))
+      (define i (+ top (quotient (- y (rows-top)) (list-row-height))))
+      (and (>= y (rows-top)) (< -1 i (length items)) (< (- i top) (shown)) i))
 
     (define (choose! i)
       (unless (eqv? i sel) (set! sel i) (reveal!) (refresh) (fire! 'list-box)))
@@ -140,7 +185,8 @@
         [else #f]))
 
     (define/override (on-size w h) (reveal!) (refresh))
-    (define/override (draw-control g w h st) (draw-list g w h items top sel hover-row st #:empty empty-text))))
+    (define/override (draw-control g w h st)
+      (draw-list g w h items top sel hover-row st #:empty empty-text #:columns column-labels #:fixed fixed-widths))))
 
 ;; ---- the tabs -----------------------------------------------------------------------------------
 
