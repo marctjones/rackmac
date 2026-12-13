@@ -161,7 +161,7 @@ from that document, and the owner decides which are real:
 ## 7. Decisions for the owner
 
 1. Is the boundary in §4 right, especially "the file safety net stays core"?
-2. Is the first extension Matters (step 2), an exhibit renamer, or something else?
+2. ~~Is the first extension Matters (step 2), an exhibit renamer, or something else?~~ **Decided 2026-12-12 (owner): Matters.**
 3. Should Tags and Linked From be the first features moved (step 3), or the Library index?
 4. Where do first-party extensions live (inside the app, or a separate package)?
 5. Should this move ahead of the open `waiting:owner` work and the v0.4 issues, or run alongside?
