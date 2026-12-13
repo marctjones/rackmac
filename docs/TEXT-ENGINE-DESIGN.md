@@ -273,8 +273,8 @@ on macOS, Windows and Linux. What this changes:
   `skia-natipkgs`); on 2026-09-25 (UI-DESIGN §5.1) their binaries were macOS-arm64 and iOS only. Not re-checked.
 - **Measured** (Phase 2, 2026-12-13; numbers and method in §8): `racket/draw` through the layer passes criteria 1 and 2
   on an Apple M5 at 2x, when the view draws only what changed: a scroll moves the last frame, an edit draws the rows it
-  changed. Typing at the end of 100 MB: 6.5 to 14 ms. The margin is thinnest scrolling a page a frame through a
-  wrapped 5 MB line, over budget while the machine was busy. Not measured: whether Pango measures text the same on
+  changed. Typing at the end of 100 MB: 6.5 to 14 ms. The exception is scrolling a page a frame through a wrapped
+  5 MB line: 10 to 15 ms on a machine not otherwise busy, over budget in most frames while it was busy. Not measured: whether Pango measures text the same on
   other platforms.
 - **Rebuilding what `text%` and AppKit give free** (§9) is now certain work, not a risk to weigh: clipboard formats,
   drag and drop, printing, input methods, and, outside the editor, every control the chrome would lose.
@@ -311,8 +311,10 @@ They need not exclude each other: (A) for code and plain text, (B) for prose, bo
 
 A renderer that misses 1 to 3 is dropped. If both pass, the owner chooses on 4 to 6 and §6's table.
 
-**Result** (Phase 2, §8): with `racket/draw` alone, 1, 2, 4 and 6 pass; 3 is recorded, not passed (committed text
-arrives, composition is not shown inline: the gap in `racket/gui`, §2), and is Phase 3 work, not a renderer choice.
+**Result** (Phase 2, §8): with `racket/draw` alone, 2, 4 and 6 pass, and 1 passes on a machine not otherwise busy
+except scrolling a page a frame through the wrapped 5 MB line, which drops frames under load (the owner's call); 3 is
+recorded, not passed (committed text arrives, composition is not shown inline: the gap in `racket/gui`, §2), and is
+Phase 3 work, not a renderer choice.
 
 ## 7. The API extensions see
 
@@ -511,8 +513,8 @@ this is the check; it is there to rerun for the chrome. **Still on `dc<%>`**: fo
 `buffer.rkt`), which go with Phases 3 and 4.
 
 *The spike*, `tools/text-view-spike/`: `layout.rkt` (rows, folds, the row index; pure, no GUI), `view.rkt` (`text-view%`,
-a `canvas%`, and a shared document several views show), `bench.rkt` (the measurements below), `ime-probe.rkt`
-(criterion 3); tested in `tests/text-view-spike-test.rkt`. Plain text in one font (15 px, `'swiss`), wrapped at the
+a `canvas%`, and a shared document several views show), `bench.rkt` (the measurements below), `key-profile.rkt` (a
+keystroke in stages, without a window), `blit-ab.rkt` (the paired comparison below), `ime-probe.rkt` (criterion 3); tested in `tests/text-view-spike-test.rkt`. Plain text in one font (15 px, `'swiss`), wrapped at the
 prose measure or not. What Phase 3 can take from it:
 
 - **No height map.** The scroll position is a row's start (an offset in the text) and the pixels of that row scrolled
@@ -531,8 +533,11 @@ prose measure or not. What Phase 3 can take from it:
 - **The frame.** The view draws into an image at the display's scale, two rows taller than the view, and puts the image
   on the canvas. A scroll moves the last frame and draws only the rows that came into view; an edit or a caret move
   copies the last frame and draws only the rows whose content changed (a row's text, selection and caret, compared as
-  values), and only those rows are put on the canvas. Tests check that each such frame equals the frame drawn whole,
-  pixel for pixel, at 1x and 2x; on screen, a window typed into this way equals the same window repainted whole.
+  values), and only those rows are put on the canvas; past 6 such rows (a keystroke that wraps onto a new last row
+  scrolls every row up) the whole frame is drawn and put there in one call. Tests check that each such frame equals
+  the frame drawn whole, pixel for pixel, at 1x and 2x; on screen, a window typed into this way captured the same as
+  the window repainted whole (captured as Stage Manager's thumbnail of it, 190 by 204 pixels: see *How it was
+  measured*).
 - **Rows have 1.25 leading** (the text 1.25 times the font's height apart).
 
 What `racket/draw` showed on the way (all on this Mac):
@@ -554,8 +559,9 @@ What `racket/draw` showed on the way (all on this Mac):
   ms (`combine? #f`), 450 ms with `combine? #t`. Not in the criteria's files, but in a Japanese document.
 - **The frame time moves with the rest of the machine.** Three runs of one build, at a similar load average (4 to 6),
   differed by up to 2x; during the slower two, another app's renderer used 70% of a core and the WindowServer 20%.
-  A frame's time includes its flush, which goes through the WindowServer. Paced at 60 Hz, frames also take longer
-  than back to back (the processor slows between them), so the paced figures below are the cautious ones.
+  A frame's time includes its flush, which goes through the WindowServer. Paced at 60 Hz, frames also took longer
+  than back to back (cause not established), so the paced figures below are the cautious ones. The back-to-back
+  figures above came from a one-off script, not kept.
 
 **How it was measured.** `racket tools/text-view-spike/bench.rkt DIR` (DIR: the files `rackmac-text/bench/bench.rkt gen`
 writes, which it writes when missing): one 1100 by 800 window at a time, on an Apple M5 at backing scale 2.0, Racket 9.3
@@ -571,54 +577,60 @@ window come to the front, for a run by the person at the Mac. `no-blit` draws ev
 straight onto the canvas.
 
 Each cell: the median frame / the slowest frame, in ms (frames over 16.7 ms, of 240 for a scroll, 300 for typing);
-*open* and *jump* in ms. Three builds, each a step on the last: **A** moves the last frame on a scroll and draws the
-whole frame after an edit; **B** draws only the rows an edit changed; **C** also puts only those rows on the canvas.
-Scrolling is the same code in all three. Load average at each run's start (and end): A1 4.2 (3.8), A3 4.4 (5.7), B1 2.2
-(5.3), C1 7.8 (10.2), C2 10.2 (16.2).
+*open* and *jump* in ms. Four builds, each a step on the last: **A** moves the last frame on a scroll and draws the
+whole frame after an edit; **B** draws only the rows an edit changed; **C** also puts only those rows on the canvas;
+**D**, the one committed, draws the whole frame when more than 6 rows changed.
+Scrolling moves the frame the same way in all four (B and C also work out every row's content, each frame, to compare
+it with the next; no cost shows). Load average at each run's start (and end): A1 4.2 (3.8), A2 3.8 (4.4), A3 4.4 (5.7),
+B1 2.2 (5.3), C1 7.8 (10.2), C2 10.2 (16.2), D1 27.1 (24.1).
 
-| | A1 | A3 | B1 | C1 | C2 |
-|---|---|---|---|---|---|
-| **100 MB, short lines, wrapped at the prose measure** | | | | | |
-| open (ms) | 428 | 679 | 412 | 681 | 768 |
-| scroll down, 2 rows a frame | 4.21 / 15.57 (0) | 7.27 / 25.29 (3) | 6.41 / 14.62 (0) | 9.7 / 26.65 (1) | 8.47 / 26.02 (2) |
-| scroll down, 10 rows a frame | 6.78 / 9.16 (0) | 10.9 / 13.54 (0) | 4.48 / 5.13 (0) | 7.32 / 9.11 (0) | 11.77 / 15.28 (0) |
-| scroll down, a page a frame | 4.68 / 6.83 (0) | 7.67 / 12.26 (0) | 4.62 / 5.06 (0) | 10 / 12.47 (0) | 11.72 / 13.74 (0) |
-| scroll up, a page a frame | 5.31 / 11.84 (0) | 10.4 / 12.33 (0) | 7.11 / 8 (0) | 7.75 / 9.83 (0) | 9.56 / 15.7 (0) |
-| scroll up, 2 rows a frame | 6.61 / 8.57 (0) | 6.96 / 11.96 (0) | 4.41 / 6.48 (0) | 9.45 / 11.91 (0) | 11.51 / 13.44 (0) |
-| jump to the end (ms) | 5.1 | 10.5 | 4.9 | 11.5 | 17.9 |
-| typing at the end | 8.45 / 10.57 (0) | 13.97 / 18.4 (5) | 8.25 / 10.57 (0) | 9.35 / 19.97 (3) | 10.71 / 21.56 (3) |
-| **100 MB, short lines, not wrapped** | | | | | |
-| open (ms) | 370 | 627 | 379 | 579 | 654 |
-| scroll down, 2 rows a frame | 4.61 / 20.59 (1) | 7.09 / 26.67 (2) | 6.36 / 14.29 (0) | 7.33 / 22.06 (2) | 10.06 / 34.05 (1) |
-| scroll down, 10 rows a frame | 4.75 / 5.77 (0) | 10.59 / 12.67 (0) | 4.59 / 5.35 (0) | 10.07 / 12.34 (0) | 10.8 / 13.17 (0) |
-| scroll down, a page a frame | 7.07 / 8.86 (0) | 7.53 / 9.8 (0) | 4.74 / 5.54 (0) | 7.46 / 9.16 (0) | 8.4 / 10.75 (0) |
-| scroll up, a page a frame | 5.28 / 6.24 (0) | 10.58 / 12.84 (0) | 6.79 / 9.38 (0) | 11.97 / 14.64 (0) | 12.12 / 14.48 (0) |
-| scroll up, 2 rows a frame | 4.39 / 6.13 (0) | 7.1 / 8.43 (0) | 4.5 / 5.23 (0) | 7.45 / 9.02 (0) | 11.98 / 15.23 (0) |
-| jump to the end (ms) | 7 | 10.3 | 5.5 | 16.1 | 18.2 |
-| typing at the end | 6.46 / 8.22 (0) | 13.2 / 16.31 (0) | 8.01 / 8.84 (0) | 9.46 / 12.55 (0) | 8.29 / 14.93 (0) |
-| **5 MB, one line, wrapped at the prose measure** | | | | | |
-| open (ms) | 102 | 165 | 84 | 164 | 180 |
-| scroll down, 2 rows a frame | 5.01 / 8.49 (0) | 7.94 / 13.39 (0) | 4.79 / 22.48 (1) | 8.55 / 23.48 (2) | 11.59 / 29.54 (1) |
-| scroll down, 10 rows a frame | 6.01 / 9.73 (0) | 11.23 / 13.15 (0) | 5.51 / 5.9 (0) | 12.37 / 15.82 (0) | 13.32 / 15.92 (0) |
-| scroll down, a page a frame | 11.78 / 13.46 (0) | 15.33 / 17.17 (12) | 10.26 / 11.03 (0) | 17.33 / 21.74 (167) | 19.72 / 25.64 (237) |
-| scroll up, a page a frame | 10.85 / 142.31 (1) | 13.31 / 182.44 (4) | 10.96 / 127.88 (1) | 16.82 / 232.54 (134) | 19.16 / 257.26 (234) |
-| scroll up, 2 rows a frame | 4.67 / 5.36 (0) | 6.53 / 9.61 (0) | 5.43 / 6.02 (0) | 8.44 / 10.26 (0) | 12.15 / 14.59 (0) |
-| jump to the end (ms) | 343.3 | 493.1 | 374.8 | 586.9 | 653.3 |
-| typing at the end | 8.57 / 9.99 (0) | 12.69 / 19.99 (36) | 6.06 / 12.23 (0) | 7.6 / 24.68 (4) | 8.62 / 28.64 (4) |
-| **5 MB, one line, not wrapped** | | | | | |
-| open (ms) | 112 | 148 | 116 | 133 | 186 |
-| scroll down, 2 rows a frame | 4.14 / 5.34 (0) | 8.32 / 20.81 (1) | 4.77 / 16.6 (0) | 9.36 / 19.9 (2) | 10.52 / 28.24 (1) |
-| scroll down, 10 rows a frame | 4.18 / 4.63 (0) | 5.78 / 6.36 (0) | 6.78 / 10.54 (0) | 6.54 / 7.76 (0) | 7.48 / 12.42 (0) |
-| scroll down, a page a frame | 6.65 / 8.29 (0) | 8.18 / 10.04 (0) | 4.8 / 5.25 (0) | 9.09 / 11.09 (0) | 7.62 / 17.17 (1) |
-| scroll up, a page a frame | 4.45 / 5.1 (0) | 5.42 / 6.61 (0) | 4.8 / 8.15 (0) | 6.74 / 7.74 (0) | 10.09 / 11.56 (0) |
-| scroll up, 2 rows a frame | 4.39 / 5.69 (0) | 5.18 / 8.11 (0) | 6.85 / 7.9 (0) | 10.02 / 11.44 (0) | 7.21 / 17.49 (3) |
-| jump to the end (ms) | 4.5 | 5.8 | 5.3 | 4.1 | 7.6 |
-| typing at the end | 5.2 / 7.26 (0) | 5.12 / 6.24 (0) | 6.69 / 7.94 (0) | 3.61 / 4.33 (0) | 3.96 / 4.78 (0) |
-| **100 MB, short lines, two views of one state** | | | | | |
-| typing in one | 7.47 / 15.18 (0) | 9.8 / 14.01 (0) | 7.31 / 14.25 (0) | 9.46 / 48.96 (6) | 6.2 / 47.64 (6) |
+| | A1 | A2 | A3 | B1 | C1 | C2 | D1 |
+|---|---|---|---|---|---|---|---|
+| **100 MB, short lines, wrapped at the prose measure** | | | | | | | |
+| open (ms) | 428 | 672 | 679 | 412 | 681 | 768 | 887 |
+| scroll down, 2 rows a frame | 4.21 / 15.57 (0) | 10.14 / 43.27 (1) | 7.27 / 25.29 (3) | 6.41 / 14.62 (0) | 9.7 / 26.65 (1) | 8.47 / 26.02 (2) | 12.37 / 29.63 (3) |
+| scroll down, 10 rows a frame | 6.78 / 9.16 (0) | 7.4 / 11.28 (0) | 10.9 / 13.54 (0) | 4.48 / 5.13 (0) | 7.32 / 9.11 (0) | 11.77 / 15.28 (0) | 9 / 15.97 (0) |
+| scroll down, a page a frame | 4.68 / 6.83 (0) | 10.53 / 14.12 (0) | 7.67 / 12.26 (0) | 4.62 / 5.06 (0) | 10 / 12.47 (0) | 11.72 / 13.74 (0) | 9.31 / 11.55 (0) |
+| scroll up, a page a frame | 5.31 / 11.84 (0) | 8.25 / 9.95 (0) | 10.4 / 12.33 (0) | 7.11 / 8 (0) | 7.75 / 9.83 (0) | 9.56 / 15.7 (0) | 12.97 / 16.03 (0) |
+| scroll up, 2 rows a frame | 6.61 / 8.57 (0) | 9.22 / 11.11 (0) | 6.96 / 11.96 (0) | 4.41 / 6.48 (0) | 9.45 / 11.91 (0) | 11.51 / 13.44 (0) | 12.48 / 15.74 (0) |
+| jump to the end (ms) | 5.1 | 7.1 | 10.5 | 4.9 | 11.5 | 17.9 | 13.2 |
+| typing at the end | 8.45 / 10.57 (0) | 12.21 / 15.02 (0) | 13.97 / 18.4 (5) | 8.25 / 10.57 (0) | 9.35 / 19.97 (3) | 10.71 / 21.56 (3) | 9.06 / 31.1 (5) |
+| **100 MB, short lines, not wrapped** | | | | | | | |
+| open (ms) | 370 | 444 | 627 | 379 | 579 | 654 | 762 |
+| scroll down, 2 rows a frame | 4.61 / 20.59 (1) | 9.81 / 21.66 (2) | 7.09 / 26.67 (2) | 6.36 / 14.29 (0) | 7.33 / 22.06 (2) | 10.06 / 34.05 (1) | 12.36 / 33.65 (13) |
+| scroll down, 10 rows a frame | 4.75 / 5.77 (0) | 6.66 / 8.15 (0) | 10.59 / 12.67 (0) | 4.59 / 5.35 (0) | 10.07 / 12.34 (0) | 10.8 / 13.17 (0) | 9.21 / 16.3 (0) |
+| scroll down, a page a frame | 7.07 / 8.86 (0) | 10.09 / 11.75 (0) | 7.53 / 9.8 (0) | 4.74 / 5.54 (0) | 7.46 / 9.16 (0) | 8.4 / 10.75 (0) | 12.47 / 61.89 (8) |
+| scroll up, a page a frame | 5.28 / 6.24 (0) | 7.82 / 14.58 (0) | 10.58 / 12.84 (0) | 6.79 / 9.38 (0) | 11.97 / 14.64 (0) | 12.12 / 14.48 (0) | 13.35 / 62.22 (32) |
+| scroll up, 2 rows a frame | 4.39 / 6.13 (0) | 10.79 / 14.87 (0) | 7.1 / 8.43 (0) | 4.5 / 5.23 (0) | 7.45 / 9.02 (0) | 11.98 / 15.23 (0) | 12.78 / 33.9 (13) |
+| jump to the end (ms) | 7 | 7.9 | 10.3 | 5.5 | 16.1 | 18.2 | 13.9 |
+| typing at the end | 6.46 / 8.22 (0) | 14.31 / 21.29 (13) | 13.2 / 16.31 (0) | 8.01 / 8.84 (0) | 9.46 / 12.55 (0) | 8.29 / 14.93 (0) | 8.69 / 17.83 (1) |
+| **5 MB, one line, wrapped at the prose measure** | | | | | | | |
+| open (ms) | 102 | 167 | 165 | 84 | 164 | 180 | 200 |
+| scroll down, 2 rows a frame | 5.01 / 8.49 (0) | 7.24 / 23.61 (1) | 7.94 / 13.39 (0) | 4.79 / 22.48 (1) | 8.55 / 23.48 (2) | 11.59 / 29.54 (1) | 11.08 / 52.75 (39) |
+| scroll down, 10 rows a frame | 6.01 / 9.73 (0) | 11.4 / 13.26 (0) | 11.23 / 13.15 (0) | 5.51 / 5.9 (0) | 12.37 / 15.82 (0) | 13.32 / 15.92 (0) | 12.73 / 35.87 (41) |
+| scroll down, a page a frame | 11.78 / 13.46 (0) | 10.05 / 16.87 (1) | 15.33 / 17.17 (12) | 10.26 / 11.03 (0) | 17.33 / 21.74 (167) | 19.72 / 25.64 (237) | 21.43 / 29.88 (240) |
+| scroll up, a page a frame | 10.85 / 142.31 (1) | 12.05 / 149.07 (1) | 13.31 / 182.44 (4) | 10.96 / 127.88 (1) | 16.82 / 232.54 (134) | 19.16 / 257.26 (234) | 20.36 / 237.04 (238) |
+| scroll up, 2 rows a frame | 4.67 / 5.36 (0) | 4.96 / 5.5 (0) | 6.53 / 9.61 (0) | 5.43 / 6.02 (0) | 8.44 / 10.26 (0) | 12.15 / 14.59 (0) | 9.46 / 16.44 (0) |
+| jump to the end (ms) | 343.3 | 397.3 | 493.1 | 374.8 | 586.9 | 653.3 | 687.8 |
+| typing at the end | 8.57 / 9.99 (0) | 13.07 / 18.18 (6) | 12.69 / 19.99 (36) | 6.06 / 12.23 (0) | 7.6 / 24.68 (4) | 8.62 / 28.64 (4) | 6.93 / 28.13 (4) |
+| **5 MB, one line, not wrapped** | | | | | | | |
+| open (ms) | 112 | 120 | 148 | 116 | 133 | 186 | 184 |
+| scroll down, 2 rows a frame | 4.14 / 5.34 (0) | 7.58 / 18.52 (2) | 8.32 / 20.81 (1) | 4.77 / 16.6 (0) | 9.36 / 19.9 (2) | 10.52 / 28.24 (1) | 11.22 / 23.89 (1) |
+| scroll down, 10 rows a frame | 4.18 / 4.63 (0) | 3.97 / 5.33 (0) | 5.78 / 6.36 (0) | 6.78 / 10.54 (0) | 6.54 / 7.76 (0) | 7.48 / 12.42 (0) | 7.39 / 15.72 (0) |
+| scroll down, a page a frame | 6.65 / 8.29 (0) | 3.86 / 4.65 (0) | 8.18 / 10.04 (0) | 4.8 / 5.25 (0) | 9.09 / 11.09 (0) | 7.62 / 17.17 (1) | 10.55 / 12.98 (0) |
+| scroll up, a page a frame | 4.45 / 5.1 (0) | 5.58 / 6.86 (0) | 5.42 / 6.61 (0) | 4.8 / 8.15 (0) | 6.74 / 7.74 (0) | 10.09 / 11.56 (0) | 10.65 / 14.55 (0) |
+| scroll up, 2 rows a frame | 4.39 / 5.69 (0) | 4.29 / 5.49 (0) | 5.18 / 8.11 (0) | 6.85 / 7.9 (0) | 10.02 / 11.44 (0) | 7.21 / 17.49 (3) | 7.42 / 9.25 (0) |
+| jump to the end (ms) | 4.5 | 2.4 | 5.8 | 5.3 | 4.1 | 7.6 | 8.8 |
+| typing at the end | 5.2 / 7.26 (0) | 3.76 / 5.62 (0) | 5.12 / 6.24 (0) | 6.69 / 7.94 (0) | 3.61 / 4.33 (0) | 3.96 / 4.78 (0) | 3.8 / 5.85 (0) |
+| **100 MB, short lines, two views of one state** | | | | | | | |
+| typing in one | 7.47 / 15.18 (0) | 8.75 / 45.03 (1) | 9.8 / 14.01 (0) | 7.31 / 14.25 (0) | 9.46 / 48.96 (6) | 6.2 / 47.64 (6) | 6.32 / 91.38 (3) |
 
-C1 and C2 ran while other programs kept the machine busy (ten Python processes, Ghostscript, another app's renderer;
-load average 8 to 16), so they are not comparable with the rest. **What C's change is worth**, measured paired (one
+C1, C2 and D1 ran while other programs kept the machine busy (ten Python processes, Ghostscript, another app's
+renderer; load average 8 to 27), so they are not comparable with the rest; **the committed build (D) was only measured
+under that load**, the machine not becoming quiet again that day. In C1 and C2 the keystrokes over budget at the prose
+measure (3 and 4 in each) were the ones that wrap onto a new last row, which scrolls every row: C put about 45 rows on
+the canvas one by one; D draws and puts the whole frame, as A did for every keystroke (D1, at load 27: of the
+keystrokes over budget, 3 of 5 and 4 of 4 were such whole frames). **What C's change is worth**, measured paired (one
 window, typing at the end of the file in alternating blocks of 50 keystrokes, 300 each way, load average about 27):
 the 100 MB file 8.3 ms median (p95 23.8) with only the changed rows put on the canvas, against 11.8 (p95 18.7) with the
 whole frame; the 5 MB line 8.5 (9.5) against 12.3 (13.8). Two views of one state: typing in one, both repainted, the
@@ -629,18 +641,20 @@ the 100 MB file and took about 2 s a keystroke on the 5 MB line wrapped.
 
 **Against §6's criteria:**
 
-1. **Pass, with one case to watch.** Open: the 100 MB file in 0.37 to 0.77 s, the 5 MB line in 0.08 to 0.19 s, the
-   window and first paint included. Scrolling: in the quietest runs (A1, B1), every speed has a median frame of 4 to
-   12 ms and at most 1 frame of 240 over budget: a single frame, or the first scroll up from the middle of the 5 MB
-   line, which wraps the line's beginning once (130 to 260 ms in every run). The case to watch is the 5 MB line
+1. **Pass on a machine not otherwise busy, except one case, which is the owner's call.** Open: the 100 MB file in
+   0.37 to 0.77 s, the 5 MB line in 0.08 to 0.19 s, the window and first paint included (0.89 and 0.20 s for D1, at
+   load 27). Scrolling (the same code in A to D): in the quietest runs (A1, B1), every speed has a median frame of 4
+   to 12 ms and at most 1 frame of 240 over budget: a single frame, or the first scroll up from the middle of the 5
+   MB line, which wraps the line's beginning once (130 to 260 ms in every run). The case to watch is the 5 MB line
    wrapped scrolled a page a frame (a screen of full rows drawn each frame, the most text a frame holds: about 3,500
    characters): 10 to 15 ms median at moderate load, with 12 frames of 240 over in A3, and over budget in most frames
-   (17 to 20 ms median) while the machine was busy (C1, C2). Its cost is drawing that much text on the processor;
-   whether Skia would draw it faster is not measured.
-2. **Pass.** Typing at the end of the 100 MB file: a median of 6.5 to 14 ms in every run, 8.3 to 10.7 for build C
-   under heavy load; at most 5 of 300 keystrokes over budget except one run of build A (13, during contention). The
-   model and the layout take about 0.2 ms of it, the frame drawn in an image about 2 ms; the rest is putting it on the
-   window.
+   (17 to 21 ms median) while the machine was busy (C1, C2, D1; in D1 the slower speeds of that line dropped frames
+   too, 39 to 41 of 240). Its cost is drawing that much text on the processor; whether Skia would draw it faster is
+   not measured. All of this is for a view 1100 by 800 (about 33 rows): a taller or wider window draws more text in
+   that case, in proportion.
+2. **Pass.** Typing at the end of the 100 MB file: a median of 6.5 to 14 ms in every run, 8.3 to 10.7 for builds C
+   and D under heavy load; at most 5 of 300 keystrokes over budget except A2 (13, unwrapped). The model and the
+   layout take about 0.2 ms of it, the frame drawn in an image about 2 ms; the rest is putting it on the window.
 3. **Recorded, not passed: committed text works, composition is not shown inline.** `ime-probe.rkt` calls on the
    canvas's view, in-process, what an input method calls: `setMarkedText:` ("にほんご") is accepted and reported
    (`hasMarkedText`), but the composition never reaches the view: `racket/gui` treats it as a dead key and shows it
@@ -657,8 +671,8 @@ the 100 MB file and took about 2 s a keystroke on the 5 MB line wrapped.
    its own scroll position.
 
 **Deferred** (to Phase 3 unless said): a horizontal scroll when unwrapped (the caret past the view's width is not shown);
-selecting with the mouse, the clipboard, undo keys; inline composition (criterion 3); the appearance changing while a
-view is shown repaints only on the next full frame; one-time costs: jumping to the end of the 5 MB line wrapped lays out
+selecting with the mouse, the clipboard, undo keys; inline composition (criterion 3); the view is not told when the
+appearance changes (its next frame is drawn whole, in the new colors); one-time costs: jumping to the end of the 5 MB line wrapped lays out
 the whole line (0.34 to 0.65 s), and the first scroll up from the middle of it wraps the line's beginning (130 to 260 ms)
 (a background layout pass would hide both); mixed Latin and CJK rows; the two frame images (about 2200 by 1700 pixels
 each at 2x, 15 MB each); collections of 10 to 110 ms over a run, spread over frames (a few frames over budget held

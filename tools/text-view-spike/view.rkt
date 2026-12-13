@@ -208,20 +208,13 @@
          (if (>= shift 0)
              (paint-rows g w specs (- H shift) H)
              (paint-rows g w specs 0 (+ pad-y (- shift))))]
-        [(and blit? (eq? shift 'damage) last-specs)
-         ;; the last frame; then each row whose spec changed, and where a row was and is no more
-         (draw-image! g old 0 0)
-         (define now (for/hash ([sp (in-list specs)]) (values (spec-y sp) sp)))
-         (define dirty
-           (sort (remove-duplicates
-                  (append (for/list ([sp (in-list specs)]
-                                     #:unless (equal? sp (hash-ref last-specs (spec-y sp) #f)))
-                            (spec-y sp))
-                          (for/list ([y (in-hash-keys last-specs)] #:unless (hash-ref now y #f)) y)))
-                 <))
-         (set! last-kind (length dirty))
-         (set! last-dirty dirty)
-         (for ([y (in-list dirty)]) (paint-rows g w specs y (+ y lh)))]
+        [(and blit? (eq? shift 'damage) last-specs (dirty-rows specs))
+         => (lambda (dirty)
+              ;; the last frame; then each row whose spec changed, and where a row was and is no more
+              (draw-image! g old 0 0)
+              (set! last-kind (length dirty))
+              (set! last-dirty dirty)
+              (for ([y (in-list dirty)]) (paint-rows g w specs y (+ y lh))))]
         [else (set! last-kind 'whole) (paint-rows g w specs 0 H)])
       (set! last-specs (for/hash ([sp (in-list specs)]) (values (spec-y sp) sp)))
       (vector-set! frames 0 new)
@@ -229,6 +222,20 @@
       (set! shift 0)
       new)
     (define/public (invalidate!) (set! shift #f))
+    ;; The ys of the rows whose spec differs from the last frame's at the same y, and where a row
+    ;; was and is no more; or #f past max-dirty-rows, when the view scrolled under the edit (a
+    ;; keystroke that wraps onto a new last row moves every row up): then one whole frame, drawn
+    ;; and put on the canvas in one call, is cheaper than many rows each put there on its own.
+    (define max-dirty-rows 6)
+    (define (dirty-rows specs)
+      (define now (for/hash ([sp (in-list specs)]) (values (spec-y sp) sp)))
+      (define dirty
+        (remove-duplicates
+         (append (for/list ([sp (in-list specs)]
+                            #:unless (equal? sp (hash-ref last-specs (spec-y sp) #f)))
+                   (spec-y sp))
+                 (for/list ([y (in-hash-keys last-specs)] #:unless (hash-ref now y #f)) y))))
+      (and (<= (length dirty) max-dirty-rows) (sort dirty <)))
     ;; the text, the selection or the scroll changed: unless the frame is to be drawn whole already
     (define (damage!) (when shift (set! shift 'damage)))
 

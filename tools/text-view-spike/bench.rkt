@@ -23,7 +23,7 @@
 ;;             putting the flushed frame on the display (at most one refresh, 8 to 16 ms).
 ;;   2 views   the same with two views of one state in one window, both repainted per keystroke.
 (require "no-front-unless.rkt")      ; first: the window must not take keyboard focus (unless `front`)
-(require racket/class racket/gui/base racket/list racket/math racket/format racket/file racket/system
+(require racket/class racket/gui/base racket/list racket/string racket/math racket/format racket/file racket/system
          racket/runtime-path
          "view.rkt" "layout.rkt" "../../rackmac-text/main.rkt")
 
@@ -79,13 +79,23 @@
       (define g (current-gc-milliseconds))
       (step!)
       (for ([v vs]) (send v refresh-now))
-      (cons (- (now) t) (- (current-gc-milliseconds) g))))
-  (set! last-gc-overruns (count (lambda (w) (and (> (car w) budget) (> (cdr w) 0))) work))
+      (list (- (now) t) (- (current-gc-milliseconds) g) (send (car vs) last-frame-kind))))
+  (set! last-gc-overruns (count (lambda (w) (and (> (car w) budget) (> (cadr w) 0))) work))
+  ;; how each frame over budget was made: 'whole, 'moved, or the number of rows drawn
+  (set! last-over-kinds (for/list ([w work] #:when (> (car w) budget)) (caddr w)))
   (values (map car work) (- (current-gc-milliseconds) gc0)))
 (define last-gc-overruns 0)
+(define last-over-kinds '())
 
 (define (report label xs gc)
-  (printf "  ~a: ~a (~a of them with a collection); GC ~a ms\n" label (summary xs) last-gc-overruns gc))
+  (printf "  ~a: ~a (~a of them with a collection); GC ~a ms\n" label (summary xs) last-gc-overruns gc)
+  ;; how they were made: moved (a scroll), whole, or the number of rows drawn
+  (unless (null? last-over-kinds)
+    (printf "    frames over budget: ~a\n"
+            (string-join (for/list ([k (remove-duplicates last-over-kinds)])
+                           (format "~a ~a" (count (lambda (x) (equal? x k)) last-over-kinds)
+                                   (if (number? k) (format "drew ~a row~a" k (if (= k 1) "" "s")) k)))
+                         ", "))))
 
 (define (measure-file path label #:prose? prose?)
   (collect-garbage) (collect-garbage)
