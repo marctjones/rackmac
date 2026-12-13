@@ -795,10 +795,28 @@ whole suite, one file at a time (173 files under `tests/`, each alone with a 240
 entry points): every file passes, 1,949 test cases; the Docling corpus checks skipped as usual without
 `RACKMAC_DOCLING_CORPUS`.
 
-*Not verified:* Tab, Return and Escape in a window that is shown, with the person's own keys (no keystrokes were sent:
-the tests drive `on-char` directly, and gui-lib's source says the canvas gets them); whether Tab to a row below the
-visible part of Settings' scrolling panel scrolls it into view (`racket/gui`'s panel does not promise to); input
-methods in the field (criterion 3's gap, §2, applies here as in the document view).
+*Also checked, outside the tests:* a control's `'transparent` canvas repaints cleanly (a checkbox and a hovered button
+drawn offscreen by AppKit's caching display, changed, changed back: the window's pixels return to the first image); no
+test file's log in the sweep holds a contract violation or a stack trace (a paint-time error does not fail a test); the
+four packages copy-installed into a private add-on folder, as `build-mac-app.rkt` does, build, and the installed
+`rackmac` makes the Settings dialog with `rackmac-text` from the installed package.
+
+*Not verified:*
+- **The scroll wheel over a control.** gui-lib's Cocoa canvas claims every wheel event it is sent
+  (`wx/cocoa/canvas.rkt`, `definitely-wants-event?`: #t for any canvas that is not a panel), and `control%` does not
+  use it, so with the pointer over a control Settings' scrolling body probably does not scroll; over the gaps between
+  rows the panel behaves as it did. A wheel event synthesized offscreen moved neither, so the probe could not tell. If a person
+  finds it so, the fix is for `control%` to hand an unused wheel event to the nearest scrolling panel, which needs a
+  way to scroll a `racket/gui` panel that its public API does not offer; first to settle on the next surface.
+- **Command keys in a field**, read from gui-lib's source, not tried live: the menu bar's `performKeyEquivalent:` sends
+  a Command key to the key window's first responder (`wx/cocoa/menu-bar.rkt`), so in a dialog Command-V reaches the
+  focused field. In the main window, where the menu bar's own shortcuts are handled first (Edit > Paste), the find
+  row must check this before it relies on it.
+- **Tab, Return and Escape in a window that is shown**, with the person's own keys (no keystrokes were sent: the
+  tests drive `on-char` directly, and gui-lib's source says the canvas gets them); **which control has the focus when
+  Settings opens** (if it is the first checkbox, a stray Space toggles it); whether Tab to a row below the visible part
+  of the scrolling panel scrolls it into view (`racket/gui`'s panel does not promise to); input methods in the field
+  (criterion 3's gap, §2, applies here as in the document view).
 
 *Deferred:* the caret does not blink; no double-click to select a word in a field, and no scrolling while dragging
 past its edge; the list has one column and one selection (`bench-table%` keeps the multi-column rows); the tabs have
