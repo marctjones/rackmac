@@ -104,7 +104,8 @@ an extension.
    the loader, the file safety net (recovery, external change), and the native drawing. It is small, and it stays
    Racket.
 3. **The surface stays native.** Registries drawn by native controls, as `PRODUCT.md` decides; documents are the only
-   buffers. No Emacs names, keys or glossary.
+   buffers. No Emacs names, keys or glossary. _Superseded in part 2026-12-13:_ the owner chose a Skia-rendered surface
+   instead of native controls (`docs/TEXT-ENGINE-DESIGN.md` §6); how far it reaches is that document's §10 question 5.
 4. **The first-party extensions ship inside the app** (`rackmac/ext/` or equivalent) and load the same way a user's
    do, so the loader, unload and reload are exercised every launch.
 5. **Pre-v1.0, macOS first,** as before. Nothing here asks for a 1.0 or for Windows work.
@@ -319,7 +320,8 @@ Neither gap is a missing mechanism. Each is a mechanism that core uses and an ex
   `table-document%`) and the `.docx` view use exactly this. **What is closed** is everything around it, in §10.3.
 
 Neither host needs a new drawing technology. A self-drawn toolkit (Skia, `docs/UI-DESIGN.md` §5.1, #249 iceboxed) would
-not close either gap: a surface with nowhere to be placed is as stuck as a native one.
+not close either gap: a surface with nowhere to be placed is as stuck as a native one. (That still holds after the
+owner's 2026-12-13 decision to move to Skia, `docs/TEXT-ENGINE-DESIGN.md` §6: the hosts are needed whatever draws them.)
 
 ### 10.2 G2: a sidebar section host
 
@@ -440,7 +442,8 @@ Phase 0a). M3 did not hold.
 ### 10.5 New questions for the owner (they continue §7)
 
 6. May an extension's document provider paint its own view (§10.3 point 4), or only describe a panel?
-7. Should hosted sidebar sections wait for the bench's accessibility bridge (E10, #399), or ship first and inherit it?
+7. ~~Should hosted sidebar sections wait for the bench's accessibility bridge (E10, #399)?~~ Follows from the owner's
+   2026-12-13 decision that accessibility is not worth keeping native controls for: ship first, do not wait.
 
 ### 10.6 Not verified
 

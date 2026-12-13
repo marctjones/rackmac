@@ -6,10 +6,11 @@ Start the next session from this page, then `docs/TEXT-ENGINE-DESIGN.md` §8 (th
 
 ## State of the repo
 
-- **`main`** is at `5d1dd10`, pushed, in sync with `origin/main`. On it since the last handoff: `c21817e` (PLATFORM-DESIGN
-  §10, the two hosts) and `5d1dd10` (TEXT-ENGINE-DESIGN plus links from DESIGN.md, PLATFORM-DESIGN and TRACKS).
-- **Branch `phase0-seam`** (local only, in the main checkout, no worktree) holds Phase 0a, committed as `671193d`, plus
-  this page's test result. Not merged into `main` and not pushed.
+- **`main`** is at `ce1c5a1` (plus this page's update), pushed, in sync with `origin/main`. On it since the last
+  handoff: `c21817e` (PLATFORM-DESIGN §10, the two hosts), `5d1dd10` (TEXT-ENGINE-DESIGN plus links from DESIGN.md,
+  PLATFORM-DESIGN and TRACKS), and **Phase 0a, merged 2026-12-13** as `ce1c5a1` (branch `phase0-seam`: `671193d`, the
+  code, and `ae0b1a0`, this page). The branch is deleted; it was never pushed. `main` had not moved since the branch was
+  cut, so the merged tree is the tested one.
 - Full local test run on `main` at `665eb23` (this session, one file at a time): 167 files, **1,878 tests, all passing**.
 - Full run on `phase0-seam` at `671193d` (one file at a time, the Scribble files with `-j 1`): 168 files, **1,890 tests,
   all passing** (1,878, plus 13 in `seam-test.rkt`, less the one Matters test removed).
@@ -20,11 +21,14 @@ Start the next session from this page, then `docs/TEXT-ENGINE-DESIGN.md` §8 (th
 
 - **The order of the text-engine work (TEXT-ENGINE-DESIGN §10 question 1): approved.** The seam first (Phase 0), the
   pure model package `rackmac-text/` alongside it (Phase 1), the renderer spike last (Phase 2).
-- Native controls stay for the window's chrome (no Skia toolkit); the reasoning is in the conversation summary below and
-  in PLATFORM-DESIGN §10.1.
+- ~~Native controls stay for the window's chrome (no Skia toolkit).~~ **Reversed 2026-12-13** (the owner, 2026-12-13: "We definitely want to move to a skia base[d] rendere[r] instead of using native controls. the accessibility features are not wor[t]h it.")
+  Rackmac moves to a Skia-rendered surface in place of native controls, and accessibility (VoiceOver, the native text
+  services) is not a reason to keep them. This settles TEXT-ENGINE-DESIGN §10 questions 2 and 3 and changes its §6;
+  PLATFORM-DESIGN principle 3 and UI-DESIGN's scope rule carry a note.
 
-Still waiting on the owner: PLATFORM-DESIGN §7 questions 1, 3, 4, 5 and §10.5 questions 6 and 7; TEXT-ENGINE-DESIGN §10
-questions 2 to 4.
+Still waiting on the owner: PLATFORM-DESIGN §7 questions 1, 3, 4, 5 and §10.5 question 6; TEXT-ENGINE-DESIGN §10
+question 4 and the new question 5 (how far the Skia move reaches, and when); `docs/PRODUCT.md`'s "Native controls" line,
+which only the owner edits.
 
 ## What was done
 
@@ -73,8 +77,7 @@ questions 2 to 4.
 
 ## What is next
 
-1. **Merge `phase0-seam` into `main`** in the usual way (the lead merges with `git merge`, no pull request) and push,
-   with the owner's go-ahead. The branch is committed and its full suite passes.
+1. ~~**Merge `phase0-seam` into `main`**~~ Done 2026-12-13 (`ce1c5a1`, pushed).
 2. **Phase 0b** (TEXT-ENGINE-DESIGN §8): route `commands.rkt`'s ~90 buffer calls and the other core modules through the
    seam; contracts on the rest of `rackmac/api`; move `library/linked-from.rkt` onto the seam. Phase 0's "done when" is
    met only after this.

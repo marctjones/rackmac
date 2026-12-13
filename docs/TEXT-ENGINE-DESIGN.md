@@ -185,9 +185,26 @@ own scroll position, and optionally its own folds (a field keyed by view).
   VoiceOver nothing either. A new view loses nothing here and is the first chance to gain it. That is the main point in
   §6's choice.
 
-## 6. The renderer: a choice to make in a spike, not now
+## 6. The renderer
 
-Layers 1 to 4 are the same whichever is chosen.
+**Decided 2026-12-13** (the owner, 2026-12-13: "We definitely want to move to a skia base[d] rendere[r] instead of using native controls. the accessibility features are not wor[t]h it.") **Option (A), drawn by Rackmac, on Skia** rather than `racket/draw`. (B) is
+dropped, and with it the case for it below: VoiceOver and the native text services are not worth keeping native
+controls for. What this changes:
+
+- **The spike** (Phase 2) is no longer (A) against (B). It is one Skia canvas, plain text, against criteria 1, 2, 4 and
+  6 below. Criterion 5 (VoiceOver) is dropped. Criterion 3 (input methods) stays a criterion, because it is typing, not
+  accessibility: a Japanese or Chinese user cannot type without it. Missing it means Phase 3 waits for it, not that
+  Skia is dropped.
+- **Skia from Racket.** The owner's earlier work is in `~/Documents/GitHub/skiaracket` (`racket-skia`,
+  `skia-natipkgs`). UI-DESIGN §5.1 noted on 2026-09-25 that its binaries are macOS-arm64 and iOS only, that its
+  `gui/COVERAGE.md` lists `editor-canvas%` as missing, and that its `REVIEW.md` asks for a re-architecture. **Not
+  re-checked** for this decision. The spike's first step is to find out what it can draw today.
+- **Rebuilding what `text%` and AppKit give free** (§9) is now certain work, not a risk to weigh: clipboard formats,
+  drag and drop, printing, input methods, and, outside the editor, every control the chrome would lose.
+- **How far it reaches is not yet written down** (question 5, §10): the document surface only, or the window's chrome
+  as well (toolbar, tabs, sidebar, find row, dialogs, menus), and in what order.
+
+The table below is kept as the reasoning that was weighed.
 
 | | **(A)** A canvas drawn by Rackmac (`racket/draw`), as DESIGN.md §8 planned | **(B)** The Racket model drives TextKit 2 (`NSTextView`) through the FFI |
 |---|---|---|
@@ -246,7 +263,8 @@ engine can say yes. Without both, a new engine's documents would lose Find, line
 conformance test edits, groups undo, maps a marker through edits and reads lines without one `send`, no gate in core
 names a class, and Matters itself uses only these functions.
 
-**Phase 0a, built 2026-12-12 on branch `phase0-seam`** (conformance test `tests/seam-test.rkt`):
+**Phase 0a, built 2026-12-12 on branch `phase0-seam`, merged into `main` 2026-12-13 (`ce1c5a1`)** (conformance test
+`tests/seam-test.rkt`; full suite 1,890 tests passing on the branch tip, which is the merged tree):
 - `rackmac/buffer-api.rkt`, exported from `rackmac/api`: `buffer-path`, `buffer-read-only-reason`, `buffer-length`,
   `buffer-substring`, `replace-range!` (one undo step; `#f` when the document refuses), `call-with-edit-group`,
   `buffer-selection`, `set-buffer-selection!`, lines numbered from 1, and `text-buffer?`. These are the first API exports
@@ -305,11 +323,15 @@ that survive edits and decorations for extensions (Phase 4).
 
 1. ~~Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?~~ **Decided 2026-12-12
    (owner): yes, seam first, the model package alongside, the renderer last.** Phase 0 started the same day (§8, Phase 0a).
-2. Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule, which keeps custom painting to
-   surfaces that are Rackmac's own? The editor surface is already listed as one, so it seems so, but it is the owner's rule.
-3. Which matters more if the spike cannot satisfy both: VoiceOver and the system's text services (B), or full control (A)?
+2. ~~Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule?~~ **Decided 2026-12-13
+   (owner): yes, and on Skia** (§6).
+3. ~~Which matters more: VoiceOver and the system's text services (B), or full control (A)?~~ **Decided 2026-12-13
+   (owner): full control; "the accessibility features are not worth it"** (§6).
 4. Where does this sit against PLATFORM-DESIGN's steps 3 and 4 (the sidebar host and document providers)? Phase 3 needs
    step 4's interface, so step 4 must come first or alongside.
+5. **New, 2026-12-13.** How far does the move to Skia reach, and when? Only the document surface (the editor canvas,
+   Phase 2 onward), or the window's chrome too (toolbar, tabs, sidebar, find row, status bar, dialogs; the menu bar
+   is the system's), and does the chrome move before, with or after the text engine?
 
 ## 11. Verified and not verified
 
