@@ -52,6 +52,10 @@ owner, and how the sessions work together._
   3. #525's second half: what runs New Note at launch (not reproduced; the missing-folder half is merged).
   4. Notes: the app wiring of the new library (#521); the rest of v0.4's issues.
   5. Track 3: `tfs-panels-sidebar` (#460) and Show Definition behind its setting (Opus, medium).
+- **Direction restated 2026-12-12 (owner):** the platform is the product's base. Rackmac is a modern replacement for
+  Emacs (small core, commands, modes, hooks, live Racket extensions), and the lawyer and professional features are to be
+  implemented as extensions on it. Today they are core modules. [PLATFORM-DESIGN.md](PLATFORM-DESIGN.md) lists the
+  gaps (G1–G8), proposes the boundary and the order of work, and waits on the owner's decisions in its §7.
 - **How to lead cheaply.** One fresh session per piece; the lead merges after one combined run with the owner's
   go-ahead, closes issues, updates this page, and hands over before its context gets large.
 
