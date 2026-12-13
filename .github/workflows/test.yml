@@ -27,7 +27,7 @@ env:
   # Everything `raco make` has to compile, as before. tests/ and tools/ are included so the shards
   # and the app build start from compiled files.
   COMPILE_GLOBS: >-
-    rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt
+    rackmac/*.rkt rackmac/ui/*.rkt rackmac/ui/controls/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt
     rackmac/table/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
