@@ -18,7 +18,7 @@
 ;;   supported as lines; their text is kept).
 ;; - Bytes that are not UTF-8 are replaced by U+FFFD when a text is made from bytes, chunk by chunk,
 ;;   unless #:invalid 'error is given.
-(require racket/list)
+(require racket/list racket/unsafe/ops)
 (provide text? empty-text string->text bytes->text
          text-length text-byte-length text-line-count
          text->string text->bytes text-ref-string text-char-ref
@@ -66,23 +66,27 @@
 
 ;; ---- bytes helpers ----------------------------------------------------------------------------
 
-(define (start-byte? b) (not (= (bitwise-and b #xC0) #x80)))
+(define (start-byte? b) (not (unsafe-fx= (unsafe-fxand b #xC0) #x80)))
 
+;; The scans below read bytes inside bounds they have checked (start <= end <= length), so they
+;; use unsafe fixnum operations: these loops are most of what a lookup costs.
 (define (count-newlines bs start end)
   (let loop ([i start] [n 0])
-    (if (= i end) n (loop (add1 i) (if (eqv? (bytes-ref bs i) 10) (add1 n) n)))))
+    (if (unsafe-fx= i end) n (loop (unsafe-fx+ i 1) (if (unsafe-fx= (unsafe-bytes-ref bs i) 10) (unsafe-fx+ n 1) n)))))
 
 (define (count-chars bs start end)
   (let loop ([i start] [n 0])
-    (if (= i end) n (loop (add1 i) (if (start-byte? (bytes-ref bs i)) (add1 n) n)))))
+    (if (unsafe-fx= i end) n (loop (unsafe-fx+ i 1) (if (start-byte? (unsafe-bytes-ref bs i)) (unsafe-fx+ n 1) n)))))
 
 ;; The byte index of the k-th character of bs (k may be the character count).
 (define (char->byte bs k)
   (define len (bytes-length bs))
   (let loop ([i 0] [c 0])
-    (cond [(= i len) i]
-          [(start-byte? (bytes-ref bs i)) (if (= c k) i (loop (add1 i) (add1 c)))]
-          [else (loop (add1 i) c)])))
+    (cond [(unsafe-fx= i len) i]
+          [(start-byte? (unsafe-bytes-ref bs i)) (if (unsafe-fx= c k) i (loop (unsafe-fx+ i 1) (unsafe-fx+ c 1)))]
+          [else (loop (unsafe-fx+ i 1) c)])))
+;; The same in a leaf; a chunk with as many characters as bytes is ASCII and needs no scan.
+(define (leaf-char->byte lf k) (if (= (leaf-chars lf) (bytes-length (leaf-bs lf))) k (char->byte (leaf-bs lf) k)))
 
 (define (make-leaf bs)
   (leaf bs (count-chars bs 0 (bytes-length bs)) (count-newlines bs 0 (bytes-length bs))))
@@ -182,7 +186,7 @@
        [(= k 0) (values empty-leaf t)]
        [(= k (leaf-chars t)) (values t empty-leaf)]
        [else
-        (define i (char->byte bs k))
+        (define i (leaf-char->byte t k))
         (define nl (count-newlines bs 0 i))
         (values (leaf (subbytes bs 0 i) k nl)
                 (leaf (subbytes bs i) (- (leaf-chars t) k) (- (leaf-lines t) nl)))])]
@@ -250,7 +254,7 @@
       (cond
         [(leaf? n)
          (define bs (leaf-bs n))
-         (f bs (char->byte bs from) (char->byte bs to))]
+         (f bs (leaf-char->byte n from) (leaf-char->byte n to))]
         [else
          (define lc (t-chars (node-left n)))
          (when (< from lc) (walk (node-left n) from (min to lc)))
@@ -283,7 +287,7 @@
   (check-range 'text-offset->byte t off off)
   (let walk ([n (text-root t)] [off off] [acc 0])
     (cond
-      [(leaf? n) (+ acc (char->byte (leaf-bs n) off))]
+      [(leaf? n) (+ acc (leaf-char->byte n off))]
       [else
        (define l (node-left n))
        (if (<= off (t-chars l)) (walk l off acc) (walk (node-right n) (- off (t-chars l)) (+ acc (t-bytes l))))])))
@@ -293,7 +297,7 @@
   (check-range 'text-offset->line t off off)
   (let walk ([n (text-root t)] [off off] [acc 1])
     (cond
-      [(leaf? n) (+ acc (count-newlines (leaf-bs n) 0 (char->byte (leaf-bs n) off)))]
+      [(leaf? n) (+ acc (count-newlines (leaf-bs n) 0 (leaf-char->byte n off)))]
       [else
        (define l (node-left n))
        (if (<= off (t-chars l)) (walk l off acc) (walk (node-right n) (- off (t-chars l)) (+ acc (t-lines l))))])))
@@ -311,13 +315,13 @@
       (let walk ([n (text-root t)] [k (sub1 line)] [acc 0])
         (cond
           [(leaf? n)
+           ;; The byte just after the k-th newline, then its character offset.
            (define bs (leaf-bs n))
-           (let scan ([i 0] [c 0] [k k])
-             (define b (bytes-ref bs i))
-             (define c2 (if (start-byte? b) (add1 c) c))
-             (if (eqv? b 10)
-                 (if (= k 1) (+ acc c2) (scan (add1 i) c2 (sub1 k)))
-                 (scan (add1 i) c2 k)))]
+           (define i (let scan ([i 0] [k k])
+                       (if (unsafe-fx= (unsafe-bytes-ref bs i) 10)
+                           (if (unsafe-fx= k 1) (unsafe-fx+ i 1) (scan (unsafe-fx+ i 1) (unsafe-fx- k 1)))
+                           (scan (unsafe-fx+ i 1) k))))
+           (+ acc (if (= (leaf-chars n) (bytes-length bs)) i (count-chars bs 0 i)))]
           [else
            (define l (node-left n))
            (if (<= k (t-lines l)) (walk l k acc) (walk (node-right n) (- k (t-lines l)) (+ acc (t-chars l))))]))))
