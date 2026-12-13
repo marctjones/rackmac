@@ -32,7 +32,7 @@
 ;; The largest chunk, in bytes. A parameter so tests can use tiny chunks and reach every split,
 ;; merge and rotation with short strings; it applies to texts built or edited while it is in force.
 (define text-chunk-max
-  (make-parameter 2048 (lambda (n)
+  (make-parameter 1024 (lambda (n)
                          (unless (and (exact-integer? n) (>= n 16))
                            (raise-argument-error 'text-chunk-max "an integer of at least 16" n))
                          n)))

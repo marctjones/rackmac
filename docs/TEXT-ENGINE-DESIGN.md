@@ -88,6 +88,19 @@ untouched node with the old one, so **a snapshot is just the old root**.
 (text-replace t from to str) ; -> a new text; t is unchanged
 ```
 
+**As built (Phase 1, `rackmac-text/rope.rkt`, 2026-12-13).** An AVL tree whose leaves are the chunks; joining two trees
+costs the difference of their heights, so splitting at an offset and joining back are O(log n), and an edit is two splits
+and two joins. Only the two chunks at the edit's edges are re-chunked with the new bytes (one more neighbour joins if the
+run is still short), so a long run of typing never fragments the tree. Chunks hold at most 1,024 bytes by default and at
+least half of that less 6 (`text-chunk-max` is a parameter; the tests run at 16 to 64 bytes so short strings split, merge
+and rotate); a chunk never splits a UTF-8 sequence. **The benchmarks changed this section's "1 to 4 KB" to 1 KB** (§8,
+Phase 1): a keystroke re-chunks the chunk it lands in, so typing costs grow with the chunk (3.5 µs at 1 KB, 4.9 µs at
+2 KB, 31 µs at 8 KB at the end of 100 MB) while load time and memory do not change. Lines are numbered from 1, as the seam numbers them. Only `\n` breaks a
+line: a `\r\n` counts once and its line ends before the `\r`, so a pair split across two chunks cannot count twice; a lone
+`\r` is kept but is not a break. Bytes that are not UTF-8 become U+FFFD as the file is read, chunk by chunk, or are refused
+with `#:invalid 'error`. A file is built bottom-up from its bytes in one pass, never through a string of the whole file.
+Nothing in a node is filled in lazily, so a snapshot read on another thread needs no lock.
+
 ### 4.2 Layer 2: change sets, the one primitive everything maps through
 
 Every edit is a **change set**: a value saying, for the whole document, which ranges are kept and which are replaced with
@@ -116,6 +129,25 @@ Everything in layer 3 and most of layer 4 is "map it through the change set":
 This is the design's main departure from Emacs, which tracks edits four separate ways in C (markers, overlays, the undo
 list and the change hooks). One value replaces all four.
 
+**As built (`changes.rkt`).** A change set is a vector of sections over the old document, kept runs and replacements
+(characters deleted, string inserted), in a canonical form: no empty section, and neighbouring runs or neighbouring
+replacements merge, so equal change sets are `equal?`. Mapping is a deletion followed by an insertion at the same place:
+a position at either edge of a replaced range or inside it goes to the start of the new text (`'before`) or its end
+(`'after`). That is what the seam's markers do on `text%` today, which reports a replacement as a deletion and then an
+insertion (`buffer-api.rkt`'s `map-position`). Compose walks the first set's output against the second's input.
+
+**A correction to this section.** "One value replaces all four" holds for the text but not, exactly, for positions.
+Composition is exact for applying and inverting (and so for undo), and associative; but no single change set can map
+positions the way two changes in turn do at the edges of what both replace. `"abcd"` becomes `"aQcd"` either by deleting
+`b` and then inserting `Q` at 1, or by inserting `Q` at 2 and then deleting `b`: both compose to "replace `b` with `Q`",
+yet position 1 with side `'after` ends at 2 the first way and at 1 the second (`tests/changes-test.rkt` keeps the
+example). What the tests check instead: mapping through a composition equals mapping through each change in turn for
+every position off the composition's replaced ranges, and inside one both land in the same range's new text. So
+everything that lives through edits (markers, selections, properties, decorations) maps through each transaction's change
+in turn, and composition is used for the text and for grouping undo steps (the edges of a grouped typing step map as one
+replacement when it is undone). Collaboration would also need a transform (rebasing one change over another), which is
+not built.
+
 ### 4.3 Layer 3: properties and decorations
 
 Two kinds, as in Emacs, because they answer different questions.
@@ -137,6 +169,19 @@ decoration set is a sorted range set mapped through each change. Four kinds:
 With a `replace` decoration the text under a fold is ordinary text at ordinary positions by construction, so every
 fold, not only the front-matter one that `md-front-matter.rkt` re-summarizes by hand, survives an edit to what it hides,
 and an extension can add a fold of its own.
+
+**As built (`rangeset.rkt`, `decorations.rkt`, `properties.rkt`).** Both kinds sit on one persistent interval tree: an AVL
+tree ordered by start, each node caching the largest end below it and carrying a shift for its whole subtree. Mapping
+through an edit shares every range wholly before it, moves every range wholly after it by adding to one node's shift,
+and maps only the k ranges that meet it, so it costs O((k + 1) log n) per replaced range, not O(n) (20,000 marks map an
+edit near the start without visiting them). The rules per kind: `mark` and `replace` map their start `'after` and their
+end `'before`, so text typed at an edge is outside and text typed inside is inside (a fold survives an edit to what it
+hides), and a range whose text is all deleted is dropped; a `widget` maps with its own side (`'before` by default, so an
+image preview stays with the link it follows) and is dropped when it was strictly inside deleted text; a `line`
+decoration is a position mapped `'before` and drawn on whichever line holds it, so deleting the break before its line
+moves it onto the joined line. Text properties are kept beside the text in the state, not inside the chunks (a document
+without them pays nothing); setting a key over a range replaces that key there, as `put-text-property` does; they map
+like marks (not sticky); they copy (`property-set-slice`) and paste (`property-set-paste`).
 
 ### 4.4 Layer 4: state, transactions and how extensions take part
 
@@ -167,6 +212,20 @@ Why this is better than Emacs's mutable buffers:
   on another thread while typing continues; nothing locks.
 - **Ownership stays exact.** A field, provider, filter or listener is registered through `register-undo!` like everything
   else (`owner.rkt`), so unloading an extension removes it, and the state simply stops carrying its field.
+
+**As built (`state.rkt`).** The state is `(text selection properties fields config)`: it carries its configuration (the
+fields, providers, filters and listeners in force), as CodeMirror's does, so two documents may have different extensions
+and `state-reconfigure` is how loading or unloading one works (a field that stays keeps its value, a new one starts from
+its init, a removed one is gone). Fields update in the order given, each seeing the new state with the fields before it
+updated. A filter returns the transaction, another one for the same state, or `#f` to refuse; `state-dispatch` runs the
+filters, applies, then runs the listeners, logging a listener's error without undoing the commit. Effect types may carry
+a map through a change set. Three annotations are built in: the user event (`'typing`, `'delete`, `'paste`, `'undo`...),
+whether to add to history, and the time. Undo is an ordinary extension, `history-field`, over an immutable undo tree
+(`history.rkt`): each node holds the change from its parent, its inverse and the selections before and after; Redo
+follows the branch last left, or a named child; typing or deleting within 500 ms of the last joins its step. The
+selection is several ranges, sorted and merged, with a main one; a caret moves past typing at it, and a range does not
+grow at its edges. §7's `define-state-field`, `define-decorations` and `add-transaction-filter!` are Phase 3's names over
+these constructors, registered through `owner.rkt`.
 
 ## 5. Views: separate from state
 
@@ -329,6 +388,52 @@ decorations, the undo tree, states and transactions. **Done when** property test
 oracle; apply then invert is the identity; mapping through a composition equals mapping through each change in turn) and
 benchmarks against `text%` are written down for the files of §6. Useful on its own: the Library index and annotations
 (`annotations.rkt`) can keep positions with markers instead of stale anchors.
+
+**Phase 1, built 2026-12-13 on branch `claude/te-model-1-6c314f` (#534).** `rackmac-text/`, a package depending on
+`base` only (build-deps `rackunit-lib`), tested by `raco test rackmac-text` and in CI beside `rackmac-lens`:
+`rope.rkt` (layer 1), `changes.rkt` (layer 2), `markers.rkt` (markers and several selections), `history.rkt` (the undo
+tree), `rangeset.rkt`, `decorations.rkt` and `properties.rkt` (layer 3), `state.rkt` (layer 4), all re-exported by
+`main.rkt`; what each chose is under "As built" in §4. **Tests:** 40 test cases, about 6 s, most of them seeded property
+runs (about 3,000 random edit sequences): random edits against a plain string, with chunks of 16 to 64 bytes and the
+tree's invariants checked after every edit; apply then invert is the identity, and inverting twice gives the change back;
+composition is exact for the text and associative; mapping against a character-id oracle that knows nothing of offsets
+(a `'before` position goes just after the nearest surviving character on its left, an `'after` one just before the
+nearest on its right); mapping through a composition equals mapping through each change off the composition's replaced
+ranges (§4.2's correction says why not everywhere); markers, selections, decorations of all four kinds and properties
+through random edit sequences against the same oracle; the undo tree against a tree of strings; and states with undo,
+redo, markers and a decoration provider through random transactions.
+
+**Benchmarks** (`racket rackmac-text/bench/bench.rkt`, which writes the files to a directory it is given; Apple silicon,
+Racket 9.3 CS, one run each; `text%` bare, with no display and an undo history of 100; memory is the heap's growth after
+loading, with `racket/gui` loaded beforehand; lookups are averages of 20,000 random ones; a keystroke is one character
+inserted at the end, averaged over 2,000, "state" being a whole `editor-state` with the history extension):
+
+| File | Engine | Load | Memory | Position → line | Line → position | Keystroke at the end (worst) |
+|---|---|---|---|---|---|---|
+| 100 MB, 2.3 million short lines | `text%` | 38.5 s | 1,930 MB | 2.4 µs | 2.4 µs | 6.2 µs (0.23 ms) |
+| | chunk tree, 1 KB | 0.44 s | 106 MB | 2.0 µs | 1.7 µs | 3.5 µs (0.09 ms) |
+| | editor-state, 1 KB | 0.44 s | 106 MB | 2.0 µs | 1.7 µs | 6.3 µs (0.11 ms) |
+| 5 MB, one line (4.1 million characters) | `text%` | 0.22 s | 28 MB | 0.2 µs | 0.3 µs | **1,557 µs** (2.3 ms) |
+| | chunk tree, 1 KB | 0.03 s | 5.7 MB | 2.4 µs | 0.01 µs | 3.0 µs (0.06 ms) |
+| | editor-state, 1 KB | 0.03 s | 5.7 MB | 2.2 µs | 0.01 µs | 5.9 µs (0.08 ms) |
+| 10 MB, short lines | `text%` | 3.9 s | 199 MB | 1.4 µs | 1.3 µs | 6.1 µs |
+| | chunk tree, 2 KB (first run) | 0.06 s | 11 MB | 4.5 µs | 2.3 µs | 7.8 µs |
+
+Chunk size, the chunk tree on the 100 MB file: 512 bytes, 2.8 µs a keystroke; 1 KB, 3.5 µs; 2 KB, 4.9 µs; 4 KB, 14.6 µs
+and 8 KB, 30.6 µs (those two before the scan fix below); load (0.44 s) and memory (106 MB, 1.06 bytes per byte of file)
+the same at every size. **What they changed:** the default chunk went from 2 KB to 1 KB (§4.1); and a first run's
+lookups of 4 to 5 µs led to scanning chunks with fixnum-unsafe reads and to skipping the scan in an ASCII chunk, which
+halved them. **What they say for Phase 2:** the model is not the bottleneck for §6's criteria 1 and 2 (load in well under
+2 s; a keystroke in microseconds, against a 16 ms budget, where `text%` spends 1.6 ms on a long line and 38 s and 2 GB
+opening 100 MB). Not measured: reading on another thread while typing; lookups through the line cache a renderer will
+keep; anything drawn.
+
+**Deferred:** the grapheme layer for caret movement (§4.1); a lone `\r` as a line break; mapping the undo history
+through a change kept out of it, as CodeMirror rebases it (such a change clears the history now); the transform for
+collaboration (§4.2); property changes in undo, and per-property stickiness; marker sets map O(m) per change (a tree of
+relative offsets, as decorations use, when an extension needs tens of thousands); setting or removing a property
+rebuilds the property set, O(n); and, as planned, nothing in `rackmac/` uses the package yet (Phase 3, and the markers
+for the Library index and `annotations.rkt`).
 
 **Phase 2: the renderer spike (medium).** §6 as decided on 2026-12-13: first the drawing layer (§6), with the surfaces
 Rackmac already paints (status bar, Library lists, `bench-table%`) moved onto it and their golden images unchanged; then

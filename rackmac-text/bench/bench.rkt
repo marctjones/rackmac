@@ -113,4 +113,4 @@
   (case (vector-ref args 0)
     [("gen") (gen (vector-ref args 1))]
     [("run") (run (vector-ref args 1) (string->path (vector-ref args 2))
-                  (if (> (vector-length args) 3) (string->number (vector-ref args 3)) 2048))]))
+                  (if (> (vector-length args) 3) (string->number (vector-ref args 3)) 1024))]))
