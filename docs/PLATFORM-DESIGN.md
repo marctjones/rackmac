@@ -116,7 +116,7 @@ an extension.
 Decide the core/extension line (§4) and add a test that loads a first-party extension through the normal loader in a
 headless run. This makes "built on the platform" mean something measurable.
 
-### Step 2: prove the loop with one extension that needs no new API (small)
+### Step 2: prove the loop with one extension that needs no new API (small; built 2026-12-12, see §9)
 
 Build **Matters** as the first extension: a panel listing notes grouped by a `matter:` front-matter field, with a
 command to open it and to start a new note for a matter. It needs only things that exist today: `define-command`,
@@ -174,3 +174,117 @@ of the "no" answers in §2.2 survives an attempt to write the extension; hook co
 host comment in `panels.rkt` is stale (the sidebar code itself does not draw registered panels); and anything in the
 live app. An early guess in conversation that "registering a new document type" was missing was wrong in part: modes
 already take a codec and a content sniff, and G4 and G1 are the narrower gaps above.
+
+## 9. Findings from Matters
+
+_Written 2026-12-12 on the branch that built `rackmac/ext/matters.rkt` (tests: `tests/matters-test.rkt`, run headless,
+passing). Everything below was run headless on temp files; **nothing was run in the live app** (no GUI was driven)._
+
+### 9.1 What was built, and where it lives
+
+Matters is an ordinary extension: it requires `../api.rkt` (the same module as `rackmac/api`; a relative path, as
+`eval.rkt` does, so a checkout never picks up an installed copy) and Racket's own libraries, nothing else. A test
+reads its `require` forms and fails on anything more. It registers:
+
+- the panel `matters` (`'right`, a tree: matter rows with their notes under them; Open is the default action; "New Note
+  for Matter" is the second);
+- the commands Show Matters, Hide Matters, New Note for Matter, Set Matter for This Note;
+- the setting `matters-field` (default `matter`).
+
+**Home:** `rackmac/ext/matters.rkt`, loaded by `load-builtin-extensions!` in `eval.rkt`, which `load-init!` calls right after
+unloading and before `init.rkt`. The list of built-ins is written in `eval.rkt` (with `define-runtime-module-path-index`)
+and not read from the directory, so the app bundle, which has no sources on disk, loads the same ones and `raco exe`
+embeds them. Why before `init.rkt`: the user's file can then rebind, replace or unload what a built-in registered, as
+with any other extension. It goes through `load-extension!`, so it is tracked, reloads with Reload Extensions and
+unloads cleanly (the test checks commands, panel and setting are gone after `unload-all-extensions!`, and back once
+after `load-init!`, also after a second one).
+
+### 9.2 Gaps found (numbered M1...; "G" numbers are §3's)
+
+**M1. No way to list the Library's notes (G3).** Needed: "every Markdown note under the Library folders". Lacking: no
+`library-files` in the API (`library/folders.rkt` has one, private). `setting-ref 'library-folders` works, but the setting
+itself is defined in core and its name is undocumented. Workaround: walked the folders myself (`in-directory`, the same
+skip list and extensions, copied). Smallest fix: export `library-folders` as documented and `library-files` (path list) from
+`rackmac/api`.
+
+**M2. No reader for front matter (G3, the "add a fact to the index" half).** Needed: the value of `matter:`. Lacking: the
+parser (`rackmac-markdown/`, `md-front-matter.rkt`) is core and tied to the formatted view. Workaround: a small reader and
+writer for the one-line `key: value` subset (quoting handled), about 40 lines. It will not read a multi-line value or a
+list. Smallest fix: `(front-matter-ref text key)` and `(front-matter-set text key value)` as pure functions in the API
+(both return text or an edit), which the Library index could share.
+
+**M3. A folded front-matter block cannot be edited by position.** Needed: change a line inside the front matter of an open
+note. Lacking: in the Formatted view the block is one fold snip, a single U+FFFC in `buffer-string` (`md-front-matter.rkt`
+header), so the line has no position. Workaround: Set Matter says "front matter is folded, open it, then try again" and does
+nothing. **Not verified live:** headless buffers have no snips, so the folded case is only tested as a pure function. This is
+the worst gap for the real use (every note opens with the block closed). Smallest fix: an API edit by source range over
+`document-text` (not editor positions), e.g. `(replace-source-range! buffer start end string)` that the renderer maps onto
+snips, or `open-front-matter!` exported.
+
+**M4. No text prompt; commands take no input (G6-adjacent).** Needed: "a matter from a list, or a new one". `pick` returns
+only a listed value, and `define-command` bodies take no arguments, so a headless test cannot answer a prompt. Workaround:
+`pick` for the list, `get-text-from-user` (GUI toolkit, attached in the extension namespace) for a new name, and an
+exported parameter `current-matter-prompt` that the test sets through `dynamic-require` in `eval-namespace`. Smallest
+fix: `(ask-text prompt #:initial)` and `(ask-choice prompt items #:allow-new? #t)` in the API, both answering from a
+parameter (`current-answers`) tests can set, as the core's own dialogs do.
+
+**M5. Buffers are used through their class, undocumented (G8).** Needed: the open note's path, one undoable replace, a
+read-only check, undo in a test. Used: `send b get-path`, `begin-edit-sequence`, `delete`, `insert`, `read-only-reason`,
+`undo`, `all-buffers`. All work because `rackmac/api` re-exports `racket/class` and `buffer%` is a `text%`, but none of
+those methods is in the API's list, so nothing promises they stay. Smallest fix: `buffer-path`, `buffer-read-only?`,
+`call-with-edit-group` (one undo step) and `replace-range!` as functions, and a sentence saying which `buffer%` methods are public.
+
+**M6. No "create a note" (G3).** Needed: a file in the Library with given text. Lacking: `new-note.rkt`'s logic is private.
+Workaround: `(run-command 'new-note)` and edit the buffer it makes. It works and keeps New Note's folder choice, "add a
+folder first" prompt and rename-on-first-save, but it ties the extension to a command name and means a dialog can appear
+(the headless test has a Library folder, so none does). Smallest fix: `(new-note! #:text string)` returning the buffer.
+
+**M7. Hook names are undocumented (G6).** Needed: when to refresh the panel. The names (`after-save`, `after-open-file`,
+`buffers-changed`, `buffer-modified-changed`, `library-changed`, `library-file-changed`, `setting-changed`) were found by
+`grep run-hook rackmac`. A mistyped name is not an error. `panel-view` checks the list is symbols, not that the hooks
+exist. There is no cheap per-edit hook I could confirm (`text-changed` fires twice in the core and I did not check
+when), so an unsaved edit to a note shows in the panel at the next of those events, not on the keystroke. Smallest
+fix: a table of hook names, arguments and when they fire in `api.rkt`'s header, and a check in `add-hook!`/`#:refresh-on`
+that the name is known (a warning in the Activity log).
+
+**M8. `ext/` counted as core, so a first-party extension was not held to the public API (G7).** `eval.rkt` built its list
+of "private core modules" from every `.rkt` under `rackmac/`, and the check passes a requirement made *from* a core
+module. Matters would have been allowed to `(require "../editor.rkt")` without a word. **Fixed in this change:** files under
+`rackmac/ext/` are not core, plus the import test above. Not tested directly (it would need a file inside the tree);
+the user-extension check in `lang-test.rkt` is unchanged and passes.
+
+**M9. `load-extension!` and reloading.** `load-builtin-extensions!` alone cannot reload: the module stays instantiated
+in the namespace, so a second call registers nothing. A reload is `load-init!`, which also drops the namespace.
+That is right, but nothing says it. `loaded-extensions` now includes the built-ins, so code that assumed it listed only the
+user's files had to change (`tests/lang-test.rkt` now filters with `builtin-extension-names`). Not verified: loading from
+inside `Rackmac.app` (the `(quote name)` path); the code follows how `api-module` is resolved but no bundle was built.
+
+### 9.3 Awkward or undocumented, not blocking
+
+- The panel API is clear once read, but the only documentation is `panel.rkt`'s header and `panel-test.rkt`. Row and view
+  constructors are exported with a `panel-` prefix (`panel-row`, `panel-tree-view`) while the module's own docs say `row`
+  and `tree-view`: easy to trip on.
+- `#:on-select` fires on every selection change, so it cannot mean "open"; Open is the default action (double-click or
+  Return), not a single click. This differs from "selecting a note opens it" in the brief; opening a tab on each arrow
+  key seemed wrong. One line changes it.
+- A panel has no close control and no command of its own: the extension had to write Show and Hide commands, and
+  `panel-shown?`/`set-panel-shown!` are the only handle. A `#:toggle-command` on `define-panel` would remove this boilerplate.
+- Matters' commands are in the palette only: I chose no menu entry or shortcut. `define-command` accepts `#:menu` and `#:keys`, but which menus an extension may add to, and whether a View entry for a panel should be automatic, is not written down.
+- `define-setting` and `define-command` were easy and well-behaved. The setting is validated, listed with its doc in the
+  Settings dialog (not looked at), and unloads.
+- `#lang rackmac` is the documented language line for an extension; a built-in written as `#lang racket/base` with
+  `(require "../api.rkt")` was needed so the module could be required by the loader's path in a checkout. The two should
+  behave the same; not tried with `#lang rackmac` inside the tree.
+
+### 9.4 Against G1-G8
+
+Hit: **G3** (M1, M2, M6), **G6** (M7, M4 partly), **G7** (M8, M9: no notion of a built-in), **G8** (M5). Not hit: **G1, G4,
+G5** (Matters has no view, codec or export). **G2** not hit, because a `'right` panel was enough; Matters would be better in the
+Library sidebar and cannot be, still. The first four of M1, M2, M3 and M5 would also be needed by Tags and Linked
+From (step 3), so they are the ones to do first.
+
+### 9.5 Not verified
+
+Everything about the live window: that the panel draws, that Show Matters opens the slot, Open and New Note for Matter from
+the panel's buttons, the picker, the text prompt, the folded front-matter message, and Rackmac.app's embedded load.
+`set-panel-shown!` was called headless (no window, so it only records the request).

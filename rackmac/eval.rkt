@@ -10,6 +10,7 @@
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          "editor.rkt" "platform.rkt" "owner.rkt")
 (provide eval-string load-init! load-extension! unload-all-extensions!
+         load-builtin-extensions! builtin-extension-names
          loaded-extensions eval-namespace)
 
 (define-namespace-anchor anchor)
@@ -81,6 +82,18 @@
 (when embedded?
   (current-module-name-resolver (share-embedded-libraries (current-module-name-resolver))))
 
+;; The first-party extensions that ship inside the app (rackmac/ext/*.rkt), each as a module the
+;; loader can require: a file in a checkout, an embedded module's name inside Rackmac.app.
+;; Listed here, not found by reading the directory, so the app bundle (no sources on disk) loads
+;; the same ones, and raco exe knows to embed them (define-runtime-module-path-index).
+(define-runtime-module-path-index matters-mpi "ext/matters.rkt")
+(define (runtime-module mpi)
+  (let ([n (resolved-module-path-name (module-path-index-resolve mpi))])
+    (if (path? n) n (list 'quote n))))
+(define builtin-extensions
+  (list (cons "matters.rkt" (lambda () (runtime-module matters-mpi)))))
+(define (builtin-extension-names) (map car builtin-extensions))
+
 (define (make-editor-namespace)
   (define src (namespace-anchor->empty-namespace anchor))
   (define ns (make-empty-namespace))
@@ -147,7 +160,11 @@
 
 (define (core-files)
   (if here
-      (for/list ([p (in-directory here)] #:when (regexp-match? #rx"[.]rkt$" (path->string p))) p)
+      ;; ext/ holds the first-party extensions: they are held to the public API like anyone's
+      (for/list ([p (in-directory here)]
+                 #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+                 #:unless (regexp-match? #rx"^ext/" (path->string (find-relative-path here p))))
+        p)
       '()))
 
 (define (identity p) (with-handlers ([exn:fail? (lambda (e) #f)]) (file-or-directory-identity p)))
@@ -202,7 +219,8 @@
 
 ;; Load one extension file. On failure everything it had registered is unloaded again and
 ;; the error is reported (never raised). Returns the extension, or #f.
-(define (load-extension! path)
+;; `spec` is what to require: the file's path, or for a built-in inside the app bundle a (quote name).
+(define (load-extension! path #:module [spec path])
   (define name (path->string (file-name-from-path path)))
   (define ext (make-extension name path))
   (with-handlers ([exn:fail? (lambda (e)
@@ -212,9 +230,18 @@
     (parameterize ([current-namespace (eval-namespace)]
                    [current-extension ext]
                    [current-module-name-resolver (restrict-to-public-api (current-module-name-resolver))])
-      (dynamic-require path #f))
+      (dynamic-require spec #f))
     (set! loaded (append loaded (list ext)))
     ext))
+
+;; The built-in extensions, in listed order, through the same loader as the user's. Returns the
+;; extensions loaded (a failed one is reported and left out). Called by load-init!, before init.rkt.
+(define (load-builtin-extensions!)
+  (for*/list ([b (in-list builtin-extensions)]
+              [spec (in-value ((cdr b)))]
+              [e (in-value (load-extension! (build-path (or here (current-directory)) "ext" (car b)) #:module spec))]
+              #:when e)
+    e))
 
 (define (extension-files)
   (define init (init-file-path))
@@ -230,6 +257,7 @@
 (define (load-init!)
   (unload-all-extensions!)
   (set! ns #f)
+  (load-builtin-extensions!)
   (define files (extension-files))
   (cond
     [(null? files)

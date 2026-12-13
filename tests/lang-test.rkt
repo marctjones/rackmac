@@ -25,7 +25,9 @@
 (define last-echo #f)
 (add-hook! 'echo (lambda (s) (set! last-echo s)))
 (define (reload!) (set! last-echo #f) (load-init!) last-echo)
-(define (names) (map extension-name (loaded-extensions)))
+;; the user's extensions: the built-in ones (rackmac/ext) load first, every time, and are not these tests' business
+(define (user-extensions) (filter (lambda (e) (not (member (extension-name e) (builtin-extension-names)))) (loaded-extensions)))
+(define (names) (map extension-name (user-extensions)))
 (define (key-kind seq)
   (let-values ([(kind name) (lookup-key (list global-keymap) (parse-key-sequence seq))]) kind))
 
@@ -44,7 +46,7 @@
   (define out (with-output-to-string (lambda () (reload!))))
   (check-equal? (names) '("init.rkt"))
   (check-not-false (find-command 'lt-hello))
-  (define e (car (loaded-extensions)))
+  (define e (car (user-extensions)))
   (check-equal? (hash-ref (extension-meta e) 'name) "Mine")
   (check-equal? (hash-ref (extension-meta e) 'version) "1.2")
   (check-equal? (hash-ref (extension-counts e) 'command) 1)
