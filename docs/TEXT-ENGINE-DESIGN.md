@@ -921,10 +921,67 @@ its text in the tab**.
   position, so the document forgets its saved step then (no undo returns to that text); found by a test, fixed.
 - **Known gaps, for the owner's week of use:** Find's highlights, spell check and the line tools are gated off
   (above); printing says it is not built; zoom does not reach the view; edits between `begin-edit-sequence` and
-  `end-edit-sequence` are separate undo steps; a backup of a Latin-1 file holding a character Latin-1 lacks fails as
+  `end-edit-sequence` are separate undo steps (closed by step 2, below); a backup of a Latin-1 file holding a character Latin-1 lacks fails as
   Save does (with a codec the backup is the encoded bytes, `buffer.rkt`'s `backup-contents`); File > New makes a
   `text%` tab (only opened files are claimed); the reload keeps no caret; no scroll bar; `rackmac/api`'s buffer
   functions refuse these tabs, as they refuse any tab a model owns.
+
+**Phase 3, step 2, built 2026-12-13 on branch `claude/te-seam-state-3-76108d` (#539): the seam dispatches to the
+state.** Plan item 1 below. The engine's document now claims `text`, and the features built on the seam open for it.
+
+- **The seam on the state.** `buffer-api.rkt`'s functions take a tab or its document and work on a "target": the tab's
+  own `text%`, or its `text-model<%>` document. Five small primitives (length, line count, position to line, line start
+  and end) and `edit-refused?` are the only places that tell the two apart; every function is written once over them.
+  `text-model<%>` (`document.rkt`) grew the methods this needs (`text-line-end`, `text-line-count`, `text-replace!`,
+  `edit-refusal`, `text-move-caret!`, `word-bounds-at`, Word Wrap, `set-text!`, the edit sequence, change watchers,
+  `get-tab`); nothing else implements it. `replace-range!` maps the selection through the edit (a caret after the
+  range moves with it), as `text%`'s positional insert does, which Toggle Comment and Move Line rely on.
+  `move-caret!` goes through the view's own key handling (rows, pages), or by characters, words and lines of the
+  text when the document has no view. `buffer-selection-or-false` asks the engine first (its tab's `text%` is empty).
+- **An edit group is one transaction.** `begin-edit-sequence` starts a pending state that only the document sees;
+  its edits apply there, so what reads the text inside the group sees them; groups nest; the end dispatches one
+  transaction from the group's start to the pending state, the change sets composed (`changes-compose*`), the
+  selection the pending one. So the group is one history step (undo restores text and selection), the views and
+  watchers hear of it once, and the saved-step logic of step 1 is untouched. An empty group dispatches nothing and
+  leaves the tab unmodified. Undo inside a group ends the group first. The "known gap" of step 1 (edits in a
+  sequence were separate steps) is closed.
+- **Markers map through each change set.** The document tells change watchers each change set it applies: every edit
+  of a group as it is made, and every other transaction (typing, undo) as it commits, but not the group's composed
+  transaction. The seam's markers map through these with `changes-map-pos`, so they move exactly as on `text%`,
+  which reports a deletion and then an insertion; §4.2's correction (a composed change maps edges differently) never
+  arises, and a test keeps its example (delete `b`, type `Q`, inside one group). No `'text-edited` is run for engine
+  edits: its listeners (spell check, annotations, the wiki links, the find bar) would be handed an engine tab. When a
+  reload or a restored backup builds a new document, or leaving the Language puts the text into `text%`, the marker's
+  next read finds another document and puts it at the start (at the end for `'after`), the contract for a
+  whole-text replacement; it is exact, since a marker at 0 with `'before` (or at the end with `'after`) stays there
+  through any edit.
+- **What opened**, each tested with the setting on and off by the same body (`tests/text-engine-features-test.rkt`,
+  26 cases): the line tools for notes, Sort Lines and Change Case (`selection-tools.rkt`, which now edits through the
+  seam's edit group instead of `md-doc.rkt`'s `apply-md-edits!`, and takes the word from the document's
+  `word-bounds-at`), and Insert Date and Insert Date and Time; then Select Line, Select All, Newline and Indent,
+  Insert Indent, Delete Word Back and Forward, Delete to Line Start, Word Left and Right, Line Start and End,
+  Document Start and End, Page Up and Down, Word Wrap (the view's `set-wrapping!`, and its checkmark), Set Line
+  Endings, File Encoding and Set Language (the tab's own API; the first is run, the other two open a picker, so only
+  their enabled state is tested); and, through `text-buffer?`, Matters, Library search
+  hits and Linked From, which use only the seam. The code editor's line commands (Toggle Comment, Duplicate, Delete
+  and Move Line, Indent and Outdent Lines, Swap, Wrap to Width, Trim Trailing Whitespace) are `#:when
+  editable-code?`, which plain text is not in either engine; their bodies were run directly on both and give the same
+  text, so they open with code files (item 5).
+- **What stays gated, and why.** Zoom (the engine's view does not follow the font size) and Print (the view has no
+  printing; Print calls the document's `print-document!`, which says so) ask `document-kind.rkt`'s new
+  `text%-document?`, true only when the tab's own `text%` holds the text. Spell check: `spell.rkt`'s `prose-doc?` now
+  also asks for the tab's own `text%`, so Check Document Now is disabled on an engine tab instead of checking its
+  empty `text%` (item 3). Find's highlights: the find bar (`ui/find-bar.rkt`, not changed here) hands any `text`
+  document to `set-find-highlights!`, which keeps the ranges for an engine document but asks only a `text%` to
+  repaint; the view draws none yet (item 2).
+- **Tests.** `tests/text-engine-seam-test.rkt` (26 cases, each body run on a `text%` tab and an engine tab): reading,
+  `replace-range!` and the selection it maps, edit groups (nested, read inside, empty, the selection restored by one
+  undo), refusals, the caret and motion, Word Wrap and `set-buffer-text!`, markers (sides, undo and redo, a group's
+  edits one by one, a reload) and the random edit sequence against a plain-string model, with groups.
+  `tests/text-engine-plain-text-test.rkt`'s first case now expects `text-document?`.
+- **Deferred:** `set-buffer-text!` on an engine tab replaces the state with no undo step, but Help and the message
+  log are still `text%` tabs, so nothing calls it there yet; motion without a view counts lines of the text, not
+  wrapped rows, and a page as 20 lines.
 
 **The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
 

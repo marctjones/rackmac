@@ -23,6 +23,7 @@
          (only-in "../rackmac/find-highlight.rkt" set-find-highlights! find-highlight-ranges)
          (only-in "../rackmac/document-kind.rkt" text-document? text%-document? line-tools-document?)
          "../rackmac/selection-tools.rkt" (only-in "../rackmac/spell.rkt")
+         (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt")
 
@@ -177,6 +178,20 @@
   (check-equal? (command-checked? c) was)
   (when (eq? engine 'engine)
     (check-equal? (send (send (engine-document-of b) current-view) get-left) 0))
+  (close! b))
+
+(both "File Encoding names the tab's encoding; Line Endings and Set Language are enabled" (engine)
+  (define b (tab "x" engine))
+  (define said #f)
+  (define (hear s) (set! said s))
+  (add-hook! 'echo hear)
+  (run-command 'show-encoding)
+  (remove-hook! 'echo hear)
+  (check-true (and said (regexp-match? #rx"UTF-8" said)) (format "said: ~a" said))
+  ;; both open a picker, which a test does not drive; what they change (the tab's eol, its
+  ;; Language) is the tab's own API, tested on engine tabs in text-engine-plain-text-test.rkt
+  (check-true (enabled? 'set-line-endings))
+  (check-true (enabled? 'set-language))
   (close! b))
 
 ;; ---- the code editor's line commands: off for plain text, the same bodies ----------------------
