@@ -11,16 +11,19 @@
 ;; paragraphs in slices of a few milliseconds (spell-mac.rkt's timings: the system checker
 ;; takes about 1 ms a paragraph and 1-2 s for a 5,000-line note), then repaints those lines.
 ;;
-;; The checker is a parameter (`current-spell-checker`), so tests run with a fake one and no OS
-;; service. It finds nothing until the app turns on the system checker (`enable-spell-checking!`,
-;; from app.rkt; macOS's NSSpellChecker, spell-mac.rkt).
+;; The checker is a parameter (`current-spell-checker`, spell-checker.rkt), so tests run with a
+;; fake one and no OS service. It finds nothing until the app turns on the system checker
+;; (`enable-spell-checking!`, from app.rkt; macOS's NSSpellChecker, spell-mac.rkt).
+;;
+;; A tab in the new text engine is checked on a worker thread instead, and its misspellings drawn
+;; by the engine's view (spell-engine.rkt, docs/TEXT-ENGINE-DESIGN.md §8 Phase 3, step 4); the
+;; suggestions, Learn, Ignore and Check Document Now below send those tabs there.
 (require racket/class racket/gui/base racket/list racket/string racket/lazy-require
          "command.rkt" "editor.rkt" "hook.rkt" "mode.rkt" "settings.rkt" "platform.rkt"
          "context-menu.rkt" "frame.rkt" "document-kind.rkt" "md-style.rkt" (only-in "ui/tokens.rkt" token)
          (only-in "document.rkt" text-model<%>)
-         (only-in "markdown-lib.rkt"
-                  parse-document document-text all-extensions style-runs run-start run-end run-roles
-                  run-node link? link-kind))
+         "spell-checker.rkt" "spell-engine.rkt"
+         (only-in "markdown-lib.rkt" parse-document document-text all-extensions))
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
          enable-spell-checking! spell-checkable? spell-misspellings spell-flush! spell-pending?
          spell-check-document! misspelling-at-selection replace-misspelling! learn-spelling!
@@ -30,17 +33,11 @@
 
 ;; ---- the checker ----------------------------------------------------------------------------
 
-;; misspellings: string -> list of (start . end), in order, offsets into the string;
-;; guesses: word -> list of replacement strings, best first; learn!: word -> void (the word is
-;; correct from now on, in every document and, for the system checker, every app).
-(struct spell-checker (misspellings guesses learn!))
-(define null-spell-checker (spell-checker (lambda (s) '()) (lambda (w) '()) void))
-(define current-spell-checker (make-parameter null-spell-checker))
-
 (define (enable-spell-checking!)
   (when (and (mac?) (mac-spell-available?))
     (current-spell-checker (spell-checker mac-misspellings mac-guesses mac-learn-word!))
-    (for ([b (in-list (all-buffers))]) (mark-all! b))))
+    (for ([b (in-list (all-buffers))]) (mark-all! b))
+    (engine-spell-reset-all!)))
 
 (define-setting check-spelling-while-typing
   #:contract boolean?
@@ -75,7 +72,9 @@
 
 (define (spell-misspellings b)
   (define st (hash-ref states b #f))
-  (if st (sp-ranges st) '()))
+  (cond [(engine-spell-doc b) (engine-misspellings b)]
+        [st (sp-ranges st)]
+        [else '()]))
 ;; Test hooks (#397): the words withheld for the caret, and releasing them as the timer does.
 (define (spell-held b) (let ([st (hash-ref states b #f)]) (if st (sp-held st) '())))
 (define (spell-release-held! b) (release-held! b (state-of b)))
@@ -144,29 +143,7 @@
 
 ;; ---- checking -------------------------------------------------------------------------------
 
-;; Roles whose text is not prose: code, link targets, wiki links, tags, HTML, front matter, and
-;; markup characters (fence info strings, list markers).
-(define skip-roles '(code code-block link-dest wiki-link tag html front-matter markup))
-(define (skip-run? r)
-  (or (for/or ([role (in-list (run-roles r))]) (memq role skip-roles))
-      (let ([n (run-node r)]) (and (link? n) (memq (link-kind n) '(literal autolink)) #t))))
-
-(define url-rx #px"(?i:(?:https?|ftp|file|mailto):[^\\s<>()\\[\\]]*|www\\.[^\\s<>()\\[\\]]+|[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)")
-
-;; `text` is the document's [start, end); `doc` its Markdown document or #f. Returns the text
-;; with everything that must not be checked replaced by spaces (so offsets are unchanged), and
-;; characters above U+FFFF replaced too, since the system checker counts in UTF-16.
-(define (check-text-mask text start doc)
-  (define out (string-copy text))
-  (define n (string-length text))
-  (define (blank! a b) (for ([i (in-range (max 0 a) (min n b))]) (string-set! out i #\space)))
-  (for ([i (in-range n)] #:when (> (char->integer (string-ref text i)) #xFFFF))
-    (string-set! out i #\space))
-  (for ([m (in-list (regexp-match-positions* url-rx text))]) (blank! (car m) (cdr m)))
-  (when doc
-    (for ([r (in-list (style-runs doc #:start start #:end (+ start n)))] #:when (skip-run? r))
-      (blank! (- (run-start r) start) (- (run-end r) start))))
-  out)
+;; (what must not be checked: spell-checker.rkt's check-text-mask)
 
 ;; The note's Markdown document, current with the text: its own parser's in the Formatted view,
 ;; else (Markdown Source view, where edits do not reparse) a parse kept until the text changes.
@@ -248,6 +225,8 @@
       (set-sp-dirty! st '())))
 
 (define (spell-check-document! b)
+  (if (engine-spell-doc b) (void (engine-check-document! b)) (spell-check-document/text%! b)))
+(define (spell-check-document/text%! b)
   (define st (state-of b))
   (set-sp-checkable?! st (prose-doc? b))
   (set-sp-dirty! st (if (sp-checkable? st) (list (cons 0 (send b last-position))) '()))
@@ -344,16 +323,22 @@
 ;; The flagged range the selection is on (the caret inside or at the end of a flagged word, or
 ;; the word selected), or #f.
 (define (misspelling-at-selection b)
+  (if (engine-spell-doc b) (engine-misspelling-at-selection b) (misspelling-at-selection/text% b)))
+(define (misspelling-at-selection/text% b)
   (define st (hash-ref states b #f))
   (define s (send b get-start-position))
   (define e (send b get-end-position))
   (and st (typing-check?)
        (for/first ([r (in-list (sp-ranges st))] #:when (and (<= (car r) s) (<= e (cdr r)))) r)))
 
-(define (range-text b r) (send b document-text (car r) (cdr r)))
+(define (range-text b r)
+  (if (engine-spell-doc b) (engine-range-text b r) (send b document-text (car r) (cdr r))))
 
 ;; Replace a misspelling with `word`: one undo step, the replacement selected like a typed word.
+;; In the engine, one transaction.
 (define (replace-misspelling! b r word)
+  (if (engine-spell-doc b) (engine-replace-misspelling! b r word) (replace-misspelling/text%! b r word)))
+(define (replace-misspelling/text%! b r word)
   (send b begin-edit-sequence)
   (send b insert word (car r) (cdr r))
   (send b end-edit-sequence)
@@ -361,6 +346,7 @@
 
 (define (drop-word! b word)
   (define st (hash-ref states b #f))
+  (when (engine-spell-doc b) (engine-drop-word! b word))
   (when st
     (set-sp-ranges! st (filter (lambda (r) (not (string=? (range-text b r) word))) (sp-ranges st)))
     (invalidate-all! b)))
@@ -374,6 +360,7 @@
 ;; Ignore: correct in this document, for as long as it is open.
 (define (ignore-spelling! b r)
   (define word (range-text b r))
+  (when (engine-spell-doc b) (engine-ignore-word! b word))
   (define st (state-of b))
   (set-sp-ignored! st (hash-set (sp-ignored st) word #t))
   (drop-word! b word))
@@ -411,14 +398,15 @@
   #:title "Check Document Now"
   #:aliases ("spelling" "spell check" "check spelling" "find misspelled words" "typos")
   #:help "Check the spelling of the whole document and select the next misspelled word."
-  #:when (lambda () (and (document-open?) (spell-checkable? (current-buffer))))
+  #:when (lambda () (and (document-open?) (or (spell-checkable? (current-buffer)) (engine-spell-checkable? (current-buffer)))))
   (define b (current-buffer))
+  (define target (or (engine-spell-doc b) b))   ; the engine's document holds an engine tab's text
   (spell-check-document! b)
   (define ranges (spell-misspellings b))
-  (define caret (send b get-end-position))
+  (define caret (send target get-end-position))
   (define next (or (for/first ([r (in-list ranges)] #:when (>= (car r) caret)) r)
                    (and (pair? ranges) (car ranges))))
-  (when next (send b set-position (car next) (cdr next)))
+  (when next (send target set-position (car next) (cdr next)))
   (invalidate-all! b)
   (run-hook 'echo (case (length ranges)
                     [(0) "No spelling mistakes found."]

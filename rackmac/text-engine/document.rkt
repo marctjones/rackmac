@@ -26,7 +26,7 @@
 ;; A state with the extensions a plain-text document has: undo (typing within 500 ms joins a step),
 ;; folds (the view draws them; none are made yet) and Find's matches (find-marks.rkt).
 (define (make-engine-state str)
-  (make-editor-state str #:extensions (list (history-extension) fold-extension find-marks-extension)))
+  (make-editor-state str #:extensions (list (history-extension) fold-extension find-marks-extension spell-marks-extension)))
 
 ;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
 (define (engine-view-font #:code? [code? #f])

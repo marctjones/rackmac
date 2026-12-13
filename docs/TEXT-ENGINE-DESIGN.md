@@ -1202,6 +1202,113 @@ out, as on a `text%` tab, and the highlights follow typing.
   (the tests' pixels and two renders looked at); no keystroke was sent. Marks with Word Wrap off (scrolled sideways,
   a match past the measured width) were neither drawn nor tested. The owner's week of use is the check of these.
 
+**Phase 3, step 4, built 2026-12-13 on branch `claude/te-spell-545-d1aba4` (#545): spell check in engine tabs, on a
+worker thread.** Plan item 3 below. The first reader of an immutable snapshot off the GUI thread: one of the places
+the architecture goes beyond Emacs's, where a buffer is mutable and Lisp runs on one thread, so a spell checker
+there either runs between keystrokes on that thread or copies the text first. Here the text is a value: the worker
+reads the snapshot it was given while the person types on, and what it finds is mapped forward to the text as it
+is by then.
+
+- **The pieces.** `text-engine/spell-marks.rkt` (pure): a state field holding the misspellings as `mark`
+  decorations with the spec `'spelling`, the words withheld for the caret, the ranges still to check (`dirty`),
+  the token of the check in flight and the change sets since its snapshot. `text-engine/spell-worker.rkt`: one
+  Racket thread taking jobs (an immutable text, the regions to check, the checker's procedure, the mask, the
+  ignored words) by its mailbox and posting batches back through a procedure it is given. `spell-engine.rkt`: the
+  GUI thread's side (a timer, the requests, the batches applied, Learn, Ignore, Check Document Now).
+  `spell-checker.rkt`: the checker struct, its parameter and `check-text-mask`, moved out of `spell.rkt` (which
+  re-exports them) so both paths share them without a cycle. `spell.rkt`'s commands and its context provider
+  send engine tabs to `spell-engine.rkt`; its `text%` path (the idle timer checking paragraphs in slices on the
+  GUI thread, the `'paint-document` hook) is unchanged, and `prose-doc?` still refuses engine tabs, so the two
+  paths never both run on one tab.
+- **One check, end to end.** An edit maps the marks inside its transaction: those it touches go (at an edge
+  too, except an insertion of only non-word characters there, as `spell.rkt` does, #397), the rest map as marks
+  do, and its new text joins `dirty` (an empty range where text was only deleted). Nothing else runs per
+  keystroke but restarting a 300 ms timer (`'text-changed`, also on open, reload, a Language change and a tab
+  switch). When it fires, each engine tab with nothing in flight and something dirty gets a **request**: an
+  effect taking the dirty ranges' whole lines out of `dirty` and naming a token; the state it gives is the
+  snapshot, and its text goes to the worker with the checker captured on the GUI thread (so a later
+  `enable-spell-checking!` is seen). The worker checks **chunks of whole lines** (about 1,000 characters; a line
+  longer than that is cut at a space), posting a **batch** about every 50 ms and one at the end, each through
+  `queue-callback`, so it is applied on the GUI thread between events. A batch is an effect: its regions and
+  ranges, in the snapshot's coordinates, are **mapped through each change set since the request in turn** (not
+  composed, §4.2), a range an edit touched is dropped, and the marks in the regions are replaced. A batch for a
+  token no longer in flight (a reset meanwhile) is ignored. After the last batch, what was edited meanwhile is
+  still dirty, and is checked after the next pause. One check per tab is in flight at a time.
+- **Why chunks, on a Racket thread.** A Racket thread is not an OS thread: the scheduler preempts it at safe
+  points, so the GUI thread runs between any two steps of the worker, but a foreign call runs to its end, and
+  `spell-mac.rkt` runs each NSSpellChecker call atomically (its autorelease pool). A whole-document call would
+  hold the GUI thread for its whole length however it is threaded. So the worker never hands the checker more
+  than a chunk, and yields between chunks: by `spell-mac.rkt`'s timings a 1,000-character chunk is a few ms, the
+  most a keystroke can wait behind the real checker.
+- **The caret's word** (#397, as on `text%`): a misspelling the caret is in or against when its batch arrives
+  is withheld; any transaction that leaves the caret outside it draws it; an edit to it drops it. Check
+  Document Now flags it anyway.
+- **Inside an edit group** nothing is dispatched to the shared state (the group's end dispatches from where it
+  began, so a transaction in between would be lost): a request waits for the next pause, a batch is queued again
+  behind the group. The group's one transaction maps the field like any other.
+- **Suggestions, Learn, Ignore, Check Document Now.** The view had no right-click: it now takes a right-click (or
+  a Control-click), selects the word under the pointer unless the click is inside the selection (as
+  `buffer.rkt`'s `context-click-at!` does), and calls the handler `ui/context-menu.rkt` sets
+  (`set-view-context-handler!`), which pops up the same menu a `text%` tab gets: the providers' groups (the
+  guesses, Learn Spelling, Ignore Spelling) and the registry's items for the tab's Language. A guess replaces the
+  word through the document's `insert`: **one transaction, one undo step**, the caret after the word, the mark
+  gone with the word. Learn drops the word from every tab (an effect matching the marks' text) and tells the
+  checker; Ignore keeps the word for that document (the worker skips it in later checks) and drops it. **Check
+  Document Now** on an engine tab runs the same check on the GUI thread, all at once (an explicit command, which
+  then selects the next misspelling and says how many there are), through the same request and result effects.
+- **The setting** (`check-spelling-while-typing`) off resets every engine tab's field (nothing drawn, the whole
+  text dirty, any check cancelled); on again, they are checked. A tab larger than `large-file-threshold` (counted
+  in the engine's text: its tab's `text%` is empty) is not checked, as on `text%`.
+- **The view's mark styles, made general** (`text-engine/mark-style.rkt`, pure, so a field and `rackmac/api` can
+  build specs without the view; #544's extension decorations use them). **A `mark` decoration's spec is one of:**
+  - `'match`: Find's match, a `match` wash under the text; the current match (the selection exactly on it) the
+    `match-current` wash and a 2 px outline in `warning`, drawn as the match, not as a selection.
+  - `'spelling`: a misspelling, a wavy underline in `error` (rust ink), as `spell.rkt` draws on `text%`.
+  - a `mark-style`, made by `(make-mark-style #:background role #:underline u #:underline-color role)`:
+    `#:background` a `ui/tokens.rkt` role or `#f` (default) for a wash under the text; `#:underline` `#f`
+    (default), `'straight` (1 px) or `'wavy` (2 px from crest to trough); `#:underline-color` a role (default
+    `accent`). Roles are checked when the style is made (an unknown one raises there); a struct made by hand with
+    an unknown role, and any other spec, is drawn as a `match` wash, never raising while the view paints. Styles
+    are transparent structs, so equal styles are `equal?`, which the view's row comparison needs.
+  Washes are drawn under the text and the selection over them; underlines over the text, just under its bottom
+  (through the descenders, as other Mac apps draw a misspelling), inside the row's band, in the token's exact
+  color (unsmoothed). An underline stops at the row's last character; a wash reaches past a line break, as a
+  selection does. Only Find's `'match` can be the "current match": before this, a selection exactly on *any* mark
+  was drawn as a current match, so a misspelled word double-clicked lost its selection fill.
+- **`document.rkt`:** only the extension list of `make-engine-state` changed (`spell-marks-extension` added);
+  `view.rkt` re-exports it, so no `require` changed there. Its comment above still names only undo, folds and
+  Find's matches.
+- **Tests.** `tests/text-engine-spell-test.rkt` (TEST-COUNT cases): the field alone (the first check; an edit
+  moving, dropping at an edge and keeping a comma's neighbour; a result for an older state mapped forward through
+  two edits, the edited word dropped, a stale token ignored; batches replacing their lines' marks; the caret's
+  word held and released; Learn, Ignore, reset; whole-line regions); the mark styles (Find's, spelling's, an
+  extension's, validation, every token role known); the worker (chunks of whole lines, a long line cut at a
+  space, offsets into the text, ignored words, the checker on the worker's thread, cancelling); and on engine
+  tabs in the hidden main window: misspellings shown as `'spelling` marks with nothing modified and no undo step;
+  **typing never waits on the checker**, twice: with a checker blocked on a semaphore the GUI thread types five
+  keystrokes and edits into a flagged word, all applied while the check is still in flight, the checker never on
+  the GUI thread, and on release the snapshot's result is mapped through the typing (a word found moved, the
+  edited one dropped, then rechecked); and with a checker that spins 1.5 s without yielding, thirteen keystrokes
+  end before it does (Racket preempts the worker); misspellings following edits and undo; the right-click menu
+  built for an engine view (the word selected, the guesses, Learn and Ignore, the editor's items; a guess
+  replacing in one undo step, the caret after it; a click inside a selection keeping it); Learn, Ignore (also
+  through a later check) and Check Document Now (enabled, the caret's word flagged, the next one selected); the
+  setting off and on; a `text%` tab and a Markdown file left to `spell.rkt`; and the view's pixels (a wavy
+  underline in `error`, three pixel rows high, in light and dark, with no wash; a selected misspelled word still
+  drawn selected; an extension's background and straight underline; a frame drawn in rows equal to one drawn
+  whole, at 1x and 2x, through a check, an edit into a flagged word and a reset). `tests/spell-test.rkt` passes
+  unchanged.
+- **Deferred.** The request checks the dirty ranges' whole lines, so an edit to a long single-line text
+  rechecks the whole line (a 5 MB one-line file: every chunk, after each pause); checking only the words around
+  the edit is the next step. A batch replaces marks by filtering the whole decoration set when its lines held
+  any (O(marks) per batch). The words Ignore keeps live as long as the engine document does: a reload makes a
+  new one and forgets them, as it forgets the marks (they are found again).
+- **Not verified:** the real NSSpellChecker on the worker (every test runs the fake checker; the chunk's few ms
+  are `spell-mac.rkt`'s timings, not measured here); the underline in a shown window (only drawn offscreen
+  through `render-frame`, through the tests' pixels); a right-click by mouse (the menu is built from the view's
+  `context-click-at!` and never popped up); no keystroke was sent. Misspellings with Word Wrap off and sideways
+  scrolling were neither drawn nor tested.
+
 **The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
 
 1. **The seam dispatches to the state.** `buffer-api.rkt`'s functions (length, substrings, `replace-range!`,
@@ -1211,9 +1318,10 @@ out, as on a `text%` tab, and the highlights follow typing.
 2. ~~**Find's highlights.**~~ Built as step 3, above: the matches are a `mark` decoration set in a state field fed
    by the find bar, which the view draws under the text; `find-highlight.rkt`'s paint hook is needed only for
    `text%` tabs.
-3. **Spell check.** A worker thread reads a snapshot (`editor-state-text` is immutable: nothing locks), returns
-   misspellings as ranges; a state field maps them through later changes and drops those an edit touched; the view
-   draws them as a `mark` decoration; the right-click menu's suggestions replace through a transaction.
+3. ~~**Spell check.**~~ Built as step 4, above: a worker thread reads a snapshot (`editor-state-text` is
+   immutable: nothing locks) and returns misspellings as ranges; a state field maps them through later changes
+   and drops those an edit touched; the view draws them as a `mark` decoration (a wavy underline); the
+   right-click menu's suggestions replace through one transaction.
 4. **Session restore and recovery onto the state.** Autosave snapshots the immutable text on the worker, not on the
    GUI thread (today `'text-changed` → a timer → `backup-contents` encodes the whole text); the backup keeps the text
    and its encoding apart, so a Latin-1 file's backup never fails; restore builds a state, with the caret.
