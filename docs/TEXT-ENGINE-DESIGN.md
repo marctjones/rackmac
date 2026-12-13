@@ -312,7 +312,7 @@ They need not exclude each other: (A) for code and plain text, (B) for prose, bo
 A renderer that misses 1 to 3 is dropped. If both pass, the owner chooses on 4 to 6 and §6's table.
 
 **Result** (Phase 2, §8): with `racket/draw` alone, 2, 4 and 6 pass, and 1 passes on a machine not otherwise busy
-except scrolling a page a frame through the wrapped 5 MB line, which drops frames under load (the owner's call); 3 is
+except scrolling a page a frame through the wrapped 5 MB line, which drops frames under load (accepted by the owner, 2026-12-13: "Yes, accept it"; Skia is not tried now); 3 is
 recorded, not passed (committed text arrives, composition is not shown inline: the gap in `racket/gui`, §2), and is
 Phase 3 work, not a renderer choice.
 
@@ -641,7 +641,8 @@ the 100 MB file and took about 2 s a keystroke on the 5 MB line wrapped.
 
 **Against §6's criteria:**
 
-1. **Pass on a machine not otherwise busy, except one case, which is the owner's call.** Open: the 100 MB file in
+1. **Pass on a machine not otherwise busy, except one case, accepted by the owner** (2026-12-13: "Yes, accept it": the
+   edge case does not justify Skia; `racket/draw` stays the backend, and the case is to watch, not to fix now). Open: the 100 MB file in
    0.37 to 0.77 s, the 5 MB line in 0.08 to 0.19 s, the window and first paint included (0.89 and 0.20 s for D1, at
    load 27). Scrolling (the same code in A to D): in the quietest runs (A1, B1), every speed has a median frame of 4
    to 12 ms and at most 1 frame of 240 over budget: a single frame, or the first scroll up from the middle of the 5

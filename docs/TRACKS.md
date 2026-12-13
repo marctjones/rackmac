@@ -11,7 +11,7 @@ owner, and how the sessions work together._
   `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
   `docs/HANDOFF-2026-12-12-PHASE0.md` (Phase 0a of the text engine, merged into `main` 2026-12-13 at `ce1c5a1`;
   Phase 0b, #532, merged 2026-12-13 at `49eaf09`; Phase 0 finished by #533 at `667dbf8`, 1,895 tests; Phase 1,
-  `rackmac-text/`, #534, merged at `627f211`, 40 tests; Phase 2, the drawing layer `rackmac/ui/gfx.rkt` and the `racket/draw` spike, #535, merged at `a17a4af`, 1,918 tests: criteria 2, 4, 6 pass, 1 passes on a quiet machine except page-a-frame scrolling through a wrapped 5 MB line (owner's call: accept, or try Skia), 3 recorded only; next is the chrome or Phase 3, TEXT-ENGINE-DESIGN §8), after
+  `rackmac-text/`, #534, merged at `627f211`, 40 tests; Phase 2, the drawing layer `rackmac/ui/gfx.rkt` and the `racket/draw` spike, #535, merged at `a17a4af`, 1,918 tests: criteria 2, 4, 6 pass, 1 passes on a quiet machine except page-a-frame scrolling through a wrapped 5 MB line (accepted by the owner 2026-12-13; no Skia now), 3 recorded only; next is the chrome or Phase 3, TEXT-ENGINE-DESIGN §8), after
   `docs/HANDOFF-2026-12-13.md`. **Decided 2026-12-13 (owner):** custom controls drawn with `racket/draw` instead of native controls, the
   window's chrome included, the chrome after the Phase 2 renderer spike (Skia only later, if the spike shows `racket/draw` too slow);
   accessibility is not a reason to keep them (TEXT-ENGINE-DESIGN §6).
