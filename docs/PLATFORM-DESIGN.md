@@ -269,8 +269,7 @@ inside `Rackmac.app` (the `(quote name)` path); the code follows how `api-module
   key seemed wrong. One line changes it.
 - A panel has no close control and no command of its own: the extension had to write Show and Hide commands, and
   `panel-shown?`/`set-panel-shown!` are the only handle. A `#:toggle-command` on `define-panel` would remove this boilerplate.
-- `define-command` has no `#:when`-free way to show a menu item for a panel (View menu entries are core's); Matters' commands are
-  in the palette only, with no menu placement or shortcut chosen.
+- Matters' commands are in the palette only: I chose no menu entry or shortcut. `define-command` accepts `#:menu` and `#:keys`, but which menus an extension may add to, and whether a View entry for a panel should be automatic, is not written down.
 - `define-setting` and `define-command` were easy and well-behaved. The setting is validated, listed with its doc in the
   Settings dialog (not looked at), and unloads.
 - `#lang rackmac` is the documented language line for an extension; a built-in written as `#lang racket/base` with
