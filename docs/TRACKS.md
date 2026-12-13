@@ -16,6 +16,29 @@ owner, and how the sessions work together._
   window's chrome included, the chrome after the Phase 2 renderer spike (Skia only later, if the spike shows `racket/draw` too slow);
   accessibility is not a reason to keep them (TEXT-ENGINE-DESIGN §6).
 
+- **Text engine and chrome, 2026-12-13 (lead).** Merged and pushed: the chrome, step 1 (#536, `e771afd`: seven controls
+  in `rackmac/ui/controls/`, Settings rebuilt on them, 1,949 tests on the branch) and Phase 3, step 1 (#537, `a2f774a`:
+  plain text in the new engine behind Settings → Experimental, `text-engine-plain-text`, no `text%` copy, 1,982 tests on
+  the branch). Combined on `main`: all 169 test files pass one at a time, 2,013 tests (`lang-test.rkt` needed `raco make` over every
+  module under `rackmac/` first: a stale `.zo` gives `instantiate-linklet: mismatch`). Their write-ups and plans are TEXT-ENGINE-DESIGN §8 "The chrome" and "Phase 3".
+  **Next steps**, in waves; within a wave the pieces touch different files and can run side by side:
+  - *Wave A.* (1) **The chrome, step 2: the find row and the banners** (#538) (`ui/find-bar.rkt`, `change-banner.rkt`,
+    `docx-banner.rkt`, `recovery.rkt`): the first text field in the main window; settles Command keys reaching a field
+    under the menu bar and focus moving between the field and the document. Opus. (2) **Phase 3, step 2: the seam
+    dispatches to the state** (#539) (`buffer-api.rkt` on a `text-model<%>` document, markers through `changes-map-pos`, an
+    edit group as one transaction; then the line tools' gate opens). Opus. (3) **`picker-test.rkt` crashes** (#540) with
+    "invalid memory reference" in some runs under `~/Documents/…/.claude/worktrees/` paths, `main` included, and
+    passes under `/private/tmp`: find the cause. Sonnet.
+  - *The owner, any time* (#541): turn on Settings → Experimental and use plain-text files in the new engine (the week of use
+    that ends Phase 3); in Settings, check the scroll wheel over a control, Tab, Return and Escape, and which control has
+    the focus when it opens. A wheel that does not scroll makes its fix the first job of Wave B.
+  - *Wave B, after Wave A merges.* The chrome, step 3: the toolbar (an icon button; controls that take no focus), with
+    the wheel fix if needed; Sonnet. Phase 3, step 3: Find's highlights as a `mark` decoration, after the find row has
+    moved (both touch `find-bar.rkt`); Opus.
+  - *Then,* alternating so no two sessions share files: the chrome's palette and pickers, the sidebar's filter row, the
+    document tabs, the start screen; Phase 3's spell check, session restore and recovery, code files. Phase 4 (Markdown)
+    starts once Phase 3 is done and the owner's week found no lost text.
+
 - **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `7e0d860`, pushed
   2026-12-08). There are no open track branches and no sibling worktrees; a session starts from `main`, works on
   its own branch, and the lead merges it and deletes the branch. CI is green on `7e0d860` (run 48125528167, 18 minutes).
