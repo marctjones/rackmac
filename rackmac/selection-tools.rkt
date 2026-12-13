@@ -4,10 +4,10 @@
 ;; Whitespace. Unlike md-format.rkt's commands these are plain text transforms with no
 ;; Markdown-tree awareness -- they read and rewrite characters and lines the same way in a note
 ;; or a code file -- so they live in the Edit menu (not Format, which only prose documents show,
-;; frame.rkt) and carry no `#:when markdown-document?` guard. They still go through md-doc.rkt's
-;; `apply-md-edits!` (the same edit-application mechanism md-format.rkt, md-lists.rkt and
-;; outline-structure.rkt use) so each is one undo step and plays well with the incremental
-;; restyler, rather than poking the buffer's `insert` directly.
+;; frame.rkt) and carry no `#:when markdown-document?` guard. They edit through the seam
+;; (buffer-api.rkt: `apply-edits!` below, md-doc.rkt's edit list applied in one edit group), so each
+;; is one undo step, plays well with the incremental restyler, and works on a tab in the new text
+;; engine as on a text% one (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 2).
 ;;
 ;; Menu-order 70+ is a fresh tens-decade after Insert Date (50, insert-date.rkt) so the group
 ;; gets its own separator (frame.rkt: a new tens digit adds one). Change Case has three
@@ -16,7 +16,7 @@
 ;; command needs an icon" rule the same way Check Spelling While Typing/Check Document Now are.
 (require racket/class "buffer-api.rkt"
          racket/gui/base racket/list racket/string
-         "command.rkt" "editor.rkt" "frame.rkt" "document-kind.rkt" "settings.rkt" "md-doc.rkt" "mode.rkt" "../rackmac-markdown/main.rkt")
+         "command.rkt" "editor.rkt" "frame.rkt" "document-kind.rkt" (only-in "document-view.rkt" buffer-document) "settings.rkt" "md-doc.rkt" "mode.rkt" "../rackmac-markdown/main.rkt")
 
 ;; Sort Lines and Change Case are for anyone (Word has both); Wrap to Width, Trim Trailing
 ;; Whitespace and Swap Words/Lines are code-editor habits with no office-app counterpart, so they
@@ -47,14 +47,23 @@
 
 (define (blank-line? s) (string=? (string-trim s) ""))
 
+;; md-doc.rkt's edits (each in the text before any of them, none overlapping), applied from the last
+;; so the earlier positions stay valid, as one undo step.
+(define (apply-edits! b edits)
+  (call-with-edit-group
+   (lambda ()
+     (for ([e (in-list (sort edits > #:key edit-start))])
+       (replace-range! (edit-start e) (edit-end e) (edit-text e) b)))
+   b))
+
 ;; ---- Change Case (#125) ------------------------------------------------------------------------
 ;; The selection, or the word at the cursor -- the same "selection, or word at the cursor"
 ;; fallback md-format.rkt's toggle-emphasis! uses for Bold/Italic/etc, via buffer.rkt's own
 ;; word-bounds-at (the double-click word-selection logic).
 
 (define (case-range b)
-  (define-values (s e) (selection-range b))
-  (if (= s e) (send b word-bounds-at s) (values s e)))
+  (define-values (s e) (buffer-selection b))
+  (if (= s e) (send (buffer-document b) word-bounds-at s) (values s e)))
 
 ;; Case-mapping a string can change its length (e.g. German "ß" upcases to "SS"), so the new
 ;; caret/selection end is measured from the transformed text, not assumed equal to the old one.
@@ -63,7 +72,7 @@
   (define-values (s e) (case-range b))
   (when (< s e)
     (define new-text (transform (buffer-substring s e b)))
-    (apply-md-edits! b (list (edit s e new-text)))
+    (apply-edits! b (list (edit s e new-text)))
     (set-buffer-selection! s (+ s (string-length new-text)) b)))
 
 (define-command (change-case-upper)
@@ -114,7 +123,7 @@
     (unless (equal? lines sorted)   ; already sorted: leave the document (and undo history) alone
       (define a (buffer-line-start (add1 p1) b))
       (define z (buffer-line-end (add1 p2) b))
-      (apply-md-edits! b (list (edit a z (string-join sorted "\n"))))
+      (apply-edits! b (list (edit a z (string-join sorted "\n"))))
       (set-buffer-selection! a z b))))
 
 ;; ---- Swap Words and Swap Lines (#127) -------------------------------------------------------
@@ -148,11 +157,11 @@
   #:aliases ("transpose words" "swap word" "exchange words")
   #:help "Swap the word before the cursor with the word after it."
   (define b (current-buffer))
-  (define text (send b document-text #:keep-positions? #t))
+  (define text (buffer-substring 0 (buffer-length b) b))
   (define pos0 (buffer-selection-start b))
   ;; A caret strictly inside a word counts as being past it, so the swap always trades two
   ;; whole words instead of splitting the one under the caret.
-  (define-values (ws we) (send b word-bounds-at pos0))
+  (define-values (ws we) (send (buffer-document b) word-bounds-at pos0))
   (define pos (if (< ws pos0 we) we pos0))
   (define left (word-end-before text pos))
   (define right (word-start-after text pos))
@@ -160,7 +169,7 @@
     (define left-text (substring text (car left) (cdr left)))
     (define mid-text (substring text (cdr left) (car right)))
     (define right-text (substring text (car right) (cdr right)))
-    (apply-md-edits! b (list (edit (car left) (cdr right) (string-append right-text mid-text left-text))))
+    (apply-edits! b (list (edit (car left) (cdr right) (string-append right-text mid-text left-text))))
     (define caret (+ (car left) (string-length right-text) (string-length mid-text) (string-length left-text)))
     (set-buffer-selection! caret caret b)))
 
@@ -179,7 +188,7 @@
     (define line1 (para-line-text b p1)) (define line2 (para-line-text b p2))
     (define a (buffer-line-start (add1 p1) b)) (define z (buffer-line-end (add1 p2) b))
     (define mid (buffer-substring (buffer-line-end (add1 p1) b) (buffer-line-start (add1 p2) b) b))
-    (apply-md-edits! b (list (edit a z (string-append line2 mid line1))))
+    (apply-edits! b (list (edit a z (string-append line2 mid line1))))
     ;; The caret stays on the same row (p): whichever half of the swap landed there.
     (set-buffer-selection! (buffer-line-start (add1 p) b) (buffer-line-start (add1 p) b) b)))
 
@@ -227,7 +236,7 @@
 ;; The paragraph range to wrap, as (p1 . p2), or #f (a selection-less caret on a blank or
 ;; structural line -- a heading or list item is never expanded into its neighbors).
 (define (wrap-target-lines b)
-  (define-values (s e) (selection-range b))
+  (define-values (s e) (buffer-selection b))
   (cond
     [(> e s) (define-values (p1 p2) (selection-line-range b)) (cons p1 p2)]
     [else (define p (sub1 (buffer-position->line s b)))
@@ -266,7 +275,7 @@
          (paragraph-groups b (car range) (cdr range)))))
   (unless (null? edits)
     (define s0 (edit-start (car edits))) (define e0 (edit-end (last edits)))
-    (apply-md-edits! b edits)
+    (apply-edits! b edits)
     ;; s0/e0 are exactly the first/last edit's own old bounds (a full-range replacement, unlike
     ;; md-format.rkt's insertions strictly inside the selection), so the bias is the other way
     ;; around from that convention: 'before keeps the start where the replacement begins, 'after
@@ -289,7 +298,7 @@
   #:aliases ("trim whitespace" "trim trailing spaces" "remove trailing spaces" "clean up whitespace")
   #:help "Remove trailing whitespace from each selected line, or the whole document if nothing is selected."
   (define b (current-buffer))
-  (define-values (s e) (selection-range b))
+  (define-values (s e) (buffer-selection b))
   (define-values (p1 p2) (if (= s e) (values 0 (sub1 (buffer-line-count b))) (selection-line-range b)))
   (define edits
     (filter-map
@@ -301,5 +310,5 @@
      (range p1 (add1 p2))))
   (unless (null? edits)
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
-    (apply-md-edits! b edits)
+    (apply-edits! b edits)
     (set-buffer-selection! ns (max ns ne) b)))

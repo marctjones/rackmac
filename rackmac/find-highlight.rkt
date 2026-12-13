@@ -30,7 +30,10 @@
   (define was (hash-ref highlights b '()))
   (define now (or ranges '()))
   (hash-set! highlights b now)
-  (unless (equal? was now) (send b invalidate-bitmap-cache 0.0 0.0 'end 'end)))
+  ;; Only a text% paints them (the paint hook below): the new engine's document, which also says
+  ;; `text`, keeps its list here and draws nothing until its view draws `mark` decorations (§8).
+  (unless (or (equal? was now) (not (object-method-arity-includes? b 'invalidate-bitmap-cache 4)))
+    (send b invalidate-bitmap-cache 0.0 0.0 'end 'end)))
 
 (define (clear-find-highlights! b) (set-find-highlights! b '()))
 

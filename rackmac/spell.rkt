@@ -63,7 +63,10 @@
 ;; Prose Languages only, and never the Activity log (a Plain Text document of messages).
 (define (prose-doc? b)
   (and (memq 'text-mode (map mode-name (mode-chain (send b get-mode))))
-       (not (messages-buffer? b))))
+       (not (messages-buffer? b))
+       ;; its text is the tab's own text%: the new engine's tab holds none (docs/TEXT-ENGINE-DESIGN.md
+       ;; §8, Phase 3, step 3 moves spell checking onto the engine's state)
+       (eq? (send b local-ref 'document b) b)))
 (define (spell-checkable? b) (and (prose-doc? b) (not (send b large?))))
 
 (define (state-of b)

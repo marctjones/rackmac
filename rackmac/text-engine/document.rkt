@@ -69,7 +69,9 @@
     (define/public (get-shared-doc) sd)
     (define/public (get-state) (shared-doc-state sd))
     (define/public (current-view) view)
-    (define/public (document-capabilities) '(text-model))
+    ;; text: the seam (buffer-api.rkt) works on it, so the features built on the seam do (§8, Phase 3
+    ;; step 2); those that still need a text% ask document-kind.rkt's text%-document? instead.
+    (define/public (document-capabilities) '(text text-model))
     (define (st) (or pending (shared-doc-state sd)))
     (define (txt) (editor-state-text (st)))
     (define (main) (selection-main (editor-state-selection (st))))

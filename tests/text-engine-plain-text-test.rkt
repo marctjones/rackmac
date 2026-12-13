@@ -56,7 +56,7 @@
   (check-equal? (buffer-string b) "Dear Sir,\nThank you for your letter.\n")
   (check-false (send b is-modified?))
   (check-eq? (active-kind) 'text)
-  (check-false (text-document?) "the text% features stay away (no `text` capability)")
+  (check-true (text-document?) "it claims `text`: the seam works on it (tests/text-engine-seam-test.rkt)")
   (kill-buffer! b))
 
 (test-case "the readers of a tab's text read the state: word count, line and column, a panel's reader"

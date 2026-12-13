@@ -49,7 +49,7 @@
 
 (both "length, substrings, the selection and lines numbered from 1" (b engine)
   (define b (tab "one\ntwo\nthree" engine))
-  (when (eq? engine 'text%) (check-true (text-buffer? b)))   ; the engine's claims `text` in the next step
+  (check-true (text-buffer? b))
   (check-equal? (buffer-length b) 13)
   (check-equal? (buffer-substring 4 7 b) "two")
   (check-equal? (buffer-line-count b) 3)
