@@ -119,9 +119,8 @@ expected this ("mapping this hash onto it is one function in `ext-marks.rkt`").
 5. Confirm #544's "visible gap" is gone: #545 limits the "current match" look to Find's marks, so Highlight
    Selection Everywhere should keep the selection's fill. Remove that paragraph from #544's write-up if so.
 
-**A smaller overlap to check by eye:** #545 adds a right-click handler to the engine's view and changes
-`ui/context-menu.rkt`; #546 adds a `popup-menu%` use in `ui/controls/simple.rkt`. Different files, no conflict;
-check a right-click in an engine tab and in the palette's list in the live pass.
+**To check by eye, though nothing overlaps:** #545 gives the engine's view a right-click and changes
+`ui/context-menu.rkt`, which no other branch touches. Check a right-click in an engine tab in the live pass.
 
 ### 1.4 The order, and why
 
@@ -142,8 +141,8 @@ two are done, steps 1 and 2 can be verified and (with the owner's word) pushed o
 ### 1.5 Verification before each merge is pushed
 
 The house rules apply: compile first
-(`raco make $(find rackmac tools -name '*.rkt' -not -path '*/compiled/*' -not -name info.rkt)`, then the three
-libraries), then every test file **one at a time** under a 240 s alarm, the two Scribble files with `-j 1`.
+(`raco make $(find rackmac tools -name '*.rkt' -not -path '*/compiled/*' -not -name info.rkt)`, then the four
+libraries, `rackmac-text` included), then every test file **one at a time** under a 240 s alarm, the two Scribble files with `-j 1`.
 
 | After | Run | Why |
 |---|---|---|
@@ -151,7 +150,7 @@ libraries), then every test file **one at a time** under a 240 s alarm, the two 
 | #544 merged | `extension-api-test`, `seam-test`, `text-engine-seam-test`, `matters-test`, `init-test`, `palette-test` (the pickers now sit under an API that grew) | no code overlap with #546, so a targeted run is enough before #545 |
 | #545 merged, conflicts resolved | **The whole sweep, mandatory.** | #544's engine-view tests draw through the `view.rkt` #545 rewrote; neither branch has run against the other |
 | The integration commit | the new pixel test, `extension-api-test`, `text-engine-spell-test`, `text-engine-features-test`, `spell-test` | |
-| All of Wave C | **One sweep with the setting on by default** (flip `text-engine-plain-text`'s default locally, run, flip back; do not commit the flip). Record which files fail and why. | Phase 3's "done when" says the suite passes "with the setting on and off"; so far every sweep ran with it off and only the files that turn it on themselves cover it |
+| All of Wave C | **One sweep with the setting on for every test**, by whatever means the tests honour (a changed default kept out of the commit, or an environment switch; which works is to be found out, and is worth a small tool). Record which files fail and why. | Phase 3's "done when" says the suite passes "with the setting on and off"; so far every sweep ran with it off and only the files that turn it on themselves cover it |
 
 **Live checks** (the owner away from the Mac; announce each launch and capture; scratch `RACKMAC_HOME`; no
 keystrokes while the owner is active; never click Allow):
@@ -206,7 +205,7 @@ Each row is a place where the old design is still what runs, with what replaces 
 | 9 | **Core features extensions cannot reach** (against principle 4). The sidebar's five sections are fields of one class; the Library index is private; export is hard-wired | `library/sidebar.rkt` (625 lines); PLATFORM G2, G3, G5 | Hosts and registries: sidebar sections, index readers, an export registry | H |
 | 10 | **A pseudo-document for messages** | `messages-buffer?`, 7 uses | Racket loggers feeding an Activity list (REPLAN §6 `loggers`) | H |
 | 11 | **Linear habits over a tree.** Undo is a tree in the model, but nothing shows or chooses a branch | `rackmac-text/history.rkt`; no UI | A plain "Version history of this session" list, office wording | E or later; needs the owner (§3, q. 6) |
-| 12 | **Native controls left in the window** | `ui/panel-view.rkt` (button, field, choice, checkbox, label), `panels.rkt` (button), `frame.rkt` (`tab-panel%`), `docx-document.rkt` and `table-document.rkt` (labels), `ui/sidebar.rkt`'s filter field | Rackmac's own controls (chrome steps 5 to 8) | D to F, beside the engine |
+| 12 | **Native controls left in the window** | `ui/panel-view.rkt` (button, field, choice, checkbox, label), `panels.rkt` (button), `frame.rkt` (`tab-panel%`), `docx-document.rkt` and `table-document.rkt` (labels). The sidebar has none: its filter row is already painted | Rackmac's own controls (chrome steps 5 to 8) | D to F, beside the engine |
 
 Not Emacs-shaped but stale, and they mislead new sessions: DESIGN.md §1 principle 1 ("buffers, keymaps, commands,
 and a redisplay loop") and its "drawn by native controls"; `docs/PRODUCT.md`'s "Native controls" and "returns as an
@@ -229,7 +228,7 @@ not exist yet; this plan files nothing.
 
 | Step | What | Files it owns | Done when |
 |---|---|---|---|
-| 5 | The sidebar's filter row; **`panel-view.rkt` on Rackmac's controls**; the right slot's button | `ui/sidebar.rkt`, `ui/panel-view.rkt`, `panels.rkt` | no native control in a panel; panel golden tests pass in light and dark. **Opus**: `panel-view.rkt` is what every described view, the Comments panel, Matters and #544's providers draw through |
+| 5 | **`panel-view.rkt` on Rackmac's controls**; the right slot's button. (The design's list also names the sidebar's filter field; on `main` that row is already painted, `filter-row%`, so nothing is left there) | `ui/panel-view.rkt`, `panels.rkt` | no native control in a panel; panel golden tests pass in light and dark. **Opus**: `panel-view.rkt` is what every described view, the Comments panel, Matters and #544's providers draw through |
 | 6 | The document tabs | `frame.rkt`'s `tab-panel%` → a `tabs-control%` | close buttons, dragging, the tab menu; menu and window goldens pass |
 | 7 | The start screen | `ui/start-screen.rkt` | drawn through `gfx.rkt`; its boxes are `button-control%` |
 | 8 | The rest | `docx-document.rkt`, `table-document.rkt` labels | the chrome's "done when": no `racket/gui` control in the window but canvases, layout panels, the menu bar, right-click menus, alert boxes and system panels |
@@ -240,8 +239,9 @@ not exist yet; this plan files nothing.
 
 | Piece | What | Files it owns | Depends on | Model |
 |---|---|---|---|---|
-| D1, #547 | Transaction filters, listeners and state fields in `rackmac/api` | `api.rkt`, `buffer-api.rkt`, a new `text-engine/ext-state.rkt`, a new example and test | #544 merged | Opus, high |
-| D2 _(to file)_ | Autosave, recovery and session restore on the state (Phase 3 plan item 4) | `recovery.rkt`, `session.rkt`, `recovery-worker.rkt`, `lang-plain-text.rkt` | none | Opus |
+| D0 _(to file; small, first)_ | **State extensions register; nobody edits the list.** Wave C's one code conflict came from two branches each adding to the list in `make-engine-state`. D1, D2 and E1 would each do it again. A small registry (`register-engine-extension!`, in order, per document kind) so a feature adds its field from its own file | `text-engine/document.rkt` and a new small module | Wave C merged | Sonnet |
+| D1, #547 | Transaction filters, listeners and state fields in `rackmac/api` | `api.rkt`, `buffer-api.rkt`, a new module under `text-engine/` (name to choose), a new example and test | #544 merged; D0 | Opus, high |
+| D2 _(to file)_ | Autosave, recovery and session restore on the state (Phase 3 plan item 4) | `recovery.rkt`, `session.rkt`, `recovery-worker.rkt`, `lang-plain-text.rkt` | D0 if it needs a field | Opus |
 | D3 _(to file)_ | Design only: the current view. A short section in TEXT-ENGINE-DESIGN §5: what `current-buffer` means with two views of one document; which of the 165 callers want the document, which the view; the `current-document` parameter | docs only | none | Opus or Fable |
 | D4 | Chrome step 5 | above | #546 merged | Opus |
 | D5 _(to file)_ | Close #544's three gaps: `define-mode #:kind` and a registered kind in `active-kind`; the three unchecked methods stated in `document<%>`; the CSV grid moved onto the exported names as the first real provider | `document-kind.rkt`, `mode.rkt`, `document.rkt`, `lang-table.rkt`, `table-document.rkt` | #544 merged; after D1 if both touch `api.rkt` (they do: run D5 after D1, or give D5 only a one-line `api.rkt` change the lead applies) | Opus |
@@ -257,10 +257,16 @@ not exist yet; this plan files nothing.
   setting on and off; and the piece **states and measures** whether a Racket thread suffices for a 100 MB file or
   a place is needed.
 - **D3 is done when** the owner has read the section and D-wave sessions can cite it; no code.
-- **Wave D is done when** all five are merged, a whole sweep passes on and off, and the owner's week (#541) has
+- **Wave D is done when** all six are merged, a whole sweep passes on and off, and the owner's week (#541) has
   either happened or been explicitly carried forward.
 
-D1, D2, D3 and D4 can run side by side. D5 follows D1.
+D0 goes first and is small. Then D1, D2, D3 and D4 run side by side; **`text-engine/document.rkt` has one owner
+in the wave, D2** (restore builds a state there), and D1 reaches it only through D0's registry. D5 follows D1.
+
+*A change from the hand-off:* `HANDOFF-2026-12-13-ARCHITECTURE.md` put splits in Wave D. They are in Wave E here,
+after D3, because a second view makes "the current buffer" ambiguous in 165 call sites, and that should be
+designed once before any session builds on a guess. If the owner wants splits sooner, D3 can be done in a day and
+E2 started inside Wave D (§3, question 8).
 
 ---
 
@@ -296,6 +302,7 @@ decorations and widgets; the view draws none yet.
 | F2 | Folds and the front-matter summary as `replace` decorations (a fold then survives an edit inside it, which fixes the class of bug Matters' M3 pointed at) | F0 |
 | F3 | Checkboxes (a `replace` decoration with a click), image previews (widgets), links (⌘-click) | F0 |
 | F4 | The readers: outline, word count, Library index, Find, spell check, PDF export and print read the state, not a `text%` | F1 |
+| F5 | **The Docling Reading view.** It is a styled, locked `text%` today (`docling-view.rkt`), with a label gutter and paragraph spacing, so it is the third thing drawn by `text%` after notes and code. It moves onto the engine's view with F1's styles, or gets a view of its own; F0 should say which | F0, F1 |
 
 - **Wave F is done when** a Markdown note opens in the engine by default with every feature UI-DESIGN §2.2 lists,
   the byte-for-byte round-trip test passes, the menu and window goldens pass, and the owner has used it for notes
@@ -303,7 +310,11 @@ decorations and widgets; the view draws none yet.
 
 ---
 
-**Wave G: one engine.** `buffer%` stops being a `text%`; the `.docx`, Docling and CSV tabs read their models with
+**Wave G: one engine.** Before it starts, **classify every file that names `text%`** (39 on `main`; the heaviest
+are `buffer.rkt`, `commands.rkt`, `buffer-api.rkt`, `document.rkt`, `docling-edit.rkt`) as moved by E1, by F1 to
+F5, or still unowned. By reading, the Compare tab, text-first files, Scribble and Pollen sources are plain text or
+code and go with Phase 3 and E1; that is to be confirmed by the classification, not assumed. Anything unowned gets
+its own piece before G. Then: `buffer%` stops being a `text%`; the `.docx`, Docling and CSV tabs read their models with
 no mirror; the 29 `text-document?` gates become capability checks or go; `find-highlight.rkt`'s and `spell.rkt`'s
 `text%` paths, `extension-marks.rkt`'s `text%` half and the seam's `text%` half are deleted; the setting is removed.
 `pdf-export.rkt`'s `editor-canvas%` use is replaced. **Done when** `grep -r 'text%' rackmac` finds nothing but the
@@ -315,8 +326,8 @@ beside it.
 
 **Wave H: the platform's hosts, and the professional features as extensions** (PLATFORM-DESIGN §5 steps 3 to 6).
 Most of H does not depend on F or G and **can start beside Wave D or E** if sessions are free; it is listed last
-because the owner asked the lead to focus on the engine first, and because H1 and chrome step 5 share
-`ui/sidebar.rkt`.
+because the owner asked the lead to focus on the engine first, and because H1 and H4 draw through the
+`panel-view.rkt` that chrome step 5 rewrites.
 
 | Piece | What | Depends on |
 |---|---|---|
@@ -379,7 +390,8 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
    code, not the product), say so and the question closes.
 3. **Three owner-only texts are out of date.** `docs/PRODUCT.md` says "Native controls" (reversed 2026-12-13) and
    that the Emacs flexibility "returns as an opt-in preset later" and "until someone turns the preset on" (the
-   preset was dropped 2026-10-10). DESIGN.md §1 says surfaces are "drawn by native controls" and describes the core
+   preset's 63 issues were closed as not planned on 2026-10-19 and it was removed from the roadmap, `afc2ee3`;
+   `docs/UI-DESIGN.md` §0 and `docs/REPLAN.md` §8 still mention a "v0.8 preset" too). DESIGN.md §1 says surfaces are "drawn by native controls" and describes the core
    as "buffers ... and a redisplay loop". Will the owner edit them, or approve wording a session proposes?
 4. **The owner's week in the new engine (#541)** gates Phase 3's end and all of Wave F. When does it start? Should
    it wait for Wave C's spell check (so the week is not spent without it) or start now on plain text?
@@ -399,9 +411,14 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
 
 ## Verified and not verified
 
-**Read:** the three branches' commits and full diffs against `main`; trial merges of every pair and of each with
-`main`; #545's uncommitted diff (names and size, and two files' content); the docs named in the brief;
-`rackmac/` by `grep` for the counts in §2.2. **Not verified:** nothing was compiled or run; no test count here is
+**Read:** the three branches' commit lists and file lists against `main`, their design write-ups in full, and
+the code where they meet (`text-engine/document.rkt` on both, #544's `api.rkt` diff, `ext-marks.rkt` and style
+contracts, #545's `mark-style.rkt`, its `view.rkt` changes around the current match, its worker's header); trial
+merges of every pair and of each with `main`; #545's uncommitted diff (names and size, and two files' content).
+Docs: both 2026-12-13 hand-offs and `TRACKS.md` in full; `TEXT-ENGINE-DESIGN.md` §5, §7, §8 (the chrome's plan,
+Phase 3's and Phase 4's), §9 to §11; `PLATFORM-DESIGN.md` §2 to §5, §7, §8, §10; `PRODUCT.md` in full;
+`UI-DESIGN.md` §0, §1.1, §5.1 only; `SIDEBAR-PANELS-DESIGN.md` §3, §5, §6 only; `REPLAN.md` §6, §8, §9 only;
+DESIGN.md's principles; issue #547. `rackmac/` by `grep` for the counts in §2.2. **Not verified:** nothing was compiled or run; no test count here is
 this session's own (they are the branches' write-ups'); the counts in §2.2 are `grep` counts, approximate; #545's
 final shape (it was still changing); that the integration in §1.3 is "one function" as #544's write-up says; the
 sizes of Waves F and G, which are judgments from line counts, not from a spike (F0 exists to replace that
