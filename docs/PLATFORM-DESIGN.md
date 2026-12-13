@@ -135,7 +135,8 @@ them. Design: §10.2.
 
 G1 and G4: export the `codec` struct, then a **view provider** interface for a document kind, with the CSV grid as the
 first user because it is the smallest native view. The `.docx` view moves last (it is the largest and depends on a
-native text view). Design: §10.3.
+native text view). Design: §10.3. The same interface is how a text engine of Rackmac's own would arrive beside `text%`:
+`docs/TEXT-ENGINE-DESIGN.md`, Phase 3.
 
 ### Step 5: export and the rest
 
@@ -388,8 +389,9 @@ file), which is a different thing.
    `table-document%` has 63 public methods; the ones core relies on are the 17 of `document<%>`, the 4 of
    `document-view<%>` and those three.
 4. **About 33 places** test `text-document?` or `is-a? … text%` to keep text-only features (line tools, Find's
-   highlighting, spell check) away from documents a model owns. That is the right default for an extension's document
-   too, and nothing changes there.
+   highlighting, spell check) away from documents a model owns. That is the right default for a grid or a page, and
+   nothing changes there for them. It is wrong for a document that is text in another engine:
+   `docs/TEXT-ENGINE-DESIGN.md` Phase 0 turns these gates into capability checks.
 
 **Proposal.**
 
@@ -418,6 +420,11 @@ file), which is a different thing.
 shown as a two-column table, say): it sniffs and opens a file, shows its view in the canvas's place, answers its own
 kind for the menus, saves byte for byte through its codec, survives a tab switch, and releases its view and unloads
 cleanly.
+
+**Also the text engine's way in.** `docs/TEXT-ENGINE-DESIGN.md` (Phase 3) opens plain text and code in a new engine
+through this interface, behind a setting, so the provider interface should be designed with that second user in mind:
+a document whose view edits text, not only a grid, and one with **no derived `text%` copy** in its tab (today every
+attached document has one, kept in step by `mirror-to-tab!`).
 
 ### 10.4 Order, and how this fits §5
 

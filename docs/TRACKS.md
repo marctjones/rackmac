@@ -6,6 +6,11 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-10)
 
+- **Platform direction (2026-12-12, proposals awaiting the owner):** `docs/PLATFORM-DESIGN.md` §10 (the sidebar
+  section host and document providers) and `docs/TEXT-ENGINE-DESIGN.md` (a text engine of Rackmac's own: a seam over
+  `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
+  `docs/HANDOFF-2026-12-13.md`.
+
 - **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `7e0d860`, pushed
   2026-12-08). There are no open track branches and no sibling worktrees; a session starts from `main`, works on
   its own branch, and the lead merges it and deletes the branch. CI is green on `7e0d860` (run 48125528167, 18 minutes).

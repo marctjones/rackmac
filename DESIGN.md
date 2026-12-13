@@ -6,6 +6,8 @@
 > selection and undo. Everything below about a piece tree, a custom canvas renderer, an undo tree, multi-cursor,
 > Rackorg, and the legal-workspace integrations (Word, PDF, Outlook, SharePoint) is **design, not implemented**,
 > and §8's "text% is deliberately not the buffer" applies to the later rewrite that multi-cursor and overlays would need.
+> That rewrite is proposed in [docs/TEXT-ENGINE-DESIGN.md](docs/TEXT-ENGINE-DESIGN.md) (2026-12-12): a seam first, then a
+> pure model (change sets, markers, decorations), then a renderer chosen by a spike.
 > The user redirected scope to the basic editor, so the legal-workspace sections are parked.
 > Verified: 61 automated tests, plus a launch on macOS. Not verified: keys in the live window (OS-level keystrokes never produced a dispatch in my one attempt) and any real Windows run.
 

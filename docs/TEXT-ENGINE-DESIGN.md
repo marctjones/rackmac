@@ -1,0 +1,305 @@
+# A text engine of Rackmac's own: replacing `text%` as the document model
+
+_Written 2026-12-12 from `main` at `c21817e`, after a conversation with the owner about what would do most for the
+original vision (DESIGN.md §1: Emacs's architecture, a modern surface). This is a proposal for the owner to approve, not a
+decision. Claims about the code were checked by reading and `grep` on that commit and are marked **(read)**; two facts
+about Racket's own GUI library were checked in its source **(read, gui-lib)**. Nothing here was built, benchmarked or
+run. Related: `DESIGN.md` §4 (the core data model planned in 2026) and §8 (rendering); `docs/PLATFORM-DESIGN.md` §10
+(the document-provider interface this engine arrives through)._
+
+## 1. Why, and why not first
+
+Every capability that would make Rackmac an editor in Emacs's class sits **below** the public API, in the text
+engine. No amount of API work adds it while Racket's `text%` is the document:
+
+- **Positions that survive edits.** `document.rkt`'s `anchor` records an edit version and is stale after any edit
+  (`anchor-stale?`) **(read)**. Comments, bookmarks, redline anchors and "the link on line 40" all want positions
+  that move with the text, which are Emacs's markers.
+- **Decorations that leave the text alone.** Rackmac already emulates them, cleverly, in two ways (§2). Both stop
+  short: the text under a fold lives inside one snip, and an edit inside that range splits the snip back into plain text
+  (`md-fold.rkt`'s `split`), so the fold does not survive an edit to what it hides. Matters declined to edit a folded
+  front-matter block for this family of reasons (PLATFORM-DESIGN §9.2, M3). **Not verified:** M3 describes the folded
+  block as one U+FFFC in `buffer-string`, but `fold-snip%`'s `get-text` returns the hidden source, which suggests
+  `buffer-string` sees the full text; only the live app can say which.
+- **Several cursors, several views of one document (splits), an undo tree.** Designed in DESIGN.md §4.2, §4.4 and §8,
+  not built. `text%` has one selection and a linear undo.
+- **Large files, and readers that do not block typing.** A snapshot that costs nothing to take would let the Library
+  index, spell check and export read a document on another thread while the person types.
+
+DESIGN.md §8 already decided this in 2026: `text%` "is deliberately *not* the buffer". The first iteration used it as a
+shortcut, and the code has grown around it: `buffer%` **is** a `text%` (`class* text% (document<%>)` in `buffer.rkt`), and
+across the 187 modules there are about 26 style changes, 24 position and line lookups,
+16 mentions of the insert and delete callbacks (`buffer.rkt` itself augments four), snips in 10 files, and about 2,150
+`send` calls in all; 25 places gate a feature on the document being a `text%` (`text-document?`,
+`editable-text-document?`, `line-tools-document?`, `editable-code?`), and `commands.rkt` alone sends to a buffer 90 times
+**(read; counted with `grep`, approximate)**.
+
+So the order matters. **First a seam, then the engine.** If the app and its extensions keep calling `text%` methods, a
+new engine means rewriting the app. If they call functions that never mention `text%`, the engine can change under them.
+Phase 0 (§8) is that seam, and it is needed for extensions anyway (PLATFORM-DESIGN §9.2, M5).
+
+## 2. What exists today, and what it teaches
+
+Rackmac has already built the first version of most of these ideas on top of `text%`. The new engine should keep what
+they got right.
+
+| Idea | Today **(read)** | What it gets right | Where it stops |
+|---|---|---|---|
+| Positions are source offsets even with decorations | `source-snip<%>` (`doc-text.rkt`): a checkbox or fold snip's `get-text` is the source it stands for, and its count is the source's length | Save, copy, find, the parser and export all read the file's real text | Text inside a snip cannot be edited by position; the fold must open first (`md-fold.rkt`: only undo reaches inside) |
+| Decorations drawn over the text | Spell check and find highlights listen to `buffer.rkt`'s `paint-document` hooks: "no style, character or undo step is ever added" | Decorations are not edits | Each feature redoes its own position tracking and invalidation |
+| Changes outside undo | Folds, checkboxes and syntax coloring are applied outside undo, with the modified flag restored (`md-fold.rkt`, `highlight.rkt`) | Presentation never shows as an edit | Every module has to remember to do it |
+| A model that owns the document | `.docx` and CSV: the codec attaches a model; the tab's `text%` holds derived text only (`document-view.rkt`) | The pattern for a second engine beside `text%` | Two sources of truth, kept in step by hand (`mirror-to-tab!`) |
+| Pure, lawful projections | `rackmac-lens`: lens-law property tests shared by the app, `rackmac-docx` and Docling | The test method the new engine needs | — |
+
+The lesson: the **ideas** are right, and each one is a workaround for something the engine should provide once.
+
+## 3. Goals and non-goals
+
+**Goals.** Positions that survive edits; decorations of four kinds that never change the text; several selections; several
+views of one document; an undo tree; snapshots free to take and safe to read from any thread; files of 100 MB that open and
+scroll smoothly; every edit path testable without a window; an extension API that never mentions the engine.
+
+**Non-goals for this work.** Collaborative editing (the design keeps it possible, §4.2); Windows (macOS first, as everywhere);
+replacing the `.docx` view (it has its own model and an `NSTextView`, and stays as it is); changing anything a person sees
+until Phase 3, and then only behind a setting.
+
+## 4. The model: four layers, pure, no GUI
+
+Layers 1 to 4 are one library package, `rackmac-text/`, with no GUI dependency, beside `rackmac-markdown/` and
+`rackmac-lens/`, and tested the same way.
+
+### 4.1 Layer 1: text storage
+
+A **balanced tree of immutable chunks**, each roughly 1 to 4 KB. Every node caches its length in characters, its number of
+line breaks and its length in bytes, so finding offset _n_ or line _k_ is O(log n). An edit builds a new tree that shares every
+untouched node with the old one, so **a snapshot is just the old root**.
+
+- Chunks hold **UTF-8 bytes** with cached character counts, not Racket strings. A Racket string uses four bytes per
+  character, so a 100 MB file held as strings needs about 400 MB.
+- Offsets are **code points**, as `text%`'s are today, so saved positions, the Library index and tests keep their meaning. A
+  grapheme layer sits on top for caret movement (emoji, combining marks); the checkbox snip's "count 3, grapheme 1" is that
+  layer, done by hand today.
+- Line endings are stored as the file has them; the existing `eol` local keeps its meaning.
+
+```racket
+(text-length t)            ; characters
+(text-line-count t)
+(text-ref-string t from to)
+(text-offset->line t off)  (text-line->offset t line)
+(text-replace t from to str) ; -> a new text; t is unchanged
+```
+
+### 4.2 Layer 2: change sets, the one primitive everything maps through
+
+Every edit is a **change set**: a value saying, for the whole document, which ranges are kept and which are replaced with
+what text. A change set can be
+
+- **applied** to a text, giving the new text;
+- **inverted** against the text it was applied to, giving the change that undoes it;
+- **composed** with the next one, giving one change for both;
+- **used to map a position**, with a side: does a position exactly where text was inserted end up before it or after it?
+
+```racket
+(changes-apply cs text)          ; -> text
+(changes-invert cs text)         ; -> change set
+(changes-compose a b)            ; -> change set
+(changes-map-pos cs pos #:side 'before) ; -> pos
+```
+
+Everything in layer 3 and most of layer 4 is "map it through the change set":
+
+- **Markers** are positions mapped through each change. Their side is Emacs's insertion type: a comment anchor's start
+  stays before text typed at it, its end moves after.
+- **Selections** are a list of ranges mapped through each change, so several cursors cost nothing extra.
+- **Undo** is applying the inverse. An **undo tree** keeps the branches instead of discarding them.
+- **Collaboration** later, if ever wanted, is the same mapping (operational transformation); nothing here needs to change for it.
+
+This is the design's main departure from Emacs, which tracks edits four separate ways in C (markers, overlays, the undo
+list and the change hooks). One value replaces all four.
+
+### 4.3 Layer 3: properties and decorations
+
+Two kinds, as in Emacs, because they answer different questions.
+
+**Text properties** belong to the text: stored with it, copied and pasted with it, saved where the format can hold them.
+Examples: this range was pasted from Word; this is a link to that note. An interval tree over the text, mapped through
+each change.
+
+**Decorations** belong to a view of the text: supplied by an extension, never saved, never copied, never in undo. A
+decoration set is a sorted range set mapped through each change. Four kinds:
+
+| Kind | What it does | Today's version **(read)** |
+|---|---|---|
+| `mark` | style a range: color, underline, background | spell check's wavy underline, find's match wash (paint hooks), syntax coloring (styles outside undo) |
+| `replace` | show a range as something else, or nothing, **without touching the text** | fold snips, the front-matter summary line, the checkbox over `[ ]` |
+| `widget` | put something at a position that takes no text | inline image previews |
+| `line` | style a whole line, or mark it in a margin | Docling's block labels in the left margin |
+
+A `replace` decoration ends the M3 family of bugs: the text under a fold is still ordinary text at ordinary positions,
+so an extension can edit the front matter of a folded note, and the fold maps through the change instead of being split
+away.
+
+### 4.4 Layer 4: state, transactions and how extensions take part
+
+An `editor-state` is an immutable value:
+
+```racket
+(struct editor-state (text selections fields))   ; fields: extension name -> value
+(apply-transaction state tr) ; -> editor-state
+```
+
+A **transaction** is a change set, an optional new selection, a list of **effects** (typed messages such as "fold this
+range") and an annotation (typing, paste, undo, a command's name). Extensions take part in exactly four typed ways:
+
+1. **State fields**: an extension adds a value to the state with an initial value and a pure update function
+   `(old-value transaction new-state) -> new-value`. Fold state, spelling results and Matters' metadata are fields.
+2. **Decoration providers**: a function from state to a decoration set, usually reading a field.
+3. **Transaction filters**: a function that may change or refuse a transaction before it applies. Read-only regions,
+   auto-pairing, "don't type inside a signed clause", and today's `typing-refusal`. This is Emacs's advice and
+   `before-change-functions`, but composable, ordered and testable.
+4. **Listeners**: run after a transaction commits; the only place side effects belong (save, the Library index, refresh
+   a sidebar section). These map onto today's hooks.
+
+Why this is better than Emacs's mutable buffers:
+
+- **Every extension can be tested without a window.** Build a state, apply transactions, check the result. Property tests
+  run random edit sequences against a plain-string oracle, the method `rackmac-lens` already uses.
+- **Concurrency costs nothing.** The Library index's worker or the spell checker takes `(editor-state-text s)` and reads it
+  on another thread while typing continues; nothing locks.
+- **Ownership stays exact.** A field, provider, filter or listener is registered through `register-undo!` like everything
+  else (`owner.rkt`), so unloading an extension removes it, and the state simply stops carrying its field.
+
+## 5. Views: separate from state
+
+A **view** shows one state. Several views may show one document, so **splits** are two views of one state, each with its
+own scroll position, and optionally its own folds (a field keyed by view).
+
+- **Layout**: a cache of laid-out lines keyed by (the line's text, width, font, the decorations that touch it). A change
+  invalidates only the lines it touches; only visible lines are laid out and drawn, so a 100 MB file scrolls like a short one.
+- **Input**: keys go through the existing keymaps (`keymap.rkt`, `input.rkt`), which already work against a canvas.
+  Racket's Cocoa backend implements the text-input protocol in `window.rkt`, the base every canvas shares **(read,
+  gui-lib)**, but minimally: `setMarkedText:` is treated as a dead key and its text saved, and
+  `firstRectForCharacterRange:` places the candidate window. Composition text is not drawn inline. A custom view gets
+  exactly what `text%` gets today; inline composition would be new work in either case.
+- **Accessibility**: Racket's Cocoa canvases publish no accessibility tree (a `grep` of the backend for "accessib" finds
+  only `font.rkt`; native AppKit controls such as buttons and list boxes publish their own). So today's `text%` editor gives
+  VoiceOver nothing either. A new view loses nothing here and is the first chance to gain it. That is the main point in
+  §6's choice.
+
+## 6. The renderer: a choice to make in a spike, not now
+
+Layers 1 to 4 are the same whichever is chosen.
+
+| | **(A)** A canvas drawn by Rackmac (`racket/draw`), as DESIGN.md §8 planned | **(B)** The Racket model drives TextKit 2 (`NSTextView`) through the FFI |
+|---|---|---|
+| Precedent in this repo | the status bar, the Library's painted lists, `bench-table%` | **the `.docx` view is an `NSTextView`** (`docx-view.rkt`) **(read)** |
+| Input methods | via `window.rkt`, minimal: no inline composition **(read, gui-lib)** | native, inline composition included |
+| VoiceOver | must be built through the FFI (an `NSAccessibility` text-area bridge) | native |
+| Spell check, dictation, right-to-left text | must be built (spell check exists: `spell-mac.rkt`) | native |
+| Decorations, folds, widgets, several cursors | full control | attachments and layout delegates; several cursors must be faked |
+| Large files | virtualized by us | TextKit 2 lays out lazily; not measured |
+| Windows | portable | macOS only (Windows is deferred in any case) |
+
+For an audience of lawyers, (B)'s accessibility and text services weigh heavily; for "a better Emacs", (A)'s control does.
+They need not exclude each other: (A) for code and plain text, (B) for prose, both over the same state.
+
+**The spike** (Phase 2): plain text only, both renderers, against these **criteria, fixed before starting**:
+
+1. A 100 MB file of short lines and a 5 MB file with one line: open in under 2 s, scroll without dropped frames on Apple silicon.
+2. Typing latency under 16 ms at the end of the 100 MB file.
+3. Japanese input through the system input method: marked text shows and commits.
+4. Word wrap at the prose measure (`layout.rkt`'s `centered-inset`), and a `replace` decoration (a fold) the caret steps over.
+5. VoiceOver reads the line under the caret: (B) out of the box; for (A), a timed estimate of the bridge.
+6. Two views of one state, editing in one, the other following.
+
+A renderer that misses 1 to 3 is dropped. If both pass, the owner chooses on 4 to 6 and §6's table.
+
+## 7. The API extensions see
+
+Extensions get functions over states, positions, change sets, markers and decorations, **never the renderer, and never a
+class**. The current API's names (`buffer-string`, `insert-text`, `replace-selection!`, `goto-line!`) keep working on top.
+
+```racket
+(document-state [buf])                  ; the current editor-state
+(dispatch! buf transaction)             ; apply it, through filters, then listeners
+(replace-range! buf from to str)        ; one transaction, one undo step
+(call-with-edit-group buf thunk)        ; several edits, one undo step
+(make-marker buf pos #:side 'after)  (marker-position m)
+(define-state-field name #:init init #:update update)
+(define-decorations name provider)      ; state -> decoration set
+(add-transaction-filter! name filter)
+```
+
+Phase 0 builds the subset of this that `text%` can honour (`replace-range!`, `call-with-edit-group`, the position and
+line functions, and markers kept by the `after-insert`/`after-delete` overrides `buffer%` already has), so extensions can
+start using the final names before the engine exists. What `text%` cannot honour (`replace` decorations over editable text,
+several selections) arrives with Phase 3.
+
+## 8. The plan
+
+Each phase ends with something that works and is useful even if the next one never happens.
+
+**Phase 0: the seam (medium to large; needed in any case).** The functions of §7 that `text%` can honour, in
+`rackmac/api`, documented, with M5's list. Then two things across core, not only in the modules that send most often:
+every text command goes through these functions (`commands.rkt` alone sends to a buffer 90 times), and the 25 gates that
+test for a `text%` become **capability** checks (`(document-supports? doc 'line-tools)`), so a document from another
+engine can say yes. Without both, a new engine's documents would lose Find, line tools and spell check. **Done when** a
+conformance test edits, groups undo, maps a marker through edits and reads lines without one `send`, no gate in core
+names a class, and Matters itself uses only these functions.
+
+**Phase 1: `rackmac-text/`, the model (medium).** Layers 1 to 4 as a pure package: the chunk tree, change sets, markers,
+decorations, the undo tree, states and transactions. **Done when** property tests pass (random edits against a string
+oracle; apply then invert is the identity; mapping through a composition equals mapping through each change in turn) and
+benchmarks against `text%` are written down for the files of §6. Useful on its own: the Library index and annotations
+(`annotations.rkt`) can keep positions with markers instead of stale anchors.
+
+**Phase 2: the renderer spike (medium).** §6, both renderers, plain text, against the fixed criteria. **Done when** the
+numbers are in this document and the owner has chosen.
+
+**Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
+opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:
+today a tab is always a `buffer%` holding the document's text as a locked, derived `text%` copy, kept in step by hand
+(`document-view.rkt`, `lang-table.rkt`'s `mirror-to-tab!`). A copy of a 100 MB document defeats the point, and two sources
+of truth are what §2 criticizes, so the interface must allow a document with **no mirror**, and the readers of that
+derived text (word count, Library search) must read through the seam instead. Find, the find highlights, spell check,
+session restore and recovery move onto the state. **Done when** the whole suite passes with the setting on and off, and a
+week of the owner's own use finds no lost text.
+
+**Phase 4: Markdown moves (large).** Folds and the front-matter summary become `replace` decorations (M3 is gone),
+checkboxes become `replace` decorations with a click handler, image previews become widgets, and the formatted styles
+become `mark` decorations from the parser. Then `buffer%` stops being a `text%`, and the derived-text tabs of the `.docx` and
+CSV models read the state instead of a mirror. **Done when** the setting is removed.
+
+The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), M3's
+end and decorations everywhere (Phase 4).
+
+## 9. Risks
+
+- **Size.** This is the largest change the project has considered. Phases 0 and 1 are worth doing even if 3 and 4 never
+  are, which bounds the loss.
+- **Two engines at once.** Between Phases 3 and 4 there are two; every text feature needs testing on both. The setting
+  and the document-provider interface keep them apart.
+- **Rebuilding what `text%` gives free**: drawing styled text, word wrap, clipboard formats, drag and drop of text,
+  printing. Under (B) most of this is native; under (A) each is work, and each belongs on the Phase 2 list if in doubt.
+- **Performance of a pure model in Racket.** Racket CS is fast at allocation and immutable data, but no benchmark exists.
+  Phase 1's numbers decide whether the chunk sizes or the representation must change before any view is built.
+
+## 10. Questions for the owner
+
+1. Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?
+2. Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule, which keeps custom painting to
+   surfaces that are Rackmac's own? The editor surface is already listed as one, so it seems so, but it is the owner's rule.
+3. Which matters more if the spike cannot satisfy both: VoiceOver and the system's text services (B), or full control (A)?
+4. Where does this sit against PLATFORM-DESIGN's steps 3 and 4 (the sidebar host and document providers)? Phase 3 needs
+   step 4's interface, so step 4 must come first or alongside.
+
+## 11. Verified and not verified
+
+**Read:** the modules cited in §1 and §2 (`buffer.rkt`, `document.rkt`, `doc-text.rkt`, `editor.rkt`, `md-fold.rkt`,
+`md-checkbox.rkt`, `md-front-matter.rkt`, `spell.rkt`, `find-highlight.rkt`, `highlight.rkt`, `document-view.rkt`,
+`docx-view.rkt`, `ext/matters.rkt`), and Racket 9.3's Cocoa backend for input methods and accessibility. **Not verified:**
+every count in §1 (approximate `grep` counts); that TextKit 2 can be driven through Racket's FFI as the `.docx` view drives
+`NSTextView` (that view uses the older API, not checked); any performance figure; that markers kept through `buffer%`'s
+insert and delete callbacks (Phase 0) are exact for every edit path, including undo of fold changes; which description of
+M3 is right (§1); whether anything besides the two derived-text readers named in Phase 3 reads a tab's copy; and
+anything in the live app.
