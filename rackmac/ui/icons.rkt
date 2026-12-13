@@ -4,8 +4,10 @@
 ;; workbench-icons.rktd (tools/workbench-icons.rkt). They are filled into bitmaps at the
 ;; display's backing scale so they are crisp on Retina and 200% Windows displays.
 ;; docs/UI-DESIGN.md section 1.5.
-(require racket/class racket/draw racket/math racket/list racket/runtime-path "layout.rkt")
-(provide icon-bitmap letter-tile-bitmap icon-names icon-name? icon-source path->dc-path icon-dc-path)
+(require racket/class racket/draw racket/math racket/list racket/runtime-path "layout.rkt"
+         (prefix-in gfx: "gfx.rkt"))
+(provide icon-bitmap letter-tile-bitmap icon-names icon-name? icon-source path->dc-path icon-dc-path
+         icon-path)
 
 (define-runtime-path data-path "workbench-icons.rktd")
 
@@ -63,16 +65,35 @@
 ;; A dc-path% for an outlined path string. Fill it with 'winding (SVG's nonzero rule).
 (define (path->dc-path s)
   (define p (new dc-path%))
-  (define (curve! seg) (send p curve-to (list-ref seg 0) (list-ref seg 1) (list-ref seg 2)
-                             (list-ref seg 3) (list-ref seg 4) (list-ref seg 5)))
+  (trace-svg-path s
+                  (lambda (x y) (send p move-to x y))
+                  (lambda (x y) (send p line-to x y))
+                  (lambda (a b c d e f) (send p curve-to a b c d e f))
+                  (lambda () (send p close)))
+  p)
+
+;; The same path built on the drawing layer (ui/gfx.rkt), for surfaces that draw through it.
+(define (path->gfx-path s)
+  (define p (gfx:make-path))
+  (trace-svg-path s
+                  (lambda (x y) (gfx:path-move-to! p x y))
+                  (lambda (x y) (gfx:path-line-to! p x y))
+                  (lambda (a b c d e f) (gfx:path-curve-to! p a b c d e f))
+                  (lambda () (gfx:path-close! p)))
+  p)
+
+;; Walks an SVG path string, calling move/line/curve/close with absolute coordinates.
+(define (trace-svg-path s move! line! curve6! close!)
+  (define (curve! seg) (curve6! (list-ref seg 0) (list-ref seg 1) (list-ref seg 2)
+                                (list-ref seg 3) (list-ref seg 4) (list-ref seg 5)))
   ;; (x, y) is the current point, (sx, sy) the start of the subpath, where Z returns to.
   (let loop ([ts (tokenize s)] [x 0.0] [y 0.0] [sx 0.0] [sy 0.0])
     (unless (null? ts)
       (define (arg i) (list-ref ts (add1 i)))
       (define (rest k) (drop ts (add1 k)))
       (case (car ts)
-        [(M) (send p move-to (arg 0) (arg 1)) (loop (rest 2) (arg 0) (arg 1) (arg 0) (arg 1))]
-        [(L) (send p line-to (arg 0) (arg 1)) (loop (rest 2) (arg 0) (arg 1) sx sy)]
+        [(M) (move! (arg 0) (arg 1)) (loop (rest 2) (arg 0) (arg 1) (arg 0) (arg 1))]
+        [(L) (line! (arg 0) (arg 1)) (loop (rest 2) (arg 0) (arg 1) sx sy)]
         [(Q) (define-values (qx qy ex ey) (values (arg 0) (arg 1) (arg 2) (arg 3)))
              (curve! (list (+ x (* 2/3 (- qx x))) (+ y (* 2/3 (- qy y)))
                            (+ ex (* 2/3 (- qx ex))) (+ ey (* 2/3 (- qy ey))) ex ey))
@@ -80,9 +101,9 @@
         [(C) (curve! (for/list ([i 6]) (arg i))) (loop (rest 6) (arg 4) (arg 5) sx sy)]
         [(A) (for-each curve! (arc->cubics x y (arg 0) (arg 1) (arg 2) (= (arg 3) 1) (= (arg 4) 1) (arg 5) (arg 6)))
              (loop (rest 7) (arg 5) (arg 6) sx sy)]
-        [(Z) (send p close) (loop (cdr ts) sx sy sx sy)]
-        [else (error 'path->dc-path "unsupported path command ~s" (car ts))])))
-  p)
+        [(Z) (close!) (loop (cdr ts) sx sy sx sy)]
+        [else (error 'path->dc-path "unsupported path command ~s" (car ts))]))))
+
 
 (define dc-paths (make-hash))       ; name -> dc-path%, built once
 
@@ -96,6 +117,16 @@
              (lambda ()
                (define p (path->dc-path (cdr entry)))
                (send p scale (/ size 24) (/ size 24))
+               p)))
+
+;; icon-dc-path's shape as a drawing-layer path (ui/gfx.rkt), cached the same way.
+(define scaled-gfx-paths (make-hash))
+(define (icon-path name size)
+  (define entry (hash-ref icons name (lambda () (raise-argument-error 'icon-path "a known icon name" name))))
+  (hash-ref! scaled-gfx-paths (cons name size)
+             (lambda ()
+               (define p (path->gfx-path (cdr entry)))
+               (gfx:path-scale! p (/ size 24) (/ size 24))
                p)))
 
 ;; ---- bitmaps ------------------------------------------------------------

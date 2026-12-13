@@ -37,7 +37,7 @@
   (define dc (new bitmap-dc% [bitmap bm]))
   (send dc set-font count-font)          ; same face as the status bar
   (send dc set-text-foreground color)
-  (define shown (truncate-to-width dc text count-box-w))
+  (define shown (truncate-to-width dc text count-box-w #:font count-font))
   (define-values (tw th td ta) (send dc get-text-extent shown))
   (send dc draw-text shown 0 (/ (- count-box-h th) 2))
   (send dc set-bitmap #f)
