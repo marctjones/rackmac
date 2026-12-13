@@ -6,8 +6,8 @@
 ;; Edit menu's text commands (Select Line, Newline and Indent, Insert Indent, deleting and moving by
 ;; word and line), Word Wrap, and the code editor's line commands, which a plain-text file does not
 ;; enable in either engine but whose bodies run the same. What stays gated is checked too: zoom,
-;; printing and spell check ask for a text%, and Find's highlights are kept without a paint on an
-;; engine tab.
+;; printing and spell check ask for a text%; Find's highlights, on an engine tab, go into its state
+;; (tests/text-engine-find-marks-test.rkt draws them).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/date racket/gui/base
@@ -269,7 +269,7 @@
 
 ;; ---- what stays gated ------------------------------------------------------------------------
 
-(both "zoom, printing and spell check ask for a text%; Find's highlights paint nothing on an engine tab" (engine)
+(both "zoom, printing and spell check ask for a text%; Find's highlights go into an engine tab's state" (engine)
   (define b (tab "find me, find me" engine))
   (check-equal? (enabled? 'zoom-in) (eq? engine 'text%) "the engine's view does not zoom yet")
   (check-equal? (enabled? 'zoom-reset) (eq? engine 'text%))
@@ -279,6 +279,7 @@
     (run-command 'print-document)                 ; the document's own print-document!: a message
     (define d (current-document))
     (set-find-highlights! d '((0 . 4) (9 . 13)))   ; what the find bar does for a `text` document
-    (check-equal? (find-highlight-ranges d) '((0 . 4) (9 . 13)) "kept, for when the view draws them")
+    (check-equal? (find-highlight-ranges d) '((0 . 4) (9 . 13))
+                  "the state's find-marks field, which the view draws (tests/text-engine-find-marks-test.rkt)")
     (set-find-highlights! d '()))
   (close! b))

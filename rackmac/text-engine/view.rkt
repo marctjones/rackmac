@@ -95,10 +95,11 @@
 
 ;; ---- the view ---------------------------------------------------------------------------------
 
-;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, and its
-;; caret's x or #f. Two equal specs draw the same pixels, which is what lets a frame after an edit
-;; draw only the rows whose spec changed.
-(struct spec (y parts sel caret) #:transparent)
+;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, its caret's x
+;; or #f, and its marks: a (list x0 x1 style) for each `mark` decoration on it, style 'match or
+;; 'match-current (see mark-spans). Two equal specs draw the same pixels, which is what lets a frame
+;; after an edit draw only the rows whose spec changed (a change to the marks alone included).
+(struct spec (y parts sel caret marks) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
 (define pad-y 12)
@@ -215,18 +216,47 @@
       (define main (main-range))
       (define-values (sf st) (values (sel-range-from main) (sel-range-to main)))
       (define c (caret))
-      (for/list ([r (in-list (visible-rows h))] [i (in-naturals)]
-                 #:when (< (+ pad-y (* i lh) (- top-px)) h))
+      (define rows (for/list ([r (in-list (visible-rows h))] [i (in-naturals)]
+                              #:when (< (+ pad-y (* i lh) (- top-px)) h))
+                     r))
+      (define marks (visible-marks L rows))
+      ;; the current match: the selection is exactly on a match (as find-highlight.rkt tells it on
+      ;; a text%); it is drawn as that match, not as a selection
+      (define current? (and (< sf st) (for/or ([m (in-list marks)]) (and (= (car m) sf) (= (cadr m) st)))))
+      (for/list ([r (in-list rows)] [i (in-naturals)])
         (define y (+ pad-y (* i lh) (- top-px)))
         (define r-end (or (row-next r) (text-length (lay-text L))))
-        (define sel
-          (and (< sf st) (< sf r-end) (> st (row-start r))
-               (cons (row-x-of L r (max sf (row-start r)))
-                     (if (>= st r-end) (+ (row-x-of L r r-end) 6) (row-x-of L r st)))))
+        (define sel (and (not current?) (span L r r-end sf st)))
         ;; the caret: on this row when it is between the row's start and the next row's
         (define cx (and (>= c (row-start r)) (or (not (row-next r)) (< c (row-next r)))
                         (row-x-of L r c)))
-        (spec y (row-parts L r) sel cx)))
+        (spec y (row-parts L r) sel cx (mark-spans L r r-end marks sf st))))
+
+    ;; From `from` to `to`, the part on row r (which ends at r-end) as (x0 . x1), or #f; past the
+    ;; row's end (its line break) it reaches 6 px further, as a selection does.
+    (define (span L r r-end from to)
+      (and (< from to) (< from r-end) (> to (row-start r))
+           (cons (row-x-of L r (max from (row-start r)))
+                 (if (>= to r-end) (+ (row-x-of L r r-end) 6) (row-x-of L r to)))))
+    ;; The `mark` decorations of every provider that meet the rows shown, as (list from to spec).
+    (define (visible-marks L rows)
+      (cond
+        [(null? rows) '()]
+        [else
+         (define from (row-start (car rows)))
+         (define to (or (row-next (last rows)) (text-length (lay-text L))))
+         (for/list ([d (in-list (state-decorations-in (shared-doc-state doc) from (max to (add1 from))))]
+                    #:when (eq? (decoration-kind d) 'mark))
+           (list (decoration-from d) (decoration-to d) (decoration-spec d)))]))
+    ;; Row r's marks: a mark whose spec is 'match (Find's) is 'match-current when the selection is
+    ;; exactly on it; any other spec is drawn as a 'match wash for now (spell check, step 4 of §8's
+    ;; Phase 3, brings its own style).
+    (define (mark-spans L r r-end marks sf st)
+      (for*/list ([m (in-list marks)]
+                  [sp (in-value (span L r r-end (car m) (cadr m)))]
+                  #:when sp)
+        (list (car sp) (cdr sp)
+              (if (and (eq? (caddr m) 'match) (= (car m) sf) (= (cadr m) st)) 'match-current 'match))))
 
     (define (paint-rows g w specs y0 y1)
       (define lh (line-h))
@@ -242,12 +272,29 @@
       (for ([sp (in-list rows)])
         (define y (spec-y sp))
         (define sel (spec-sel sp))
+        (paint-marks! g (spec-marks sp) x0 y lh)
         (when sel (fill-rect! g (token 'selection) (+ x0 (car sel)) y (- (cdr sel) (car sel)) lh))
         (draw-row-parts! g (spec-parts sp) x0 y lh ink quiet)
         (when (spec-caret sp) (fill-rect! g ink (+ x0 (spec-caret sp)) y 2 lh)))
       ;; the top inset stays the ground: rows scroll under it; so does the left one when scrolled
       (fill-rect! g (token 'surface) 0 0 w pad-y)
       (when (> left 0) (fill-rect! g (token 'surface) 0 0 (min x-inset w) (max y1 pad-y))))
+
+;; Marks under the text: each a wash in its token's color; the current match a stronger wash and
+    ;; a 2 px outline in `warning` (ochre ink), within its row's band, so it is told by its shape as
+    ;; well as its color (docs/UI-DESIGN.md 1.2), and a row drawn alone draws all of it.
+    (define (paint-marks! g marks x0 y lh)
+      (for ([m (in-list marks)])
+        (define x (+ x0 (car m))) (define w (- (cadr m) (car m)))
+        (when (> w 0)
+          (fill-rect! g (token (caddr m)) x y w lh)
+          (when (eq? (caddr m) 'match-current)
+            (define ink (token 'warning))
+            ;; the sides just outside the match, so they cut no letter; top and bottom inside the band
+            (fill-rect! g ink (- x 2) y (+ w 4) 2)
+            (fill-rect! g ink (- x 2) (+ y lh -2) (+ w 4) 2)
+            (fill-rect! g ink (- x 2) y 2 lh)
+            (fill-rect! g ink (+ x w) y 2 lh)))))
 
     ;; ---- the frame ----
     ;; The image is two rows taller than the view, so that no row the view shows is cut by the

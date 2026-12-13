@@ -13,7 +13,7 @@
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base
-         "view.rkt" "layout.rkt"
+         "view.rkt" "layout.rkt" "find-marks.rkt"
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
@@ -23,10 +23,10 @@
          (only-in "../command.rkt" find-command command-enabled? run-command/safe))
 (provide engine-document% engine-document-of make-engine-state engine-view-font)
 
-;; A state with the extensions a plain-text document has: undo (typing within 500 ms joins a step)
-;; and folds (the view draws them; none are made yet).
+;; A state with the extensions a plain-text document has: undo (typing within 500 ms joins a step),
+;; folds (the view draws them; none are made yet) and Find's matches (find-marks.rkt).
 (define (make-engine-state str)
-  (make-editor-state str #:extensions (list (history-extension) fold-extension)))
+  (make-editor-state str #:extensions (list (history-extension) fold-extension find-marks-extension)))
 
 ;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
 (define (engine-view-font #:code? [code? #f])
@@ -172,6 +172,24 @@
       (note-modified!)
       (set! locked? #t))
 
+;; Find's highlights (find-highlight.rkt's set-find-highlights! sends them here): the matches
+    ;; become `mark` decorations in the state's find-marks field, which the view draws and maps
+    ;; through each edit. Not an edit: no undo step, nothing modified, no 'text-changed. Inside an
+    ;; edit group the ranges are for the pending text, so they are set there and the group's
+    ;; transaction carries them out (below, end-group-now!).
+    (define/public (set-find-marks! ranges)
+      (cond
+        [(not (has-find-marks? (st))) (void)]
+        [pending (set! pending (apply-transaction pending (find-marks-transaction pending ranges)))
+                 (set! group-marks? #t)]
+        [else (doc-dispatch! sd (find-marks-transaction (st) ranges))]))
+    ;; The matches as the state holds them now, mapped through every edit since they were set.
+    (define/public (find-mark-ranges)
+      (if (has-find-marks? (st)) (state-find-mark-ranges (st)) '()))
+    (define (has-find-marks? s)
+      (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s find-marks-field) #t))
+    (define group-marks? #f)
+
     ;; ---- after every change ----
     (define (on-change old new tr)
       (when (and (transaction-doc-changed? tr) (not flushing?)) (tell-changes! (transaction-changes tr)))
@@ -224,11 +242,15 @@
         (define cs (changes-compose* (editor-state-length start) (reverse group-changes)))
         (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
         (define sel (editor-state-selection end))
-        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)))
+        ;; matches set inside the group are for its end's text: the transaction sets them again
+        (define marks (and group-marks? (has-find-marks? end) (state-find-mark-ranges end)))
+        (set! group-marks? #f)
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks))
           (set! flushing? #t)
           (dynamic-wind void
                         (lambda ()
                           (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
+                                                              #:effects (if marks (list (effect find-marks-effect marks)) '())
                                                               #:annotations (list (cons user-event-annotation 'input)))))
                         (lambda () (set! flushing? #f)))
           (when view (send view refresh)))))

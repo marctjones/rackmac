@@ -269,7 +269,7 @@
   (check-equal? (buffer-text b) "some words here\nline two\n" "⌘Z undid it once, not twice")
   (kill-buffer! b))
 
-(test-case "Find selects the next match and Replace All replaces through the document (no highlights yet)"
+(test-case "Find selects the next match and Replace All replaces through the document"
   (define b (open! (write-file! "find.txt" "hello world, wide world\n")))
   (define d (doc-of b))
   (set-find-options! "world" #:replace "there")

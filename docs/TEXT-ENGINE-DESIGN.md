@@ -1101,7 +1101,7 @@ state.** Plan item 1 below. The engine's document now claims `text`, and the fea
   refuses a tab whose document is a `text-model<%>`, so Check Document Now is disabled on an engine tab instead of checking its
   empty `text%` (item 3). Find's highlights: the find bar (`ui/find-bar.rkt`, not changed here) hands any `text`
   document to `set-find-highlights!`, which keeps the ranges for an engine document but asks only a `text%` to
-  repaint; the view draws none yet (item 2).
+  repaint; the view draws none yet (item 2, built as step 3).
 - **Tests.** `tests/text-engine-seam-test.rkt` (30 cases, each body run on a `text%` tab and an engine tab): reading,
   `replace-range!` and the selection it maps (at a range's edges too), edit groups (nested, read inside, empty, the selection restored by one
   undo), refusals, the caret and motion (inside a group too, where the document moves it without the view), Word Wrap and `set-buffer-text!`, markers (sides, undo and redo, a group's
@@ -1111,16 +1111,64 @@ state.** Plan item 1 below. The engine's document now claims `text`, and the fea
   log are still `text%` tabs, so nothing calls it there yet; motion without a view counts lines of the text, not
   wrapped rows, and a page as 20 lines.
 
+**Phase 3, step 3, built 2026-12-13 on branch `claude/te-find-marks-3-8904b3` (#543): Find's highlights in engine
+tabs.** Plan item 2 below. With the find row open, every match in an engine tab is washed and the current one stands
+out, as on a `text%` tab, and the highlights follow typing.
+
+- **The matches are `mark` decorations in a state field** (`text-engine/find-marks.rkt`, pure): `find-marks-field`
+  holds a decoration set of `mark`s with the spec `'match`; an effect (`find-marks-effect`, a list of ranges in the
+  new text) replaces it, and every other transaction maps it through its changes by §4.3's rules (typing at a
+  match's edge stays outside it, typing inside grows it, a match whose text is all deleted is dropped). Empty ranges
+  (a pattern such as `x*`) and ranges past the end make no mark. The field and its provider are in
+  `make-engine-state`'s extensions. Setting them is an effect-only transaction: no undo step, nothing modified, no
+  `'text-changed`.
+- **The find bar feeds it through the hook it already used.** `find-highlight.rkt`'s `set-find-highlights!` sends the
+  ranges to a document that has `set-find-marks!` (the engine's), and `find-highlight-ranges` reads them back from
+  the state, mapped; a `text%` keeps them in the module's table and repaints, as before. The engine runs no
+  `'text-edited` (step 2), so the find bar also listens on `'text-changed`, which the engine's document runs for its
+  tab after each committed edit (an edit group's once, at its end), and recomputes the matches when the tab is the
+  one it highlights: so a match typed or broken is found, and the count stays right. Between the edit and that
+  recompute (and for any later provider that is not recomputed) the field's own mapping keeps the highlights on
+  their text. Inside an edit group `set-find-marks!` sets them on the pending state, and the group's one transaction
+  carries them (its positions are the group's end text, not its start).
+- **The view draws every provider's `mark` decorations** (`view.rkt`), not the find field by name, so spell check
+  (item 3) will reuse the path. Each row's spec now holds its marks as `(x0 x1 style)` spans, built as the
+  selection's are (a match across rows or a line break gets a span on each), so the partial frame after an edit or a
+  change of marks alone redraws exactly the rows whose marks changed. Under the text: a `match` wash; the **current
+  match**, the one the selection is exactly on (as `find-highlight.rkt` tells it on `text%`), gets the
+  `match-current` wash and a 2 px outline in `warning` (ochre ink), its top and bottom inside the row's band, its
+  sides just outside the match so no letter is cut, so it is told by shape as well as color (UI-DESIGN 1.2). The
+  current match is drawn as the match, not as a selection (no `selection` fill there); any other selection is
+  drawn as before. A `mark` with another spec is drawn as a `match` wash for now. No `gfx.rkt` function was added:
+  `fill-rect!` does all of it.
+- **What `find-highlight.rkt` still does.** For `text%` tabs, everything it did: the ranges table, the repaint, and
+  the paint hook (`'paint-document-background`) that draws the wash and outline. That hook stays as long as any tab
+  that Find searches is a `text%` (Markdown, code, Help, until Phase 4); the `.docx` view draws none. For engine
+  tabs it is only the door: `set-find-highlights!` and `find-highlight-ranges` forward to the document.
+- **Tests.** `tests/text-engine-find-marks-test.rkt` (15 cases): the field alone (set, mapped at an edge, inside,
+  deleted, cleared; empty and out-of-range ranges; no undo step); the find bar on a tab opened with the setting on
+  and with it off, the same body (all matches highlighted and kept while stepping, cleared on close; typing before
+  the matches, making one and breaking one, then Undo, with ranges and count checked after each; an edit group;
+  Replace All; another tab dropping the first one's); the view's pixels in light and dark (no wash without marks, the
+  washes, the current match's wash and outline with no selection fill, an ordinary selection still a selection); a
+  view drawn in rows against one drawn whole, at 1x and 2x, through setting marks, a current match, typing (the marks
+  mapped) and clearing; and an engine tab's state holding the find bar's matches, with nothing modified and no undo
+  step. `text-engine-features-test` checks that the ranges set on an engine tab come back from its state. Looked at,
+  offscreen (never shown): the current match and two others, light and dark, at 2x.
+- **Deferred.** Recomputing after every edit searches the whole text, as the `text%` path always has; for a large
+  document, searching only the changed lines and relying on the mapping elsewhere is the next step. `state-folds` lists
+  every provider's decorations after each transaction, so thousands of matches add a pass per keystroke there. The
+  caret, drawn at the end of the current match, overlaps the outline's right side.
+
 **The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
 
 1. **The seam dispatches to the state.** `buffer-api.rkt`'s functions (length, substrings, `replace-range!`,
    `call-with-edit-group` as one transaction with one history step, the selection, lines, `goto-line!`) and its
    markers (mapped through each change set with `changes-map-pos`) work on a `text-model<%>` document; then the
    document claims `text`, and the gates open feature by feature, the line tools first.
-2. **Find's highlights.** Find and Replace already work through the document (above); the
-   matches become a `mark` decoration set in a state field fed by the find bar, which the view draws under the text
-   (the view draws no `mark` decorations yet: that is this step's view work), so `find-highlight.rkt`'s paint hook
-   is not needed here.
+2. ~~**Find's highlights.**~~ Built as step 3, above: the matches are a `mark` decoration set in a state field fed
+   by the find bar, which the view draws under the text; `find-highlight.rkt`'s paint hook is needed only for
+   `text%` tabs.
 3. **Spell check.** A worker thread reads a snapshot (`editor-state-text` is immutable: nothing locks), returns
    misspellings as ranges; a state field maps them through later changes and drops those an edit touched; the view
    draws them as a `mark` decoration; the right-click menu's suggestions replace through a transaction.

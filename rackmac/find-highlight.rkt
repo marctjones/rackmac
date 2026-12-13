@@ -7,7 +7,8 @@
 ;; misspellings: a listener on buffer.rkt's paint hook, so no style, character or undo step is
 ;; ever added. Unlike spell.rkt's underline (drawn after the text), a background wash must sit
 ;; under the glyphs, so this uses the 'before' phase of that hook
-;; (rackmac/buffer.rkt's 'paint-document-background).
+;; (rackmac/buffer.rkt's 'paint-document-background). That hook is text%'s alone: a document in the
+;; new engine gets its matches as `mark` decorations in its state instead (set-find-highlights!).
 (require racket/class racket/gui/base racket/list
          "hook.rkt" (only-in "ui/tokens.rkt" token))
 (provide set-find-highlights! clear-find-highlights! find-highlight-ranges
@@ -21,19 +22,28 @@
 ;; nothing, which is also what "no highlights" looks like.
 (define highlights (make-weak-hasheq))
 
-(define (find-highlight-ranges b) (hash-ref highlights b '()))
+;; For a document of the new engine (one with set-find-marks!, text-engine/document.rkt), the ranges
+;; are the state's find-marks field, mapped through every edit since they were set; for a text%, the
+;; ranges as they were last set (the find bar sets them again after each edit).
+(define (find-highlight-ranges b)
+  (if (engine-marks? b) (send b find-mark-ranges) (hash-ref highlights b '())))
+(define (engine-marks? b) (object-method-arity-includes? b 'set-find-marks! 1))
 
 ;; `ranges` replaces whatever was highlighted for `b`. Called every time the find bar
 ;; recomputes its matches, so an empty query or a query with no matches clears the wash on its
 ;; own -- callers never need a separate "clear" case for those (find-bar.rkt: recompute-matches!).
+;; A text% keeps them here and repaints (the paint hook below draws them); the new engine's
+;; document puts them in its state as `mark` decorations, which its view draws and maps through
+;; each edit (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 3).
 (define (set-find-highlights! b ranges)
-  (define was (hash-ref highlights b '()))
   (define now (or ranges '()))
-  (hash-set! highlights b now)
-  ;; Only a text% paints them (the paint hook below): the new engine's document, which also says
-  ;; `text`, keeps its list here and draws nothing until its view draws `mark` decorations (§8).
-  (unless (or (equal? was now) (not (object-method-arity-includes? b 'invalidate-bitmap-cache 4)))
-    (send b invalidate-bitmap-cache 0.0 0.0 'end 'end)))
+  (cond
+    [(engine-marks? b) (send b set-find-marks! now)]
+    [else
+     (define was (hash-ref highlights b '()))
+     (hash-set! highlights b now)
+     (unless (or (equal? was now) (not (object-method-arity-includes? b 'invalidate-bitmap-cache 4)))
+       (send b invalidate-bitmap-cache 0.0 0.0 'end 'end))]))
 
 (define (clear-find-highlights! b) (set-find-highlights! b '()))
 
