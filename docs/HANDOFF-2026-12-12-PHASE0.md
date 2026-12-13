@@ -8,10 +8,11 @@ Start the next session from this page, then `docs/TEXT-ENGINE-DESIGN.md` §8 (th
 
 - **`main`** is at `5d1dd10`, pushed, in sync with `origin/main`. On it since the last handoff: `c21817e` (PLATFORM-DESIGN
   §10, the two hosts) and `5d1dd10` (TEXT-ENGINE-DESIGN plus links from DESIGN.md, PLATFORM-DESIGN and TRACKS).
-- **Branch `phase0-seam`** (local only, in the main checkout, no worktree) holds Phase 0a, **not yet committed** when this
-  page was written: see "Phase 0a" below for the files. The owner had not yet been asked to commit, merge or push it.
+- **Branch `phase0-seam`** (local only, in the main checkout, no worktree) holds Phase 0a, committed as `671193d`, plus
+  this page's test result. Not merged into `main` and not pushed.
 - Full local test run on `main` at `665eb23` (this session, one file at a time): 167 files, **1,878 tests, all passing**.
-- Full run on `phase0-seam`: TEST RESULT PENDING (filled in below when the run finished).
+- Full run on `phase0-seam` at `671193d` (one file at a time, the Scribble files with `-j 1`): 168 files, **1,890 tests,
+  all passing** (1,878, plus 13 in `seam-test.rkt`, less the one Matters test removed).
 - `dist/Rackmac.app` is still the build from `70c3d2a` (older than Matters and this work): rebuild with
   `racket tools/build-mac-app.rkt --smoke`.
 
@@ -72,8 +73,8 @@ questions 2 to 4.
 
 ## What is next
 
-1. **Commit Phase 0a** on `phase0-seam` (owner's go-ahead), rerun anything that failed, then merge to `main` in the
-   usual way (lead merges with `git merge`, no pull request) and push.
+1. **Merge `phase0-seam` into `main`** in the usual way (the lead merges with `git merge`, no pull request) and push,
+   with the owner's go-ahead. The branch is committed and its full suite passes.
 2. **Phase 0b** (TEXT-ENGINE-DESIGN §8): route `commands.rkt`'s ~90 buffer calls and the other core modules through the
    seam; contracts on the rest of `rackmac/api`; move `library/linked-from.rkt` onto the seam. Phase 0's "done when" is
    met only after this.
