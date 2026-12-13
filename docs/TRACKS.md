@@ -21,6 +21,13 @@ owner, and how the sessions work together._
   plain text in the new engine behind Settings → Experimental, `text-engine-plain-text`, no `text%` copy, 1,982 tests on
   the branch). Combined on `main`: all 169 test files pass one at a time, 2,013 tests (`lang-test.rkt` needed `raco make` over every
   module under `rackmac/` first: a stale `.zo` gives `instantiate-linklet: mismatch`). Their write-ups and plans are TEXT-ENGINE-DESIGN §8 "The chrome" and "Phase 3".
+  **Wave A merged 2026-12-13:** the chrome, step 2 (#538, `b972426`: the find row, both banners and the recovery dialog
+  on Rackmac's own controls; Command-key routing settled from gui-lib's source; an icon button for the toolbar) and
+  Phase 3, step 2 (#539, `beac859`: the seam on the engine's state; line tools and text commands open on engine tabs;
+  zoom, print, spell check and Find's highlights stay gated). #540 (the picker crash) was not reproduced and stays
+  open. Combined on `main`: all 172 test files pass one at a time, 2,085 tests (`raco make tools/*.rkt` too: a stale
+  tool `.zo` failed `window-render-test`). Open for the owner: Full Keyboard Access (Tab reaching checkboxes and
+  buttons), to settle with the toolbar.
   **Next steps**, in waves; within a wave the pieces touch different files and can run side by side:
   - *Wave A.* (1) **The chrome, step 2: the find row and the banners** (#538) (`ui/find-bar.rkt`, `change-banner.rkt`,
     `docx-banner.rkt`, `recovery.rkt`): the first text field in the main window; settles Command keys reaching a field
