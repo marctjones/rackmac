@@ -6,6 +6,9 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-10)
 
+- **Latest hand-off (2026-12-13): `docs/HANDOFF-2026-12-13-ARCHITECTURE.md`.** Read it first: the state after the
+  text engine's Phases 0 to 3 (step 3) and the chrome's steps 1 to 3, where Rackmac aims to beat Emacs's
+  architecture, and the next waves (C: #544, spell check on a worker, the palette).
 - **Platform direction (2026-12-12, proposals awaiting the owner):** `docs/PLATFORM-DESIGN.md` §10 (the sidebar
   section host and document providers) and `docs/TEXT-ENGINE-DESIGN.md` (a text engine of Rackmac's own: a seam over
   `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
