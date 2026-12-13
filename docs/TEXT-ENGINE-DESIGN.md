@@ -1292,12 +1292,16 @@ engine tab, so an extension never asks which engine it is on.
   provider's tab answers `'text` to the menus today); moving the CSV grid onto the exported names; adding the
   three unchecked methods to `document<%>` itself; a painted view (the owner's decision: later, if ever).
   Transaction filters, listeners and state fields for extensions are #547.
-- **A visible gap until #545:** Highlight Selection Everywhere marks the selected text too, so on an engine tab
-  the selection's fill disappears right after the command (the view's `current?`, above); on `text%` it shows.
+- **A visible gap until #545 merges:** Highlight Selection Everywhere marks the selected text too, so on an engine
+  tab on this branch the selection's fill disappears right after the command (the view's `current?`, above); on
+  `text%` it shows. #545 fixed `current?` (`886afe0` on `claude/te-spell-545-d1aba4`: only `'match` marks are
+  Find's current match), and from `d906a44` its `text-engine/mark-style.rkt` draws this item's hasheq spec as it
+  is (background, straight or wavy underline, color), so once both merge an extension's underline is drawn as
+  an underline on engine tabs too, and nothing in `ext-marks.rkt` needs changing.
 - **For the lead's merge:** besides the files this item owns, it changed `rackmac/panel.rkt` (one export,
   `make-document-panel`), `tests/seam-test.rkt` and `tests/text-engine-seam-test.rkt` (imports only), and in
-  `text-engine/document.rkt` the `require`, line 29 and the hook above. Spell check's write-up may also call
-  itself step 4 (the plan's numbering); renumber whichever merges second.
+  `text-engine/document.rkt` the `require`, line 29 and the hook above. Spell check's write-up on its branch is
+  also "Phase 3, step 4"; renumber whichever merges second.
 - **Not verified:** a decoration across a soft-wrapped row on `text%` was never drawn (the per-row rectangles
   are computed, not looked at); nothing was seen in a shown window; the pixels were drawn offscreen (`print-to-dc` on a
   `text%`, `render-frame` on the engine's view). A provider's view was never focused or clicked, and its Copy
