@@ -21,7 +21,7 @@
 ;; These are the first exports of the API checked by contracts (racket/contract), so a wrong argument
 ;; is reported against the extension that passed it, not inside Rackmac.
 (require racket/class racket/contract
-         "buffer.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt")
+         "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt")
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -44,6 +44,7 @@
   [buffer-selection-start (->* () (any/c) exact-nonnegative-integer?)]
   [buffer-selection-end (->* () (any/c) exact-nonnegative-integer?)]
   [buffer-selection (->* () (any/c) (values exact-nonnegative-integer? exact-nonnegative-integer?))]
+  [buffer-selection-or-false (-> any/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
   [set-buffer-selection! (->* (exact-nonnegative-integer? exact-nonnegative-integer?) (any/c) void?)]
   [buffer-line-count (->* () (any/c) exact-positive-integer?)]
   [buffer-position->line (->* (exact-nonnegative-integer?) (any/c) exact-positive-integer?)]
@@ -57,10 +58,6 @@
   [delete-marker! (-> marker? void?)]))
 
 ;; ---- which buffers ----------------------------------------------------------------------------
-
-;; A buffer these functions work on: a buffer whose document is its own text.
-(define (text-buffer? b)
-  (and (is-a? b buffer%) (eq? (buffer-document b) b) (document-supports? b 'text)))
 
 (define (check-buffer who b)
   (unless (text-buffer? b)

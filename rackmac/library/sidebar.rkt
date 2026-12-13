@@ -17,7 +17,7 @@
          "linked-from.rkt" "tags-section.rkt"          ; #305 Linked From, #296 Tags
          "../command.rkt" "../commands.rkt" "../editor.rkt" "../frame.rkt" "../hook.rkt"
          "../settings.rkt" "../platform.rkt" "../input.rkt" "../context-menu.rkt" "../owner.rkt"
-         "../ui/sidebar.rkt" "../ui/outline.rkt" "../ui/context-menu.rkt")
+         "../ui/sidebar.rkt" "../ui/outline.rkt" "../ui/context-menu.rkt" "../buffer-caret.rkt")
 (provide sidebar-panel% library-tree-extensions folder-children library-row-label
          library-context-groups library-target set-library-target!
          ask-library-name confirm-delete-permanently? move-to-trash-runner trash-argv
@@ -413,7 +413,7 @@
     ;; idea as Recent/Folders following the open document.
     (define/public (follow-caret!)
       (define b (current-buffer))
-      (define h (heading-at-caret b (send b get-start-position)))
+      (define h (heading-at-caret b (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0))))
       ;; `equal?`, not `eq?`: heading-at-caret re-walks the document, so its heading is a fresh
       ;; (transparent, structurally equal) doc-heading, not the one the outline's rows hold.
       (define row (and h (findf (lambda (r) (equal? (outline-row-data r) h)) (send outline-list all-rows))))

@@ -9,7 +9,7 @@
 ;; `enable-recent-tracking!` is called (app.rkt does this at startup) so merely requiring this
 ;; module -- as every test that exercises it must -- never touches the real user's disk.
 (require racket/class racket/list racket/path
-         "../hook.rkt" "../platform.rkt" "../store.rkt")
+         "../hook.rkt" "../platform.rkt" "../store.rkt" "../buffer-caret.rkt")
 (provide (struct-out recent-entry) recent-entry-name
          recent-files-cap recents-file-path
          recent-entries find-recent reload-recents!
@@ -120,8 +120,10 @@
 ;; opening a path that is not on disk yet (e.g. a new file named from the command line) is not
 ;; listed as something Open Recent can actually open.
 (define (on-file-opened b) (when (and (send b get-path) (file-exists? (send b get-path))) (record-recent-open! (send b get-path))))
-(define (on-file-saved b) (when (send b get-path) (record-recent-save! (send b get-path) (send b get-start-position))))
-(define (on-buffer-closing b) (when (send b get-path) (record-recent-close! (send b get-path) (send b get-start-position))))
+;; A model-owned tab (a .docx, a CSV grid) has no text caret: 0, the "unknown" cursor.
+(define (caret-or-0 b) (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
+(define (on-file-saved b) (when (send b get-path) (record-recent-save! (send b get-path) (caret-or-0 b))))
+(define (on-buffer-closing b) (when (send b get-path) (record-recent-close! (send b get-path) (caret-or-0 b))))
 
 (define (enable-recent-tracking!)
   (add-hook! 'after-open-file on-file-opened)

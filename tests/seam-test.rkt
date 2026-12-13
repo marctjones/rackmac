@@ -17,9 +17,11 @@
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/md-fold.rkt" fold-snips collapse-section! expand-section!)
          (only-in "../rackmac/md-front-matter.rkt" front-matter-snip-at)
-         "../rackmac/commands.rkt" "../rackmac/md-style.rkt")
+         "../rackmac/commands.rkt" "../rackmac/md-style.rkt"
+         "../rackmac/lang-table.rkt" "../rackmac/lang-docx.rkt")   ; the model-owned tabs below
 
 (define-runtime-path core-dir "../rackmac")
+(define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
 (define f (make-main-frame))
 
 (define (text-tab s #:mode [mode 'text-mode])
@@ -97,6 +99,38 @@
   (detach-document! b)
   (check-true (text-buffer? b))
   (check-exn #rx"a buffer" (lambda () (buffer-length "not a buffer"))))
+
+;; ---- the selection of any tab ----------------------------------------------------------------
+
+(test-case "buffer-selection-or-false: a text tab gives its positions; a model-owned tab gives #f, no error"
+  (define b (text-tab "one\ntwo\nthree"))
+  (check-equal? (buffer-selection-or-false b) (cons 0 0))
+  (set-buffer-selection! 4 7 b)
+  (check-equal? (buffer-selection-or-false b) (cons 4 7))
+  ;; the functions above refuse a tab a model owns; this one answers #f
+  (attach-document! b (new (class object% (super-new))))
+  (check-false (buffer-selection-or-false b))
+  (check-exn exn:fail:contract? (lambda () (buffer-selection-start b)))
+  (detach-document! b)
+  (check-equal? (buffer-selection-or-false b) (cons 4 7))
+  (check-false (buffer-selection-or-false "not a buffer"))
+  (check-exn exn:fail:contract? (lambda () (buffer-selection-or-false))))
+
+(test-case "buffer-selection-or-false on a real .docx tab and a real CSV tab: #f"
+  (define dir (make-temporary-file "seam-~a" 'directory))
+  (define docx (build-path dir "contract.docx"))
+  (copy-file (build-path docx-corpus "pandoc-contract.docx") docx)
+  (define csv (build-path dir "grid.csv"))
+  (display-to-file "a,b\n1,2\n" csv)
+  (define d (open-file! docx))
+  (define c (open-file! csv))
+  (check-false (text-buffer? d))
+  (check-false (text-buffer? c))
+  (check-false (buffer-selection-or-false d))
+  (check-false (buffer-selection-or-false c))
+  (kill-buffer! d)
+  (kill-buffer! c)
+  (delete-directory/files dir))
 
 ;; ---- markers ---------------------------------------------------------------------------------
 

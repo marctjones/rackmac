@@ -316,13 +316,33 @@ names a class, and Matters itself uses only these functions.
   itself; the renderers and decoration code (`docling-view.rkt`, `docling-edit.rkt`, `docling-table.rkt`, `md-fold.rkt`,
   `md-front-matter.rkt`, `md-checkbox.rkt`, `md-style.rkt`, `highlight.rkt`, `find-highlight.rkt`, `strike.rkt`, which
   place snips, styles and folds and go with the renderer in Phase 3); `spell.rkt` and `ui/find-bar.rkt` (they
-  read and select by `text%` position with the view's help); `editor.rkt`'s tab bookkeeping; `status-defaults.rkt` and the Library's
-  `recents.rkt` and `sidebar.rkt` (the status bar draws for every tab, a .docx included; they ask the caret of any tab, including a model-owned one, where the seam refuses);
-  the model-owned documents' own tab shims (`docx-*.rkt`, `table-document.rkt`, `lang-*.rkt`). These move when
+  read and select by `text%` position with the view's help); `editor.rkt`'s tab bookkeeping; the model-owned documents' own tab shims (`docx-*.rkt`, `table-document.rkt`, `lang-*.rkt`). These move when
   their engine does (Phases 1 to 3).
 - **Two small behaviour notes.** A selection whose end is before its start (Format commands on an empty selection)
   now becomes a caret at its start, where `text%` moved it to the end of the text. Opening a Library link in a document a model owns no
   longer sets a caret (it has no text position to put one at).
+
+**Phase 0c, built 2026-12-13 (#533): Phase 0 is done.**
+- **`buffer-selection-or-false`** (contract in `rackmac/buffer-api.rkt`, tests in `tests/seam-test.rkt`): the selection
+  of ANY tab as `(cons start end)`, or `#f` for a tab whose document a model owns (a `.docx`, a CSV grid) or for a
+  value that is not a buffer. Never an error, where `buffer-selection-start`, `-end` and `buffer-selection` refuse such a
+  tab. It takes the buffer as a required argument (no default of `current-buffer`): it is defined in the new leaf module
+  `rackmac/buffer-caret.rkt` (with `text-buffer?`, which `buffer-api.rkt` re-exports), because `buffer-api.rkt` requires
+  `editor.rkt`, which reaches `recents.rkt` through `modes.rkt` and `md-view.rkt`; requiring `buffer-api.rkt` from
+  `recents.rkt` is a load cycle.
+- **Moved onto it:** `status-defaults.rkt` (the position, selected-count and Word Count segments), `library/recents.rkt`
+  (the cursor recorded on save and close) and `library/sidebar.rkt` (the Outline following the caret). A model-owned tab
+  reads as caret 0, no selection. They still send `text%` methods that are not the caret or selection (`document-text`,
+  `position-paragraph`, `paragraph-start-position`, `get-mode`, `get-path`): reading text and lines of the tab's derived
+  copy is Phase 3's seam work ("the readers of that derived text must read through the seam").
+- **Why the first attempt (`40f51be`'s parent commits) failed:** it moved these segments onto `buffer-selection-start`,
+  `-end` and `buffer-position->line`, which raise on a tab a model owns. `tests/menu-kinds-test.rkt` and
+  `tests/window-render-test.rkt` draw the status bar over a `.docx` tab, so every redraw raised; the menu-kinds run
+  timed out and the dark-mode `.docx` render failed. A function that answers `#f` instead of raising is what these
+  readers need.
+- **Phase 0's "done when" holds:** the conformance test edits, groups undo, maps a marker and reads lines through the
+  seam; no gate in core names a class; Matters uses only the seam. What remains on `text%` is the "Left on `text%`" list
+  above, which moves with Phases 3 and 4, not with Phase 0.
 
 **Phase 1: `rackmac-text/`, the model (medium).** Layers 1 to 4 as a pure package: the chunk tree, change sets, markers,
 decorations, the undo tree, states and transactions. **Done when** property tests pass (random edits against a string
