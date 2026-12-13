@@ -1,0 +1,408 @@
+# Plan: merging Wave C, and finishing the architecture (written 2026-12-13)
+
+_Written by a planning session (Fable 5.2) on branch `claude/arch-merge-plan-41c044`, from `main` at `aad0c61`.
+Planning only: nothing was merged, built or run, and no other session's worktree was changed. The three open
+branches were read with `git log`, `git diff` and `git merge-tree` (a trial merge in memory). Part 1 is for the lead
+session that merges Wave C. Part 2 is the order of work after it. Part 3 lists what only the owner can decide._
+
+## The short version
+
+- **Merge order: #546, then #544, then #545, then one integration commit, then this plan.** #546 touches nothing
+  the others touch. #544 and #545 conflict in two files, both easy, and disagree about one thing no test catches:
+  what a mark's style is (§1.3). #545 goes last because its session is still working.
+- **After Wave C, the restructure has five waves left** (§2.3): D (the model's remaining readers and the API's
+  second half), E (code files and the panel views), F (Markdown on the engine, the largest), G (`text%` removed),
+  H (the platform's hosts and the professional features as extensions). Chrome steps run beside each wave.
+- **Eight questions wait on the owner** (Part 3). The two that block work soonest: whether to push `main`, and
+  whether the extension API keeps the words `buffer` and `mode`.
+
+---
+
+## Part 1. Merging the open work into `main`
+
+### 1.1 What is open
+
+`main` is at `aad0c61`, one commit ahead of `origin/main` (`22e8f75`), not pushed. All three branches were cut from
+`22e8f75`; `main`'s one later commit is a `docs/TRACKS.md` edit that none of them touch.
+
+| Branch | Issue | Commits | Size | Session | Worktree |
+|---|---|---|---|---|---|
+| `claude/chrome-4-546-0ee899` | #546 the chrome, step 4 | 3 | 10 files, +234 −89 | idle | clean |
+| `claude/te-api-544-5ee058` | #544 the engine in the extension API | 4 | 13 files, +1,229 −21 | idle | clean |
+| `claude/te-spell-545-d1aba4` | #545 spell check on a worker | 3 | 12 files, +1,431 −69 | **working** | **5 files changed, not committed** |
+| `claude/arch-merge-plan-41c044` | this plan | 1 | docs only | this one | clean |
+
+The main checkout (the session "Project chat sessions and architecture handoff") is on `main`, clean; its last commit
+is `aad0c61`. See §3, question 8.
+
+### 1.2 Each branch
+
+**#546, the chrome's palette, pickers and Library search.** Complete against its issue. `picker.rkt`,
+`ui/palette.rkt` and `library/search-ui.rkt` use no native control; `list-control%` gained columns and a header;
+`label-control%` can stretch. It also fixed a real bug (Library search asked for an event name `list-box%` never
+sent, so a double click did nothing).
+- *Its own tests:* `controls-test`, `palette-test`, `lib-search-test` updated; `picker-test` and `projection-test`
+  unchanged. Its write-up records no whole-suite sweep.
+- *Not verified by it:* the dialogs were never used with a pointer or keys in the running app; the modal `pick`
+  dialog was never drawn; hover, the scroll wheel and a long list's scroll bar were not looked at.
+- *Overlap:* none in code. `docs/TEXT-ENGINE-DESIGN.md` merges cleanly with both other branches (its section sits
+  near line 995, theirs near 1202).
+
+**#544, markers, decorations and document providers in `rackmac/api`.** Complete against its issue, with its gaps
+written down. Decorations are named sets of ranges (`set-buffer-decorations!` and five others), the same on both
+engines; document providers are exported (`codec`, `document<%>`, `document-view<%>`, `attach-document!`,
+`basic-document%`), their view described as a panel, as the owner decided. Two example extensions under
+`docs/examples/` and `tests/extension-api-test.rkt` (29 cases, each text case on both engines).
+- *Its own tests:* a whole-suite sweep with the setting off, 184 files, 2,130 cases, all passing.
+- *Left out on purpose, named in its write-up:* `define-mode #:kind` (a provider's tab answers `'text` to the menus);
+  the CSV grid moved onto the exported names; the three unchecked methods added to `document<%>` itself. These are
+  taken up in §2.3 (Wave D, D5).
+- *Not verified by it:* nothing was seen in a shown window; a provider's view was never focused or clicked.
+- *Overlap with #545:* `text-engine/document.rkt` and the design doc (§1.3), and the mark style (§1.3).
+
+**#545, spell check on a worker in engine tabs.** Built and tested, **but not final**: the session is still working
+and its worktree holds uncommitted changes to `spell-engine.rkt`, `spell.rkt`, `mark-style.rkt`, the test file and
+the design doc (about +138 −25). What is committed: a pure state field for misspellings, a worker thread that reads
+an immutable snapshot in chunks, results mapped forward through the edits made meanwhile, the right-click menu on
+engine views, and the view's mark styles made general (`text-engine/mark-style.rkt`).
+- *Its own tests:* `tests/text-engine-spell-test.rkt` (22 cases), including "typing never waits on the checker"
+  two ways; a whole-suite sweep with the setting off, 186 files, 2,123 cases. Two files failed once in the sweep and
+  passed alone (`docx-view-test`, `window-render-test`).
+- *Not verified by it:* **the real macOS checker has never run on the worker**; every test uses a fake one. The
+  underline was never seen in a shown window, and the right-click menu was never popped up.
+- *Overlap with #544:* as above.
+
+### 1.3 Conflicts and overlaps
+
+A trial merge of each pair, in memory:
+
+| Pair | Result |
+|---|---|
+| #546 with #544 | clean |
+| #546 with #545 | clean |
+| #544 with #545 | **two conflicts**: `rackmac/text-engine/document.rkt`, `docs/TEXT-ENGINE-DESIGN.md` |
+
+**Conflict 1, `text-engine/document.rkt`, line 29.** Both add one extension to the list in `make-engine-state`.
+Keep both:
+`(list (history-extension) fold-extension find-marks-extension ext-marks-extension spell-marks-extension)`.
+#544's other changes to the file (the `require`, `current-state`, `dispatch-effects!`, two lines in
+`end-group-now!`) do not collide. Update the comment above the list, which names only undo, folds and Find.
+
+**Conflict 2, `docs/TEXT-ENGINE-DESIGN.md`.** Both insert a write-up at the same place and both call it "Phase 3,
+step 4". Keep both write-ups. **Numbering: #545 stays step 4** (its issue title and `docs/TRACKS.md` already say
+so); **#544 becomes step 5**. Change #544's heading and its "Built as step 4, above" under plan item 6; its code comments name
+"plan item 6", which stays (check with `grep -rn "step 4" rackmac tests docs/examples` after the merge).
+
+**The overlap no test catches: what a mark's style is.** This is the main risk of the merge.
+
+| | #544 (`extension-marks.rkt`, `ext-marks.rkt`) | #545 (`text-engine/mark-style.rkt`, `view.rkt`) |
+|---|---|---|
+| A style is | an immutable `hasheq` with `'kind 'extension` | a `mark-style` struct |
+| Underline | `'line` or `'wavy` | `'straight` or `'wavy` |
+| Its color | `'color` | `underline-color` |
+| Unknown role | accepted | refused when the style is made |
+
+#545's view draws any spec that is not `'match`, `'spelling` or a `mark-style` struct **as a Find-style wash**. So
+after both merge, an extension's underline or color on an engine tab is drawn as a plain wash, silently. Both test
+suites still pass: #544 tests its hash, #545 tests its struct with a hand-made "extension" style. #544's write-up
+expected this ("mapping this hash onto it is one function in `ext-marks.rkt`").
+
+**The integration commit (the lead's, after both are merged):**
+1. In `text-engine/ext-marks.rkt`, turn the extension's style into a `mark-style` (`make-mark-style`) where the
+   decoration set is built, so the view receives a struct. `text%` tabs keep reading the hash.
+2. Settle one public word for a straight underline. Recommended: keep the API's `'line` (it is what #544 exports
+   and documents) and map it to `'straight` inside; or rename one side. Either way, one spelling in `rackmac/api`.
+3. Settle role checking: `decoration-style` in the API should refuse an unknown color name when the style is made,
+   as `make-mark-style` does, using `mark-style.rkt`'s `known-style-role?`.
+4. Add one test through `rackmac/api` on an engine tab that checks **pixels**: a set with `#:underline 'wavy
+   #:color 'error` draws an underline and no wash. This is the test that fails today on the merged tree.
+5. Confirm #544's "visible gap" is gone: #545 limits the "current match" look to Find's marks, so Highlight
+   Selection Everywhere should keep the selection's fill. Remove that paragraph from #544's write-up if so.
+
+**A smaller overlap to check by eye:** #545 adds a right-click handler to the engine's view and changes
+`ui/context-menu.rkt`; #546 adds a `popup-menu%` use in `ui/controls/simple.rkt`. Different files, no conflict;
+check a right-click in an engine tab and in the palette's list in the live pass.
+
+### 1.4 The order, and why
+
+1. **#546 first.** No shared code with the others, a clean merge, and it puts the columned list on `main` before
+   later chrome work leans on it. Wave C's decision ("side by side with #544") allows any order; this one costs
+   nothing.
+2. **#544 second.** It is idle and finished, and #547 can only start once it is on `main` (owner: "#547 after it").
+   Merging it before #545 also means the mark-style reconciliation is written once, against #545's final shape.
+3. **#545 third, when its gate is met:** its session idle, its worktree clean, its final tip re-read
+   (`git log main..`, `git diff --stat main...`), and the trial merge re-run. The lead resolves the two conflicts of
+   §1.3 in the merge commit.
+4. **The integration commit** (§1.3), on `main`, by the lead.
+5. **This plan's branch**, docs only (it adds one file and one bullet to `docs/TRACKS.md`).
+
+Each merge is `git merge --no-ff`, no pull request, as the earlier waves were. If #545 is not ready when the first
+two are done, steps 1 and 2 can be verified and (with the owner's word) pushed on their own, and #547 can start.
+
+### 1.5 Verification before each merge is pushed
+
+The house rules apply: compile first
+(`raco make $(find rackmac tools -name '*.rkt' -not -path '*/compiled/*' -not -name info.rkt)`, then the three
+libraries), then every test file **one at a time** under a 240 s alarm, the two Scribble files with `-j 1`.
+
+| After | Run | Why |
+|---|---|---|
+| #546 merged | The merged tree equals the branch's tip plus one docs commit, so its code is as tested; but its write-up records no full sweep. Run the whole sweep once here; it is also the baseline for the next two. `picker-test` three times (#540). | #540 is open and this branch rewrote the picker |
+| #544 merged | `extension-api-test`, `seam-test`, `text-engine-seam-test`, `matters-test`, `init-test`, `palette-test` (the pickers now sit under an API that grew) | no code overlap with #546, so a targeted run is enough before #545 |
+| #545 merged, conflicts resolved | **The whole sweep, mandatory.** | #544's engine-view tests draw through the `view.rkt` #545 rewrote; neither branch has run against the other |
+| The integration commit | the new pixel test, `extension-api-test`, `text-engine-spell-test`, `text-engine-features-test`, `spell-test` | |
+| All of Wave C | **One sweep with the setting on by default** (flip `text-engine-plain-text`'s default locally, run, flip back; do not commit the flip). Record which files fail and why. | Phase 3's "done when" says the suite passes "with the setting on and off"; so far every sweep ran with it off and only the files that turn it on themselves cover it |
+
+**Live checks** (the owner away from the Mac; announce each launch and capture; scratch `RACKMAC_HOME`; no
+keystrokes while the owner is active; never click Allow):
+- **#545, a gate, not a nicety:** open a plain-text file with the engine on and **the real macOS checker**. Look
+  for the underline, type through a flagged word, right-click it. The `badPop` crash of 2026-12-12 in
+  `spell-mac.rkt` was never explained, and this is the first time that code runs off the GUI thread. If it aborts,
+  #545 stays behind the setting (it already is) and the crash becomes Wave D's first job.
+- **#546:** the palette, Quick Open and Search Library with pointer and keys: Up, Down, Return, Escape, Tab, a
+  double click, the wheel over the list, first focus in the field.
+- **#544:** load `docs/examples/bookmark-and-highlights.rkt` and `key-value-document.rkt` from a scratch `ext/`
+  folder; set a bookmark, highlight a selection, open a `.kv` file, click a row, Save.
+
+### 1.6 After the merges
+
+- Close #544, #545, #546. Archive the three sessions; delete the branches and worktrees. Take their "not done" and
+  "not verified" lists into `docs/TRACKS.md` (they are folded into §2.3 here).
+- Update `docs/TRACKS.md` "Start here": Wave C merged, the test count, the next wave. Its Track 1 and Track 4 rows
+  are also stale: they say `rd-track-497`, `rd-comments-edit-499` and `tab-grid` are "not merged", and `git log
+  main` shows all three merged (`a9f6a80`, `d78fa0a`, `39516f5`).
+- Add the engine's steps 4 and 5 to `docs/HANDOFF-2026-12-13-ARCHITECTURE.md`'s table, or write the next hand-off.
+- Pushing `main` is the owner's (§3, question 1).
+
+---
+
+## Part 2. Finishing the architecture
+
+### 2.1 What "better than Emacs" means here, in one paragraph
+
+Emacs's core is a mutable buffer, one thread, a global "current buffer", hooks that are bare names, and a display
+engine nobody outside C can extend. Its strengths are the ones Rackmac keeps: a small core, commands, a live
+language, self-documentation. Rackmac's design replaces the weak half: **text is an immutable value; every edit is
+one transaction that extensions can refuse, rewrite or observe; positions and decorations are values that map
+through edits; undo is a tree; views are separate from state; background work reads snapshots; the API has
+contracts.** All of it serves the product, not programmers: a lawyer's note never freezes while it is spell-checked,
+indexed, autosaved or exported; nothing typed is lost; a firm's extension cannot corrupt a document, because it
+can only propose transactions. None of it appears in the product under an Emacs name.
+
+### 2.2 Where the code still has Emacs's shape (read on `main`, 2026-12-13)
+
+Each row is a place where the old design is still what runs, with what replaces it and the wave that does it.
+
+| # | Emacs-shaped today | Evidence | The better design | Wave |
+|---|---|---|---|---|
+| 1 | **The document is a mutable buffer.** `buffer%` is a subclass of `text%`; Markdown, code, and the mirrors of `.docx` and CSV all live in it | `buffer.rkt:38`; 39 files name `text%`; 29 uses of `text-document?` gate features by engine | One immutable state per document, changed only by transactions | E, F, G |
+| 2 | **Two text engines** (against DESIGN principle 5) | the engine opens only plain text, behind `text-engine-plain-text` | One engine; the setting removed | F, G |
+| 3 | **Work on the GUI thread, on timers.** Autosave encodes the whole text on the GUI thread; `text%` spell check runs in slices on it; Markdown restyle and syntax coloring run on it | `recovery.rkt:149,187`; `spell.rkt`; `md-style.rkt`; `highlight.rkt` | Readers take a snapshot and work off the GUI thread; results come back as effects mapped forward | C (#545), D, E, F |
+| 4 | **A global "current buffer".** One mutable variable; a placeholder buffer exists so it "always returns something" | `editor.rkt` `current-buffer`; 165 calls of `(current-buffer)` | A current **view** per window pane; `current-document` as a parameter (REPLAN §6, deferred "with panes") | D (design), E (splits) |
+| 5 | **Hooks are bare symbols with no contract.** 47 names fire; 120 `add-hook!` calls in core; a mistyped name does nothing | `hook.rkt`, `hook-names.rkt` (a table and a test, added for M7) | For edits: transaction filters and listeners (#547). For the rest: hook values with contracts (REPLAN §6 `hooks-registry`) | D (#547), H |
+| 6 | **Edits are seen one at a time, after the fact.** `'text-changed` and `'text-edited` are the only way a feature learns of an edit on `text%` | callers of those hooks | A listener gets the whole transaction; a filter can refuse it (replaces `typing-refusal`, read-only-by-`is-a?`) | D (#547) |
+| 7 | **Buffer-local variables.** `#:locals` on modes | 7 files | Settings resolved document → Language → global (REPLAN §6, adopted, migration unfinished) | H |
+| 8 | **A closed list of document kinds.** `active-kind` is a fixed `cond` over Language names | `document-kind.rkt` | `define-mode #:kind`, a registered kind for menus (PLATFORM §10.3 point 3) | D |
+| 9 | **Core features extensions cannot reach** (against principle 4). The sidebar's five sections are fields of one class; the Library index is private; export is hard-wired | `library/sidebar.rkt` (625 lines); PLATFORM G2, G3, G5 | Hosts and registries: sidebar sections, index readers, an export registry | H |
+| 10 | **A pseudo-document for messages** | `messages-buffer?`, 7 uses | Racket loggers feeding an Activity list (REPLAN §6 `loggers`) | H |
+| 11 | **Linear habits over a tree.** Undo is a tree in the model, but nothing shows or chooses a branch | `rackmac-text/history.rkt`; no UI | A plain "Version history of this session" list, office wording | E or later; needs the owner (§3, q. 6) |
+| 12 | **Native controls left in the window** | `ui/panel-view.rkt` (button, field, choice, checkbox, label), `panels.rkt` (button), `frame.rkt` (`tab-panel%`), `docx-document.rkt` and `table-document.rkt` (labels), `ui/sidebar.rkt`'s filter field | Rackmac's own controls (chrome steps 5 to 8) | D to F, beside the engine |
+
+Not Emacs-shaped but stale, and they mislead new sessions: DESIGN.md §1 principle 1 ("buffers, keymaps, commands,
+and a redisplay loop") and its "drawn by native controls"; `docs/PRODUCT.md`'s "Native controls" and "returns as an
+opt-in preset later"; `docs/UI-DESIGN.md` §0's "v0.8 preset". See §3, question 3.
+
+One thing to say exactly, because the plan depends on it: **a Racket thread gives responsiveness, not a second
+core.** #545's worker is a Racket thread; the GUI stays live because the work is chunked and the scheduler
+preempts, and a foreign call still runs to its end. That is right for spell check. For autosave of a 100 MB file,
+the Library index and export, whether a thread is enough or a place (a real OS thread, with the text copied or
+shared as bytes) is needed is a **design decision each of those pieces must make and measure**, not an assumption.
+
+### 2.3 The waves after Wave C
+
+Rules that held and still apply: one fresh session per piece, briefed with its issue and design section and the
+files the other sessions own; pieces in one wave touch different files; the lead merges with `--no-ff` after a
+combined sweep; every engine piece runs its tests with the setting on and off. Issues below marked _(to file)_ do
+not exist yet; this plan files nothing.
+
+**Chrome track (beside every wave; Sonnet unless said).** One step per wave so no two sessions share files.
+
+| Step | What | Files it owns | Done when |
+|---|---|---|---|
+| 5 | The sidebar's filter row; **`panel-view.rkt` on Rackmac's controls**; the right slot's button | `ui/sidebar.rkt`, `ui/panel-view.rkt`, `panels.rkt` | no native control in a panel; panel golden tests pass in light and dark. **Opus**: `panel-view.rkt` is what every described view, the Comments panel, Matters and #544's providers draw through |
+| 6 | The document tabs | `frame.rkt`'s `tab-panel%` → a `tabs-control%` | close buttons, dragging, the tab menu; menu and window goldens pass |
+| 7 | The start screen | `ui/start-screen.rkt` | drawn through `gfx.rkt`; its boxes are `button-control%` |
+| 8 | The rest | `docx-document.rkt`, `table-document.rkt` labels | the chrome's "done when": no `racket/gui` control in the window but canvases, layout panels, the menu bar, right-click menus, alert boxes and system panels |
+
+---
+
+**Wave D: the model's remaining readers, and the API's second half.** Starts when #544 is on `main`.
+
+| Piece | What | Files it owns | Depends on | Model |
+|---|---|---|---|---|
+| D1, #547 | Transaction filters, listeners and state fields in `rackmac/api` | `api.rkt`, `buffer-api.rkt`, a new `text-engine/ext-state.rkt`, a new example and test | #544 merged | Opus, high |
+| D2 _(to file)_ | Autosave, recovery and session restore on the state (Phase 3 plan item 4) | `recovery.rkt`, `session.rkt`, `recovery-worker.rkt`, `lang-plain-text.rkt` | none | Opus |
+| D3 _(to file)_ | Design only: the current view. A short section in TEXT-ENGINE-DESIGN §5: what `current-buffer` means with two views of one document; which of the 165 callers want the document, which the view; the `current-document` parameter | docs only | none | Opus or Fable |
+| D4 | Chrome step 5 | above | #546 merged | Opus |
+| D5 _(to file)_ | Close #544's three gaps: `define-mode #:kind` and a registered kind in `active-kind`; the three unchecked methods stated in `document<%>`; the CSV grid moved onto the exported names as the first real provider | `document-kind.rkt`, `mode.rkt`, `document.rkt`, `lang-table.rkt`, `table-document.rkt` | #544 merged; after D1 if both touch `api.rkt` (they do: run D5 after D1, or give D5 only a one-line `api.rkt` change the lead applies) | Opus |
+
+- **D1 is done when** (its issue's words, plus three things the edit path needs): an example extension refuses
+  edits in a range and logs committed transactions on engine tabs, tested with the setting on and off; **a filter
+  that raises is reported and skipped, never losing the keystroke**; **a slow filter is measured and named** (a
+  budget per transaction, a message naming the extension that exceeds it); unloading the extension removes its
+  filters, listeners and fields; what `text%` tabs can honour is documented, and the rest raises a clear error
+  there. Listeners are the only place side effects belong, and the contracts say so.
+- **D2 is done when** the autosave of an engine tab does no encoding on the GUI thread; a Latin-1 file's backup
+  cannot fail (text and encoding kept apart); restore builds a state with the caret; `crash-test` passes with the
+  setting on and off; and the piece **states and measures** whether a Racket thread suffices for a 100 MB file or
+  a place is needed.
+- **D3 is done when** the owner has read the section and D-wave sessions can cite it; no code.
+- **Wave D is done when** all five are merged, a whole sweep passes on and off, and the owner's week (#541) has
+  either happened or been explicitly carried forward.
+
+D1, D2, D3 and D4 can run side by side. D5 follows D1.
+
+---
+
+**Wave E: code files, and several views.**
+
+| Piece | What | Depends on |
+|---|---|---|
+| E1 _(to file)_ | Code files on the engine (plan item 5): the code face, unwrapped, with horizontal scrolling; syntax coloring as `mark` decorations from `highlight.rkt`'s lexers over changed lines, **computed off the GUI thread on a snapshot**; indentation and Toggle Comment through the seam | Wave C's mark styles; D1 helps (coloring as a state field) but is not required |
+| E2 _(to file)_ | Splits: two views of one state in the app, each with its own selection and scroll; the current view replaces the global | D3's design; E1 not required |
+| E3 _(to file)_ | One-line text fields on the engine's state (the chrome's fields use a model of their own today; §8 "The chrome" says they should use the engine's once Phase 3 exists) | E1 not required; touches `ui/controls/text-field.rkt` only |
+| E4 | Chrome step 6 (tabs). **Must not run beside E2**: both change `frame.rkt` | E2 merged, or before it starts |
+
+- **E1 is done when** a `.py` and a `.rkt` file open in the engine behind the setting with coloring, the gutter,
+  Run and read-only review as today; typing in a 5 MB code file does not wait on the lexer; tests on and off.
+- **E2 is done when** View ▸ Split shows one document twice, an edit in one appears in the other, each keeps its
+  caret, and closing one leaves the other; no command reads a "current buffer" that is not the focused view's.
+- **Phase 3 is done when** (the design's words) the whole suite passes with the setting on and off and the owner's
+  week finds no lost text. **Wave F does not start before that.**
+
+E1 and E2 can run side by side if E2's brief keeps out of `text-engine/view.rkt`'s drawing and E1's out of
+`frame.rkt`. E3 beside either.
+
+---
+
+**Wave F: Markdown on the engine (Phase 4). The largest wave; split it.** About 3,400 lines of `md-*.rkt`,
+`highlight.rkt`, `doc-text.rkt` and friends are written against `text%` styles and snips. The model has `replace`
+decorations and widgets; the view draws none yet.
+
+| Piece | What | Depends on |
+|---|---|---|
+| F0 _(to file)_ | Design and spike: `replace` decorations and widgets in the view (a fold, a checkbox, an image), proportional text with headings of several sizes, the centered measure. One document, one page of notes, measured against Phase 2's speed criteria | Phase 3 done |
+| F1 | Formatted styles as `mark` decorations from `rackmac-markdown`'s parser, incremental, off the GUI thread; Formatted and Source as two decoration sets over the same text; the lens property tests (`rackmac-lens`) as the oracle | F0 |
+| F2 | Folds and the front-matter summary as `replace` decorations (a fold then survives an edit inside it, which fixes the class of bug Matters' M3 pointed at) | F0 |
+| F3 | Checkboxes (a `replace` decoration with a click), image previews (widgets), links (⌘-click) | F0 |
+| F4 | The readers: outline, word count, Library index, Find, spell check, PDF export and print read the state, not a `text%` | F1 |
+
+- **Wave F is done when** a Markdown note opens in the engine by default with every feature UI-DESIGN §2.2 lists,
+  the byte-for-byte round-trip test passes, the menu and window goldens pass, and the owner has used it for notes
+  for a week with no lost text. F1, F2 and F3 can run side by side after F0 if F0 fixes who owns `view.rkt`.
+
+---
+
+**Wave G: one engine.** `buffer%` stops being a `text%`; the `.docx`, Docling and CSV tabs read their models with
+no mirror; the 29 `text-document?` gates become capability checks or go; `find-highlight.rkt`'s and `spell.rkt`'s
+`text%` paths, `extension-marks.rkt`'s `text%` half and the seam's `text%` half are deleted; the setting is removed.
+`pdf-export.rkt`'s `editor-canvas%` use is replaced. **Done when** `grep -r 'text%' rackmac` finds nothing but the
+`.docx` view's native text view (which is Cocoa's, not `racket/gui`'s `text%`; whether it stays is RICH-DOCUMENTS'
+question, not this plan's) and DESIGN principle 5 is true again. One session, Opus, after Wave F; nothing runs
+beside it.
+
+---
+
+**Wave H: the platform's hosts, and the professional features as extensions** (PLATFORM-DESIGN §5 steps 3 to 6).
+Most of H does not depend on F or G and **can start beside Wave D or E** if sessions are free; it is listed last
+because the owner asked the lead to focus on the engine first, and because H1 and chrome step 5 share
+`ui/sidebar.rkt`.
+
+| Piece | What | Depends on |
+|---|---|---|
+| H1 | The sidebar section host (G2; PLATFORM §10.2): `bench-table%`'s missing methods, then one section per `'sidebar` panel | chrome step 5 merged |
+| H2 | Read access to the Library index in the API (G3), reading on a snapshot of the index, not blocking typing | none |
+| H3 | Tags and Linked From moved out of `sidebar-panel%` into first-party extensions under `rackmac/ext/` | H1, H2 |
+| H4 | The Inspector's slot (SIDEBAR-PANELS §5 items 1 to 4): several panels in the right slot, richer form fields, edits through the document's undo, now as transactions | chrome step 5 |
+| H5 | An export registry (G5); Word, PDF and Markdown export as entries | none |
+| H6 | Hook values with contracts; settings replace `#:locals`; loggers replace the Messages pseudo-document | D1 (so edit hooks are already listeners) |
+| H7 | The docs say it (PLATFORM step 6): DESIGN.md §1, the README, the two layers | the owner (§3, q. 3) |
+
+- **Wave H is done when** the conformance tests PLATFORM §10.2 and §10.3 describe pass; Tags, Linked From and
+  Matters are extensions written only against `rackmac/api`; and no built-in professional feature requires a core
+  module an extension could not.
+
+### 2.4 Dependencies at a glance
+
+```
+Wave C  #546 ──┐
+        #544 ──┼─► integration ─► Wave D  D1 #547 ─► D5 kinds, grid as provider
+        #545 ──┘                          D2 autosave on the state
+                                          D3 current-view design ─► Wave E  E2 splits ─► E4 tabs (chrome 6)
+                                          D4 chrome 5 ─► H1, H4             E1 code files
+                                                                            E3 fields on the engine
+        owner's week (#541) ──────────────────────────────► Phase 3 done ─► Wave F  F0 ─► F1 ─► F4
+                                                                                        ├► F2
+                                                                                        └► F3   ─► Wave G (text% removed)
+        Wave H (H2, H5 any time; H1, H4 after chrome 5; H3 after H1+H2; H6 after D1)
+```
+
+The longest chain is C → D3 → E → the owner's week → F0 → F1 → F4 → G. **The owner's week (#541) is on that chain
+and has not started**; it is the one step no session can do.
+
+### 2.5 What "the restructure is finished" means
+
+1. One text engine; no `text%` document; the experimental setting gone (principle 5).
+2. Every edit, by a person, a command or an extension, is a transaction; nothing mutates text any other way.
+3. No reader of a document's text runs a whole-document pass on the GUI thread: spell check, autosave, coloring,
+   Markdown styling, the index, export.
+4. No global current buffer; the focused view decides.
+5. No native control in the window beyond the list in "The chrome"'s done-when.
+6. What core features use, extensions can use, through `rackmac/api`, with contracts (principle 4); Tags, Linked
+   From and Matters prove it.
+7. Nothing the user sees carries an Emacs name; DESIGN.md §1 and PRODUCT.md describe what was built.
+8. Still pre-v1.0, macOS first.
+
+---
+
+## Part 3. Questions only the owner can decide
+
+Nothing below was guessed in the plan above; where the plan needed an answer it says "recommended" and waits.
+
+1. **Push `main`?** It is one commit ahead of `origin/main` now and will be more than a dozen ahead after Wave C.
+   TRACKS says nothing is pushed unless the owner says so. Push after each verified merge, after all of Wave C, or
+   not yet?
+2. **Does "no Emacs names" reach the extension API's vocabulary?** The product's text is clean, but the API an
+   extension author reads says `current-buffer`, `set-buffer-decorations!`, `buffer-string`, `define-mode`. #544
+   adds six more `buffer-*` names. If these should become `document`/`language` words, the cheap moment is **before
+   #547 and Wave H add more**, with the old names kept as aliases for a while. If the API may keep them (it is
+   code, not the product), say so and the question closes.
+3. **Three owner-only texts are out of date.** `docs/PRODUCT.md` says "Native controls" (reversed 2026-12-13) and
+   that the Emacs flexibility "returns as an opt-in preset later" and "until someone turns the preset on" (the
+   preset was dropped 2026-10-10). DESIGN.md §1 says surfaces are "drawn by native controls" and describes the core
+   as "buffers ... and a redisplay loop". Will the owner edit them, or approve wording a session proposes?
+4. **The owner's week in the new engine (#541)** gates Phase 3's end and all of Wave F. When does it start? Should
+   it wait for Wave C's spell check (so the week is not spent without it) or start now on plain text?
+5. **If the real macOS checker crashes on the worker** in the live check (§1.5), does #545 still merge (it is
+   behind the experimental setting) with the crash as Wave D's first job, or wait?
+6. **Should the undo tree be visible?** The model keeps every branch. A person could be shown "earlier versions
+   from this session" in office wording, or the tree can stay an invisible safety net. This is product, not
+   architecture.
+7. **The carried questions**, still open: PLATFORM-DESIGN §7 questions 1, 3, 4, 5 (the boundary; Tags and Linked
+   From first; where first-party extensions live; priority against v0.4 work), which decide whether Wave H may run
+   beside Waves D and E; TEXT-ENGINE-DESIGN §10 question 4; Full Keyboard Access (Tab reaching checkboxes and
+   buttons in the main window); whether a painted provider view ever comes ("later, if ever").
+8. **Unwritten decisions in the main-checkout session.** Its checkout is clean and its last commit is the TRACKS
+   note handing Wave C to a fresh lead; a read-only search of its transcript found nothing that is not already in
+   the docs. That is not proof. Before that session is archived, please confirm nothing was agreed there that is
+   not written down, in particular about Wave D's contents.
+
+## Verified and not verified
+
+**Read:** the three branches' commits and full diffs against `main`; trial merges of every pair and of each with
+`main`; #545's uncommitted diff (names and size, and two files' content); the docs named in the brief;
+`rackmac/` by `grep` for the counts in §2.2. **Not verified:** nothing was compiled or run; no test count here is
+this session's own (they are the branches' write-ups'); the counts in §2.2 are `grep` counts, approximate; #545's
+final shape (it was still changing); that the integration in §1.3 is "one function" as #544's write-up says; the
+sizes of Waves F and G, which are judgments from line counts, not from a spike (F0 exists to replace that
+judgment with a measurement).
