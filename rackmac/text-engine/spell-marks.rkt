@@ -111,9 +111,18 @@
   (cond
     [(changes-empty? c) v]
     [else
+     ;; the marks near each replacement (one that only meets it at an edge included); the whole set
+     ;; is filtered only when one of them is touched, so typing away from any misspelling costs no
+     ;; pass over every mark
+     (define old (spell-val-marks v))
+     (define touched?
+       (for*/or ([r (in-list (changes-replacements c))]
+                 [d (in-list (decorations-in old (max 0 (sub1 (car r))) (add1 (cadr r))))])
+         (touched-by? c (decoration-from d) (decoration-to d))))
      (define marks (decoration-set-map
-                    (decoration-set-filter (spell-val-marks v)
-                                           (lambda (d) (not (touched-by? c (decoration-from d) (decoration-to d)))))
+                    (if touched?
+                        (decoration-set-filter old (lambda (d) (not (touched-by? c (decoration-from d) (decoration-to d)))))
+                        old)
                     c))
      (define held (filter-map (lambda (r) (map-range c r)) (spell-val-held v)))
      (define dirty (merge-ranges (append (map (lambda (r) (map-dirty c r)) (spell-val-dirty v)) (edited-ranges c))))

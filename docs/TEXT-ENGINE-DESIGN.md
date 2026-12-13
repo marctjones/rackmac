@@ -1278,7 +1278,7 @@ is by then.
 - **`document.rkt`:** only the extension list of `make-engine-state` changed (`spell-marks-extension` added);
   `view.rkt` re-exports it, so no `require` changed there. Its comment above still names only undo, folds and
   Find's matches.
-- **Tests.** `tests/text-engine-spell-test.rkt` (TEST-COUNT cases): the field alone (the first check; an edit
+- **Tests.** `tests/text-engine-spell-test.rkt` (22 cases): the field alone (the first check; an edit
   moving, dropping at an edge and keeping a comma's neighbour; a result for an older state mapped forward through
   two edits, the edited word dropped, a stale token ignored; batches replacing their lines' marks; the caret's
   word held and released; Learn, Ignore, reset; whole-line regions); the mark styles (Find's, spelling's, an
@@ -1297,11 +1297,17 @@ is by then.
   underline in `error`, three pixel rows high, in light and dark, with no wash; a selected misspelled word still
   drawn selected; an extension's background and straight underline; a frame drawn in rows equal to one drawn
   whole, at 1x and 2x, through a check, an edit into a flagged word and a reset). `tests/spell-test.rkt` passes
-  unchanged.
+  unchanged; `text-engine-features-test` now expects Check Document Now enabled on an engine tab.
+- **The whole suite**, one file at a time with the setting off (its default), after `raco make` of every module
+  under `rackmac/` and `tools/`: 186 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,123 test
+  cases; fourteen are helpers with no tests, and the Docling corpus checks were skipped as usual.
+  `docx-view-test` (the paper's color to the view's bottom) and `window-render-test` (a Racket internal error
+  reading a PNG) failed once in the sweep and passed when run alone, twice; neither touches what changed here. The
+  setting on is covered by the files that turn it on themselves.
 - **Deferred.** The request checks the dirty ranges' whole lines, so an edit to a long single-line text
   rechecks the whole line (a 5 MB one-line file: every chunk, after each pause); checking only the words around
   the edit is the next step. A batch replaces marks by filtering the whole decoration set when its lines held
-  any (O(marks) per batch). The words Ignore keeps live as long as the engine document does: a reload makes a
+  any (O(marks) per batch); an edit does so only when it touches a mark (it looks near each replacement first). The words Ignore keeps live as long as the engine document does: a reload makes a
   new one and forgets them, as it forgets the marks (they are found again).
 - **Not verified:** the real NSSpellChecker on the worker (every test runs the fake checker; the chunk's few ms
   are `spell-mac.rkt`'s timings, not measured here); the underline in a shown window (only drawn offscreen
