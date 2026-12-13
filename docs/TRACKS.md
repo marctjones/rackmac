@@ -28,6 +28,11 @@ owner, and how the sessions work together._
   open. Combined on `main`: all 172 test files pass one at a time, 2,085 tests (`raco make tools/*.rkt` too: a stale
   tool `.zo` failed `window-render-test`). Open for the owner: Full Keyboard Access (Tab reaching checkboxes and
   buttons), to settle with the toolbar.
+  **Wave B merged 2026-12-13:** the chrome, step 3 (#542, `0d62760`: the toolbar on Rackmac's own
+  `toolbar-button-control%`, no native control left) and Phase 3, step 3 (#543, `d8a507a`: Find's matches as `mark`
+  decorations the engine's view draws, the current match outlined). Combined on `main`: all 174 test files pass one at
+  a time, 2,104 tests. Next (not yet filed): the chrome's palette and pickers; Phase 3's spell check on the same
+  decorations; and exporting markers, decorations and document providers in `rackmac/api` (DESIGN principle 4).
   **Next steps**, in waves; within a wave the pieces touch different files and can run side by side:
   - *Wave A.* (1) **The chrome, step 2: the find row and the banners** (#538) (`ui/find-bar.rkt`, `change-banner.rkt`,
     `docx-banner.rkt`, `recovery.rkt`): the first text field in the main window; settles Command keys reaching a field
