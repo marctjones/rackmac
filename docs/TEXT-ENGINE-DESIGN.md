@@ -303,7 +303,7 @@ names a class, and Matters itself uses only these functions.
   `buffer-selection-start`, `buffer-selection-end`. `insert-text`, `replace-selection!` and `goto-line!` moved out of
   `editor.rkt` into the seam.
 - **Other core modules moved**, by count: `selection-tools.rkt`, `md-format.rkt`, `outline-structure.rkt`,
-  `status-defaults.rkt`, `insert-date.rkt`, `paste-table.rkt`, `library/wiki-ui.rkt`, `library/drop-link.rkt`,
+  `insert-date.rkt`, `paste-table.rkt`, `library/wiki-ui.rkt`, `library/drop-link.rkt`,
   `library/new-note.rkt`, `library/search-ui.rkt` and `library/linked-from.rkt` (the Library's second consumer, after
   Matters, now only on the seam).
 - **Contracts on the rest of `rackmac/api`**: every plain function it exports (commands, hooks, buffers, messages,
@@ -316,8 +316,8 @@ names a class, and Matters itself uses only these functions.
   itself; the renderers and decoration code (`docling-view.rkt`, `docling-edit.rkt`, `docling-table.rkt`, `md-fold.rkt`,
   `md-front-matter.rkt`, `md-checkbox.rkt`, `md-style.rkt`, `highlight.rkt`, `find-highlight.rkt`, `strike.rkt`, which
   place snips, styles and folds and go with the renderer in Phase 3); `spell.rkt` and `ui/find-bar.rkt` (they
-  read and select by `text%` position with the view's help); `editor.rkt`'s tab bookkeeping; the Library's
-  `recents.rkt` and `sidebar.rkt` (they ask the caret of any tab, including a model-owned one, where the seam refuses);
+  read and select by `text%` position with the view's help); `editor.rkt`'s tab bookkeeping; `status-defaults.rkt` and the Library's
+  `recents.rkt` and `sidebar.rkt` (the status bar draws for every tab, a .docx included; they ask the caret of any tab, including a model-owned one, where the seam refuses);
   the model-owned documents' own tab shims (`docx-*.rkt`, `table-document.rkt`, `lang-*.rkt`). These move when
   their engine does (Phases 1 to 3).
 - **Two small behaviour notes.** A selection whose end is before its start (Format commands on an empty selection)
