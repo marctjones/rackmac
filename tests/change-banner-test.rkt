@@ -5,7 +5,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/external-change.rkt")
+         "../rackmac/external-change.rkt"
+         (only-in "../rackmac/ui/controls/main.rkt" focus-order))
 
 (define dir (make-temporary-file "rackmac-banner~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
@@ -47,6 +48,7 @@
   (check-equal? (send banner current-labels) '("Reload" "Keep Mine" "Compare…"))
   (check-regexp-match #rx"changed by another program" (send banner current-text))
   (check-equal? (send b document-text) "mine!" "nothing happens until a button is pressed")
+  (check-equal? (focus-order banner) '() "its buttons take no focus: a click leaves it in the document")
   (send banner do-action! 'keep-mine)
   (check-false (shown?))
   (check-equal? (send b document-text) "mine!"))

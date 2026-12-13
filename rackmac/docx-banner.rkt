@@ -5,8 +5,10 @@
 ;; warnings (charts, equations, embedded objects, hidden text, restrictions) -- so nobody works on a
 ;; document unaware of what it holds. Show Details lists each item and where it is, and choosing one
 ;; selects its place; Open in Word hands the file to Word. Both are parameters, so tests answer them.
+;; Its label and buttons are Rackmac's own controls (ui/controls/; docs/TEXT-ENGINE-DESIGN.md §8,
+;; "The chrome", step 2); the buttons take no keyboard focus, so a click leaves it in the document.
 (require racket/class racket/gui/base racket/list racket/string racket/system
-         "picker.rkt" "editor.rkt" "ui/layout.rkt"
+         "picker.rkt" "editor.rkt" "ui/layout.rkt" "ui/controls/main.rkt"
          (only-in "docx-lib.rkt" content-item-message content-item-label content-item-examples))
 (provide docx-banner% banner-text banner-detail-items pick-banner-detail open-in-word)
 
@@ -46,18 +48,22 @@
 (define docx-banner%
   (class horizontal-panel%
     (init-field document)
-    (super-new [border bar-border] [spacing 8] [stretchable-height #f] [alignment '(left center)])
+    ;; Each control's canvas carries its focus ring's room on every side (focus-margin): the border
+    ;; and spacing give it back, keeping 8 px between the boxes.
+    (super-new [border (- bar-border focus-margin)] [spacing (- bar-spacing (* 2 focus-margin))]
+               [stretchable-height #f] [alignment '(left center)])
     (define warnings (send document content-warnings))
     (define text (banner-text (send document typing-refusal) warnings))   ; read-only, else why typing waits
-    ;; Made empty, then given its sentence: a message% is as wide as the label it was made with, and a
-    ;; long one made the window wider when the Comments panel opened (seen in the app at 1,100 pt).
-    ;; Made this way it takes the room there is and is cut off where there is less.
-    (define label (new message% [parent this] [label ""] [stretchable-width #t] [auto-resize #f]))
-    (send label set-label (or text ""))
+    ;; A bar label: its width is the row's, never its sentence's. A message% as wide as a long
+    ;; sentence made the window wider when the Comments panel opened (seen in the app at 1,100 pt);
+    ;; this one takes the room there is and shortens the sentence with "…" where there is less.
+    (define label (new bar-label-control% [parent this] [label (or text "")] [stretchable-width #t]))
     (define details
       (and (pair? warnings)
-           (new button% [parent this] [label "Show Details…"] [callback (lambda (b e) (show-details!))])))
-    (define word (new button% [parent this] [label "Open in Word"] [callback (lambda (b e) (open-word!))]))
+           (new button-control% [parent this] [label "Show Details…"] [takes-focus? #f]
+                [callback (lambda (b e) (show-details!))])))
+    (define word (new button-control% [parent this] [label "Open in Word"] [takes-focus? #f]
+                      [callback (lambda (b e) (open-word!))]))
     (define/public (banner-label) text)
     (define/public (details-button) details)
     (define/public (word-button) word)

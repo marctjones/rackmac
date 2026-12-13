@@ -16,8 +16,10 @@
 ;; like commands.rkt's confirm-* dialogs) what to do with each one, so tests and scripts can
 ;; answer without the real window.
 (require racket/class racket/gui/base racket/path racket/file racket/os racket/list racket/port racket/system
-         "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt")
-(provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot!
+         "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
+         (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
+         (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
+(provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
          recovery-decide! recover-on-launch! enable-autosave-recovery!
          snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id)
 
@@ -261,24 +263,37 @@
       (message "Restored ~a from an automatic backup." (send b get-name))))
 
 ;; A real dialog: one row per recovered document, a checkbox defaulting to Restore, one OK
-;; button that applies every row's current choice.
-(define (recovery-dialog snaps)
+;; button that applies every row's current choice. Its label, checkboxes and button are Rackmac's
+;; own controls (ui/controls/; docs/TEXT-ENGINE-DESIGN.md §8, "The chrome", step 2). OK is the
+;; default button (Return presses it) and has the focus when the dialog opens, so a stray Space
+;; presses OK rather than turning the first document's Restore off.
+;; -> (values dialog decisions-thunk checkboxes ok-button), made but not shown (tests use it so).
+(define (make-recovery-dialog snaps)
   (define decisions (make-hash (for/list ([s (in-list snaps)]) (cons (snapshot-id s) 'restore))))
-  (define dlg (new dialog% [label "Recover Documents"] [parent (ui-parent)] [width 460]))
-  (new message% [parent dlg]
+  (define dlg (new dialog% [label "Recover Documents"] [parent (ui-parent)] [width 460]
+                   [border dialog-border] [spacing (- dialog-spacing (* 2 focus-margin))]))
+  (new label-control% [parent dlg]
        [label (if (= (length snaps) 1)
                  "Rackmac closed before this document was saved:"
                  "Rackmac closed before these documents were saved:")])
-  (for ([s (in-list snaps)])
-    (define row (new horizontal-panel% [parent dlg] [alignment '(left center)] [stretchable-height #f]))
-    (new message% [parent row]
-         [label (format "~a — ~a" (snapshot-display-name s) (mode-display-name (snapshot-language s)))])
-    (new check-box% [parent row] [label "Restore"] [value #t]
-         [callback (lambda (cb e) (hash-set! decisions (snapshot-id s) (if (send cb get-value) 'restore 'discard)))]))
+  (define boxes
+    (for/list ([s (in-list snaps)])
+      (define row (new horizontal-panel% [parent dlg] [alignment '(left center)] [stretchable-height #f]
+                       [spacing (- bar-spacing (* 2 focus-margin))]))
+      (new label-control% [parent row]
+           [label (format "~a — ~a" (snapshot-display-name s) (mode-display-name (snapshot-language s)))])
+      (new checkbox-control% [parent row] [label "Restore"] [value #t]
+           [callback (lambda (cb e) (hash-set! decisions (snapshot-id s) (if (send cb get-value) 'restore 'discard)))])))
   (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]))
-  (new button% [parent buttons] [label "OK"] [callback (lambda (b e) (send dlg show #f))])
+  (define ok (new button-control% [parent buttons] [label "OK"] [default? #t]
+                  [callback (lambda (b e) (send dlg show #f))]))
+  (values dlg (lambda () (hash-map decisions cons)) boxes ok))
+
+(define (recovery-dialog snaps)
+  (define-values (dlg decisions boxes ok) (make-recovery-dialog snaps))
+  (queue-callback (lambda () (send ok focus)))   ; runs once the modal dialog is up
   (send dlg show #t)
-  (hash-map decisions cons))
+  (decisions))
 
 ;; "Restore or Discard each" (#77's acceptance criterion), as a parameter so tests and scripts
 ;; can answer without the real dialog -- (listof snapshot) -> (listof (cons id 'restore/'discard)).

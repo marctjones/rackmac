@@ -1,98 +1,121 @@
 #lang racket/base
-;; The find/replace row(s): native controls between the tabs and the editor. Matching, stepping
-;; and Replace All are delegated to the pure rackmac/search.rkt so this module only wires
-;; widgets to buffer positions. docs/UI-DESIGN.md section 2, section 7.4. It searches the current
-;; document (editor.rkt's current-document), a text% or a document a model owns (a .docx): both
-;; give their visible text with positions and select a match by position; only a text% has the
-;; highlight-all wash, which is painted on the text%.
+;; The find/replace row(s) between the tabs and the editor, on Rackmac's own controls (ui/controls/,
+;; docs/TEXT-ENGINE-DESIGN.md §8 "The chrome", step 2). Matching, stepping and Replace All are
+;; delegated to the pure rackmac/search.rkt so this module only wires controls to buffer positions.
+;; docs/UI-DESIGN.md section 2, section 7.4. It searches the current document (editor.rkt's
+;; current-document), a text% or a document a model owns (a .docx): both give their visible text
+;; with positions and select a match by position; only a text% has the highlight-all wash, which is
+;; painted on the text%.
+;;
+;; The keyboard. Only the two fields take focus (the buttons and checkboxes are clicked, as on macOS
+;; without Full Keyboard Access, so a click never takes the keyboard from the field), and Tab moves
+;; between them. In a field, Return steps forward, Shift-Return back, Escape closes the row and the
+;; document gets the keyboard back (frame.rkt's hide-find-bar!). Command keys: the field's own --
+;; Select All, Copy, Cut, Paste, Undo, Redo and the Command arrows -- act on the field, because the
+;; menu bar has no shortcuts of its own (frame.rkt) and so gui-lib hands the key to the focused
+;; canvas (§8 says how that was settled); any other Command key the field does not use is sent to
+;; the document's keymap, as the Library sidebar does, so Command-F, Command-G and Command-S work
+;; from the field.
 (require racket/class racket/gui/base
-         "../search.rkt" "../editor.rkt" "../doc-text.rkt" "../theme.rkt" "../find-highlight.rkt" "../hook.rkt"
+         "../search.rkt" "../editor.rkt" "../doc-text.rkt" "../find-highlight.rkt" "../hook.rkt"
+         (only-in "../input.rkt" dispatch-key-event)
          (only-in "../document.rkt" document-supports?)
-         "icons.rkt" "layout.rkt" "tokens.rkt" "status-bar.rkt")
-(provide find-bar%)
+         "controls/main.rkt" "layout.rkt" "status-bar.rkt")
+(provide find-bar% find-field%)
 
-;; A text-field% that intercepts Enter/Shift+Enter (step) and Esc (close) before the editor
-;; ever sees them, same trick the old find-field% used.
+;; The find row's field: Return and Shift-Return (step) and Escape (close) are taken in
+;; on-subwindow-char, before the field's own keys, as the native field's were; a Command key the
+;; field does not use itself goes to the document's keymap, after the field has declined it (so
+;; Command-V pastes here and never in the document), unless it is a Command arrow or Delete.
 (define find-field%
-  (class text-field%
+  (class text-field-control%
     (init-field on-enter on-escape)
     (define/override (on-subwindow-char r ev)
       (case (send ev get-key-code)
         [(escape) (on-escape) #t]
         [(#\return #\newline numpad-enter) (on-enter (send ev get-shift-down)) #t]
         [else (super on-subwindow-char r ev)]))
+    ;; Command-F in the field selects its text again, as Tab into it does; sent to the document,
+    ;; Find would replace the query with the document's selection (the match just stepped to).
+    ;; Otherwise a Command key with a character (Command-G, Command-S...) goes to the document
+    ;; once the field has declined it; Command with an arrow, Home, End or Delete never does,
+    ;; whether the field uses it or not (the Library sidebar's rule).
+    (define/override (handle-key e)
+      (define code (send e get-key-code))
+      (define cmd? (send e get-meta-down))
+      (cond
+        [(and cmd? (eqv? code #\f) (not (send e get-alt-down)) (not (send e get-shift-down)))
+         (send this on-tab-in) #t]
+        [(super handle-key e) #t]
+        [(and cmd? (char? code) (not (memv code '(#\backspace #\rubout #\tab #\return #\space))))
+         (dispatch-key-event (current-buffer) e)]
+        [else #f]))
     (super-new)))
 
-;; The count message%'s label is always a rendered bitmap (a fixed size, so message% never
-;; needs to resize itself, which is the combination that is reliable across platforms) so it
-;; can be colored; if that ever fails on some backend, plain text with a glyph is the fallback.
+
+;; Each control's canvas carries its focus ring's room (focus-margin) on every side, so the row's
+;; border and spacing give back that much to keep docs/UI-DESIGN.md's 8 px between the boxes.
+(define row-gap (- bar-spacing (* 2 focus-margin)))
+
+;; The count's width: fixed, so the row does not move as the count changes.
 (define count-box-w 210)
-(define count-box-h 18)
-
-(define count-font (ui-font))
-
-(define (render-count-bitmap text color)
-  (define scale (or (get-display-backing-scale) 1.0))
-  (define bm (make-bitmap count-box-w count-box-h #t #:backing-scale scale))
-  (define dc (new bitmap-dc% [bitmap bm]))
-  (send dc set-font count-font)          ; same face as the status bar
-  (send dc set-text-foreground color)
-  (define shown (truncate-to-width dc text count-box-w #:font count-font))
-  (define-values (tw th td ta) (send dc get-text-extent shown))
-  (send dc draw-text shown 0 (/ (- count-box-h th) 2))
-  (send dc set-bitmap #f)
-  bm)
 
 (define find-bar%
   (class vertical-panel%
     ;; Esc and Close cannot fully hide the bar themselves (that also means leaving it out of
     ;; the frame's own row list, which is frame.rkt's state); they call back into it instead.
     (init-field [on-close (lambda () (void))])
-    (super-new [stretchable-height #f] [border bar-border])
+    (super-new [stretchable-height #f] [border (- bar-border focus-margin)])
     (inherit change-children)
 
     ;; ---- state ------------------------------------------------------------------------
     (define sel-range #f)            ; (cons start end) captured when shown; #f = no restriction
     (define matches '())             ; (listof (cons start end)) or a find-error, absolute positions
-    (define current-count-text "")   ; plain text, mirrors the count bitmap, for tests
+    (define current-count-text "")   ; plain text, as the count shows it, for tests
     (define repl-shown? #f)
     (define adv-shown? #f)
     ;; Whichever buffer's matches are currently painted (find-highlight.rkt, #109), so hide!
     ;; can clear the right one even if the current buffer has changed since.
     (define highlighted-buffer #f)
 
-    ;; ---- icon helper (as ui/toolbar-panel.rkt) -----------------------------------------
-    (define (fb-icon name)
-      (icon-bitmap name #:scale (or (get-display-backing-scale) 1.0) #:color (get-label-foreground-color)))
-
     ;; ---- row 1: Find -------------------------------------------------------------------
-    (define row1 (new horizontal-panel% [parent this] [stretchable-height #f] [spacing bar-spacing]))
+    (define row1 (new horizontal-panel% [parent this] [stretchable-height #f] [spacing row-gap]))
     (define find-field
       (new find-field% [parent row1] [label "Find"]
            [on-enter (lambda (shift?) (find! (if shift? 'backward 'forward)))]
            [on-escape (lambda () (on-close))]
            [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field) (live-search!)))]))
-    (define count-msg (new message% [parent row1] [label (render-count-bitmap "" (token 'text))]))
-    (define case-box (new check-box% [parent row1] [label "Match case"] [callback (lambda (b e) (options-changed!))]))
-    (define word-box (new check-box% [parent row1] [label "Whole word"] [callback (lambda (b e) (options-changed!))]))
-    (define advanced-btn (new button% [parent row1] [label "Advanced ▾"] [callback (lambda (b e) (toggle-advanced!))]))
-    (define prev-btn (new button% [parent row1] [label (fb-icon "arrow-up")] [callback (lambda (b e) (find! 'backward))]))
-    (define next-btn (new button% [parent row1] [label (fb-icon "arrow-down")] [callback (lambda (b e) (find! 'forward))]))
-    (define close-btn (new button% [parent row1] [label (fb-icon "x")] [callback (lambda (b e) (on-close))]))
+    (define count-msg (new bar-label-control% [parent row1] [label ""] [min-width count-box-w]))
+    (define case-box (new checkbox-control% [parent row1] [label "Match case"] [takes-focus? #f]
+                          [callback (lambda (b e) (options-changed!))]))
+    (define word-box (new checkbox-control% [parent row1] [label "Whole word"] [takes-focus? #f]
+                          [callback (lambda (b e) (options-changed!))]))
+    (define advanced-btn (new button-control% [parent row1] [label "Advanced ▾"] [takes-focus? #f]
+                              [callback (lambda (b e) (toggle-advanced!))]))
+    (define prev-btn (new icon-button-control% [parent row1] [icon "arrow-up"] [label "Previous"] [takes-focus? #f]
+                          [callback (lambda (b e) (find! 'backward))]))
+    (define next-btn (new icon-button-control% [parent row1] [icon "arrow-down"] [label "Next"] [takes-focus? #f]
+                          [callback (lambda (b e) (find! 'forward))]))
+    (define close-btn (new icon-button-control% [parent row1] [icon "x"] [label "Close"] [takes-focus? #f]
+                           [callback (lambda (b e) (on-close))]))
 
     ;; ---- row 2: Replace (Find and Replace only) ----------------------------------------
-    (define replace-row (new horizontal-panel% [parent this] [stretchable-height #f] [spacing bar-spacing]))
+    (define replace-row (new horizontal-panel% [parent this] [stretchable-height #f] [spacing row-gap]))
     (define replace-field
       (new find-field% [parent replace-row] [label "Replace"]
            [on-enter (lambda (shift?) (replace-current!))]
            [on-escape (lambda () (on-close))]))
-    (new button% [parent replace-row] [label "Replace"] [callback (lambda (b e) (replace-current!))])
-    (new button% [parent replace-row] [label "Replace All"] [callback (lambda (b e) (replace-all!))])
+    (new button-control% [parent replace-row] [label "Replace"] [takes-focus? #f]
+         [callback (lambda (b e) (replace-current!))])
+    (new button-control% [parent replace-row] [label "Replace All"] [takes-focus? #f]
+         [callback (lambda (b e) (replace-all!))])
 
     ;; ---- row 3: Advanced (Regular expression, In selection), disclosed on demand -------
-    (define advanced-row (new horizontal-panel% [parent this] [stretchable-height #f] [spacing bar-spacing]))
-    (define regex-box (new check-box% [parent advanced-row] [label "Regular expression"] [callback (lambda (b e) (options-changed!))]))
-    (define selection-box (new check-box% [parent advanced-row] [label "In selection"] [callback (lambda (b e) (options-changed!))]))
+    (define advanced-row (new horizontal-panel% [parent this] [stretchable-height #f] [spacing row-gap]))
+    (define regex-box (new checkbox-control% [parent advanced-row] [label "Regular expression"] [takes-focus? #f]
+                           [callback (lambda (b e) (options-changed!))]))
+    (define selection-box (new checkbox-control% [parent advanced-row] [label "In selection"] [takes-focus? #f]
+                               [callback (lambda (b e) (options-changed!))]))
 
     ;; ---- layout -------------------------------------------------------------------------
     (define (relayout!)
@@ -143,12 +166,11 @@
       result)
 
     ;; ---- the count area -------------------------------------------------------------------
-    (define (severity-color sev) (case sev [(error) (token 'error)] [(accent) (token 'accent)] [else (token 'text)]))
-
+    ;; sev: 'error, 'accent or 'text, the count's color role.
     (define (show-count! text [sev 'text])
       (set! current-count-text text)
-      (with-handlers ([exn:fail? (lambda (e) (send count-msg set-label (if (eq? sev 'error) (string-append "⚠ " text) text)))])
-        (send count-msg set-label (render-count-bitmap text (severity-color sev)))))
+      (send count-msg set-role! sev)
+      (send count-msg set-label text))
 
     (define (count-phrase n) (if (= n 1) "1 match" (format "~a matches" (format-count n))))
 
@@ -253,7 +275,7 @@
       (set! repl-shown? (and replace? #t))
       (relayout!)
       (send find-field focus)
-      (send (send find-field get-editor) select-all)
+      (send find-field on-tab-in)        ; selects the field's text, as Tab into it does
       (show-live-count! (recompute-matches!)))
 
     ;; Clears the match-all highlights (#109): called when the bar closes, so nothing is left
