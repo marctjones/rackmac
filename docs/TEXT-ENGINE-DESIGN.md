@@ -1230,6 +1230,11 @@ out, as on a `text%` tab, and the highlights follow typing.
    which engine a tab uses. Proved by an example extension under `docs/` (a marker-based bookmark and a decoration
    set) and tests run with the setting on and off. It touches `rackmac/api.rkt` and the seam, not the view or the
    find bar, so it can run beside steps 3 to 5.
+   **Decided (owner, 2026-12-13):** Wave C runs this item, step 3 (spell check) and the chrome's palette side by side;
+   transaction filters, listeners and state fields for extensions are **a separate piece after this one**, once
+   markers and decorations have settled the API's shape; document providers describe a panel and do not draw their
+   own view (PLATFORM-DESIGN §10.5 question 6). Spell check owns the view's mark styles (`view.rkt`'s spec-to-style
+   mapping, made general); this item does not edit the view.
 
 **Done when** (Phase 3's, above) the whole suite passes with the setting on and off and the owner's week finds no lost
 text; the owner's week is the check of this step too.

@@ -444,6 +444,9 @@ Phase 0a). M3 did not hold.
 ### 10.5 New questions for the owner (they continue §7)
 
 6. May an extension's document provider paint its own view (§10.3 point 4), or only describe a panel?
+   **Decided (owner, 2026-12-13): describe a panel only, for now.** An extension's view is built from Rackmac's own
+   controls and views; drawing its own (a canvas and the drawing layer through the API) may come later. #544 exports
+   `document-view<%>` on that footing.
 7. ~~Should hosted sidebar sections wait for the bench's accessibility bridge (E10, #399)?~~ Follows from the owner's
    2026-12-13 decision that accessibility is not worth keeping native controls for: ship first, do not wait.
 

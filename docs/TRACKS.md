@@ -9,6 +9,10 @@ owner, and how the sessions work together._
 - **Latest hand-off (2026-12-13): `docs/HANDOFF-2026-12-13-ARCHITECTURE.md`.** Read it first: the state after the
   text engine's Phases 0 to 3 (step 3) and the chrome's steps 1 to 3, where Rackmac aims to beat Emacs's
   architecture, and the next waves (C: #544, spell check on a worker, the palette).
+- **Wave C (started 2026-12-13 by the new lead, owner's yes):** #544 (the engine in `rackmac/api`), #545 (spell
+  check on a worker, Phase 3 step 4; owns the view's mark styles) and #546 (the chrome, step 4: palette, pickers,
+  Library search), side by side; #547 (filters, listeners and state fields for extensions) follows #544. Document
+  providers describe a panel, not a view of their own (owner; PLATFORM-DESIGN §10.5 question 6).
 - **Platform direction (2026-12-12, proposals awaiting the owner):** `docs/PLATFORM-DESIGN.md` §10 (the sidebar
   section host and document providers) and `docs/TEXT-ENGINE-DESIGN.md` (a text engine of Rackmac's own: a seam over
   `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
