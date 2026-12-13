@@ -12,7 +12,7 @@ owner, and how the sessions work together._
   `docs/HANDOFF-2026-12-12-PHASE0.md` (Phase 0a of the text engine, merged into `main` 2026-12-13 at `ce1c5a1`;
   next is Phase 0b, with Phase 1 alongside), after
   `docs/HANDOFF-2026-12-13.md`. **Decided 2026-12-13 (owner):** custom controls drawn with `racket/draw` instead of native controls, the
-  window's chrome included (Skia only later, if the spike shows `racket/draw` too slow);
+  window's chrome included, the chrome after the Phase 2 renderer spike (Skia only later, if the spike shows `racket/draw` too slow);
   accessibility is not a reason to keep them (TEXT-ENGINE-DESIGN §6).
 
 - **One branch.** `main` is the only long-lived branch, locally and on GitHub (`origin/main` at `7e0d860`, pushed

@@ -804,7 +804,7 @@ _Unchanged. macOS is the release target; the Windows column records intent and k
 _Changed 2026-12-13:_ the owner decided to move to custom controls drawn by Rackmac with `racket/draw` instead of native
 controls, and that the accessibility native controls give is not worth keeping them for (`docs/TEXT-ENGINE-DESIGN.md` §6).
 It covers the chrome too ("Chrome too"): toolbar, tabs, sidebar, find row, status bar, banners and Rackmac's own
-dialogs; not the macOS menu bar or the system's Open and Save panels. When it happens is that document's §10 question 5. Skia was considered and set aside; it may come later behind Rackmac's drawing
+dialogs; not the macOS menu bar or the system's Open and Save panels. The chrome moves after the renderer spike passes ("After the spike"; that document's §8, "The chrome"). Skia was considered and set aside; it may come later behind Rackmac's drawing
 layer if `racket/draw` proves too slow. The scope rule at the top of this page ("no custom widget toolkit") is
 superseded to that extent. The note below is from 2026-09-25 and has not been re-checked.
 

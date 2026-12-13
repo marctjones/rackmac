@@ -213,7 +213,8 @@ on macOS, Windows and Linux. What this changes:
   covered, because an app does not draw them: the macOS menu bar, and the system's Open and Save panels (assumed to stay
   the system's; not yet confirmed with the owner). This makes the custom controls a toolkit of Rackmac's own (buttons,
   text fields, lists, tabs, menus inside the window, focus and Tab order, hover, scrolling), built on the drawing layer.
-  **Still open:** the order, that is, whether the chrome moves before, with or after the text engine (question 5).
+  **The order** (owner, 2026-12-13: "After the spike"): the chrome moves once the Phase 2 spike has passed, so no
+  control is rebuilt before `racket/draw` is known to be fast enough (§8, "The chrome").
 
 The table below is kept as the reasoning that was weighed.
 
@@ -299,8 +300,17 @@ oracle; apply then invert is the identity; mapping through a composition equals 
 benchmarks against `text%` are written down for the files of §6. Useful on its own: the Library index and annotations
 (`annotations.rkt`) can keep positions with markers instead of stale anchors.
 
-**Phase 2: the renderer spike (medium).** §6, both renderers, plain text, against the fixed criteria. **Done when** the
-numbers are in this document and the owner has chosen.
+**Phase 2: the renderer spike (medium).** §6 as decided on 2026-12-13: first the drawing layer (§6), with the surfaces
+Rackmac already paints (status bar, Library lists, `bench-table%`) moved onto it and their golden images unchanged; then
+one `racket/draw` canvas through it, plain text, against the fixed criteria. **Done when** the numbers are in this
+document and criteria 1, 2, 4 and 6 pass, with Skia behind the layer if `racket/draw` alone cannot pass 1 and 2.
+
+**The chrome (large; starts after Phase 2 passes, owner 2026-12-13).** Rackmac's own controls on the drawing layer
+(buttons, text fields, lists, tabs, in-window menus, focus and Tab order, hover, scrolling), then the window's chrome
+rebuilt on them: toolbar, tabs, sidebar, find row, status bar, banners, Settings and the palette. The macOS menu bar
+and the system's Open and Save panels stay the system's. It can run alongside Phase 3; its text fields should use the
+new engine's state once Phase 3 exists. **Done when** no `racket/gui` control is left in the window apart from the
+canvas, the menu bar and the system panels, and the menu and window golden tests pass.
 
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:
@@ -341,8 +351,8 @@ that survive edits and decorations for extensions (Phase 4).
 4. Where does this sit against PLATFORM-DESIGN's steps 3 and 4 (the sidebar host and document providers)? Phase 3 needs
    step 4's interface, so step 4 must come first or alongside.
 5. **New, 2026-12-13.** How far does the move to custom controls reach, and when? ~~Only the document surface, or the
-   window's chrome too?~~ **Decided 2026-12-13 (owner): "Chrome too"** (§6). Still open: does the chrome move before,
-   with or after the text engine?
+   window's chrome too?~~ **Decided 2026-12-13 (owner): "Chrome too"** (§6). ~~Does the chrome move before, with
+   or after the text engine?~~ **Decided 2026-12-13 (owner): "After the spike"** (§8, "The chrome").
 
 ## 11. Verified and not verified
 

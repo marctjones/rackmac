@@ -29,8 +29,7 @@ Start the next session from this page, then `docs/TEXT-ENGINE-DESIGN.md` §8 (th
   PLATFORM-DESIGN principle 3 and UI-DESIGN's scope rule carry a note.
 
 Still waiting on the owner: PLATFORM-DESIGN §7 questions 1, 3, 4, 5 and §10.5 question 6; TEXT-ENGINE-DESIGN §10
-question 4 and the rest of the new question 5 (the owner decided "Chrome too": the custom controls cover the window's
-chrome; still open is whether it moves before, with or after the text engine); `docs/PRODUCT.md`'s "Native controls" line,
+question 4 (question 5 is decided: "Chrome too", and the chrome moves "After the spike", TEXT-ENGINE-DESIGN §8); `docs/PRODUCT.md`'s "Native controls" line,
 which only the owner edits.
 
 ## What was done
