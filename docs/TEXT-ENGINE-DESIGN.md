@@ -1027,7 +1027,9 @@ they moved together; Search Library has its own dialog (`make-search-dialog`) on
   keys go through the dialog's `on-subwindow-char`, the mouse selection through `set-selection` and a `'list-box` event.
   `picker-test.rkt`, `projection-test.rkt` run unchanged.
 
-*Not verified.* The dialogs were not opened in the running app: the tests drive them with constructed events,
+*Looked at in the running app* (a scratch script ran `app.rkt`'s `main` and drew the palette's and the cheat sheet's dialogs with AppKit's caching display, never sending a key): this showed the footer's key hint cut off ("↵ …") when a command has a "Defined in" note, and the columns moving about 12 px when a filter made the list stop overflowing. Fixed: the hint comes first in the footer, and the list always keeps the scroll bar's lane.
+
+*Not verified.* The dialogs were not used with a pointer or keys in the running app: the tests drive them with constructed events,
 `tools/controls-sheet.rkt` (touched: a "columns" row) draws the columned list in light and dark, and a scratch script drew
 Search Library's dialog, never shown, by AppKit's caching display in both (field, list, status line all visible, the
 status line under the list's text; the dialogs have an 8 px border and 4 px spacing now that no native control pads

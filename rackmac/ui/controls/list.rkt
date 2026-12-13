@@ -61,7 +61,9 @@
   (define shown (list-visible-rows h #:header? (and columns #t)))
   (define overflow? (> n shown))
   (define ncols (if columns (length columns) (for/fold ([m 1]) ([r (in-list items)]) (max m (length (->row r))))))
-  (define cols (column-layout w ncols fixed overflow?))
+  ;; the scroll bar's lane is always kept, so the columns do not shift when a filter makes the rows
+  ;; overflow (or stop overflowing)
+  (define cols (column-layout w ncols fixed #t))
   (define rows-top (+ 1 header-h list-pad))
   (when columns
     (for ([s (in-list columns)] [c (in-list cols)])
