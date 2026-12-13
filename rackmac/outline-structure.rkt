@@ -12,7 +12,8 @@
 ;; rackmac/md-doc.rkt's `apply-md-edits!`, the same begin-edit-sequence/end-edit-sequence grouping
 ;; the other Markdown editing commands use to make a multi-part change one undo step, rather than
 ;; a new mechanism. The heading structure itself (siblings, subtrees) comes from md-outline.rkt.
-(require racket/class racket/list
+(require racket/class "buffer-api.rkt"
+         racket/list
          "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-outline.rkt"
          "../rackmac-markdown/main.rkt")
 
@@ -20,20 +21,20 @@
 
 ;; The heading (if any) whose own line(s) hold buffer position `pos`.
 (define (heading-at-position b outline pos)
-  (define p (send b position-paragraph pos))
+  (define p (sub1 (buffer-position->line pos b)))
   (for/or ([h (in-list outline)])
-    (and (<= (send b position-paragraph (outline-heading-start h))
+    (and (<= (sub1 (buffer-position->line (outline-heading-start h) b))
              p
-             (send b position-paragraph (max (outline-heading-start h) (sub1 (outline-heading-end h)))))
+             (sub1 (buffer-position->line (max (outline-heading-start h) (sub1 (outline-heading-end h))) b)))
          h)))
 
 ;; Paragraph range covered by the selection (mirrors commands.rkt's private `selected-lines`,
 ;; not exported: a selection ending at a line's very start does not count that line).
 (define (selected-paragraphs b)
-  (define s (send b get-start-position))
-  (define e (send b get-end-position))
-  (define e* (if (and (> e s) (= e (send b paragraph-start-position (send b position-paragraph e)))) (sub1 e) e))
-  (values (send b position-paragraph s) (send b position-paragraph e*)))
+  (define s (buffer-selection-start b))
+  (define e (buffer-selection-end b))
+  (define e* (if (and (> e s) (= e (buffer-line-start (add1 (sub1 (buffer-position->line e b))) b))) (sub1 e) e))
+  (values (sub1 (buffer-position->line s b)) (sub1 (buffer-position->line e* b))))
 
 ;; Every heading with a line inside the current selection -- a single heading when the caret is
 ;; simply on one (docs/REPLAN.md: "the heading containing the caret, or a selection spanning
@@ -41,7 +42,7 @@
 (define (headings-in-selection b outline)
   (define-values (p1 p2) (selected-paragraphs b))
   (for/list ([h (in-list outline)]
-             #:when (<= p1 (send b position-paragraph (outline-heading-start h)) p2))
+             #:when (<= p1 (sub1 (buffer-position->line (outline-heading-start h) b)) p2))
     h))
 
 (define (outline-of b) (document-outline (current-md-document b)))
@@ -70,7 +71,7 @@
      (define-values (s e) (selection-range b))
      (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
      (apply-md-edits! b edits)
-     (send b set-position ns ne)]))
+     (set-buffer-selection! ns (max ns ne) b)]))
 
 (define-command (promote-heading)
   #:title "Promote Heading" #:aliases ("promote heading" "outdent heading" "heading level up")
@@ -94,14 +95,14 @@
 
 (define (move-section! b dir fallback)
   (define outline (outline-of b))
-  (define pos (send b get-start-position))
+  (define pos (buffer-selection-start b))
   (define h (heading-at-position b outline pos))
   (cond
     [(not h) (run-command fallback)]
     [else
      (define sib (move-target outline h dir))
      (when sib
-       (define doc-end (send b last-position))
+       (define doc-end (buffer-length b))
        (define h-start (outline-heading-start h))
        (define h-end (heading-subtree-end outline h doc-end))
        (define-values (region-start mid region-end)
@@ -117,7 +118,7 @@
        (define delta (- pos h-start))                  ; caret's offset within h's own text
        (define new-caret (if (eq? dir 'up) (+ region-start delta) (+ region-start (string-length after-text) delta)))
        (apply-md-edits! b (list (edit region-start region-end (string-append after-text before-text))))
-       (send b set-position new-caret new-caret))]))
+       (set-buffer-selection! new-caret new-caret b))]))
 
 (define-command (move-section-up)
   #:title "Move Section Up" #:aliases ("move section up" "move heading up")

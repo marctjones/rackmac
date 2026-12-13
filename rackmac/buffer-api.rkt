@@ -41,6 +41,8 @@
   [set-buffer-word-wrap! (->* (any/c) (any/c) void?)]
   [buffer-line-text (->* (exact-positive-integer?) (any/c) string?)]
   [buffer-selected-lines (->* () (any/c) (values exact-positive-integer? exact-positive-integer?))]
+  [buffer-selection-start (->* () (any/c) exact-nonnegative-integer?)]
+  [buffer-selection-end (->* () (any/c) exact-nonnegative-integer?)]
   [buffer-selection (->* () (any/c) (values exact-nonnegative-integer? exact-nonnegative-integer?))]
   [set-buffer-selection! (->* (exact-nonnegative-integer? exact-nonnegative-integer?) (any/c) void?)]
   [buffer-line-count (->* () (any/c) exact-positive-integer?)]
@@ -120,6 +122,9 @@
   (dynamic-wind void thunk (lambda () (send b end-edit-sequence))))
 
 ;; ---- the selection ----------------------------------------------------------------------------
+
+(define (buffer-selection-start [b (current-buffer)]) (send (check-buffer 'buffer-selection-start b) get-start-position))
+(define (buffer-selection-end [b (current-buffer)]) (send (check-buffer 'buffer-selection-end b) get-end-position))
 
 (define (buffer-selection [b (current-buffer)])
   (check-buffer 'buffer-selection b)

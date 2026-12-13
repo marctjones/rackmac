@@ -14,7 +14,8 @@
 ;;   tabs. Text copied inside Rackmac itself is never converted.
 ;; The conversion is done here rather than through pandoc: it needs no install, and pandoc's
 ;; GFM writer falls back to raw HTML for tables it considers complex.
-(require racket/class racket/gui/base racket/list racket/string
+(require racket/class "buffer-api.rkt"
+         racket/gui/base racket/list racket/string
          "paste-dispatch.rkt" "pasteboard.rkt" "hook.rkt" "mode.rkt")
 (provide html->table-rows tsv->table-rows table-rows->markdown markdown-table-cell
          spreadsheet-paste-text paste-table-converter)
@@ -248,12 +249,12 @@
 ;; `table` inserted at `pos` in `b`, separated by blank lines from any text around it: a line
 ;; right before a table would be read as its header's paragraph, and one right after as a row.
 (define (spreadsheet-paste-text b pos table)
-  (define para (send b position-paragraph pos))
-  (define pstart (send b paragraph-start-position para))
-  (define pend (send b paragraph-end-position para))
-  (define (line-text p) (send b get-text (send b paragraph-start-position p) (send b paragraph-end-position p)))
+  (define para (sub1 (buffer-position->line pos b)))
+  (define pstart (buffer-line-start (add1 para) b))
+  (define pend (buffer-line-end (add1 para) b))
+  (define (line-text p) (buffer-line-text (add1 p) b))
   (define (blank? s) (regexp-match? #px"^\\s*$" s))
-  (define last-para (send b last-paragraph))
+  (define last-para (sub1 (buffer-line-count b)))
   (define before
     (cond [(> pos pstart) "\n\n"]
           [(and (> para 0) (not (blank? (line-text (sub1 para))))) "\n"]

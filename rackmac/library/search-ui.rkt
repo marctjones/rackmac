@@ -7,7 +7,8 @@
 ;; Keyboard: type; Down and Up (from the box, or in the list) move through the lines; Return opens
 ;; the selected one (a note's title row opens its first match); Esc closes. The window is
 ;; `ask-library-search`, a parameter, so tests answer it without a window.
-(require racket/class racket/gui/base racket/list racket/string
+(require racket/class "../buffer-api.rkt"
+         racket/gui/base racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
          "../command.rkt" "../editor.rkt" "../owner.rkt" "../document-view.rkt")
 (provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
@@ -106,8 +107,9 @@
 (define (open-search-hit! h)
   (define b (open-file! (hit-path h)))
   (set-current-buffer! b)
-  (define pos (min (hit-pos h) (send b last-position)))
-  (send (buffer-document b) set-position pos (min (send b last-position) (+ pos (hit-len h)))))
+  (when (text-buffer? b)
+    (define pos (min (hit-pos h) (buffer-length b)))
+    (set-buffer-selection! pos (min (buffer-length b) (+ pos (hit-len h))) b)))
 
 (define-command (library-search)
   #:icon "search"

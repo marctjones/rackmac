@@ -9,7 +9,8 @@
 ;;
 ;; frame.rkt cannot require library/ (folders.rkt requires it), so this module registers its
 ;; handler with `set-file-drop-handler!` when it is loaded (rackmac/app.rkt requires it).
-(require racket/class racket/path racket/string racket/list
+(require racket/class "../buffer-api.rkt"
+         racket/path racket/string racket/list
          "wiki.rkt" "index.rkt" "../frame.rkt" "../editor.rkt")
 (provide drop-link-text insert-dropped-link!)
 
@@ -49,10 +50,11 @@
   (define text (and (eq? (send b get-mode) 'markdown-mode) (not (send b read-only-reason))
                     (drop-link-text (send b get-path) path)))
   (and text
-       (begin (send b begin-edit-sequence)
-              (send b insert text pos)
-              (send b set-position (+ pos (string-length text)))
-              (send b end-edit-sequence)
+       (begin (call-with-edit-group
+               (lambda ()
+                 (replace-range! pos pos text b)
+                 (set-buffer-selection! (+ pos (string-length text)) (+ pos (string-length text)) b))
+               b)
               #t)))
 
 (set-file-drop-handler! insert-dropped-link!)

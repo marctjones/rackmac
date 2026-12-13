@@ -43,7 +43,7 @@
          ;; read-only-reason, document-text and is-modified?. Anything else reached with `send` may
          ;; change when the text engine does.
          insert-text replace-selection! delete-selection! move-caret! goto-line! set-buffer-text!
-         buffer-word-wrap? set-buffer-word-wrap! buffer-line-text buffer-selected-lines
+         buffer-word-wrap? set-buffer-word-wrap! buffer-line-text buffer-selected-lines buffer-selection-start buffer-selection-end
          text-buffer? buffer-path buffer-read-only-reason buffer-length buffer-substring
          replace-range! call-with-edit-group buffer-selection set-buffer-selection!
          buffer-line-count buffer-position->line buffer-line-start buffer-line-end

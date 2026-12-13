@@ -8,7 +8,8 @@
 ;; The old New Document behavior (an empty, mode-less tab) moves to Tools > New Code File…,
 ;; keeping its command symbol `new-document` (rackmac/commands.rkt) so nothing that refers to
 ;; it by name breaks; this module only changes what Cmd+N does.
-(require racket/class racket/gui/base racket/string racket/list racket/path racket/file
+(require racket/class "../buffer-api.rkt"
+         racket/gui/base racket/string racket/list racket/path racket/file
          "folders.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../owner.rkt")
 (provide existing-library-folder confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
          first-heading-title sanitize-note-filename)
@@ -52,8 +53,8 @@
 ;; The first ATX heading (# .. ######) among the first 40 lines, trimmed of its markers -- good
 ;; enough to catch "the first heading" a person just typed, without scanning a whole large note.
 (define (first-heading-title b)
-  (define end (min (send b last-position) 4000))
-  (define text (send b document-text 0 end))
+  (define end (min (buffer-length b) 4000))
+  (define text (buffer-substring 0 end b))
   (for/or ([line (in-list (string-split text "\n"))] [_ (in-range 40)])
     (define m (regexp-match #px"^#{1,6}[ \t]+(.+?)[ \t]*$" line))
     (and m (let ([t (string-trim (cadr m))]) (and (not (string=? t "")) t)))))

@@ -6,7 +6,8 @@
 ;; the same in the Formatted and Markdown Source views (md-doc.rkt's `current-md-document`), and
 ;; only apply to prose documents (`#:when markdown-editable?`), which is also what shows the
 ;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!).
-(require racket/class racket/string
+(require racket/class "buffer-api.rkt"
+         racket/string
          "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-checkbox.rkt" "document-kind.rkt" "frame.rkt"
          "md-heading-state.rkt" "../rackmac-markdown/main.rkt")
 
@@ -31,7 +32,7 @@
     (define-values (s e) (selection-range b))
     (define-values (edits ns ne) (toggle-emphasis-edits (current-md-document b) s e kind))
     (apply-md-edits! b edits)
-    (send b set-position ns ne)]))
+    (set-buffer-selection! ns (max ns ne) b)]))
 
 (define-command (toggle-bold)
   #:title "Bold" #:menu "Format" #:menu-order 10 #:keys ("Mod-b")
@@ -106,12 +107,12 @@
     (define l (link-around (current-md-document b) s e))
     (cond
       [l (define r (link-edit-range l))
-         (send b set-position (car r) (cdr r))]
+         (set-buffer-selection! (car r) (cdr r) b)]
       [else
        (define label (send b document-text s e))
        (apply-md-edits! b (list (edit s e (string-append "[" label "](" ")"))))
        (define caret (+ s (string-length label) 3))     ; after "[label](" -- inside the empty URL
-       (send b set-position caret caret)])))
+       (set-buffer-selection! caret caret b)])))
 
 ;; ---- insert a block: horizontal rule, table ---------------------------------------------------
 ;; (toolbar-menus audit, 2026-10-11; Word and Pages have both under Insert, Notes has a table
@@ -121,14 +122,14 @@
 ;; Returns the position where the block's text starts, so the caller can place the caret.
 
 (define (line-text* b p)
-  (send b document-text (send b paragraph-start-position p) (send b paragraph-end-position p) #:keep-positions? #t))
+  (buffer-substring (buffer-line-start (add1 p) b) (buffer-line-end (add1 p) b) b))
 (define (blank-line? s) (string=? (string-trim s) ""))
 
 (define (insert-block! b block)
-  (define p (send b position-paragraph (send b get-start-position)))
-  (define ps (send b paragraph-start-position p))
-  (define pe (send b paragraph-end-position p))
-  (define last-p (send b last-paragraph))
+  (define p (sub1 (buffer-position->line (buffer-selection-start b) b)))
+  (define ps (buffer-line-start (add1 p) b))
+  (define pe (buffer-line-end (add1 p) b))
+  (define last-p (sub1 (buffer-line-count b)))
   (define prev-blank? (or (= p 0) (blank-line? (line-text* b (sub1 p)))))
   ;; The current line's own newline already separates the block from the next line, so one more
   ;; makes the blank line below; none when a blank line is already there; one at the document's end.
@@ -154,7 +155,7 @@
   (when (markdown-document? b)
     (define start (insert-block! b "---"))
     (define caret (+ start 4))              ; the start of the blank line after the rule
-    (send b set-position caret caret)))
+    (set-buffer-selection! caret caret b)))
 
 (define table-template "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |")
 
@@ -166,7 +167,7 @@
   (define b (current-buffer))
   (when (markdown-document? b)
     (define start (insert-block! b table-template))
-    (send b set-position (+ start 2) (+ start 10))))   ; "Column 1" selected: typing names it
+    (set-buffer-selection! (+ start 2) (+ start 10) b)))   ; "Column 1" selected: typing names it
 
 ;; ---- headings and body text -----------------------------------------------------------------
 
@@ -177,7 +178,7 @@
     (define edits (set-heading-level-edits (current-md-document b) s e level))
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
     (apply-md-edits! b edits)
-    (send b set-position ns ne)))
+    (set-buffer-selection! ns (max ns ne) b)))
 
 (define-command (heading-1)
   #:title "Heading 1" #:menu "Format" #:menu-order 30 #:keys/mac ("Mod-Alt-1")
@@ -216,7 +217,7 @@
     (define edits (toggle-list-edits (current-md-document b) s e kind))
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
     (apply-md-edits! b edits)
-    (send b set-position ns ne)))
+    (set-buffer-selection! ns (max ns ne) b)))
 
 (define-command (toggle-bulleted-list)
   #:title "Bulleted List" #:menu "Format" #:menu-order 40 #:keys ("Shift-Mod-8")
@@ -250,7 +251,7 @@
     (define edits (toggle-quote-edits (current-md-document b) s e))
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
     (apply-md-edits! b edits)
-    (send b set-position ns ne)))
+    (set-buffer-selection! ns (max ns ne) b)))
 
 ;; ---- task checkbox and heading state ------------------------------------------------------
 ;; One shortcut, two targets (docs/UI-DESIGN.md's shortcut table): on a list item it toggles the
@@ -264,14 +265,14 @@
   #:when markdown-editable?
   (define b (current-buffer))
   (when (markdown-document? b)
-    (define pos (send b get-start-position))
+    (define pos (buffer-selection-start b))
     (define doc (current-md-document b))
     (define edits
       (if (heading-line-at? doc pos)
           (let ([es (cycle-heading-keyword-edits doc pos)]) (apply-md-edits! b es) es)
           (toggle-task-at! b pos)))                     ; the checkbox click's path too (#293)
     (define np (map-position edits pos 'after))
-    (send b set-position np np)))
+    (set-buffer-selection! np np b)))
 
 ;; Rehighlights every open document so already-open notes recolor immediately, the same
 ;; 'setting-changed -> rehighlight-all-buffers shape appearance.rkt uses for a theme change.

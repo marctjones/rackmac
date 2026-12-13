@@ -14,7 +14,8 @@
 ;; variants, so it is its own submenu (the same register-submenu! shape as "Spelling"); its
 ;; items carry no #:menu of their own, so they are exempt from icons-test.rkt's "every menu
 ;; command needs an icon" rule the same way Check Spelling While Typing/Check Document Now are.
-(require racket/class racket/gui/base racket/list racket/string
+(require racket/class "buffer-api.rkt"
+         racket/gui/base racket/list racket/string
          "command.rkt" "editor.rkt" "frame.rkt" "document-kind.rkt" "settings.rkt" "md-doc.rkt" "mode.rkt" "../rackmac-markdown/main.rkt")
 
 ;; Sort Lines and Change Case are for anyone (Word has both); Wrap to Width, Trim Trailing
@@ -34,15 +35,15 @@
 ;; commands.rkt, so this is the "own module" side of the same paragraph-range idiom.
 
 (define (para-line-text b p)
-  (send b document-text (send b paragraph-start-position p) (send b paragraph-end-position p) #:keep-positions? #t))
+  (buffer-substring (buffer-line-start (add1 p) b) (buffer-line-end (add1 p) b) b))
 
 ;; The paragraph (line) range covered by the selection; a selection that ends at the very start
 ;; of a line does not count that line (the same rule commands.rkt's selected-lines uses).
 (define (selection-line-range b)
-  (define s (send b get-start-position))
-  (define e (send b get-end-position))
-  (define e* (if (and (> e s) (= e (send b paragraph-start-position (send b position-paragraph e)))) (sub1 e) e))
-  (values (send b position-paragraph s) (send b position-paragraph e*)))
+  (define s (buffer-selection-start b))
+  (define e (buffer-selection-end b))
+  (define e* (if (and (> e s) (= e (buffer-line-start (add1 (sub1 (buffer-position->line e b))) b))) (sub1 e) e))
+  (values (sub1 (buffer-position->line s b)) (sub1 (buffer-position->line e* b))))
 
 (define (blank-line? s) (string=? (string-trim s) ""))
 
@@ -61,9 +62,9 @@
   (define b (current-buffer))
   (define-values (s e) (case-range b))
   (when (< s e)
-    (define new-text (transform (send b document-text s e #:keep-positions? #t)))
+    (define new-text (transform (buffer-substring s e b)))
     (apply-md-edits! b (list (edit s e new-text)))
-    (send b set-position s (+ s (string-length new-text)))))
+    (set-buffer-selection! s (+ s (string-length new-text)) b)))
 
 (define-command (change-case-upper)
   #:when line-tools-document?
@@ -111,10 +112,10 @@
     (define lines (for/list ([p (in-range p1 (add1 p2))]) (para-line-text b p)))
     (define sorted (sort lines string-ci<?))
     (unless (equal? lines sorted)   ; already sorted: leave the document (and undo history) alone
-      (define a (send b paragraph-start-position p1))
-      (define z (send b paragraph-end-position p2))
+      (define a (buffer-line-start (add1 p1) b))
+      (define z (buffer-line-end (add1 p2) b))
       (apply-md-edits! b (list (edit a z (string-join sorted "\n"))))
-      (send b set-position a z))))
+      (set-buffer-selection! a z b))))
 
 ;; ---- Swap Words and Swap Lines (#127) -------------------------------------------------------
 ;; Word-processor "transpose" commands: aliased as "transpose words"/"transpose lines" so the
@@ -148,7 +149,7 @@
   #:help "Swap the word before the cursor with the word after it."
   (define b (current-buffer))
   (define text (send b document-text #:keep-positions? #t))
-  (define pos0 (send b get-start-position))
+  (define pos0 (buffer-selection-start b))
   ;; A caret strictly inside a word counts as being past it, so the swap always trades two
   ;; whole words instead of splitting the one under the caret.
   (define-values (ws we) (send b word-bounds-at pos0))
@@ -161,7 +162,7 @@
     (define right-text (substring text (car right) (cdr right)))
     (apply-md-edits! b (list (edit (car left) (cdr right) (string-append right-text mid-text left-text))))
     (define caret (+ (car left) (string-length right-text) (string-length mid-text) (string-length left-text)))
-    (send b set-position caret caret)))
+    (set-buffer-selection! caret caret b)))
 
 (define-command (swap-lines)
   #:when editable-code?
@@ -170,17 +171,17 @@
   #:aliases ("transpose lines" "swap line" "exchange lines")
   #:help "Swap the current line with the line below it (or above it, at the last line)."
   (define b (current-buffer))
-  (define last-p (send b last-paragraph))
-  (define p (send b position-paragraph (send b get-start-position)))
+  (define last-p (sub1 (buffer-line-count b)))
+  (define p (sub1 (buffer-position->line (buffer-selection-start b) b)))
   (define other (cond [(< p last-p) (add1 p)] [(> p 0) (sub1 p)] [else #f]))   ; #f: a one-line document
   (when other
     (define p1 (min p other)) (define p2 (max p other))
     (define line1 (para-line-text b p1)) (define line2 (para-line-text b p2))
-    (define a (send b paragraph-start-position p1)) (define z (send b paragraph-end-position p2))
-    (define mid (send b document-text (send b paragraph-end-position p1) (send b paragraph-start-position p2) #:keep-positions? #t))
+    (define a (buffer-line-start (add1 p1) b)) (define z (buffer-line-end (add1 p2) b))
+    (define mid (buffer-substring (buffer-line-end (add1 p1) b) (buffer-line-start (add1 p2) b) b))
     (apply-md-edits! b (list (edit a z (string-append line2 mid line1))))
     ;; The caret stays on the same row (p): whichever half of the swap landed there.
-    (send b set-position (send b paragraph-start-position p))))
+    (set-buffer-selection! (buffer-line-start (add1 p) b) (buffer-line-start (add1 p) b) b)))
 
 ;; ---- Wrap to Width (#128) --------------------------------------------------------------------
 ;; Greedy word wrap of the selected paragraph(s) -- consecutive plain lines, stopping at a blank
@@ -218,7 +219,7 @@
 ;; The contiguous run of plain paragraphs around `p` (its own paragraph if both neighbors are
 ;; blank or structural, or the document's edges).
 (define (expand-to-paragraph b p)
-  (define last-p (send b last-paragraph))
+  (define last-p (sub1 (buffer-line-count b)))
   (define p1 (let loop ([q p]) (if (and (> q 0) (not (boundary-line? (para-line-text b (sub1 q))))) (loop (sub1 q)) q)))
   (define p2 (let loop ([q p]) (if (and (< q last-p) (not (boundary-line? (para-line-text b (add1 q))))) (loop (add1 q)) q)))
   (cons p1 p2))
@@ -229,7 +230,7 @@
   (define-values (s e) (selection-range b))
   (cond
     [(> e s) (define-values (p1 p2) (selection-line-range b)) (cons p1 p2)]
-    [else (define p (send b position-paragraph s))
+    [else (define p (sub1 (buffer-position->line s b)))
           (and (not (boundary-line? (para-line-text b p))) (expand-to-paragraph b p))]))
 
 ;; Consecutive plain (non-blank, non-structural) paragraphs within [p1, p2], grouped so each
@@ -256,12 +257,12 @@
     (if (not range) '()
         (filter-map
          (lambda (g)
-           (define a (send b paragraph-start-position (car g))) (define z (send b paragraph-end-position (last g)))
+           (define a (buffer-line-start (add1 (car g)) b)) (define z (buffer-line-end (add1 (last g)) b))
            (define joined (string-join (for/list ([q (in-list g)]) (para-line-text b q)) " "))
            (define wrapped (wrap-paragraph-text joined width))
            ;; Already wrapped (or short enough): skip it, the same "leave it alone" rule Sort
            ;; Lines uses, so re-running this on unchanged text is not a spurious undo step.
-           (and (not (equal? wrapped (send b document-text a z #:keep-positions? #t))) (edit a z wrapped)))
+           (and (not (equal? wrapped (buffer-substring a z b))) (edit a z wrapped)))
          (paragraph-groups b (car range) (cdr range)))))
   (unless (null? edits)
     (define s0 (edit-start (car edits))) (define e0 (edit-end (last edits)))
@@ -270,7 +271,7 @@
     ;; md-format.rkt's insertions strictly inside the selection), so the bias is the other way
     ;; around from that convention: 'before keeps the start where the replacement begins, 'after
     ;; carries the end past everything the edits inserted.
-    (send b set-position (map-position edits s0 'before) (map-position edits e0 'after))))
+    (let ([ns (map-position edits s0 'before)] [ne (map-position edits e0 'after)]) (set-buffer-selection! ns (max ns ne) b))))
 
 ;; ---- Trim Trailing Whitespace (#129) ----------------------------------------------------------
 ;; Scope, since the issue does not say: the selected lines, like the other line-based commands
@@ -289,16 +290,16 @@
   #:help "Remove trailing whitespace from each selected line, or the whole document if nothing is selected."
   (define b (current-buffer))
   (define-values (s e) (selection-range b))
-  (define-values (p1 p2) (if (= s e) (values 0 (send b last-paragraph)) (selection-line-range b)))
+  (define-values (p1 p2) (if (= s e) (values 0 (sub1 (buffer-line-count b))) (selection-line-range b)))
   (define edits
     (filter-map
      (lambda (p)
        (define txt (para-line-text b p))
        (define cut (trailing-ws-end txt))
        (and (< cut (string-length txt))
-            (edit (+ (send b paragraph-start-position p) cut) (send b paragraph-end-position p) "")))
+            (edit (+ (buffer-line-start (add1 p) b) cut) (buffer-line-end (add1 p) b) "")))
      (range p1 (add1 p2))))
   (unless (null? edits)
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
     (apply-md-edits! b edits)
-    (send b set-position ns ne)))
+    (set-buffer-selection! ns (max ns ne) b)))

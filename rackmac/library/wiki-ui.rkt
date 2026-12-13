@@ -6,7 +6,8 @@
 ;;
 ;; md-links-open.rkt hands wiki targets to `follow-wiki!`; requiring that module loads this one, so
 ;; the typing hook below is installed wherever links are.
-(require racket/class racket/gui/base racket/list racket/string racket/path racket/file
+(require racket/class "../buffer-api.rkt"
+         racket/gui/base racket/list racket/string racket/path racket/file
          "wiki.rkt" "index.rkt" "folders.rkt" "new-note.rkt"
          "../editor.rkt" "../hook.rkt" "../picker.rkt" "../owner.rkt" "../md-links.rkt")
 (provide follow-wiki! offer-wiki-completions! choose-wiki-note choose-wiki-completion
@@ -78,17 +79,17 @@
 ;; picker's own box narrows them as more is typed. Nothing happens when the caret has moved on,
 ;; the index is not ready, or the Library has no notes.
 (define (offer-wiki-completions! b at)
-  (when (and (eq? b (current-buffer)) (= (send b get-start-position) at) (library-index-ready?))
+  (when (and (eq? b (current-buffer)) (= (buffer-selection-start b) at) (library-index-ready?))
     (define notes (wiki-completions ""))
     (unless (null? notes)
       (define chosen ((choose-wiki-completion) notes))
       (define text (and chosen (wiki-insert-text chosen)))      ; one query, for the one note
       (when text
-        (define closed? (and (<= (+ at 2) (send b last-position))
+        (define closed? (and (<= (+ at 2) (buffer-length b))
                              (equal? (send b document-text at (+ at 2)) "]]")))
         (define s (if closed? text (string-append text "]]")))
-        (send b insert s at)
-        (send b set-position (+ at (string-length s)))))))
+        (replace-range! at at s b)
+        (set-buffer-selection! (+ at (string-length s)) (+ at (string-length s)) b)))))
 
 ;; Is position `s` inside a `code span` on its line, or a fenced block? There `[[` is just text.
 (define (in-code? b s)
