@@ -1274,6 +1274,9 @@ is by then.
     `accent`). Roles are checked when the style is made (an unknown one raises there); a struct made by hand with
     an unknown role, and any other spec, is drawn as a `match` wash, never raising while the view paints. Styles
     are transparent structs, so equal styles are `equal?`, which the view's row comparison needs.
+  - an immutable `hasheq` with `'kind 'extension`, the shape #544's extension decorations carry: any of
+    `'background` (a role), `'underline` (`'line` or `'wavy`) and `'color` (the underline's role, `accent` by
+    default), read as the `mark-style` with those fields (and drawn as a `match` wash if a role is unknown).
   Washes are drawn under the text and the selection over them; underlines over the text, just under its bottom
   (through the descenders, as other Mac apps draw a misspelling), inside the row's band, in the token's exact
   color (unsmoothed). An underline stops at the row's last character; a wash reaches past a line break, as a

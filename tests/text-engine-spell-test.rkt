@@ -180,6 +180,12 @@
   (check-exn exn:fail? (lambda () (make-mark-style #:underline 'dotted)))
   (check-equal? (spec->mark-style 'something-else) (spec->mark-style (mark-style 'nope #f 'accent))
                 "an unknown spec, or a style with unknown roles, is drawn as a match wash, never an error")
+  (check-equal? (spec->mark-style (hasheq 'kind 'extension 'background 'line-highlight)) (mark-style 'line-highlight #f 'accent)
+                "rackmac/api's extension spec (#544): a hasheq")
+  (check-equal? (spec->mark-style (hasheq 'kind 'extension 'underline 'wavy 'color 'error)) (mark-style #f 'wavy 'error))
+  (check-equal? (spec->mark-style (hasheq 'kind 'extension 'underline 'line)) (mark-style #f 'straight 'accent))
+  (check-equal? (spec->mark-style (hasheq 'kind 'extension 'background 'nope)) (spec->mark-style 'other)
+                "one with an unknown role is a match wash")
   (check-equal? (sort style-roles symbol<?) (roles) "mark-style.rkt's roles are exactly ui/tokens.rkt's")
   (check-false (known-style-role? 'bogus)))
 

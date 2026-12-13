@@ -10,6 +10,9 @@
 ;;   'spelling   a misspelling: a wavy underline in `error` (rust ink), as spell.rkt draws on text%.
 ;;   a mark-style, made with make-mark-style: a background wash, an underline, or both, each named
 ;;               by a ui/tokens.rkt role (so it follows light and dark).
+;;   an immutable hasheq with 'kind 'extension (rackmac/api's extension decorations, #544): any of
+;;               'background (a role), 'underline ('line or 'wavy) and 'color (the underline's role,
+;;               'accent by default); read as the mark-style with those fields.
 ;; Any other spec is drawn as a `match` wash (the view's behaviour before this module).
 (require racket/contract/base)
 (provide (struct-out mark-style) known-style-role? style-roles spec->mark-style
@@ -56,4 +59,9 @@
           (memq (mark-style-underline spec) '(#f straight wavy))
           (known-style-role? (mark-style-underline-color spec)))
      spec]
+    [(and (hash? spec) (immutable? spec) (eq? (hash-ref spec 'kind #f) 'extension))
+     (define u (hash-ref spec 'underline #f))
+     (spec->mark-style (mark-style (hash-ref spec 'background #f)
+                                   (case u [(line straight) 'straight] [(wavy) 'wavy] [(#f) #f] [else 'bad])
+                                   (hash-ref spec 'color 'accent)))]
     [else match-style]))
