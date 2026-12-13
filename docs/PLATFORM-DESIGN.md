@@ -105,7 +105,8 @@ an extension.
    Racket.
 3. **The surface stays native.** Registries drawn by native controls, as `PRODUCT.md` decides; documents are the only
    buffers. No Emacs names, keys or glossary. _Superseded in part 2026-12-13:_ the owner chose custom controls drawn with
-   `racket/draw` instead of native controls (`docs/TEXT-ENGINE-DESIGN.md` §6); how far it reaches is that document's §10 question 5.
+   `racket/draw` instead of native controls (`docs/TEXT-ENGINE-DESIGN.md` §6), for the window's chrome as well as documents ("Chrome too"). The order is that
+   document's §10 question 5.
 4. **The first-party extensions ship inside the app** (`rackmac/ext/` or equivalent) and load the same way a user's
    do, so the loader, unload and reload are exercised every launch.
 5. **Pre-v1.0, macOS first,** as before. Nothing here asks for a 1.0 or for Windows work.

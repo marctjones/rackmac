@@ -209,8 +209,11 @@ on macOS, Windows and Linux. What this changes:
   measures the same on each platform. The spike finds out.
 - **Rebuilding what `text%` and AppKit give free** (§9) is now certain work, not a risk to weigh: clipboard formats,
   drag and drop, printing, input methods, and, outside the editor, every control the chrome would lose.
-- **How far it reaches is not yet written down** (question 5, §10): the document surface only, or the window's chrome
-  as well (toolbar, tabs, sidebar, find row, dialogs, menus), and in what order.
+- **It reaches the chrome too** (owner, 2026-12-13, answering question 5: "Chrome too"): the window's chrome as well as the document surface: toolbar, tabs, sidebar, find row, status bar, banners and Rackmac's own dialogs (Settings, the palette). Not
+  covered, because an app does not draw them: the macOS menu bar, and the system's Open and Save panels (assumed to stay
+  the system's; not yet confirmed with the owner). This makes the custom controls a toolkit of Rackmac's own (buttons,
+  text fields, lists, tabs, menus inside the window, focus and Tab order, hover, scrolling), built on the drawing layer.
+  **Still open:** the order, that is, whether the chrome moves before, with or after the text engine (question 5).
 
 The table below is kept as the reasoning that was weighed.
 
@@ -337,9 +340,9 @@ that survive edits and decorations for extensions (Phase 4).
    (owner): full control; "the accessibility features are not worth it"** (§6).
 4. Where does this sit against PLATFORM-DESIGN's steps 3 and 4 (the sidebar host and document providers)? Phase 3 needs
    step 4's interface, so step 4 must come first or alongside.
-5. **New, 2026-12-13.** How far does the move to custom controls reach, and when? Only the document surface (the editor canvas,
-   Phase 2 onward), or the window's chrome too (toolbar, tabs, sidebar, find row, status bar, dialogs; the menu bar
-   is the system's), and does the chrome move before, with or after the text engine?
+5. **New, 2026-12-13.** How far does the move to custom controls reach, and when? ~~Only the document surface, or the
+   window's chrome too?~~ **Decided 2026-12-13 (owner): "Chrome too"** (§6). Still open: does the chrome move before,
+   with or after the text engine?
 
 ## 11. Verified and not verified
 
