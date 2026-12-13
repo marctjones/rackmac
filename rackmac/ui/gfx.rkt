@@ -127,8 +127,12 @@
 (define (make-image w h #:scale [scale 1.0] #:opaque? [opaque? #f])
   (make-bitmap w h (not opaque?) #:backing-scale scale))
 
-(define (draw-image! g img x y)
-  (send (gfx-dc g) draw-bitmap img x y))
+;; Draws img with its top left at x, y; or, given #:part (list sx sy sw sh), only that rectangle of
+;; it (in the image's own units), with that rectangle's top left at x, y.
+(define (draw-image! g img x y #:part [part #f])
+  (if part
+      (send (gfx-dc g) draw-bitmap-section img x y (car part) (cadr part) (caddr part) (cadddr part))
+      (send (gfx-dc g) draw-bitmap img x y)))
 
 ;; ---- clipping and translation -----------------------------------------------------------------
 

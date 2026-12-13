@@ -2,14 +2,15 @@
 ;; Measures the Phase 2 spike against docs/TEXT-ENGINE-DESIGN.md §6's criteria 1, 2 and 6 on a
 ;; SHOWN window (a canvas that is never shown paints nothing to the screen):
 ;;
-;;   racket tools/text-view-spike/bench.rkt DIR [quick] [direct] [no-blit]
+;;   racket tools/text-view-spike/bench.rkt DIR [quick] [direct] [no-blit] [front]
 ;;
 ;; DIR holds the files rackmac-text/bench/bench.rkt writes (`racket rackmac-text/bench/bench.rkt
 ;; gen DIR`; this script runs it when they are missing). Never commit them. `quick` runs fewer
 ;; frames and keystrokes.
 ;;
-;; It opens one window at a time (1100 x 800, without taking keyboard focus: no-front) and drives
-;; the view by calling its own methods: no keystroke or click is sent through the system.
+;; It opens one window at a time (1100 x 800, without taking keyboard focus: no-front; `front` lets
+;; it come to the front, for a run by the person at the Mac) and drives the view by calling its
+;; own methods: no keystroke or click is sent through the system.
 ;;
 ;;   open      from the file's path to the end of the first paint on screen: read the bytes,
 ;;             build the editor-state, make and show the window, lay out and draw the first rows
@@ -21,7 +22,7 @@
 ;;             flush. Not included: the system delivering the key to Racket, and the compositor
 ;;             putting the flushed frame on the display (at most one refresh, 8 to 16 ms).
 ;;   2 views   the same with two views of one state in one window, both repainted per keystroke.
-(require "../../tests/no-front.rkt")      ; first: the window must not take keyboard focus
+(require "no-front-unless.rkt")      ; first: the window must not take keyboard focus (unless `front`)
 (require racket/class racket/gui/base racket/list racket/math racket/format racket/file racket/system
          racket/runtime-path
          "view.rkt" "layout.rkt" "../../rackmac-text/main.rkt")
@@ -156,7 +157,7 @@
         (get-display-backing-scale))
 
 (printf "painting ~a; ~a\n" (if buffered? "into an image, then onto the canvas" "straight onto the canvas")
-        (if blit? "a scroll moves the last frame and draws what came into view" "every frame drawn whole"))
+        (if blit? "a scroll moves the last frame and draws what came into view; an edit draws the rows it changed" "every frame drawn whole"))
 (call-with-values (lambda () (measure-file big "100 MB, short lines" #:prose? #t)) void)
 (call-with-values (lambda () (measure-file big "100 MB, short lines" #:prose? #f)) void)
 (call-with-values (lambda () (measure-file line "5 MB, one line" #:prose? #t)) void)

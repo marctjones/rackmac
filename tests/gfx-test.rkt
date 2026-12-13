@@ -77,3 +77,15 @@
   (define img (on-image 80 30 (lambda (g) (draw-text! g "MMMM" 2 2 font red))))
   (check-not-false (hash-ref (bitmap-colors img) "#C80000" #f) "solid ink in the named color")
   (check-equal? (bitmap-pixel-hex img (+ 2 w 4) 10) "#FFFFFF" "nothing past the extent"))
+
+(test-case "draw-image! draws an image whole, or only a part of it at the point given"
+  (define src (on-image 10 10 (lambda (g) (gfx-set-smoothing! g 'aligned) (fill-rect! g red 0 5 10 5))))
+  (define whole (on-image 20 20 (lambda (g) (draw-image! g src 2 2))))
+  (check-equal? (bitmap-pixel-hex whole 2 2) "#FFFFFF")
+  (check-equal? (bitmap-pixel-hex whole 2 7) "#C80000")
+  ;; the lower half only (the red), drawn with its top left at (0, 0)
+  (define part (on-image 20 20 (lambda (g) (draw-image! g src 0 0 #:part (list 0 5 10 5)))))
+  (check-equal? (bitmap-pixel-hex part 0 0) "#C80000")
+  (check-equal? (bitmap-pixel-hex part 9 4) "#C80000")
+  (check-equal? (bitmap-pixel-hex part 0 5) "#FFFFFF")
+  (check-equal? (bitmap-pixel-hex part 10 0) "#FFFFFF"))

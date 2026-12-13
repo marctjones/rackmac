@@ -9,7 +9,7 @@
          "layout.rkt" "../../rackmac/ui/gfx.rkt" "../../rackmac/ui/tokens.rkt"
          (only-in "../../rackmac/ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          "../../rackmac-text/main.rkt")
-(provide (struct-out shared-doc) make-shared-doc doc-dispatch! open-state
+(provide (struct-out shared-doc) make-shared-doc doc-dispatch! open-state string->state
          text-view% view-font)
 
 ;; ---- the shared document ----------------------------------------------------------------------
@@ -26,11 +26,19 @@
     (for ([v (in-list (shared-doc-views d))]) (send v doc-changed! old new tr)))
   new)
 
-;; A state for a file's bytes (invalid UTF-8 replaced), with undo and folds.
+;; A state for a file's bytes (invalid UTF-8 replaced), or for a string, with undo and folds (the
+;; view needs the fold field).
 (define (open-state path)
   (make-editor-state (bytes->text (file->bytes path)) #:extensions (list (history-extension) fold-extension)))
+(define (string->state str)
+  (make-editor-state str #:extensions (list (history-extension) fold-extension)))
 
 ;; ---- the view ---------------------------------------------------------------------------------
+
+;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, and its
+;; caret's x or #f. Two equal specs draw the same pixels, which is what lets a frame after an edit
+;; draw only the rows whose spec changed.
+(struct spec (y parts sel caret) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
 (define pad-y 12)
@@ -42,7 +50,9 @@
     ;; fixed-size: (cons w h) to lay out at that size whatever the canvas's (tests, never shown)
     ;; buffered?: draw into an image at the display's scale, then put it on the canvas in one call
     ;; blit?: on a pure scroll, move the last frame and draw only what came into view
-    (init-field doc [font view-font] [prose? #t] [wrap? #t] [fixed-size #f] [buffered? #t] [blit? #t])
+    ;; partial-blit?: after an edit, put only the rows that changed on the canvas
+    (init-field doc [font view-font] [prose? #t] [wrap? #t] [fixed-size #f] [buffered? #t] [blit? #t]
+                [partial-blit? #t])
     (super-new [style '(no-autoclear)])
     (inherit refresh)
     (define (get-client-size)
@@ -115,38 +125,46 @@
     ;; under a clip, because racket/draw renders text that a clip cuts differently (even inside
     ;; the clip), so a frame made of bands would not match the frame drawn whole.
     (define/public (paint-to g w h #:band [band #f])
-      (if band (paint-rows g w (car band) (cdr band)) (paint-rows g w 0 h)))
+      (define specs (frame-specs h))
+      (if band (paint-rows g w specs (car band) (cdr band)) (paint-rows g w specs 0 h)))
 
-    (define (paint-rows g w y0 y1)
+    ;; What each row in a frame h px tall draws (see spec), laid out once.
+    (define (frame-specs h)
       (define L (current-layout))
       (define lh (lay-line-h L))
       (define s (shared-doc-state doc))
       (define main (selection-main (editor-state-selection s)))
       (define-values (sf st) (values (sel-range-from main) (sel-range-to main)))
+      (define c (caret))
+      (for/list ([r (in-list (visible-rows h))] [i (in-naturals)]
+                 #:when (< (+ pad-y (* i lh) (- top-px)) h))
+        (define y (+ pad-y (* i lh) (- top-px)))
+        (define r-end (or (row-next r) (text-length (lay-text L))))
+        (define sel
+          (and (< sf st) (< sf r-end) (> st (row-start r))
+               (cons (row-x-of L r (max sf (row-start r)))
+                     (if (>= st r-end) (+ (row-x-of L r r-end) 6) (row-x-of L r st)))))
+        ;; the caret: on this row when it is between the row's start and the next row's
+        (define cx (and (>= c (row-start r)) (or (not (row-next r)) (< c (row-next r)))
+                        (row-x-of L r c)))
+        (spec y (row-parts L r) sel cx)))
+
+    (define (paint-rows g w specs y0 y1)
+      (define lh (line-h))
       (define ink (token 'text))
       (define quiet (token 'text-2))
-      (define c (caret))
-      (define rows (for/list ([r (in-list (visible-rows y1))] [i (in-naturals)]
-                              #:when (let ([y (+ pad-y (* i lh) (- top-px))]) (and (< y y1) (> (+ y lh) y0))))
-                     (cons r (+ pad-y (* i lh) (- top-px)))))
+      (define rows (filter (lambda (sp) (and (< (spec-y sp) y1) (> (+ (spec-y sp) lh) y0))) specs))
       (gfx-set-smoothing! g 'aligned)
       ;; the ground under the rows drawn: from the first one's top to the last one's bottom
-      (define g0 (if (pair? rows) (min y0 (cdar rows)) y0))
-      (define g1 (if (pair? rows) (max y1 (+ (cdr (last rows)) lh)) y1))
+      (define g0 (if (pair? rows) (min y0 (spec-y (car rows))) y0))
+      (define g1 (if (pair? rows) (max y1 (+ (spec-y (last rows)) lh)) y1))
       (fill-rect! g (token 'surface) 0 g0 w (- g1 g0))
-      (for ([r+y (in-list rows)])
-        (define r (car r+y)) (define y (cdr r+y))
-        ;; the selection, under the text
-        (when (< sf st)
-          (define r-end (or (row-next r) (text-length (lay-text L))))
-          (when (and (< sf r-end) (> st (row-start r)))
-            (define x0 (row-x-of L r (max sf (row-start r))))
-            (define x1 (if (>= st r-end) (+ (row-x-of L r r-end) 6) (row-x-of L r st)))
-            (fill-rect! g (token 'selection) (+ x-inset x0) y (- x1 x0) lh)))
-        (draw-row-parts! g (row-parts L r) x-inset y lh ink quiet)
-        ;; the caret: on this row when it is between the row's start and the next row's
-        (when (and (>= c (row-start r)) (or (not (row-next r)) (< c (row-next r))))
-          (fill-rect! g ink (+ x-inset (row-x-of L r c)) y 2 lh)))
+      (for ([sp (in-list rows)])
+        (define y (spec-y sp))
+        (define sel (spec-sel sp))
+        (when sel (fill-rect! g (token 'selection) (+ x-inset (car sel)) y (- (cdr sel) (car sel)) lh))
+        (draw-row-parts! g (spec-parts sp) x-inset y lh ink quiet)
+        (when (spec-caret sp) (fill-rect! g ink (+ x-inset (spec-caret sp)) y 2 lh)))
       ;; the top inset stays the ground: rows scroll under it
       (fill-rect! g (token 'surface) 0 0 w pad-y))
 
@@ -155,44 +173,84 @@
     ;; image's edge: racket/draw renders a row of text that an edge (or a clip) cuts differently
     ;; from the same row whole, so a moved frame would not match one drawn whole.
     ;; The view is drawn into an image at the display's scale, then put on the canvas in one call.
-    ;; When only the scroll position changed since the last frame (`shift`, in px), the last
-    ;; frame is moved by that much into the other image and only the rows that came into view,
-    ;; and the top inset, are drawn: a scroll of a few rows draws a few rows. Anything else (an
-    ;; edit, the caret, a size) sets shift to #f, and the whole view is drawn.
+    ;; `shift` says what changed since the last frame:
+    ;;   a number: only the scroll position, by that many px. The last frame is moved by that much
+    ;;     into the other image, and only the rows that came into view (and the top inset) drawn.
+    ;;   'damage: the text, the selection or the scroll (an edit, a caret move). The last frame is
+    ;;     copied, and only the rows whose spec differs from the last frame's at the same y drawn:
+    ;;     a keystroke at the end of a line draws that row, not the view.
+    ;;   #f: anything else (a size, the appearance, invalidate!): the whole frame is drawn.
     (define frames (vector #f #f)) (define frame-key #f)
     (define shift #f)
+    (define last-specs #f)       ; y -> the spec drawn there in the last frame
+    (define last-kind #f)        ; how the last frame was made: 'whole, 'moved or the rows drawn
+    (define/public (last-frame-kind) last-kind)
+    (define last-dirty '())      ; the ys of the rows the last frame drew, when it drew rows
     (define/public (render-frame w h scale)
       (define lh (line-h))
       (define H (+ h (* 2 lh)))
-      (unless (equal? frame-key (list w H scale))
-        (set! frames (vector (make-image (max 1 w) (max 1 H) #:scale scale #:opaque? #t)
-                             (make-image (max 1 w) (max 1 H) #:scale scale #:opaque? #t)))
-        (set! frame-key (list w H scale))
+      (define key (list w H scale current-appearance))
+      (unless (equal? frame-key key)
+        (unless (and frame-key (equal? (take frame-key 3) (take key 3)))
+          (set! frames (vector (make-image (max 1 w) (max 1 H) #:scale scale #:opaque? #t)
+                               (make-image (max 1 w) (max 1 H) #:scale scale #:opaque? #t))))
+        (set! frame-key key)
         (set! shift #f))
       (define old (vector-ref frames 0))
       (define new (vector-ref frames 1))
       (define g (image-gfx new))
+      (define specs (frame-specs H))
       (cond
-        [(and blit? shift (< (abs shift) (- h pad-y lh)))
+        [(and blit? (number? shift) (< (abs shift) (- h pad-y lh)))
          ;; the last frame, moved; then the rows that came into view (and the top inset)
          (draw-image! g old 0 (- shift))
+         (set! last-kind 'moved)
          (if (>= shift 0)
-             (paint-to g w H #:band (cons (- H shift) H))
-             (paint-to g w H #:band (cons 0 (+ pad-y (- shift)))))]
-        [else (paint-to g w H)])
+             (paint-rows g w specs (- H shift) H)
+             (paint-rows g w specs 0 (+ pad-y (- shift))))]
+        [(and blit? (eq? shift 'damage) last-specs)
+         ;; the last frame; then each row whose spec changed, and where a row was and is no more
+         (draw-image! g old 0 0)
+         (define now (for/hash ([sp (in-list specs)]) (values (spec-y sp) sp)))
+         (define dirty
+           (sort (remove-duplicates
+                  (append (for/list ([sp (in-list specs)]
+                                     #:unless (equal? sp (hash-ref last-specs (spec-y sp) #f)))
+                            (spec-y sp))
+                          (for/list ([y (in-hash-keys last-specs)] #:unless (hash-ref now y #f)) y)))
+                 <))
+         (set! last-kind (length dirty))
+         (set! last-dirty dirty)
+         (for ([y (in-list dirty)]) (paint-rows g w specs y (+ y lh)))]
+        [else (set! last-kind 'whole) (paint-rows g w specs 0 H)])
+      (set! last-specs (for/hash ([sp (in-list specs)]) (values (spec-y sp) sp)))
       (vector-set! frames 0 new)
       (vector-set! frames 1 old)
       (set! shift 0)
       new)
     (define/public (invalidate!) (set! shift #f))
+    ;; the text, the selection or the scroll changed: unless the frame is to be drawn whole already
+    (define (damage!) (when shift (set! shift 'damage)))
 
     (define/override (on-paint)
       (define t0 (current-inexact-milliseconds))
       (define-values (w h) (get-client-size))
       (define cg (canvas-gfx this))
-      (if buffered?
-          (draw-image! cg (render-frame w h (gfx-backing-scale cg)) 0 0)
-          (paint-to cg w h))
+      (cond
+        [(not buffered?) (paint-to cg w h)]
+        [else
+         (define img (render-frame w h (gfx-backing-scale cg)))
+         ;; the canvas keeps what it showed (no-autoclear), so after an edit only the rows the
+         ;; frame drew are put on it: the copy onto the canvas, not the drawing, is most of a
+         ;; frame's time at 2x (§8, Phase 2)
+         (if (and partial-blit? (exact-integer? last-kind))
+             (let ([lh (line-h)])
+               (for ([y (in-list last-dirty)] #:when (< y h))
+                 (define y0 (max 0 y))
+                 (define y1 (min h (+ y lh)))
+                 (draw-image! cg img 0 y0 #:part (list 0 y0 w (- y1 y0))))
+               (draw-image! cg img 0 0 #:part (list 0 0 w pad-y)))
+             (draw-image! cg img 0 0))])
       (set! paint-ms (cons (- (current-inexact-milliseconds) t0) paint-ms)))
 
     ;; ---- scrolling ----
@@ -215,11 +273,11 @@
                    [else (set! top-px 0) rows])]
             [else rows])))
       ;; how far the content actually moved, for the next frame's blit
-      (when shift (set! shift (+ shift (* rows lh) (- top-px px0)))))
+      (when (number? shift) (set! shift (+ shift (* rows lh) (- top-px px0)))))
 
     ;; Brings the caret's row into view, scrolling by rows.
     (define/public (show-caret!)
-      (set! shift #f)
+      (damage!)
       (define L (current-layout))
       (define cr (row-containing L (caret) rows-cache))
       (define-values (w h) (get-client-size))
@@ -251,7 +309,7 @@
       (doc-dispatch! doc (make-transaction (shared-doc-state doc) #:selection (selection-cursor pos))))
 
     (define/public (doc-changed! old new tr)
-      (set! shift #f)
+      (damage!)
       ;; keep the top on the same text: map it through the change, then back to its row's start
       (define c (transaction-changes tr))
       (unless (changes-empty? c)

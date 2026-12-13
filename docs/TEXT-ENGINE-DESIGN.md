@@ -271,8 +271,11 @@ on macOS, Windows and Linux. What this changes:
   (§2), not in the drawing library, so no renderer choice fixes it; missing it means Phase 3 waits for it.
 - **Skia, if it is ever needed.** The owner's earlier bindings are in `~/Documents/GitHub/skiaracket` (`racket-skia`,
   `skia-natipkgs`); on 2026-09-25 (UI-DESIGN §5.1) their binaries were macOS-arm64 and iOS only. Not re-checked.
-- **Not measured:** how fast `racket/draw` paints a full window of text on Apple silicon, and whether its Pango text
-  measures the same on each platform. The spike finds out.
+- **Measured** (Phase 2, 2026-12-13; numbers and method in §8): `racket/draw` through the layer passes criteria 1 and 2
+  on an Apple M5 at 2x, when the view draws only what changed: a scroll moves the last frame, an edit draws the rows it
+  changed. Typing at the end of 100 MB: 6.5 to 14 ms. The margin is thinnest scrolling a page a frame through a
+  wrapped 5 MB line, over budget while the machine was busy. Not measured: whether Pango measures text the same on
+  other platforms.
 - **Rebuilding what `text%` and AppKit give free** (§9) is now certain work, not a risk to weigh: clipboard formats,
   drag and drop, printing, input methods, and, outside the editor, every control the chrome would lose.
 - **It reaches the chrome too** (owner, 2026-12-13, answering question 5: "Chrome too"): the window's chrome as well as the document surface: toolbar, tabs, sidebar, find row, status bar, banners and Rackmac's own dialogs (Settings, the palette). Not
@@ -307,6 +310,9 @@ They need not exclude each other: (A) for code and plain text, (B) for prose, bo
 6. Two views of one state, editing in one, the other following.
 
 A renderer that misses 1 to 3 is dropped. If both pass, the owner chooses on 4 to 6 and §6's table.
+
+**Result** (Phase 2, §8): with `racket/draw` alone, 1, 2, 4 and 6 pass; 3 is recorded, not passed (committed text
+arrives, composition is not shown inline: the gap in `racket/gui`, §2), and is Phase 3 work, not a renderer choice.
 
 ## 7. The API extensions see
 
@@ -467,6 +473,197 @@ for the Library index and `annotations.rkt`).
 Rackmac already paints (status bar, Library lists, `bench-table%`) moved onto it and their golden images unchanged; then
 one `racket/draw` canvas through it, plain text, against the fixed criteria. **Done when** the numbers are in this
 document and criteria 1, 2, 4 and 6 pass, with Skia behind the layer if `racket/draw` alone cannot pass 1 and 2.
+
+**Phase 2, built 2026-12-13 on branch `claude/te-draw-2-d6bb12` (#535).**
+
+*The drawing layer*, `rackmac/ui/gfx.rkt`, requiring `racket/draw` only (never `racket/gui`). The whole interface a
+backend implements:
+
+| | |
+|---|---|
+| surfaces | `->gfx` (a surface, or a `dc<%>` made one: the one place a `dc<%>` enters), `canvas-gfx`, `image-gfx`, `measure-gfx` (text measured outside a paint), `gfx-backing-scale`, `gfx-size` |
+| mode | `gfx-set-smoothing!`: `'aligned` (snap to device pixels), `'smoothed`, `'unsmoothed` |
+| fills, strokes | `fill-rect!`, `fill-path!`; `stroke-line!`, `stroke-rect!`, `stroke-rounded-rect!` |
+| paths | `make-path`, `path-move-to!`, `path-line-to!`, `path-curve-to!`, `path-close!`, `path-scale!` |
+| images | `make-image`, `draw-image!` (the whole image or a rectangle of it) |
+| clipping | `call-with-clip`, `call-with-translation` (both undone after their thunk, escapes included) |
+| text | `text-extent`, `text-width`, `draw-text!`, `text-x-at`, `text-index-at` |
+
+Every drawing call names its own color, width and font, so none depends on what an earlier call left set; the one state
+is the smoothing mode, a property of the surface, as a canvas's antialiasing is. Colors are `color%` or names (what
+`token` returns), fonts `font%` (what `ui-font` returns), images `bitmap%`: `racket/draw`'s descriptions, plain data
+another backend reads, not replaces. A path is the layer's own value. Tested in `tests/gfx-test.rkt`.
+
+*Moved onto it:* the status bar (`ui/status-bar.rkt`), the Library's painted lists (`ui/sidebar.rkt`: the filter row,
+the section headers, `bench-list%`, the rule column; and the Outline, `ui/outline.rkt`, which shares their helpers), and
+`bench-table%` (`ui/bench-table.rkt`); `ui/icons.rkt` builds its paths on the layer as well (`icon-path`).
+`ui/panel-view.rkt`, which the issue named, paints nothing itself: its painted rows are `bench-table%`. Their drawing
+functions take a surface or a `dc<%>`, so no test and no caller changed (`ui/find-bar.rkt` now names the font it
+truncates in). No moved module sends a message to a `dc<%>`. **Unchanged pixels:** `tools/paint-snapshot.rkt` draws 104
+cases of these surfaces (1x and 2x, light and dark: segments, hover, focus, truncation; rows, folders, wrapping,
+selection, focus ring, scrolling; table cells, headers, Select All, the empty state) and hashes their device pixels;
+before the move and after it, on this Mac, all 104 are identical (two runs before it agree with each other too). There
+are no stored golden images to compare (`tests/ui-harness.rkt` says why: rasterization differs between machines), so
+this is the check; it is there to rerun for the chrome. **Still on `dc<%>`**: for the chrome to move, the start screen
+(`ui/start-screen.rkt`, 29 sends), `ui/icons.rkt`'s bitmaps, `ui/find-bar.rkt`'s count and the right-hand slot's rule
+(`panels.rkt`); the PDF export's page footers (`pdf-export.rkt`, printing); and the document renderers that draw over
+`text%` (`docling-*.rkt`, `md-fold.rkt`, `md-checkbox.rkt`, `strike.rkt`, `spell.rkt`, `find-highlight.rkt`,
+`buffer.rkt`), which go with Phases 3 and 4.
+
+*The spike*, `tools/text-view-spike/`: `layout.rkt` (rows, folds, the row index; pure, no GUI), `view.rkt` (`text-view%`,
+a `canvas%`, and a shared document several views show), `bench.rkt` (the measurements below), `ime-probe.rkt`
+(criterion 3); tested in `tests/text-view-spike-test.rkt`. Plain text in one font (15 px, `'swiss`), wrapped at the
+prose measure or not. What Phase 3 can take from it:
+
+- **No height map.** The scroll position is a row's start (an offset in the text) and the pixels of that row scrolled
+  off. Scrolling steps a row at a time from there (`row-next`, `row-before`), so opening a 100 MB file lays out one
+  screen of rows, and nothing needs the document's total height. A scroll bar will need an estimate (not built).
+- **Rows laid out when drawn, one at a time,** from a position: greedy wrap at the last space, or within a word longer
+  than the measure; unwrapped, measuring stops past the view's width. A run's width is the sum of its characters'
+  widths, from a cache: exact, because `racket/draw` draws text with `combine? #f` as the sum of its characters
+  (measured, and tested).
+- **A row index** keeps, for each line, where its rows start, as far as they have been laid out, and is carried through
+  each change (`row-index-map!`: a line before the change is kept, one after it shifted, the one holding it cut back
+  to the rows before the change). Without it, a keystroke on the 5 MB line wrapped the line from its start: about 2 s.
+  A random-edit test checks the carried index against a fresh one.
+- **Folds are `replace` decorations** in a state field, mapped through changes by the model; the layout draws one as
+  a placeholder and the caret steps over it.
+- **The frame.** The view draws into an image at the display's scale, two rows taller than the view, and puts the image
+  on the canvas. A scroll moves the last frame and draws only the rows that came into view; an edit or a caret move
+  copies the last frame and draws only the rows whose content changed (a row's text, selection and caret, compared as
+  values), and only those rows are put on the canvas. Tests check that each such frame equals the frame drawn whole,
+  pixel for pixel, at 1x and 2x; on screen, a window typed into this way equals the same window repainted whole.
+- **Rows have 1.25 leading** (the text 1.25 times the font's height apart).
+
+What `racket/draw` showed on the way (all on this Mac):
+
+- **Text that a clip or the surface's edge cuts is drawn differently, even inside the clip,** so a frame built from
+  clipped bands does not match the frame drawn whole. Hence whole rows, never under a clip, into an image taller
+  than the view.
+- **At 15 px the ink runs a few pixels below the font's extent,** into the next row without leading.
+- **Copying the frame onto the canvas, not drawing it, is most of a frame at 2x.** In-process, without a window, a
+  keystroke at the end of the 100 MB file costs about 2 ms (the transaction and the index 0.03 ms, bringing the caret
+  into view 0.2 ms, the frame 1.9 ms); through the window it cost 8 to 10 ms while every frame copied the whole
+  2200 by 1700 pixel image onto the canvas. Copying only the changed rows saves 3.5 to 4 ms (measured paired, below
+  the table).
+- **Drawing straight onto the canvas** (no image) was faster for short lines and slower for the long line (painting 60
+  frames back to back: 2.2 against 5.1 ms a frame for the 100 MB file, 13.6 against 8.8 for the 5 MB line), and gives
+  up moving the last frame. Racket's canvas draws into a backing layer flushed to the window, so how much of the
+  drawing a call's time includes is not certain.
+- **Text that mixes Latin and CJK goes through Pango's font fallback:** 0.1 to 0.4 ms a row once warm; 50 such rows 15
+  ms (`combine? #f`), 450 ms with `combine? #t`. Not in the criteria's files, but in a Japanese document.
+- **The frame time moves with the rest of the machine.** Three runs of one build, at a similar load average (4 to 6),
+  differed by up to 2x; during the slower two, another app's renderer used 70% of a core and the WindowServer 20%.
+  A frame's time includes its flush, which goes through the WindowServer. Paced at 60 Hz, frames also take longer
+  than back to back (the processor slows between them), so the paced figures below are the cautious ones.
+
+**How it was measured.** `racket tools/text-view-spike/bench.rkt DIR` (DIR: the files `rackmac-text/bench/bench.rkt gen`
+writes, which it writes when missing): one 1100 by 800 window at a time, on an Apple M5 at backing scale 2.0, Racket 9.3
+CS, driven by calling the view's methods (no keystroke goes through the system). *Open*: from the path to the first
+paint flushed (read, build the state, make and show the window, lay out, draw). *Scroll*: 240 frames paced at 60 Hz,
+each moving the view and repainting it with `refresh-now` (draw and flush); a frame is over when its work takes more
+than 16.7 ms, and the report says how many of those held a garbage collection. *Typing*: 300 characters at the end of
+the document, each through the view's key handler (transaction with undo history, layout, repaint, flush); not
+included are the system delivering the key and the compositor showing the frame (at most one refresh). By the repo's
+rule the window never takes the front (`no-front`); with Stage Manager on, as on this Mac, it shows as a thumbnail at
+the side, so the drawing and flushing are measured but full-size compositing is not. `bench.rkt DIR front` lets the
+window come to the front, for a run by the person at the Mac. `no-blit` draws every frame whole; `direct` draws
+straight onto the canvas.
+
+Each cell: the median frame / the slowest frame, in ms (frames over 16.7 ms, of 240 for a scroll, 300 for typing);
+*open* and *jump* in ms. Three builds, each a step on the last: **A** moves the last frame on a scroll and draws the
+whole frame after an edit; **B** draws only the rows an edit changed; **C** also puts only those rows on the canvas.
+Scrolling is the same code in all three. Load average at each run's start (and end): A1 4.2 (3.8), A3 4.4 (5.7), B1 2.2
+(5.3), C1 7.8 (10.2), C2 10.2 (16.2).
+
+| | A1 | A3 | B1 | C1 | C2 |
+|---|---|---|---|---|---|
+| **100 MB, short lines, wrapped at the prose measure** | | | | | |
+| open (ms) | 428 | 679 | 412 | 681 | 768 |
+| scroll down, 2 rows a frame | 4.21 / 15.57 (0) | 7.27 / 25.29 (3) | 6.41 / 14.62 (0) | 9.7 / 26.65 (1) | 8.47 / 26.02 (2) |
+| scroll down, 10 rows a frame | 6.78 / 9.16 (0) | 10.9 / 13.54 (0) | 4.48 / 5.13 (0) | 7.32 / 9.11 (0) | 11.77 / 15.28 (0) |
+| scroll down, a page a frame | 4.68 / 6.83 (0) | 7.67 / 12.26 (0) | 4.62 / 5.06 (0) | 10 / 12.47 (0) | 11.72 / 13.74 (0) |
+| scroll up, a page a frame | 5.31 / 11.84 (0) | 10.4 / 12.33 (0) | 7.11 / 8 (0) | 7.75 / 9.83 (0) | 9.56 / 15.7 (0) |
+| scroll up, 2 rows a frame | 6.61 / 8.57 (0) | 6.96 / 11.96 (0) | 4.41 / 6.48 (0) | 9.45 / 11.91 (0) | 11.51 / 13.44 (0) |
+| jump to the end (ms) | 5.1 | 10.5 | 4.9 | 11.5 | 17.9 |
+| typing at the end | 8.45 / 10.57 (0) | 13.97 / 18.4 (5) | 8.25 / 10.57 (0) | 9.35 / 19.97 (3) | 10.71 / 21.56 (3) |
+| **100 MB, short lines, not wrapped** | | | | | |
+| open (ms) | 370 | 627 | 379 | 579 | 654 |
+| scroll down, 2 rows a frame | 4.61 / 20.59 (1) | 7.09 / 26.67 (2) | 6.36 / 14.29 (0) | 7.33 / 22.06 (2) | 10.06 / 34.05 (1) |
+| scroll down, 10 rows a frame | 4.75 / 5.77 (0) | 10.59 / 12.67 (0) | 4.59 / 5.35 (0) | 10.07 / 12.34 (0) | 10.8 / 13.17 (0) |
+| scroll down, a page a frame | 7.07 / 8.86 (0) | 7.53 / 9.8 (0) | 4.74 / 5.54 (0) | 7.46 / 9.16 (0) | 8.4 / 10.75 (0) |
+| scroll up, a page a frame | 5.28 / 6.24 (0) | 10.58 / 12.84 (0) | 6.79 / 9.38 (0) | 11.97 / 14.64 (0) | 12.12 / 14.48 (0) |
+| scroll up, 2 rows a frame | 4.39 / 6.13 (0) | 7.1 / 8.43 (0) | 4.5 / 5.23 (0) | 7.45 / 9.02 (0) | 11.98 / 15.23 (0) |
+| jump to the end (ms) | 7 | 10.3 | 5.5 | 16.1 | 18.2 |
+| typing at the end | 6.46 / 8.22 (0) | 13.2 / 16.31 (0) | 8.01 / 8.84 (0) | 9.46 / 12.55 (0) | 8.29 / 14.93 (0) |
+| **5 MB, one line, wrapped at the prose measure** | | | | | |
+| open (ms) | 102 | 165 | 84 | 164 | 180 |
+| scroll down, 2 rows a frame | 5.01 / 8.49 (0) | 7.94 / 13.39 (0) | 4.79 / 22.48 (1) | 8.55 / 23.48 (2) | 11.59 / 29.54 (1) |
+| scroll down, 10 rows a frame | 6.01 / 9.73 (0) | 11.23 / 13.15 (0) | 5.51 / 5.9 (0) | 12.37 / 15.82 (0) | 13.32 / 15.92 (0) |
+| scroll down, a page a frame | 11.78 / 13.46 (0) | 15.33 / 17.17 (12) | 10.26 / 11.03 (0) | 17.33 / 21.74 (167) | 19.72 / 25.64 (237) |
+| scroll up, a page a frame | 10.85 / 142.31 (1) | 13.31 / 182.44 (4) | 10.96 / 127.88 (1) | 16.82 / 232.54 (134) | 19.16 / 257.26 (234) |
+| scroll up, 2 rows a frame | 4.67 / 5.36 (0) | 6.53 / 9.61 (0) | 5.43 / 6.02 (0) | 8.44 / 10.26 (0) | 12.15 / 14.59 (0) |
+| jump to the end (ms) | 343.3 | 493.1 | 374.8 | 586.9 | 653.3 |
+| typing at the end | 8.57 / 9.99 (0) | 12.69 / 19.99 (36) | 6.06 / 12.23 (0) | 7.6 / 24.68 (4) | 8.62 / 28.64 (4) |
+| **5 MB, one line, not wrapped** | | | | | |
+| open (ms) | 112 | 148 | 116 | 133 | 186 |
+| scroll down, 2 rows a frame | 4.14 / 5.34 (0) | 8.32 / 20.81 (1) | 4.77 / 16.6 (0) | 9.36 / 19.9 (2) | 10.52 / 28.24 (1) |
+| scroll down, 10 rows a frame | 4.18 / 4.63 (0) | 5.78 / 6.36 (0) | 6.78 / 10.54 (0) | 6.54 / 7.76 (0) | 7.48 / 12.42 (0) |
+| scroll down, a page a frame | 6.65 / 8.29 (0) | 8.18 / 10.04 (0) | 4.8 / 5.25 (0) | 9.09 / 11.09 (0) | 7.62 / 17.17 (1) |
+| scroll up, a page a frame | 4.45 / 5.1 (0) | 5.42 / 6.61 (0) | 4.8 / 8.15 (0) | 6.74 / 7.74 (0) | 10.09 / 11.56 (0) |
+| scroll up, 2 rows a frame | 4.39 / 5.69 (0) | 5.18 / 8.11 (0) | 6.85 / 7.9 (0) | 10.02 / 11.44 (0) | 7.21 / 17.49 (3) |
+| jump to the end (ms) | 4.5 | 5.8 | 5.3 | 4.1 | 7.6 |
+| typing at the end | 5.2 / 7.26 (0) | 5.12 / 6.24 (0) | 6.69 / 7.94 (0) | 3.61 / 4.33 (0) | 3.96 / 4.78 (0) |
+| **100 MB, short lines, two views of one state** | | | | | |
+| typing in one | 7.47 / 15.18 (0) | 9.8 / 14.01 (0) | 7.31 / 14.25 (0) | 9.46 / 48.96 (6) | 6.2 / 47.64 (6) |
+
+C1 and C2 ran while other programs kept the machine busy (ten Python processes, Ghostscript, another app's renderer;
+load average 8 to 16), so they are not comparable with the rest. **What C's change is worth**, measured paired (one
+window, typing at the end of the file in alternating blocks of 50 keystrokes, 300 each way, load average about 27):
+the 100 MB file 8.3 ms median (p95 23.8) with only the changed rows put on the canvas, against 11.8 (p95 18.7) with the
+whole frame; the 5 MB line 8.5 (9.5) against 12.3 (13.8). Two views of one state: typing in one, both repainted, the
+other showing the text in every run. Drawing every frame whole (`no-blit`, build A, load 5.7 to 4.5): the 5 MB line
+wrapped, 2 rows a frame, 12.7 ms median against 4.8 to 8.0 for A and B; on the 100 MB file no difference outside the
+noise. The earliest version of the spike, drawing straight onto the canvas with no row index, typed at 11 to 13 ms on
+the 100 MB file and took about 2 s a keystroke on the 5 MB line wrapped.
+
+**Against §6's criteria:**
+
+1. **Pass, with one case to watch.** Open: the 100 MB file in 0.37 to 0.77 s, the 5 MB line in 0.08 to 0.19 s, the
+   window and first paint included. Scrolling: in the quietest runs (A1, B1), every speed has a median frame of 4 to
+   12 ms and at most 1 frame of 240 over budget: a single frame, or the first scroll up from the middle of the 5 MB
+   line, which wraps the line's beginning once (130 to 260 ms in every run). The case to watch is the 5 MB line
+   wrapped scrolled a page a frame (a screen of full rows drawn each frame, the most text a frame holds: about 3,500
+   characters): 10 to 15 ms median at moderate load, with 12 frames of 240 over in A3, and over budget in most frames
+   (17 to 20 ms median) while the machine was busy (C1, C2). Its cost is drawing that much text on the processor;
+   whether Skia would draw it faster is not measured.
+2. **Pass.** Typing at the end of the 100 MB file: a median of 6.5 to 14 ms in every run, 8.3 to 10.7 for build C
+   under heavy load; at most 5 of 300 keystrokes over budget except one run of build A (13, during contention). The
+   model and the layout take about 0.2 ms of it, the frame drawn in an image about 2 ms; the rest is putting it on the
+   window.
+3. **Recorded, not passed: committed text works, composition is not shown inline.** `ime-probe.rkt` calls on the
+   canvas's view, in-process, what an input method calls: `setMarkedText:` ("にほんご") is accepted and reported
+   (`hasMarkedText`), but the composition never reaches the view: `racket/gui` treats it as a dead key and shows it
+   in a floating panel of its own (`mred/private/wx/cocoa/window.rkt`); `insertText:` ("日本語") arrives as characters
+   and the document becomes "契約書: 日本語". By reading the same file, the candidate window is placed at the view's
+   corner, not at the caret (`firstRectForCharacterRange:` returns the view's origin). Not tried: a person typing with
+   the Japanese input method. The gap is in `racket/gui`, as §6 said; inline composition needs the canvas's view to
+   answer the input method itself (marked text drawn by the view, the caret's rectangle reported), which Phase 3 must
+   build before Japanese users can type in it.
+4. **Pass** (tests): rows wrap at the prose measure with `centered-inset`'s inset; a fold is drawn as a placeholder,
+   the caret steps over it both ways, and it maps through edits.
+5. Dropped (§6).
+6. **Pass** (tests and the benchmark): two views of one state, an edit in either followed by the other, each keeping
+   its own scroll position.
+
+**Deferred** (to Phase 3 unless said): a horizontal scroll when unwrapped (the caret past the view's width is not shown);
+selecting with the mouse, the clipboard, undo keys; inline composition (criterion 3); the appearance changing while a
+view is shown repaints only on the next full frame; one-time costs: jumping to the end of the 5 MB line wrapped lays out
+the whole line (0.34 to 0.65 s), and the first scroll up from the middle of it wraps the line's beginning (130 to 260 ms)
+(a background layout pass would hide both); mixed Latin and CJK rows; the two frame images (about 2200 by 1700 pixels
+each at 2x, 15 MB each); collections of 10 to 110 ms over a run, spread over frames (a few frames over budget held
+one); `row-index-map!` visits every line laid out so far (O(lines) a change; 0.03 ms after 12,000); and a run with the
+window in front at full size (`front`), which only the owner can make.
 
 **The chrome (large; starts after Phase 2 passes, owner 2026-12-13).** Rackmac's own controls on the drawing layer
 (buttons, text fields, lists, tabs, in-window menus, focus and Tab order, hover, scrolling), then the window's chrome
