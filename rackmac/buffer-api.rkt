@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The buffer functions of rackmac/api (docs/TEXT-ENGINE-DESIGN.md, Phase 0, "the seam";
 ;; docs/PLATFORM-DESIGN.md §9.2, M5): what an extension uses to read and change a document's text,
-;; as functions over positions that never mention the engine underneath. Today that engine is
-;; Racket's text% (buffer.rkt); the functions are the contract a later engine must keep, so an
+;; as functions over positions that never mention the engine underneath: Racket's text% (buffer.rkt),
+;; or the new engine's state (rackmac/text-engine/, §8 Phase 3), which keeps the same contract, so an
 ;; extension that uses only these never calls a text% method with `send`.
 ;;
 ;; Positions are character offsets from 0, aligned with `buffer-string` (a decoration snip counts as
@@ -21,7 +21,8 @@
 ;; These are the first exports of the API checked by contracts (racket/contract), so a wrong argument
 ;; is reported against the extension that passed it, not inside Rackmac.
 (require racket/class racket/contract
-         "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt")
+         "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt"
+         (only-in "text-lib.rkt" changes-map-pos))
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -57,66 +58,93 @@
   [marker-side (-> marker? (or/c 'before 'after))]
   [delete-marker! (-> marker? void?)]))
 
-;; ---- which buffers ----------------------------------------------------------------------------
+;; ---- which buffers, and the two engines ------------------------------------------------------
+;; A buffer argument is a tab (a buffer%) or, as `(current-document)` gives it, its document. The
+;; functions below work on a "target": the tab itself when its text is its own text% (buffer.rkt), or
+;; its document when that is text in the new engine (document.rkt's text-model<%>, rackmac/text-engine/),
+;; whose tab holds no copy of the text. The primitives just below are the only places that tell the
+;; two apart; every function after them is written once, over these.
 
+(define (engine-of b)
+  (cond [(is-a? b text-model<%>) b]
+        [(is-a? b buffer%) (text-model-document b)]
+        [else #f]))
+(define (tab-of x) (if (is-a? x text-model<%>) (send x get-tab) x))
+
+;; The target for b, or an error naming `who`.
 (define (check-buffer who b)
-  (unless (text-buffer? b)
-    (raise-argument-error who (if (is-a? b buffer%)
-                                  "a buffer that is text (this tab's document is owned by a model, not text)"
-                                  "a buffer")
-                          b))
-  b)
+  (cond
+    [(engine-of b) => values]
+    [(text-buffer? b) b]
+    [else
+     (raise-argument-error who (if (is-a? b buffer%)
+                                   "a buffer that is text (this tab's document is owned by a model, not text)"
+                                   "a buffer")
+                           b)]))
 
-(define (check-range who b start end)
-  (define n (send b last-position))
+(define (engine? x) (is-a? x text-model<%>))
+(define (len x) (if (engine? x) (send x text-length) (send x last-position)))
+(define (line-count x) (if (engine? x) (send x text-line-count) (add1 (send x last-paragraph))))
+(define (pos->line x pos) (if (engine? x) (send x text-position->line pos) (add1 (send x position-paragraph pos))))
+(define (line-start x line) (if (engine? x) (send x text-line-start line) (send x paragraph-start-position (sub1 line))))
+(define (line-end x line) (if (engine? x) (send x text-line-end line) (send x paragraph-end-position (sub1 line))))
+
+(define (check-range who x start end)
+  (define n (len x))
   (unless (<= start end n)
     (raise-arguments-error who "the range is not inside the buffer's text"
                            "start" start "end" end "buffer length" n)))
 
 ;; ---- reading ----------------------------------------------------------------------------------
 
-(define (buffer-path [b (current-buffer)]) (send (check-buffer 'buffer-path b) get-path))
+(define (buffer-path [b (current-buffer)]) (send (tab-of (check-buffer 'buffer-path b)) get-path))
 (define (buffer-read-only-reason [b (current-buffer)])
-  (send (check-buffer 'buffer-read-only-reason b) read-only-reason))
-(define (buffer-length [b (current-buffer)]) (send (check-buffer 'buffer-length b) last-position))
+  (send (tab-of (check-buffer 'buffer-read-only-reason b)) read-only-reason))
+(define (buffer-length [b (current-buffer)]) (len (check-buffer 'buffer-length b)))
 
 ;; The text between two positions, aligned with buffer-string.
 (define (buffer-substring start end [b (current-buffer)])
-  (check-buffer 'buffer-substring b)
-  (check-range 'buffer-substring b start end)
-  (send b document-text start end #:keep-positions? #t))
+  (define x (check-buffer 'buffer-substring b))
+  (check-range 'buffer-substring x start end)
+  (send x document-text start end #:keep-positions? #t))
 
 ;; ---- changing ---------------------------------------------------------------------------------
 
-;; Why an edit would be refused, or #f: the document is read-only, its text is locked (derived text),
-;; or its Language's edit guard (a Docling page's item heads) declines it. text% would drop such an
-;; edit without a word, so the caller is told instead.
-(define (edit-refused? b start end str)
-  (or (send b read-only-reason)
-      (send b is-locked?)
-      (and (< start end) (not (send b can-delete? start (- end start))))
-      (and (positive? (string-length str)) (not (send b can-insert? start (string-length str))))))
+;; Why an edit would be refused, or #f: the document is read-only, its text is locked (derived text,
+;; a page the app wrote), or its Language's edit guard (a Docling page's item heads) declines it.
+;; text% would drop such an edit without a word, so the caller is told instead.
+(define (edit-refused? x start end str)
+  (if (engine? x)
+      (send x edit-refusal)
+      (or (send x read-only-reason)
+          (send x is-locked?)
+          (and (< start end) (not (send x can-delete? start (- end start))))
+          (and (positive? (string-length str)) (not (send x can-insert? start (string-length str)))))))
 
 ;; Replaces the text from start to end with str as one undo step. #t if it was made, #f if the
-;; document refused it (read-only, locked or guarded), in which case nothing changed.
+;; document refused it (read-only, locked or guarded), in which case nothing changed. The selection
+;; maps through the edit (a caret after the range moves with it), as text%'s positional insert does.
 (define (replace-range! start end str [b (current-buffer)])
-  (check-buffer 'replace-range! b)
-  (check-range 'replace-range! b start end)
+  (define x (check-buffer 'replace-range! b))
+  (check-range 'replace-range! x start end)
   (cond
-    [(edit-refused? b start end str) #f]
+    [(edit-refused? x start end str) #f]
+    [(engine? x) (send x text-replace! start end str)]
     [else
      (call-with-edit-group
       (lambda ()
-        (when (< start end) (send b delete start end))
-        (unless (string=? str "") (send b insert str start)))
-      b)
+        (when (< start end) (send x delete start end))
+        (unless (string=? str "") (send x insert str start)))
+      x)
      #t]))
 
-;; Runs thunk; every edit it makes to b is one undo step. Returns what thunk returns.
+;; Runs thunk; every edit it makes to b is one undo step (in the new engine, one transaction: what
+;; reads the text inside it sees the edits so far, and the views hear of them once, at the end).
+;; Groups nest. Returns what thunk returns.
 (define (call-with-edit-group thunk [b (current-buffer)])
-  (check-buffer 'call-with-edit-group b)
-  (send b begin-edit-sequence)
-  (dynamic-wind void thunk (lambda () (send b end-edit-sequence))))
+  (define x (check-buffer 'call-with-edit-group b))
+  (send x begin-edit-sequence)
+  (dynamic-wind void thunk (lambda () (send x end-edit-sequence))))
 
 ;; ---- the selection ----------------------------------------------------------------------------
 
@@ -124,14 +152,15 @@
 (define (buffer-selection-end [b (current-buffer)]) (send (check-buffer 'buffer-selection-end b) get-end-position))
 
 (define (buffer-selection [b (current-buffer)])
-  (check-buffer 'buffer-selection b)
-  (values (send b get-start-position) (send b get-end-position)))
+  (define x (check-buffer 'buffer-selection b))
+  (values (send x get-start-position) (send x get-end-position)))
 
 ;; Selects from start to end; start = end puts the caret there.
 (define (set-buffer-selection! start end [b (current-buffer)])
-  (check-buffer 'set-buffer-selection! b)
-  (check-range 'set-buffer-selection! b start end)
-  (send b set-position start end))
+  (define x (check-buffer 'set-buffer-selection! b))
+  (check-range 'set-buffer-selection! x start end)
+  (send x set-position start end)
+  (void))
 
 ;; Types str at the caret, replacing the selection; the caret ends after it. #f-less: a document that
 ;; refuses the edit (read-only, locked, guarded) drops it without a word, as typing does.
@@ -147,38 +176,40 @@
 ;; Moves the caret one `unit` toward `dir`, extending the selection when extend? is true. A caret
 ;; move, not an edit.
 (define (move-caret! dir extend? unit [b (current-buffer)])
-  (send (check-buffer 'move-caret! b) move-position dir (and extend? #t) unit))
+  (define x (check-buffer 'move-caret! b))
+  (if (engine? x)
+      (send x text-move-caret! dir (and extend? #t) unit)
+      (send x move-position dir (and extend? #t) unit)))
 
 ;; ---- lines, numbered from 1 (a line is what ends at a line break, not a wrapped row) -----------
 
-(define (buffer-line-count [b (current-buffer)])
-  (add1 (send (check-buffer 'buffer-line-count b) last-paragraph)))
+(define (buffer-line-count [b (current-buffer)]) (line-count (check-buffer 'buffer-line-count b)))
 
 (define (buffer-position->line pos [b (current-buffer)])
-  (check-buffer 'buffer-position->line b)
-  (check-range 'buffer-position->line b pos pos)
-  (add1 (send b position-paragraph pos)))
+  (define x (check-buffer 'buffer-position->line b))
+  (check-range 'buffer-position->line x pos pos)
+  (pos->line x pos))
 
-(define (check-line who b line)
-  (define n (add1 (send b last-paragraph)))
+(define (check-line who x line)
+  (define n (line-count x))
   (unless (<= 1 line n)
     (raise-arguments-error who "no such line (lines are numbered from 1)" "line" line "lines" n)))
 
 ;; Where line `line` starts, and where it ends (before its line break).
 (define (buffer-line-start line [b (current-buffer)])
-  (check-buffer 'buffer-line-start b)
-  (check-line 'buffer-line-start b line)
-  (send b paragraph-start-position (sub1 line)))
+  (define x (check-buffer 'buffer-line-start b))
+  (check-line 'buffer-line-start x line)
+  (line-start x line))
 
 (define (buffer-line-end line [b (current-buffer)])
-  (check-buffer 'buffer-line-end b)
-  (check-line 'buffer-line-end b line)
-  (send b paragraph-end-position (sub1 line)))
+  (define x (check-buffer 'buffer-line-end b))
+  (check-line 'buffer-line-end x line)
+  (line-end x line))
 
 ;; Moves the caret to the start of line n, clamped to the lines there are.
 (define (goto-line! n [b (current-buffer)])
-  (check-buffer 'goto-line! b)
-  (send b set-position (send b paragraph-start-position (max 0 (min (send b last-paragraph) (sub1 n))))))
+  (define x (check-buffer 'goto-line! b))
+  (send x set-position (line-start x (max 1 (min (line-count x) n)))))
 
 ;; The text of line `line`, as buffer-substring reads it.
 (define (buffer-line-text line [b (current-buffer)])
@@ -187,11 +218,11 @@
 ;; The first and last line the selection covers; a selection that ends at the very start of a line
 ;; does not count that line.
 (define (buffer-selected-lines [b (current-buffer)])
-  (check-buffer 'buffer-selected-lines b)
-  (define s (send b get-start-position))
-  (define e (send b get-end-position))
-  (define e* (if (and (> e s) (= e (send b paragraph-start-position (send b position-paragraph e)))) (sub1 e) e))
-  (values (add1 (send b position-paragraph s)) (add1 (send b position-paragraph e*))))
+  (define x (check-buffer 'buffer-selected-lines b))
+  (define s (send x get-start-position))
+  (define e (send x get-end-position))
+  (define e* (if (and (> e s) (= e (line-start x (pos->line x e)))) (sub1 e) e))
+  (values (pos->line x s) (pos->line x e*)))
 
 ;; ---- the whole text, and the view's wrapping ---------------------------------------------------
 
@@ -199,36 +230,77 @@
 ;; log), not for what a person edits. Not an edit: no undo step, no change report, the buffer reads as
 ;; unmodified, the caret at the start, and the text locked.
 (define (set-buffer-text! str [b (current-buffer)])
-  (check-buffer 'set-buffer-text! b)
-  (send b lock #f)
-  (send b erase)
-  (send b insert str)
-  (send b set-position 0)
-  (send b set-modified #f)
-  (send b lock #t))
+  (define x (check-buffer 'set-buffer-text! b))
+  (cond
+    [(engine? x) (send x set-text! str)]
+    [else
+     (send x lock #f)
+     (send x erase)
+     (send x insert str)
+     (send x set-position 0)
+     (send x set-modified #f)
+     (send x lock #t)]))
 
-(define (buffer-word-wrap? [b (current-buffer)]) (and (send (check-buffer 'buffer-word-wrap? b) auto-wrap) #t))
+(define (buffer-word-wrap? [b (current-buffer)])
+  (define x (check-buffer 'buffer-word-wrap? b))
+  (and (if (engine? x) (send x word-wrap?) (send x auto-wrap)) #t))
 (define (set-buffer-word-wrap! on? [b (current-buffer)])
-  (send (check-buffer 'set-buffer-word-wrap! b) auto-wrap (and on? #t))
+  (define x (check-buffer 'set-buffer-word-wrap! b))
+  (if (engine? x) (send x set-word-wrap! (and on? #t)) (send x auto-wrap (and on? #t)))
   (void))
 
 ;; ---- markers ----------------------------------------------------------------------------------
+;; buffer: the tab. doc: the new engine's document the position was last mapped in, or #f for the
+;; tab's own text%. In text%, 'text-edited reports each insertion and deletion (map-position below).
+;; In the new engine, the document tells each change set it applies, an edit group's edits one by
+;; one (text-engine/document.rkt's add-changes-watcher!), and the marker maps with changes-map-pos.
+;; When the tab's text moves to another document (a reload or a backup restored builds a new one;
+;; leaving the engine's Language puts the text into text%), that is a whole-text replacement: the
+;; next read puts the marker at the start, or the end for 'after, as the contract says.
 
-(struct marker ([pos #:mutable] buffer side) #:authentic)
+(struct marker ([pos #:mutable] buffer side [doc #:mutable]) #:authentic)
 
-(define marker-tables (make-weak-hasheq))   ; buffer -> (weak hasheq marker -> #t)
+(define marker-tables (make-weak-hasheq))   ; tab -> (weak hasheq marker -> #t)
+(define watched (make-weak-hasheq))         ; engine document -> its watcher (so it is made once)
 
 (define (markers-of b) (hash-ref marker-tables b #f))
 
+(define (watch! d)
+  (unless (hash-ref watched d #f)
+    (define tab (send d get-tab))
+    (define (w cs)
+      (define t (markers-of tab))
+      (when t
+        (for ([m (in-list (hash-keys t))])
+          (define p (marker-pos m))
+          (when (and p (eq? (marker-doc m) d))
+            (set-marker-pos! m (changes-map-pos cs p #:side (marker-side m)))))))
+    (hash-set! watched d w)
+    (send d add-changes-watcher! w)))
+
 (define (make-marker pos [b (current-buffer)] #:side [side 'before])
-  (check-buffer 'make-marker b)
-  (check-range 'make-marker b pos pos)
-  (define m (marker pos b side))
-  (hash-set! (or (markers-of b) (let ([t (make-weak-hasheq)]) (hash-set! marker-tables b t) t)) m #t)
+  (define x (check-buffer 'make-marker b))
+  (check-range 'make-marker x pos pos)
+  (define tab (tab-of x))
+  (define d (and (engine? x) x))
+  (when d (watch! d))
+  (define m (marker pos tab side d))
+  (hash-set! (or (markers-of tab) (let ([t (make-weak-hasheq)]) (hash-set! marker-tables tab t) t)) m #t)
   m)
 
 ;; #f once the marker is deleted.
-(define (marker-position m) (marker-pos m))
+(define (marker-position m)
+  (define p (marker-pos m))
+  (cond
+    [(not p) #f]
+    [else
+     (define tab (marker-buffer m))
+     (define d (engine-of tab))
+     (unless (eq? d (marker-doc m))          ; the text moved to another document: replaced whole
+       (set-marker-doc! m d)
+       (when d (watch! d))
+       (set-marker-pos! m (if (eq? (marker-side m) 'after) (if d (send d text-length) (send tab last-position)) 0)))
+     (marker-pos m)]))
 (define (delete-marker! m)
   (define t (markers-of (marker-buffer m)))
   (when t (hash-remove! t m))
@@ -250,6 +322,7 @@
              (when t
                (for ([m (in-list (hash-keys t))])
                  (define p (marker-pos m))
-                 (when p (set-marker-pos! m (map-position p (marker-side m) s old-end new-len)))))))
+                 (when (and p (not (marker-doc m)))
+                   (set-marker-pos! m (map-position p (marker-side m) s old-end new-len)))))))
 
 (module+ test-internals (provide map-position))

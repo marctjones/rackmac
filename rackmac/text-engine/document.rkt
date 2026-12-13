@@ -13,7 +13,8 @@
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base
-         "view.rkt" "layout.rkt" "../text-lib.rkt"
+         "view.rkt" "layout.rkt"
+         (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
          (only-in "../theme.rkt" prose-face mono-face font-size)
@@ -48,6 +49,20 @@
     (define mirroring? #f)             ; the tab's flag is being set from here: not the person's doing
     (define version 0)
     (define view #f)
+    (define locked? #f)                ; set-text!'s read-only page: no edit applies
+    ;; An edit group (begin-edit-sequence ... end-edit-sequence): the edits apply to `pending`, a
+    ;; state only this document sees, so what reads the text inside the group sees them; the group's
+    ;; end dispatches ONE transaction, from group-start to pending, so it is one history step and
+    ;; the views and watchers hear of it once. group-changes: the change sets applied, newest first.
+    (define group-depth 0)
+    (define group-start #f)
+    (define pending #f)
+    (define group-changes '())
+    (define flushing? #f)
+    ;; Procedures called with each change set applied to the text, in order: each edit of a group
+    ;; as it is made (not the group's one transaction), each other transaction as it commits. The
+    ;; seam's markers map through these (buffer-api.rkt), so they move exactly as on text%.
+    (define changes-watchers '())
 
     ;; ---- what the view and the readers use ----
     (define/public (get-tab) tab)
@@ -55,7 +70,7 @@
     (define/public (get-state) (shared-doc-state sd))
     (define/public (current-view) view)
     (define/public (document-capabilities) '(text-model))
-    (define (st) (shared-doc-state sd))
+    (define (st) (or pending (shared-doc-state sd)))
     (define (txt) (editor-state-text (st)))
     (define (main) (selection-main (editor-state-selection (st))))
 
@@ -64,9 +79,94 @@
     (define/public (text-selection) (let ([m (main)]) (cons (sel-range-from m) (sel-range-to m))))
     (define/public (text-position->line pos) (text-offset->line (txt) (max 0 (min pos (text-length)))))
     (define/public (text-line-start line) (text-line->offset (txt) line))
+    (define/public (text-line-end line) (text-line-end* (txt) line))
+    (define/public (text-line-count) (text-line-count* (txt)))
+    (define/public (add-changes-watcher! proc) (set! changes-watchers (append changes-watchers (list proc))))
+    (define/public (remove-changes-watcher! proc) (set! changes-watchers (remq proc changes-watchers)))
+    (define (tell-changes! cs) (for ([w (in-list changes-watchers)]) (w cs)))
+    ;; Whether an edit would be refused: the tab is read-only, or the text is a locked page.
+    (define/public (edit-refusal) (or (read-only-reason) (and locked? "This page cannot be edited.")))
+    ;; Replaces from s to e with str as one undo step (inside a group, part of the group's), the
+    ;; selection mapped through it as text%'s positional insert maps it. #t if made.
+    (define/public (text-replace! s e str)
+      (cond
+        [(edit-refusal) #f]
+        [else
+         (apply-tr! (make-transaction (st) #:changes (list (list s e str))
+                                      #:annotations (list (cons user-event-annotation 'input))))
+         #t]))
+    ;; Moves the caret as an arrow key does: dir 'left 'right 'up 'down, unit 'simple 'word 'line
+    ;; 'page; extend? keeps the selection's anchor. Through the view when there is one (rows, pages);
+    ;; without one, by characters, words and lines of the text.
+    (define/public (text-move-caret! dir extend? unit)
+      (cond
+        [(and view (not pending))
+         (define code (case dir
+                        [(left right) dir]
+                        [(up) (if (eq? unit 'page) 'prior 'up)]
+                        [else (if (eq? unit 'page) 'next 'down)]))
+         (define by (if (memq dir '(left right)) (case unit [(word) 'word] [(line) 'line] [else 'char]) 'char))
+         (send view handle-key! code #:extend? extend? #:by by)
+         (void)]
+        [else
+         (define m (main))
+         (define c (sel-range-head m))
+         (define t (txt))
+         (define len (text-length))
+         (define line (text-position->line c))
+         (define (column-on l) (min (+ (text-line-start l) (- c (text-line-start line))) (text-line-end l)))
+         (define target
+           (case dir
+             [(left) (case unit [(word) (word-boundary t c -1)] [(line) (text-line-start line)] [else (max 0 (sub1 c))])]
+             [(right) (case unit [(word) (word-boundary t c 1)] [(line) (text-line-end line)] [else (min len (add1 c))])]
+             [(up) (if (> line 1) (column-on (if (eq? unit 'page) (max 1 (- line 20)) (sub1 line))) 0)]
+             [else (if (< line (text-line-count)) (column-on (if (eq? unit 'page) (min (text-line-count) (+ line 20)) (add1 line))) len)]))
+         (apply-tr! (make-transaction (st) #:selection (if extend? (selection-single (sel-range-anchor m) target) (selection-cursor target))))]))
+    ;; The word (or run of spaces or punctuation) around pos on its line, as a double click takes
+    ;; it: buffer.rkt's word-bounds-at for this document.
+    (define/public (word-bounds-at pos)
+      (define line (text-position->line pos))
+      (define ls (text-line-start line))
+      (define text (document-text ls (text-line-end line)))
+      (define len (string-length text))
+      (cond
+        [(zero? len) (values pos pos)]
+        [else
+         (define off (- pos ls))
+         (define (class-at i)
+           (and (>= i 0) (< i len)
+                (let ([ch (string-ref text i)])
+                  (cond [(or (char-alphabetic? ch) (char-numeric? ch) (eqv? ch #\_)) 'word]
+                        [(char-whitespace? ch) 'space] [else 'punct]))))
+         (define left (class-at (sub1 off)))
+         (define right (class-at off))
+         (define i (cond [(eq? right 'word) off] [(eq? left 'word) (sub1 off)] [right off] [else (sub1 off)]))
+         (define cls (class-at i))
+         (define s (let loop ([j i]) (if (eq? (class-at (sub1 j)) cls) (loop (sub1 j)) j)))
+         (define e (let loop ([j i]) (if (eq? (class-at (add1 j)) cls) (loop (add1 j)) (add1 j))))
+         (values (+ ls s) (+ ls e))]))
+    ;; Word Wrap: at the prose measure, or not at all.
+    (define/public (word-wrap?) wrap?)
+    (define/public (set-word-wrap! on?)
+      (set! wrap? (and on? #t))
+      (when view (send view set-wrapping! wrap? #f)))
+    ;; seam's set-buffer-text!: the document becomes a read-only page holding exactly str. Not an
+    ;; edit: no undo step (the history starts again), unmodified, the caret at the start, locked.
+    (define/public (set-text! str)
+      (end-group-now!)
+      (define old (st))
+      (define tr (make-transaction old #:changes (list (list 0 (editor-state-length old) str))
+                                   #:selection (selection-cursor 0)
+                                   #:annotations (list (cons add-to-history-annotation #f))))
+      (set! locked? #f)
+      (doc-dispatch! sd tr)
+      (note-saved!)
+      (note-modified!)
+      (set! locked? #t))
 
     ;; ---- after every change ----
     (define (on-change old new tr)
+      (when (and (transaction-doc-changed? tr) (not flushing?)) (tell-changes! (transaction-changes tr)))
       (when (transaction-doc-changed? tr)
         ;; typing joined to the step that was saved changes the text but not the step: the saved
         ;; text is then no step of the history, and no undo returns to it
@@ -79,7 +179,7 @@
       (run-hook 'status-changed))
     (doc-watch! sd on-change)
     (define (edit-allowed?)
-      (define why (read-only-reason))
+      (define why (edit-refusal))
       (when why (message "~a" why))
       (not why))
 
@@ -88,12 +188,42 @@
     (define (replace! s e str #:event [event 'input])
       (define len (text-length))
       (define s* (max 0 (min s len))) (define e* (max s* (min e len)))
-      (doc-dispatch! sd (make-transaction (st) #:changes (list (list s* e* str))
-                                          #:selection (selection-cursor (+ s* (string-length str)))
-                                          #:annotations (list (cons user-event-annotation event)))))
+      (apply-tr! (make-transaction (st) #:changes (list (list s* e* str))
+                                   #:selection (selection-cursor (+ s* (string-length str)))
+                                   #:annotations (list (cons user-event-annotation event)))))
     (define (select! s e)
       (define len (text-length))
-      (doc-dispatch! sd (make-transaction (st) #:selection (selection-single (max 0 (min s len)) (max 0 (min e len))))))
+      (apply-tr! (make-transaction (st) #:selection (selection-single (max 0 (min s len)) (max 0 (min e len))))))
+
+    ;; Every edit and selection change from outside the view goes here: inside a group to the
+    ;; pending state (the change set told to the watchers at once), otherwise to the shared document.
+    (define (apply-tr! tr)
+      (cond
+        [pending
+         (when (and (transaction-doc-changed? tr) (edit-refusal)) (message "~a" (edit-refusal)))
+         (unless (and (transaction-doc-changed? tr) (edit-refusal))
+           (set! pending (apply-transaction pending tr))
+           (when (transaction-doc-changed? tr)
+             (set! group-changes (cons (transaction-changes tr) group-changes))
+             (tell-changes! (transaction-changes tr))))]
+        [else (doc-dispatch! sd tr)]))
+    ;; The group's end: one transaction from where it started to where its edits left the text and
+    ;; the selection. Nothing when the group changed nothing.
+    (define (end-group-now!)
+      (when pending
+        (define start group-start)
+        (define end pending)
+        (define cs (changes-compose* (editor-state-length start) (reverse group-changes)))
+        (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
+        (define sel (editor-state-selection end))
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)))
+          (set! flushing? #t)
+          (dynamic-wind void
+                        (lambda ()
+                          (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
+                                                              #:annotations (list (cons user-event-annotation 'input)))))
+                        (lambda () (set! flushing? #f)))
+          (when view (send view refresh)))))
 
     ;; ---- document<%> ----
     (define/public (get-start-position) (sel-range-from (main)))
@@ -118,9 +248,11 @@
     (define/public (can-undo?) (history-can-undo? (state-history (st))))
     (define/public (can-redo?) (history-can-redo? (state-history (st))))
     (define/public (undo)
+      (end-group-now!)
       (define tr (and (edit-allowed?) (undo-transaction (st))))
       (when tr (doc-dispatch! sd tr) (after-command-move!)))
     (define/public (redo)
+      (end-group-now!)
       (define tr (and (edit-allowed?) (redo-transaction (st))))
       (when tr (doc-dispatch! sd tr) (after-command-move!)))
     (define (after-command-move!) (when view (send view show-caret!) (send view refresh)))
@@ -188,14 +320,23 @@
     (define/public (typing-refusal) (read-only-reason))
     (define/public (take-focus!) (when view (send view focus)))
 
-    ;; Edits between these are separate undo steps for now (§8: grouping is the plan's).
-    (define/public (begin-edit-sequence . _) (void))
-    (define/public (end-edit-sequence . _) (void))
+    ;; Edits between these are one transaction and one undo step (above); they nest.
+    (define/public (begin-edit-sequence . _)
+      (when (zero? group-depth)
+        (set! group-start (shared-doc-state sd))
+        (set! pending group-start)
+        (set! group-changes '()))
+      (set! group-depth (add1 group-depth)))
+    (define/public (end-edit-sequence . _)
+      (when (positive? group-depth)
+        (set! group-depth (sub1 group-depth))
+        (when (zero? group-depth) (end-group-now!))))
+    (define/public (in-edit-group?) (positive? group-depth))
     ;; As text%'s, for the Edit commands' #:when (commands.rkt can-edit?).
     (define/public (can-do-edit-operation? op [recursive? #t])
       (cond
         [(memq op '(copy select-all)) #t]
-        [(read-only-reason) #f]
+        [(edit-refusal) #f]
         [(eq? op 'undo) (can-undo?)]
         [(eq? op 'redo) (can-redo?)]
         [else #t]))
