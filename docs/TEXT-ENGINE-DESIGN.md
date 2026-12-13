@@ -716,6 +716,92 @@ derived text (word count, Library search) must read through the seam instead. Fi
 session restore and recovery move onto the state. **Done when** the whole suite passes with the setting on and off, and a
 week of the owner's own use finds no lost text.
 
+**Phase 3, step 1, built 2026-12-13 on branch `claude/te-provider-3-7b74ea` (#537): plain text in the new engine.**
+Behind the setting `text-engine-plain-text` (off by default), a file that would open as plain text opens in the new
+engine, through §10.3's interface as it stands (`document-view<%>`, a codec, `attach-document!`), with **no copy of
+its text in the tab**.
+
+- **The document with no mirror.** `text-engine/document.rkt`'s `engine-document%` implements `document<%>`,
+  `document-view<%>`, the three methods core sends unchecked (`begin-edit-sequence`, `end-edit-sequence`,
+  `can-do-edit-operation?`) and a new interface, `text-model<%>` (`document.rkt`: `text-length`, `text-selection`,
+  `text-position->line`, `text-line-start`), over one `editor-state` in a shared document (`view.rkt`'s `shared-doc`,
+  now with watchers and a guard that refuses edits to a read-only tab). The tab's `text%` stays empty and locked; it
+  keeps what is not the text: path, Language, encoding and line endings, read-only reason, the modified flag. The
+  document keeps that flag in step as the table and `.docx` documents do, and runs `'text-changed` for the tab after
+  each edit (no `text%` edit does), which is what the word count, autosave and the status bar listen to. **Modified
+  is the undo tree's position**: unmodified exactly at the history node that was saved, so undoing back to it clears
+  the dot, as in `text%`.
+- **The readers, onto the seam.** `buffer-caret.rkt` (the leaf part of the seam, so low modules can use it) gains
+  `buffer-text` (any tab's text, wherever it is held), `buffer-line+column` and `text-model-document`, and
+  `buffer-selection-or-false` answers for a tab in the new engine. Moved onto them: the word count and Tools > Word
+  Count, the status bar's line and column (`status-defaults.rkt`), `text-first-read` (a panel or Settings reading an
+  open file), Compare with Disk, PDF and Word export, `buffer-string` and `selection-string` (`editor.rkt`), and
+  session restore's caret (`session.rkt`). The Library's search and index read files from disk, not tabs, so they
+  needed nothing. The `.docx` and CSV tabs keep their mirrors; Phase 4 removes them, and every reader moved here
+  already reads them correctly through `buffer-text`.
+- **How a file gets there.** A `#:sniff` cannot do it (it runs before `#:files` and would take Markdown and code), so
+  `buffer.rkt`'s `load-path!` asks a claimer (`set-plain-text-claimer!`) only when the file resolves to `text-mode`
+  and is not binary; `lang-plain-text.rkt` answers with its Language while the setting is on. That Language
+  (`plain-text-engine-mode`, "Plain Text (new engine)", a child of `text-mode`) has a codec: load decodes the bytes as
+  any text file is decoded (`fileio.rkt`) into a fresh document, and is safe to run again (a reload, a backup
+  restored: `load-path!` lets the old engine document go first); save encodes the state as the file was read.
+  **Leaving the Language** (Save As under a name another Language claims, or choosing another Language) puts the
+  text, selection and modified state into the tab's `text%` and lets the document go, so nothing is lost.
+- **Not claiming the `text` capability.** The engine's document answers `'(text-model)`, not `'(text)`: about 33 gates
+  test `text` and then send `text%` methods to the tab (the line tools, Find's highlights, spell check), which
+  would act silently on an empty, locked `text%`. They stay off for these tabs until the seam's functions dispatch to
+  the state (below).
+- **The view**, promoted from the spike into `rackmac/text-engine/` (`layout.rkt` unchanged, `view.rkt`;
+  `tools/text-view-spike/` keeps two shims, so its benchmark and tools run as before), with what Phase 2 deferred:
+  selecting with the mouse (click, drag with scrolling past the edge, double click a word, triple click a row,
+  Shift-click), Shift, Option (by word) and Command (by line, to the start or end) with the arrows, Home and End, Page
+  Up and Down, Option-Delete; the clipboard (as parameters, so tests never touch the system's); Undo and Redo through
+  `rackmac-text`'s history, with a time annotation so typing within 500 ms is one step; a sideways scroll when
+  unwrapped that follows the caret (drawn as a whole frame: the blit only moves up and down); and
+  `appearance-changed!`, which `'theme-changed` calls. Keys with Command, Control or Option that the view does not
+  take go to the tab's keymaps (as the grid and the `.docx` view do), so Save, Undo, Copy and Paste are the app's
+  commands acting on `current-document`. Plain text is drawn in the prose face, wrapped at the prose measure.
+- **The setting** is an ordinary `define-setting` (category "Experimental"), so the Settings window, which lists every
+  setting, shows it as a checkbox; nothing else was built for it. A tab already open keeps its engine until reopened.
+- **Inline Japanese composition** is unchanged from Phase 2's finding (criterion 3): committed text arrives through
+  `on-char`; the composition is shown in `racket/gui`'s own floating panel, not in the view. Nothing new was tried.
+- **Tests:** `tests/text-engine-plain-text-test.rkt` (21 cases, the setting on in the test): opening with no mirror;
+  the readers; the setting off; Markdown, code and binary files left alone; open, edit, save, close and reopen; CRLF,
+  BOM, Latin-1, no final newline and an empty file byte for byte; undo to the saved state; read-only; Save As to
+  `.md` and a Language change keeping unsaved text; reload and a backup restored; session restore's caret; the
+  view's motion, mouse, clipboard, undo, keys to commands, sideways scroll, appearance, and release on close.
+  `tests/text-view-spike-test.rkt` passes unchanged.
+- **Known gaps, for the owner's week of use:** Find's highlights, spell check and the line tools are gated off
+  (above); Find's stepping reads `document-text` and selects with `set-position`, both of which the document has, but
+  it was not checked; printing says it is not built; zoom does not reach the view; edits between `begin-edit-sequence` and
+  `end-edit-sequence` are separate undo steps; a backup of a Latin-1 file holding a character Latin-1 lacks fails as
+  Save does (with a codec the backup is the encoded bytes, `buffer.rkt`'s `backup-contents`); File > New makes a
+  `text%` tab (only opened files are claimed); the reload keeps no caret; no scroll bar; `rackmac/api`'s buffer
+  functions refuse these tabs, as they refuse any tab a model owns.
+
+**The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
+
+1. **The seam dispatches to the state.** `buffer-api.rkt`'s functions (length, substrings, `replace-range!`,
+   `call-with-edit-group` as one transaction with one history step, the selection, lines, `goto-line!`) and its
+   markers (mapped through each change set with `changes-map-pos`) work on a `text-model<%>` document; then the
+   document claims `text`, and the gates open feature by feature, the line tools first.
+2. **Find and its highlights.** `ui/find-bar.rkt` already reads `document-text` and steps with `set-position`; the
+   matches become a `mark` decoration set in a state field fed by the find bar, which the view draws under the text
+   (the view draws no `mark` decorations yet: that is this step's view work), so `find-highlight.rkt`'s paint hook
+   is not needed here.
+3. **Spell check.** A worker thread reads a snapshot (`editor-state-text` is immutable: nothing locks), returns
+   misspellings as ranges; a state field maps them through later changes and drops those an edit touched; the view
+   draws them as a `mark` decoration; the right-click menu's suggestions replace through a transaction.
+4. **Session restore and recovery onto the state.** Autosave snapshots the immutable text on the worker, not on the
+   GUI thread (today `'text-changed` → a timer → `backup-contents` encodes the whole text); the backup keeps the text
+   and its encoding apart, so a Latin-1 file's backup never fails; restore builds a state, with the caret.
+5. **Code files.** The code face, unwrapped; syntax coloring as `mark` decorations from the lexer over the changed
+   lines (`highlight.rkt`'s lexers, read through the state); indentation and Toggle Comment once step 1's `text` is
+   claimed. Then several views of one document (splits), which the state already allows.
+
+**Done when** (Phase 3's, above) the whole suite passes with the setting on and off and the owner's week finds no lost
+text; the owner's week is the check of this step too.
+
 **Phase 4: Markdown moves (large).** Folds and the front-matter summary become `replace` decorations (a section fold then survives an edit inside it),
 checkboxes become `replace` decorations with a click handler, image previews become widgets, and the formatted styles
 become `mark` decorations from the parser. Then `buffer%` stops being a `text%`, and the derived-text tabs of the `.docx` and
