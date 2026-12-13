@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The default status-bar segments: position, word/selection count, encoding, line ending,
 ;; Language and zoom. Registered through the same registry extensions use (rackmac/status.rkt).
-(require racket/class racket/string "status.rkt" "editor.rkt" "mode.rkt" "hook.rkt" "theme.rkt" "fileio.rkt"
+(require racket/class "buffer-caret.rkt" racket/string "status.rkt" "editor.rkt" "mode.rkt" "hook.rkt" "theme.rkt" "fileio.rkt"
          "command.rkt" "document-kind.rkt"        ; Tools > Word Count
          "md-view.rkt" "md-view-commands.rkt")   ; the view segment and the command it runs
 (provide word-count word-count-scans reset-word-count-scans! word-count-text)   ; test instrumentation
@@ -44,8 +44,9 @@
 (define (plural n word) (format "~a ~a~a" (with-thousands n) word (if (= n 1) "" "s")))
 
 (define (word-count-text b)
-  (define s (send b get-start-position))
-  (define e (send b get-end-position))
+  (define sel (buffer-selection-or-false b))
+  (define s (if sel (car sel) 0))
+  (define e (if sel (cdr sel) 0))
   (define text (if (> e s) (send b document-text s e) (send b document-text)))
   (define words (if (> e s) (count-words text) (word-count b)))
   (define lines (add1 (for/sum ([c (in-string text)]) (if (char=? c #\newline) 1 0))))
@@ -78,7 +79,8 @@
   #:command 'goto-line #:hint "Click to go to a line" #:priority 100)
 
 (define (line-col-text b)
-  (define pos (send b get-start-position))
+  (define sel (buffer-selection-or-false b))
+  (define pos (if sel (car sel) 0))
   (define para (send b position-paragraph pos))
   (define col (- pos (send b paragraph-start-position para)))
   (format "Ln ~a, Col ~a" (add1 para) (add1 col)))
@@ -86,7 +88,8 @@
 (add-status-segment! 'words
   (lambda ()
     (define b (current-buffer))
-    (define n (- (send b get-end-position) (send b get-start-position)))
+    (define sel (buffer-selection-or-false b))
+    (define n (if sel (- (cdr sel) (car sel)) 0))
     (cond [(> n 0) (format "~a selected" n)]
           [(prose-mode? (send b get-mode)) (format "~a words" (word-count b))]
           [else #f]))

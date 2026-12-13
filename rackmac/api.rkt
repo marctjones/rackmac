@@ -38,7 +38,7 @@
          insert-text replace-selection! delete-selection! move-caret! goto-line! set-buffer-text!
          buffer-word-wrap? set-buffer-word-wrap! buffer-line-text buffer-selected-lines buffer-selection-start buffer-selection-end
          text-buffer? buffer-path buffer-read-only-reason buffer-length buffer-substring
-         replace-range! call-with-edit-group buffer-selection set-buffer-selection!
+         replace-range! call-with-edit-group buffer-selection buffer-selection-or-false set-buffer-selection!
          buffer-line-count buffer-position->line buffer-line-start buffer-line-end
          marker? make-marker marker-position marker-buffer marker-side delete-marker!
          ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
