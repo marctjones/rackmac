@@ -32,7 +32,8 @@ owner, and how the sessions work together._
   `toolbar-button-control%`, no native control left) and Phase 3, step 3 (#543, `d8a507a`: Find's matches as `mark`
   decorations the engine's view draws, the current match outlined). Combined on `main`: all 174 test files pass one at
   a time, 2,104 tests. Next (not yet filed): the chrome's palette and pickers; Phase 3's spell check on the same
-  decorations; and exporting markers, decorations and document providers in `rackmac/api` (DESIGN principle 4).
+  decorations; and exporting markers, decorations and document providers in `rackmac/api` (DESIGN principle 4; #544, TEXT-ENGINE
+  §8 Phase 3 plan item 6, added by the owner 2026-12-13; it can run beside the others).
   **Next steps**, in waves; within a wave the pieces touch different files and can run side by side:
   - *Wave A.* (1) **The chrome, step 2: the find row and the banners** (#538) (`ui/find-bar.rkt`, `change-banner.rkt`,
     `docx-banner.rkt`, `recovery.rkt`): the first text field in the main window; settles Command keys reaching a field

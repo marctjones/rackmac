@@ -1220,6 +1220,16 @@ out, as on a `text%` tab, and the highlights follow typing.
 5. **Code files.** The code face, unwrapped; syntax coloring as `mark` decorations from the lexer over the changed
    lines (`highlight.rkt`'s lexers, read through the state); indentation and Toggle Comment once step 1's `text` is
    claimed. Then several views of one document (splits), which the state already allows.
+6. **The engine in the extension API** (added by the owner, 2026-12-13: "Yes, add it"; DESIGN.md principle 4,
+   "nothing is privileged"). What core now has, extensions get through `rackmac/api`, with contracts and docstrings
+   (principle 6): markers (create one at a position with a side, read its position, follow it through edits, drop
+   it); decorations (a named set of `mark` ranges an extension sets on a document, mapped through edits, drawn by the
+   view, the way Find's highlights are); and document providers, as PLATFORM-DESIGN §10.3 proposes (export `codec`,
+   `document<%>`, `document-view<%>`, `attach-document!`, and a `basic-document%` with working defaults). On `text%`
+   tabs the same functions work through the seam's existing markers and paint hooks, so an extension never asks
+   which engine a tab uses. Proved by an example extension under `docs/` (a marker-based bookmark and a decoration
+   set) and tests run with the setting on and off. It touches `rackmac/api.rkt` and the seam, not the view or the
+   find bar, so it can run beside steps 3 to 5.
 
 **Done when** (Phase 3's, above) the whole suite passes with the setting on and off and the owner's week finds no lost
 text; the owner's week is the check of this step too.
