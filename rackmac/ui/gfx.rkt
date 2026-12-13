@@ -192,3 +192,15 @@
              (if (<= (- x xl) (- xh x)) lo hi))
            (let ([mid (quotient (+ lo hi) 2)])
              (if (<= (text-x-at g s font mid) x) (loop mid hi) (loop lo mid)))))]))
+
+;; ---- added for the chrome's controls (rackmac/ui/controls/, #536) -----------------------------
+;; Kept apart from the interface above, with its own provide, so additions from parallel work on
+;; the text view (Phase 3) do not touch the same lines.
+(provide fill-rounded-rect!)
+
+;; A filled rectangle with corners of `radius` (as a button's or a checkbox's ground is drawn).
+(define (fill-rounded-rect! g color x y w h radius)
+  (define dc (gfx-dc g))
+  (send dc set-pen color 1 'transparent)
+  (send dc set-brush color 'solid)
+  (send dc draw-rounded-rectangle x y w h radius))
