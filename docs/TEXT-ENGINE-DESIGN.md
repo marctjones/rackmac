@@ -1251,7 +1251,11 @@ engine tab, so an extension never asks which engine it is on.
   unchecked, with working defaults: no selection and no text editing, no undo, the visible text the view's rows
   (cells joined by a tab), Save through the tab's `file-bytes` (the codec's save half, which must therefore
   not ask the document for `file-bytes`), the modified flag kept in step with the tab's, an edit version that
-  `changed!` raises, the tab's own `text%` emptied and locked (no mirror). **Its view is described, not drawn**
+  `changed!` raises, the tab's own `text%` emptied and locked (no mirror). **Leaving the Language** (another
+  Language chosen, Save As under a name another claims) puts the file, as the old Language's codec writes it,
+  into the tab's `text%` as text, unlocked, with the modified state, and lets the document go, as
+  `lang-plain-text.rkt` does for the engine; without it the tab stayed empty and locked and Save wrote an empty
+  file (found by trying it). **Its view is described, not drawn**
   (owner, 2026-12-13, §10.5 question 6): the extension overrides `describe-view` to return a panel view
   (`panel-table-view` and the rest) and `view-actions` to return `panel-action`s, and `make-view` builds a
   `panel-view%` of it (`panel.rkt` gained `make-document-panel`, an unregistered panel). The interface itself
@@ -1262,30 +1266,40 @@ engine tab, so an extension never asks which engine it is on.
   Selection Everywhere, a second set; Clear Highlights) and `key-value-document.rkt` (a `.kv` file of `key =
   value` lines opens as a two-column table through a codec and a `basic-document%` subclass, with a Sort by
   Key action; unchanged, it saves the bytes it read).
-- **Tests.** `tests/extension-api-test.rkt` (26 cases) loads both examples with `eval.rkt`'s `load-extension!`
+- **Tests.** `tests/extension-api-test.rkt` (29 cases) loads both examples with `eval.rkt`'s `load-extension!`
   through the `rackmac/api` collection, as Rackmac loads any extension, and runs each text body on a tab opened
   with the setting off (`text%`) and on (the engine): the bookmark through edits; markers' sides, deletion
   around them, undo and dropping; the highlight commands; mapping at edges, inside, deleted, shrunk, and
-  undone; a set made inside an edit group, mapped through its later edits and its undo; several sets, replacing,
+  undone; replacements over a mark, over each edge, at each edge, a group that deletes and types at an edge, and
+  typing over a selection equal to a mark, each then undone (`text%` sees a replacement as a deletion and an
+  insertion, the engine one change set: the results are the same); a set made inside an edit group, mapped through its later edits and its undo; several sets, replacing,
   empty ranges and styles; contract errors; a reload; refusing a tab that is not text; `text%` pixels (the wash
   and the underline drawn, nothing modified, cleared); `paint-underline!` alone; the engine's view drawing a set
   and the frame as before once it is cleared; unloading the example clearing its set on both engines and leaving
   another's. For the provider: a `.kv` file opens with the described view in the editor's place, no copy in the
   tab, every command's state and status segment computed over it with nothing raised, Save byte for byte, the
   action modifying and Save writing the model, a tab switch keeping the view, closing releasing it; and
-  `basic-document%`'s defaults alone. `tests/seam-test.rkt` and `tests/text-engine-seam-test.rkt` now take
+  `basic-document%`'s defaults alone; a `.kv` tab leaving its Language, unsaved, and saved as text. `tests/seam-test.rkt` and `tests/text-engine-seam-test.rkt` now take
   `attach-document!`, `detach-document!` and `buffer-document` from core, not the API (the API's are new,
   contracted bindings, so importing both clashed).
 - **The whole suite**, one file at a time with the setting off (its default), after `raco make` of every module
   under `rackmac/` and `tools/`: 184 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,130
-  test cases; eleven are helpers with no tests, and the Docling corpus checks were skipped as usual. No log holds
+  test cases (2,133 with the three added after it: the replacements, the Language left, and this file re-run
+  with the 13 others that require `rackmac/api` or test the engine, all passing); eleven are helpers with no tests, and the Docling corpus checks were skipped as usual. No log holds
   a contract violation or a stack trace. The setting on is covered by the files that turn it on themselves,
   this one included.
 - **Not done (named in §10.3, not in #544):** `define-mode #:kind` and `active-kind` for a registered kind (a
   provider's tab answers `'text` to the menus today); moving the CSV grid onto the exported names; adding the
   three unchecked methods to `document<%>` itself; a painted view (the owner's decision: later, if ever).
   Transaction filters, listeners and state fields for extensions are #547.
-- **Not verified:** nothing was seen in a shown window; the pixels were drawn offscreen (`print-to-dc` on a
+- **A visible gap until #545:** Highlight Selection Everywhere marks the selected text too, so on an engine tab
+  the selection's fill disappears right after the command (the view's `current?`, above); on `text%` it shows.
+- **For the lead's merge:** besides the files this item owns, it changed `rackmac/panel.rkt` (one export,
+  `make-document-panel`), `tests/seam-test.rkt` and `tests/text-engine-seam-test.rkt` (imports only), and in
+  `text-engine/document.rkt` the `require`, line 29 and the hook above. Spell check's write-up may also call
+  itself step 4 (the plan's numbering); renumber whichever merges second.
+- **Not verified:** a decoration across a soft-wrapped row on `text%` was never drawn (the per-row rectangles
+  are computed, not looked at); nothing was seen in a shown window; the pixels were drawn offscreen (`print-to-dc` on a
   `text%`, `render-frame` on the engine's view). A provider's view was never focused or clicked, and its Copy
   (the selected row to the system clipboard) was not run. Decorations with Word Wrap off on an engine tab, and
   thousands of ranges in one set, were not measured.
