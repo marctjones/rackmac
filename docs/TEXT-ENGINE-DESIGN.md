@@ -1202,6 +1202,94 @@ out, as on a `text%` tab, and the highlights follow typing.
   (the tests' pixels and two renders looked at); no keystroke was sent. Marks with Word Wrap off (scrolled sideways,
   a match past the measured width) were neither drawn nor tested. The owner's week of use is the check of these.
 
+**Phase 3, step 4, built 2026-12-13 on branch `claude/te-api-544-5ee058` (#544): the engine in the extension
+API.** Plan item 6 below. What core has, extensions now get through `rackmac/api`, each export with a contract and a
+comment saying what it does (the repo has no docstring registry for functions yet, `api-docs` in the roadmap; the
+comments follow `buffer-api.rkt`'s convention), and the same calls give the same results on a `text%` tab and an
+engine tab, so an extension never asks which engine it is on.
+
+- **Markers** were already exported (Phase 0 on `text%`, step 2 on the engine): `make-marker` at a position with
+  `#:side`, `marker-position`, `marker-buffer`, `marker-side`, `delete-marker!`. Nothing changed in them; the
+  example's bookmark uses them, and a test runs them on both engines. `map-position`, the pure rule for one
+  insertion or deletion on `text%`, moved from `buffer-api.rkt` to `extension-marks.rkt`, which marks share.
+- **Decorations: named sets of `mark` ranges.** `set-buffer-decorations! name ranges [buffer] #:style` replaces
+  set `name` (ranges inside the text; an empty range makes no mark), `clear-buffer-decorations!`,
+  `buffer-decorations` (the ranges now, mapped, sorted), `buffer-decoration-style`, `buffer-decoration-names`.
+  `register-decoration-set! name #:style`, called while an extension loads, gives the name a default style and
+  ties it to the extension: unloading it clears that set in every open tab (sets made by an extension's commands
+  are made outside its loading, so tying each set to the extension that set it was not possible; the name is
+  what is owned). Not an edit: no undo step, nothing modified. Mapping by §4.3's rules on both engines: text
+  typed at an edge is outside, inside is inside, a range whose text is all deleted is dropped and Undo does not
+  bring it back; a reload drops every range. **On engine tabs** a set is `mark` decorations in one state field
+  (`text-engine/ext-marks.rkt`, pure: name → style and decoration set; one effect sets, clears or carries; one
+  provider merges every set, remembered per field value), which the view already draws, as every provider's
+  marks. **On `text%` tabs** `extension-marks.rkt` keeps the sets per tab, maps them on `'text-edited`, and paints
+  them on `buffer.rkt`'s hooks, a wash on `'paint-document-background` (`find-highlight.rkt`'s
+  `paint-match-wash!`) and an underline on `'paint-document`, split per line, wrapped rows included (Find's
+  wash skips a match that wraps). The names are not §7's `define-decorations`, which stays the name for the
+  state → decoration set provider of #547.
+- **The spec a mark carries** is its set's style, an immutable `hasheq`: `'kind 'extension`, and any of
+  `'background` (a theme token: a wash), `'underline` (`'line` or `'wavy`) and `'color` (the underline's
+  token, `'accent` by default); `decoration-style` makes one, and a bare token name means a wash in it. The
+  default is a wash in `'line-highlight`. It is never `'match`, which the view takes for Find's. `text%` tabs
+  draw all of it; the engine's view, until #545 makes its spec-to-style mapping general, draws any spec that is
+  not `'match` as a `match` wash, so an extension's underline shows there as a wash for now. If #545 settles
+  on another shape, mapping this hash onto it is one function in `ext-marks.rkt`. Noted for #545 (not changed,
+  `view.rkt` is theirs): the view's `current?` treats any mark exactly under the selection as Find's current
+  match, so an extension mark that equals the selection hides the selection's fill.
+- **Edit groups.** Inside `call-with-edit-group` an engine document applies edits to a pending state and then
+  dispatches one transaction from the group's start, so a set made inside the group would be lost. The one
+  hook in `text-engine/document.rkt`, besides line 29's extension list (now with `ext-marks-extension`) and its
+  `require`: `current-state` (the state reads see, the pending one in a group) and `dispatch-effects!` (an
+  effect-only transaction, onto the pending state inside a group), in a block after `group-marks?`; and in
+  `end-group-now!` two lines that add `ext-marks-carry`'s effect (the field's end value, already mapped through
+  each edit of the group) to the group's transaction, as Find's marks are carried. A test fails without it.
+- **Document providers** (PLATFORM-DESIGN §10.3, proposals 1 and 2): `rackmac/api` exports `codec` (and
+  `codec?`, `codec-load`, `codec-save`), `document<%>`, `document-view<%>`, `attach-document!`,
+  `detach-document!`, `buffer-document`, `basic-document%` and `basic-document-of`. `basic-document%`
+  (`basic-document.rkt`) implements `document<%>`, `document-view<%>` and the three methods core sends
+  unchecked, with working defaults: no selection and no text editing, no undo, the visible text the view's rows
+  (cells joined by a tab), Save through the tab's `file-bytes` (the codec's save half, which must therefore
+  not ask the document for `file-bytes`), the modified flag kept in step with the tab's, an edit version that
+  `changed!` raises, the tab's own `text%` emptied and locked (no mirror). **Its view is described, not drawn**
+  (owner, 2026-12-13, §10.5 question 6): the extension overrides `describe-view` to return a panel view
+  (`panel-table-view` and the rest) and `view-actions` to return `panel-action`s, and `make-view` builds a
+  `panel-view%` of it (`panel.rkt` gained `make-document-panel`, an unregistered panel). The interface itself
+  (`document.rkt`'s `document<%>`) is unchanged: the three unchecked methods are stated by `basic-document%`, not
+  added to the interface.
+- **The examples** (`docs/examples/`), each using only `rackmac/api`: `bookmark-and-highlights.rkt` (Set
+  Bookmark, a marker with `'before`, whose line is washed by one decoration set; Go to Bookmark; Highlight
+  Selection Everywhere, a second set; Clear Highlights) and `key-value-document.rkt` (a `.kv` file of `key =
+  value` lines opens as a two-column table through a codec and a `basic-document%` subclass, with a Sort by
+  Key action; unchanged, it saves the bytes it read).
+- **Tests.** `tests/extension-api-test.rkt` (26 cases) loads both examples with `eval.rkt`'s `load-extension!`
+  through the `rackmac/api` collection, as Rackmac loads any extension, and runs each text body on a tab opened
+  with the setting off (`text%`) and on (the engine): the bookmark through edits; markers' sides, deletion
+  around them, undo and dropping; the highlight commands; mapping at edges, inside, deleted, shrunk, and
+  undone; a set made inside an edit group, mapped through its later edits and its undo; several sets, replacing,
+  empty ranges and styles; contract errors; a reload; refusing a tab that is not text; `text%` pixels (the wash
+  and the underline drawn, nothing modified, cleared); `paint-underline!` alone; the engine's view drawing a set
+  and the frame as before once it is cleared; unloading the example clearing its set on both engines and leaving
+  another's. For the provider: a `.kv` file opens with the described view in the editor's place, no copy in the
+  tab, every command's state and status segment computed over it with nothing raised, Save byte for byte, the
+  action modifying and Save writing the model, a tab switch keeping the view, closing releasing it; and
+  `basic-document%`'s defaults alone. `tests/seam-test.rkt` and `tests/text-engine-seam-test.rkt` now take
+  `attach-document!`, `detach-document!` and `buffer-document` from core, not the API (the API's are new,
+  contracted bindings, so importing both clashed).
+- **The whole suite**, one file at a time with the setting off (its default), after `raco make` of every module
+  under `rackmac/` and `tools/`: 184 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,130
+  test cases; eleven are helpers with no tests, and the Docling corpus checks were skipped as usual. No log holds
+  a contract violation or a stack trace. The setting on is covered by the files that turn it on themselves,
+  this one included.
+- **Not done (named in §10.3, not in #544):** `define-mode #:kind` and `active-kind` for a registered kind (a
+  provider's tab answers `'text` to the menus today); moving the CSV grid onto the exported names; adding the
+  three unchecked methods to `document<%>` itself; a painted view (the owner's decision: later, if ever).
+  Transaction filters, listeners and state fields for extensions are #547.
+- **Not verified:** nothing was seen in a shown window; the pixels were drawn offscreen (`print-to-dc` on a
+  `text%`, `render-frame` on the engine's view). A provider's view was never focused or clicked, and its Copy
+  (the selected row to the system clipboard) was not run. Decorations with Word Wrap off on an engine tab, and
+  thousands of ranges in one set, were not measured.
+
 **The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
 
 1. **The seam dispatches to the state.** `buffer-api.rkt`'s functions (length, substrings, `replace-range!`,
@@ -1220,7 +1308,7 @@ out, as on a `text%` tab, and the highlights follow typing.
 5. **Code files.** The code face, unwrapped; syntax coloring as `mark` decorations from the lexer over the changed
    lines (`highlight.rkt`'s lexers, read through the state); indentation and Toggle Comment once step 1's `text` is
    claimed. Then several views of one document (splits), which the state already allows.
-6. **The engine in the extension API** (added by the owner, 2026-12-13: "Yes, add it"; DESIGN.md principle 4,
+6. ~~**The engine in the extension API**~~ Built as step 4, above. (Added by the owner, 2026-12-13: "Yes, add it"; DESIGN.md principle 4,
    "nothing is privileged"). What core now has, extensions get through `rackmac/api`, with contracts and docstrings
    (principle 6): markers (create one at a position with a side, read its position, follow it through edits, drop
    it); decorations (a named set of `mark` ranges an extension sets on a document, mapped through edits, drawn by the
