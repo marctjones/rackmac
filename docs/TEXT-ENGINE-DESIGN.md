@@ -791,7 +791,9 @@ buttons sat on the dialog's edge (both fixed).
 4.5:1 or better; focus drawn in the accent on every control that takes it, and not while disabled; hover, pressed and
 disabled each changing the drawing; every control's mouse and key behaviour; the field's model; the Tab order, an
 explicit one, Return, Space and Escape). `tools/paint-snapshot.rkt`: all 104 cases identical before and after. The
-whole suite, one file at a time (the count is in the commit that closes #536).
+whole suite, one file at a time (173 files under `tests/`, each alone with a 240 s limit, after `raco make` of the
+entry points): every file passes, 1,949 test cases; the Docling corpus checks skipped as usual without
+`RACKMAC_DOCLING_CORPUS`.
 
 *Not verified:* Tab, Return and Escape in a window that is shown, with the person's own keys (no keystrokes were sent:
 the tests drive `on-char` directly, and gui-lib's source says the canvas gets them); whether Tab to a row below the
