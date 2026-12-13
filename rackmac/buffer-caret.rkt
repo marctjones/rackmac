@@ -6,9 +6,12 @@
 (require racket/class "buffer.rkt" "document.rkt" "document-view.rkt")
 (provide text-buffer? buffer-selection-or-false buffer-text buffer-line+column text-model-document)
 
-;; A buffer these functions work on: a buffer whose document is its own text.
+;; A buffer these functions work on: a buffer whose document is its own text, or text in the new
+;; engine (text-model<%>) that claims the `text` capability, which the seam then works on.
 (define (text-buffer? b)
-  (and (is-a? b buffer%) (eq? (buffer-document b) b) (document-supports? b 'text)))
+  (and (is-a? b buffer%)
+       (let ([d (buffer-document b)])
+         (and (or (eq? d b) (is-a? d text-model<%>)) (document-supports? d 'text)))))
 
 ;; The document of tab b when it is text in the new engine (document.rkt's text-model<%>), else #f.
 (define (text-model-document b)
@@ -19,8 +22,8 @@
 ;; engine's), #f when a model owns it (a .docx, a CSV grid) or b is not a buffer. Never an error.
 (define (buffer-selection-or-false b)
   (cond
+    [(text-model-document b) => (lambda (d) (send d text-selection))]   ; first: its tab's text% is empty
     [(text-buffer? b) (cons (send b get-start-position) (send b get-end-position))]
-    [(text-model-document b) => (lambda (d) (send d text-selection))]
     [else #f]))
 
 ;; The text of ANY tab, or of its part from start to end: what its document holds, wherever that

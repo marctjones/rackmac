@@ -431,7 +431,7 @@
   #:help "Print the document."
   #:when document-open?
   #:title "Print…" #:menu "File" #:menu-order 28 #:keys ("Mod-p")   ; last of the group, as in every macOS File menu
-  (if (text-document?) (send (t) print #t #t 'standard (ui-parent)) (send (d) print-document!)))
+  (if (text%-document?) (send (t) print #t #t 'standard (ui-parent)) (send (d) print-document!)))
 
 (define init-template #<<TEMPLATE
 #lang rackmac
@@ -915,21 +915,21 @@ TEMPLATE
   (run-hook 'theme-changed))
 
 (define-command (zoom-in)
-  #:when text-document?
+  #:when text%-document?   ; the new engine's view does not zoom yet (§8, Phase 3)
   #:icon "zoom-in"
   #:aliases ("bigger text" "increase font size")
   #:help "Make the text bigger."
   #:title "Zoom In" #:menu "View" #:menu-order 10 #:keys ("Mod-=" "Mod-Shift-=")
   (set-font-size! (add1 font-size)) (run-hook 'theme-changed))
 (define-command (zoom-out)
-  #:when text-document?
+  #:when text%-document?   ; the new engine's view does not zoom yet (§8, Phase 3)
   #:icon "zoom-out"
   #:aliases ("smaller text" "decrease font size")
   #:help "Make the text smaller."
   #:title "Zoom Out" #:menu "View" #:menu-order 11 #:keys ("Mod--")
   (set-font-size! (sub1 font-size)) (run-hook 'theme-changed))
 (define-command (zoom-reset)
-  #:when text-document?
+  #:when text%-document?   ; the new engine's view does not zoom yet (§8, Phase 3)
   #:icon "zoom-reset"
   #:aliases ("reset zoom" "default font size")
   #:help "Return the text to its normal size."

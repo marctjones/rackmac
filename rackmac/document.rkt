@@ -22,8 +22,11 @@
 ;; What a document can do, asked by capability instead of by class (docs/TEXT-ENGINE-DESIGN.md,
 ;; Phase 0), so a document from another engine can answer yes without being a text%. A document
 ;; lists its capabilities with a `document-capabilities` method; one without that method has none.
-;;   text    it is edited as text by position: the buffer functions in rackmac/api (buffer-api.rkt),
-;;           Find's highlights, the line tools and spell check apply to it. buffer% says so.
+;;   text    it is edited as text by position: the buffer functions in rackmac/api (buffer-api.rkt)
+;;           and the features built on them apply to it. buffer% says so, and so does the new
+;;           engine's document (text-model<%>, below); features that still send text% methods to the
+;;           tab (Find's highlights, spell check, zoom, printing) ask document-kind.rkt's
+;;           text%-document?, which the new engine's document is not.
 (define (document-supports? doc capability)
   (and (object? doc)
        (object-method-arity-includes? doc 'document-capabilities 0)
@@ -47,14 +50,25 @@
 ;; (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; rackmac/text-engine/document.rkt). The tab holds no copy
 ;; of it, so what reads a tab's text (word count, the status bar's line and column, a panel
 ;; reading an open file) asks through buffer-caret.rkt's readers, which ask this. Positions are
-;; character offsets from 0, lines numbered from 1. It does not claim the `text` capability: the
-;; features gated on that one still send text% methods to the tab (§8, the plan for the rest).
+;; character offsets from 0, lines numbered from 1. The seam (buffer-api.rkt) works on such a
+;; document through these methods and document<%>'s, so it claims the `text` capability.
 (define text-model<%>
   (interface ()
     text-length                                          ; how many characters
     text-selection                                       ; (cons start end), start <= end
     text-position->line                                  ; position -> line, from 1
-    text-line-start))                                    ; line (from 1) -> its first position
+    text-line-start                                      ; line (from 1) -> its first position
+    text-line-end                                        ; line (from 1) -> where it ends, before its break
+    text-line-count                                      ; how many lines (an empty last one counts)
+    text-replace!                                        ; (s e str) -> #t, or #f when refused; the selection maps
+    edit-refusal                                         ; #f, or why an edit would be refused
+    text-move-caret!                                     ; (dir extend? unit), as an arrow key moves it
+    word-bounds-at                                       ; pos -> (values start end) of the word around it
+    word-wrap? set-word-wrap!                            ; Word Wrap
+    set-text!                                            ; the document becomes a locked page of this text
+    begin-edit-sequence end-edit-sequence                ; an edit group: one transaction, one undo step
+    add-changes-watcher! remove-changes-watcher!         ; (change-set -> any), each change applied
+    get-tab))                                            ; the buffer% it is attached to
 
 (define text-projection<%>
   (interface ()

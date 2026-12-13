@@ -18,10 +18,10 @@
 ;; A kind owned by another module is recognised by its Language's name (docx-mode, docling-mode) or by
 ;; the local the owner sets, so this file needs none of those modules and nothing cycles.
 (require racket/class racket/path
-         "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt" (only-in "document.rkt" document-supports?))
+         "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt" (only-in "document.rkt" document-supports? text-model<%>))
 (provide document-open? active-kind active-view kind-signature
          set-start-screen-probe!
-         document-read-only? editable-document? editable-text-document? text-document?
+         document-read-only? editable-document? editable-text-document? text-document? text%-document?
          code-language? markdown-note? docling-page? docx-document? table-document? text-first-file?
          line-tools-document? editable-code?)
 
@@ -91,6 +91,11 @@
 ;; text in a model and a view, so it is not one).
 (define (text-document?) (and (document-open?) (document-supports? (current-document) 'text)))
 (define (editable-text-document?) (and (text-document?) (editable-document?)))
+
+;; Text the tab's own text% holds: not the new engine's (§8, Phase 3), whose tab's text% is empty.
+;; For the features that still send text% methods to the tab (zoom, printing); each moves to
+;; text-document? when it works through the seam or the engine's state.
+(define (text%-document?) (and (text-document?) (not (is-a? (current-document) text-model<%>))))
 
 ;; Toggle Comment, Duplicate Line, Indent and the other code editor's line commands.
 (define (editable-code?) (and (code-language?) (editable-document?)))
