@@ -9,7 +9,7 @@
 ;; that part also requires the modules that build one, as tests/front-matter-fold-test.rkt does.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
-         "../rackmac/api.rkt"
+         (except-in "../rackmac/api.rkt" attach-document! detach-document!)
          (submod "../rackmac/buffer-api.rkt" test-internals)
          (only-in "../rackmac/document.rkt" document-supports?)
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)

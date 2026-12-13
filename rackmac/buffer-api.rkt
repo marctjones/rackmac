@@ -18,11 +18,23 @@
 ;; none. Replacing the whole text (reloading the file, restoring a backup) leaves every marker at the
 ;; start, or at the end for 'after. Markers are held weakly: one nothing refers to any more is dropped.
 ;;
+;; Decorations are named sets of ranges an extension sets on a document to style its text (a wash
+;; under it, an underline under it), never saved, never copied, never in undo, and mapped through
+;; every edit as markers are, by the rules of a `mark` (docs/TEXT-ENGINE-DESIGN.md §4.3): text typed at
+;; a range's edge is outside it, text typed inside it is inside, and a range whose text is all deleted
+;; is dropped (Undo does not bring it back: the extension sets it again). Replacing the whole text
+;; (a reload, a backup restored) drops every range. Setting a set again replaces it. A name an
+;; extension registers (register-decoration-set!) is cleared everywhere when the extension unloads.
+;;
 ;; These are the first exports of the API checked by contracts (racket/contract), so a wrong argument
 ;; is reported against the extension that passed it, not inside Rackmac.
 (require racket/class racket/contract
          "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt"
-         (only-in "text-lib.rkt" changes-map-pos))
+         (only-in "text-lib.rkt" changes-map-pos)
+         (only-in "owner.rkt" register-undo!)
+         "extension-marks.rkt"
+         (only-in "text-engine/ext-marks.rkt" ext-marks-set-effect ext-marks-clear-effect
+                  state-ext-mark-ranges state-ext-mark-names state-ext-mark-style))
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -56,7 +68,18 @@
   [marker-position (-> marker? (or/c exact-nonnegative-integer? #f))]
   [marker-buffer (-> marker? any/c)]
   [marker-side (-> marker? (or/c 'before 'after))]
-  [delete-marker! (-> marker? void?)]))
+  [delete-marker! (-> marker? void?)]
+  [decoration-style? (-> any/c boolean?)]
+  [decoration-style (->* () (#:background (or/c symbol? #f) #:underline (or/c 'line 'wavy #f) #:color (or/c symbol? #f))
+                         decoration-style?)]
+  [set-buffer-decorations! (->* (symbol? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
+                                (any/c #:style (or/c symbol? decoration-style?))
+                                void?)]
+  [register-decoration-set! (->* (symbol?) (#:style (or/c symbol? decoration-style?)) void?)]
+  [clear-buffer-decorations! (->* (symbol?) (any/c) void?)]
+  [buffer-decorations (->* (symbol?) (any/c) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
+  [buffer-decoration-style (->* (symbol?) (any/c) (or/c decoration-style? #f))]
+  [buffer-decoration-names (->* () (any/c) (listof symbol?))]))
 
 ;; ---- which buffers, and the two engines ------------------------------------------------------
 ;; A buffer argument is a tab (a buffer%) or, as `(current-document)` gives it, its document. The
@@ -307,16 +330,7 @@
   (when t (hash-remove! t m))
   (set-marker-pos! m #f))
 
-;; Where a position goes when the text from s to old-end is replaced by new-len characters
-;; (buffer.rkt's 'text-edited reports each insertion and each deletion this way). Pure.
-(define (map-position pos side s old-end new-len)
-  (cond
-    [(< pos s) pos]
-    [(> pos old-end) (+ pos new-len (- s old-end))]
-    [(and (= pos s) (or (eq? side 'before) (< s old-end))) s]   ; at the start: stays (a deletion keeps it too)
-    [(= pos old-end) (+ s new-len)]                              ; at the end: after the new text
-    [else s]))                                                  ; inside what was deleted
-
+;; map-position (extension-marks.rkt): where a position goes through one insertion or deletion.
 (add-hook! 'text-edited
            (lambda (b s old-end new-len)
              (define t (markers-of b))
@@ -325,5 +339,81 @@
                  (define p (marker-pos m))
                  (when (and p (not (marker-doc m)))
                    (set-marker-pos! m (map-position p (marker-side m) s old-end new-len)))))))
+
+;; ---- decorations ------------------------------------------------------------------------------
+;; In the new engine a set is a `mark` decoration set in the state's extension-marks field
+;; (text-engine/ext-marks.rkt), which the view draws and maps; on a text% it is kept and painted by
+;; extension-marks.rkt. The style is the mark's spec, the same on both.
+
+;; A style: how a set's ranges are drawn. #:background, a theme color's name ('line-highlight, 'match,
+;; 'accent...), washes the text's background; #:underline 'line or 'wavy draws a line under it, in
+;; #:color (a theme color's name, 'accent by default). With neither, a wash in 'line-highlight.
+(define (decoration-style #:background [bg #f] #:underline [underline #f] #:color [color #f])
+  (for/fold ([h (hasheq 'kind 'extension)])
+            ([k (in-list '(background underline color))] [v (in-list (list (or bg (and (not underline) 'line-highlight)) underline color))]
+             #:when v)
+    (hash-set h k v)))
+(define (decoration-style? v)
+  (and (hash? v) (immutable? v) (hash-eq? v) (eq? (hash-ref v 'kind #f) 'extension)
+       (for/and ([(k x) (in-hash v)])
+         (case k
+           [(kind) #t]
+           [(background color) (symbol? x)]
+           [(underline) (and (memq x '(line wavy)) #t)]
+           [else #f]))))
+(define (->style s) (if (symbol? s) (decoration-style #:background s) s))
+
+;; Decoration set names an extension registers (register-decoration-set!): name -> default style.
+;; Unloading the extension clears the set in every open tab and forgets the name.
+(define registered (make-hasheq))
+
+;; Registers decoration set `name` for the extension loading now: style is what
+;; set-buffer-decorations! draws it in unless told otherwise. When the extension unloads, the set is
+;; cleared in every open tab. Registering a name again replaces its style.
+(define (register-decoration-set! name #:style [style (decoration-style)])
+  (define old (hash-ref registered name #f))
+  (hash-set! registered name (->style style))
+  (register-undo! 'decorations
+                  (lambda ()
+                    (if old (hash-set! registered name old) (hash-remove! registered name))
+                    (for ([b (in-list (all-buffers))] #:when (text-buffer? b))
+                      (clear-buffer-decorations! name b))))
+  (void))
+
+;; Sets decoration set `name` on b to ranges (each (cons from to), inside the text; an empty range
+;; makes no mark), drawn in style (a decoration-style, or a theme color's name for a wash), replacing
+;; what the set held. Not an edit: no undo step, and the document stays unmodified. The style
+;; defaults to the one the name was registered with, else a wash in 'line-highlight.
+(define (set-buffer-decorations! name ranges [b (current-buffer)] #:style [style (hash-ref registered name decoration-style)])
+  (define x (check-buffer 'set-buffer-decorations! b))
+  (for ([r (in-list ranges)]) (check-range 'set-buffer-decorations! x (car r) (cdr r)))
+  (define st (->style style))
+  (if (engine? x)
+      (send x dispatch-effects! (list (ext-marks-set-effect name ranges st)))
+      (text%-set-marks! x name ranges st)))
+
+;; Removes decoration set `name` from b; nothing when b has no such set.
+(define (clear-buffer-decorations! name [b (current-buffer)])
+  (define x (check-buffer 'clear-buffer-decorations! b))
+  (if (engine? x)
+      (when (memq name (state-ext-mark-names (send x current-state)))
+        (send x dispatch-effects! (list (ext-marks-clear-effect name))))
+      (text%-clear-marks! x name)))
+
+;; The ranges of set `name` now, mapped through every edit since they were set, sorted; '() when
+;; there is no such set.
+(define (buffer-decorations name [b (current-buffer)])
+  (define x (check-buffer 'buffer-decorations b))
+  (if (engine? x) (state-ext-mark-ranges (send x current-state) name) (text%-mark-ranges x name)))
+
+;; The style set `name` is drawn in, or #f when there is no such set.
+(define (buffer-decoration-style name [b (current-buffer)])
+  (define x (check-buffer 'buffer-decoration-style b))
+  (if (engine? x) (state-ext-mark-style (send x current-state) name) (text%-mark-style x name)))
+
+;; The names of the decoration sets b has, sorted.
+(define (buffer-decoration-names [b (current-buffer)])
+  (define x (check-buffer 'buffer-decoration-names b))
+  (if (engine? x) (state-ext-mark-names (send x current-state)) (text%-mark-names x)))
 
 (module+ test-internals (provide map-position))

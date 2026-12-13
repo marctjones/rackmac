@@ -28,7 +28,7 @@
          row row? row-key row-cells row-data row-children
          panel-action panel-action? panel-action-label panel-action-proc panel-action-default?
          panel-action-enabled? panel-action-shown?
-         panel-places flatten-rows row-line view-lines)
+         panel-places flatten-rows row-line view-lines make-document-panel)
 
 ;; Where a panel can go.
 (define panel-places '(right dialog sidebar))
@@ -179,6 +179,14 @@
     (run-hook 'panels-changed)))
 
 (define (find-panel name) (hash-ref registry name #f))
+
+;; A panel that is not registered: a document provider's view (basic-document.rkt), drawn by
+;; panel-view% in the canvas's place, not in a slot of the window.
+(define (make-document-panel name title v actions)
+  (unless (view? v) (raise-argument-error 'make-document-panel "a view (list-view, table-view, tree-view, form-view)" v))
+  (unless (and (list? actions) (andmap panel-action? actions))
+    (raise-argument-error 'make-document-panel "a list of panel-action" actions))
+  (panel name title 'right v actions #f))
 (define (all-panels) (for/list ([n (in-list order)] #:when (hash-ref registry n #f)) (hash-ref registry n)))
 (define (panels-for-place place) (filter (lambda (p) (eq? (panel-place p) place)) (all-panels)))
 
