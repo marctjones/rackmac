@@ -290,7 +290,7 @@ names a class, and Matters itself uses only these functions.
 - **Matters uses only the seam**: no `send` left in `rackmac/ext/matters.rkt`; its dead "front matter is folded" check
   is gone (M3 did not hold).
 
-**Phase 0b, built 2026-12-13 on branch `te-seam-0b`:**
+**Phase 0b, built 2026-12-13 (#532), merged into `main` 2026-12-13 (`49eaf09`):**
 - **`commands.rkt`** edits through the seam: its line tools (comment, duplicate, delete, move, indent, outdent,
   newline), word and line motion, delete-by-word, Select Line and Select All, Word Wrap and the Help page no longer send
   a `text%` method. What it still sends is `buffer%`'s own file and tab API (`get-name`, `get-path`, `save-to!`,

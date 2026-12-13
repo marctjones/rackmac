@@ -80,7 +80,7 @@ which only the owner edits.
 ## What is next
 
 1. ~~**Merge `phase0-seam` into `main`**~~ Done 2026-12-13 (`ce1c5a1`, pushed).
-2. **Phase 0b** (TEXT-ENGINE-DESIGN §8): route `commands.rkt`'s ~90 buffer calls and the other core modules through the
+2. ~~**Phase 0b**~~ Done 2026-12-13 (#532, merged at `49eaf09`; what was left on `text%` is in TEXT-ENGINE-DESIGN §8). Was: (TEXT-ENGINE-DESIGN §8): route `commands.rkt`'s ~90 buffer calls and the other core modules through the
    seam; contracts on the rest of `rackmac/api`; move `library/linked-from.rkt` onto the seam. Phase 0's "done when" is
    met only after this.
 3. **Phase 1 can start alongside** in its own session: `rackmac-text/` as a pure package beside `rackmac-markdown/`,
