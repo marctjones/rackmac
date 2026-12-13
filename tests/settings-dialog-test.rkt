@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/appearance.rkt"
-         "../rackmac/ui/settings-dialog.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
 
 ;; Isolated config dir, like settings-test.rkt/appearance-test.rkt: writes from setting-set!
 ;; below never touch the real settings.rktd.
@@ -25,7 +25,9 @@
   #:doc "A text row.")
 
 ;; Depth-first search of the dialog's widget tree (dialog%/panel%s implement area-container<%>;
-;; leaf controls like button%/check-box% do not, so recursion stops there on its own).
+;; leaf controls like button-control%/checkbox-control% do not, so recursion stops there on its own).
+;; Since #536 the rows are Rackmac's own controls (rackmac/ui/controls/), not racket/gui's native
+;; ones: the classes named below changed, the behaviour checked did not.
 (define (find-by-label root cls label)
   (for/or ([c (in-list (send root get-children))])
     (cond [(and (is-a? c cls) (equal? (send c get-label) label)) c]
@@ -43,16 +45,16 @@
   (define-values (dlg control-for) (make-settings-dialog))
   (for ([s (in-list (all-settings))])
     (check-not-false (control-for (setting-name s)) (format "~a has a row" (setting-name s))))
-  (check-true (is-a? (control-for 'st-dialog-bool) check-box%))
-  (check-true (is-a? (control-for 'st-dialog-choice) choice%))
-  (check-true (is-a? (control-for 'st-dialog-number) text-field%))
-  (check-true (is-a? (control-for 'st-dialog-string) text-field%))
-  (check-true (is-a? (control-for 'editor-theme) choice%) "a #:choices setting is a choice%, not a text field"))
+  (check-true (is-a? (control-for 'st-dialog-bool) checkbox-control%))
+  (check-true (is-a? (control-for 'st-dialog-choice) chooser-control%))
+  (check-true (is-a? (control-for 'st-dialog-number) text-field-control%))
+  (check-true (is-a? (control-for 'st-dialog-string) text-field-control%))
+  (check-true (is-a? (control-for 'editor-theme) chooser-control%) "a #:choices setting is a chooser, not a text field"))
 
-(test-case "rows are grouped by category (a group-box-panel% per category)"
+(test-case "rows are grouped by category (a group-panel% per category)"
   (define-values (dlg control-for) (make-settings-dialog))
-  (check-not-false (find-by-label dlg group-box-panel% "Dialog Test"))
-  (check-not-false (find-by-label dlg group-box-panel% "Appearance")))
+  (check-not-false (find-by-label dlg group-panel% "Dialog Test"))
+  (check-not-false (find-by-label dlg group-panel% "Appearance")))
 
 (test-case "a checkbox applies its setting live"
   (define-values (dlg control-for) (make-settings-dialog))
@@ -118,7 +120,7 @@
   (define ran #f)
   (define (spy n) (when (eq? n 'customize-with-code) (set! ran #t)))
   (add-hook! 'before-command spy)
-  (define btn (find-by-label dlg button% "Edit as Code"))
+  (define btn (find-by-label dlg button-control% "Edit as Code"))
   (check-not-false btn)
   (fire! btn 'button)
   (remove-hook! 'before-command spy)
@@ -134,5 +136,5 @@
   (check-true (<= mh (settings-dialog-height-cap)) (format "min height ~a within cap" mh))
   (define body (car (send dlg get-children)))
   (check-true (is-a? body vertical-panel%) "categories live in one scrolling vertical panel")
-  (check-not-false (find-by-label dlg button% "Close"))
-  (check-false (find-by-label body button% "Close") "Close is outside the scroller"))
+  (check-not-false (find-by-label dlg button-control% "Close"))
+  (check-false (find-by-label body button-control% "Close") "Close is outside the scroller"))

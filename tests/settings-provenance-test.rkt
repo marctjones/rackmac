@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/file racket/gui/base racket/runtime-path racket/list
          "../rackmac/settings.rkt" "../rackmac/eval.rkt" "../rackmac/platform.rkt"
          "../rackmac/definition-site.rkt" "../rackmac/show-definition.rkt" "../rackmac/editor.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/selection-tools.rkt" "../rackmac/pdf-export.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/selection-tools.rkt" "../rackmac/pdf-export.rkt")
 
 ;; So `#lang rackmac` resolves as a collection, the way init-test.rkt sets it up.
 (define-runtime-path checkout "..")
@@ -31,9 +31,9 @@
   (define-values (dlg control-for) (make-settings-dialog))
   (define c (control-for 'wrap-width))
   (check-false (send c is-enabled?))
-  (define msg (findf (lambda (w) (is-a? w message%)) (row-siblings c)))
+  (define msg (findf (lambda (w) (is-a? w label-control%)) (row-siblings c)))
   (check-equal? (send msg get-label) "Set by init.rkt, line 2")
-  (define show (findf (lambda (w) (is-a? w button%)) (row-siblings c)))
+  (define show (findf (lambda (w) (is-a? w button-control%)) (row-siblings c)))
   (send show command (new control-event% [event-type 'button]))
   (check-regexp-match #rx"init[.]rkt$" (path->string (send (current-buffer) get-path)))
   (check-false (send (current-buffer) read-only-reason) "a person's own file opens to edit")

@@ -9,9 +9,14 @@
 ;; `make-settings-dialog` builds the dialog% but never shows it (same convention as
 ;; `make-main-frame`), so tests can inspect and drive its controls headless; the `open-settings`
 ;; command below is the only caller that shows it for real.
+;;
+;; Every control is Rackmac's own (rackmac/ui/controls/, docs/TEXT-ENGINE-DESIGN.md §8 "The
+;; chrome", #536), drawn through the drawing layer: no native control is left. The dialog, its
+;; layout panels and its scrolling stay racket/gui's; Tab, Return (Close) and Escape are the
+;; controls' own.
 (require racket/class racket/gui/base racket/list racket/string
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt" "layout.rkt"
-         "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt")
+         "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt" "controls/main.rkt")
 (provide make-settings-dialog settings-dialog-height-cap)
 
 ;; ---- settings.rkt open in a tab ----------------------------------------------------------------
@@ -24,7 +29,7 @@
 ;; A setting's own plain-word label (#424) when it gave one, else its name title-cased.
 (define (label-for s) (or (setting-label s) (friendly-title (setting-name s))))
 
-;; A setting's current value formatted for a text-field%.
+;; A setting's current value formatted for a text field.
 (define (format-value v) (if (string? v) v (format "~a" v)))
 
 ;; Parses a text field's committed text back into a value to try against setting-set!. A numeric
@@ -56,28 +61,28 @@
                      parent*))
   (define control
     (cond
-      ;; A finite set of values (e.g. editor-theme): a choice%, its friendly labels from #:choices.
+      ;; A finite set of values (e.g. editor-theme): a pop-up chooser, its friendly labels from #:choices.
       [(setting-choices s)
        (define pairs (setting-choices s))
        (define values* (map car pairs))
        (define idx (or (index-of values* (setting-ref name)) 0))
-       (new choice% [label label] [parent parent] [choices (map cdr pairs)] [selection idx]
+       (new chooser-control% [label label] [parent parent] [choices (map cdr pairs)] [selection idx]
             [callback (lambda (c e) (setting-set! name (list-ref values* (send c get-selection))))])]
-      ;; A plain boolean: a check-box%.
+      ;; A plain boolean: a checkbox.
       [(eq? (setting-contract s) boolean?)
-       (new check-box% [label label] [parent parent] [value (and (setting-ref name) #t)]
+       (new checkbox-control% [label label] [parent parent] [value (and (setting-ref name) #t)]
             [callback (lambda (c e) (setting-set! name (send c get-value)))])]
-      ;; Everything else (strings, numbers, anything with its own predicate): a text-field%,
+      ;; Everything else (strings, numbers, anything with its own predicate): a text field,
       ;; applied when the user presses Return so a half-typed number is never reported as invalid.
       [else
-       (new text-field% [label label] [parent parent] [init-value (format-value (setting-ref name))]
+       (new text-field-control% [label label] [parent parent] [init-value (format-value (setting-ref name))]
             [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field-enter)
                                       (commit-text! s t)))])]))
   (hash-set! controls name control)
   (when code-site
     (send control enable #f)
-    (new message% [parent parent] [label (format "Set by ~a" (site-label code-site))])
-    (new button% [parent parent] [label "Show"] [callback (lambda (b e) (show-definition! code-site))])))
+    (new label-control% [parent parent] [label (format "Set by ~a" (site-label code-site))] [role 'text-2])
+    (new button-control% [parent parent] [label "Show"] [callback (lambda (b e) (show-definition! code-site))])))
 
 ;; The tallest the Settings dialog may be asked to be (#430): 80% of the main display's height,
 ;; never over 720 pt, so the button row is on screen even on a small laptop.
@@ -86,7 +91,7 @@
   (max 300 (min 720 (inexact->exact (floor (* 0.8 h))))))
 
 ;; Builds the dialog, unshown. Returns (values dialog control-for), where (control-for name) is
-;; the check-box%/choice%/text-field% for that registered setting (or #f).
+;; the checkbox-control%/chooser-control%/text-field-control% for that registered setting (or #f).
 (define (make-settings-dialog)
   (define controls (make-hasheq))
   ;; Right-click on a row: Show Definition, of the define-setting behind it.
@@ -111,14 +116,14 @@
                     [alignment '(left top)] [style '(vscroll auto-vscroll)]))
   (define categories (sort (remove-duplicates (map setting-category (all-settings))) string<?))
   (for ([category (in-list categories)])
-    (define box (new group-box-panel% [label category] [parent body] [alignment '(left top)]
-                     [stretchable-height #f]))
+    (define box (new group-panel% [label category] [parent body] [alignment '(left top)]
+                     [stretchable-height #f] [spacing 2]))
     (for ([s (in-list (all-settings))] #:when (equal? (setting-category s) category))
       (add-row! box controls s)))
   (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]))
-  (new button% [label "Edit as Code"] [parent buttons]
+  (new button-control% [label "Edit as Code"] [parent buttons]
        [callback (lambda (b e) (send dlg show #f) (run-command/safe 'customize-with-code))])
-  (new button% [label "Close"] [parent buttons] [style '(border)]
+  (new button-control% [label "Close"] [parent buttons] [default? #t]
        [callback (lambda (b e) (send dlg show #f))])
   (values dlg (lambda (name) (hash-ref controls name #f))))
 
