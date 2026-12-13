@@ -39,7 +39,7 @@ _Changed 2026-09-25._
   feedback; designed empty states (start screen, empty Library, no backlinks yet); keyboard everything.
 - **Not in the default:** anything named after Emacs, Run for prose, a Racket scratch pad at startup. Those return
   only with the v0.8 preset or under Tools.
-- **racket-skia:** out of scope (§5.1). _Superseded 2026-12-13: moving to Skia (§5.1)._
+- **racket-skia:** out of scope (§5.1). _2026-12-13: native controls give way to custom controls drawn with `racket/draw`; Skia only later, if needed (§5.1)._
 
 ## 1. Visual language
 
@@ -801,10 +801,11 @@ _Unchanged. macOS is the release target; the Windows column records intent and k
 
 ### 5.1 Scope note on racket-skia
 
-_Changed 2026-12-13:_ the owner decided to move to a Skia-rendered surface instead of native controls, and that the
-accessibility native controls give is not worth keeping them for (`docs/TEXT-ENGINE-DESIGN.md` §6; how far it reaches is
-its §10 question 5). The scope rule at the top of this page and §0's "racket-skia: out of scope" are superseded to that
-extent. The note below is from 2026-09-25 and has not been re-checked.
+_Changed 2026-12-13:_ the owner decided to move to custom controls drawn by Rackmac with `racket/draw` instead of native
+controls, and that the accessibility native controls give is not worth keeping them for (`docs/TEXT-ENGINE-DESIGN.md` §6;
+how far it reaches is its §10 question 5). Skia was considered and set aside; it may come later behind Rackmac's drawing
+layer if `racket/draw` proves too slow. The scope rule at the top of this page ("no custom widget toolkit") is
+superseded to that extent. The note below is from 2026-09-25 and has not been re-checked.
 
 _Unchanged (2026-09-25)._ Out of scope for this plan. `skia-natipkgs/` holds macOS-arm64 and iOS binaries only, its
 `gui/COVERAGE.md` lists `editor-canvas%` as missing (Rackmac's editor is `text%`), and its own `REVIEW.md` asks for a

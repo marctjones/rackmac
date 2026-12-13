@@ -187,18 +187,26 @@ own scroll position, and optionally its own folds (a field keyed by view).
 
 ## 6. The renderer
 
-**Decided 2026-12-13** (the owner, 2026-12-13: "We definitely want to move to a skia base[d] rendere[r] instead of using native controls. the accessibility features are not wor[t]h it.") **Option (A), drawn by Rackmac, on Skia** rather than `racket/draw`. (B) is
-dropped, and with it the case for it below: VoiceOver and the native text services are not worth keeping native
-controls for. What this changes:
+**Decided 2026-12-13** (the owner, 2026-12-13: "We definitely want to move to a skia base[d] rendere[r] instead of using native controls. the accessibility features are not wor[t]h it."; then, the same day, on drawing with `racket/draw` instead of Skia: "Yes, use racket/draw"). **Option (A): drawn by Rackmac with `racket/draw`**, as
+DESIGN.md §8 planned. (B) is dropped, and with it the case for it below: VoiceOver and the native text services are not
+worth keeping native controls for. Skia was considered the same day and set aside: it is a drawing library, not a
+toolkit, so the controls are Rackmac's to write either way, and `racket/draw` (Cairo and Pango) already ships with Racket
+on macOS, Windows and Linux. What this changes:
 
-- **The spike** (Phase 2) is no longer (A) against (B). It is one Skia canvas, plain text, against criteria 1, 2, 4 and
-  6 below. Criterion 5 (VoiceOver) is dropped. Criterion 3 (input methods) stays a criterion, because it is typing, not
-  accessibility: a Japanese or Chinese user cannot type without it. Missing it means Phase 3 waits for it, not that
-  Skia is dropped.
-- **Skia from Racket.** The owner's earlier work is in `~/Documents/GitHub/skiaracket` (`racket-skia`,
-  `skia-natipkgs`). UI-DESIGN §5.1 noted on 2026-09-25 that its binaries are macOS-arm64 and iOS only, that its
-  `gui/COVERAGE.md` lists `editor-canvas%` as missing, and that its `REVIEW.md` asks for a re-architecture. **Not
-  re-checked** for this decision. The spike's first step is to find out what it can draw today.
+- **A drawing layer of Rackmac's own.** Controls and the text view draw through a thin interface (paths, fills, images,
+  clipping, text layout and measurement), never `dc<%>` directly, so that Skia, or `racket/gui`'s GL canvas, can replace
+  `racket/draw` under it without touching a control. The existing painted surfaces (status bar, Library lists,
+  `bench-table%`) are the first to move onto it.
+
+- **The spike** (Phase 2) is no longer (A) against (B). It is one `racket/draw` canvas, through the drawing layer, plain
+  text, against criteria 1, 2, 4 and 6 below. If `racket/draw` misses 1 or 2 (it draws on the CPU), the next step is
+  Skia behind the same layer, not a different design. Criterion 5 (VoiceOver) is dropped. Criterion 3 (input methods) stays a criterion, because it is typing, not
+  accessibility: a Japanese or Chinese user cannot type without it. The gap is in `racket/gui`'s Cocoa event handling
+  (§2), not in the drawing library, so no renderer choice fixes it; missing it means Phase 3 waits for it.
+- **Skia, if it is ever needed.** The owner's earlier bindings are in `~/Documents/GitHub/skiaracket` (`racket-skia`,
+  `skia-natipkgs`); on 2026-09-25 (UI-DESIGN §5.1) their binaries were macOS-arm64 and iOS only. Not re-checked.
+- **Not measured:** how fast `racket/draw` paints a full window of text on Apple silicon, and whether its Pango text
+  measures the same on each platform. The spike finds out.
 - **Rebuilding what `text%` and AppKit give free** (§9) is now certain work, not a risk to weigh: clipboard formats,
   drag and drop, printing, input methods, and, outside the editor, every control the chrome would lose.
 - **How far it reaches is not yet written down** (question 5, §10): the document surface only, or the window's chrome
@@ -324,12 +332,12 @@ that survive edits and decorations for extensions (Phase 4).
 1. ~~Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?~~ **Decided 2026-12-12
    (owner): yes, seam first, the model package alongside, the renderer last.** Phase 0 started the same day (§8, Phase 0a).
 2. ~~Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule?~~ **Decided 2026-12-13
-   (owner): yes, and on Skia** (§6).
+   (owner): yes, drawn with `racket/draw`** (§6).
 3. ~~Which matters more: VoiceOver and the system's text services (B), or full control (A)?~~ **Decided 2026-12-13
    (owner): full control; "the accessibility features are not worth it"** (§6).
 4. Where does this sit against PLATFORM-DESIGN's steps 3 and 4 (the sidebar host and document providers)? Phase 3 needs
    step 4's interface, so step 4 must come first or alongside.
-5. **New, 2026-12-13.** How far does the move to Skia reach, and when? Only the document surface (the editor canvas,
+5. **New, 2026-12-13.** How far does the move to custom controls reach, and when? Only the document surface (the editor canvas,
    Phase 2 onward), or the window's chrome too (toolbar, tabs, sidebar, find row, status bar, dialogs; the menu bar
    is the system's), and does the chrome move before, with or after the text engine?
 

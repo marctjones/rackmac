@@ -22,12 +22,14 @@ Start the next session from this page, then `docs/TEXT-ENGINE-DESIGN.md` §8 (th
 - **The order of the text-engine work (TEXT-ENGINE-DESIGN §10 question 1): approved.** The seam first (Phase 0), the
   pure model package `rackmac-text/` alongside it (Phase 1), the renderer spike last (Phase 2).
 - ~~Native controls stay for the window's chrome (no Skia toolkit).~~ **Reversed 2026-12-13** (the owner, 2026-12-13: "We definitely want to move to a skia base[d] rendere[r] instead of using native controls. the accessibility features are not wor[t]h it.")
-  Rackmac moves to a Skia-rendered surface in place of native controls, and accessibility (VoiceOver, the native text
-  services) is not a reason to keep them. This settles TEXT-ENGINE-DESIGN §10 questions 2 and 3 and changes its §6;
+  Later the same day the owner settled the drawing library: "Yes, use racket/draw". Rackmac moves to **custom controls
+  drawn with `racket/draw`** (Cairo and Pango, cross-platform, shipped with Racket) behind a drawing layer of its own, in
+  place of native controls; Skia stays possible later, behind that layer, only if the Phase 2 spike shows `racket/draw` is
+  too slow. Accessibility (VoiceOver, the native text services) is not a reason to keep native controls. This settles TEXT-ENGINE-DESIGN §10 questions 2 and 3 and changes its §6;
   PLATFORM-DESIGN principle 3 and UI-DESIGN's scope rule carry a note.
 
 Still waiting on the owner: PLATFORM-DESIGN §7 questions 1, 3, 4, 5 and §10.5 question 6; TEXT-ENGINE-DESIGN §10
-question 4 and the new question 5 (how far the Skia move reaches, and when); `docs/PRODUCT.md`'s "Native controls" line,
+question 4 and the new question 5 (how far the move to custom controls reaches, and when); `docs/PRODUCT.md`'s "Native controls" line,
 which only the owner edits.
 
 ## What was done

@@ -104,8 +104,8 @@ an extension.
    the loader, the file safety net (recovery, external change), and the native drawing. It is small, and it stays
    Racket.
 3. **The surface stays native.** Registries drawn by native controls, as `PRODUCT.md` decides; documents are the only
-   buffers. No Emacs names, keys or glossary. _Superseded in part 2026-12-13:_ the owner chose a Skia-rendered surface
-   instead of native controls (`docs/TEXT-ENGINE-DESIGN.md` §6); how far it reaches is that document's §10 question 5.
+   buffers. No Emacs names, keys or glossary. _Superseded in part 2026-12-13:_ the owner chose custom controls drawn with
+   `racket/draw` instead of native controls (`docs/TEXT-ENGINE-DESIGN.md` §6); how far it reaches is that document's §10 question 5.
 4. **The first-party extensions ship inside the app** (`rackmac/ext/` or equivalent) and load the same way a user's
    do, so the loader, unload and reload are exercised every launch.
 5. **Pre-v1.0, macOS first,** as before. Nothing here asks for a 1.0 or for Windows work.
@@ -321,7 +321,8 @@ Neither gap is a missing mechanism. Each is a mechanism that core uses and an ex
 
 Neither host needs a new drawing technology. A self-drawn toolkit (Skia, `docs/UI-DESIGN.md` §5.1, #249 iceboxed) would
 not close either gap: a surface with nowhere to be placed is as stuck as a native one. (That still holds after the
-owner's 2026-12-13 decision to move to Skia, `docs/TEXT-ENGINE-DESIGN.md` §6: the hosts are needed whatever draws them.)
+owner's 2026-12-13 decision to move to custom controls drawn with `racket/draw`, `docs/TEXT-ENGINE-DESIGN.md` §6: the
+hosts are needed whatever draws them.)
 
 ### 10.2 G2: a sidebar section host
 
