@@ -834,7 +834,7 @@ it (native controls counted on 2026-12-13):
    use beside the document. *Done in step 2, below* (`recovery.rkt`'s is a dialog, not a row).
 3. **The toolbar** (`ui/toolbar-panel.rkt`, 6 `button%` with icons): needs an icon button (a `button-control%` drawing
    `icons.rkt`'s paths), and a toolbar's controls take no focus. Step 2 built `icon-button-control%` for the find row;
-   the toolbar's buttons are borderless, so it needs a borderless look of it.
+   the toolbar's buttons are borderless, so it needs a borderless look of it. *Done in step 3, below.*
 4. **The palette and pickers** (`picker.rkt`, `palette.rkt`, `library/search-ui.rkt`: a field over a `list-box%` with
    columns): needs the list with columns, from `bench-table%`'s row drawing.
 5. **The sidebar's filter row** (`ui/sidebar.rkt`: its `text-field%`; its lists are already painted) and the right-hand
@@ -962,6 +962,38 @@ and focus described below.
 - Input methods and dead keys in the field, as in step 1. The caret does not blink. The query shows as selected
   only once the field has the focus.
 - The scroll wheel question of step 1 does not arise here: none of these rows scrolls.
+
+**The chrome, step 3, built 2026-12-13 on branch `claude/chrome-3-7957ae` (#542): the toolbar.**
+
+*What changed.* `ui/toolbar-panel.rkt` uses no native control: every toolbar button, and the More button, is a
+`toolbar-button-control%` (new, `ui/controls/toolbar-button.rkt`, re-exported by `main.rkt`; `gfx.rkt` untouched). It is
+not `icon-button-control%` made borderless, because the toolbar's look differs: no box at rest, a `line-highlight`
+bezel under the pointer, a `stroke` one while pressed (AppKit's toolbar bezel), icon in the disabled ink when disabled.
+It draws one of `icons.rkt`'s paths at 16 px, or, for a command with no icon (Bold, Italic: #332), a letter tile drawn
+with the same outline and bold letter `letter-tile-bitmap` makes. `draw-toolbar-button` is a pure function of a surface,
+a size, a glyph and a state, as the other controls' drawing is.
+- **No focus.** `takes-focus? #f`; Tab never lands on a toolbar button and a click does not move the focus off the
+  document (the callback still runs `focus-editor`, as before).
+- **Size.** 30 x 28, the size the native buttons were forced to; the row's gaps and the overflow logic are unchanged,
+  so the toolbar is no wider. The measuring reads `min-width` (a canvas has no native padding to measure).
+- **Checked commands** (Formatted/Source and the like) swap the glyph as before: the row is rebuilt when a state flips.
+- **Tooltip and accessibility label** are still set, on the macOS view behind each canvas
+  (`setToolTip:`, `setAccessibilityLabel:`), guarded so a failure leaves the button without them. This is the one
+  Cocoa call left in the file, and not a native control.
+- **Tests.** New `tests/toolbar-button-test.rkt`: an icon and a tile read at 4.5:1 in light and dark, 1x and 2x;
+  hover, pressed and disabled each differ and focus changes nothing; 30 x 28, no focus, not in the Tab order, a click
+  fires. `toolbar-test` and `md-toolbar-test` now expect the new class, and `toolbar-test`'s overflow case lays the
+  never-shown window out and calls `refit-now!` (new, for tests) where the native buttons used to do it. `tools/paint-snapshot.rkt`:
+  all 104 cases identical before and after. `tools/window-render.rkt`, never shown: a Markdown note's toolbar, light
+  and dark, looked at.
+
+*Not verified, and open for the owner:*
+- **Full Keyboard Access.** Not decided: toolbar buttons take no focus here, as in find row and banners. If Tab should
+  reach them with Full Keyboard Access on, that is the owner's call; the control's `takes-focus?` and the focus ring
+  of `draw-icon-button` are the two places it would change.
+- **The scroll-wheel fix** (step 1's *Not verified*) still waits for the owner's check in #541; this step does not touch it.
+- Hover and pressed were drawn and tested, not watched with a real pointer; the tooltip's appearance on the canvas's
+  view and VoiceOver's reading of the label were not tried.
 
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:

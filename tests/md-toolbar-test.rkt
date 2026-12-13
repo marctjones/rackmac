@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
-         "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt"
+         "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt" (only-in "../rackmac/ui/controls/main.rkt" toolbar-button-control%)
          "../rackmac/md-format.rkt" "../rackmac/md-toolbar.rkt"
          "../rackmac/office.rkt" "../rackmac/pdf-export.rkt" "../rackmac/pandoc.rkt")
 
@@ -73,7 +73,7 @@
 
 (test-case "clicking the Formatted/Source toggle button flips the view"
   (doc "hello" 'markdown-mode)
-  (check-true (is-a? (send tb button-for 'toggle-markdown-view) button%))
+  (check-true (is-a? (send tb button-for 'toggle-markdown-view) toolbar-button-control%))
   (click 'toggle-markdown-view)
   (check-equal? (command-checked? (find-command 'toggle-markdown-view)) #t)
   (click 'toggle-markdown-view))

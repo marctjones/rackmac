@@ -1,5 +1,5 @@
 #lang racket/base
-;; The toolbar row: native button%s with vector icon bitmaps, built from the toolbar
+;; The toolbar row: Rackmac's own toolbar-button-control%s (ui/controls), built from the toolbar
 ;; registry for the current tab: its Language, whether a document is showing (the start screen is
 ;; not one) and whether it is read-only (toolbar.rkt says which items each of those keeps). Buttons
 ;; dim when their command's #:when says it does not apply; hovering shows the command and its
@@ -10,16 +10,17 @@
 ;; with its name; buttons of one group close together, groups apart; the document's own group (Format,
 ;; Paragraph, Track Changes, Run) between two flexible spaces, as Pages centres its Insert group; the
 ;; Command Palette at the right end, an icon like the rest. racket/gui sizes a bitmap button from its
-;; own padding, so each button is resized natively and its minimum lowered to match (`style-button!`).
+;; own padding; Rackmac's buttons are 30 x 28 canvases drawn through gfx.rkt, take no keyboard focus, and
+;; get their tooltip and accessibility label from the view that backs the canvas (`style-button!`).
 ;;
 ;; Overflow (docs/UI-DESIGN.md §3, progressive disclosure): the row never makes the window wider than
 ;; the person made it. The buttons that do not fit, from the end of the row back, go into a More button's
 ;; menu, as the Office ribbon and Pages fold theirs; the end-aligned items (Command Palette) always show.
 ;; The panel reports a small minimum width, and refits when its width changes.
 (require racket/class racket/gui/base racket/list racket/string
-         ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic (only-in mred/private/wx mred->wx)
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic 
          "../toolbar.rkt" "../command.rkt" "../hook.rkt" "../platform.rkt" "icons.rkt" "layout.rkt"
-         "context-menu.rkt" "definition-menu.rkt")
+         "context-menu.rkt" "definition-menu.rkt" "controls/main.rkt")
 (provide toolbar-panel% toolbar-hint)
 
 (define (toolbar-hint name)
@@ -28,32 +29,21 @@
   (if c (if s (format "~a (~a)" (command-title c) s) (command-title c)) ""))
 
 ;; ---- the buttons' look ---------------------------------------------------------------------------
-;; A toolbar button: button-size square-ish, AppKit's toolbar bezel shown only under the pointer, a
-;; tooltip and an accessibility label. racket/gui fixed the button's minimum from its first frame;
-;; mred->wx lowers it to the new one. Elsewhere than macOS the button is left as racket/gui made it.
-(define button-width 30)
-(define button-height 28)
-(define item-gap 2)          ; between buttons of one group (AppKit's own layout margins add to it)
+;; A toolbar button is a toolbar-button-control% (30 x 28, bezel only under the pointer). The tooltip and
+;; the accessibility label are set on the NSView behind its canvas on macOS; elsewhere they are absent.
+(define button-width toolbar-button-width)
+(define item-gap 2)          ; between buttons of one group
 (define group-gap 14)        ; between groups
-(define NSBezelStyleToolbar 11)
-(define-cstruct _TPoint ([x _double] [y _double]))
-(define-cstruct _TSize ([w _double] [h _double]))
-(define-cstruct _TRect ([o _TPoint] [s _TSize]))
 (define (ns-string s) (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string s))
 (define (style-button! b tooltip name)
   (when (mac?)
-    (define ns (send b get-handle))
-    (start-atomic)
-    (tellv ns setBezelStyle: #:type _long NSBezelStyleToolbar)
-    (tellv ns setShowsBorderOnlyWhileMouseInside: #:type _BOOL #t)
-    (tellv ns setToolTip: (ns-string tooltip))
-    (tellv ns setAccessibilityLabel: (ns-string name))
-    (define o (TRect-o (tell #:type _TRect ns frame)))
-    (tellv ns setFrame: #:type _TRect (make-TRect o (make-TSize (exact->inexact button-width) (exact->inexact button-height))))
-    (end-atomic)
-    (define wx (mred->wx b))
-    (send wx set-min-width button-width)
-    (send wx set-min-height button-height)))
+    (with-handlers ([exn:fail? void])
+      (define ns (send b get-handle))
+      (start-atomic)
+      (tellv ns setToolTip: (ns-string tooltip))
+      (tellv ns setAccessibilityLabel: (ns-string name))
+      (end-atomic)))
+  (send b set-label name))
 
 (define toolbar-panel%
   (class horizontal-panel%
@@ -66,8 +56,8 @@
     ;; Each rebuild makes a fresh inner row and swaps it in: spacer panes cannot be removed
     ;; from a panel one by one, but a whole panel can be.
     (define row #f)
-    (define buttons (make-hasheq))          ; button% -> command name
-    (define button-items (make-hasheq))     ; button% -> its toolbar-item (for Show Definition)
+    (define buttons (make-hasheq))          ; toolbar button -> command name
+    (define button-items (make-hasheq))     ; button -> its toolbar-item (for Show Definition)
     (define shown-mode #f)
     (define shown-document? 'unset)
     (define shown-signature #f)             ; what the row was built for (ensure-mode! compares)
@@ -86,27 +76,22 @@
     (define/public (overflow-commands)      ; the commands in the More menu, in row order (tests)
       (map toolbar-item-command overflow))
     (define/public (get-more-button) more-button)
+    (define/public (refit-now!) (refit!))      ; tests: the window is never shown, so no size event comes
 
     ;; `tile` overrides the letter tile a plain command would otherwise get from its own title
     ;; (colliding titles, e.g. "Bold" and "Bulleted List" both start with B, #336/#332), and
     ;; always wins over the command's own #:icon: a command can need a real icon for #:menu
     ;; (icons-test.rkt) while its toolbar button still shows a plain letter, as Bold and Italic
     ;; do (decision #332).
-    (define (icon-for c [name (command-icon c)] #:tile [tile #f])
-      (define scale (or (get-display-backing-scale) 1.0))
-      (define color (get-label-foreground-color))
-      (cond
-        [tile (letter-tile-bitmap tile #:scale scale #:color color)]
-        [(and name (icon-name? name)) (icon-bitmap name #:scale scale #:color color)]
-        [else (letter-tile-bitmap (substring (command-title c) 0 1) #:scale scale #:color color)]))
-
     ;; #333: while a command's #:checked state is on, its button shows #:checked-title and
-    ;; #:checked-icon instead (button% has no pressed state; a swapped label is the native way).
-    (define shown-checked (make-hasheq))     ; button% -> the checked state its label shows
+    ;; #:checked-icon instead (the button's glyph is swapped).
+    (define shown-checked (make-hasheq))     ; button -> the checked state its label shows
     (define (icon-name-for c on?) (or (and on? (command-checked-icon c)) (command-icon c)))
     (define (title-for c on?) (or (and on? (command-checked-title c)) (command-title c)))
-    (define (label-for c end? on? tile)          ; an icon, end item or not: the title is its tooltip
-      (icon-for c (icon-name-for c on?) #:tile tile))
+    (define (glyph-for c on? tile)              ; an icon name, or the letter of a tile: the title is its tooltip
+      (cond [tile tile]
+            [(let ([n (icon-name-for c on?)]) (and n (icon-name? n) n))]
+            [else (substring (command-title c) 0 1)]))
 
     ;; A toolbar item can name several other commands instead of running one itself (#336's
     ;; Heading button: Heading 1-3, Body Text; Export: Word, PDF): its click opens a popup-menu%
@@ -132,7 +117,7 @@
       (and c
            (let* ([popup (toolbar-item-items it)]
                   [on? (and (not popup) (command-checked? c))]
-                  [b (new button% [parent row] [label (label-for c end? on? (toolbar-item-label it))]
+                  [b (new toolbar-button-control% [parent row] [glyph (glyph-for c on? (toolbar-item-label it))]
                           [callback (lambda (btn e)
                                       (cond
                                         [popup
@@ -160,11 +145,9 @@
       (set! shown-signature (signature-of shown-groups))
       (build-row! #f)
       (for ([(b name) (in-hash buttons)])
-        (define-values (w h) (send b get-graphical-min-size))
-        (hash-set! widths name w))
+        (hash-set! widths name (send b min-width)))
       (when (and more-button (zero? more-width))
-        (define-values (w h) (send more-button get-graphical-min-size))
-        (set! more-width w))
+        (set! more-width (send more-button min-width)))
       (refit! #t))
 
     ;; The items before the end-aligned ones, in row order, and the end ones.
@@ -232,10 +215,8 @@
     ;; More: a menu of the items that do not fit, each popup item's choices in a group of its own.
     (define (make-more-button)
       (when (pair? overflow) (new pane% [parent row] [min-width group-gap] [stretchable-width #f]))
-      (define scale (or (get-display-backing-scale) 1.0))
       (define b
-       (new button% [parent row]
-           [label (icon-bitmap "more" #:scale scale #:color (get-label-foreground-color))]
+       (new toolbar-button-control% [parent row] [glyph "more"]
            [callback (lambda (btn e)
                        (queue-callback
                         (lambda ()
@@ -295,7 +276,7 @@
                    (not (eq? (command-checked? c) (car (hash-ref shown-checked b (cons #f #f))))))
           (set! stale? #t)))
       ;; A checked state flipped: rebuild the row rather than relabel in place, because
-      ;; set-label can't take the icon-and-title form that titled buttons use. rebuild!
+      ;; the glyph is fixed when a button is made. rebuild!
       ;; records the new states, so this settles in one pass.
       (when stale? (rebuild! shown-mode shown-document?)))
 
