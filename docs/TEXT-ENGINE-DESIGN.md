@@ -707,6 +707,143 @@ engine's view in single-line mode, once Phase 3 exists), pop-up chooser, checkbo
 - **Nothing to borrow:** no mature library of self-drawn Racket controls was known on 2026-12-13; GUI Easy wraps the
   same native controls.
 
+**The chrome, step 1, built 2026-12-13 on branch `claude/chrome-1-cf3fb2` (#536): the controls, and Settings on them.**
+
+*What was built*, in `rackmac/ui/controls/` (re-exported by `main.rkt`): `control.rkt` (the base class, `control%`,
+and the Tab order), `look.rkt` (the shared font, metrics, state and parts), `simple.rkt` (label, button, checkbox,
+pop-up chooser), `text-field.rkt` with `field-model.rkt` (the one-line field on a `rackmac-text` editor state),
+`list.rkt` (list and tabs), `group.rkt` (a titled group of rows). Each control is a `canvas%` subclass drawing only
+through `gfx.rkt`, which gained one function, `fill-rounded-rect!` (appended with its own `provide`). Each control's
+drawing is also a pure function of a surface, a size and a state (`draw-button`, `draw-checkbox`…), so tests render
+any state at 1x and 2x, light and dark, and `tools/controls-sheet.rkt` draws all of them in every state into one
+image for a person to look at. The app package now depends on `rackmac-text` (`rackmac/text-lib.rkt` finds it as
+`docx-lib.rkt` finds `rackmac-docx`; the build, CI and DEVELOPMENT.md install it).
+
+*The control API.* Methods keep `racket/gui`'s names for the same things, and callbacks its shape and event types, so a
+surface moving off a native control changes the class it makes and little else:
+
+| Control | Replaces | Init | Methods | Callback events |
+|---|---|---|---|---|
+| `label-control%` | `message%` | `label`, `font`, `role` (`'text`, or `'text-2` for quiet text) | `get-label`, `set-label` | none; takes no focus |
+| `button-control%` | `button%` | `label`, `default?` (Return presses it; drawn in the accent) | `get-label`, `set-label`, `press!` | `'button` |
+| `checkbox-control%` | `check-box%` | `label`, `value` | `get-value`, `set-value` (quiet) | `'check-box` |
+| `chooser-control%` | `choice%` | `label` (drawn left of the box, or `#f`), `choices`, `selection` | `get-selection`, `set-selection` (quiet), `get-string-selection`, `get-number`, `get-string`, `find-string`, `set-choices!` | `'choice` |
+| `text-field-control%` | `text-field%` | `label`, `init-value` | `get-value`, `set-value` (quiet; undo starts afresh), `get-editor-state` | `'text-field` on each change, `'text-field-enter` on Return |
+| `list-control%` | `list-box%` (one column, one selection) | `choices`, `selection`, `empty` (text when there are no rows) | `get-selection`, `set-selection` (quiet; scrolls to it), `get-string-selection`, `get-number`, `get-string`, `set`, `append`, `clear`, `get-top-row` | `'list-box`, `'list-box-dclick` (Return, a double click) |
+| `tabs-control%` | `tab-panel%`'s row of tabs | `choices`, `selection` | `get-selection`, `set-selection`, `get-number`, `get-item-label`, `set`, `append` | `'tab-panel` |
+| `group-panel%` | `group-box-panel%` | `label` | `get-label` | a `vertical-panel%` with a bold title first; a layout panel, not a control |
+
+Every control also answers `command` (a `control-event%` replayed to its callback, as `racket/gui`'s do), `enable` and
+`is-enabled?` (disabled draws in `text-disabled` and takes no events), and `focusable?`. A new control subclasses
+`control%` and supplies `draw-control` (paint on a surface in a state: `cstate` of hover, pressed, focused, enabled),
+and as needed `hit?` (which points a click belongs to), `press!` (what a click or Space does), `handle-key` and
+`handle-mouse` (events it uses itself first), calling `fire!` to run its callback.
+
+*What was decided on the way:*
+
+- **Keys are the controls' own.** A `canvas%` whose tab focus is off (the default) is sent every key, Tab and Return
+  included: gui-lib's `wxcanvas.rkt` answers `handles-key-code` with #t, so the window's own traversal
+  (`wxtop.rkt`'s `handle-traverse-key`) never sees them. So `control%` handles them: **Tab and Shift-Tab** move through
+  the window's controls in tree order, depth first, skipping any not shown, not enabled or not taking focus
+  (`focus-order`), or through an order the window was given (`set-focus-order!`), wrapping at the ends; the control
+  reached is sent `on-tab-in` (a text field selects its text). **Return** presses the window's default button (a text
+  field takes Return itself, as `text-field%` with a callback does); **Escape** closes a dialog, asking `can-close?`;
+  **Space** presses a button or checkbox and opens a chooser. `focus-mover` is a parameter, so tests, whose windows
+  are never shown, see where focus would go. The names are `focus-order` and `set-focus-order!` because `editor.rkt`
+  already has a `set-tab-order!`, for the document tabs.
+- **Transparent canvases on the window's own ground.** `racket/gui` cannot color a panel, and the window's ground
+  follows the app's appearance (`appearance.rkt` sets `NSApplication`'s), so each control's canvas is `'transparent`
+  and paints only its shapes; nothing draws a patch of another grey around a control. Boxes (fields, choosers,
+  buttons) fill themselves with `surface`.
+- **The look**, from the design system (`layout.rkt`'s radii and focus width; `tokens.rkt`'s roles): 22 px boxes
+  (macOS's regular size), 1 px outlines (`stroke`; `text-2` on hover), `radius-md` buttons and `radius-sm` inputs,
+  the default button filled with the accent (its text `surface`: 4.6:1 light, 5.9:1 dark), a checked box filled with
+  the accent, keyboard focus a 2 px accent ring one pixel outside the box (a list's just inside its edge, as the
+  Library's), selection `selection`, hover `line-highlight`. Each canvas is its box plus `focus-margin` (3 px) on
+  every side, so the ring is never cut.
+- **The two `racket/draw` facts.** No control draws text under a clip: a label, button, chooser or list row too narrow
+  for its text shortens it with "…" (`fit-text`); the text field scrolls by whole characters (`first` is the first
+  shown, and it draws only those that fit), and the list by whole rows. Boxes leave `text-pad-y` (3 px) below their
+  text for the ink that runs below the font's extent.
+- **The chooser's list is a `popup-menu%`**, checked on the current choice: like a right-click menu it floats over
+  the window, and a canvas cannot draw outside itself. Drawing it ourselves needs a borderless floating window of
+  Rackmac's own, which the in-window menus of later steps may want; until then this is the one native piece in a
+  chooser. Up and Down step through the choices without opening it.
+- **The text field's model** (`field-model.rkt`) is pure functions over a `rackmac-text` editor state with
+  `history-field`: insert (a line break or tab becomes a space), delete back, forward, by word or to the start, move
+  by character, word or end (Shift extends; Left and Right on a selection go to its edge), place the caret, select all,
+  undo and redo (typing and deleting within 500 ms join one step). Keys: the arrows, Option for words, Command for the
+  ends, Command-A, C, X, V, Z and Shift-Command-Z, Delete both ways; Control keys do nothing (no Emacs moves). The
+  clipboard is a parameter (`field-clipboard`), so tests never touch the person's. Unfocused, a field shows the start of
+  its text; focused, it keeps the caret in view.
+
+*Settings on them* (`rackmac/ui/settings-dialog.rkt`): every row is a `chooser-control%`, `checkbox-control%` or
+`text-field-control%`, "Set by…" a quiet `label-control%`, Show, Edit as Code and Close are `button-control%`s (Close
+the default, so Return closes it as the bordered `button%` did), and each category is a `group-panel%`. The dialog,
+its panels and its scrolling are still `racket/gui`'s; no native control is left in it. Its behaviour is unchanged.
+Three test files named `racket/gui`'s classes (`settings-dialog-test`, `publish-settings-test`,
+`settings-provenance-test`); they now name these, with every assertion kept. `tools/window-render.rkt --settings`
+draws the dialog, never shown, by AppKit's caching display, light or dark, so this and later surfaces can be looked at
+without a screenshot; doing so found that a field had scrolled to its caret before it had focus, and that the
+buttons sat on the dialog's edge (both fixed).
+
+*Checked:* `tests/controls-test.rkt` (31 test cases: every control drawn light and dark, 1x and 2x, with its text at
+4.5:1 or better; focus drawn in the accent on every control that takes it, and not while disabled; hover, pressed and
+disabled each changing the drawing; every control's mouse and key behaviour; the field's model; the Tab order, an
+explicit one, Return, Space and Escape). `tools/paint-snapshot.rkt`: all 104 cases identical before and after. The
+whole suite, one file at a time (173 files under `tests/`, each alone with a 240 s limit, after `raco make` of the
+entry points): every file passes, 1,949 test cases; the Docling corpus checks skipped as usual without
+`RACKMAC_DOCLING_CORPUS`.
+
+*Also checked, outside the tests:* a control's `'transparent` canvas repaints cleanly (a checkbox and a hovered button
+drawn offscreen by AppKit's caching display, changed, changed back: the window's pixels return to the first image); no
+test file's log in the sweep holds a contract violation or a stack trace (a paint-time error does not fail a test); the
+four packages copy-installed into a private add-on folder, as `build-mac-app.rkt` does, build, and the installed
+`rackmac` makes the Settings dialog with `rackmac-text` from the installed package.
+
+*Not verified:*
+- **The scroll wheel over a control.** gui-lib's Cocoa canvas claims every wheel event it is sent
+  (`wx/cocoa/canvas.rkt`, `definitely-wants-event?`: #t for any canvas that is not a panel), and `control%` does not
+  use it, so with the pointer over a control Settings' scrolling body probably does not scroll; over the gaps between
+  rows the panel behaves as it did. A wheel event synthesized offscreen moved neither, so the probe could not tell. If a person
+  finds it so, the fix is for `control%` to hand an unused wheel event to the nearest scrolling panel, which needs a
+  way to scroll a `racket/gui` panel that its public API does not offer; first to settle on the next surface.
+- **Command keys in a field**, read from gui-lib's source, not tried live: the menu bar's `performKeyEquivalent:` sends
+  a Command key to the key window's first responder (`wx/cocoa/menu-bar.rkt`), so in a dialog Command-V reaches the
+  focused field. In the main window, where the menu bar's own shortcuts are handled first (Edit > Paste), the find
+  row must check this before it relies on it.
+- **Tab, Return and Escape in a window that is shown**, with the person's own keys (no keystrokes were sent: the
+  tests drive `on-char` directly, and gui-lib's source says the canvas gets them); **which control has the focus when
+  Settings opens** (if it is the first checkbox, a stray Space toggles it); whether Tab to a row below the visible part
+  of the scrolling panel scrolls it into view (`racket/gui`'s panel does not promise to); input methods in the field
+  (criterion 3's gap, §2, applies here as in the document view).
+
+*Deferred:* the caret does not blink; no double-click to select a word in a field, and no scrolling while dragging
+past its edge; the list has one column and one selection (`bench-table%` keeps the multi-column rows); the tabs have
+no close buttons and cannot be dragged; the chooser's list is native (above); characters, not graphemes (as the
+engine, §4.1).
+
+*The order for the rest*, smallest first, each surface proving a control in the window before a larger one leans on
+it (native controls counted on 2026-12-13):
+
+1. **The find row** (`ui/find-bar.rkt`: a `text-field%`, 6 `button%`, 4 `check-box%`, 2 `message%`): the first text
+   field in the main window, where typing and focus moving between the field and the document matter every day.
+2. **Banners** (`ui/change-banner.rkt`, `docx-banner.rkt`, `recovery.rkt`: labels and buttons): small, and the first
+   use beside the document.
+3. **The toolbar** (`ui/toolbar-panel.rkt`, 6 `button%` with icons): needs an icon button (a `button-control%` drawing
+   `icons.rkt`'s paths), and a toolbar's controls take no focus.
+4. **The palette and pickers** (`picker.rkt`, `palette.rkt`, `library/search-ui.rkt`: a field over a `list-box%` with
+   columns): needs the list with columns, from `bench-table%`'s row drawing.
+5. **The sidebar's filter row** (`ui/sidebar.rkt`: its `text-field%`; its lists are already painted) and the right-hand
+   slot's button (`panels.rkt`), with `panel-view.rkt`'s rows.
+6. **The document tabs** (`frame.rkt`'s `tab-panel%`): `tabs-control%` with close buttons, dragging and the tab
+   context menu; the largest, because every window shows it.
+7. **The start screen** (`ui/start-screen.rkt`): already painted; its 29 `dc<%>` sends move onto `gfx.rkt` and its
+   action boxes become `button-control%`s.
+8. **The rest** (`docx-document.rkt`, `table-document.rkt`), then the chrome's "done when" above: no `racket/gui`
+   control in the window but the canvases, the layout panels, the menu bar, right-click menus, alert boxes and the
+   system panels.
+
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:
 today a tab is always a `buffer%` holding the document's text as a locked, derived `text%` copy, kept in step by hand

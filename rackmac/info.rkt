@@ -7,6 +7,6 @@
 ;; Running from the checkout (`racket main.rkt`, `raco test tests`) needs neither installed.
 (define collection "rackmac")
 ;; draw-lib (racket/draw) and net-lib (net/sendurl) are used directly, so declared (both come with Racket).
-(define deps '("base" "gui-lib" "draw-lib" "net-lib" "syntax-color-lib" "rackmac-markdown" "rackmac-docx"))
+(define deps '("base" "gui-lib" "draw-lib" "net-lib" "syntax-color-lib" "rackmac-markdown" "rackmac-docx" "rackmac-text"))
 (define pkg-desc "Rackmac, a notes and documents editor scripted in Racket")
 (define pkg-authors '("marctjones"))

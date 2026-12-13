@@ -6,7 +6,7 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/lang-scribble.rkt" "../rackmac/publish-settings.rkt"
-         "../rackmac/ui/settings-dialog.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
 
 ;; Isolated config dir, as in settings-test.rkt: writes never touch the real settings.rktd.
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-publish~a" 'directory))))
@@ -50,19 +50,19 @@
   (define b (new-buffer! "r.rkt" #:mode 'racket-mode))
   (check-eq? (publish-setting 'publish-preview-target b) 'browser))
 
-(define (labels-under root)              ; every message%/control label in the dialog, depth first
+(define (labels-under root)              ; every label and control label in the dialog, depth first
   (append*
    (for/list ([c (in-list (send root get-children))])
-     (define here (if (or (is-a? c message%) (is-a? c check-box%) (is-a? c choice%) (is-a? c text-field%))
+     (define here (if (or (is-a? c label-control%) (is-a? c checkbox-control%) (is-a? c chooser-control%) (is-a? c text-field-control%))
                       (list (send c get-label)) '()))
      (append here (if (is-a? c area-container<%>) (labels-under c) '())))))
 
 (test-case "the Settings dialog shows them under Publishing with plain labels"
   (define-values (dlg control-for) (make-settings-dialog))
-  (check-true (is-a? (control-for 'publish-output-folder) text-field%))
-  (check-true (is-a? (control-for 'publish-preview-target) choice%))
-  (check-true (is-a? (control-for 'publish-refresh-on-save) check-box%))
-  (check-true (is-a? (control-for 'publish-outside-library) choice%))
+  (check-true (is-a? (control-for 'publish-output-folder) text-field-control%))
+  (check-true (is-a? (control-for 'publish-preview-target) chooser-control%))
+  (check-true (is-a? (control-for 'publish-refresh-on-save) checkbox-control%))
+  (check-true (is-a? (control-for 'publish-outside-library) chooser-control%))
   (define labels (labels-under dlg))
   (for ([l '("Output folder" "Show the preview in" "Refresh the preview when I save"
              "Build files outside the Library")])

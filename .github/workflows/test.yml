@@ -27,7 +27,7 @@ env:
   # Everything `raco make` has to compile, as before. tests/ and tools/ are included so the shards
   # and the app build start from compiled files.
   COMPILE_GLOBS: >-
-    rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt
+    rackmac/*.rkt rackmac/ui/*.rkt rackmac/ui/controls/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt
     rackmac/table/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
@@ -147,7 +147,7 @@ jobs:
         env:
           RACKMAC_NO_FRONT: '1'
         run: |
-          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac
+          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rackmac
           racket -e '(require rackmac-markdown)'
           racket -l rackmac/api
           racket -e "(unless (module-declared? '(submod rackmac/app main) #t) (exit 1))"

@@ -4,14 +4,15 @@
 ;; The before and after images of a change to the window's layout (docs/RICH-DOCUMENTS-DESIGN.md,
 ;; "Status and next steps"; #508 draws a Docling page alone).
 ;;
-;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments] [--start]
+;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments] [--start] [--settings]
 ;;                                  FILE ...
 ;;
 ;; Each file is opened as the app opens it (`open-file!`) in the real main window, which is never
 ;; shown and never takes focus (RACKMAC_NO_FRONT), with every feature module the app loads. The
 ;; window's content view is drawn into a bitmap by AppKit's own caching display, at 2x, so native
 ;; controls and the .docx text view draw as they do on screen. Dark draws the window in Dark Aqua
-;; and the editor in its dark theme. Named <file>-<theme>[-comments].png.
+;; and the editor in its dark theme. Named <file>-<theme>[-comments].png. --settings draws the
+;; Settings dialog the same way, never shown, as settings-<theme>.png (the chrome's controls, §8).
 
 ;; First, before racket/gui loads: never take keyboard focus (rackmac/no-front.rkt).
 (module no-front racket/base
@@ -25,8 +26,9 @@
 (require racket/class racket/gui/base racket/path racket/list racket/cmdline racket/string
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/theme.rkt"
-         "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt")
-(provide render-window!)
+         "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
+         "../rackmac/ui/settings-dialog.rkt")
+(provide render-window! render-settings!)
 
 (define-cstruct _P ([x _double] [y _double]))
 (define-cstruct _S ([w _double] [h _double]))
@@ -72,10 +74,30 @@
   (pump)
   (send f reflow-container)
   (pump)
+  (cache-window! f out-file #:own-appearance? (not setting))
+  (when panel (run-command/safe panel))           ; hide it again for the next file
+  (when b (kill-buffer! b))
+  out-file)
+
+;; Draws the Settings dialog, never shown, into out-file. theme: 'light or 'dark.
+(define (render-settings! out-file #:theme [theme 'light])
+  (appearance! theme)
+  (set-theme! theme)
+  (run-hook 'theme-changed)
+  (define-values (dlg control-for) (make-settings-dialog))
+  (pump)
+  (send dlg reflow-container)
+  (pump)
+  (cache-window! dlg out-file)
+  out-file)
+
+;; Draws a top-level window's frame view (title bar, ground and contents) into a PNG by AppKit's
+;; caching display, at the screen's scale.
+(define (cache-window! f out-file #:own-appearance? [own? #t])
   (start-atomic)
   (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
   (define win (send f get-handle))
-  (unless setting
+  (when own?
     (tellv win setAppearance: (tell (tell (objc_lookUpClass "NSApplication") sharedApplication) appearance)))
   ;; the frame view: it draws the window's background, which the content view leaves to it
   (define cv (tell (tell win contentView) superview))
@@ -88,10 +110,7 @@
   (tellv data writeToFile: (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string (path->string out-file))
          atomically: #:type _BOOL #t)
   (tellv pool release)
-  (end-atomic)
-  (when panel (run-command/safe panel))           ; hide it again for the next file
-  (when b (kill-buffer! b))
-  out-file)
+  (end-atomic))
 
 (module+ main
   (define out (current-directory))
@@ -100,6 +119,7 @@
   (define panel #f)
   (define start? #f)
   (define setting #f)
+  (define settings? #f)
   (define files
     (command-line
      #:once-each
@@ -109,9 +129,14 @@
                            (set! size (cons (string->number (cadr m)) (string->number (caddr m)))))]
      [("--comments") "Show the Comments panel" (set! panel 'toggle-comments)]
      [("--start") "Also draw the start screen (no document), as start-screen-<theme>.png" (set! start? #t)]
+     [("--settings") "Also draw the Settings dialog, as settings-<theme>.png" (set! settings? #t)]
      [("--setting") v "Set View > Editor Theme to system, light or dark, as a person would, instead of forcing --theme"
                     (set! setting (string->symbol v)) (set! theme setting)]
      #:args fs fs))
+  (when settings?
+    (define file (build-path out (format "settings-~a.png" theme)))
+    (render-settings! file #:theme theme)
+    (printf "~a\n" file))
   (when start?
     (define file (build-path out (format "start-screen-~a.png" theme)))
     (render-window! #f file #:theme theme #:width (car size) #:height (cdr size) #:setting setting)
