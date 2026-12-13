@@ -129,13 +129,13 @@ exercise, not a product decision: the owner may prefer a different first extensi
 
 Move **Tags** and **Linked From** out of `sidebar-panel%` into extensions. That forces G2 (a real sidebar panel host)
 and G3 (a read API for the Library index). Do these two gaps first because every other professional extension needs
-them.
+them. Design: §10.2.
 
 ### Step 4: views and codecs (large, one at a time)
 
 G1 and G4: export the `codec` struct, then a **view provider** interface for a document kind, with the CSV grid as the
 first user because it is the smallest native view. The `.docx` view moves last (it is the largest and depends on a
-native text view).
+native text view). Design: §10.3.
 
 ### Step 5: export and the rest
 
@@ -166,12 +166,15 @@ from that document, and the owner decides which are real:
 4. Where do first-party extensions live (inside the app, or a separate package)?
 5. Should this move ahead of the open `waiting:owner` work and the v0.4 issues, or run alongside?
 
+Questions 6 and 7 are in §10.5.
+
 ## 8. Verified and not verified
 
 Verified by reading on `70c3d2a`: the API surface (`rackmac/api.rkt`), the mode and panel registries, the sidebar and
 document-kind code, which modules require `rackmac/api`, and that no sample extension exists. **Not verified:** that any
 of the "no" answers in §2.2 survives an attempt to write the extension; hook coverage (G6); whether the 'sidebar panel
-host comment in `panels.rkt` is stale (the sidebar code itself does not draw registered panels); and anything in the
+host comment in `panels.rkt` is stale (the sidebar code itself does not draw registered panels; answered in §10.1: the
+comment is accurate, the builder exists and nothing calls it); and anything in the
 live app. An early guess in conversation that "registering a new document type" was missing was wrong in part: modes
 already take a codec and a content sniff, and G4 and G1 are the narrower gaps above.
 
@@ -288,3 +291,149 @@ From (step 3), so they are the ones to do first.
 Everything about the live window: that the panel draws, that Show Matters opens the slot, Open and New Note for Matter from
 the panel's buttons, the picker, the text prompt, the folded front-matter message, and Rackmac.app's embedded load.
 `set-panel-shown!` was called headless (no window, so it only records the request).
+
+## 10. The two hosts: sidebar sections (G2) and document views (G1)
+
+_Written 2026-12-12 from `main` at `665eb23`, after a conversation with the owner about native controls against a
+self-drawn (Skia) toolkit. A proposal, not a decision. Every claim comes from reading the code at that commit; nothing
+here was built or run, and nothing was tried in the live app._
+
+### 10.1 The finding: both hosts half-exist
+
+Neither gap is a missing mechanism. Each is a mechanism that core uses and an extension cannot reach.
+
+- **G2.** `panel.rkt` accepts `#:place 'sidebar`, and `panels.rkt` has the builder `make-sidebar-panel-view`, which draws a
+  panel's rows on the bench with `ui/bench-table.rkt`. `tests/bench-table-test.rkt` drives it headless. **Nothing in the
+  app calls it**: `library/sidebar.rkt` requires neither `panel.rkt` nor `panels.rkt`. Its five sections (Recent,
+  Folders, Tags, Outline, Linked From) are fields of `sidebar-panel%`, laid out by a fixed list in `layout-sections!`.
+  This settles the §8 question: the `'sidebar` host comment in `panels.rkt` is accurate. The builder exists and has no caller.
+- **G1.** `document-view.rkt`'s `document-view<%>` (`make-view`, `release-view!`, `select-all`, `print-document!`) on top of
+  `document.rkt`'s `document<%>` is already a view-provider interface. A Language's codec attaches a document to the
+  tab (`attach-document!`), and `frame.rkt`'s `view-for!` puts that document's `make-view` where the editor canvas goes.
+  One view per document, kept while the tab is open, released when it closes. The CSV grid (`lang-table.rkt`,
+  `table-document%`) and the `.docx` view use exactly this. **What is closed** is everything around it, in §10.3.
+
+Neither host needs a new drawing technology. A self-drawn toolkit (Skia, `docs/UI-DESIGN.md` §5.1, #249 iceboxed) would
+not close either gap: a surface with nowhere to be placed is as stuck as a native one.
+
+### 10.2 G2: a sidebar section host
+
+**What a section is today** (`library/sidebar.rkt`, `ui/sidebar.rkt`, `ui/outline.rkt`): a `section-header%` that
+collapses on click, with state in the setting `library-collapsed-sections` (a list of symbols); a painted list
+(`outline-list%` for Tags, Outline and Linked From, `bench-list%` for Recent and Folders); a refresh method run from a
+hook (`library-index-changed`, `current-buffer-changed`, `headings-changed`); `fit-short!`, which sizes a short list to
+its rows so the sections below it stay in view; a place in the fixed Tab order (`next-focus`); and Return handled by an
+`is-a?` check on the list's class in `on-subwindow-char`.
+
+**What `panel-view%` draws today** for a panel: a title, an optional filter choice, the rows, a detail field (a
+multi-line text field, `min-height 96`), a note line and a row of action buttons. That is right for the right-hand
+slot and too heavy for a sidebar section.
+
+**Proposal.**
+
+1. `library/sidebar.rkt` builds one section per `'sidebar` panel, in a list it owns, after its own built-in sections. A
+   section is a `section-header%` with the panel's title and the panel's view made by `make-sidebar-panel-view`.
+   Collapse state goes in the same setting, keyed by the panel's name (a symbol, as now). The section is removed when
+   `panels-changed` says the panel is gone, so it unloads with its extension.
+2. `panel-view%` gets a **compact** form for `#:surface 'bench`: no title (the header is the title), no detail field,
+   no buttons. The default action runs on Return or a double-click; the other actions go in a context menu, through
+   the context registry the sidebar already uses for its `library` group.
+3. Order: built-ins first, then sidebar panels by an optional `#:order` number on `define-panel` (ties by
+   registration order). No dragging of sections in this step.
+4. Keyboard: `next-focus` walks a list that includes the hosted sections. The Return check asks for a method
+   (`activate-selected!`) instead of a class, so `bench-table%` qualifies once it has one.
+5. `bench-table%` gains what `outline-list%` has and a moved section needs: rows that cannot be selected (the
+   "Unlinked mentions" heading; the empty-state row), `content-height` and `fit-height!` for `fit-short!`,
+   `select-quietly!` (the Outline follows the caret without running anything), and `activate-selected!`. In the panel
+   description an unselectable row is a new `#:heading? #t` on `panel-row`; an empty view already has `#:empty`.
+
+**What moving Tags and Linked From then needs from G3.** They read the index through `library/index.rkt`:
+`library-index-all-tags`, `library-index-notes-with-tag`, `library-index-note`, `library-index-links-to` and
+`library-index-search` (phrase search, for unlinked mentions), plus the accessors `index-note-title`,
+`index-note-path`, `index-link-path`, `index-link-pos`, `index-link-context`, `index-hit-path` and
+`index-hit-title`. Exporting these read-only from `rackmac/api`, documented, with the hook `library-index-changed`
+named in the hook table (M7), is the whole G3 dependency for those two sections. Opening a note at a position also
+needs M5's `buffer` functions (today `linked-from.rkt` sends `set-position` to the document). The Outline should move
+last or not at all: it reads the current document's headings, not the index, and its `select-quietly!` follow-the-caret
+behaviour is the most coupled.
+
+**Definition of done:** a conformance test in the style of `tests/matters-test.rkt`: an extension written only against
+`rackmac/api` registers a `'sidebar` panel; the test builds `sidebar-panel%` headless and checks that the section appears,
+collapses with its state saved, refreshes on its hook, runs its default action on Return, appears in Tab order, and
+disappears with nothing left behind after `unload-all-extensions!`.
+
+**Accessibility, stated plainly.** Hosted sections are painted, like the sections they sit beside. `docs/UI-DESIGN.md`
+(the accessibility note under §2.1, #399) records that racket/gui's Cocoa `canvas%` publishes no accessibility tree, so
+VoiceOver does not read the Library's lists today. This proposal makes that neither better nor worse. It does make it
+**one** problem: once every section goes through `bench-table%`, one NSAccessibility bridge for that class (the E10 work)
+covers every extension's section as well as the built-ins. That is the real case for declarative panels over handing an
+extension a canvas: what the core draws, the core can fix once.
+
+### 10.3 G1: opening the document-provider interface
+
+Called a **document provider** here, to avoid `panel.rkt`'s `document-view` (a panel whose rows are parsed from a
+file), which is a different thing.
+
+**What is closed today, by reading:**
+
+1. **The names.** `rackmac/api` exports `define-mode` and `register-mode!` but not the `codec` struct (G4),
+   `document<%>`, `document-view<%>`, `attach-document!` or `buffer-document`. An extension can build none of the pieces.
+2. **The kinds.** `document-kind.rkt`'s `active-kind` is a fixed `cond` over Language names (`docx-mode`, `table-mode`,
+   `docling-mode`, `markdown-mode`), and its predicates are called from 10 other modules, including `frame.rkt` (menus rebuild
+   when `kind-signature` changes) and `commands.rkt`. A document from an extension would answer `'text` or `'code` and
+   get those menus.
+3. **The real contract is larger than the interface.** Core sends a document the methods of `document<%>` and also
+   `begin-edit-sequence`/`end-edit-sequence` and `can-do-edit-operation?` without checking for them. It sends
+   `typing-refusal` and `save-refusal` only after `object-method-arity-includes?`, so those two are optional.
+   `table-document%` has 63 public methods; the ones core relies on are the 17 of `document<%>`, the 4 of
+   `document-view<%>` and those three.
+4. **About 33 places** test `text-document?` or `is-a? … text%` to keep text-only features (line tools, Find's
+   highlighting, spell check) away from documents a model owns. That is the right default for an extension's document
+   too, and nothing changes there.
+
+**Proposal.**
+
+1. Export from `rackmac/api`: the `codec` struct, `document<%>`, `document-view<%>`, `attach-document!`, `detach-document!`
+   and `buffer-document`, and add the three edit-sequence methods to `document<%>`, so the interface states the whole
+   contract.
+2. Add `basic-document%` to the API: a class that implements `document<%>` over a model the extension supplies, with
+   working defaults (no selection, no undo, `read-only-reason` from a field, `file-bytes` from the codec's save half, a
+   counter for `edit-version`). The extension then overrides only what its document does. Without it, a first provider
+   is 24 methods.
+3. Open the kinds: `define-mode` gains `#:kind 'name`. `active-kind` returns a registered Language's kind before
+   falling back to today's `cond`, and `register-menu-scope!` / `register-menu-group-scope!` (which already take an
+   `applies?` predicate) become the documented way for that kind's menus to appear. The built-in kinds keep their
+   names, so no `#:when` in core changes.
+4. Two ways to provide a view, both on `make-view`:
+   - **declarative** (the default to recommend): `make-view` returns a `panel-view%` of a panel description over the
+     document's model (a table, list, tree or form), drawn with native controls on the paper surface, as the right-hand
+     slot is. Native `list-box%` rows are VoiceOver-readable; the bench's painted rows (§10.2) are not.
+   - **painted** (the escape hatch): `make-view` returns a `canvas%` subclass the extension paints with `racket/draw`,
+     with colors from `ui/tokens.rkt`, which would have to be exported. **This is an owner decision (§7 question 6):**
+     `docs/UI-DESIGN.md`'s scope rule keeps custom painting to "surfaces that are ours anyway".
+5. First user: move the CSV grid to the exported names only, as Matters was moved for panels. It is the smallest native
+   view, and `table-document%` already implements everything in point 1. The `.docx` view moves last, as step 4 says.
+
+**Definition of done:** a conformance test with a tiny provider written only against `rackmac/api` (a key-value file
+shown as a two-column table, say): it sniffs and opens a file, shows its view in the canvas's place, answers its own
+kind for the menus, saves byte for byte through its codec, survives a tab switch, and releases its view and unloads
+cleanly.
+
+### 10.4 Order, and how this fits §5
+
+G2 first, then G1, as §5's steps 3 and 4 already say. G2 is smaller, half of it is tested, and Matters belongs in
+the sidebar (§9.4). Inside G2, `bench-table%`'s missing methods come before the host, because the host cannot draw
+Tags or Linked From without them. M3 and M5 (§9.2) are independent of both and can go first or alongside.
+
+### 10.5 New questions for the owner (they continue §7)
+
+6. May an extension's document provider paint its own view (§10.3 point 4), or only describe a panel?
+7. Should hosted sidebar sections wait for the bench's accessibility bridge (E10, #399), or ship first and inherit it?
+
+### 10.6 Not verified
+
+All of it was read, not run. In particular: that `make-sidebar-panel-view`'s output sits correctly in the sidebar's
+column and resizes; that a compact `panel-view%` reads well on the bench; that `active-kind` can take a registered kind
+without a module cycle (`document-kind.rkt` sits below `commands.rkt` and `frame.rkt` and requires `mode.rkt`, so it
+looks possible); that no caller outside the table and `.docx` modules sends a document a method missing from the list in
+§10.3 point 3 (searched only for `(send (current-document) …)` and `(send doc …)`); and anything in the live window.
