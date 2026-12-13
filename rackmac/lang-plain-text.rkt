@@ -1,0 +1,97 @@
+#lang racket/base
+;; Plain text in the new text engine, behind a preference (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3;
+;; PLATFORM-DESIGN §10.3): with `text-engine-plain-text` on, a file that would open as plain text
+;; (no Language claims it, and it is not binary) opens in this Language instead, whose codec reads
+;; the bytes into a rackmac-text state (text-engine/document.rkt) shown in the engine's own view.
+;; The tab's text% stays empty and locked: there is no second copy of the text.
+;;
+;; The preference is a setting with no control of its own (the Settings window lists every
+;; setting, so it shows there as a checkbox; it can also be set in the settings file). It decides
+;; how a file opens; a tab already open keeps its engine until it is closed and opened again.
+;;
+;; Leaving the Language (Save As under a name another Language claims, or choosing another
+;; Language for the tab) puts the text into the tab's text% first and lets the document go, so
+;; nothing is lost and the new Language sees the text as usual.
+(require racket/class
+         "mode.rkt" "settings.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
+         (only-in "buffer.rkt" set-plain-text-claimer!)
+         (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
+         "text-engine/document.rkt")
+(provide plain-text-engine-mode-name engine-load! engine-save)
+
+(define plain-text-engine-mode-name 'plain-text-engine-mode)
+
+(define-setting text-engine-plain-text
+  #:contract boolean? #:default #f #:category "Experimental"
+  #:label "Open plain text in the new text engine"
+  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view. Experimental: Find, spell check and printing do not work there yet. Applies to files opened after it is turned on.")
+
+;; Which Language opens plain text: this one while the preference is on.
+(set-plain-text-claimer!
+ (lambda (path) (and (setting-ref 'text-engine-plain-text) plain-text-engine-mode-name)))
+
+;; ---- the codec ----------------------------------------------------------------------------------
+
+;; The file's bytes into a state; the tab keeps the encoding and line endings (as for any text
+;; file), and holds no text. Safe to run again (a reload, a backup restored): a new document
+;; replaces the one before, whose view frame.rkt releases.
+(define (engine-load! b bs)
+  (define-values (text enc eol note) (decode-file bs))
+  (send b local-set! 'encoding enc)
+  (send b local-set! 'eol eol)
+  (send b local-set! 'file-note note)
+  (detach-document! b)
+  (send b call-with-write-access (lambda () (send b erase)))
+  (send b lock #t)
+  (define d (new engine-document% [tab b] [state (make-engine-state text)]
+                 [wrap? (and (mode-local (send b get-mode) 'wrap-lines #t) #t)]))
+  (attach-document! b d)
+  (when (eq? enc 'binary) (send b set-read-only! note)))
+
+(define (engine-save b)
+  (define d (engine-document-of b))
+  (if d
+      (send d file-bytes)
+      (encode-text (send b document-text) (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n"))))
+
+;; ---- the tab ------------------------------------------------------------------------------------
+
+;; After a save the file on disk is what the document holds.
+(add-hook! 'after-save
+           (lambda (b)
+             (define d (engine-document-of b))
+             (when d (send d note-saved!))))
+;; A tab marked modified from outside (a backup restored, recovery.rkt) makes its document say so.
+(add-hook! 'buffer-modified-changed
+           (lambda (b)
+             (define d (engine-document-of b))
+             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
+;; The tab left this Language with its document still attached: the text goes into the tab's
+;; text%, the modified state with it, and the document goes. Nothing is in the text% to lose.
+(add-hook! 'mode-changed
+           (lambda (b)
+             (define d (engine-document-of b))
+             (when (and d (not (eq? (send b get-mode) plain-text-engine-mode-name)))
+               (define text (send d document-text))
+               (define sel (send d text-selection))
+               (define modified? (send d is-modified?))
+               (detach-document! b)
+               (send b call-with-write-access
+                     (lambda ()
+                       (send b begin-edit-sequence #f)
+                       (send b erase)
+                       (send b insert text 0)
+                       (send b end-edit-sequence)))
+               (unless (send b read-only-reason) (send b lock #f))
+               (send b clear-undos)
+               (send b set-position (car sel) (cdr sel))
+               (send b set-modified modified?)
+               (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
+
+;; ---- the Language -------------------------------------------------------------------------------
+
+(define-mode plain-text-engine-mode
+  #:label "Plain Text (new engine)"
+  #:parent 'text-mode
+  #:codec (codec engine-load! engine-save)
+  #:doc "Plain text in Rackmac's own text engine (experimental). Chosen for plain-text files when the setting text-engine-plain-text is on.")

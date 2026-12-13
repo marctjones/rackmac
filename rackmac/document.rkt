@@ -16,7 +16,7 @@
 ;;
 ;; `author-name` is the one setting both editors write comments and revisions under.
 (require racket/class "settings.rkt")
-(provide document<%> text-projection<%> document-supports?
+(provide document<%> text-projection<%> text-model<%> document-supports?
          (struct-out anchor) make-anchor anchor-stale?)
 
 ;; What a document can do, asked by capability instead of by class (docs/TEXT-ENGINE-DESIGN.md,
@@ -42,6 +42,19 @@
     take-focus!                                          ; focus
     edit-version                                         ; changes with every edit (anchors)
     read-only-reason))                                   ; #f, or why the document cannot be edited
+
+;; A document whose text is not a text% but is read by position all the same: the new engine's
+;; (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; rackmac/text-engine/document.rkt). The tab holds no copy
+;; of it, so what reads a tab's text (word count, the status bar's line and column, a panel
+;; reading an open file) asks through buffer-caret.rkt's readers, which ask this. Positions are
+;; character offsets from 0, lines numbered from 1. It does not claim the `text` capability: the
+;; features gated on that one still send text% methods to the tab (§8, the plan for the rest).
+(define text-model<%>
+  (interface ()
+    text-length                                          ; how many characters
+    text-selection                                       ; (cons start end), start <= end
+    text-position->line                                  ; position -> line, from 1
+    text-line-start))                                    ; line (from 1) -> its first position
 
 (define text-projection<%>
   (interface ()

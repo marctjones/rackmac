@@ -16,7 +16,7 @@
 ;;
 ;; Not done: pdf-dc% writes no /Title, and its cairo surface is private, so the note's title is
 ;; not in the PDF's metadata (the file name carries it).
-(require racket/class racket/gui/base racket/port racket/system racket/string
+(require racket/class racket/gui/base racket/port racket/system racket/string (only-in "buffer-caret.rkt" buffer-text)
          "command.rkt" "editor.rkt" "buffer.rkt" "settings.rkt" "platform.rkt" "theme.rkt"
          "md-style.rkt" "ui/tokens.rkt" "document-kind.rkt"
          (only-in "office.rkt" reveal-after-export))
@@ -165,7 +165,7 @@
 
 ;; A buffer's text, as its Language shows it.
 (define (export-document-pdf! b out #:paper [paper (export-paper)])
-  (export-pdf! (send b document-text) (send b get-mode) out #:paper paper))
+  (export-pdf! (buffer-text b) (send b get-mode) out #:paper paper))
 
 ;; ---- the command ----------------------------------------------------------------------------
 

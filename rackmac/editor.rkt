@@ -2,7 +2,8 @@
 ;; Global editor state: the buffer list, the current buffer, the echo area and the
 ;; Activity log (Emacs: *Messages*), plus small text helpers that user code can call.
 (require racket/class racket/list racket/string racket/path
-         "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt")
+         "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt"
+         (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
 (provide current-buffer set-current-buffer! current-document all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
@@ -172,8 +173,12 @@
 ;; ---- helpers for scripts --------------------------------------------------
 
 ;; buffer-string is position-aligned (find reports offsets into it); selection-string is the
-;; selection as the file holds it (#292).
-(define (buffer-string [b (current-buffer)]) (send b document-text #:keep-positions? #t))
+;; selection as the file holds it (#292). A tab in the new engine holds no text% copy: both read its
+;; document (buffer-caret.rkt).
+(define (buffer-string [b (current-buffer)])
+  (if (text-model-document b) (buffer-text b) (send b document-text #:keep-positions? #t)))
 (define (selection-string [b (current-buffer)])
-  (send b document-text (send b get-start-position) (send b get-end-position)))
+  (cond
+    [(text-model-document b) (define sel (buffer-selection-or-false b)) (buffer-text b (car sel) (cdr sel))]
+    [else (send b document-text (send b get-start-position) (send b get-end-position))]))
 (define (buffer-modified? [b (current-buffer)]) (send b is-modified?))
