@@ -5,6 +5,7 @@
 ;; "Status and next steps"; #508 draws a Docling page alone).
 ;;
 ;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments] [--start] [--settings]
+;;                                  [--find QUERY]
 ;;                                  FILE ...
 ;;
 ;; Each file is opened as the app opens it (`open-file!`) in the real main window, which is never
@@ -13,6 +14,8 @@
 ;; controls and the .docx text view draw as they do on screen. Dark draws the window in Dark Aqua
 ;; and the editor in its dark theme. Named <file>-<theme>[-comments].png. --settings draws the
 ;; Settings dialog the same way, never shown, as settings-<theme>.png (the chrome's controls, §8).
+;; --find QUERY opens the Find and Replace row, with Advanced disclosed, searching for QUERY, as
+;; <file>-<theme>-find.png (the chrome, step 2).
 
 ;; First, before racket/gui loads: never take keyboard focus (rackmac/no-front.rkt).
 (module no-front racket/base
@@ -55,7 +58,7 @@
 ;; Draws the window holding `path` into out-file, or the start screen (no document) for path #f.
 ;; theme: 'light or 'dark.
 (define (render-window! path out-file #:theme [theme 'light] #:width [w 1280] #:height [h 820]
-                        #:panel [panel #f] #:setting [setting #f])
+                        #:panel [panel #f] #:setting [setting #f] #:find [query #f])
   (cond
     [setting                              ; as a person would: View > Editor Theme, the app does the rest
      (unless frame (set! frame (make-main-frame)))
@@ -71,11 +74,17 @@
   (define b (and path (open-file! path)))
   (when b (set-current-buffer! b))
   (when panel (run-command/safe panel))
+  (when query
+    (show-find-bar! #t)
+    (set-find-options! query #:replace "")
+    (unless (send (main-find-bar) advanced-shown?)
+      (send (send (main-find-bar) get-advanced-button) command (new control-event% [event-type 'button]))))
   (pump)
   (send f reflow-container)
   (pump)
   (cache-window! f out-file #:own-appearance? (not setting))
   (when panel (run-command/safe panel))           ; hide it again for the next file
+  (when query (hide-find-bar!))
   (when b (kill-buffer! b))
   out-file)
 
@@ -120,6 +129,7 @@
   (define start? #f)
   (define setting #f)
   (define settings? #f)
+  (define query #f)
   (define files
     (command-line
      #:once-each
@@ -130,6 +140,7 @@
      [("--comments") "Show the Comments panel" (set! panel 'toggle-comments)]
      [("--start") "Also draw the start screen (no document), as start-screen-<theme>.png" (set! start? #t)]
      [("--settings") "Also draw the Settings dialog, as settings-<theme>.png" (set! settings? #t)]
+     [("--find") q "Open the Find and Replace row searching for q" (set! query q)]
      [("--setting") v "Set View > Editor Theme to system, light or dark, as a person would, instead of forcing --theme"
                     (set! setting (string->symbol v)) (set! theme setting)]
      #:args fs fs))
@@ -143,7 +154,7 @@
     (printf "~a\n" file))
   (for ([p (in-list files)])
     (define name (path->string (file-name-from-path p)))
-    (define file (build-path out (format "~a-~a~a.png" name theme (if panel "-panel" ""))))
+    (define file (build-path out (format "~a-~a~a~a.png" name theme (if panel "-panel" "") (if query "-find" ""))))
     (render-window! (path->complete-path p) file #:theme theme #:width (car size) #:height (cdr size) #:panel panel
-                    #:setting setting)
+                    #:setting setting #:find query)
     (printf "~a\n" file)))

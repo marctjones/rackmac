@@ -300,6 +300,9 @@
   (check-equal? (map (lambda (b) (send b get-name)) (visible-buffers)) '("other") "Don't Save closes it"))
 
 (test-case "code has comfortable margins; prose sits centered on a page"
+  ;; The window is never shown, so nothing lays it out unless asked: the native find row's
+  ;; controls used to as a side effect of earlier tests; Rackmac's own (§8, the chrome) do not.
+  (send f reflow-container)
   (define b (doc "(define x 1)"))
   (send b set-mode! 'racket-mode)
   (check-equal? (send canvas horizontal-inset) 16)
