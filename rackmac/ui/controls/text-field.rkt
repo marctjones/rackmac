@@ -172,7 +172,12 @@
       (define s (send (field-clipboard) get-clipboard-string 0))
       (when (and s (positive? (string-length s))) (update! (field-insert st s #:event 'paste))))
 
-    (define/override (on-size w h) (scroll!) (refresh))
+    ;; Unfocused, a field shows the start of its text, as both platforms' fields do; it scrolls to
+    ;; the caret once it has the focus.
+    (define/override (on-size w h) (when (has-focus?) (scroll!)) (refresh))
+    (define/override (on-focus on?)
+      (if on? (scroll!) (set! first 0))
+      (super on-focus on?))
 
     (define/override (draw-control g w h st*)
       (define-values (from to) (field-range st))

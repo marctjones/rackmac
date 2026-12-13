@@ -120,7 +120,8 @@
                      [stretchable-height #f] [spacing 2]))
     (for ([s (in-list (all-settings))] #:when (equal? (setting-category s) category))
       (add-row! box controls s)))
-  (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]))
+  (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]
+                       [border (- dialog-border focus-margin)] [spacing (- dialog-spacing (* 2 focus-margin))]))
   (new button-control% [label "Edit as Code"] [parent buttons]
        [callback (lambda (b e) (send dlg show #f) (run-command/safe 'customize-with-code))])
   (new button-control% [label "Close"] [parent buttons] [default? #t]
