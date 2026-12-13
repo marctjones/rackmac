@@ -32,10 +32,10 @@
   (class control%
     ;; stretch?: a line that takes the width its parent gives it (a dialog's footer, a status line)
     ;; and shortens with "…" when the text is wider, rather than asking its parent to widen.
-    (init [(text label) ""] [font control-font] [role 'text] [stretch? #f])
+    (init [(text label) ""] [font control-font] [role 'text] [stretch? #f] [horiz-margin 0])
     (define s text) (define f font) (define r role) (define stretch stretch?)
     (define-values (w0 h0) (label-size s f))
-    (super-new [takes-focus? #f] [min-width (if stretch? 1 w0)] [min-height h0] [stretchable-width stretch?])
+    (super-new [takes-focus? #f] [min-width (if stretch? 1 w0)] [min-height h0] [stretchable-width stretch?] [horiz-margin horiz-margin])
     (inherit refresh min-width)
     (define/override (get-label) s)
     (define/override (set-label new)

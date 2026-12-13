@@ -13,6 +13,7 @@
          racket/gui/base racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
          "../ui/controls/list.rkt" "../ui/controls/text-field.rkt" "../ui/controls/simple.rkt"
+         (only-in "../ui/controls/look.rkt" focus-margin) (only-in "../ui/layout.rkt" list-inset)
          "../command.rkt" "../editor.rkt" "../owner.rkt" "../document-view.rkt")
 (provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
 
@@ -82,20 +83,21 @@
                [(#\return #\newline numpad-enter) (choose!) #t]
                [(escape) (send this show #f) #t]
                [else (super on-subwindow-char receiver e)])))
-         [label "Search Library"] [parent (ui-parent)] [width 640] [height 460]))
+         [label "Search Library"] [parent (ui-parent)] [width 640] [height 460] [border 8] [spacing 4]))
   (define tf
     (new text-field-control% [parent dlg] [label #f] [init-value initial]
          [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field) (refresh!)))]))
-  (set! lb (new list-control% [parent dlg] [choices '("")]
+  (set! lb (new list-control% [parent dlg] [choices '("")] [horiz-margin focus-margin]
                 [callback (lambda (l e) (when (eq? (send e get-event-type) 'list-box-dclick) (choose!)))]))
-  (set! status (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2]))
+  (set! status (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2]
+                      [horiz-margin (+ focus-margin list-inset)]))
   (refresh!)
-  (send tf focus)
   (values dlg (lambda () result) tf lb status))
 
 ;; (initial-query) -> (hit or #f). The real window.
 (define (search-dialog initial)
   (define-values (dlg result tf lb status) (make-search-dialog initial))
+  (queue-callback (lambda () (send tf focus)))   ; first focus in the box, once the modal dialog is up
   (send dlg show #t)
   (result))
 

@@ -101,7 +101,7 @@
     ;; choices: rows, as `draw-list` takes them. columns: header labels (a header row is drawn) or
     ;; #f. fixed: widths of the columns after the first.
     (init [choices '()] [selection #f] [min-width 120] [min-height 80] [empty #f]
-          [columns #f] [fixed '()]
+          [columns #f] [fixed '()] [horiz-margin 0]
           [stretchable-width #t] [stretchable-height #t])
     (define items (map ->row choices))
     (define sel selection)
@@ -113,7 +113,8 @@
     (define hover-row #f)
     (define last-click #f)              ; (cons row ms) of the last click, for a double click
     (super-new [min-width min-width] [min-height min-height]
-               [stretchable-width stretchable-width] [stretchable-height stretchable-height])
+               [stretchable-width stretchable-width] [stretchable-height stretchable-height]
+               [horiz-margin horiz-margin])
     (inherit refresh fire! get-height has-focus? focus)
 
     (define/public (get-selection) sel)

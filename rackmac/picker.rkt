@@ -11,7 +11,8 @@
 ;; taken before the focused control sees them, so they work from the field and from the list alike.
 (require racket/class racket/gui/base racket/list racket/string "fuzzy.rkt" "editor.rkt"
          "platform.rkt" "projection.rkt" "ui/projection-copy.rkt"
-         "ui/controls/list.rkt" "ui/controls/text-field.rkt" "ui/controls/simple.rkt")
+         "ui/controls/list.rkt" "ui/controls/text-field.rkt" "ui/controls/simple.rkt"
+         (only-in "ui/controls/look.rkt" focus-margin) (only-in "ui/layout.rkt" list-inset))
 (provide pick pick-item-fields picker-list%)
 
 ;; The picker's rows as a list-projection<%> (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): each row's
@@ -139,7 +140,8 @@
                [(#\return #\newline numpad-enter) (accept!) #t]
                [else (super on-subwindow-char receiver ev)]))
            (super-new))
-         [label prompt] [parent (ui-parent)] [width width] [height height] [style extra-style]))
+         [label prompt] [parent (ui-parent)] [width width] [height height] [style extra-style]
+         [border 8] [spacing 4]))
 
   (cond [(and placement (placement width height)) => (lambda (pos) (send dlg move (car pos) (cdr pos)))]
         [placement (send dlg center)])
@@ -147,7 +149,7 @@
   (set! tf (new text-field-control% [parent dlg] [label #f] [init-value initial]
                 [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field) (refresh!)))]))
   (set! lb (new picker-list% [parent dlg]
-                [columns columns]
+                [columns columns] [horiz-margin focus-margin]   ; the list's edge under the field's box
                 ;; the last columns are narrow; the first takes the rest
                 [fixed (if (= ncols 2) (list 160) (for/list ([_ (in-range 1 ncols)]) 120))]
                 [title prompt] [lines shown-lines] [find-row! find-row!]
@@ -155,8 +157,9 @@
                             (send l note-selection!)
                             (if (eq? (send e get-event-type) 'list-box-dclick) (accept!) (update-footer!)))]))
   (when footer
-    (set! footer-msg (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2])))
+    (set! footer-msg (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2]
+                                      [horiz-margin (+ focus-margin list-inset)])))   ; under the list's text
   (refresh!)
-  (send tf focus)
+  (queue-callback (lambda () (send tf focus)))   ; runs once the modal dialog is up (as recovery.rkt's OK)
   (send dlg show #t)
   result)

@@ -1014,8 +1014,10 @@ they moved together; Search Library has its own dialog (`make-search-dialog`) on
   is defined, the key hint) is wider than the 640 px dialog.
 - **Keys.** Up, Down, PageUp, PageDown, Return and Escape are the dialog's `on-subwindow-char`, taken before the focused
   control sees them, so they work from the field and from the list alike (the field would otherwise read Up and Down as
-  Home and End). Typing, Left, Right, Cmd-A/C/V/X/Z are the field's own; Tab moves between field and list on
-  `control.rkt`'s order. The first focus is in the field. Cmd-C and Cmd-A on the list (the projection copy of §4 of
+  Home and End). Typing, Left, Right, Cmd-A/C/V/X/Z are the field's own (a modal dialog has no menu bar, so the Command keys reach
+  the focused field as step 2 settled for the find row, from gui-lib's source); Tab moves between field and list on
+  `control.rkt`'s order. The first focus is in the field: `(queue-callback (lambda () (send tf focus)))` before `show`,
+  as the recovery dialog gives its OK button the focus, which is where it is known to work (the recovery dialog does this). Cmd-C and Cmd-A on the list (the projection copy of §4 of
   TEXT-FIRST-SURFACES-DESIGN) are the dialog's, as before; `picker-list%` is now a `list-control%` that implements
   `list-projection<%>`.
 - **One bug closed on the way.** Library search's list asked for `'list-box-dbclick`, which `list-box%` never sent, so a
@@ -1025,8 +1027,11 @@ they moved together; Search Library has its own dialog (`make-search-dialog`) on
   keys go through the dialog's `on-subwindow-char`, the mouse selection through `set-selection` and a `'list-box` event.
   `picker-test.rkt`, `projection-test.rkt` run unchanged.
 
-*Not verified.* The dialogs were not opened in the running app: the tests drive them with constructed events, and
-`tools/controls-sheet.rkt` draws the columned list in light and dark. Not looked at on screen: the palette's real
+*Not verified.* The dialogs were not opened in the running app: the tests drive them with constructed events,
+`tools/controls-sheet.rkt` (touched: a "columns" row) draws the columned list in light and dark, and a scratch script drew
+Search Library's dialog, never shown, by AppKit's caching display in both (field, list, status line all visible, the
+status line under the list's text; the dialogs have an 8 px border and 4 px spacing now that no native control pads
+them). The picker's own dialog (a modal `pick` call) was not drawn. Not looked at on screen: the palette's real
 placement without a title bar, the footer's "…" at 640 px, the pointer's hover and scroll wheel over the list, and a
 long list's scroll bar. #540 (the picker test's crash under `.claude/worktrees/`): `raco test tests/picker-test.rkt` in
 default mode passed three runs in a row on this branch's worktree, where #540's note says `main` crashes most runs; no cause was found, so
