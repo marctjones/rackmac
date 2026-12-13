@@ -473,7 +473,27 @@ document and criteria 1, 2, 4 and 6 pass, with Skia behind the layer if `racket/
 rebuilt on them: toolbar, tabs, sidebar, find row, status bar, banners, Settings and the palette. The macOS menu bar
 and the system's Open and Save panels stay the system's. It can run alongside Phase 3; its text fields should use the
 new engine's state once Phase 3 exists. **Done when** no `racket/gui` control is left in the window apart from the
-canvas, the menu bar and the system panels, and the menu and window golden tests pass.
+canvases, the layout panels, the menu bar, right-click menus, alert boxes and the system panels, and the menu and window
+golden tests pass.
+
+*What is reused and what is drawn* (owner, 2026-12-13: "Yes, record it"). `racket/gui`'s controls (`button%`,
+`text-field%`, `choice%`, `list-box%`, `check-box%`, `tab-panel%`, `message%`) wrap the platform's native controls
+(`NSButton`, `NSTextField`…), so they are the part that goes. On 2026-12-13 they were used in: `message%` 12 files,
+`button%` 10, `list-box%` 7, `text-field%` 6, `choice%` 4, `check-box%` 4, `tab-panel%` 1. Those seven kinds are
+Rackmac's to draw: label, button, list (from `bench-table%` and the Library lists), one-line text field (the new
+engine's view in single-line mode, once Phase 3 exists), pop-up chooser, checkbox, tabs.
+- **Reused as they are:** windows and dialogs (`frame%`, `dialog%`), the layout panels, `canvas%`, mouse and keyboard
+  events, focus, timers; the menu bar (`menu-bar%`), the Open and Save panels (`get-file`, `put-file`), the clipboard,
+  files dropped on the window, printing (`printer-dc%`).
+- **Kept native:** right-click menus (`popup-menu%`, 5 files) and alert boxes (`message-box`, 6 files). They float over
+  the window rather than belonging to the chrome.
+- **How a control is built:** a `canvas%` subclass drawing through the drawing layer, placed in ordinary `racket/gui`
+  panels, as `bench-table%` and the status bar are today. Racket keeps layout, focus and event delivery; Rackmac writes
+  the drawing and the behaviour. One canvas for the whole window was rejected: it would need a layout engine and
+  hit-testing of Rackmac's own. The cost is Tab-key movement: `racket/gui` moves focus between canvases only partly,
+  so a Tab order is Rackmac's to write.
+- **Nothing to borrow:** no mature library of self-drawn Racket controls was known on 2026-12-13; GUI Easy wraps the
+  same native controls.
 
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:
