@@ -10,7 +10,8 @@ owner, and how the sessions work together._
   section host and document providers) and `docs/TEXT-ENGINE-DESIGN.md` (a text engine of Rackmac's own: a seam over
   `text%` first, then a pure model, then a renderer chosen by a spike). The latest hand-off is
   `docs/HANDOFF-2026-12-12-PHASE0.md` (Phase 0a of the text engine, merged into `main` 2026-12-13 at `ce1c5a1`;
-  Phase 0b, #532, merged 2026-12-13 at `49eaf09`, 1,893 tests; next is Phase 1, then the Phase 2 spike), after
+  Phase 0b, #532, merged 2026-12-13 at `49eaf09`; Phase 0 finished by #533 at `667dbf8`, 1,895 tests; Phase 1,
+  `rackmac-text/`, #534, merged at `627f211`, 40 tests; next is the Phase 2 spike, starting with the drawing layer), after
   `docs/HANDOFF-2026-12-13.md`. **Decided 2026-12-13 (owner):** custom controls drawn with `racket/draw` instead of native controls, the
   window's chrome included, the chrome after the Phase 2 renderer spike (Skia only later, if the spike shows `racket/draw` too slow);
   accessibility is not a reason to keep them (TEXT-ENGINE-DESIGN §6).
