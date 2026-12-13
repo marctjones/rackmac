@@ -1145,20 +1145,30 @@ out, as on a `text%` tab, and the highlights follow typing.
   the paint hook (`'paint-document-background`) that draws the wash and outline. That hook stays as long as any tab
   that Find searches is a `text%` (Markdown, code, Help, until Phase 4); the `.docx` view draws none. For engine
   tabs it is only the door: `set-find-highlights!` and `find-highlight-ranges` forward to the document.
-- **Tests.** `tests/text-engine-find-marks-test.rkt` (15 cases): the field alone (set, mapped at an edge, inside,
+- **Tests.** `tests/text-engine-find-marks-test.rkt` (16 cases): the field alone (set, mapped at an edge, inside,
   deleted, cleared; empty and out-of-range ranges; no undo step); the find bar on a tab opened with the setting on
   and with it off, the same body (all matches highlighted and kept while stepping, cleared on close; typing before
   the matches, making one and breaking one, then Undo, with ranges and count checked after each; an edit group;
   Replace All; another tab dropping the first one's); the view's pixels in light and dark (no wash without marks, the
   washes, the current match's wash and outline with no selection fill, an ordinary selection still a selection); a
   view drawn in rows against one drawn whole, at 1x and 2x, through setting marks, a current match, typing (the marks
-  mapped) and clearing; and an engine tab's state holding the find bar's matches, with nothing modified and no undo
-  step. `text-engine-features-test` checks that the ranges set on an engine tab come back from its state. Looked at,
+  mapped) and clearing; an engine tab's state holding the find bar's matches, with nothing modified and no undo
+  step; and matches set inside an edit group (mapped through its later edits, one undo step, mapped back by it). `text-engine-features-test` checks that the ranges set on an engine tab come back from its state. Looked at,
   offscreen (never shown): the current match and two others, light and dark, at 2x.
 - **Deferred.** Recomputing after every edit searches the whole text, as the `text%` path always has; for a large
   document, searching only the changed lines and relying on the mapping elsewhere is the next step. `state-folds` lists
   every provider's decorations after each transaction, so thousands of matches add a pass per keystroke there. The
   caret, drawn at the end of the current match, overlaps the outline's right side.
+  **Known gap:** with the find row open, a reload, a restored backup or leaving the Language builds a new document
+  (or a `text%`), and the find bar still holds the old one, so the highlights and the count are stale until the next
+  Find action; a `text%` tab recomputes there through `'text-edited`.
+- **The whole suite**, one file at a time with the setting off (its default), after `raco make` of every module under
+  `rackmac/` and `tools/`: 182 files under `tests/` and `rackmac-text/tests/`, every one passing, 2,101 test cases;
+  eleven are helpers with no tests, and the Docling corpus checks were skipped as usual. No log holds a contract
+  violation or a stack trace. The setting on is covered by the files that turn it on themselves.
+- **Not verified:** the highlights were never seen in a shown window, only drawn offscreen through `render-frame`
+  (the tests' pixels and two renders looked at); no keystroke was sent. Marks with Word Wrap off (scrolled sideways,
+  a match past the measured width) were neither drawn nor tested. The owner's week of use is the check of these.
 
 **The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
 

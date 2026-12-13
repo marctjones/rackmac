@@ -17,7 +17,7 @@
                   find! replace-all! main-find-bar)
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
-         (only-in "../rackmac/find-highlight.rkt" find-highlight-ranges)
+         (only-in "../rackmac/find-highlight.rkt" find-highlight-ranges set-find-highlights!)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex)
          (only-in "../rackmac/ui/gfx.rkt" make-image)
          "../rackmac/lang-plain-text.rkt"
@@ -232,4 +232,21 @@
   (check-equal? (state-find-mark-ranges (send d get-state)) '())
   (check-false (send d is-modified?) "setting and clearing them is no edit")
   (check-false (send d can-undo?))
+  (close! b))
+
+(test-case "matches set inside an edit group are the group's end text's, carried by its one transaction"
+  (define b (tab "one cat two cat\n" 'engine))
+  (define d (engine-document-of b))
+  (send d begin-edit-sequence)
+  (send d insert "A " 0 0)
+  (set-find-highlights! d '((6 . 9) (14 . 17)))      ; positions in the pending text
+  (send d insert "B " 0 0)
+  (send d end-edit-sequence)
+  (check-equal? (buffer-substring 0 (buffer-length b) b) "B A one cat two cat\n")
+  (check-equal? (find-highlight-ranges d) '((8 . 11) (16 . 19)) "mapped through the group's later edit")
+  (check-true (send d can-undo?))
+  (send d undo)
+  (check-equal? (buffer-substring 0 (buffer-length b) b) "one cat two cat\n" "one undo step")
+  (check-false (send d can-undo?))
+  (check-equal? (find-highlight-ranges d) '((4 . 7) (12 . 15)) "and the marks mapped back with the text")
   (close! b))
