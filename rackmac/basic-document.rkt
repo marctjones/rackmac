@@ -22,7 +22,8 @@
 ;; the new text engine's is.
 (require racket/class racket/gui/base racket/string
          "document.rkt" "document-view.rkt" "panel.rkt" "hook.rkt" (only-in "editor.rkt" message)
-         (only-in "ui/panel-view.rkt" panel-view%))
+         (only-in "ui/panel-view.rkt" panel-view%)
+         (only-in "mode.rkt" mode-codec codec-save) (only-in "fileio.rkt" decode-file))
 (provide basic-document% basic-document-of)
 
 (define basic-document%
@@ -36,6 +37,9 @@
     (define forced-modified? #f)
     (define mirroring? #f)
     (define view #f)
+    ;; The Language whose codec attached this document (the tab is set to it before its load half runs).
+    (define language (and (object-method-arity-includes? tab 'get-mode 0) (send tab get-mode)))
+    (define/public (document-language) language)
 
     (when (object-method-arity-includes? tab 'call-with-write-access 1)
       (send tab call-with-write-access (lambda () (send tab erase)))
@@ -135,6 +139,28 @@
 
 ;; After a save the file on disk is what the document holds.
 (add-hook! 'after-save (lambda (b) (define d (basic-document-of b)) (when d (send d note-saved!))))
+;; The tab left the Language that attached its document (another Language chosen, Save As under a name
+;; another Language claims): the file as that Language's codec writes it goes into the tab's text%, as
+;; text, with the modified state, and the document goes; so Save then writes that text, not an empty
+;; tab, and nothing is lost. As lang-plain-text.rkt does when a tab leaves the new engine.
+(add-hook! 'mode-changed
+           (lambda (b)
+             (define d (basic-document-of b))
+             (when (and d (not (eq? (send b get-mode) (send d document-language))))
+               (define c (mode-codec (send d document-language)))
+               (define bs (if c ((codec-save c) b) #""))
+               (define-values (text enc eol note) (decode-file bs))
+               (define modified? (send d is-modified?))
+               (send d release-view!)
+               (detach-document! b)
+               (send b local-set! 'encoding enc)
+               (send b local-set! 'eol eol)
+               (send b call-with-write-access
+                     (lambda () (send b erase) (send b insert text 0) (send b set-position 0)))
+               (unless (send b read-only-reason) (send b lock #f))
+               (send b clear-undos)
+               (send b set-modified modified?)
+               (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
 ;; A tab marked modified from outside (a backup restored) makes its document say so.
 (add-hook! 'buffer-modified-changed
            (lambda (b)

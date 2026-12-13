@@ -141,6 +141,37 @@
   (check-equal? (buffer-decorations 'm b) '((5 . 8) (11 . 14)))
   (close! b))
 
+(both "replacements, groups and typing over a selection map the same on both engines" (engine)
+  ;; each step: a fresh tab "aaa bbb ccc" with bbb (4 . 7) marked, an edit, the ranges after it, and after Undo
+  (define (run edit)
+    (define b (tab "aaa bbb ccc" engine))
+    (set-buffer-decorations! 'r '((4 . 7)) b)
+    (edit b)
+    (define after (buffer-decorations 'r b))
+    (undo! b)
+    (define undone (buffer-decorations 'r b))
+    (close! b)
+    (list after undone))
+  (define results
+    (for/list ([edit (list (lambda (b) (replace-range! 4 7 "XYZW" b))          ; exactly over it
+                           (lambda (b) (replace-range! 2 5 "QQ" b))            ; over its start
+                           (lambda (b) (replace-range! 6 9 "QQ" b))            ; over its end
+                           (lambda (b) (replace-range! 7 8 "--" b))            ; starting at its end
+                           (lambda (b) (replace-range! 3 4 "--" b))            ; ending at its start
+                           (lambda (b) (call-with-edit-group                   ; a group: delete, then type at its edge
+                                        (lambda () (replace-range! 3 4 "" b) (type! b 3 "+")) b))
+                           (lambda (b) (set-buffer-selection! 4 7 b) (insert-text "new" b)))]) ; typing over it
+      (run edit)))
+  ;; text% sees a replacement as a deletion and then an insertion; the engine, one change set
+  (check-equal? results
+                '((() ())                     ; the mark's text was all replaced: dropped, and Undo does not bring it back
+                  (((4 . 6)) ((5 . 7)))
+                  (((4 . 6)) ((4 . 6)))
+                  (((4 . 7)) ((4 . 7)))
+                  (((5 . 8)) ((4 . 7)))
+                  (((4 . 7)) ((4 . 7)))
+                  (() ()))))
+
 (both "a set made inside an edit group is kept through the group's later edits, and the group's undo" (engine)
   (define b (tab "one two three" engine))
   (call-with-edit-group
@@ -317,6 +348,24 @@
   (kill-buffer! b)
   (pump)
   (check-false (send d current-view) "released when the tab closed"))
+
+(test-case "a provider's tab that leaves its Language keeps the file's text"
+  (define p (write-file! "leave.kv" "b = 2\na = 1\n"))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  (define d (current-document))
+  (send d sort-by-key!)                            ; a change not yet saved
+  (send b set-mode! 'text-mode)                    ; as choosing Plain Text does
+  (pump)
+  (check-false (basic-document-of b) "the document went")
+  (check-equal? (send b get-text) "a = 1\nb = 2\n" "the tab holds the file as the codec writes it")
+  (check-false (send b is-locked?) "and can be typed in")
+  (check-true (send b is-modified?) "still unsaved")
+  (check-false (send d current-view) "its view was released")
+  (check-true (save-buffer! b))
+  (check-equal? (file->string p) "a = 1\nb = 2\n")
+  (kill-buffer! b))
 
 (test-case "basic-document%'s defaults: nothing to edit, a version, a read-only reason"
   (define b (new-buffer! "basic"))
