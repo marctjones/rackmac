@@ -119,6 +119,12 @@ jobs:
         run: raco test rackmac-markdown
       - name: Lens-law helper tests
         run: raco test rackmac-lens
+      # rackmac-text is the text engine's model (docs/TEXT-ENGINE-DESIGN.md §8, Phase 1); its
+      # benchmarks (bench/) need racket/gui and are run by hand, never here.
+      - name: Text engine model, compile
+        run: raco make -v rackmac-text/*.rkt rackmac-text/tests/*.rkt
+      - name: Text engine model tests
+        run: raco test rackmac-text
       - name: Word core tests
         run: raco test rackmac-docx
 
