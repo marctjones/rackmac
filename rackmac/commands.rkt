@@ -942,7 +942,7 @@ TEMPLATE
   #:aliases ("line wrap")
   #:help "Wrap long lines to fit the window, or let them run off the edge."
   #:title "Word Wrap" #:menu "View" #:menu-order 23 #:keys/windows ("Alt-z")   ; a checked item needs no "Toggle"
-  #:checked (lambda () (buffer-word-wrap? (t)))
+  #:checked (lambda () (and (text-document?) (buffer-word-wrap? (t))))   ; the menu asks even when it is off
   (define b (t))
   (set-buffer-word-wrap! (not (buffer-word-wrap? b)) b))
 

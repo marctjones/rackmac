@@ -68,6 +68,11 @@
     ;; ---- after every change ----
     (define (on-change old new tr)
       (when (transaction-doc-changed? tr)
+        ;; typing joined to the step that was saved changes the text but not the step: the saved
+        ;; text is then no step of the history, and no undo returns to it
+        (when (and (eqv? saved-node (history-current (state-history new)))
+                   (eqv? (history-current (state-history old)) (history-current (state-history new))))
+          (set! saved-node #f))
         (set! version (add1 version))
         (note-modified!)
         (run-hook 'text-changed tab))

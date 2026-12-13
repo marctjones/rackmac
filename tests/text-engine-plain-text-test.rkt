@@ -13,7 +13,7 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
-         "../rackmac/status-defaults.rkt"
+         "../rackmac/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
          "../rackmac/modes.rkt" "../rackmac/md-view.rkt"           ; markdown-mode, for Save As .md
          "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/session.rkt" save-session! load-session restore-session!)
@@ -225,6 +225,63 @@
   (define b2 (find-buffer-by-path (simplify-path p)))
   (check-equal? (buffer-selection-or-false b2) '(7 . 7))
   (kill-buffer! b2))
+
+(test-case "typing straight after Save is unsaved, though it joins the step that was saved"
+  (define p (write-file! "quick.txt" ""))
+  (define b (open! p))
+  (define v (send (doc-of b) current-view))
+  (send v insert-string! "a")
+  (save! b)
+  (check-false (send b is-modified?))
+  (send v insert-string! "b")                     ; within 500 ms: the same undo step as "a"
+  (check-true (send b is-modified?) "the tab is unsaved again")
+  (check-true (send (doc-of b) is-modified?))
+  (save! b)
+  (check-equal? (file->string p) "ab")
+  (check-false (send b is-modified?))
+  (kill-buffer! b))
+
+(test-case "the chrome over an engine tab: every command's state, every status segment, a key through the frame"
+  (define b (open! (write-file! "chrome.txt" "some words here\nline two\n")))
+  (define d (doc-of b))
+  (send d set-position 3 9)
+  (define errors '())
+  (parameterize ([error-reporter (lambda (who e) (set! errors (cons (list who (if (exn? e) (exn-message e) e)) errors)))])
+    (for ([c (in-list (all-commands))])
+      (command-enabled? c)
+      (command-checked? c))
+    (for ([sg (in-list (status-segments))])
+      (with-handlers ([exn:fail? (lambda (e) (set! errors (cons (list (status-segment-name sg) (exn-message e)) errors)))])
+        ((status-segment-thunk sg))))
+    (run-hook 'current-buffer-changed b)          ; the menus, toolbar and status bar rebuild for the tab
+    (pump))
+  (check-equal? errors '() "nothing raised or was reported")
+  ;; a key as racket/gui delivers it: the frame first, then the canvas if the frame did not take it
+  (define v (send d current-view))
+  (send d set-position 0)
+  (define ev (key-event #\Z))
+  (unless (send (main-frame) on-subwindow-char v ev) (send v on-char ev))
+  (pump)
+  (check-equal? (buffer-text b) "Zsome words here\nline two\n" "typed once")
+  (define undo-ev (key-event #\z #:cmd #t))
+  (unless (send (main-frame) on-subwindow-char v undo-ev) (send v on-char undo-ev))
+  (pump)
+  (check-equal? (buffer-text b) "some words here\nline two\n" "⌘Z undid it once, not twice")
+  (kill-buffer! b))
+
+(test-case "Find selects the next match and Replace All replaces through the document (no highlights yet)"
+  (define b (open! (write-file! "find.txt" "hello world, wide world\n")))
+  (define d (doc-of b))
+  (set-find-options! "world" #:replace "there")
+  (find! 'forward #:from-start? #t)
+  (pump)
+  (check-equal? (send d text-selection) '(6 . 11))
+  (replace-all!)
+  (pump)
+  (check-equal? (buffer-text b) "hello there, wide there\n")
+  (hide-find-bar!)
+  (send d set-modified #f)
+  (kill-buffer! b))
 
 ;; ---- the view's own editing -------------------------------------------------------------------
 

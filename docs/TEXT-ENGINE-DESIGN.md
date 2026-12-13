@@ -765,15 +765,25 @@ its text in the tab**.
   setting, shows it as a checkbox; nothing else was built for it. A tab already open keeps its engine until reopened.
 - **Inline Japanese composition** is unchanged from Phase 2's finding (criterion 3): committed text arrives through
   `on-char`; the composition is shown in `racket/gui`'s own floating panel, not in the view. Nothing new was tried.
-- **Tests:** `tests/text-engine-plain-text-test.rkt` (21 cases, the setting on in the test): opening with no mirror;
+- **Tests:** `tests/text-engine-plain-text-test.rkt` (24 cases, the setting on in the test): opening with no mirror;
   the readers; the setting off; Markdown, code and binary files left alone; open, edit, save, close and reopen; CRLF,
   BOM, Latin-1, no final newline and an empty file byte for byte; undo to the saved state; read-only; Save As to
-  `.md` and a Language change keeping unsaved text; reload and a backup restored; session restore's caret; the
+  `.md` and a Language change keeping unsaved text; reload and a backup restored; session restore's caret; typing
+  just after Save; the chrome over an engine tab; Find and Replace All; the
   view's motion, mouse, clipboard, undo, keys to commands, sideways scroll, appearance, and release on close.
   `tests/text-view-spike-test.rkt` passes unchanged.
+- **The chrome over an engine tab** (tested): every command's enabled and checked state and every status segment are
+  computed with an engine tab current, with nothing raised or reported; a key goes through the frame and then the
+  view once (⌘Z undoes once). Word Wrap's checkmark called `buffer-word-wrap?` whatever its `#:when`, and the menu
+  asks for checkmarks of disabled items too, so it reported an error on every tab that is not a `text%` (`.docx` and
+  CSV included); it now asks `text-document?` first. The commands enabled over an engine tab are the document ones
+  (Copy, Cut, Paste, Select All, Undo, Redo, Save, Save As, Reload, Word Count, Print) and Find and Replace: Find
+  selects the next match and Replace All replaces, through `document-text` and the document's `set-position` and
+  `insert` (tested).
+- **Typing just after Save.** Typing that joins the step that was saved changes the text but not the history's
+  position, so the document forgets its saved step then (no undo returns to that text); found by a test, fixed.
 - **Known gaps, for the owner's week of use:** Find's highlights, spell check and the line tools are gated off
-  (above); Find's stepping reads `document-text` and selects with `set-position`, both of which the document has, but
-  it was not checked; printing says it is not built; zoom does not reach the view; edits between `begin-edit-sequence` and
+  (above); printing says it is not built; zoom does not reach the view; edits between `begin-edit-sequence` and
   `end-edit-sequence` are separate undo steps; a backup of a Latin-1 file holding a character Latin-1 lacks fails as
   Save does (with a codec the backup is the encoded bytes, `buffer.rkt`'s `backup-contents`); File > New makes a
   `text%` tab (only opened files are claimed); the reload keeps no caret; no scroll bar; `rackmac/api`'s buffer
@@ -785,7 +795,7 @@ its text in the tab**.
    `call-with-edit-group` as one transaction with one history step, the selection, lines, `goto-line!`) and its
    markers (mapped through each change set with `changes-map-pos`) work on a `text-model<%>` document; then the
    document claims `text`, and the gates open feature by feature, the line tools first.
-2. **Find and its highlights.** `ui/find-bar.rkt` already reads `document-text` and steps with `set-position`; the
+2. **Find's highlights.** Find and Replace already work through the document (above); the
    matches become a `mark` decoration set in a state field fed by the find bar, which the view draws under the text
    (the view draws no `mark` decorations yet: that is this step's view work), so `find-highlight.rkt`'s paint hook
    is not needed here.
