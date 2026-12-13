@@ -16,8 +16,19 @@
 ;;
 ;; `author-name` is the one setting both editors write comments and revisions under.
 (require racket/class "settings.rkt")
-(provide document<%> text-projection<%>
+(provide document<%> text-projection<%> document-supports?
          (struct-out anchor) make-anchor anchor-stale?)
+
+;; What a document can do, asked by capability instead of by class (docs/TEXT-ENGINE-DESIGN.md,
+;; Phase 0), so a document from another engine can answer yes without being a text%. A document
+;; lists its capabilities with a `document-capabilities` method; one without that method has none.
+;;   text    it is edited as text by position: the buffer functions in rackmac/api (buffer-api.rkt),
+;;           Find's highlights, the line tools and spell check apply to it. buffer% says so.
+(define (document-supports? doc capability)
+  (and (object? doc)
+       (object-method-arity-includes? doc 'document-capabilities 0)
+       (memq capability (send doc document-capabilities))
+       #t))
 
 (define document<%>
   (interface ()

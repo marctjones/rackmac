@@ -17,8 +17,8 @@
 ;;
 ;; A kind owned by another module is recognised by its Language's name (docx-mode, docling-mode) or by
 ;; the local the owner sets, so this file needs none of those modules and nothing cycles.
-(require racket/class racket/path (only-in racket/gui/base text%)
-         "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt")
+(require racket/class racket/path
+         "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt" (only-in "document.rkt" document-supports?))
 (provide document-open? active-kind active-view kind-signature
          set-start-screen-probe!
          document-read-only? editable-document? editable-text-document? text-document?
@@ -87,8 +87,9 @@
 ;; The document can be changed: one is open and it has no read-only reason.
 (define (editable-document?) (and (document-open?) (not (send (current-document) read-only-reason))))
 
-;; A text% document (the editor's own kind; a .docx keeps its text in a model and a view).
-(define (text-document?) (and (document-open?) (is-a? (current-document) text%)))
+;; A document edited as text by position (document.rkt's `text` capability: a buffer%; a .docx keeps its
+;; text in a model and a view, so it is not one).
+(define (text-document?) (and (document-open?) (document-supports? (current-document) 'text)))
 (define (editable-text-document?) (and (text-document?) (editable-document?)))
 
 ;; Toggle Comment, Duplicate Line, Indent and the other code editor's line commands.

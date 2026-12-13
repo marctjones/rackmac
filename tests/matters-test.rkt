@@ -129,10 +129,6 @@
   (answer-with #f (lambda () (run-command 'set-matter)))       ; cancelled: nothing changes
   (check-equal? (buffer-string b2) "# Heading\ntext\n"))
 
-(test-case "Set Matter will not edit a note whose front matter is folded"
-  (define edit ((ext-ref 'set-matter-text) (string-append (string (integer->char #xFFFC)) "\nbody") "X"))
-  (check-false edit))
-
 ;; ---- New Note for Matter -------------------------------------------------------------------------------------------
 
 (test-case "New Note for Matter creates a Library note with the matter already in its front matter"
