@@ -2,9 +2,10 @@
 ;; Seeded generators and a property runner for the rackmac-text tests, in rackmac-lens's style: each
 ;; failure names the seed, the run and the step that reproduce it. (rackmac-lens is not required:
 ;; this package depends on `base` only.)
-(require rackunit racket/string)
+(require rackunit racket/string racket/list)
 (provide run-property random-text-string random-edit random-pos random-side oracle-replace
-         string-lines line-start line-end)
+         string-lines line-start line-end
+         random-specs apply-specs id-map)
 
 ;; (body rng run) runs once per run with its own generator; a raised exception or a failing check
 ;; inside is reported with the seed and the run. The default bounds keep the suite fast.
@@ -57,3 +58,35 @@
   (cond [(not nl) (string-length s)]
         [(and (> nl st) (char=? (string-ref s (sub1 nl)) #\return)) (sub1 nl)]
         [else nl]))
+
+;; Random replacements of a document of length len, in order. Unless touching? is true, two never
+;; touch (a kept character between each), so each is one replacement of the canonical form.
+(define (random-specs rng len #:touching? [touching? #f])
+  (let loop ([at 0] [acc '()])
+    (define skip (if (> at len) 0 (random (add1 (min 6 (- len at))) rng)))
+    (define from (+ at (if (and (not touching?) (pair? acc)) (max 1 skip) skip)))
+    (cond
+      [(or (> from len) (zero? (random 3 rng))) (reverse acc)]
+      [else
+       (define to (+ from (random (add1 (min 5 (- len from))) rng)))
+       (define ins (if (zero? (random 3 rng)) "" (random-text-string rng 6)))
+       (if (and (= from to) (string=? ins ""))
+           (loop (add1 to) acc)
+           (loop to (cons (list from to ins) acc)))])))
+
+(define (apply-specs s specs)
+  (for/fold ([s s]) ([r (in-list (reverse specs))]) (oracle-replace s (car r) (cadr r) (caddr r))))
+
+;; For each old character, its index in the new document or #f; built by applying specs to a vector
+;; of ids. Returns a function from (pos side) to the new position.
+(define (id-map len specs)
+  (define ids (for/fold ([v (build-list len values)]) ([r (in-list (reverse specs))])
+                (append (take v (car r)) (for/list ([_ (in-string (caddr r))]) #f) (drop v (cadr r)))))
+  (define new-index (make-hash))
+  (for ([id (in-list ids)] [k (in-naturals)] #:when id) (hash-set! new-index id k))
+  (define new-len (length ids))
+  (lambda (pos side)
+    (if (eq? side 'before)
+        (let left ([i (sub1 pos)]) (cond [(< i 0) 0] [(hash-ref new-index i #f) => add1] [else (left (sub1 i))]))
+        (let right ([i pos]) (cond [(>= i len) new-len] [(hash-ref new-index i #f) => values] [else (right (add1 i))])))))
+
