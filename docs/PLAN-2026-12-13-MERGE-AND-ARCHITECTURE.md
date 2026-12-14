@@ -5,20 +5,50 @@ Planning only: nothing was merged, built or run, and no other session's worktree
 branches were read with `git log`, `git diff` and `git merge-tree` (a trial merge in memory). Part 1 is for the lead
 session that merges Wave C. Part 2 is the order of work after it. Part 3 lists what only the owner can decide._
 
+_**Updated 2026-12-13, later the same day, at the lead's word:** Wave C is merged on `main` (§1.0); owner question 2
+is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 is added to Wave D as S1 to S5 (§2.3).
+§1.1 to §1.4 are kept as written before the merge, as the record of what was planned._
+
 ## The short version
 
-- **Merge order: #546, then #544, then #545, then one integration commit, then this plan.** #546 touches nothing
-  the others touch. #544 and #545 conflict in two files, both easy, and disagree about one thing no test catches:
-  what a mark's style is (§1.3). #545 goes last because its session is still working.
-- **After Wave C, the restructure has five waves left** (§2.3): D (the model's remaining readers and the API's
-  second half), E (code files and the panel views), F (Markdown on the engine, the largest), G (`text%` removed),
-  H (the platform's hosts and the professional features as extensions). Chrome steps run beside each wave.
-- **Eight questions wait on the owner** (Part 3). The two that block work soonest: whether to push `main`, and
-  whether the extension API keeps the words `buffer` and `mode`.
+- **Wave C is merged on `main`, in the planned order, and not pushed** (§1.0): #546, #544, #545, then a test that
+  an extension's underline is drawn in its colour on an engine tab. Still owed: the live checks of §1.5, the sweep
+  with the setting on, and the housekeeping of §1.6.
+- **After Wave C, the restructure has five waves left** (§2.3): D (the model's remaining readers, the document's
+  structure as a state field, and the API's second half), E (code files and the panel views), F (Markdown on the
+  engine, the largest, made smaller by the structure field), G (`text%` removed), H (the platform's hosts and the
+  professional features as extensions). Chrome steps run beside each wave.
+- **Questions for the owner** (Part 3): question 2 is decided (the API keeps its names). Seven of the first eight
+  are open, and question 9 is new: the CSV grid's one truth or two, which decides how D5 is done. The one that
+  blocks work soonest: whether to push `main`.
 
 ---
 
 ## Part 1. Merging the open work into `main`
+
+### 1.0 What happened (added after the merge; from the lead's report and `git log main`)
+
+| Step | Commit on `main` | Note |
+|---|---|---|
+| #546 | `42b2fde` | merged first |
+| #544 | `387a4d7` | merged second |
+| #545 | `ff7e4c6` | merged third. Conflict 1: `text-engine/document.rkt` keeps both `spell-marks-extension` and `ext-marks-extension`. Conflict 2: spell check stays "Phase 3, step 4" and #544 became step 5 |
+| The integration | `52f2d06` | `tests/extension-api-test.rkt` checks that an extension's underline is drawn in its colour on an engine tab; it fails against a broken style reader |
+| The structure proposal | `207cc47` | docs only: TEXT-ENGINE-DESIGN §4.5 (see §2.3, S1 to S5) |
+
+- **The mark-style mismatch of §1.3 was closed on #545's own branch before the merge** (`d906a44`: its view reads
+  #544's `hasheq` as a `mark-style`), so the integration commit is the test alone, not the mapping in
+  `ext-marks.rkt` that §1.3 proposed. Points 2 and 3 of §1.3's list (one public word for a straight underline;
+  refusing an unknown colour name when a style is made) were not checked by this session after the merge; they
+  are small and belong to D1 or D5 if still open.
+- **The sweep after #545: 178 of 179 files passed.** The one failure, `docx-view-test`, is older than these merges
+  (it fails the same way at `aad0c61`) and has a session of its own. This session ran none of it.
+- **Not done yet:** the live checks of §1.5, the real macOS checker on the worker among them (#545's last commits
+  say it is now covered by a test; a shown window is still owed); the one sweep with the setting on for every
+  test; §1.6 (issues closed, sessions archived, `docs/TRACKS.md` brought up to date); the push, which is the
+  owner's (Part 3, question 1).
+
+_§1.1 to §1.4 below are the plan as written before the merge._
 
 ### 1.1 What is open
 
@@ -235,7 +265,8 @@ not exist yet; this plan files nothing.
 
 ---
 
-**Wave D: the model's remaining readers, and the API's second half.** Starts when #544 is on `main`.
+**Wave D: the model's remaining readers, the document's structure, and the API's second half.** #544 is on
+`main`, so it can start.
 
 | Piece | What | Files it owns | Depends on | Model |
 |---|---|---|---|---|
@@ -244,7 +275,11 @@ not exist yet; this plan files nothing.
 | D2 _(to file)_ | Autosave, recovery and session restore on the state (Phase 3 plan item 4) | `recovery.rkt`, `session.rkt`, `recovery-worker.rkt`, `lang-plain-text.rkt` | D0 if it needs a field | Opus |
 | D3 _(to file)_ | Design only: the current view. A short section in TEXT-ENGINE-DESIGN §5: what `current-buffer` means with two views of one document; which of the 165 callers want the document, which the view; the `current-document` parameter | docs only | none | Opus or Fable |
 | D4 | Chrome step 5 | above | #546 merged | Opus |
-| D5 _(to file)_ | Close #544's three gaps: `define-mode #:kind` and a registered kind in `active-kind`; the three unchecked methods stated in `document<%>`; the CSV grid moved onto the exported names as the first real provider | `document-kind.rkt`, `mode.rkt`, `document.rkt`, `lang-table.rkt`, `table-document.rkt` | #544 merged; after D1 if both touch `api.rkt` (they do: run D5 after D1, or give D5 only a one-line `api.rkt` change the lead applies) | Opus |
+| D5 _(to file)_ | Close #544's three gaps: `define-mode #:kind` and a registered kind in `active-kind`; the three unchecked methods stated in `document<%>`, and with them §4.5's outline query for document providers; the CSV grid moved onto the exported names as the first real provider. **How the grid part is done waits on the owner** (Part 3, question 9) | `document-kind.rkt`, `mode.rkt`, `document.rkt`, `lang-table.rkt`, `table-document.rkt` | #544 merged; after D1 and S3 (all three touch `api.rkt`); after S2 (both touch `mode.rkt`); question 9 for the grid | Opus |
+| S1 _(to file)_ | **The structure field, step 1: a pure reparse in `rackmac-markdown`** (TEXT-ENGINE-DESIGN §4.5). `(reparse old-document old-text new-text edit memo)` beside today's `parser-reparse!`, correct from any old document, not only the last one parsed | `rackmac-markdown/parser.rkt` and its tests | none: it can start beside D0 | Opus |
+| S2 _(to file)_ | **Step 2: `structure-field` and the provider registry.** An immutable state field holding the Language's tree and the last change report; Markdown and paragraphs as the first two providers; installed on engine tabs by Language | a new module under `text-engine/` (name to choose), `mode.rkt` (a Language names its provider) | D0 (it registers through it, and stays out of `text-engine/document.rkt`), S1 | Opus |
+| S3 _(to file)_ | **Step 3: the queries in `rackmac/api`**, with contracts, on both engines: `state-structure`, `structure-at`, `structure-outline`, `structure-node-range`, children; an extension's Language can register a provider. On `text%` they read `markdown-parser-document` | `api.rkt`, `buffer-api.rkt`, `tests/extension-api-test.rkt` | S2; after D1 (`api.rkt`) | Opus |
+| S4 _(to file)_ | **Step 4: the first consumers.** The Outline and Move Section read the queries on both engines; the `formatted?` checks they needed go | `headings.rkt`, `outline-structure.rkt`, the Outline's reader | S3. In Wave D if a session is free, else Wave E | Sonnet or Opus |
 
 - **D1 is done when** (its issue's words, plus three things the edit path needs): an example extension refuses
   edits in a range and logs committed transactions on engine tabs, tested with the setting on and off; **a filter
@@ -257,11 +292,36 @@ not exist yet; this plan files nothing.
   setting on and off; and the piece **states and measures** whether a Racket thread suffices for a 100 MB file or
   a place is needed.
 - **D3 is done when** the owner has read the section and D-wave sessions can cite it; no code.
-- **Wave D is done when** all six are merged, a whole sweep passes on and off, and the owner's week (#541) has
-  either happened or been explicitly carried forward.
+- **S1 is done when** (§4.5's words) property tests pass for reparse against a fresh parse over random edit
+  sequences, over edits applied to an older document than the last one, and over several ranges collapsed to one
+  edit; and the cost per keystroke on the 300 KB benchmark note is no worse than `parser-reparse!`'s.
+- **S2 is done when** a state built, edited, undone and redone always carries the structure a fresh parse of its
+  text gives (a property test), and a worker can read it from a snapshot.
+- **S3 is done when** `extension-api-test` covers each query on both engines.
+- **S4 is done when** the Outline and Move Section give the same results as today in the Source and Formatted
+  views, on both engines, with no `formatted?` check of their own.
+- **Wave D is done when** D0 to D5 and S1 to S3 are merged (S4 too, or explicitly carried to Wave E), a whole
+  sweep passes on and off, and the owner's week (#541) has either happened or been explicitly carried forward.
 
-D0 goes first and is small. Then D1, D2, D3 and D4 run side by side; **`text-engine/document.rkt` has one owner
-in the wave, D2** (restore builds a state there), and D1 reaches it only through D0's registry. D5 follows D1.
+**The order inside the wave.** D0 goes first and is small; S1 can start at the same time, because it is pure code
+in `rackmac-markdown` and touches nothing else. Then D1, D2, D3, D4 and S2 run side by side:
+**`text-engine/document.rkt` has one owner in the wave, D2** (restore builds a state there), and D1 and S2 reach
+it only through D0's registry. **`api.rkt` is taken in turn: D1, then S3, then D5.** `mode.rkt` is S2's, then D5's.
+
+**What the structure field is, and what it changes in this plan** (§4.5 is a proposal on `main` at `207cc47`,
+nothing built; its three open questions are the owner's, Part 3, questions 9 and 10):
+- The text stays plain and knows no format. Each structured text format (Markdown; XHTML or XML; CSV and TSV; front
+  matter) is a **structure provider** that a Language registers, and the structure is an immutable state field:
+  computed once per transaction, carried in every snapshot, undone with the text, readable from a worker.
+- This is row 3 and row 9 of §2.2 for the parse: today `markdown-parser-document` is a mutable object owned by the
+  Formatted view's styling, outside undo and snapshots, so features check `formatted?` (18 uses) or parse again.
+- S2 uses the engine's state fields directly, so it does not wait for D1 (which exports fields to extensions).
+  S3 does wait for D1, only because both edit `api.rkt`.
+- **S5, large files** (the size threshold measured; above it the parse runs on a worker and the field carries the
+  version it describes) comes after S4, in Wave E or later, when a file above the threshold is opened in an engine
+  tab. It should share D2's measurement of whether a Racket thread is enough or a place is needed.
+- The providers after Markdown (CSV and TSV, XHTML and XML, front matter as Markdown's child) are each a small
+  piece of their own, after S2; the CSV one waits on question 9.
 
 *A change from the hand-off:* `HANDOFF-2026-12-13-ARCHITECTURE.md` put splits in Wave D. They are in Wave E here,
 after D3, because a second view makes "the current buffer" ambiguous in 165 call sites, and that should be
@@ -294,6 +354,13 @@ E1 and E2 can run side by side if E2's brief keeps out of `text-engine/view.rkt`
 **Wave F: Markdown on the engine (Phase 4). The largest wave; split it.** About 3,400 lines of `md-*.rkt`,
 `highlight.rkt`, `doc-text.rkt` and friends are written against `text%` styles and snips. The model has `replace`
 decorations and widgets; the view draws none yet.
+
+**The structure field (S1 to S4, Wave D) makes this wave smaller.** Each Markdown feature on the engine starts
+from the field instead of a parser of its own: F1 draws `mark` decorations for the field's change report and needs
+no incremental parse of its own; F2's fold is a `replace` decoration over a section node's range; F3's checkboxes
+and links, list continuation and front matter read nodes; of F4's readers the Outline is already moved by S4, and
+spell check skips code spans by asking the structure. What stays F's alone is the drawing: `replace` decorations,
+widgets and proportional text in the view (F0).
 
 | Piece | What | Depends on |
 |---|---|---|
@@ -347,8 +414,9 @@ because the owner asked the lead to focus on the engine first, and because H1 an
 
 ```
 Wave C  #546 ──┐
-        #544 ──┼─► integration ─► Wave D  D1 #547 ─► D5 kinds, grid as provider
-        #545 ──┘                          D2 autosave on the state
+        #544 ──┼─► integration ─► Wave D  D0 registry ─► D1 #547 ─► S3 ─► D5 kinds, grid as provider (question 9)
+        #545 ──┘  (all merged)            S1 pure reparse ─► S2 structure field (after D0) ─► S3 queries ─► S4 Outline
+                                          D2 autosave on the state                                  └► Wave F, smaller
                                           D3 current-view design ─► Wave E  E2 splits ─► E4 tabs (chrome 6)
                                           D4 chrome 5 ─► H1, H4             E1 code files
                                                                             E3 fields on the engine
@@ -380,14 +448,12 @@ and has not started**; it is the one step no session can do.
 
 Nothing below was guessed in the plan above; where the plan needed an answer it says "recommended" and waits.
 
-1. **Push `main`?** It is one commit ahead of `origin/main` now and will be more than a dozen ahead after Wave C.
-   TRACKS says nothing is pushed unless the owner says so. Push after each verified merge, after all of Wave C, or
-   not yet?
-2. **Does "no Emacs names" reach the extension API's vocabulary?** The product's text is clean, but the API an
-   extension author reads says `current-buffer`, `set-buffer-decorations!`, `buffer-string`, `define-mode`. #544
-   adds six more `buffer-*` names. If these should become `document`/`language` words, the cheap moment is **before
-   #547 and Wave H add more**, with the old names kept as aliases for a while. If the API may keep them (it is
-   code, not the product), say so and the question closes.
+1. **Push `main`?** Wave C is merged on it and not pushed (§1.0); the live checks of §1.5 are not done.
+   TRACKS says nothing is pushed unless the owner says so. Push now, after the live checks, or not yet?
+2. **Decided (owner, 2026-12-13): no API rename.** "No Emacs names" covers only user-facing names and labels.
+   Internal and extension API names such as `current-buffer`, `set-buffer-decorations!` and `define-mode` stay.
+   Emacs having used a name is never a reason to choose it, and never a reason to avoid it. _(The question was:
+   does "no Emacs names" reach the extension API's vocabulary?)_ Nothing in §2.3 renames anything.
 3. **Three owner-only texts are out of date.** `docs/PRODUCT.md` says "Native controls" (reversed 2026-12-13) and
    that the Emacs flexibility "returns as an opt-in preset later" and "until someone turns the preset on" (the
    preset's 63 issues were closed as not planned on 2026-10-19 and it was removed from the roadmap, `afc2ee3`;
@@ -408,10 +474,26 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
    note handing Wave C to a fresh lead; a read-only search of its transcript found nothing that is not already in
    the docs. That is not proof. Before that session is archived, please confirm nothing was agreed there that is
    not written down, in particular about Wave D's contents.
+9. **CSV and TSV: one truth or two?** (TEXT-ENGINE-DESIGN §4.5, its open question 2; it decides how D5 is done.)
+   Today the CSV grid is a document provider with its own model, kept in step with the tab's text
+   (`mirror-to-tab!`). With a CSV structure provider the grid could instead be a view over the text and the field:
+   each cell edit a change set on the text, unchanged rows saved byte for byte, undo shared with the text view, at
+   the cost of reworking the grid. **Keep the grid's own model** (then D5 moves it onto the exported provider
+   names as it is), **or move it onto the text and the field** (then D5's grid part waits for S2 and a CSV
+   provider, and its other two parts go ahead without it)?
+10. **§4.5's other two questions.** Should a Language with no structure provider get paragraphs (proposed there)
+    or nothing? This one S2 needs before it is finished. And is a real parser per code Language wanted later, or
+    does code support stay light (an office app, not an IDE)? Nothing in S1 to S5 depends on that one; E1 would
+    like to know.
 
 ## Verified and not verified
 
-**Read:** the three branches' commit lists and file lists against `main`, their design write-ups in full, and
+**For the update:** `git log main` (the five commits of §1.0 and #545's last commits, by their subjects),
+`main`'s `text-engine/document.rkt` line 30 and the step 4 and step 5 headings in the design doc, `52f2d06`'s file
+list, and §4.5 in full. The sweep's numbers, the `docx-view-test` note and the owner's answer to question 2 are the
+lead's report, not checked here. Nothing was compiled or run for the update either.
+
+**Read (for the plan as first written):** the three branches' commit lists and file lists against `main`, their design write-ups in full, and
 the code where they meet (`text-engine/document.rkt` on both, #544's `api.rkt` diff, `ext-marks.rkt` and style
 contracts, #545's `mark-style.rkt`, its `view.rkt` changes around the current match, its worker's header); trial
 merges of every pair and of each with `main`; #545's uncommitted diff (names and size, and two files' content).

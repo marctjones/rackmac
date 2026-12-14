@@ -7,8 +7,9 @@ owner, and how the sessions work together._
 ## Start here (2026-12-10)
 
 - **Plan for merging Wave C and for the waves after it (2026-12-13):
-  `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md`.** Merge order #546, #544, #545, then one integration commit
-  (the two branches disagree on a mark's style, and no test catches it); Waves D to H; eight questions for the owner.
+  `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md`.** Wave C is merged as it planned (§1.0); the live checks of §1.5 are still owed.
+  Waves D to H, with the structure field (TEXT-ENGINE-DESIGN §4.5) as S1 to S5 in Wave D; the owner's questions in
+  Part 3 (question 2 decided: the API keeps its names).
 - **Latest hand-off (2026-12-13): `docs/HANDOFF-2026-12-13-ARCHITECTURE.md`.** Read it first: the state after the
   text engine's Phases 0 to 3 (step 3) and the chrome's steps 1 to 3, where Rackmac aims to beat Emacs's
   architecture, and the next waves (C: #544, spell check on a worker, the palette).
