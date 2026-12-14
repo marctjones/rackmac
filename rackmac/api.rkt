@@ -61,6 +61,17 @@
          add-transaction-filter! remove-transaction-filter! add-transaction-listener! remove-transaction-listener!
          state-field? state-field-name register-state-field! define-state-field state-field-value
          buffer-field-value set-buffer-field-value!
+         ;; a document's structure (buffer-api.rkt; TEXT-ENGINE-DESIGN §4.5, §7; #559), on either engine:
+         ;; the tree its Language's structure provider gives (paragraphs when it has none), read-only.
+         ;; buffer-structure or state-structure, then the queries; an extension's Language registers a
+         ;; provider, which goes with the extension when it unloads. Contracts are in buffer-api.rkt.
+         structure? state-structure buffer-structure structure-length structure-provider-name
+         structure-root structure-node-kind structure-node-range structure-node-children
+         structure-at structure-outline
+         structure-heading structure-heading? structure-heading-level structure-heading-from
+         structure-heading-to structure-heading-text
+         structure-provider? make-structure-provider register-structure-provider! structure-provider-for
+         paragraph-structure-provider markdown-structure-provider
          ;; document providers (PLATFORM-DESIGN §10.3): a Language's codec attaches a document to a tab,
          ;; whose view frame.rkt shows in the editor's place. The interfaces state what core sends; a
          ;; provider starts from basic-document% (basic-document.rkt) and overrides what it does.

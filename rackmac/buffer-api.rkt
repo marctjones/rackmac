@@ -36,9 +36,12 @@
          (only-in "text-engine/ext-marks.rkt" ext-marks-set-effect ext-marks-clear-effect
                   state-ext-mark-ranges state-ext-mark-names state-ext-mark-style)
          (prefix-in x: "text-engine/ext-transactions.rkt")
-         (only-in "text-lib.rkt" editor-state? editor-state-length editor-state-text text-ref-string
+         (prefix-in s: "text-engine/structure.rkt")
+         (only-in "text-engine/structure-install.rkt" install-structure-provider!)
+         (only-in "md-doc.rkt" current-md-document)
+         (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
-                  user-event-annotation changes-replacements))
+                  user-event-annotation changes-replacements text->string text-length))
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -102,7 +105,40 @@
   [register-state-field! (->* (symbol? #:init any/c #:update (-> any/c transaction? editor-state? any/c)) (#:priority real?) state-field?)]
   [state-field-value (-> editor-state? state-field? any/c)]
   [buffer-field-value (->* (state-field?) (any/c) any/c)]
-  [set-buffer-field-value! (->* (state-field? any/c) (any/c) void?)]))
+  [set-buffer-field-value! (->* (state-field? any/c) (any/c) void?)]
+  ;; a document's structure (below; TEXT-ENGINE-DESIGN §4.5, §7; #559): both engines
+  [structure? (-> any/c boolean?)]
+  [state-structure (-> editor-state? structure?)]
+  [buffer-structure (->* () (any/c) structure?)]
+  [structure-length (-> structure? exact-nonnegative-integer?)]
+  [structure-provider-name (-> (or/c structure? structure-provider?) symbol?)]
+  [structure-root (-> structure? any/c)]
+  [structure-node-kind (-> structure? any/c symbol?)]
+  [structure-node-range (-> structure? any/c (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
+  [structure-node-children (-> structure? any/c list?)]
+  [structure-at (-> structure? exact-nonnegative-integer? (non-empty-listof any/c))]
+  [structure-outline (-> structure? (listof structure-heading?))]
+  [structure-heading? (-> any/c boolean?)]
+  [structure-heading (-> exact-positive-integer? exact-nonnegative-integer? exact-nonnegative-integer? string? structure-heading?)]
+  [structure-heading-level (-> structure-heading? exact-positive-integer?)]
+  [structure-heading-from (-> structure-heading? exact-nonnegative-integer?)]
+  [structure-heading-to (-> structure-heading? exact-nonnegative-integer?)]
+  [structure-heading-text (-> structure-heading? string?)]
+  [structure-provider? (-> any/c boolean?)]
+  [make-structure-provider (->* (symbol? #:parse (-> string? any/c)
+                                 #:root (-> any/c any/c)
+                                 #:kind (-> any/c symbol?)
+                                 #:range (-> any/c (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))
+                                 #:children (-> any/c list?))
+                                (#:update (or/c #f (-> any/c string? string?
+                                                       (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))
+                                                       any/c))
+                                 #:outline (-> any/c (listof structure-heading?)))
+                                structure-provider?)]
+  [register-structure-provider! (-> symbol? structure-provider? void?)]
+  [structure-provider-for (-> (or/c symbol? #f) structure-provider?)]
+  [paragraph-structure-provider structure-provider?]
+  [markdown-structure-provider structure-provider?]))
 
 ;; ---- which buffers, and the two engines ------------------------------------------------------
 ;; A buffer argument is a tab (a buffer%) or, as `(current-document)` gives it, its document. The
@@ -542,3 +578,114 @@
                 (format "~a: extensions' transaction filters and listeners (~a) do not run on this tab: its text is in Racket's text%, not Rackmac's own text engine."
                         (send b get-name)
                         (string-join (map symbol->string (append (x:ext-filter-names) (x:ext-listener-names))) ", "))))))
+
+;; ---- a document's structure (docs/TEXT-ENGINE-DESIGN.md §4.5 items 5 and 7, §7; S3, #559) -----------
+;; The structure of a text is the tree its Language's structure provider gives: Markdown's blocks
+;; (heading, paragraph, list, list-item, block-quote, code-block, table, table-cell...), or, for a
+;; Language with none, paragraphs (blank-line blocks: 'document, then 'paragraph). It is read-only:
+;; the text is the truth, and the structure is always derived from it.
+;;
+;; buffer-structure gives a tab's structure on either engine, and the queries read it the same way:
+;; - structure-root: the node of the whole text; structure-node-kind (a symbol), -range ((from . to),
+;;   positions as buffer-substring counts them) and -children (in text order, inside its range).
+;; - structure-at: the nodes holding a position, the innermost first and the root last. A position at
+;;   a node's end counts as inside it when no sibling starts there (a caret just after a heading's
+;;   last character is in the heading).
+;; - structure-outline: the headings, in order, each a structure-heading (level from to text), text
+;;   being the heading's plain text, markup stripped: the shape headings.rkt gives the Outline.
+;;   Markdown's are its top-level headings (none inside a list or a quote); paragraphs have none.
+;; Nodes are values of the provider's own; compare them by kind and range, not by equal?.
+;;
+;; On a tab in the text engine, the structure is the state's structure field: it describes that
+;; state's text exactly, Undo included, and state-structure reads it from any state (a filter's or a
+;; listener's). On a text% tab, which has no states, it is made when asked: Markdown's reuses the
+;; parse the Formatted view keeps (markdown-parser-document) when it matches the text, else parses
+;; the text again (the Source view, a tab never formatted); other Languages parse with their
+;; provider. It is kept until the text or the Language's provider changes.
+;;
+;; An extension's Language gets a provider by register-structure-provider! (or define-mode's
+;; #:structure); it applies to the open tabs at once and goes with the extension when it unloads.
+;; A provider written here sees strings: #:parse (text) -> tree; #:update, if given,
+;; (old-tree old-text new-text ranges) -> tree, ranges as transaction-ranges gives them (each
+;; (list from to inserted), old coordinates); without it every edit parses the whole text again. Trees
+;; and nodes must be immutable and #:root/#:kind/#:range/#:children/#:outline pure reads of them,
+;; since they may run on another thread. Each edit costs at least a copy of the text, so such a
+;; provider suits notes, not files of many megabytes.
+
+(define (structure? v) (s:structure? v))
+(define (state-structure s)
+  (unless (s:state-has-structure? s)
+    (raise-arguments-error 'state-structure "this state has no structure field (it is not a tab's plain-text state)" "state" s))
+  (s:state-structure s))
+(define (structure-length st) (text-length (s:structure-text st)))
+(define (structure-provider-name v) (s:structure-provider-name (if (s:structure? v) (s:structure-provider v) v)))
+(define (structure-root st) (s:structure-root st))
+(define (structure-node-kind st n) (s:structure-node-kind st n))
+(define (structure-node-range st n) (s:structure-node-range st n))
+(define (structure-node-children st n) (s:structure-node-children st n))
+(define (structure-outline st) (s:structure-outline st))
+(define (structure-at st pos)
+  (define n (structure-length st))
+  (unless (<= pos n)
+    (raise-arguments-error 'structure-at "the position is not inside the structure's text" "position" pos "length" n))
+  (s:structure-at st pos))
+(define (structure-heading? v) (s:structure-heading? v))
+(define (structure-heading level from to text) (s:structure-heading level from to text))
+(define (structure-heading-level h) (s:structure-heading-level h))
+(define (structure-heading-from h) (s:structure-heading-from h))
+(define (structure-heading-to h) (s:structure-heading-to h))
+(define (structure-heading-text h) (s:structure-heading-text h))
+(define (structure-provider? v) (s:structure-provider? v))
+(define (structure-provider-for lang) (s:structure-provider-for lang))
+(define paragraph-structure-provider s:paragraph-structure-provider)
+(define markdown-structure-provider s:markdown-structure-provider)
+
+;; text% tabs: tab -> (vector provider text structure), the text the structure was made from.
+(define text%-structures (make-weak-hasheq))
+
+(define (buffer-structure [b (current-buffer)])
+  (define x (check-buffer 'buffer-structure b))
+  (cond
+    [(engine? x) (state-structure (send x current-state))]
+    [else
+     (define p (s:structure-provider-for (send x get-mode)))
+     (define str (send x document-text #:keep-positions? #t))
+     (define old (hash-ref text%-structures x #f))
+     (cond
+       [(and old (eq? (vector-ref old 0) p) (string=? (vector-ref old 1) str)) (vector-ref old 2)]
+       [else
+        (define st (if (eq? p s:markdown-structure-provider)
+                       ;; the Formatted view's parse when it matches the text, else a fresh one
+                       (s:markdown-document-structure (current-md-document x))
+                       (s:text-structure p (string->text str))))
+        (hash-set! text%-structures x (vector p str st))
+        st])]))
+
+;; A provider over strings (above). The report of an update is the whole new text: what may look
+;; different is not known to such a provider.
+(define (make-structure-provider name #:parse parse #:root root #:kind kind #:range range #:children children
+                                 #:update [update #f] #:outline [outline (lambda (tree) '())])
+  (s:make-structure-provider
+   name
+   #:parse (lambda (memo t) (parse (text->string t)))
+   #:update (lambda (memo old-tree old-text new-text cs)
+              (define new-s (text->string new-text))
+              (values (if update
+                          (update old-tree (text->string old-text) new-s
+                                  (for/list ([r (in-list (changes-replacements cs))])
+                                    (list (car r) (cadr r) (let ([ins (caddr r)]) (if (string? ins) ins (format "~a" ins))))))
+                          (parse new-s))
+                      (s:full-structure-report (string-length new-s))))
+   #:root root #:kind kind #:range range #:children children #:outline outline))
+
+;; Registers p for Language lang (and its children without one of their own), for the extension
+;; loading now. Open tabs in the engine switch to it now, and back when the extension unloads; a
+;; text% tab reads it at its next query.
+(define (register-structure-provider! lang p)
+  ;; undos run newest first: this one, older, runs after the registry entry is put back
+  (register-undo! 'structure-provider (lambda () (reinstall-structure-providers!)))
+  (s:register-structure-provider! lang p)
+  (reinstall-structure-providers!)
+  (void))
+(define (reinstall-structure-providers!)
+  (for ([b (in-list (all-buffers))]) (install-structure-provider! b)))

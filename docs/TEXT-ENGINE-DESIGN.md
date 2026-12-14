@@ -375,6 +375,12 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
 - **S3, the queries in `rackmac/api`.** The interface of item 5, with contracts, for both engines: on `text%` the
   queries read `markdown-parser-document` (parsing when it is stale), on the engine the field. **Done when**
   `extension-api-test` covers each query on both engines.
+  **As built (S3, #559).** The exports and what each returns are in §7, "As built (S3)". `text-engine/structure.rkt`
+  gained two exports for the `text%` side, `text-structure` (a structure no state holds, parsed from a text) and
+  `markdown-document-structure` (one wrapping a document Markdown's parser already made), so both engines answer
+  with the same `structure` value and the same queries. The outline of one Markdown note is tested equal on both
+  engines by giving the engine's plain-text Language Markdown's provider from a test extension (Markdown itself does
+  not open in the engine before Wave F).
 - **S4, the first consumers.** The Outline and Move Section read the queries on both engines, and the `formatted?`
   checks they needed go. The rest of item 6 moves with Wave F (Markdown on the engine), which this makes smaller:
   each Markdown feature on the engine starts from the field instead of a parser of its own.
@@ -700,6 +706,38 @@ as one edit at its end. **On `text%` tabs** none of this runs (their edits are t
 time, with no states): the first edit to such a tab while any are registered says so once in Messages, and
 `buffer-field-value` and `set-buffer-field-value!` raise. What `text%` honours is the `'text-edited` hook, for side
 effects. The example is `docs/examples/protected-passages.rkt`.
+
+**As built (#559, Wave D's S3): a document's structure.** `rackmac/api` exports the queries of §4.5 item 5 for tabs on
+either engine; contracts in `buffer-api.rkt`. A tab's structure is the tree its Language's structure provider gives,
+paragraphs when it has none; read-only, always derived from the text.
+
+| Export | Returns |
+|---|---|
+| `(buffer-structure [buf])` | the tab's `structure?`, on either engine; refuses a tab whose document is a model's (a `.docx`, a grid) |
+| `(state-structure state)` | the state's structure field (engine states only: a filter's or a listener's state); raises on a state without one |
+| `(structure-provider-name st-or-provider)` | the provider's name: `'paragraphs`, `'markdown`, or an extension's |
+| `(structure-length st)` | the length of the text the structure describes |
+| `(structure-root st)` | the node of the whole text (kind `'document`) |
+| `(structure-node-kind st node)` | a symbol. Paragraphs: `document` `paragraph`. Markdown: `document` `heading` `paragraph` `list` `list-item` `block-quote` `code-block` `html-block` `thematic-break` `link-reference-definition` `table` `table-cell` `front-matter` |
+| `(structure-node-range st node)` | `(from . to)`, positions as `buffer-substring` counts them. A paragraph's range stops before its line break |
+| `(structure-node-children st node)` | its child nodes in text order, inside its range; `'()` for a leaf |
+| `(structure-at st pos)` | the nodes holding `pos`, innermost first, the root last (never empty); a position at a node's end is inside it when no sibling starts there; `pos` past the text is an error |
+| `(structure-outline st)` | a list of `structure-heading` (`-level` 1.., `-from`, `-to`, `-text`: plain text, markup stripped), in order: the shape `headings.rkt` gives the Outline. Markdown's are its top-level headings; paragraphs have none |
+| `(make-structure-provider name #:parse #:root #:kind #:range #:children [#:update] [#:outline])` | a `structure-provider?` over strings: `#:parse` (text) -> tree; `#:update` (old-tree old-text new-text ranges) -> tree, ranges as `transaction-ranges` gives them; without it every edit parses the whole text |
+| `(register-structure-provider! lang provider)` | void; the provider of `lang` and its child Languages without their own |
+| `(structure-provider-for lang)`, `paragraph-structure-provider`, `markdown-structure-provider` | the provider a Language gets, and the two built in (an extension may register Markdown's for its own Language) |
+
+Nodes are the provider's own values: compare them by kind and range, not with `equal?`. **On an engine tab** the
+structure is the state's field (S2), so it describes that state's text exactly, through Undo, and `root`, `kind`,
+`range`, `children`, `outline` and `structure-at` are safe on another thread. **On a `text%` tab**, which has no
+states, it is made when asked and kept until the text or the provider changes: Markdown's wraps the Formatted view's
+parse (`markdown-parser-document`) when it matches the text, else parses again (the Source view, a tab never
+formatted); other Languages parse with their provider. **Registration** applies to open engine tabs at once (they
+switch with an effect-only transaction, no undo step) and to `text%` tabs at their next query; unloading the extension
+puts the previous provider back the same way. A provider made with the API's `make-structure-provider` reports the
+whole text as changed on every edit and pays a copy of the text per edit, so it suits notes, not files of many
+megabytes; the built-in providers use S2's rope interface. Not yet: document providers (`.docx`, Docling) answering
+the outline query through `document<%>` (item 5's last sentence).
 
 ## 8. The plan
 

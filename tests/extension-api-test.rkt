@@ -23,6 +23,9 @@
          "../rackmac/extension-marks.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
          (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
+         (only-in "../rackmac/headings.rkt" document-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
+         (only-in "../rackmac/md-style.rkt" markdown-parser-document)
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          "ui-harness.rkt")
 
 ;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt).
@@ -408,6 +411,173 @@
   (check-exn exn:fail:contract? (lambda () (attach-document! (new-buffer! "x") 'not-a-document)))
   (check-true (interface? document<%>))
   (check-true (interface? document-view<%>)))
+
+;; ---- a document's structure (TEXT-ENGINE-DESIGN §4.5, §7; S3, #559) ----------------------------------
+;; The same queries, the same shapes, on either engine. Nodes are the provider's own values, so the
+;; tests compare them by kind and range.
+
+;; A node as (kind (from . to) children...), the whole tree below it.
+(define (shape st n)
+  (list* (structure-node-kind st n) (structure-node-range st n)
+         (for/list ([c (in-list (structure-node-children st n))]) (shape st c))))
+(define (tree st) (shape st (structure-root st)))
+(define (kinds-at st pos) (for/list ([n (in-list (structure-at st pos))]) (structure-node-kind st n)))
+(define (outline st)
+  (for/list ([h (in-list (structure-outline st))])
+    (list (structure-heading-level h) (structure-heading-from h) (structure-heading-to h) (structure-heading-text h))))
+
+;; An extension's file under dir, loaded as Rackmac loads one.
+(define (load-ext! name body)
+  (load-extension! (write-file! name (string-append "#lang racket/base\n(require rackmac/api)\n" body))))
+
+(define paras "First para.\nline two\n\nSecond.\n\n\nThird")
+(both "paragraphs: root, children, kind, range, structure-at and an empty outline" (engine)
+  (define b (tab paras engine))
+  (define st (buffer-structure b))
+  (check-true (structure? st))
+  (check-equal? (structure-provider-name st) 'paragraphs)
+  (check-equal? (structure-length st) (string-length paras))
+  (check-equal? (tree st) '(document (0 . 37) (paragraph (0 . 20)) (paragraph (22 . 29)) (paragraph (32 . 37))))
+  (check-equal? (kinds-at st 24) '(paragraph document))
+  (check-equal? (kinds-at st 20) '(paragraph document) "a position at a node's end is inside it")
+  (check-equal? (kinds-at st 21) '(document) "a blank line is only the document")
+  (check-equal? (kinds-at st 37) '(paragraph document) "the end of the text")
+  (check-equal? (structure-outline st) '())
+  (check-eq? (buffer-structure b) st "asked again with no edit: the same structure")
+  ;; an edit, then Undo: the structure follows the text
+  (type! b 22 "Middle.\n\n")
+  (check-equal? (tree (buffer-structure b))
+                '(document (0 . 46) (paragraph (0 . 20)) (paragraph (22 . 29)) (paragraph (31 . 38)) (paragraph (41 . 46))))
+  (type! b 21 "joined")
+  (check-equal? (tree (buffer-structure b))
+                '(document (0 . 52) (paragraph (0 . 35)) (paragraph (37 . 44)) (paragraph (47 . 52)))
+                "a blank line filled joins two paragraphs")
+  (undo! b)
+  (undo! b)
+  (check-equal? (tree (buffer-structure b)) (tree st))
+  (when (eq? engine 'engine)
+    (check-eq? (state-structure (send (doc b) current-state)) (buffer-structure b) "the state's field"))
+  (check-exn exn:fail:contract? (lambda () (structure-at (buffer-structure b) 38)) "past the end")
+  (check-exn exn:fail:contract? (lambda () (structure-at 'not-a-structure 0)))
+  (check-exn exn:fail:contract? (lambda () (buffer-structure 'not-a-buffer)))
+  (close! b))
+
+(test-case "state-structure reads a state's field, and refuses a state with none"
+  (check-exn exn:fail:contract? (lambda () (state-structure (make-editor-state "no fields"))))
+  (check-exn exn:fail:contract? (lambda () (state-structure "not a state"))))
+
+(define note "# Brief *for* Court\n\nIntro text.\n\n## Facts\n\n- a list item\n  ## not in the outline\n\n> quoted\n\nSetext\n======\n")
+
+(test-case "Markdown on text%: the Formatted view's parse is the structure; the Source view parses again"
+  (define b (new-buffer! "brief.md" #:mode 'markdown-mode))
+  (send b insert note)
+  (set-markdown-view! b 'formatted)
+  (send b clear-undos)
+  (send b set-modified #f)
+  (define parsed (markdown-parser-document b))
+  (check-not-false parsed "the Formatted view keeps a parse")
+  (define st (buffer-structure b))
+  (check-equal? (structure-provider-name st) 'markdown)
+  (check-eq? (structure-root st) parsed "it reads markdown-parser-document")
+  (check-equal? (outline st)
+                (for/list ([h (in-list (document-headings parsed))])
+                  (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
+                "the outline is headings.rkt's")
+  (check-equal? (map cadddr (outline st)) '("Brief for Court" "Facts" "Setext"))
+  (check-equal? (kinds-at st 25) '(paragraph document))
+  (check-equal? (kinds-at st (+ 3 (string-length "# Brief *for* Court\n\nIntro text.\n\n## Facts\n\n")))
+                '(paragraph list-item list document))
+  (check-equal? (map car (cddr (tree st)))
+                '(heading paragraph heading list block-quote heading))
+  ;; the Source view: an edit there, and the structure is still the text's
+  (set-markdown-view! b 'source)
+  (send b insert "# Top\n\n" 0)
+  (define st2 (buffer-structure b))
+  (check-equal? (map cadddr (outline st2)) '("Top" "Brief for Court" "Facts" "Setext"))
+  (check-equal? (cadr (car (outline st2))) 0)
+  (send b set-modified #f)
+  (kill-buffer! b))
+
+(test-case "the outline of one Markdown note is the same on both engines"
+  ;; Markdown does not open in the engine yet (Wave F): an extension gives the engine's plain-text
+  ;; Language Markdown's provider, so an engine tab holds the note's Markdown structure field.
+  (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'plain-text-engine-mode markdown-structure-provider)\n"))
+  (check-not-false md-ext)
+  (define e (tab note 'engine))
+  (define t (new-buffer! "brief.md" #:mode 'markdown-mode))
+  (send t insert note)
+  (set-markdown-view! t 'formatted)
+  (define se (buffer-structure e))
+  (define st (buffer-structure t))
+  (check-equal? (structure-provider-name se) 'markdown)
+  (check-equal? (outline se) (outline st))
+  (check-equal? (length (outline se)) 3)
+  (check-equal? (tree se) (tree st) "and every node's kind and range")
+  (for ([pos (in-range (add1 (string-length note)))])
+    (check-equal? (kinds-at se pos) (kinds-at st pos) (format "structure-at ~a" pos)))
+  ;; an edit in each: the engine's field updates, text% parses again
+  (type! e 0 "# Top\n\n")
+  (send t insert "# Top\n\n" 0)
+  (check-equal? (outline (buffer-structure e)) (outline (buffer-structure t)))
+  (check-equal? (map cadddr (outline (buffer-structure e))) '("Top" "Brief for Court" "Facts" "Setext"))
+  (unload-extension! md-ext)
+  (check-equal? (structure-provider-name (buffer-structure e)) 'paragraphs "unloaded: back to paragraphs, in the open tab")
+  (close! e)
+  (send t set-modified #f)
+  (kill-buffer! t))
+
+;; Lines: each non-empty line a 'line node; a line starting "= " is a level-1 heading.
+(define lines-ext-source #<<EOS
+(define (lines s)
+  (let loop ([i 0] [acc '()])
+    (define m (regexp-match-positions #rx"[^\n]+" s i))
+    (if m (loop (cdar m) (cons (vector 'line (caar m) (cdar m)) acc)) (reverse acc))))
+(define lines-provider
+  (make-structure-provider 'lines
+    #:parse (lambda (s) (vector 'document 0 (string-length s) (lines s) s))
+    #:root values
+    #:kind (lambda (n) (vector-ref n 0))
+    #:range (lambda (n) (cons (vector-ref n 1) (vector-ref n 2)))
+    #:children (lambda (n) (if (eq? (vector-ref n 0) 'document) (vector-ref n 3) '()))
+    #:outline (lambda (tree)
+                (define s (vector-ref tree 4))
+                (for/list ([n (in-list (vector-ref tree 3))]
+                           #:when (regexp-match? #rx"^= " (substring s (vector-ref n 1) (vector-ref n 2))))
+                  (structure-heading 1 (vector-ref n 1) (vector-ref n 2) (substring s (+ 2 (vector-ref n 1)) (vector-ref n 2)))))))
+(register-structure-provider! 'text-mode lines-provider)
+
+EOS
+  )
+
+(test-case "an extension's provider: open tabs take it at once, on both engines, and lose it on unload"
+  (define before (for/list ([engine '(text% engine)]) (tab "= Title\nbody\n\nmore" engine)))
+  (for ([b (in-list before)]) (check-equal? (structure-provider-name (buffer-structure b)) 'paragraphs))
+  (define ext (load-ext! "lines-structure.rkt" lines-ext-source))
+  (check-not-false ext)
+  (check-equal? (structure-provider-name (structure-provider-for 'plain-text-engine-mode)) 'lines "through the parent Language")
+  (define after (for/list ([engine '(text% engine)]) (tab "= Title\nbody\n\nmore" engine)))
+  (for ([b (in-list (append before after))])
+    (define st (buffer-structure b))
+    (check-equal? (structure-provider-name st) 'lines)
+    (check-equal? (tree st) '(document (0 . 18) (line (0 . 7)) (line (8 . 12)) (line (14 . 18))))
+    (check-equal? (kinds-at st 9) '(line document))
+    (check-equal? (outline st) '((1 0 7 "Title")))
+    (type! b 14 "= Next\n")
+    (check-equal? (outline (buffer-structure b)) '((1 0 7 "Title") (1 14 20 "Next")) "after an edit")
+    (undo! b)
+    (check-equal? (outline (buffer-structure b)) '((1 0 7 "Title")) "after Undo"))
+  (unload-extension! ext)
+  (for ([b (in-list (append before after))])
+    (check-equal? (structure-provider-name (buffer-structure b)) 'paragraphs "unloaded, in every open tab")
+    (close! b)))
+
+(test-case "the structure exports check their arguments"
+  (check-exn exn:fail:contract? (lambda () (make-structure-provider "lines" #:parse values #:root values #:kind values
+                                                                    #:range values #:children values)))
+  (check-exn exn:fail:contract? (lambda () (register-structure-provider! 'text-mode 'not-a-provider)))
+  (check-exn exn:fail:contract? (lambda () (structure-heading 0 0 1 "level 0")))
+  (check-true (structure-provider? paragraph-structure-provider))
+  (check-equal? (structure-provider-name markdown-structure-provider) 'markdown))
 
 ;; ---- unloading (last: the example's commands are gone after it) -----------------------------------
 
