@@ -11,7 +11,7 @@
 
 (provide (all-from-out "ast.rkt")
          leaf-block?
-         parser? (struct-out change-report)
+         parser? parse-memo? (struct-out change-report)
          (struct-out run) (struct-out layout) style-roles
          (contract-out
           [parse-document (->* (string?) (#:extensions extension-set?) document?)]
@@ -19,6 +19,13 @@
           [parser-parse! (-> parser? string? document?)]
           [parser-reparse! (-> parser? string? edit? (values document? change-report?))]
           [parser-document (-> parser? (or/c document? #f))]
+          ;; the pure reparse (TEXT-ENGINE-DESIGN §4.5, #551): from any old document made through
+          ;; the memo, not only the last one; old-document #f gives a full report
+          [make-parse-memo (->* () (#:extensions extension-set?) parse-memo?)]
+          [parse-memo-extensions (-> parse-memo? extension-set?)]
+          [reparse (-> (or/c document? #f) string? string? edit? parse-memo?
+                       (values document? change-report?))]
+          [covering-edit (-> (listof edit?) string? edit?)]
           [document-blocks (-> document? (listof block?))]
           [block-inlines (-> leaf-block? (listof inline?))]
           [block-at (-> document? exact-nonnegative-integer? (or/c block? #f))]
