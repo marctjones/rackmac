@@ -29,9 +29,10 @@
 ;; 500 ms joins a step), folds (the view draws them; none are made yet), Find's matches, spell check's
 ;; misspellings and extensions' decorations. Nothing is listed here: each feature registers itself,
 ;; and the requires above (find-marks.rkt, spell-marks.rkt, ext-marks.rkt, layout.rkt) are what make
-;; sure it has, before any state is made. A new feature's module is required here too.
-(define (make-engine-state str)
-  (make-editor-state str #:extensions (engine-extensions 'plain-text)))
+;; sure it has, before any state is made. A new feature's module is required here too. caret: where the
+;; selection starts (a backup restored, recovery.rkt), at most the text's length.
+(define (make-engine-state str #:caret [caret 0])
+  (make-editor-state str #:selection (selection-cursor caret) #:extensions (engine-extensions 'plain-text)))
 
 ;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
 (define (engine-view-font #:code? [code? #f])
@@ -176,6 +177,23 @@
       (note-saved!)
       (note-modified!)
       (set! locked? #t))
+
+    ;; Recovery (recovery.rkt, TEXT-ENGINE-DESIGN §8 Phase 3 item 4): what an automatic backup takes,
+    ;; on the GUI thread and in O(1): the immutable text (a worker writes it out; nothing can change
+    ;; it meanwhile) and the caret. Inside an edit group, the group's text so far.
+    (define/public (backup-source) (values (txt) (sel-range-from (main))))
+    ;; A backup put back over the text read from the file: one transaction that replaces the whole
+    ;; text, with the caret where the backup had it, so one Undo returns to the file's text (as a
+    ;; restore into a text% tab does). Raises if the tab refuses edits (read-only), so the backup is
+    ;; kept and reported rather than dropped.
+    (define/public (restore-text! str caret)
+      (end-group-now!)
+      (define old (shared-doc-state sd))
+      (define len (string-length str))
+      (unless (doc-dispatch! sd (make-transaction old #:changes (list (list 0 (editor-state-length old) str))
+                                                  #:selection (selection-cursor (max 0 (min caret len)))))
+        (error 'restore-text! "the document refused the backup: ~a" (edit-refusal)))
+      (when view (send view show-caret!) (send view refresh)))
 
 ;; Find's highlights (find-highlight.rkt's set-find-highlights! sends them here): the matches
     ;; become `mark` decorations in the state's find-marks field, which the view draws and maps
@@ -398,6 +416,10 @@
       (set! view (new text-view% [parent parent] [doc sd] [font (engine-view-font)]
                       [prose? wrap?] [wrap? #f] [on-key route-key]))
       (add-hook! 'theme-changed retheme!)
+      ;; A caret put back before there was a view (session restore, a backup restored) is shown once
+      ;; the view has its size: a new view starts at the top.
+      (unless (zero? (sel-range-head (main)))
+        (queue-callback (lambda () (when view (send view show-caret!) (send view refresh))) #f))
       view)
     (define/public (release-view!)
       (when view

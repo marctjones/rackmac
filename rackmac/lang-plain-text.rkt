@@ -15,9 +15,10 @@
 (require racket/class
          "mode.rkt" "settings.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
          (only-in "buffer.rkt" set-plain-text-claimer!)
+         (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save)
+(provide plain-text-engine-mode-name engine-load! engine-save engine-restore!)
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
 
@@ -43,16 +44,38 @@
 ;; replaces the one before, whose view frame.rkt releases.
 (define (engine-load! b bs)
   (define-values (text enc eol note) (decode-file bs))
+  (attach-state! b (make-engine-state text) enc eol note)
+  (when (eq? enc 'binary) (send b set-read-only! note)))
+
+;; A backup put back (recovery.rkt, TEXT-ENGINE-DESIGN §8 Phase 3 item 4): the backup keeps the text
+;; and the file's encoding and line endings apart, so nothing is decoded here. A tab that already
+;; holds the file's text in a document gets it as one undoable edit (the file's text one Undo
+;; away); a tab with none (a backup restored as a document with no file) gets a new state, built
+;; with the caret where the backup had it.
+(define (engine-restore! b text enc eol caret)
+  (define d (engine-document-of b))
+  (cond
+    [d (send b local-set! 'encoding enc)
+       (send b local-set! 'eol eol)
+       (send d restore-text! text caret)]
+    [else
+     (define c (max 0 (min caret (string-length text))))
+     (attach-state! b (make-engine-state text #:caret c) enc eol #f)]))
+
+;; With the setting off, recovery.rkt restores such a backup as an ordinary plain-text tab.
+(register-backup-restorer! plain-text-engine-mode-name engine-restore!
+                           #:enabled? (lambda () (setting-ref 'text-engine-plain-text)))
+
+(define (attach-state! b state enc eol note)
   (send b local-set! 'encoding enc)
   (send b local-set! 'eol eol)
   (send b local-set! 'file-note note)
   (detach-document! b)
   (send b call-with-write-access (lambda () (send b erase)))
   (send b lock #t)
-  (define d (new engine-document% [tab b] [state (make-engine-state text)]
+  (define d (new engine-document% [tab b] [state state]
                  [wrap? (and (mode-local (send b get-mode) 'wrap-lines #t) #t)]))
-  (attach-document! b d)
-  (when (eq? enc 'binary) (send b set-read-only! note)))
+  (attach-document! b d))
 
 (define (engine-save b)
   (define d (engine-document-of b))

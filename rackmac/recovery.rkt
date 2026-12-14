@@ -15,13 +15,23 @@
 ;; On launch (#77), any snapshots left behind (a crash or `kill -9`) are offered back through `recover-on-launch!`, which asks `recovery-decide!` (a parameter,
 ;; like commands.rkt's confirm-* dialogs) what to do with each one, so tests and scripts can
 ;; answer without the real window.
+;;
+;; A tab in the new text engine (text-engine/document.rkt; TEXT-ENGINE-DESIGN §8 Phase 3 item 4) is
+;; backed up off the GUI thread: the timer takes the state's immutable text and the caret (O(1)),
+;; a worker thread writes them to a temporary file, and the GUI thread renames it into place, only
+;; if nothing (a Save, Don't Save) made the backup stale meanwhile. Its backup keeps the text and the
+;; file's encoding apart (the `format` field and a UTF-8 payload, below), so it never encodes the
+;; text as the file is and a Latin-1 file holding a character Latin-1 lacks still has a backup.
 (require racket/class racket/gui/base racket/path racket/file racket/os racket/list racket/port racket/system
          "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
+         (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
+         (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
 (provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
          recovery-decide! recover-on-launch! enable-autosave-recovery!
-         snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id)
+         snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id
+         autosave-in-flight? backup-slice-chars register-backup-restorer!)
 
 (define-setting autosave-interval
   #:contract (lambda (v) (or (not v) (and (real? v) (positive? v))))
@@ -45,7 +55,15 @@
 ;; `text` is the document's text, or, for a Language whose file is not its text, the bytes its
 ;; codec's save half made (buffer% `backup-contents`, DESIGN.md §1, Shared foundations item 2);
 ;; a restore hands it back through the same Language (`restore-backup!`).
-(struct snapshot (id path name mode cursor saved-at text file-mtime owner) #:prefab)
+;;
+;; `format` (#f in snapshots written before it, and for every tab but the new engine's) says the
+;; text and the file's encoding are kept apart: (list encoding eol byte-count), the encoding and
+;; line endings the file is saved with, and the text itself as UTF-8 after the datum (a newline,
+;; then byte-count bytes), never encoded as the file is. In memory `text` is then the text; on
+;; disk the datum holds "" in its place. A payload shorter or longer than byte-count is a damaged
+;; file. Writing the payload raw, a slice at a time, is what lets a worker thread write a 100 MB
+;; text without holding the GUI thread (no escaping, no one large string; §8 Phase 3's measurement).
+(struct snapshot (id path name mode cursor saved-at text file-mtime owner format) #:prefab)
 
 (define (recovery-dir) (build-path (config-dir) "recovery"))
 (define (snapshot-file-path id) (build-path (recovery-dir) (format "~a.rktd" id)))
@@ -78,6 +96,49 @@
   (write s out)
   (safe-write-bytes! (snapshot-file-path (snapshot-id s)) (get-output-bytes out) #:permissions #o600))
 
+;; ---- the payload format: written by any thread, put in place by the GUI thread ----
+
+;; Characters per slice of the text written at a time: each slice is one short-lived string, so the
+;; writer never holds one large string (a pause for the collector) and yields between slices.
+(define backup-slice-chars 65536)
+
+;; Writes s's datum (format filled in, text "") and then `text` (a rackmac-text text, immutable) as
+;; UTF-8 to a new temporary file in the recovery folder, private (0600) before any text goes in.
+;; -> the temporary file's path. Runs on the worker thread; touches no tab, state or GUI object.
+(define (write-payload-temp! s text)
+  (define dir (recovery-dir))
+  (define tmp (make-temporary-file (string-append "." (snapshot-id s) ".~a.tmp") #f dir))
+  (with-handlers ([(lambda (e) #t) (lambda (e) (when (file-exists? tmp) (delete-file tmp)) (raise e))])
+    (file-or-directory-permissions tmp #o600)
+    (call-with-output-file tmp #:exists 'truncate
+      (lambda (o)
+        (write (struct-copy snapshot s [text ""]) o)
+        (newline o)
+        (define n (text-length text))
+        (let loop ([a 0])
+          (when (< a n)
+            (define b (min n (+ a backup-slice-chars)))
+            (write-string (text-ref-string text a b) o)
+            (unless (eq? (current-thread) gui-thread) (sleep 0))   ; let the GUI thread run
+            (loop b)))))
+    tmp))
+(define gui-thread (current-thread))
+
+;; Puts a written temporary file in place as s's snapshot file (a rename: atomic, as Save's is).
+(define (commit-temp! tmp id)
+  (rename-file-or-directory tmp (snapshot-file-path id) #t))
+
+;; For a tab in the new engine: its snapshot (text: the state's immutable text) and that text, taken
+;; on the GUI thread in O(1). #f for any other tab.
+(define (engine-capture b id)
+  (define d (engine-document-of b))
+  (and d
+       (let-values ([(text caret) (send d backup-source)])
+         (define p (send b get-path))
+         (snapshot id (and p (path->string p)) (send b get-name) (send b get-mode)
+                   caret (current-seconds) text (and p (file-seconds p)) (getpid)
+                   (list (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n") (text-byte-length text))))))
+
 (define (delete-snapshot! id)
   (define p (snapshot-file-path id))
   (when (file-exists? p)
@@ -92,26 +153,49 @@
 
 ;; The id names the snapshot's own file (delete-snapshot! builds a path from it), so it must be
 ;; exactly that file's name: never a path of its own.
-(define (valid-snapshot-fields? p id path name mode cursor saved-at text file-mtime owner)
+(define (valid-snapshot-fields? p id path name mode cursor saved-at text file-mtime owner fmt)
   (and (string? id) (regexp-match? #px"^[A-Za-z0-9_-]+$" id)
        (equal? (path->string (file-name-from-path p)) (format "~a.rktd" id))
        (or (not path) (and (string? path) (absolute-path? path)))
        (string? name) (symbol? mode) (exact-nonnegative-integer? cursor) (real? saved-at)
        (or (string? text) (bytes? text))
        (or (not file-mtime) (eq? file-mtime 'unknown) (exact-integer? file-mtime))
-       (or (not owner) (exact-positive-integer? owner))))
+       (or (not owner) (exact-positive-integer? owner))
+       (or (not fmt)
+           (and (list? fmt) (= (length fmt) 3) (symbol? (car fmt)) (string? (cadr fmt))
+                (exact-nonnegative-integer? (caddr fmt)) (string? text)))))
+
+;; The payload after a datum whose format says there is one: exactly byte-count bytes of UTF-8 and
+;; then the end of the file, or #f.
+(define (read-payload in fmt)
+  (define n (caddr fmt))
+  (and (eqv? (read-char in) #\newline)
+       (let ([bs (read-bytes n in)])          ; #"" when n is 0 (an emptied document), never eof
+         (and (bytes? bs) (= (bytes-length bs) n)
+              (eof-object? (peek-byte in))
+              (bytes->string/utf-8 bs #\uFFFD)))))
 
 ;; A snapshot read from `p`, or #f (after quarantining the file, in the spirit of store.rkt's
 ;; corruption handling) when it is not a readable snapshot with fields of the right types -- a
 ;; half-written or hand-edited file must never crash startup.
 (define (read-snapshot p)
-  (define v (with-handlers ([exn:fail? (lambda (e) e)]) (call-with-input-file p read)))
+  (define-values (v payload)
+    (with-handlers ([exn:fail? (lambda (e) (values e #f))])
+      (call-with-input-file p
+        (lambda (in)
+          (define v (read in))
+          (define fields (and (eq? (prefab-struct-key v) 'snapshot) (cdr (vector->list (struct->vector v)))))
+          (define fmt (and fields (= (length fields) 10) (list-ref fields 9)))
+          (values v (and (list? fmt) (= (length fmt) 3) (exact-nonnegative-integer? (caddr fmt))
+                         (or (read-payload in fmt) 'damaged)))))))
   (define fields (and (eq? (prefab-struct-key v) 'snapshot) (cdr (vector->list (struct->vector v)))))
   (define all-fields
-    (and fields (case (length fields)
-                  [(9) fields]
-                  [(7) (append fields (list 'unknown #f))]   ; written before file-mtime/owner
-                  [else #f])))
+    (and fields (not (eq? payload 'damaged))
+         (case (length fields)
+           [(10) (if payload (list-set fields 6 payload) fields)]
+           [(9) (append fields (list #f))]                   ; written before format
+           [(7) (append fields (list 'unknown #f #f))]       ; written before file-mtime/owner
+           [else #f])))
   (cond
     [(and all-fields (apply valid-snapshot-fields? p all-fields)) (apply snapshot all-fields)]
     [else (quarantine! p "not a valid recovery snapshot") #f]))
@@ -125,7 +209,14 @@
   (for ([p (in-list (directory-list (recovery-dir) #:build? #t))])
     (define m (regexp-match #rx"[.]corrupt-([0-9]+)$" (path->string p)))
     (when (and m (< (string->number (cadr m)) cutoff))
-      (with-handlers ([exn:fail? (lambda (e) (report-error! 'recovery e))]) (delete-file p)))))
+      (with-handlers ([exn:fail? (lambda (e) (report-error! 'recovery e))]) (delete-file p))))
+  ;; a backup being written when Rackmac stopped leaves its temporary file (the snapshot before it
+  ;; is still in place); one a day old is no running Rackmac's
+  (define tmp-cutoff (- (current-seconds) (* 24 60 60)))
+  (for ([p (in-list (directory-list (recovery-dir) #:build? #t))]
+        #:when (regexp-match? #rx"^[.].*[.]tmp$" (path->string (file-name-from-path p))))
+    (with-handlers ([exn:fail? void])
+      (when (< (file-or-directory-modify-seconds p) tmp-cutoff) (delete-file p)))))
 
 (define (list-snapshots)
   (cond
@@ -141,13 +232,22 @@
 
 ;; Raises if the write fails, leaving the document without an id (or with its old one, whose
 ;; file still holds the previous snapshot).
+;; A tab in the new engine is written in the payload format here too, on the calling thread
+;; (external-change.rkt wants its backup on disk at once); its autosave goes to a worker instead.
 (define (snapshot-buffer! b)
-  (define id (or (buffer-recovery-id b) (fresh-id!)))
+  (define id (or (buffer-recovery-id b) (hash-ref pending-ids b #f) (fresh-id!)))
   (define p (send b get-path))
-  (write-snapshot!
-   (snapshot id (and p (path->string p)) (send b get-name) (send b get-mode)
-             (send b get-start-position) (current-seconds) (send b backup-contents)
-             (and p (file-seconds p)) (getpid)))
+  (define s (engine-capture b id))
+  (cond
+    [s (ensure-recovery-dir!)
+       (commit-temp! (write-payload-temp! s (snapshot-text s)) id)
+       ;; newer than a backup the worker may still be writing: that one must not land over it
+       (hash-set! generations b (add1 (hash-ref generations b 0)))]
+    [else
+     (write-snapshot!
+      (snapshot id (and p (path->string p)) (send b get-name) (send b get-mode)
+                (send b get-start-position) (current-seconds) (send b backup-contents)
+                (and p (file-seconds p)) (getpid) #f))])
   (hash-set! ids b id))
 
 ;; #f when there is no file at `p`.
@@ -156,6 +256,9 @@
     (and (file-exists? p) (file-or-directory-modify-seconds p))))
 
 (define (forget-buffer-snapshot! b)
+  ;; a backup still being written is stale now: the worker's file is thrown away, not put in place
+  (hash-set! generations b (add1 (hash-ref generations b 0)))
+  (hash-remove! again b)
   (define id (buffer-recovery-id b))
   (when id (delete-snapshot! id)))
 
@@ -166,17 +269,65 @@
 ;; A failed autosave (full disk, unwritable folder) goes to the Activity log once, not every
 ;; tick; after a write succeeds again, the next failure is reported afresh.
 (define failure-reported? #f)
+(define (autosave-failed! b e)
+  (unless failure-reported?
+    (set! failure-reported? #t)
+    (report-error! 'autosave
+                   (format "Could not save an automatic backup of ~a: ~a"
+                           (send b get-name) (exn-message e)))))
 (define (autosave-buffer! b)
   (when (and (setting-ref 'autosave-interval) (send b is-modified?))
-    (with-handlers ([exn:fail?
-                     (lambda (e)
-                       (unless failure-reported?
-                         (set! failure-reported? #t)
-                         (report-error! 'autosave
-                                        (format "Could not save an automatic backup of ~a: ~a"
-                                                (send b get-name) (exn-message e)))))])
-      (snapshot-buffer! b)
-      (set! failure-reported? #f))))
+    (with-handlers ([exn:fail? (lambda (e) (autosave-failed! b e))])
+      (cond
+        [(engine-document-of b) (autosave-on-worker! b)]
+        [else (snapshot-buffer! b)
+              (set! failure-reported? #f)]))))
+
+;; ---- an engine tab's autosave, on a worker thread ----
+;; One write per tab at a time: a timer that fires while one is in flight marks the tab to be
+;; written again when it ends. A generation per tab, raised by forget-buffer-snapshot! (Save, Don't
+;; Save, closing), tells a write that ends after it that its file is stale.
+(define in-flight (make-weak-hasheq))      ; tab -> #t while its backup is being written
+(define again (make-weak-hasheq))          ; tab -> #t: edited again meanwhile, write once more
+(define generations (make-weak-hasheq))    ; tab -> integer
+(define pending-ids (make-weak-hasheq))    ; tab -> the id its first backup, still in flight, will have
+(define (autosave-in-flight? b) (hash-ref in-flight b #f))
+
+(define (autosave-on-worker! b)
+  (cond
+    [(hash-ref in-flight b #f) (hash-set! again b #t)]
+    [else
+     (define id (or (buffer-recovery-id b) (hash-ref pending-ids b #f) (fresh-id!)))
+     (hash-set! pending-ids b id)
+     (define s (engine-capture b id))
+     (define gen (hash-ref generations b 0))
+     (define es (current-eventspace))
+     (ensure-recovery-dir!)
+     (hash-set! in-flight b #t)
+     (thread
+      (lambda ()
+        (define result (with-handlers ([(lambda (e) #t) values]) (write-payload-temp! s (snapshot-text s))))
+        (parameterize ([current-eventspace es])
+          (queue-callback (lambda () (finish-autosave! b id gen result))))))]))
+
+;; On the GUI thread, once the worker is done: the file goes in place if the backup is still
+;; wanted, and is deleted if not.
+(define (finish-autosave! b id gen result)
+  (hash-remove! in-flight b)
+  (cond
+    [(exn? result) (autosave-failed! b result)]
+    [(not (path? result)) (autosave-failed! b (exn:fail (format "~a" result) (current-continuation-marks)))]
+    [(= gen (hash-ref generations b 0))
+     (with-handlers ([exn:fail? (lambda (e)
+                                  (with-handlers ([exn:fail? void]) (delete-file result))
+                                  (autosave-failed! b e))])
+       (commit-temp! result id)
+       (hash-set! ids b id)
+       (set! failure-reported? #f))]
+    [else (with-handlers ([exn:fail? void]) (delete-file result))])
+  (when (hash-ref again b #f)
+    (hash-remove! again b)
+    (autosave-buffer! b)))
 
 ;; Restarted on every edit (racket/gui's timer% start replaces a pending one-shot), so a burst
 ;; of keystrokes writes one snapshot after things go quiet, not one per keystroke.
@@ -202,7 +353,7 @@
 (define (on-changes-discarded b)
   (define t (hash-ref timers b #f))
   (when t (send t stop))
-  (forget-buffer-snapshot! b))
+  (forget-buffer-snapshot! b))   ; also makes a backup still being written stale
 
 (define (enable-autosave-recovery!)
   (add-hook! 'text-changed on-text-changed)
@@ -243,18 +394,42 @@
 ;; and line endings come from the file and Save writes them back unchanged; then the text is
 ;; replaced by the backup's. Otherwise the text goes into a new document with no file, so Save
 ;; asks where to put it instead of silently overwriting someone else's changes.
+;;
+;; A backup in the payload format (an engine tab's: the text and its encoding apart) comes back as a
+;; state built with the caret (lang-plain-text.rkt's engine-restore!), or, with the engine's setting
+;; now off, as an ordinary plain-text tab holding the text; either way with the encoding and line
+;; endings the backup kept, so a document with no file still saves as its file was.
+;;
+;; The Language that wrote such a backup restores it (lang-plain-text.rkt registers the engine's), so
+;; this module does not load it: mode -> (cons enabled? restore), enabled?: () -> whether the Language
+;; is on now, restore: (tab text encoding eol caret) -> any.
+(define backup-restorers (make-hasheq))
+(define (register-backup-restorer! mode restore #:enabled? [enabled? (lambda () #t)])
+  (hash-set! backup-restorers mode (cons enabled? restore)))
+
 (define (restore-snapshot! s)
   (define p (and (snapshot-path s) (string->path (snapshot-path s))))
   (define open (and p (find-buffer-by-path p)))
   (define why (and p (or (stale-reason s p)
                          (and open (send open is-modified?) "it is already open with other unsaved changes"))))
+  (define fmt (snapshot-format s))
+  (define restorer (and fmt (hash-ref backup-restorers (snapshot-mode s) #f)))
+  (define engine? (and restorer ((car restorer))))
+  ;; a backup whose Language is off now (or gone) comes back as plain text
+  (define lang (if (and fmt (not engine?)) 'text-mode (snapshot-language s)))
   (define b (if (and p (not why))
                 (open-file! p)
-                (new-buffer! (snapshot-display-name s) #:mode (snapshot-language s))))
-  (unless (eq? (send b get-mode) (snapshot-language s)) (send b set-mode! (snapshot-language s)))
+                (new-buffer! (snapshot-display-name s) #:mode lang)))
+  (unless (eq? (send b get-mode) lang) (send b set-mode! lang))
   (hash-set! ids b (snapshot-id s))          ; keep autosaving to the file it came from
-  (send b restore-backup! (snapshot-text s))  ; through the Language's codec, if it has one
-  (send b set-position (min (snapshot-cursor s) (send b last-position)))
+  (cond
+    [engine? ((cdr restorer) b (snapshot-text s) (car fmt) (cadr fmt) (snapshot-cursor s))]
+    [else
+     (when fmt
+       (send b local-set! 'encoding (car fmt))
+       (send b local-set! 'eol (cadr fmt)))
+     (send b restore-backup! (snapshot-text s))  ; through the Language's codec, if it has one
+     (send b set-position (min (snapshot-cursor s) (send b last-position)))])
   (send b set-modified #t)
   (set-current-buffer! b)
   (if why
