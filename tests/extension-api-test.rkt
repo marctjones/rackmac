@@ -285,6 +285,23 @@
   (doc-dispatch! d (make-transaction (shared-doc-state d) #:effects (list (ext-marks-clear-effect 'e))))
   (check-equal? (pixels (send v render-frame 500 120 1.0)) plain "cleared, the frame is as before"))
 
+;; #544 and #545 together: the engine's view (text-engine/mark-style.rkt) reads an extension's style as
+;; it is, so an underline is drawn as an underline in its colour, never as Find's wash.
+(test-case "in the engine an extension's underline is drawn in its colour, with no Find wash"
+  (with-appearance 'light
+    (lambda ()
+      (define frame (new frame% [label "ext-marks-underline"]))
+      (define d (make-shared-doc (make-engine-state "The cat sat on the mat.\n")))
+      (define v (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 120)]))
+      (define (colors) (bitmap-colors (send v render-frame 500 120 1.0)))
+      (check-false (hash-has-key? (colors) (token-hex 'error)) "nothing set: no underline colour")
+      (doc-dispatch! d (make-transaction (shared-doc-state d)
+                                         #:effects (list (ext-marks-set-effect 'u '((4 . 7))
+                                                                               (decoration-style #:underline 'line #:color 'error)))))
+      (define cs (colors))
+      (check-true (hash-has-key? cs (token-hex 'error)) "the underline, in the set's colour")
+      (check-false (hash-has-key? cs (token-hex 'match)) "not drawn as Find's wash"))))
+
 (test-case "two sets and Find's marks are all given to the view"
   (define s0 (make-engine-state "abcdefghij"))
   (define s1 (apply-transaction s0 (make-transaction s0 #:effects (list (ext-marks-set-effect 'a '((0 . 2)) (decoration-style))
