@@ -380,6 +380,174 @@ own scroll position, and optionally its own folds (a field keyed by view).
   VoiceOver nothing either. A new view loses nothing here and is the first chance to gain it. That is the main point in
   §6's choice.
 
+### 5.1 The current view (D3, #552; design only, 2026-12-13)
+
+Wave E's E2 puts two views of one document side by side. Then "the current buffer" can mean the document or the
+view showing it. This section settles which, before E2 or any D-wave piece builds on a guess. Counts were taken on
+`55e671e`. Each claim is marked **(read)** if checked in the code or **(not checked)** if not.
+
+**What exists today.**
+- `current-buffer` is a function over a mutable global (`editor.rkt:49`), not a Racket parameter. When nothing is
+  open it falls back to a hidden placeholder tab. `set-current-buffer!` sets the global and runs
+  `'current-buffer-changed` **(read)**.
+- `current-document` already exists (`editor.rkt:59`): `(buffer-document (current-buffer))`. That is the
+  `document<%>` a model attached to the tab (a `.docx`, a table, the engine's `engine-document%`), or the tab itself.
+  It has 18 call sites in `rackmac/`, plus `(d)` in `commands.rkt` on 14 lines **(read)**.
+- The engine's `shared-doc` (`view.rkt:45`) already keeps a list of views, each with its own scroll position. But
+  **the selection lives in the shared `editor-state`**: `view.rkt:208` reads the main range from
+  `(shared-doc-state doc)`. Two views today would share one caret. That contradicts E2's "each keeps its caret".
+  This, not the name `current-buffer`, is the real ambiguity **(read)**.
+- The seam (`buffer-api.rkt`) takes a tab and reads that tab's selection (`buffer-selection-start`, `insert-text`,
+  `replace-selection!`, ...). With two views, "the tab's selection" has no single answer yet **(read)**.
+- Naming: `engine-document%` has a method `current-view` (its one view; used by `spell-engine.rkt:201` and
+  `ui/context-menu.rkt:59`), and `document-view<%>` is the interface a document's own view implements **(read)**.
+
+**The callers, counted.** `grep -o "(current-buffer)"` over `rackmac/` finds 171 matches. Less the definition and
+two comment lines, that leaves **168 call sites in 37 files**. The plan's "~165" was this number before Wave C's last
+merges **(read)**. Elsewhere, not included: `(t)` in `commands.rkt` (an alias, 44 calls on 43 lines), 134 calls in
+36 test files, 8 in `docs/examples/`, and 49 calls of `set-current-buffer!` **(read)**.
+
+Each site is classified by what it does with the tab it gets:
+- **Document (D):** path, name, Language, modified, encoding, line endings, read-only reason, text, decorations,
+  save and export.
+- **View (V):** selection, caret, scroll, folds, key dispatch, printing.
+- **Mixed (DV):** reads the view's selection, then edits the document at it. Most edit commands are mixed.
+- **Focus (F):** which tab is in front: the tab strip, the title, "is this hook about the current tab?".
+- **Mode:** a display mode that could be either the document's or the view's: Markdown's Source or Formatted,
+  Docling's page or JSON, Word Wrap.
+
+Function defaults (`[b (current-buffer)]`) are 54 of the 168. These are not choices made at a call site: the
+function's meaning decides them, so they are classified with their function.
+
+| Where | Sites | D | V or DV | F | Mode | How |
+|---|---|---|---|---|---|---|
+| `buffer-api.rkt` (the seam; all defaults) | 30 | 18 (path, length, substring, `replace-range!`, edit group, line arithmetic, marker, 5 decoration functions, `set-buffer-text!`) | 10 (4 selection readers and setters; `insert-text`, `replace-selection!`, `delete-selection!`, `move-caret!`, `goto-line!`, `buffer-selected-lines`) | 0 | 2 (word wrap) | (read) |
+| `commands.rkt` via `(t)` | 44 | 18 (open, save, save as, copy path, reveal, reload, line endings, encoding, Language, Run, `runs-in-app?`) | 20 (Select Line, the line tools, word, line, page and document motion, Run Selection, Print) | 4 (close tab, close others, close to the right) | 2 (Word Wrap) | (read, by the command each call is in) |
+| `lang-docling.rkt` | 26 | 4 (`docling-shown?`, paged, marks, viewable) | 20 (split, merge, break, move, set type, list, page, check-conversion marks, layer, format) | 0 | 2 (JSON or page) | (read) |
+| `md-format.rkt` | 11 | 3 (predicates) | 8 (each formats the selection) | 0 | 0 | (read) |
+| `frame.rkt` | 10 | 1 (the toolbar's Language) | 1 (file drop at a position) | 8 (banner, tabs, title, show, hook filters) | 0 | (read) |
+| `document-kind.rkt` | 10 | 10 (kind predicates) | 0 | 0 | 0 | (read) |
+| `status-defaults.rkt` | 8 | 4 (prose, encoding, line endings, Language) | 3 (word count of the selection, line and column, "n selected") | 0 | 1 (Markdown view) | (read) |
+| `library/sidebar.rkt` | 7 | 2 (Outline rows, Linked from) | 3 (jump to heading, follow the caret, key dispatch) | 2 (follow the current document) | 0 | (read) |
+| `editor.rkt` | 6 | 2 (`buffer-string`, `buffer-modified?`) | 1 (`selection-string`) | 3 (close-tab fallback, `current-document`) | 0 | (read) |
+| `spell.rkt` | 6 | 2 (`#:when`: checkable) | 4 (misspelling at the selection, learn, ignore) | 0 | 0 | (read) |
+| `selection-tools.rkt` | 6 | 0 | 6 | 0 | 0 | (read) |
+| `outline-structure.rkt` | 4 | 0 | 4 (promote, demote, move section at the caret) | 0 | 0 | (read) |
+| 26 smaller files, 1 to 4 sites each (`commands.rkt`'s own site is `(t)`'s definition) | 44 | about 22 | about 15 (Markdown lists, tables and folds, Docling's caret, insert date, a few readers) | about 4 | 3 (Markdown view, Docling JSON) | (not checked line by line; a token scan of each enclosing form) |
+| **Total, `rackmac/`** (plus `(t)`) | **212** | **about 86** | **about 95** | **about 21** | **about 10** | |
+
+About half the sites want the view's selection, but **almost none of them reach it except through the seam's
+selection functions or a text% method on the tab**. That is the fact the recommendation rests on **(read for the11 large files and `(t)`; not checked for the 26 small ones)**. The tests are mostly the F kind ("the front tab is now
+`Agenda.md`"); a few read its selection (`lib-linked-tags`, `session`, `md-copy`, `menu-kinds`, `workflow`) **(read
+from the grep's lines)**.
+
+**Recommendation: one current view, set by focus; the current buffer and current document follow from it.**
+1. **`current-view`**: a global, as `current-buffer` is today, not a Racket parameter. It holds the editor view
+   last focused. Only focus sets it (a click in a view, keyboard focus moving into one, a tab switch focusing that
+   tab's view).
+   - Focus moving into the sidebar, the find bar, the palette or a dialog does **not** clear it. Jump to heading
+     (`sidebar.rkt:388`) and the find bar's key dispatch (`find-bar.rkt:53`) depend on that **(read)**.
+   - A parameter would be wrong here. Timers and queued callbacks (`spell-engine`, `external-change`, `session`
+     listen on `'current-buffer-changed`) run outside the `parameterize` that set it and would see the default.
+     A global answers the same on every thread, as today.
+   - For tests and for "run this command against that view", add one wrapper,
+     `(call-with-current-view v thunk)`, over a private parameter that `current-view` consults first. The global
+     stays the default.
+2. **`current-buffer` = the tab of `current-view`**, with today's placeholder fallback. **`current-document`
+   stays `(buffer-document (current-buffer))`**. Both views of one document give the same tab and the same
+   document, so every D site (about 86) is already right **without a change**. No new `current-document`
+   parameter is needed: the function exists and means the right thing.
+3. **Each tab has an active view**: the one of its views last focused (`buffer-active-view`). The seam's selection
+   functions mean "this tab's active view". With the focused tab, that is the focused view. With a tab in the
+   background, it is the view the person last used. The V and DV sites (about 95) are then right without a
+   change too, because they read the selection only through the seam.
+   - The exceptions are sites that send `text%` methods to the tab (`get-start-position`, `position-paragraph`):
+     the Docling, `.docx` and older text% paths. These stay right because such tabs do not split (point 6).
+4. **The selection moves out of the shared state and into the view.**
+   - Each engine view keeps its own selection and maps it through every transaction it is told of. `doc-changed!`
+     already receives `old new tr`, which carries the change set **(read)**.
+   - A view dispatches with its own selection as the transaction's start selection. The other views map theirs.
+   - `engine-document%`'s `text-selection` reads its active view's selection. Its method `current-view` is renamed
+     `active-view` (an internal name; this frees the word for the global) **(not checked: how many other callers
+     besides the two found)**.
+   - Whether `editor-state` keeps a selection field at all is a question for E2's brief. The smaller change keeps
+     it as "the selection of the view that dispatched last", so `state.rkt` and its tests do not change **(not
+     checked against `state.rkt`'s transaction code)**.
+5. **Hooks.**
+   - `'current-buffer-changed` keeps its meaning: another tab became current. Moving between two views of one
+     document does not run it.
+   - A new public hook, `'current-view-changed (view)`, runs on every focus change between editor views. The status
+     bar's line and column and the Outline's `follow-caret!` (which runs on `'status-changed`, `sidebar.rkt:620`)
+     must refresh on it. The simplest way is to run `'status-changed` from it **(read: the 17 registrations of
+     `'current-buffer-changed`; none follows a caret except through `'status-changed`)**.
+   - The document hooks (`text-changed`, `headings-changed`, `mode-changed`, `buffer-modified-changed`) stay keyed
+     by tab. They run once per edit, not once per view.
+   - The frame's filters `(eq? b (current-buffer))` stay right.
+6. **What splits.** In E2, only a tab whose document is an `engine-document%`.
+   - A `text%` tab, a `.docx`, a table and a Docling page show one view. Their selection is the `text%`'s or the
+     model's, and one `text%` has one selection.
+   - On those tabs, View ▸ Split Pane is disabled (the command's `#:when`), not refused with a message.
+   - "Pane" is the user-facing word (DESIGN.md §14's vocabulary table and "Split panes" row).
+   - DESIGN.md §8's "binary tree of splits" can grow from this. E2 needs only two panes of one document.
+
+**What extensions see (`rackmac/api`).**
+- Today they get `current-buffer`, `set-current-buffer!`, `buffer-document` and the seam's buffer-keyed functions
+  **(read, `api.rkt:69`)**. All of these keep their meaning under points 2 and 3, so no extension changes.
+- E2 adds two names: `current-view-changed` to the public hooks, and `call-with-current-view`. Following §7 ("never
+  the renderer, and never a class"), extensions get no view object. Under the wrapper, a view is an opaque value an
+  extension can compare with `eq?` and pass back, nothing more.
+- `set-current-buffer!` focuses that tab's active view. It never creates a second pane.
+
+**How things behave in a split.**
+- **Commands** run against `current-view` and its tab. Cut, Copy and Paste act on the focused view's selection.
+  Save, Close Tab and Language act on the document, so on both panes at once.
+- **Undo** is the document's. There is one history, and Undo in either pane steps back the last change made in
+  either. That is what Word's split window, Emacs and CodeMirror do.
+  - The history's selection-before and selection-after belong to the view that made the step. Undo applies the
+    restored selection to the pane where Undo was chosen. The other pane maps its own selection through the
+    inverse change.
+  - This keeps `history.rkt` as it is **(read: nodes hold the selections before and after)**.
+- **Typing** in one pane appears in the other on the next frame. That pane's caret and scroll stay where they were,
+  mapped through the change, so its top line does not jump when text above it grows.
+- **Folds** belong to each view. The fold field becomes keyed by view, as §5's first paragraph already allows:
+  folding a section in one pane leaves the other open.
+- **Find** acts on the focused pane. Its matches are a document field, so both panes show them. The current match
+  is the focused pane's.
+- **The Outline** lists the document's headings, once. Its highlighted row follows the focused pane's caret. A click
+  jumps in the focused pane, or in the tab's active view when focus is in the sidebar.
+- **The status bar** shows the focused pane: line and column, "n selected". The word count is the document's.
+
+**Migration order for E2.** Each step is merged and green before the next.
+1. **`current-view` and `buffer-active-view`, with one view per tab.** `current-buffer` follows from the view.
+   Add `call-with-current-view` and the `'current-view-changed` hook, which runs `'status-changed`. Nothing visible
+   changes, and the full suite passes on the engine setting both on and off.
+2. **The selection moves into the engine view.** The seam routes through the active view. `engine-document%`'s
+   `current-view` becomes `active-view`. Tests in `rackmac-text` and `tests/text-engine-*` show two views of one
+   `shared-doc`: an edit in one maps the other's caret, and Undo restores the selection only in the pane where it
+   was chosen.
+3. **Folds keyed by view** (`md-fold.rkt`'s two sites and the view's fold field).
+4. **`frame.rkt`: the second pane.** View ▸ Split Pane and closing a pane. Focus sets `current-view`. The tab strip
+   shows the document once. This is the step that must not run beside E4 (tabs).
+5. **The display modes**, according to the owner's answer to question 2 below: 6 sites
+   (`md-view-commands.rkt`, `lang-docling.rkt`'s JSON toggle, the status bar's Markdown-view segment).
+6. **Tests and a gate.** A split test meets E2's done criterion (an edit in one pane shows in the other; each keeps
+   its caret; closing one leaves the other). A grep gate in `tests/seam-test.rkt`: no module outside the seam and
+   the view reads an engine document's selection directly.
+
+**Questions only the owner can decide.**
+1. **Undo across panes.** One history per document, so Undo in either pane undoes the latest change in either (the
+   recommendation; Word does this). Or should each pane undo only its own changes?
+2. **Display mode per pane or per document.** Can one pane show a note's Markdown Source while the other shows it
+   Formatted (the classic use of a split; the recommendation)? Or does switching one switch both? The same question
+   applies to a Docling page's JSON and to Word Wrap (the recommendation for Word Wrap: per document, since it is
+   saved with the file's settings).
+3. **Two different documents side by side.** E2's done criterion is one document twice. Are two different
+   documents in two panes (DESIGN.md §14's "drag a tab to an edge") in scope for E2, or later? The design above
+   allows both. Only `frame.rkt`'s work differs.
+4. **Which documents split.** Only notes and files in the new engine (the recommendation; `.docx`, tables, Docling
+   pages and the older text% tabs show one pane, with Split Pane disabled). Or is splitting a `.docx` worth
+   designing now?
+
 ## 6. The renderer
 
 **Decided 2026-12-13** (the owner, 2026-12-13: "We definitely want to move to a skia base[d] rendere[r] instead of using native controls. the accessibility features are not wor[t]h it."; then, the same day, on drawing with `racket/draw` instead of Skia: "Yes, use racket/draw"). **Option (A): drawn by Rackmac with `racket/draw`**, as
