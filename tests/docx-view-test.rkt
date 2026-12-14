@@ -121,30 +121,44 @@
   (define-values (x w) (send v text-column))
   (check-= w (page-geometry-text-width g) 0.01)
   (check-= x (+ (/ (- 1000.0 (page-geometry-width g)) 2) (page-geometry-left g)) 0.01)
-  ;; drawn: the desk left of the paper is not white, the paper is
+  ;; drawn: the desk left of the paper is not white, the paper is, in either appearance. The view is
+  ;; held at 800 tall the way a window 800 tall holds it: through its minimum size (layout-page! sets
+  ;; that from the scroll view's height, which in this hidden window is about 0). A bare setFrame: is
+  ;; not enough: the text view sizes itself to its text whenever layout finishes, and this document is
+  ;; shorter than 800, so whether the bottom of the view got paper depended on when that happened.
   (define tv (send v get-text-view))
-  (start-atomic)
-  (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
   (define-cstruct _P ([x _double] [y _double]))
   (define-cstruct _S ([w _double] [h _double]))
   (define-cstruct _R ([o _P] [s _S]))
-  (tellv tv setFrame: #:type _R (make-R (make-P 0.0 0.0) (make-S 1000.0 800.0)))
-  (define r (make-R (make-P 0.0 0.0) (make-S 1000.0 800.0)))
-  (define rep (tell tv bitmapImageRepForCachingDisplayInRect: #:type _R r))
-  (tellv tv cacheDisplayInRect: #:type _R r toBitmapImageRep: rep)
-  (define scale (/ (tell #:type _long rep pixelsWide) 1000.0))
-  (define (white-at? x y)
-    (define c (tell (tell rep colorAtX: #:type _long (exact-round (* scale x)) y: #:type _long (exact-round (* scale y)))
-                    colorUsingColorSpace: (tell (objc_lookUpClass "NSColorSpace") sRGBColorSpace)))
-    (for/and ([sel (list (lambda () (tell #:type _double c redComponent)) (lambda () (tell #:type _double c greenComponent))
-                         (lambda () (tell #:type _double c blueComponent)))])
-      (> (sel) 0.99)))
-  (define desk? (not (white-at? 10 300)))
-  (define paper? (white-at? (+ (/ (- 1000.0 (page-geometry-width g)) 2) 10) 790))
-  (tellv pool release)
-  (end-atomic)
-  (check-true desk? "the desk shows beside the paper")
-  (check-true paper? "the paper is white, to the bottom of the view")
+  (define paper-left (+ (/ (- 1000.0 (page-geometry-width g)) 2) 10))
+  (define (draw-and-sample appearance-name)
+    (start-atomic)
+    (define pool (tell (tell (objc_lookUpClass "NSAutoreleasePool") alloc) init))
+    (tellv tv setAppearance: (tell (objc_lookUpClass "NSAppearance") appearanceNamed: (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string appearance-name)))
+    (tellv tv setMinSize: #:type _S (make-S 0.0 800.0))
+    (tellv tv setFrame: #:type _R (make-R (make-P 0.0 0.0) (make-S 1000.0 800.0)))
+    ;; lay out now, so the view has sized itself before drawing: the order that used to leave it short
+    (tellv (tell tv layoutManager) ensureLayoutForTextContainer: (tell tv textContainer))
+    (define r (make-R (make-P 0.0 0.0) (make-S 1000.0 800.0)))
+    (define rep (tell tv bitmapImageRepForCachingDisplayInRect: #:type _R r))
+    (tellv tv cacheDisplayInRect: #:type _R r toBitmapImageRep: rep)
+    (define scale (/ (tell #:type _long rep pixelsWide) 1000.0))
+    (define (white-at? x y)
+      (define c (tell (tell rep colorAtX: #:type _long (exact-round (* scale x)) y: #:type _long (exact-round (* scale y)))
+                      colorUsingColorSpace: (tell (objc_lookUpClass "NSColorSpace") sRGBColorSpace)))
+      (for/and ([sel (list (lambda () (tell #:type _double c redComponent)) (lambda () (tell #:type _double c greenComponent))
+                           (lambda () (tell #:type _double c blueComponent)))])
+        (> (sel) 0.99)))
+    (define result (list (S-h (R-s (tell #:type _R tv frame))) (not (white-at? 10 300)) (white-at? paper-left 790)))
+    (tellv tv setAppearance: #f)
+    (tellv pool release)
+    (end-atomic)
+    result)
+  (for ([a (list "NSAppearanceNameAqua" "NSAppearanceNameDarkAqua")])
+    (define-values (frame-h desk? paper?) (apply values (draw-and-sample a)))
+    (check-= frame-h 800.0 0.01 (format "~a: the view keeps the window's height once laid out" a))
+    (check-true desk? (format "~a: the desk shows beside the paper" a))
+    (check-true paper? (format "~a: the paper is white, to the bottom of the view" a)))
   (kill-buffer! b))
 
 (test-case "the Outline lists a Word document's headings, and choosing one selects it in the view"
@@ -220,19 +234,25 @@
   (check-false (send v key-down! (key "y" 16 (arithmetic-shift 1 20))) "an unbound command key stays with the view (⌘J is Justify since #449)")
   (kill-buffer! b))
 
+;; Pump and collect until the count of freed text views reaches `target` (or, with none, stops moving),
+;; for at most ten rounds: a view released through an autorelease pool or a late layout deallocs a
+;; round or two after the rest, so one fixed pump-collect-pump was early about one run in ten.
+(define (settled-freed [target #f])
+  (let loop ([last -1] [rounds 0])
+    (pump 20) (collect-garbage) (pump 20)
+    (define now (view-text-views-freed))
+    (if (or (>= rounds 10) (if target (>= now target) (= now last)))
+        now
+        (loop now (add1 rounds)))))
+
 (test-case "closing the tab frees the native view"
-  (pump 20) (collect-garbage) (pump 20)       ; views closed by earlier tests, freed first
-  (define before (view-text-views-freed))
+  (define before (settled-freed))              ; views closed by earlier tests, freed first
   (define b (open! contract))
   (check-true (is-a? (main-document-view) docx-view%))
   (kill-buffer! b)
-  (pump 20)
-  (collect-garbage)
-  (pump 20)
-  (check-equal? (view-text-views-freed) (add1 before))
+  (check-equal? (settled-freed (add1 before)) (add1 before))
   (for ([i 5]) (kill-buffer! (open! contract)))
-  (pump 20) (collect-garbage) (pump 20)
-  (check-equal? (view-text-views-freed) (+ before 6) "five more opens and closes free five more views"))
+  (check-equal? (settled-freed (+ before 6)) (+ before 6) "five more opens and closes free five more views"))
 
 (test-case "a .docx that cannot be read opens read-only, saying why, and Save keeps its bytes"
   (define p (make-temporary-file "rackmac-bad~a.docx"))
