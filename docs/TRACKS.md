@@ -11,8 +11,9 @@ owner, and how the sessions work together._
   says to push. **Sweeps**, every `tests/*.rkt` one at a time (`racket tools/sweep.rkt [--engine]`, new;
   `RACKMAC_TEXT_ENGINE=1` turns the engine on for tests that do not set it): with the engine on, 179 of 179 files,
   2,124 tests; with it off, the same. Since then 2 files and 3 cases were added (`launch-extensions-test`, one case
-  each in `text-engine-spell-test` and `context-menu-test`): full sweeps again at `d84e96a`: off, 180 of 180 files and 2,127 tests; on, 179 of 180, `context-menu-test`'s new case
-  failing once on timing (it now waits up to 2 s for the queued menu, `83674d6`; 38 of 38 on six reruns).
+  each in `text-engine-spell-test` and `context-menu-test`): full sweeps again from `e39aea5`: off, 180 of 180 files and 2,127 tests; on, 179 of 180 files, 2,089 tests,
+  `context-menu-test`'s new case failing once on timing (it now waits up to 2 s for the queued menu, `83674d6`;
+  38 of 38, 15 runs in a row under load).
   **The live checks of PLAN-2026-12-13 §1.5 are done** (its §1.0 has the results): the right-click menu was never
   shown on any tab (popped up inside its own mouse event; fixed in `d96e477`, `d84e96a`); a file whose Language an
   extension defines opened as plain text at launch (fixed in `06beebe`); still open: **#548** (a click on a picker

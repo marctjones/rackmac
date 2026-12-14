@@ -14,8 +14,8 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
 ## The short version
 
 - **Wave C is merged on `main`, in the planned order, and not pushed** (§1.0): #546, #544, #545, then a test that
-  an extension's underline is drawn in its colour on an engine tab. Still owed: the live checks of §1.5, the sweep
-  with the setting on, and the housekeeping of §1.6.
+  an extension's underline is drawn in its colour on an engine tab. The live checks of §1.5, the sweeps with the
+  setting on and off, and the housekeeping of §1.6 were done later the same day (below, "Finishing Wave C").
 - **After Wave C, the restructure has five waves left** (§2.3): D (the model's remaining readers, the document's
   structure as a state field, and the API's second half), E (code files and the panel views), F (Markdown on the
   engine, the largest, made smaller by the structure field), G (`text%` removed), H (the platform's hosts and the
@@ -49,7 +49,8 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
   `rackmac-text/tests/` and, for #545, two files in subfolders of `tests/`. Nothing dropped out (the lead's
   account). The one failure, `docx-view-test`, is older than these merges
   (it fails the same way at `aad0c61`) and has a session of its own. This session ran none of it.
-- **Not done yet:** the live checks of §1.5, the real macOS checker on the worker among them (#545's last commits
+- **Not done yet (when this bullet was written; done since, see "Finishing Wave C" below, except this plan's own
+  branch and the push):** the live checks of §1.5, the real macOS checker on the worker among them (#545's last commits
   say it is now covered by a test; a shown window is still owed); the one sweep with the setting on for every
   test; §1.6 (issues closed, sessions archived, `docs/TRACKS.md` brought up to date); this plan's own branch, step 5 of §1.4, which is
   not on `main`; the push, which is the owner's (Part 3, question 1).
@@ -58,8 +59,9 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
   `RACKMAC_TEXT_ENGINE=1` makes `text-engine-plain-text` default on (a settings file or a test that sets it still
   wins), and `racket tools/sweep.rkt [--engine]` runs every `tests/*.rkt` file one at a time under a 240 s alarm,
   a log per file. **With the engine on for every test: 179 of 179 files, 2,124 tests, no failures. With it off:
-  179 of 179, 2,124.** Again at `d84e96a`, after the fixes below: off, 180 of 180 files, 2,127 tests; on, 179 of 180,
-  the one failure a timing race in a new test (fixed in `83674d6`). A probe confirmed that a test opening a `.txt` through `isolated-home.rkt` gets an engine
+  179 of 179, 2,124.** Again from `e39aea5`, after the fixes below (the two right-click test files changed mid-run, `83674d6`): off,
+  180 of 180 files, 2,127 tests; on, 179 of 180 files, 2,089 tests passed, the one failure a timing race in a new
+  case of `context-menu-test` (its wait went from 100 ms to up to 2 s; 38 of 38, 15 runs in a row under load). A probe confirmed that a test opening a `.txt` through `isolated-home.rkt` gets an engine
   document under the switch. What this covers is bounded: 39 test files name a `.txt`, and a test that builds a
   `buffer%` itself never goes through the plain-text claimer, so it tests `text%` either way. #544, #545 and #546
   are closed. The live checks found two bugs: a file whose Language an extension defines opened as plain text when
@@ -508,8 +510,8 @@ and has not started**; it is the one step no session can do.
 
 Nothing below was guessed in the plan above; where the plan needed an answer it says "recommended" and waits.
 
-1. **Push `main`?** Wave C is merged on it and not pushed (§1.0); the live checks of §1.5 are not done.
-   TRACKS says nothing is pushed unless the owner says so. Push now, after the live checks, or not yet?
+1. **Push `main`?** Wave C is merged on it and not pushed (§1.0); the live checks of §1.5 and the sweeps are done.
+   TRACKS says nothing is pushed unless the owner says so: waiting on the owner's word.
 2. **Decided (owner, 2026-12-13): no API rename.** "No Emacs names" covers only user-facing names and labels.
    Internal and extension API names such as `current-buffer`, `set-buffer-decorations!` and `define-mode` stay.
    Emacs having used a name is never a reason to choose it, and never a reason to avoid it. _(The question was:
