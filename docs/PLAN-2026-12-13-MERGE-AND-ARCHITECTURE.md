@@ -19,8 +19,8 @@ is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 i
   engine, the largest, made smaller by the structure field), G (`text%` removed), H (the platform's hosts and the
   professional features as extensions). Chrome steps run beside each wave.
 - **Questions for the owner** (Part 3): question 2 is decided (the API keeps its names). Seven of the first eight
-  are open, and question 9 is new: the CSV grid's one truth or two, which decides how D5 is done. The one that
-  blocks work soonest: whether to push `main`.
+  are open, and questions 9 and 10 are new, from §4.5: question 9, the CSV grid's one truth or two, decides how D5
+  is done. The one that blocks work soonest: whether to push `main`.
 
 ---
 
@@ -41,12 +41,13 @@ is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 i
   `ext-marks.rkt` that §1.3 proposed. Points 2 and 3 of §1.3's list (one public word for a straight underline;
   refusing an unknown colour name when a style is made) were not checked by this session after the merge; they
   are small and belong to D1 or D5 if still open.
-- **The sweep after #545: 178 of 179 files passed.** The one failure, `docx-view-test`, is older than these merges
+- **The sweep after #545: 178 of 179 files passed** (the branches' own sweeps recorded 184 and 186 files, §1.2;
+  why the merged tree's count is lower was not looked into here). The one failure, `docx-view-test`, is older than these merges
   (it fails the same way at `aad0c61`) and has a session of its own. This session ran none of it.
 - **Not done yet:** the live checks of §1.5, the real macOS checker on the worker among them (#545's last commits
   say it is now covered by a test; a shown window is still owed); the one sweep with the setting on for every
-  test; §1.6 (issues closed, sessions archived, `docs/TRACKS.md` brought up to date); the push, which is the
-  owner's (Part 3, question 1).
+  test; §1.6 (issues closed, sessions archived, `docs/TRACKS.md` brought up to date); this plan's own branch, step 5 of §1.4, which is
+  not on `main`; the push, which is the owner's (Part 3, question 1).
 
 _§1.1 to §1.4 below are the plan as written before the merge._
 
@@ -459,10 +460,11 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
    preset's 63 issues were closed as not planned on 2026-10-19 and it was removed from the roadmap, `afc2ee3`;
    `docs/UI-DESIGN.md` §0 and `docs/REPLAN.md` §8 still mention a "v0.8 preset" too). DESIGN.md §1 says surfaces are "drawn by native controls" and describes the core
    as "buffers ... and a redisplay loop". Will the owner edit them, or approve wording a session proposes?
-4. **The owner's week in the new engine (#541)** gates Phase 3's end and all of Wave F. When does it start? Should
-   it wait for Wave C's spell check (so the week is not spent without it) or start now on plain text?
-5. **If the real macOS checker crashes on the worker** in the live check (§1.5), does #545 still merge (it is
-   behind the experimental setting) with the crash as Wave D's first job, or wait?
+4. **The owner's week in the new engine (#541)** gates Phase 3's end and all of Wave F. Spell check in engine
+   tabs is on `main` now, so the week need not be spent without it. When does it start: now, or after the live
+   checks of §1.5?
+5. **If the real macOS checker crashes on the worker** in the live check (§1.5): #545 is merged (`ff7e4c6`). Does
+   it stay on `main` behind the experimental setting, with the crash as Wave D's first job, or is it reverted?
 6. **Should the undo tree be visible?** The model keeps every branch. A person could be shown "earlier versions
    from this session" in office wording, or the tree can stay an invisible safety net. This is product, not
    architecture.
