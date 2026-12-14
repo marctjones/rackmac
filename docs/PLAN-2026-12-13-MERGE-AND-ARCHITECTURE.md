@@ -324,7 +324,9 @@ not exist yet; this plan files nothing.
   Then D4 `8dcfdaa` (#549 fixed), #556's flaky render fix `fa63733`, S2 `0f59a97`, D1 `4da5b5c` (at the merge
   `extension-transactions` moved to priority 110, after the structure field's 100), D2 `63e47fd` (a Racket thread
   suffices for a 100 MB backup; no place). D1's follow-ups are #558. **Started:** D5b part 1 (#557, the CSV and TSV
-  provider) and S3 (#559). Next: D5a after S3; S4 if a session is free; D5b part 2 after D5a and #557. **Started from `a2bdb3e`:**
+  provider) and S3 (#559). Then D5b part 1 `f45e687`, S3 `63336b6`. Sweeps
+  on `main` after D1, D2 and S2: 186 of 186 both ways. **Filed, not started:** D5a #560 and S4 #561 (both can start now,
+  side by side); D5b part 2 after D5a; #558 after D5a (both touch `api.rkt`). **Started from `a2bdb3e`:**
   D1 (#547), D2 (#554), S2 (#555); D4 (#553) still running. #548: a real click on a Quick Open row works (owner), so
   the live check's synthetic click was the likely cause; Search Library and the Command Palette are to be clicked
   live after D4. D1 and S2 may each add one require line to `text-engine/document.rkt`, which D2 owns (D0's registry
