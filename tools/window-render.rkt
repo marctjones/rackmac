@@ -83,10 +83,30 @@
   (send f reflow-container)
   (pump)
   (cache-window! f out-file #:own-appearance? (not setting))
+  ;; A .docx page is laid out and painted asynchronously, and a fixed pump is too short under load (#556):
+  ;; draw again, with a deadline, until paper shows where the page should be.
+  (when (and b path (regexp-match? #rx"(?i:[.]docx)$" (if (path? path) (path->string path) path)))
+    (define deadline (+ (current-inexact-milliseconds) 10000))
+    (let loop ()
+      (unless (or (paper-showing? out-file) (> (current-inexact-milliseconds) deadline))
+        (pump 10)
+        (send f reflow-container)
+        (cache-window! f out-file #:own-appearance? (not setting))
+        (loop))))
   (when panel (run-command/safe panel))           ; hide it again for the next file
   (when query (hide-find-bar!))
   (when b (kill-buffer! b))
   out-file)
+
+;; True when the image holds white paper at the middle of the document area (right of the Library).
+(define (paper-showing? file)
+  (define bm (read-bitmap file))
+  (define c (make-object color%))
+  (define dc (new bitmap-dc% [bitmap bm]))
+  (send dc get-pixel (inexact->exact (floor (* (send bm get-width) 0.62)))
+        (inexact->exact (floor (* (send bm get-height) 0.8))) c)
+  (send dc set-bitmap #f)
+  (and (> (send c red) 245) (> (send c green) 245) (> (send c blue) 245)))
 
 ;; Draws the Settings dialog, never shown, into out-file. theme: 'light or 'dark.
 (define (render-settings! out-file #:theme [theme 'light])
