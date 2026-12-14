@@ -350,7 +350,9 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
 **Open questions for the owner.**
 
 1. Should a Language with no provider get paragraphs (proposed), or nothing?
-2. **CSV and TSV: one truth or two?** Today the CSV grid is a document provider with its own model, kept in step
+2. ~~**CSV and TSV: one truth or two?**~~ **Decided 2026-12-13 (owner): "View over text."** The grid becomes a view
+   over the tab's text and the CSV/TSV structure field; it keeps no model of its own, and `mirror-to-tab!` goes. The
+   question as it was put: today the CSV grid is a document provider with its own model, kept in step
    with the tab's text (`mirror-to-tab!`, §2). With a CSV structure provider, the grid could instead be a view over
    the text: each cell edit a change set on the text, the grid redrawn from the field. That gives one source of
    truth, byte-for-byte saving of unchanged rows, and undo shared with the text view, at the cost of reworking the
@@ -1670,8 +1672,9 @@ that survive edits and decorations for extensions (Phase 4).
    window's chrome too?~~ **Decided 2026-12-13 (owner): "Chrome too"** (§6). ~~Does the chrome move before, with
    or after the text engine?~~ **Decided 2026-12-13 (owner): "After the spike"** (§8, "The chrome").
 6. **New, 2026-12-13.** ~~Should the text buffer be pure text, or more structured?~~ **Recommended 2026-12-13, and
-   written up at the owner's request: plain text underneath, structure as a first-class state field** (§4.5). Its two
-   open points are at the end of §4.5.
+   written up at the owner's request: plain text underneath, structure as a first-class state field** (§4.5). Of its
+   open points at the end of §4.5, the CSV grid's is **decided (owner, 2026-12-13): a view over the text**; the other
+   two are open.
 
 ## 11. Verified and not verified
 
