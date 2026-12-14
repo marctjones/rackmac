@@ -19,6 +19,7 @@
          "mode.rkt" "document-view.rkt" "table-document.rkt" "table-view.rkt" "table-codec.rkt"
          "hook.rkt" "command.rkt" "keymap.rkt" "editor.rkt" "status.rkt" "frame.rkt"
          "fileio.rkt" "table/model.rkt"
+         "text-engine/csv-structure.rkt"   ; registers this Language's structure provider (D5b part 1, #557)
          (only-in "document-kind.rkt" table-document?))
 (provide table-keymap table-too-large? table-edit-limit)
 
