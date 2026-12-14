@@ -8,6 +8,9 @@
 ;; rows, so no row is cut by the edge and no text is drawn under a clip (look.rkt says why); a thin
 ;; bar at the right says where the view is when the rows overflow. Callback events: 'list-box when
 ;; the selection changes by click or key, 'list-box-dclick on Return or a double click.
+;; Two things a panel's rows need (step 5, ui/panel-view.rkt), both off unless asked for: a depth per
+;; row (a tree's children indented by list-indent under their parent), and Select All (every row
+;; drawn selected, so Copy copies them all).
 ;;
 ;; The tabs: one row of labels, the selected one in `text` over a 2 px accent bar, the others in
 ;; `text-2`, on a 1 px rule; Left and Right move between them. Callback event: 'tab-panel. It is the
@@ -50,7 +53,9 @@
 ;; items: strings or lists of strings (rows). top: the first row shown. selection, hover: row
 ;; indexes or #f. columns: header labels, or #f for no header. fixed: the widths of the columns
 ;; after the first.
-(define (draw-list g0 w h items top selection hover st #:empty [empty #f] #:columns [columns #f] #:fixed [fixed '()])
+;; depths: each row's depth (indent of its first column), or #f. all?: every row drawn selected.
+(define (draw-list g0 w h items top selection hover st #:empty [empty #f] #:columns [columns #f] #:fixed [fixed '()]
+                   #:depths [depths #f] #:all? [all? #f])
   (define g (->gfx g0))
   (gfx-set-smoothing! g 'aligned)
   (define on? (cstate-enabled? st))
@@ -74,15 +79,17 @@
   (for ([r (in-list (drop items (min top n)))] [i (in-naturals top)] #:break (>= (- i top) shown))
     (define y (+ rows-top (* (- i top) rh)))
     (cond
-      [(eqv? i selection)
+      [(or all? (eqv? i selection))
        (fill-rect! g (ink (if on? 'selection 'line-highlight)) 1 y (- w 2) rh)
        (when on? (fill-rect! g (ink 'accent) 1 y list-marker rh))]
       [(and on? (eqv? i hover)) (fill-rect! g (ink 'line-highlight) 1 y (- w 2) rh)])
     (define row (->row r))
+    (define indent (if (and depths (< i (length depths))) (* list-indent (list-ref depths i)) 0))
     (for ([c (in-list cols)] [k (in-naturals)])
-      (define t (fit-text g (cell row k) (cadr c)))
+      (define in (if (= k 0) indent 0))
+      (define t (fit-text g (cell row k) (max 0 (- (cadr c) in))))
       (define-values (tw th) (text-size g t))
-      (draw-text! g t (car c) (floor (+ y (/ (- rh th) 2))) control-font (text-ink st))))
+      (draw-text! g t (+ (car c) in) (floor (+ y (/ (- rh th) 2))) control-font (text-ink st))))
   (when (and empty (zero? n))
     (define-values (tw th) (text-size g empty))
     (draw-text! g (fit-text g empty (- w (* 2 list-inset))) list-inset (+ rows-top (/ (- rh th) 2))
@@ -106,6 +113,8 @@
           [columns #f] [fixed '()] [horiz-margin 0]
           [stretchable-width #t] [stretchable-height #t])
     (define items (map ->row choices))
+    (define depths #f)                  ; each row's depth, or #f (no indents)
+    (define all? #f)                    ; Select All: every row drawn selected
     (define sel selection)
     (define empty-text empty)
     (define header (and columns #t))
@@ -121,20 +130,28 @@
 
     (define/public (get-selection) sel)
     ;; As list-box%'s: no callback; the row is scrolled into view.
-    (define/public (set-selection i) (set! sel i) (reveal!) (refresh))
+    (define/public (set-selection i) (set! all? #f) (set! sel i) (reveal!) (refresh))
+    ;; Select All, quietly: every row drawn selected until the selection is set or changes.
+    (define/public (select-all!) (unless (null? items) (set! all? #t) (refresh)))
+    (define/public (all-selected?) all?)
+    (define/public (get-empty) empty-text)
+    (define/public (get-depth i) (if depths (list-ref depths i) 0))
     (define/public (get-number) (length items))
     ;; The first column's text, as list-box%'s get-string; get-row has every column's.
     (define/public (get-string i) (car (list-ref items i)))
     (define/public (get-row i) (list-ref items i))
     (define/public (get-string-selection) (and sel (get-string sel)))
     (define/public (get-top-row) top)
-    (define/public (set choices)
+    ;; New rows; `ds`, each row's depth (or #f for none).
+    (define/public (set choices [ds #f])
       (set! items (map ->row choices))
+      (set! depths ds)
+      (set! all? #f)
       (set! sel (and sel (< sel (length items)) sel))
       (set! hover-row #f)
       (set! top (min top (max-top)))
       (refresh))
-    (define/public (append s) (set (append* items (list (list s)))))
+    (define/public (append s) (set (append* items (list (list s))) (and depths (append* depths (list (list 0))))))
     (define/public (clear) (set! sel #f) (set '()))
 
     (define (shown) (list-visible-rows (get-height) #:header? header))
@@ -150,7 +167,7 @@
       (and (>= y (rows-top)) (< -1 i (length items)) (< (- i top) (shown)) i))
 
     (define (choose! i)
-      (unless (eqv? i sel) (set! sel i) (reveal!) (refresh) (fire! 'list-box)))
+      (unless (and (eqv? i sel) (not all?)) (set! all? #f) (set! sel i) (reveal!) (refresh) (fire! 'list-box)))
 
     (define/override (hit? x y) (and (row-at y) #t))
     (define/override (handle-mouse e)
@@ -189,7 +206,8 @@
 
     (define/override (on-size w h) (reveal!) (refresh))
     (define/override (draw-control g w h st)
-      (draw-list g w h items top sel hover-row st #:empty empty-text #:columns column-labels #:fixed fixed-widths))))
+      (draw-list g w h items top sel hover-row st #:empty empty-text #:columns column-labels #:fixed fixed-widths
+                 #:depths depths #:all? all?))))
 
 ;; ---- the tabs -----------------------------------------------------------------------------------
 

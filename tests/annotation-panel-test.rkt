@@ -40,7 +40,7 @@
   (check-eq? (last (send (main-body) get-children)) (main-right-slot) "right of the document area")
   (check-not-false (view))
   (check-equal? (send (lst) row-count) 0)
-  (check-regexp-match #rx"No comments yet" (send (lst) get-string 0)))
+  (check-regexp-match #rx"No comments yet" (send (lst) get-empty)))
 
 (test-case "New Comment… needs a selection, then comments on it and selects the new thread"
   (send memo set-position 4)

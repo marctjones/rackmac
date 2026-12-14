@@ -8,7 +8,8 @@
 ;; 'sidebar panel is drawn on the bench by make-sidebar-panel-view, which the Library sidebar's
 ;; host calls; that host lands with library/sidebar.rkt, so today nothing calls it but tests.
 (require racket/class racket/gui/base racket/list
-         "panel.rkt" "hook.rkt" "frame.rkt" "editor.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt")
+         "panel.rkt" "hook.rkt" "frame.rkt" "editor.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt"
+         (only-in "ui/controls/main.rkt" button-control%))
 (provide panel-shown? set-panel-shown! panel-view-for shown-panel-names
          make-panel-dialog show-panel-dialog! make-sidebar-panel-view)
 
@@ -34,6 +35,7 @@
 ;; ---- 'dialog panels ----------------------------------------------------------------------------
 
 ;; A 'dialog panel in a dialog% of its own, with Close, unshown (tests drive it): (values dialog view).
+;; Close is Rackmac's own button and the dialog's default, so Return closes it, as Escape does.
 (define (make-panel-dialog name)
   (define p (find-panel name))
   (unless (and p (eq? (panel-place p) 'dialog))
@@ -42,7 +44,7 @@
   (define v (new panel-view% [parent dlg] [panel p]))
   (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]
                        [border dialog-border]))
-  (new button% [label "Close"] [parent buttons] [style '(border)] [callback (lambda (b e) (send dlg show #f))])
+  (new button-control% [label "Close"] [parent buttons] [default? #t] [callback (lambda (b e) (send dlg show #f))])
   (values dlg v))
 
 ;; Shows it until the person closes it.

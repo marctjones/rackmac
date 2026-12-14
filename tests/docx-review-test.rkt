@@ -10,7 +10,7 @@
          "../rackmac/toolbar.rkt" "../rackmac/docx-document.rkt" "../rackmac/docx-view.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/docx-review.rkt" "../rackmac/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/annotation-panel.rkt" "../rackmac/headings.rkt"
-         "../rackmac/panels.rkt" "../rackmac/panel.rkt"
+         "../rackmac/panels.rkt" "../rackmac/panel.rkt" (only-in "../rackmac/ui/panel-view.rkt" panel-list%)
          (only-in "../rackmac/docx-lib.rkt" open-docx [document-text docx-text]))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
@@ -212,9 +212,7 @@
 (define (choose! label) (send (pane) choose-filter! (index-of (send (pane) filter-labels) label)) (pump))
 (define (row-cells* r) (row-cells r))
 (define (click-row! i)                           ; as a click on the i-th row does
-  (define lst (send (pane) get-list))
-  (send lst select i #t)
-  (send lst command (new control-event% [event-type 'list-box]))
+  (send (send (pane) get-list) click-row! i)
   (pump))
 
 (test-case "the pane lists every change with its kind, quote and author; a filter per author"
@@ -229,8 +227,8 @@
   (choose! "Suggestions and changes")
   (define kinds (map (lambda (r) (car (regexp-match #rx"^[A-Za-z]+" (car (row-cells r))))) (send (send (pane) get-list) rows)))
   (check-equal? (remove-duplicates kinds) '("Inserted" "Deleted"))
-  ;; keyboard and VoiceOver: the rows are a native list and the actions native buttons, read by their text
-  (check-true (is-a? (send (pane) get-list) list-box%))
+  ;; the rows are Rackmac's own table (chrome step 5): the keyboard moves through them
+  (check-true (is-a? (send (pane) get-list) panel-list%))
   (kill-buffer! b)
   (set-panel-shown! 'comments #f))
 
