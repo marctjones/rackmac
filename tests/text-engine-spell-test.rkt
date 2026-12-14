@@ -391,7 +391,8 @@
     (set! calls '())
     (send v on-event e)
     (check-equal? calls '() "not called while the click is being handled")
-    (for ([i 10]) (sleep/yield 0.01))
+    ;; Pump events until the queued call runs: up to 2 s, since a loaded machine can be slow.
+    (for ([i 200] #:break (pair? calls)) (sleep/yield 0.01))
     (check-equal? calls (list (list v 3 4)) "called once the event has been handled"))
   (set-view-context-handler! was)
   (close! b))
