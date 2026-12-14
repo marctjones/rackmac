@@ -1838,19 +1838,25 @@ after spell check, and the first that writes a file.
   end, and a large allocation brings a collection that stops every thread. A first trial on a worker thread that
   flattened the whole text and `write` it (as `write-snapshot!` does) held the ticker for 111 ms at 100 MB; the
   shipped writer takes 64K characters at a time (`text-ref-string` of a slice, `write-string` to the file, a
-  `(sleep 0)` between slices), so no step is large and the garbage stays small. A place would not help: a rope
-  cannot cross a place channel shared, so the sender copies the text (255 to 285 ms for the whole string, a pause
-  worse than the thread's) or sends it in slices, which is the thread's loop again plus the copies; and Racket CS's
-  collector stops all places alike. **For S5 (large files):** the same measurement applies to any whole-document
-  pass moved off the GUI thread: in slices on a Racket thread, never one large primitive. Opening the 100 MB file
-  took 4.2 s on the GUI thread (decode, one `string->text`); that is S5's to move. Writing the payload as raw bytes
+  `(sleep 0)` between slices), so no step is large and the garbage stays small. **A place is not needed**: the
+  thread meets the criterion. Nor is it free: a rope cannot cross a place channel shared, so handing a place the
+  whole text costs the sender a copy (255 to 285 ms above, worse than the thread's longest gap); a scratch trial
+  sending it in 64K-character slices from a thread kept the gap at 2 ms (1.2 s for the transfer alone, nothing
+  written), which is the thread's slicing again plus the copies. **For S5 (large files):** the same applies to any
+  whole-document pass moved off the GUI thread: in slices on a Racket thread, never one large primitive.
+  **Still on the GUI thread:** the synchronous `snapshot-buffer!` (`external-change.rkt`'s backup before a reload,
+  the same writer run in place); reading every backup's whole payload at launch (`list-snapshots`); and opening
+  the 100 MB file, 4.2 s (decode, one `string->text`), which is S5's to move. Writing the payload as raw bytes
   needs a reader of a rope's slice as UTF-8 bytes, which `rackmac-text` does not export (`text-ref-string` decodes
   and the port encodes again); a ranged `text-write-bytes` would roughly halve the write. Not done here.
-- **Tests,** each run with the setting on and off: `tests/recovery-engine-test.rkt` (10: the worker writes it and
+  **Not measured:** whether Racket CS's collections pause other places too; a busy event loop (the ticker was an
+  idle `sleep/yield` loop); a slow or network disk (a local SSD here).
+- **Tests,** each run with the setting on and off: `tests/recovery-engine-test.rkt` (11: the worker writes it and
   the GUI thread only takes the text, the state's caret; a Latin-1 file with 契約 in it, its backup, the
   synchronous path, restored over the reopened file with the caret, the encoding and one Undo to the file's
   text; Save while a write is in flight leaves no backup and no temporary file; an edit during a write is written
-  again; the detached restore; the setting off; a damaged payload moved aside; a 9-field snapshot; session
+  again; the detached restore; the setting off; an emptied document's backup (an empty payload, which a first
+  version took for a damaged one); a damaged payload moved aside; a 9-field snapshot; session
   restore's caret shown by a view made later (fails without `make-view`'s change); a 10 MB backup with the GUI
   thread's longest gap under 250 ms, which prints its numbers). `tests/crash-test.rkt` gains three cases with a
   real SIGKILL: a `.txt` in the engine, the Latin-1 file, and a backup from the engine recovered with the setting

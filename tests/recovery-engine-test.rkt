@@ -167,6 +167,21 @@
   (forget-buffer-snapshot! b2)
   (kill-buffer! b2))
 
+(test-case "an emptied document's backup reads back: an empty payload is not a damaged one"
+  (clear-recovery!)
+  (define b (open! (write-file! "emptied.txt" "all of this goes\n")))
+  (define d (engine-document-of b))
+  (send d select-all)
+  (send d delete)
+  (check-equal? (buffer-text b) "")
+  (snapshot-buffer! b)
+  (define s (snapshot-for (buffer-recovery-id b)))
+  (check-not-false s "not moved aside as damaged")
+  (check-equal? (snapshot-text s) "")
+  (check-equal? (snapshot-format s) (list 'utf-8 "\n" 0))
+  (send b set-modified #f)
+  (kill-buffer! b))
+
 (test-case "a damaged payload is moved aside, not restored"
   (clear-recovery!)
   (define b (open! (write-file! "damaged.txt" "")))

@@ -170,10 +170,10 @@
 (define (read-payload in fmt)
   (define n (caddr fmt))
   (and (eqv? (read-char in) #\newline)
-       (let ([bs (read-bytes n in)])
-         (and (if (zero? n) (eof-object? bs) (and (bytes? bs) (= (bytes-length bs) n)))
+       (let ([bs (read-bytes n in)])          ; #"" when n is 0 (an emptied document), never eof
+         (and (bytes? bs) (= (bytes-length bs) n)
               (eof-object? (peek-byte in))
-              (bytes->string/utf-8 (if (eof-object? bs) #"" bs) #\uFFFD)))))
+              (bytes->string/utf-8 bs #\uFFFD)))))
 
 ;; A snapshot read from `p`, or #f (after quarantining the file, in the spirit of store.rkt's
 ;; corruption handling) when it is not a readable snapshot with fields of the right types -- a
