@@ -129,39 +129,58 @@
 (define (para-parse memo t)
   (spans->tree (paragraph-spans (text->string t)) (text-length t)))
 
-;; The whole text is scanned again (measured: see §4.5's S2 note); the report compares the old
-;; paragraphs with the new, shifted: the common prefix and suffix are unchanged, the middle (and the
-;; inserted text) is what changed.
+;; Only the paragraphs near the change are scanned again, from a slice of the new text. A paragraph
+;; with a line between its last line and the first change's line keeps its place: the line after a
+;; paragraph is blank (paragraphs are maximal) and the change does not reach it. Likewise a paragraph
+;; starting more than a line after the last change's line keeps its characters, shifted. The scan
+;; runs from the blank line after the last kept paragraph before the change to the blank line before
+;; the first kept one after it. Report: the rescanned paragraphs and the inserted text; the structure
+;; changed unless the rescanned paragraphs are the old ones, mapped through the change.
 (define (para-update memo old-tree old-text new-text cs)
-  (define new-tree (para-parse memo new-text))
-  (define old (para-node-children old-tree))
-  (define new (para-node-children new-tree))
   (define reps (changes-replacements cs))
-  (define es (if (null? reps) 0 (car (first reps))))
-  (define ee (if (null? reps) 0 (cadr (last reps))))
-  (define delta (- (text-length new-text) (text-length old-text)))
-  (define (span n) (cons (para-node-from n) (para-node-to n)))
-  ;; prefix: equal and before the first change; suffix: after the last change, equal once shifted
-  (define prefix
-    (let loop ([o old] [n new] [k 0])
-      (if (and (pair? o) (pair? n) (equal? (span (car o)) (span (car n))) (< (para-node-to (car o)) es))
-          (loop (cdr o) (cdr n) (add1 k)) k)))
-  (define suffix
-    (let loop ([o (reverse (drop old prefix))] [n (reverse (drop new prefix))] [k 0])
-      (if (and (pair? o) (pair? n) (> (para-node-from (car o)) ee)
-               (= (+ (para-node-from (car o)) delta) (para-node-from (car n)))
-               (= (+ (para-node-to (car o)) delta) (para-node-to (car n))))
-          (loop (cdr o) (cdr n) (add1 k)) k)))
-  (define mid-old (take (drop old prefix) (- (length old) prefix suffix)))
-  (define mid-new (take (drop new prefix) (- (length new) prefix suffix)))
-  (define ins-from (if (null? reps) 0 (changes-map-pos cs es #:side 'before)))
-  (define ins-to (if (null? reps) 0 (changes-map-pos cs ee #:side 'after)))
-  (define from (apply min ins-from (map para-node-from mid-new)))
-  (define to (apply max ins-to (map para-node-to mid-new)))
-  (values new-tree
-          (structure-report (if (< from to) (list (cons from to)) '())
-                            (not (and (<= (length mid-old) 1) (= (length mid-old) (length mid-new))))
-                            #f)))
+  (cond
+    [(null? reps) (values old-tree no-change-report)]
+    [else
+     (define es (car (first reps)))
+     (define ee (cadr (last reps)))
+     (define old-len (text-length old-text))
+     (define new-len (text-length new-text))
+     (define delta (- new-len old-len))
+     (define es-line-start (text-line->offset old-text (text-offset->line old-text es)))
+     (define ee-line-end (text-line-end old-text (text-offset->line old-text ee)))
+     (define old (para-node-children old-tree))
+     ;; prefix: kept paragraphs before the change, in order; rest: the others
+     (define-values (prefix-rev rest)
+       (let loop ([o old] [acc '()])
+         (if (and (pair? o) (< (add1 (para-node-to (car o))) es-line-start))
+             (loop (cdr o) (cons (car o) acc))
+             (values acc o))))
+     ;; mid-old: rescanned; suffix: kept after the change (old offsets)
+     (define-values (mid-old suffix)
+       (let loop ([o rest] [acc '()])
+         (if (and (pair? o) (not (> (para-node-from (car o)) (add1 ee-line-end))))
+             (loop (cdr o) (cons (car o) acc))
+             (values (reverse acc) o))))
+     (define scan-from (if (null? prefix-rev) 0 (add1 (para-node-to (car prefix-rev)))))
+     (define scan-to (if (null? suffix) new-len (+ delta (sub1 (para-node-from (car suffix))))))
+     (define mid-new
+       (for/list ([sp (in-list (paragraph-spans (text-ref-string new-text scan-from scan-to)))])
+         (para-node 'paragraph (+ scan-from (car sp)) (+ scan-from (cdr sp)) '())))
+     (define shifted
+       (for/list ([n (in-list suffix)])
+         (para-node 'paragraph (+ delta (para-node-from n)) (+ delta (para-node-to n)) '())))
+     (define new-tree (para-node 'document 0 new-len (append (reverse prefix-rev) mid-new shifted)))
+     (define ins-from (changes-map-pos cs es #:side 'before))
+     (define ins-to (changes-map-pos cs ee #:side 'after))
+     (define from (apply min ins-from (map para-node-from mid-new)))
+     (define to (apply max ins-to (map para-node-to mid-new)))
+     (define same?
+       (and (= (length mid-old) (length mid-new))
+            (for/and ([o (in-list mid-old)] [n (in-list mid-new)])
+              (and (= (changes-map-pos cs (para-node-from o) #:side 'before) (para-node-from n))
+                   (= (changes-map-pos cs (para-node-to o) #:side 'after) (para-node-to n))))))
+     (values new-tree
+             (structure-report (if (< from to) (list (cons from to)) '()) (not same?) #f))]))
 
 (define paragraph-structure-provider
   (make-structure-provider 'paragraphs
@@ -178,7 +197,7 @@
 
 (struct md-tree (doc outline))
 
-(define (md-outline doc [old #f] [rep #f])
+(define (md-outline doc)
   ;; Top-level headings only, as headings.rkt and the Outline commands see them (#413).
   (for/list ([b (in-list (md:document-children doc))] #:when (md:heading? b))
     (structure-heading (md:heading-level b) (md:block-start b) (md:block-end b)
@@ -212,13 +231,33 @@
 (define (md-update memo old-tree old-text new-text cs)
   (define old-doc (md-tree-doc old-tree))
   (define old-s (md:document-text old-doc))
-  (define new-s (text->string new-text))
-  (define e (md:covering-edit (for/list ([r (in-list (changes-replacements cs))])
-                                (md:edit (car r) (cadr r) (caddr r)))
-                              new-s))
+  (define reps (changes-replacements cs))
+  ;; the new string from the old one and the replacements: a copy, much cheaper than reading the rope
+  (define new-s
+    (let loop ([rs reps] [at 0] [acc '()])
+      (if (null? rs)
+          (apply string-append (reverse (cons (substring old-s at) acc)))
+          (loop (cdr rs) (cadr (car rs)) (list* (caddr (car rs)) (substring old-s at (car (car rs))) acc)))))
+  (define e (md:covering-edit (for/list ([r (in-list reps)]) (md:edit (car r) (cadr r) (caddr r))) new-s))
   (define-values (doc rep) (md:reparse old-doc old-s new-s e memo))
-  (values (md-tree doc (md-outline doc))
+  (values (md-tree doc (md-outline-after (md-tree-outline old-tree) doc rep cs (md:edit-start e) (md:edit-end e)))
           (structure-report (md:change-report-ranges rep) (md:change-report-structure-changed? rep) rep)))
+
+;; The old outline, shifted, when no top-level heading can have changed: the block sequence is the
+;; old one, the reference definitions too, no heading's inlines changed, and the change [es, ee]
+;; touches no heading. Otherwise made again (a heading's inline parse is a memo hit when unchanged).
+(define (md-outline-after old doc rep cs es ee)
+  (if (and (not (md:change-report-structure-changed? rep))
+           (not (md:change-report-refmap-changed? rep))
+           (not (ormap md:heading? (md:change-report-inline-changed rep)))
+           (for/and ([h (in-list old)]) (or (< (structure-heading-to h) es) (> (structure-heading-from h) ee))))
+      (for/list ([h (in-list old)])
+        (if (< (structure-heading-to h) es)
+            h
+            (struct-copy structure-heading h
+                         [from (changes-map-pos cs (structure-heading-from h) #:side 'after)]
+                         [to (changes-map-pos cs (structure-heading-to h) #:side 'after)])))
+      (md-outline doc)))
 
 (define (md-kind b)
   (cond
