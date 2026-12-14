@@ -1,5 +1,5 @@
 #lang racket/base
-;; Panel descriptions (rackmac/panel.rkt) and their native renderer (rackmac/ui/panel-view.rkt):
+;; Panel descriptions (rackmac/panel.rkt) and their renderer on Rackmac's own controls (rackmac/ui/panel-view.rkt):
 ;; the registry and its unloading, the text a view projects, and a panel-view% driven headless --
 ;; rows, the detail and note, actions enabled by the selection, the selection kept across a
 ;; refresh, Find, Select All, the default action on Return, and hooks removed on dispose.
@@ -95,12 +95,13 @@
   (check-equal? (send lst projection-title) "Things")
   (check-equal? (send lst projection-text) "Alpha\t1\nBeta\t2\n  Beta one\t3")
   (check-equal? (send lst row-count) 3)
-  (check-equal? (send lst get-string 2) "    Beta one" "a child is drawn indented under its parent"))
+  (check-equal? (send lst row-cells-at 2) '("Beta one" "3"))
+  (check-equal? (send lst row-depth-at 2) 1 "a child is drawn indented under its parent"))
 
 (test-case "columns: the first takes the width the narrow later ones leave"
-  (send lst fit-columns! 500)
-  (define-values (w0 min0 max0) (send lst get-column-width 0))
-  (define-values (w1 min1 max1) (send lst get-column-width 1))
+  (local-require (only-in "../rackmac/ui/controls/list.rkt" column-layout))
+  (define cols (column-layout 500 2 '(110) #t))
+  (define w0 (cadr (car cols))) (define w1 (cadr (cadr cols)))
   (check-true (> w0 (* 2 w1)) "the row's text is the wide column")
   (check-true (<= (+ w0 w1) 500)))
 
@@ -145,15 +146,15 @@
   (run-hook 'test-panel-rows-changed)
   (check-equal? (send lst row-count) 2)
   (check-equal? (row-key (send pv selected-row)) 'b)
-  (check-equal? (send lst get-string 0) "Gamma"))
+  (check-equal? (car (send lst row-cells-at 0)) "Gamma"))
 
 (test-case "the empty state is a label, never a row"
   (set! rows-now '())
   (send pv refresh!)
   (check-equal? (send lst row-count) 0)
-  (check-equal? (send lst get-number) 1)
-  (check-equal? (send lst get-string 0) "Nothing here")
-  (send lst select 0 #t)
+  (check-equal? (send lst get-number) 0)
+  (check-equal? (send lst get-empty) "Nothing here")
+  (send lst set-selection 0)
   (check-false (send pv selected-row))
   (check-equal? (send lst projection-text) ""))
 
