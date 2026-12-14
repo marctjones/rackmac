@@ -63,8 +63,21 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
   `buffer%` itself never goes through the plain-text claimer, so it tests `text%` either way. #544, #545 and #546
   are closed. The live checks found two bugs: a file whose Language an extension defines opened as plain text when
   named at launch or restored, because `main` opened files before loading extensions (fixed in `06beebe`, a test,
-  `tests/launch-extensions-test.rkt`); and the right-click menu on an engine tab is built and tracked by macOS but
-  never seen on screen (its cause is being found).
+  `tests/launch-extensions-test.rkt`); and the right-click menu is built and tracked by macOS but never seen on screen,
+  on engine tabs and on `text%` tabs alike, because it was popped up from inside the right-click's own `on-event`
+  (fixed by queuing it: `d96e477` for the engine's view, `d84e96a` for the editor canvas, each with a test).
+- **The live checks of §1.5, done (2026-12-13, owner's own runs, then driven by the lead with the owner's word;
+  scratch `RACKMAC_HOME`, Dark Mode, after `d84e96a`):**
+  - *#545:* a two-finger click and a Control-click on a flagged word show the suggestions, Learn and Ignore, and
+    the editing items; choosing a suggestion replaces the word and its underline goes. The real checker on the
+    worker and the underlines were confirmed at `f68751b`. Passed.
+  - *#546:* the palette, Quick Open and Search Library open with the focus in the field; typing filters; Up, Down,
+    Return, Tab and Escape work; the wheel scrolls the palette's list. **A mouse click on a row does not choose it
+    and a double-click does not open it** (Quick Open, Search Library): #548, cause not found.
+  - *#544:* both examples load from `ext/`; Set Bookmark ("Bookmark set.") and Highlight Selection Everywhere
+    ("3 highlighted", the selection keeps its own fill) work on an engine tab; a `.kv` named at launch opens as
+    the table (after `06beebe`); a row click and Sort by Key work; File ▸ Save writes the sorted bytes. **Command-S
+    does nothing while the panel's list has focus**: #549 (a native control; plan item 12).
 
 _§1.1 to §1.4 below are the plan as written before the merge._
 
