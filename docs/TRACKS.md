@@ -18,8 +18,9 @@ owner, and how the sessions work together._
   shown on any tab (popped up inside its own mouse event; fixed in `d96e477`, `d84e96a`); a file whose Language an
   extension defines opened as plain text at launch (fixed in `06beebe`); still open: **#548** (a click on a picker
   row does not choose it, keys work; cause located: the borderless picker dialog's mouse coordinates, for D4) and **#549** (Command-S while a provider's panel list has focus).
-  **Next: Wave D** (plan §2.3), starting with **D0** (state extensions register themselves instead of editing the
-  list in `make-engine-state`), then #547 (D1), D2 and S1 side by side.
+  **Wave D started (2026-12-13, a new lead session, owner's yes):** D0, S1, D3, and D4 with #548 and #549, side
+  by side in their own worktrees; then D1 (#547), D2 and S2 after D0 (plan §2.3, "Wave D as started"). Owner
+  decided plan question 10: a Language with no structure provider gets paragraphs.
 - **Plan for merging Wave C and for the waves after it (2026-12-13):
   `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md`.** Wave C is merged as it planned and finished (§1.0, with the live checks' results).
   Waves D to H, with the structure field (TEXT-ENGINE-DESIGN §4.5) as S1 to S5 in Wave D; the owner's questions in

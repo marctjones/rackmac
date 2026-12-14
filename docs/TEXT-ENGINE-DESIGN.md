@@ -349,7 +349,8 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
 
 **Open questions for the owner.**
 
-1. Should a Language with no provider get paragraphs (proposed), or nothing?
+1. ~~Should a Language with no provider get paragraphs (proposed), or nothing?~~ **Decided 2026-12-13 (owner):
+   paragraphs.** Every text tab has a structure.
 2. ~~**CSV and TSV: one truth or two?**~~ **Decided 2026-12-13 (owner): "View over text."** The grid becomes a view
    over the tab's text and the CSV/TSV structure field; it keeps no model of its own, and `mirror-to-tab!` goes. The
    question as it was put: today the CSV grid is a document provider with its own model, kept in step
@@ -1673,8 +1674,8 @@ that survive edits and decorations for extensions (Phase 4).
    or after the text engine?~~ **Decided 2026-12-13 (owner): "After the spike"** (§8, "The chrome").
 6. **New, 2026-12-13.** ~~Should the text buffer be pure text, or more structured?~~ **Recommended 2026-12-13, and
    written up at the owner's request: plain text underneath, structure as a first-class state field** (§4.5). Of its
-   open points at the end of §4.5, the CSV grid's is **decided (owner, 2026-12-13): a view over the text**; the other
-   two are open.
+   open points at the end of §4.5, the CSV grid's is **decided (owner, 2026-12-13): a view over the text**; a Language
+   with no provider gets **paragraphs (owner, 2026-12-13)**; the code-parser question is open.
 
 ## 11. Verified and not verified
 

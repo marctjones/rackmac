@@ -306,6 +306,22 @@ not exist yet; this plan files nothing.
 **Wave D: the model's remaining readers, the document's structure, and the API's second half.** #544 is on
 `main`, so it can start.
 
+**Wave D as started (2026-12-13, the Wave D lead, owner's yes).** What Wave C changed for this wave:
+- **D4 takes #548 and #549.** #548: a click on a picker row does not choose it, because the borderless
+  (`no-caption`) picker dialog gets mouse coordinates measured from the main window (`ui/palette.rkt`).
+  #549: Command-S does nothing while a provider panel's list has focus (File ▸ Save works); likely the native
+  list taking the key, which chrome step 5 replaces. Both are in files no other Wave D piece touches.
+- **Startup order:** extensions and `init.rkt` now load before the files named at launch open, and before recovery
+  and session restore (`06beebe`, `launch-documents!` in `app.rkt`). D2 (restore on the state) builds on that order
+  and must keep it; `tests/launch-extensions-test.rkt` guards it.
+- **Sweeps:** `racket tools/sweep.rkt` runs every `tests/*.rkt` one at a time; `--engine` (or
+  `RACKMAC_TEXT_ENGINE=1`) turns the engine on for every test that does not set it. The lead runs both after each
+  merge; each piece runs its own tests both ways.
+- **Owner question 10 is decided:** a Language with no structure provider gets paragraphs (S2).
+- **Filed:** D0 #550, S1 #551, D3 #552, D4 #553, D2 #554, S2 #555.
+- **Started now, side by side, each in its own worktree:** D0, S1, D3, and D4 with #548 and #549. Then D1, D2 and
+  S2 after D0 (S2 also after S1), and on through the table below.
+
 | Piece | What | Files it owns | Depends on | Model |
 |---|---|---|---|---|
 | D0 _(to file; small, first)_ | **State extensions register; nobody edits the list.** Wave C's one code conflict came from two branches each adding to the list in `make-engine-state`. D1, D2 and E1 would each do it again. A small registry (`register-engine-extension!`, in order, per document kind) so a feature adds its field from its own file | `text-engine/document.rkt` and a new small module | Wave C merged | Sonnet |
@@ -542,8 +558,8 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
    TEXT-ENGINE-DESIGN §4.5 and §10, `69bd991`). _(The question was: one truth or two, the grid's own model kept in
    step with the text, or the grid as a view over the text and the field?)_ It is piece D5b in §2.3, which now
    depends on S2 and a CSV and TSV structure provider.
-10. **§4.5's other two questions, still open.** Should a Language with no structure provider get paragraphs (proposed there)
-    or nothing? This one S2 needs before it is finished. And is a real parser per code Language wanted later, or
+10. **§4.5's other two questions.** ~~Should a Language with no structure provider get paragraphs (proposed there)
+    or nothing?~~ **Decided (owner, 2026-12-13): paragraphs** (S2 builds it). Still open: is a real parser per code Language wanted later, or
     does code support stay light (an office app, not an IDE)? Nothing in S1 to S5 depends on that one; E1 would
     like to know.
 
