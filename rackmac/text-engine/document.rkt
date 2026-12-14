@@ -13,7 +13,7 @@
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base
-         "view.rkt" "layout.rkt" "find-marks.rkt"
+         "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt"
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
@@ -26,7 +26,7 @@
 ;; A state with the extensions a plain-text document has: undo (typing within 500 ms joins a step),
 ;; folds (the view draws them; none are made yet) and Find's matches (find-marks.rkt).
 (define (make-engine-state str)
-  (make-editor-state str #:extensions (list (history-extension) fold-extension find-marks-extension)))
+  (make-editor-state str #:extensions (list (history-extension) fold-extension find-marks-extension ext-marks-extension)))
 
 ;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
 (define (engine-view-font #:code? [code? #f])
@@ -190,6 +190,19 @@
       (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s find-marks-field) #t))
     (define group-marks? #f)
 
+    ;; Extensions' decoration sets (ext-marks.rkt; rackmac/buffer-api.rkt's set-buffer-decorations!):
+    ;; effects that change no text, so no undo step, nothing modified, no 'text-changed. Inside an
+    ;; edit group they apply to the pending state, and the group's one transaction carries the sets'
+    ;; end value (end-group-now!). current-state: the state reads see, the pending one in a group.
+    (define/public (current-state) (st))
+    (define/public (dispatch-effects! effects)
+      (cond
+        [pending (set! pending (apply-transaction pending (make-transaction pending #:effects effects)))
+                 (set! group-ext-marks? #t)]
+        [else (doc-dispatch! sd (make-transaction (st) #:effects effects))])
+      (void))
+    (define group-ext-marks? #f)
+
     ;; ---- after every change ----
     (define (on-change old new tr)
       (when (and (transaction-doc-changed? tr) (not flushing?)) (tell-changes! (transaction-changes tr)))
@@ -245,12 +258,15 @@
         ;; matches set inside the group are for its end's text: the transaction sets them again
         (define marks (and group-marks? (has-find-marks? end) (state-find-mark-ranges end)))
         (set! group-marks? #f)
-        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks))
+        (define ext (and group-ext-marks? (ext-marks-carry end)))   ; extensions' sets made inside it
+        (set! group-ext-marks? #f)
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext))
           (set! flushing? #t)
           (dynamic-wind void
                         (lambda ()
                           (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
-                                                              #:effects (if marks (list (effect find-marks-effect marks)) '())
+                                                              #:effects (append (if marks (list (effect find-marks-effect marks)) '())
+                                                                                (if ext (list ext) '()))
                                                               #:annotations (list (cons user-event-annotation 'input)))))
                         (lambda () (set! flushing? #f)))
           (when view (send view refresh)))))

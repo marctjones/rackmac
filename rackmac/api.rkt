@@ -5,6 +5,11 @@
          "owner.rkt" "version.rkt" "toolbar.rkt" "status.rkt" "picker.rkt" "context-menu.rkt"
          (rename-in "settings.rkt" [setting-set! settings:setting-set!])
          "definition-site.rkt" "panel.rkt" "panels.rkt" "buffer-api.rkt"
+         (only-in "document.rkt" document<%>)
+         (only-in "document-view.rkt" document-view<%> [attach-document! core:attach-document!]
+                  [detach-document! core:detach-document!] [buffer-document core:buffer-document])
+         (only-in "buffer.rkt" buffer%)
+         "basic-document.rkt"
          (only-in "hook-names.rkt" hook-names hook-description hook-public?))
 (provide (all-from-out racket/class)
          define-command
@@ -41,6 +46,14 @@
          replace-range! call-with-edit-group buffer-selection buffer-selection-or-false set-buffer-selection!
          buffer-line-count buffer-position->line buffer-line-start buffer-line-end
          marker? make-marker marker-position marker-buffer marker-side delete-marker!
+         ;; decorations (buffer-api.rkt; TEXT-ENGINE-DESIGN §8 Phase 3, item 6): named sets of ranges an
+         ;; extension styles, mapped through edits, drawn by the view, on either engine
+         decoration-style decoration-style? register-decoration-set! set-buffer-decorations! clear-buffer-decorations!
+         buffer-decorations buffer-decoration-style buffer-decoration-names
+         ;; document providers (PLATFORM-DESIGN §10.3): a Language's codec attaches a document to a tab,
+         ;; whose view frame.rkt shows in the editor's place. The interfaces state what core sends; a
+         ;; provider starts from basic-document% (basic-document.rkt) and overrides what it does.
+         document<%> document-view<%> basic-document%
          ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
          hook-names hook-description hook-public?
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the
@@ -76,7 +89,23 @@
           [setting-save! (-> symbol? any/c any)]
           [unregister-panel! (-> symbol? any)]
           [set-panel-shown! (-> symbol? any/c any)]
-          [show-panel-dialog! (-> symbol? any)]))
+          [show-panel-dialog! (-> symbol? any)]
+          ;; a Language's codec (mode.rkt): load is (tab bytes) -> any and fills the tab from the
+          ;; file's bytes, attaching a document when the file is not text; save is (tab) -> bytes
+          [codec (-> (procedure-arity-includes/c 2) (procedure-arity-includes/c 1) codec?)]
+          [codec? (-> any/c boolean?)]
+          [codec-load (-> codec? procedure?)]
+          [codec-save (-> codec? procedure?)]
+          ;; the document a tab shows: the one its Language's codec attached, or the tab itself
+          [buffer-document (-> (is-a?/c buffer%) any/c)]
+          [attach-document! (-> (is-a?/c buffer%) (is-a?/c document<%>) any)]
+          [detach-document! (-> (is-a?/c buffer%) any)]
+          ;; the basic-document% a tab shows, or #f
+          [basic-document-of (-> (is-a?/c buffer%) (or/c (is-a?/c basic-document%) #f))]))
+
+(define (buffer-document b) (core:buffer-document b))
+(define (attach-document! b d) (core:attach-document! b d))
+(define (detach-document! b) (core:detach-document! b))
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
 ;; (bind-key! "Mod-b" 'my-command #:mode 'racket-mode)       ; only in one mode

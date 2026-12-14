@@ -1,0 +1,410 @@
+#lang racket/base
+;; The text engine in the extension API (docs/TEXT-ENGINE-DESIGN.md §8 Phase 3, plan item 6; #544):
+;; markers, decorations and document providers in rackmac/api. The example extensions under
+;; docs/examples/ are loaded the way Rackmac loads any extension (eval.rkt's load-extension!, through
+;; the public `rackmac/api` collection), and every body that reads or edits text runs twice, on a
+;; plain-text file opened with the `text-engine-plain-text` preference off (text%) and on (the new
+;; engine): the same calls give the same results, so an extension never asks which engine it is on.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
+(require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
+         (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
+         (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
+         (only-in "../rackmac/eval.rkt" load-extension!)
+         (only-in "../rackmac/owner.rkt" unload-extension!)
+         "../rackmac/commands.rkt"
+         (only-in "../rackmac/command.rkt" command-checked?)
+         (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
+         (only-in "../rackmac/hook.rkt" error-reporter)
+         (only-in "../rackmac/frame.rkt" make-main-frame main-document-view)
+         (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
+         (only-in "../rackmac/ui/tokens.rkt" token token-hex)
+         "../rackmac/lang-plain-text.rkt"
+         "../rackmac/extension-marks.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
+         (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
+         "ui-harness.rkt")
+
+;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt).
+(define-runtime-path root "..")
+(current-library-collection-paths (cons root (current-library-collection-paths)))
+(define-runtime-path bookmark-example "../docs/examples/bookmark-and-highlights.rkt")
+(define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
+
+(define f (make-main-frame))                ; hidden: show is never called
+(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define dir (make-temporary-file "ext-api-~a" 'directory))
+(define counter 0)
+(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
+
+(define (write-file! name s)
+  (define p (build-path dir name))
+  (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
+  p)
+;; A tab holding s, opened from a file, in the engine named: 'engine or 'text%.
+(define (tab s engine)
+  (set! counter (add1 counter))
+  (define p (write-file! (format "ext-~a.txt" counter) s))
+  (engine-on! (eq? engine 'engine))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (engine-on! #f)
+  (check-equal? (and (engine-document-of b) #t) (eq? engine 'engine) "the tab is in the engine asked for")
+  b)
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (doc b) (buffer-document b))
+(define (undo! b) (send (doc b) undo))
+(define (type! b pos str) (replace-range! pos pos str b))
+(define (close! b) (send (doc b) set-modified #f) (kill-buffer! b))
+(define (can-undo? b)
+  (define d (doc b))
+  (if (is-a? d engine-document%) (send d can-undo?) (send b can-do-edit-operation? 'undo)))
+
+(define-syntax-rule (both name (engine-id) body ...)
+  (for ([engine-id (in-list '(text% engine))])
+    (test-case (format "~a (~a)" name engine-id) body ...)))
+
+(define bookmark-ext (load-extension! bookmark-example))
+(define kv-ext (load-extension! kv-example))
+(test-case "the examples load as extensions do, through rackmac/api alone"
+  (check-not-false bookmark-ext)
+  (check-not-false kv-ext)
+  (for ([c '(example-set-bookmark example-go-to-bookmark example-highlight-selection example-clear-highlights)])
+    (check-not-false (find-command c) (format "~a is a command" c))))
+
+;; ---- the bookmark: a marker -------------------------------------------------------------------
+
+(both "the bookmark follows edits before it, and Go to Bookmark comes back to it" (engine)
+  (define b (tab "Alpha line.\nBravo line.\nCharlie line.\n" engine))
+  (set-buffer-selection! 14 14 b)                 ; in "Bravo"
+  (run-command 'example-set-bookmark)
+  (check-equal? (buffer-decorations 'example-bookmark-line b) '((12 . 23)) "the bookmarked line is washed")
+  (type! b 0 "New first line.\n")                 ; 16 characters before it
+  (type! b 30 "!")                                 ; typed exactly at the bookmark (14 + 16): it stays before
+  (replace-range! 40 42 "" b)                      ; a deletion after it does not move it
+  (set-buffer-selection! 0 0 b)
+  (check-true (command-enabled? (find-command 'example-go-to-bookmark)))
+  (run-command 'example-go-to-bookmark)
+  (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(30 30))
+  (check-equal? (buffer-substring 30 32 b) "!a")
+  (close! b))
+
+(both "a marker's side, a deletion around it, and dropping it" (engine)
+  (define b (tab "0123456789" engine))
+  (define before (make-marker 5 b))
+  (define after (make-marker 5 b #:side 'after))
+  (type! b 5 "xy")
+  (check-equal? (list (marker-position before) (marker-position after)) '(5 7))
+  (replace-range! 3 9 "" b)                        ; deletes around both
+  (check-equal? (list (marker-position before) (marker-position after)) '(3 3))
+  (undo! b)
+  (check-true (<= 0 (marker-position before) (buffer-length b)) "undo keeps it inside the text")
+  (delete-marker! before)
+  (check-false (marker-position before))
+  (check-eq? (marker-buffer after) b)
+  (check-eq? (marker-side after) 'after)
+  (close! b))
+
+;; ---- decorations ------------------------------------------------------------------------------
+
+(both "Highlight Selection Everywhere sets a decoration set; Clear Highlights takes it away" (engine)
+  (define b (tab "the cat and the other cat and a cat" engine))
+  (set-buffer-selection! 4 7 b)
+  (run-command 'example-highlight-selection)
+  (check-equal? (buffer-decorations 'example-highlights b) '((4 . 7) (22 . 25) (32 . 35)))
+  (check-equal? (buffer-decoration-style 'example-highlights b)
+                (decoration-style #:background 'match #:underline 'line #:color 'accent)
+                "the style it was registered with")
+  (check-equal? (buffer-decoration-names b) '(example-highlights))
+  (check-false (send b is-modified?) "setting decorations is not an edit")
+  (check-false (can-undo? b) "and makes no undo step")
+  (run-command 'example-clear-highlights)
+  (check-equal? (buffer-decorations 'example-highlights b) '())
+  (check-equal? (buffer-decoration-names b) '())
+  (close! b))
+
+(both "decorations map through edits by the rules of a mark" (engine)
+  (define b (tab "aaa bbb ccc ddd" engine))
+  (set-buffer-decorations! 'm '((4 . 7) (8 . 11) (12 . 15)) b #:style 'match)
+  (type! b 4 "X")                                  ; at bbb's start: outside it, moves it on
+  (check-equal? (buffer-decorations 'm b) '((5 . 8) (9 . 12) (13 . 16)))
+  (type! b 8 "Y")                                  ; at bbb's end: outside it
+  (check-equal? (buffer-decorations 'm b) '((5 . 8) (10 . 13) (14 . 17)))
+  (type! b 11 "Z")                                 ; inside ccc: it grows
+  (check-equal? (buffer-decorations 'm b) '((5 . 8) (10 . 14) (15 . 18)))
+  (replace-range! 10 14 "" b)                      ; all of c-Z-cc deleted: dropped
+  (check-equal? (buffer-decorations 'm b) '((5 . 8) (11 . 14)))
+  (replace-range! 12 13 "" b)                      ; part of ddd: it shrinks
+  (check-equal? (buffer-decorations 'm b) '((5 . 8) (11 . 13)))
+  (check-equal? (text b) "aaa XbbbY  dd")
+  (undo! b)                                        ; undo does not bring a dropped range back, but maps the rest
+  (check-equal? (buffer-decorations 'm b) '((5 . 8) (11 . 14)))
+  (close! b))
+
+(both "replacements, groups and typing over a selection map the same on both engines" (engine)
+  ;; each step: a fresh tab "aaa bbb ccc" with bbb (4 . 7) marked, an edit, the ranges after it, and after Undo
+  (define (run edit)
+    (define b (tab "aaa bbb ccc" engine))
+    (set-buffer-decorations! 'r '((4 . 7)) b)
+    (edit b)
+    (define after (buffer-decorations 'r b))
+    (undo! b)
+    (define undone (buffer-decorations 'r b))
+    (close! b)
+    (list after undone))
+  (define results
+    (for/list ([edit (list (lambda (b) (replace-range! 4 7 "XYZW" b))          ; exactly over it
+                           (lambda (b) (replace-range! 2 5 "QQ" b))            ; over its start
+                           (lambda (b) (replace-range! 6 9 "QQ" b))            ; over its end
+                           (lambda (b) (replace-range! 7 8 "--" b))            ; starting at its end
+                           (lambda (b) (replace-range! 3 4 "--" b))            ; ending at its start
+                           (lambda (b) (call-with-edit-group                   ; a group: delete, then type at its edge
+                                        (lambda () (replace-range! 3 4 "" b) (type! b 3 "+")) b))
+                           (lambda (b) (set-buffer-selection! 4 7 b) (insert-text "new" b)))]) ; typing over it
+      (run edit)))
+  ;; text% sees a replacement as a deletion and then an insertion; the engine, one change set
+  (check-equal? results
+                '((() ())                     ; the mark's text was all replaced: dropped, and Undo does not bring it back
+                  (((4 . 6)) ((5 . 7)))
+                  (((4 . 6)) ((4 . 6)))
+                  (((4 . 7)) ((4 . 7)))
+                  (((5 . 8)) ((4 . 7)))
+                  (((4 . 7)) ((4 . 7)))
+                  (() ()))))
+
+(both "a set made inside an edit group is kept through the group's later edits, and the group's undo" (engine)
+  (define b (tab "one two three" engine))
+  (call-with-edit-group
+   (lambda ()
+     (type! b 0 ">> ")                             ; "one" now at 3..6, "two" at 7..10
+     (set-buffer-decorations! 'g '((7 . 10)) b)
+     (check-equal? (buffer-decorations 'g b) '((7 . 10)) "read inside the group")
+     (type! b 0 "# "))                             ; after the set: moves it on
+   b)
+  (check-equal? (text b) "# >> one two three")
+  (check-equal? (buffer-decorations 'g b) '((9 . 12)))
+  (check-equal? (buffer-substring 9 12 b) "two")
+  (undo! b)                                        ; the group is one step; the mark maps back with it
+  (check-equal? (text b) "one two three")
+  (check-equal? (buffer-decorations 'g b) '((4 . 7)))
+  (close! b))
+
+(both "sets are separate by name; setting again replaces; empty ranges make no mark" (engine)
+  (define b (tab "abcdefghij" engine))
+  (set-buffer-decorations! 'one '((0 . 2)) b)
+  (set-buffer-decorations! 'two '((5 . 9) (3 . 3)) b #:style (decoration-style #:underline 'wavy #:color 'error))
+  (check-equal? (buffer-decorations 'one b) '((0 . 2)))
+  (check-equal? (buffer-decorations 'two b) '((5 . 9)))
+  (check-equal? (buffer-decoration-names b) '(one two))
+  (set-buffer-decorations! 'one '((6 . 8) (1 . 3)) b)
+  (check-equal? (buffer-decorations 'one b) '((1 . 3) (6 . 8)) "replaced, and sorted")
+  (check-equal? (buffer-decoration-style 'one b) (decoration-style) "a wash in line-highlight by default")
+  (check-equal? (buffer-decoration-style 'two b) (hasheq 'kind 'extension 'underline 'wavy 'color 'error))
+  (check-false (buffer-decoration-style 'none b))
+  (check-equal? (buffer-decorations 'none b) '())
+  (clear-buffer-decorations! 'none b)              ; no such set: nothing
+  (clear-buffer-decorations! 'two b)
+  (check-equal? (buffer-decoration-names b) '(one))
+  (close! b))
+
+(both "wrong arguments are reported against the caller" (engine)
+  (define b (tab "short" engine))
+  (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! 'x '((2 . 99)) b)))
+  (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! 'x '((4 . 2)) b)))
+  (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! "x" '() b)))
+  (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! 'x '() b #:style (hasheq 'background 'match))))
+  (check-exn exn:fail:contract? (lambda () (decoration-style #:underline 'dotted)))
+  (check-equal? (buffer-decoration-names b) '() "nothing was set")
+  (close! b))
+
+(both "replacing the whole text (a reload) drops every range" (engine)
+  (define b (tab "keep these words" engine))
+  (set-buffer-decorations! 'r '((0 . 4) (5 . 10)) b)
+  (reload-buffer! b)
+  (pump)
+  (check-equal? (text b) "keep these words")
+  (check-equal? (buffer-decorations 'r b) '())
+  (close! b))
+
+(test-case "decorations refuse a tab that is not text"
+  (define b (open-file! (write-file! "refuse.kv" "a = 1\n")))
+  (check-false (text-buffer? b))
+  (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! 'x '() b)))
+  (check-exn exn:fail:contract? (lambda () (buffer-decorations 'x b)))
+  (close! b))
+
+;; ---- drawn ------------------------------------------------------------------------------------
+
+;; text%: the tab's own paint hooks draw a set's wash under the text and its underline over it.
+(test-case "on a text% tab a set is drawn: its wash and its underline"
+  (with-appearance 'light
+    (lambda ()
+      (define b (new-buffer! "ext-marks-paint"))
+      (send b insert "cat cat cat")
+      (send b set-modified #f)
+      (new editor-canvas% [parent (new frame% [label "ext-marks"])] [editor b])   ; never shown
+      (send b set-max-width 400)
+      (define (render) (render-bitmap 440 80 (lambda (dc) (send b print-to-dc dc 1)) #:background (token 'surface)))
+      (check-false (hash-has-key? (bitmap-colors (render)) (token-hex 'match)) "nothing set: no wash")
+      (set-buffer-decorations! 'p '((4 . 7)) b #:style (decoration-style #:background 'match #:underline 'line #:color 'accent))
+      (define bm (render))
+      (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'match)) "the wash")
+      (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'accent)) "the underline")
+      (check-false (send b is-modified?) "drawing is never an edit")
+      (clear-buffer-decorations! 'p b)
+      (check-false (hash-has-key? (bitmap-colors (render)) (token-hex 'match)) "cleared")
+      (send b set-modified #f)
+      (kill-buffer! b))))
+
+(test-case "paint-underline! draws a straight or a wavy line under each rectangle, and only there"
+  (for ([kind '(line wavy)])
+    (define bm (render-bitmap 60 20 (lambda (dc) (paint-underline! dc (list (list 5 2 40 12)) (token 'error) kind))
+                              #:background (token 'surface)))
+    (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'error)) (format "~a: drawn" kind))
+    (check-equal? (bitmap-pixel-hex bm 50 5) (token-hex 'surface) (format "~a: nothing past the rectangle" kind))))
+
+;; The engine: the set is the state's extension-marks field, whose provider the view draws.
+(define (pixels img)
+  (define s (send img get-backing-scale))
+  (define pw (inexact->exact (ceiling (* s (send img get-width)))))
+  (define ph (inexact->exact (ceiling (* s (send img get-height)))))
+  (define buf (make-bytes (* 4 pw ph)))
+  (send img get-argb-pixels 0 0 pw ph buf #f #f #:unscaled? #t)
+  buf)
+
+(test-case "in the engine a set is `mark` decorations in the state, and the view draws them"
+  (define frame (new frame% [label "ext-marks"]))
+  (define d (make-shared-doc (make-engine-state "The cat sat on the mat.\n")))
+  (define v (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 120)]))
+  (define plain (pixels (send v render-frame 500 120 1.0)))
+  (define style (decoration-style #:background 'line-highlight))
+  (doc-dispatch! d (make-transaction (shared-doc-state d) #:effects (list (ext-marks-set-effect 'e '((4 . 7)) style))))
+  (define ms (state-decorations-in (shared-doc-state d) 0 24))
+  (check-equal? (map decoration-spec ms) (list style) "the mark's spec is the set's style, not Find's 'match")
+  (check-not-equal? (pixels (send v render-frame 500 120 1.0)) plain "the view draws it")
+  (doc-dispatch! d (make-transaction (shared-doc-state d) #:effects (list (ext-marks-clear-effect 'e))))
+  (check-equal? (pixels (send v render-frame 500 120 1.0)) plain "cleared, the frame is as before"))
+
+(test-case "two sets and Find's marks are all given to the view"
+  (define s0 (make-engine-state "abcdefghij"))
+  (define s1 (apply-transaction s0 (make-transaction s0 #:effects (list (ext-marks-set-effect 'a '((0 . 2)) (decoration-style))
+                                          (ext-marks-set-effect 'b '((5 . 7)) (decoration-style #:underline 'wavy))))))
+  (check-equal? (length (state-decorations-in s1 0 10)) 2)
+  (check-equal? (state-ext-mark-names s1) '(a b))
+  (check-false (ext-marks-carry (make-editor-state "x")) "a state without the field carries nothing"))
+
+;; ---- document providers ---------------------------------------------------------------------------
+
+(test-case "a provider written only against rackmac/api: opens, shows its view, saves byte for byte"
+  (define p (write-file! "settings.kv" "name = Rackmac\n  # not a pair\ncolour=green\n"))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  (define d (current-document))
+  (check-true (is-a? d basic-document%))
+  (check-eq? (basic-document-of b) d)
+  (check-true (is-a? d document-view<%>))
+  (check-eq? (send b get-mode) 'kv-mode)
+  (check-equal? (send d document-text) "name\tRackmac\ncolour\tgreen" "the rows, as text")
+  (check-equal? (send b last-position) 0 "the tab holds no copy")
+  (check-true (send b is-locked?))
+  (check-true (is-a? (main-document-view) panel-view%) "the window shows its described view")
+  (check-eq? (send d current-view) (main-document-view))
+  (check-equal? (send (send (main-document-view) get-list) row-count) 2)
+  (check-false (send b is-modified?))
+  (check-false (send d can-do-edit-operation? 'paste))
+  (check-true (send d can-do-edit-operation? 'copy))
+  ;; the chrome over it: every command's state and every status segment, nothing raised or reported
+  (define errors '())
+  (parameterize ([error-reporter (lambda (who e) (set! errors (cons (list who (if (exn? e) (exn-message e) e)) errors)))])
+    (for ([c (in-list (all-commands))])
+      (command-enabled? c)
+      (command-checked? c))
+    (for ([sg (in-list (status-segments))])
+      (with-handlers ([exn:fail? (lambda (e) (set! errors (cons (list (status-segment-name sg) (exn-message e)) errors)))])
+        ((status-segment-thunk sg))))
+    (run-hook 'current-buffer-changed b)
+    (pump))
+  (check-equal? errors '() "nothing raised or was reported")
+  ;; unchanged, Save writes the file exactly as it was read
+  (check-true (save-buffer! b))
+  (check-equal? (file->string p) "name = Rackmac\n  # not a pair\ncolour=green\n")
+  ;; its action changes the model: modified, the view redrawn, and Save writes the model
+  (send (main-document-view) run-action-named! "Sort by Key")
+  (check-true (send b is-modified?))
+  (check-equal? (send d edit-version) 1)
+  (check-equal? (send d document-text) "colour\tgreen\nname\tRackmac")
+  (check-true (save-buffer! b))
+  (pump)
+  (check-false (send b is-modified?) "saved")
+  (check-equal? (file->string p) "colour = green\nname = Rackmac\n")
+  ;; a tab switch and back keeps the same view; closing releases it
+  (define other (tab "other" 'text%))
+  (pump)
+  (set-current-buffer! b)
+  (pump)
+  (check-eq? (main-document-view) (send d current-view))
+  (close! other)
+  (kill-buffer! b)
+  (pump)
+  (check-false (send d current-view) "released when the tab closed"))
+
+(test-case "a provider's tab that leaves its Language keeps the file's text"
+  (define p (write-file! "leave.kv" "b = 2\na = 1\n"))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  (define d (current-document))
+  (send d sort-by-key!)                            ; a change not yet saved
+  (send b set-mode! 'text-mode)                    ; as choosing Plain Text does
+  (pump)
+  (check-false (basic-document-of b) "the document went")
+  (check-equal? (send b get-text) "a = 1\nb = 2\n" "the tab holds the file as the codec writes it")
+  (check-false (send b is-locked?) "and can be typed in")
+  (check-true (send b is-modified?) "still unsaved")
+  (check-false (send d current-view) "its view was released")
+  (check-true (save-buffer! b))
+  (check-equal? (file->string p) "a = 1\nb = 2\n")
+  (kill-buffer! b))
+
+(test-case "basic-document%'s defaults: nothing to edit, a version, a read-only reason"
+  (define b (new-buffer! "basic"))
+  (define d (new basic-document% [tab b] [read-only "Shown for reading."]))
+  (check-equal? (send d document-text) "")
+  (check-equal? (list (send d get-start-position) (send d get-end-position)) '(0 0))
+  (check-false (send d find-string "x"))
+  (check-equal? (send d edit-version) 0)
+  (check-equal? (send d read-only-reason) "Shown for reading.")
+  (check-not-false (send d typing-refusal))
+  (send d changed!)
+  (check-equal? (send d edit-version) 1)
+  (check-true (send d is-modified?))
+  (send d set-modified #f)
+  (check-false (send d is-modified?))
+  (check-true (send b is-locked?) "the tab's own text is locked")
+  (send b set-modified #f)
+  (kill-buffer! b))
+
+(test-case "the provider names are exported with contracts"
+  (check-true (codec? (codec (lambda (b bs) (void)) (lambda (b) #""))))
+  (check-exn exn:fail:contract? (lambda () (codec (lambda (b) (void)) (lambda (b) #""))))
+  (check-exn exn:fail:contract? (lambda () (attach-document! (new-buffer! "x") 'not-a-document)))
+  (check-true (interface? document<%>))
+  (check-true (interface? document-view<%>)))
+
+;; ---- unloading (last: the example's commands are gone after it) -----------------------------------
+
+(test-case "unloading the extension clears its sets in every open tab, on either engine, and removes its commands"
+  (define tabs (for/list ([engine '(text% engine)]) (tab "word word" engine)))
+  (for ([b (in-list tabs)])
+    (set-current-buffer! b)
+    (set-buffer-selection! 0 4 b)
+    (run-command 'example-highlight-selection)
+    (check-equal? (buffer-decorations 'example-highlights b) '((0 . 4) (5 . 9)))
+    (set-buffer-decorations! 'not-theirs '((0 . 1)) b))
+  (unload-extension! bookmark-ext)
+  (for ([b (in-list tabs)])
+    (check-equal? (buffer-decorations 'example-highlights b) '() "its set is gone")
+    (check-equal? (buffer-decorations 'not-theirs b) '((0 . 1)) "another's set stays")
+    (close! b))
+  (check-false (find-command 'example-highlight-selection)))
