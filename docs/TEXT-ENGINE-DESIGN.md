@@ -685,6 +685,22 @@ line functions, and markers kept by the `after-insert`/`after-delete` overrides 
 start using the final names before the engine exists. What `text%` cannot honour (`replace` decorations over editable text,
 several selections) arrives with Phase 3.
 
+**As built (#547, Wave D's D1).** `rackmac/api` has `add-transaction-filter!`, `add-transaction-listener!` (and their
+`remove-` forms), `register-state-field!` and `define-state-field`, `state-field-value`, `buffer-field-value` and
+`set-buffer-field-value!`, with the readers a filter needs (`transaction-ranges`, `transaction-user-event`,
+`transaction-map-position`, `state-substring`, `editor-state-length`, `text-engine-buffer?`); contracts in
+`buffer-api.rkt`. `text-engine/ext-transactions.rkt` registers one filter, one listener and one field for every
+plain-text state and consults a live registry, so what an extension adds applies to tabs already open and goes with it
+on unload. Choices: a filter only lets an edit through or refuses it (`#f`, or a string the status bar shows); rewriting
+waits until `doc-dispatch!` tells views and watchers the filtered transaction. Filters see a person's or a command's
+edits, not Undo, Redo or a change kept out of undo. A filter, listener or field update that raises is reported in
+Messages and skipped, never losing the keystroke; filters together, and listeners together, have a budget per
+transaction (4 ms), and the slowest over it is named by its extension, at most once a minute. An edit group is filtered
+as one edit at its end. **On `text%` tabs** none of this runs (their edits are text%'s, one insertion or deletion at a
+time, with no states): the first edit to such a tab while any are registered says so once in Messages, and
+`buffer-field-value` and `set-buffer-field-value!` raise. What `text%` honours is the `'text-edited` hook, for side
+effects. The example is `docs/examples/protected-passages.rkt`.
+
 ## 8. The plan
 
 Each phase ends with something that works and is useful even if the next one never happens.

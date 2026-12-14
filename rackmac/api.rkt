@@ -50,6 +50,17 @@
          ;; extension styles, mapped through edits, drawn by the view, on either engine
          decoration-style decoration-style? register-decoration-set! set-buffer-decorations! clear-buffer-decorations!
          buffer-decorations buffer-decoration-style buffer-decoration-names
+         ;; transaction filters, listeners and state fields (buffer-api.rkt; TEXT-ENGINE-DESIGN §4.4, §7;
+         ;; #547), on tabs in the text engine only: a filter (state transaction) -> #f or a string
+         ;; refuses an edit and must be pure; a listener (old-state new-state transaction) runs after a
+         ;; commit and is the only place side effects belong; a field is a value each engine tab's state
+         ;; carries, with a pure update. Contracts are in buffer-api.rkt. On a text% tab they do not
+         ;; run (said once per tab in Messages) and the per-tab calls raise.
+         text-engine-buffer? editor-state? editor-state-length state-substring
+         transaction? transaction-ranges transaction-user-event transaction-map-position
+         add-transaction-filter! remove-transaction-filter! add-transaction-listener! remove-transaction-listener!
+         state-field? state-field-name register-state-field! define-state-field state-field-value
+         buffer-field-value set-buffer-field-value!
          ;; document providers (PLATFORM-DESIGN §10.3): a Language's codec attaches a document to a tab,
          ;; whose view frame.rkt shows in the editor's place. The interfaces state what core sends; a
          ;; provider starts from basic-document% (basic-document.rkt) and overrides what it does.
@@ -104,6 +115,11 @@
           [basic-document-of (-> (is-a?/c buffer%) (or/c (is-a?/c basic-document%) #f))]))
 
 (define (buffer-document b) (core:buffer-document b))
+
+;; (define-state-field id #:init init #:update update) defines id as a state field named 'id,
+;; registered with the extension loading now (register-state-field!).
+(define-syntax-rule (define-state-field id #:init init #:update update)
+  (define id (register-state-field! 'id #:init init #:update update)))
 (define (attach-document! b d) (core:attach-document! b d))
 (define (detach-document! b) (core:detach-document! b))
 

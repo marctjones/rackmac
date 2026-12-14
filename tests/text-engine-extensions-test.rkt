@@ -9,14 +9,15 @@
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/find-marks.rkt"
          "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/ext-marks.rkt"
          "../rackmac/text-engine/structure.rkt"     ; S2 (#555): the structure field, priority 100
+         (only-in "../rackmac/text-engine/ext-transactions.rkt" ext-transactions-extension)
          "../rackmac-text/main.rkt")
 
 (test-case "the registered plain-text extensions, in the order make-engine-state used to list them"
   (check-equal? (engine-extension-names 'plain-text)
-                '(history folds find-marks spelling extension-marks structure))
+                '(history folds find-marks spelling extension-marks structure extension-transactions))
   (define exts (engine-extensions 'plain-text))
   (check-equal? (cdr exts) (list fold-extension find-marks-extension spell-marks-extension ext-marks-extension
-                                structure-extension)))
+                                structure-extension ext-transactions-extension)))
 
 (test-case "a state made by make-engine-state has every registered field"
   (define s (make-engine-state "hello\n"))
@@ -39,7 +40,8 @@
   (register-engine-extension! 'test-kind 'b1 'eb1* #:priority 20)       ; replaces, keeps its tie place
   (check-equal? (engine-extensions 'test-kind) '(ea eb1* eb2 ec))
   (check-equal? (engine-extension-names 'other-kind) '())
-  (check-equal? (engine-extension-names 'plain-text) '(history folds find-marks spelling extension-marks structure)))
+  (check-equal? (engine-extension-names 'plain-text)
+                '(history folds find-marks spelling extension-marks structure extension-transactions)))
 
 (test-case "a registration made after states exist reaches only later states"
   (define before (make-engine-state "x"))
