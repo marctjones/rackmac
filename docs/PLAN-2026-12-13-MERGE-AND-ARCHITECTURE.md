@@ -320,7 +320,11 @@ not exist yet; this plan files nothing.
 - **Owner question 10 is decided:** a Language with no structure provider gets paragraphs (S2).
 - **D3 merged** (`71704b3`, TEXT-ENGINE-DESIGN §5.1). Owner, 2026-12-13: Undo works across both panes of a split
   (one history per document); Source and Formatted are chosen per pane. §5.1's questions 3 and 4 are open.
-- **Merged:** D3 `71704b3`, S1 `2d6c764`, D0 `a2bdb3e` (issues closed, sessions archived). **Started from `a2bdb3e`:**
+- **Merged:** D3 `71704b3`, S1 `2d6c764`, D0 `a2bdb3e` (issues closed, sessions archived).
+  Then D4 `8dcfdaa` (#549 fixed), #556's flaky render fix `fa63733`, S2 `0f59a97`, D1 `4da5b5c` (at the merge
+  `extension-transactions` moved to priority 110, after the structure field's 100), D2 `63e47fd` (a Racket thread
+  suffices for a 100 MB backup; no place). D1's follow-ups are #558. **Started:** D5b part 1 (#557, the CSV and TSV
+  provider) and S3 (#559). Next: D5a after S3; S4 if a session is free; D5b part 2 after D5a and #557. **Started from `a2bdb3e`:**
   D1 (#547), D2 (#554), S2 (#555); D4 (#553) still running. #548: a real click on a Quick Open row works (owner), so
   the live check's synthetic click was the likely cause; Search Library and the Command Palette are to be clicked
   live after D4. D1 and S2 may each add one require line to `text-engine/document.rkt`, which D2 owns (D0's registry
