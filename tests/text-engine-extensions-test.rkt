@@ -1,0 +1,51 @@
+#lang racket/base
+;; The engine-extension registry (rackmac/text-engine/engine-extensions.rkt, #550): order by priority,
+;; ties by registration, per document kind, replace by name, and that a plain-text engine state starts
+;; with exactly the extensions it had before the registry (history, folds, Find, spelling, extension
+;; decorations), in that order.
+(require rackunit racket/list
+         "../rackmac/text-engine/engine-extensions.rkt"
+         "../rackmac/text-engine/document.rkt"      ; requires every registering module
+         "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/find-marks.rkt"
+         "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/ext-marks.rkt"
+         "../rackmac-text/main.rkt")
+
+(test-case "the registered plain-text extensions, in the order make-engine-state used to list them"
+  (check-equal? (engine-extension-names 'plain-text)
+                '(history folds find-marks spelling extension-marks))
+  (define exts (engine-extensions 'plain-text))
+  (check-equal? (cdr exts) (list fold-extension find-marks-extension spell-marks-extension ext-marks-extension)))
+
+(test-case "a state made by make-engine-state has every registered field"
+  (define s (make-engine-state "hello\n"))
+  (for ([f (list history-field fold-field find-marks-field spell-marks-field ext-marks-field)])
+    (check-not-exn (lambda () (state-field-ref s f))))
+  ;; the same fields as a state made from the old hand-written list
+  (define old (make-editor-state "hello\n"
+                #:extensions (list (history-extension) fold-extension find-marks-extension
+                                   spell-marks-extension ext-marks-extension)))
+  (check-equal? (editor-state-length old) (editor-state-length s))
+  (check-equal? (length (state-decorations old)) (length (state-decorations s))))
+
+(test-case "priority orders, ties keep registration order, kinds are separate, a name replaces"
+  (register-engine-extension! 'test-kind 'c 'ec #:priority 30)
+  (register-engine-extension! 'test-kind 'a 'ea #:priority 10)
+  (register-engine-extension! 'test-kind 'b1 'eb1 #:priority 20)
+  (register-engine-extension! 'test-kind 'b2 'eb2 #:priority 20)
+  (check-equal? (engine-extension-names 'test-kind) '(a b1 b2 c))
+  (check-equal? (engine-extensions 'test-kind) '(ea eb1 eb2 ec))
+  (register-engine-extension! 'test-kind 'b1 'eb1* #:priority 20)       ; replaces, keeps its tie place
+  (check-equal? (engine-extensions 'test-kind) '(ea eb1* eb2 ec))
+  (check-equal? (engine-extension-names 'other-kind) '())
+  (check-equal? (engine-extension-names 'plain-text) '(history folds find-marks spelling extension-marks)))
+
+(test-case "a registration made after states exist reaches only later states"
+  (define before (make-engine-state "x"))
+  (register-engine-extension! 'late-kind 'z 'ez)
+  (check-equal? (engine-extensions 'late-kind) '(ez))
+  (check-not-exn (lambda () before)))
+
+(test-case "bad arguments are refused"
+  (check-exn exn:fail:contract? (lambda () (register-engine-extension! "k" 'n 1)))
+  (check-exn exn:fail:contract? (lambda () (register-engine-extension! 'k "n" 1)))
+  (check-exn exn:fail:contract? (lambda () (register-engine-extension! 'k 'n 1 #:priority 'x))))

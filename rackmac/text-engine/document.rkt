@@ -13,7 +13,7 @@
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base
-         "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt"
+         "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
@@ -23,12 +23,13 @@
          (only-in "../command.rkt" find-command command-enabled? run-command/safe))
 (provide engine-document% engine-document-of make-engine-state engine-view-font)
 
-;; A state with the extensions a plain-text document has: undo (typing within 500 ms joins a step),
-;; folds (the view draws them; none are made yet), Find's matches (find-marks.rkt), spell check's misspellings
-;; and extensions' decorations (ext-marks.rkt).
+;; A state with the extensions registered for plain text (engine-extensions.rkt): undo (typing within
+;; 500 ms joins a step), folds (the view draws them; none are made yet), Find's matches, spell check's
+;; misspellings and extensions' decorations. Nothing is listed here: each feature registers itself,
+;; and the requires above (find-marks.rkt, spell-marks.rkt, ext-marks.rkt, layout.rkt) are what make
+;; sure it has, before any state is made. A new feature's module is required here too.
 (define (make-engine-state str)
-  (make-editor-state str #:extensions (list (history-extension) fold-extension find-marks-extension
-                                             spell-marks-extension ext-marks-extension)))
+  (make-editor-state str #:extensions (engine-extensions 'plain-text)))
 
 ;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
 (define (engine-view-font #:code? [code? #f])
