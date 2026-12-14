@@ -269,12 +269,12 @@
 
 ;; ---- what stays gated ------------------------------------------------------------------------
 
-(both "zoom, printing and spell check ask for a text%; Find's highlights go into an engine tab's state" (engine)
+(both "zoom and printing ask for a text%; spell check and Find's highlights go into an engine tab's state" (engine)
   (define b (tab "find me, find me" engine))
   (check-equal? (enabled? 'zoom-in) (eq? engine 'text%) "the engine's view does not zoom yet")
   (check-equal? (enabled? 'zoom-reset) (eq? engine 'text%))
   (check-true (enabled? 'print-document))
-  (check-equal? (enabled? 'check-document-now) (eq? engine 'text%) "spell check reads a text%, until step 3")
+  (check-true (enabled? 'check-document-now) "spell check works on both (an engine tab's on a worker: tests/text-engine-spell-test.rkt)")
   (when (eq? engine 'engine)
     (run-command 'print-document)                 ; the document's own print-document!: a message
     (define d (current-document))

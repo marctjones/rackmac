@@ -11,18 +11,30 @@
 ;; step), a sideways scroll when unwrapped, and `appearance-changed!` for a light or dark change.
 ;; Not here: input-method composition shown inline (criterion 3 of §6), several selections.
 ;;
+;; Marks: every provider's `mark` decorations are drawn, each by its spec (mark-style.rkt): Find's
+;; 'match (a wash; the current match a stronger wash and an outline), 'spelling (a wavy underline in
+;; `error`), or a mark-style an extension makes (a background wash, a straight or wavy underline,
+;; each a ui/tokens.rkt role). Washes go under the text, underlines over it.
+;;
+;; A right-click (or a Control-click) selects the word under the pointer unless it lands in the
+;; selection, then calls the handler given to `set-view-context-handler!` (by ui/context-menu.rkt,
+;; which builds the app's context menu), so the view itself never names a command.
+;;
 ;; Keys: the view takes the keys that move and edit (letters, Return, Backspace and Delete, the
 ;; arrows with Shift, Option and Command, Home, End, Page Up and Down). Any other key with Command,
 ;; Control or Option goes to `on-key`, which the app uses to run its commands (Save, Undo, Copy),
 ;; so the view never names a command.
 (require racket/class racket/gui/base racket/list racket/file
-         "layout.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
+         "layout.rkt" "mark-style.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
+         (only-in "spell-marks.rkt" spell-marks-extension)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          "../text-lib.rkt")
 (provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
          open-state string->state
-         text-view% view-font
-         view-clipboard-writer view-clipboard-reader word-boundary)
+         text-view% view-font view-context-handler set-view-context-handler!
+         view-clipboard-writer view-clipboard-reader word-boundary
+         ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
+         spell-marks-extension)
 
 ;; ---- the shared document ----------------------------------------------------------------------
 
@@ -54,6 +66,16 @@
   (make-editor-state (bytes->text (file->bytes path)) #:extensions (list (history-extension) fold-extension)))
 (define (string->state str)
   (make-editor-state str #:extensions (list (history-extension) fold-extension)))
+
+;; What a right-click on a view does after it has placed the selection: (view x y) -> any, or #f
+;; for nothing. ui/context-menu.rkt sets it to pop up the app's context menu for the view's tab.
+;; A plain variable, not a parameter: it is set once, at load, for every thread.
+(define context-handler #f)
+(define (view-context-handler) context-handler)
+(define (set-view-context-handler! f) (set! context-handler f))
+(define (context-click-event? e)
+  (or (send e button-down? 'right)
+      (and (eq? (system-type 'os) 'macosx) (send e button-down? 'left) (send e get-control-down))))
 
 ;; The clipboard, as parameters so tests never touch the system's.
 (define view-clipboard-writer
@@ -96,9 +118,10 @@
 ;; ---- the view ---------------------------------------------------------------------------------
 
 ;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, its caret's x
-;; or #f, and its marks: a (list x0 x1 style) for each `mark` decoration on it, style 'match or
-;; 'match-current (see mark-spans). Two equal specs draw the same pixels, which is what lets a frame
-;; after an edit draw only the rows whose spec changed (a change to the marks alone included).
+;; or #f, and its marks: a (list x0 x1 style) for each `mark` decoration on it, style 'match,
+;; 'match-current or a mark-style (see mark-spans). Two equal specs draw the same pixels, which is
+;; what lets a frame after an edit draw only the rows whose spec changed (a change to the marks
+;; alone included).
 (struct spec (y parts sel caret marks) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
@@ -220,9 +243,10 @@
                               #:when (< (+ pad-y (* i lh) (- top-px)) h))
                      r))
       (define marks (visible-marks L rows))
-      ;; the current match: the selection is exactly on a match (as find-highlight.rkt tells it on
-      ;; a text%); it is drawn as that match, not as a selection
-      (define current? (and (< sf st) (for/or ([m (in-list marks)]) (and (= (car m) sf) (= (cadr m) st)))))
+      ;; the current match: the selection is exactly on one of Find's matches (as find-highlight.rkt
+      ;; tells it on a text%); it is drawn as that match, not as a selection. Only Find's: a word
+      ;; selected exactly on a misspelling (or an extension's mark) is still drawn selected.
+      (define current? (and (< sf st) (for/or ([m (in-list marks)]) (and (eq? (caddr m) 'match) (= (car m) sf) (= (cadr m) st)))))
       (for/list ([r (in-list rows)] [i (in-naturals)])
         (define y (+ pad-y (* i lh) (- top-px)))
         (define r-end (or (row-next r) (text-length (lay-text L))))
@@ -248,15 +272,20 @@
          (for/list ([d (in-list (state-decorations-in (shared-doc-state doc) from (max to (add1 from))))]
                     #:when (eq? (decoration-kind d) 'mark))
            (list (decoration-from d) (decoration-to d) (decoration-spec d)))]))
-    ;; Row r's marks: a mark whose spec is 'match (Find's) is 'match-current when the selection is
-    ;; exactly on it; any other spec is drawn as a 'match wash for now (spell check, step 4 of §8's
-    ;; Phase 3, brings its own style).
+    ;; Row r's marks, each with its style (mark-style.rkt's spec->mark-style): a mark whose spec is
+    ;; 'match (Find's) is 'match-current when the selection is exactly on it. An underline stops at
+    ;; the row's last character: unlike a wash, it does not reach past a line break.
     (define (mark-spans L r r-end marks sf st)
       (for*/list ([m (in-list marks)]
-                  [sp (in-value (span L r r-end (car m) (cadr m)))]
+                  [style (in-value (let ([s (spec->mark-style (caddr m))])
+                                     (if (and (eq? s 'match) (= (car m) sf) (= (cadr m) st)) 'match-current s)))]
+                  [sp (in-value (if (and (mark-style? style) (not (mark-style-background style)))
+                                    (span L r r-end (car m) (min (cadr m) (row-text-end r r-end)))
+                                    (span L r r-end (car m) (cadr m))))]
                   #:when sp)
-        (list (car sp) (cdr sp)
-              (if (and (eq? (caddr m) 'match) (= (car m) sf) (= (cadr m) st)) 'match-current 'match))))
+        (list (car sp) (cdr sp) style)))
+    ;; Where row r's text ends: before its line break, when it ends at one.
+    (define (row-text-end r r-end) (if (and (row-hard? r) (row-next r)) (sub1 r-end) r-end))
 
     (define (paint-rows g w specs y0 y1)
       (define lh (line-h))
@@ -275,6 +304,7 @@
         (paint-marks! g (spec-marks sp) x0 y lh)
         (when sel (fill-rect! g (token 'selection) (+ x0 (car sel)) y (- (cdr sel) (car sel)) lh))
         (draw-row-parts! g (spec-parts sp) x0 y lh ink quiet)
+        (paint-underlines! g (spec-marks sp) x0 y lh)
         (when (spec-caret sp) (fill-rect! g ink (+ x0 (spec-caret sp)) y 2 lh)))
       ;; the top inset stays the ground: rows scroll under it; so does the left one when scrolled
       (fill-rect! g (token 'surface) 0 0 w pad-y)
@@ -286,15 +316,44 @@
     (define (paint-marks! g marks x0 y lh)
       (for ([m (in-list marks)])
         (define x (+ x0 (car m))) (define w (- (cadr m) (car m)))
+        (define style (caddr m))
         (when (> w 0)
-          (fill-rect! g (token (caddr m)) x y w lh)
-          (when (eq? (caddr m) 'match-current)
+          (cond [(symbol? style) (fill-rect! g (token style) x y w lh)]
+                [(mark-style-background style) (fill-rect! g (token (mark-style-background style)) x y w lh)])
+          (when (eq? style 'match-current)
             (define ink (token 'warning))
             ;; the sides just outside the match, so they cut no letter; top and bottom inside the band
             (fill-rect! g ink (- x 2) y (+ w 4) 2)
             (fill-rect! g ink (- x 2) (+ y lh -2) (+ w 4) 2)
             (fill-rect! g ink (- x 2) y 2 lh)
             (fill-rect! g ink (+ x w) y 2 lh)))))
+
+    ;; Underlines over the text, inside the row's band: just under the text's bottom (through the
+    ;; descenders, as other Mac apps draw a misspelling), a straight line 1 px or a wave 2 px high
+    ;; (troughs on that line, crests 2 px above), in the token's exact color (unsmoothed).
+    (define text-bottom #f)
+    (define (underline-y y lh)
+      (unless text-bottom
+        (define-values (w th d a) (text-extent (measure-gfx) "Xg" font))
+        (set! text-bottom (+ (lay-text-dy (current-layout)) th)))
+      (min (+ y lh -1) (+ y (exact-round* text-bottom) 1)))
+    (define (paint-underlines! g marks x0 y lh)
+      (for ([m (in-list marks)]
+            #:when (and (mark-style? (caddr m)) (mark-style-underline (caddr m))))
+        (define style (caddr m))
+        (define x (+ x0 (car m))) (define x1 (+ x0 (cadr m)))
+        (define uy (underline-y y lh))
+        (define color (token (mark-style-underline-color style)))
+        (when (> x1 x)
+          (case (mark-style-underline style)
+            [(straight) (fill-rect! g color x uy (- x1 x) 1)]
+            [else
+             (gfx-set-smoothing! g 'unsmoothed)
+             (for ([xa (in-range x x1 2)] [i (in-naturals)])
+               (define xb (min x1 (+ xa 2)))
+               (define-values (ya yb) (if (even? i) (values uy (- uy 2)) (values (- uy 2) uy)))
+               (stroke-line! g color 1 xa ya xb yb))
+             (gfx-set-smoothing! g 'aligned)]))))
 
     ;; ---- the frame ----
     ;; The image is two rows taller than the view, so that no row the view shows is cut by the
@@ -350,7 +409,7 @@
       (vector-set! frames 1 old)
       (set! shift 0)
       new)
-    (define/public (invalidate!) (set! shift #f))
+    (define/public (invalidate!) (set! shift #f) (set! text-bottom #f))
     ;; The light or dark appearance changed: the next frame is drawn whole, in the new colors.
     (define/public (appearance-changed!) (invalidate!) (refresh))
     ;; The ys of the rows whose spec differs from the last frame's at the same y, and where a row
@@ -644,8 +703,33 @@
          (define (le q) (let ([r (row-containing L q rows-cache)]) (or (row-next r) (text-len))))
          (if (< p anchor) (set-selection! (le anchor) (ls p)) (set-selection! (ls anchor) (le p)))]
         [else (set-selection! anchor p)]))
+    ;; A right-click at pos: the word there is selected, unless pos is in the selection (so Cut and
+    ;; Copy act on all of it), as buffer.rkt's context-click-at! does on text%. For tests.
+    (define/public (context-click-at! pos)
+      (define-values (sf st) (get-selection))
+      (unless (and (< sf st) (<= sf pos st))
+        (define t (editor-state-text (shared-doc-state doc)))
+        (define len (text-length t))
+        (define in-word? (or (and (< pos len) (word-char? (text-char-ref t pos)))
+                             (and (> pos 0) (word-char? (text-char-ref t (sub1 pos))))))
+        (cond
+          [in-word?
+           (define p (if (and (< pos len) (word-char? (text-char-ref t pos))) pos (sub1 pos)))
+           (define-values (a b) (word-around t p))
+           (set-selection! a b)]
+          [else (set-caret! pos)])))
     (define/override (on-event e)
       (define-values (w h) (get-client-size))
+      (case (and (context-click-event? e) 'context-click)
+        [(context-click)
+         (send this focus)
+         (context-click-at! (position-at (send e get-x) (send e get-y)))
+         (damage!)
+         (refresh)
+         (define handler (view-context-handler))
+         (when handler (handler this (send e get-x) (send e get-y)))]
+        [else (on-mouse-event e w h)]))
+    (define (on-mouse-event e w h)
       (case (send e get-event-type)
         [(left-down)
          (send this focus)
@@ -679,4 +763,5 @@
         [else (void)]))))
 
 (define (exact-ceiling* x) (inexact->exact (ceiling x)))
+(define (exact-round* x) (inexact->exact (round x)))
 (define (exact-floor* x) (inexact->exact (floor x)))
