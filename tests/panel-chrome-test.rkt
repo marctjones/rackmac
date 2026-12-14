@@ -150,6 +150,42 @@
           (dominant-color bm)))))
   (check-not-equal? (first dominants) (third dominants) "light and dark differ"))
 
+;; ---- list-control%'s two additions for panels (ui/controls/list.rkt) --------------------------------
+
+(test-case "list-control%: Select All draws every row selected; depths indent the first column; both off by default"
+  (with-appearance 'light
+    (lambda ()
+      (define rows '("Alpha" "Beta" "Gamma"))
+      (define (render sel all? depths)
+        (render-bitmap 200 120 #:background (token 'surface)
+                       (lambda (dc) (draw-list dc 200 120 rows 0 sel #f plain-state #:all? all? #:depths depths))))
+      (define rh (list-row-height))
+      (define (row-y i) (+ 1 4 (* i rh) (quotient rh 2)))
+      (define sel-hex (token-hex 'selection 'light))
+      (define plain (render 1 #f #f))
+      (check-equal? (bitmap-pixel-hex plain 150 (row-y 0)) (token-hex 'surface 'light) "one row selected: the first is not")
+      (check-equal? (bitmap-pixel-hex plain 150 (row-y 1)) sel-hex)
+      (define all (render #f #t #f))
+      (for ([i 3]) (check-equal? (bitmap-pixel-hex all 150 (row-y i)) sel-hex (format "row ~a drawn selected" i)))
+      ;; the indented row's text starts list-indent further right
+      (define (first-ink bm i)
+        (for/first ([x (in-range 2 200)] #:unless (equal? (bitmap-pixel-hex bm x (row-y i)) (token-hex 'surface 'light))) x))
+      (define deep (render #f #f '(0 0 1)))
+      (check-equal? (first-ink deep 0) (first-ink plain 0) "depth 0 is where it was")
+      (check-true (>= (- (first-ink deep 2) (first-ink (render #f #f #f) 2)) 12) "depth 1 is indented")))
+  (define f (new frame% [label "list"] [width 200] [height 200]))
+  (define-values (cb seen) (let ([log '()]) (values (lambda (c e) (set! log (cons (send e get-event-type) log))) (lambda () log))))
+  (define l (new list-control% [parent f] [choices '("a" "b")] [callback cb]))
+  (send l select-all!)
+  (check-true (send l all-selected?))
+  (check-equal? (seen) '() "Select All is quiet")
+  (send l set-selection 1)
+  (check-false (send l all-selected?) "setting the selection ends Select All")
+  (send l select-all!)
+  (send l set '("c"))
+  (check-false (send l all-selected?) "new rows end it too")
+  (check-equal? (send l get-depth 0) 0 "no depths: every row at depth 0"))
+
 ;; ---- #549: Command keys from a panel reach the document's keymap ----------------------------------
 
 (define-runtime-path root "..")

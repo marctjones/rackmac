@@ -4,7 +4,7 @@
 ;; docs/TEXT-ENGINE-DESIGN.md §8, "The chrome", step 5), in the right-hand slot, a dialog, or a
 ;; document provider's tab:
 ;;
-;;   a title, the rows (a table-control%: one column for a list view, headed columns for a table
+;;   a title, the rows (a list-control%: one column for a list view, headed columns for a table
 ;;   or a tree, a tree's children indented under their parent), the selected row's detail (a
 ;;   read-only text block), a note line, and one button per action, enabled for the selected row
 ;;   and hidden when the action's #:shown? says the document's format cannot store it.
@@ -29,7 +29,7 @@
          (only-in "../editor.rkt" current-buffer)
          (only-in "../input.rkt" dispatch-key-event)
          "bench-table.rkt" (only-in "tokens.rkt" token)
-         "controls/main.rkt" "controls/table.rkt" "controls/text-block.rkt")
+         "controls/main.rkt" "controls/text-block.rkt")
 
 ;; A document view reads an open tab before the file, as the settings file does.
 (document-text-reader text-first-read)
@@ -60,7 +60,7 @@
 (define later-column-width 110)
 
 (define panel-list%
-  (class* (command-keys-mixin table-control%) (list-projection<%>)
+  (class* (command-keys-mixin list-control%) (list-projection<%>)
     (init-field view title [on-change void] [on-default void])
     (define ncols (length (view-columns view)))
     (define entries (vector))     ; (cons depth row) in display order; empty when no rows
@@ -71,14 +71,13 @@
     ;; what they leave, as Finder's Name column does (the Comments panel truncated its comments while
     ;; "By" took the width).
     (super-new [columns (if (eq? (view-kind view) 'list) #f (view-columns view))]
-               [ncols ncols]
                [fixed (build-list (max 0 (sub1 ncols)) (lambda (_) later-column-width))]
                [empty (view-empty view)]
                [callback (lambda (c e)
                            (case (send e get-event-type)
                              [(list-box-dclick) (on-default)]
                              [else (on-change)]))])
-    (inherit set-entries! get-selection set-selection select-all! all-selected?)
+    (inherit set get-selection set-selection select-all! all-selected?)
     (define/override (on-focus on?) (when on? (note-projection-focus! this)) (super on-focus on?))
 
     (define (cells d+r)
@@ -89,7 +88,8 @@
     (define/public (reload!)
       (define kept (let ([r (selected-row)]) (and r (row-key r))))
       (set! entries (list->vector (flatten-rows (filter keep? ((view-rows view))))))
-      (set-entries! (for/list ([d+r (in-vector entries)]) (cons (car d+r) (cells d+r))))
+      (set (for/list ([d+r (in-vector entries)]) (cells d+r))
+           (for/list ([d+r (in-vector entries)]) (car d+r)))
       (when kept (select-index! (index-of-key kept))))
 
     (define (index-of-key key)
