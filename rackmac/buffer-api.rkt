@@ -28,13 +28,17 @@
 ;;
 ;; These are the first exports of the API checked by contracts (racket/contract), so a wrong argument
 ;; is reported against the extension that passed it, not inside Rackmac.
-(require racket/class racket/contract
+(require racket/class racket/contract racket/string
          "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt"
          (only-in "text-lib.rkt" changes-map-pos)
          (only-in "owner.rkt" register-undo!)
          "extension-marks.rkt"
          (only-in "text-engine/ext-marks.rkt" ext-marks-set-effect ext-marks-clear-effect
-                  state-ext-mark-ranges state-ext-mark-names state-ext-mark-style))
+                  state-ext-mark-ranges state-ext-mark-names state-ext-mark-style)
+         (prefix-in x: "text-engine/ext-transactions.rkt")
+         (only-in "text-lib.rkt" editor-state? editor-state-length editor-state-text text-ref-string
+                  transaction? transaction-changes transaction-doc-changed? transaction-annotation
+                  user-event-annotation changes-replacements))
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -79,7 +83,26 @@
   [clear-buffer-decorations! (->* (symbol?) (any/c) void?)]
   [buffer-decorations (->* (symbol?) (any/c) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
   [buffer-decoration-style (->* (symbol?) (any/c) (or/c decoration-style? #f))]
-  [buffer-decoration-names (->* () (any/c) (listof symbol?))]))
+  [buffer-decoration-names (->* () (any/c) (listof symbol?))]
+  ;; transaction filters, listeners and state fields (below): tabs in the text engine only
+  [text-engine-buffer? (-> any/c boolean?)]
+  [editor-state? (-> any/c boolean?)]
+  [editor-state-length (-> editor-state? exact-nonnegative-integer?)]
+  [state-substring (-> editor-state? exact-nonnegative-integer? exact-nonnegative-integer? string?)]
+  [transaction? (-> any/c boolean?)]
+  [transaction-ranges (-> transaction? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+  [transaction-user-event (-> transaction? (or/c symbol? #f))]
+  [transaction-map-position (->* (transaction? exact-nonnegative-integer?) (#:side (or/c 'before 'after)) exact-nonnegative-integer?)]
+  [add-transaction-filter! (->* (symbol? (-> editor-state? transaction? any/c)) (#:priority real?) void?)]
+  [remove-transaction-filter! (-> symbol? void?)]
+  [add-transaction-listener! (->* (symbol? (-> editor-state? editor-state? transaction? any)) (#:priority real?) void?)]
+  [remove-transaction-listener! (-> symbol? void?)]
+  [state-field? (-> any/c boolean?)]
+  [state-field-name (-> state-field? symbol?)]
+  [register-state-field! (->* (symbol? #:init any/c #:update (-> any/c transaction? editor-state? any/c)) (#:priority real?) state-field?)]
+  [state-field-value (-> editor-state? state-field? any/c)]
+  [buffer-field-value (->* (state-field?) (any/c) any/c)]
+  [set-buffer-field-value! (->* (state-field? any/c) (any/c) void?)]))
 
 ;; ---- which buffers, and the two engines ------------------------------------------------------
 ;; A buffer argument is a tab (a buffer%) or, as `(current-document)` gives it, its document. The
@@ -152,7 +175,12 @@
   (check-range 'replace-range! x start end)
   (cond
     [(edit-refused? x start end str) #f]
-    [(engine? x) (send x text-replace! start end str)]
+    [(engine? x)
+     ;; an extension's transaction filter may refuse it: then the text is not changed. Inside an edit
+     ;; group the edits are filtered together at the group's end, so here it counts as made.
+     (define v (send x edit-version))
+     (and (send x text-replace! start end str)
+          (or (send x in-edit-group?) (and (= start end) (string=? str "")) (> (send x edit-version) v)))]
     [else
      (call-with-edit-group
       (lambda ()
@@ -417,3 +445,100 @@
   (if (engine? x) (state-ext-mark-names (send x current-state)) (text%-mark-names x)))
 
 (module+ test-internals (provide map-position))
+
+;; ---- transaction filters, listeners and state fields (docs/TEXT-ENGINE-DESIGN.md §4.4, §7; #547) ----
+;; text-engine/ext-transactions.rkt keeps them and runs them on every tab in the text engine.
+;;
+;; A filter is (state transaction) -> #f, or a string, to refuse the edit (the string tells the
+;; person why, in the status bar), anything else to let it through. It must be pure: it may run for an
+;; edit another filter then refuses, and it runs on every keystroke, within a budget (a few ms for all
+;; the extensions' filters together; one over it is named in Messages). Filters see the edits a person
+;; or a command makes, not Undo or Redo, and not a page the app writes or a file reloaded. They cannot
+;; rewrite an edit yet, only let it through or refuse it. A listener is (old-state new-state
+;; transaction) -> any, run after every committed change to the text, Undo and Redo included: the
+;; only place side effects belong (logging, an index, a sidebar). A filter or listener that raises
+;; is reported in Messages and skipped; the keystroke is never lost.
+;;
+;; A state field is a value every engine tab's state carries: #:init (a value, or a procedure of the
+;; state) and #:update, (old-value transaction new-state) -> new-value, pure, run for every
+;; transaction (a selection move too: return old-value when nothing concerns the field). An update
+;; that raises is reported and the field keeps its value. set-buffer-field-value! sets it outright:
+;; not an edit, no undo step, the document stays unmodified.
+;;
+;; Everything registered while an extension loads is removed when it unloads, from every open tab.
+;;
+;; Tabs in Racket's text% (the `text-engine-plain-text` setting off, or a Language the engine does not
+;; take) have no states and no transactions: their edits are text%'s, one insertion or deletion at a
+;; time. So filters and listeners do not run there, and the first edit to such a tab while any are
+;; registered is reported in Messages, once per tab, so a refusal is never silently not enforced; the
+;; per-tab calls (buffer-field-value, set-buffer-field-value!) raise an error that says so. What
+;; text% can do: the 'text-edited hook (buffer start old-end new-length) after each edit, for side
+;; effects, on that engine only.
+
+(define (text-engine-buffer? b) (and (engine-of b) #t))
+(define (state-substring s from to)
+  (define n (editor-state-length s))
+  (unless (<= from to n)
+    (raise-arguments-error 'state-substring "the range is not inside the state's text" "from" from "to" to "length" n))
+  (text-ref-string (editor-state-text s) from to))
+
+;; The replacements, each (list from to inserted), in the old text's coordinates, in order.
+(define (transaction-ranges tr)
+  (for/list ([r (in-list (changes-replacements (transaction-changes tr)))])
+    (list (car r) (cadr r) (let ([ins (caddr r)]) (if (string? ins) ins (format "~a" ins))))))
+(define (transaction-user-event tr)
+  (define ev (transaction-annotation tr user-event-annotation))
+  (and (symbol? ev) ev))
+;; Where pos in the old text is in the new one; #:side as a marker's.
+(define (transaction-map-position tr pos #:side [side 'before])
+  (changes-map-pos (transaction-changes tr) pos #:side side))
+
+(define (add-transaction-filter! name proc #:priority [priority 0]) (x:register-ext-filter! name proc #:priority priority))
+(define (remove-transaction-filter! name) (x:unregister-ext-filter! name))
+(define (add-transaction-listener! name proc #:priority [priority 0]) (x:register-ext-listener! name proc #:priority priority))
+(define (remove-transaction-listener! name) (x:unregister-ext-listener! name))
+
+(define (state-field? v) (x:ext-field? v))
+(define (state-field-name f) (x:ext-field-name f))
+(define (register-state-field! name #:init init #:update update #:priority [priority 0])
+  (x:register-ext-field! name #:init init #:update update #:priority priority))
+(define (state-field-value s f) (x:state-ext-field-value s f))
+
+(define (engine-target who b)
+  (define x (check-buffer who b))
+  (unless (engine? x)
+    (raise-arguments-error who (string-append "this tab's text is in Racket's text%, which has no editor states: state fields, "
+                                              "transaction filters and listeners work only on tabs in Rackmac's own text engine "
+                                              "(the text-engine-plain-text setting)")
+                           "buffer" b))
+  x)
+(define (buffer-field-value f [b (current-buffer)])
+  (x:state-ext-field-value (send (engine-target 'buffer-field-value b) current-state) f))
+(define (set-buffer-field-value! f v [b (current-buffer)])
+  (define x (engine-target 'set-buffer-field-value! b))
+  (x:state-ext-field-value (send x current-state) f)      ; the field is registered and the state has fields
+  ;; an edit group's end dispatches one transaction from where it started, which would not carry it
+  (when (send x in-edit-group?)
+    (raise-arguments-error 'set-buffer-field-value! "cannot set a field inside an edit group (call-with-edit-group); set it after"
+                           "field" (x:ext-field-name f)))
+  (send x dispatch-effects! (list (x:set-field-effect f v)))
+  (void))
+
+;; Reports go to Messages; a refusal's reason to the status bar too, as a read-only tab's does.
+(x:set-extension-reporter!
+ (lambda (kind who item text)
+   (if (eq? kind 'refused) (message "~a" text) (log-message "~a" text))))
+
+;; A text% tab edited while filters or listeners are registered: said once per tab.
+(define told-text% (make-weak-hasheq))
+(add-hook! 'text-edited
+           (lambda (b s old-end new-len)
+             (when (and (or (pair? (x:ext-filter-names)) (pair? (x:ext-listener-names)))
+                        (not (hash-ref told-text% b #f))
+                        (not (messages-buffer? b)))
+               (hash-set! told-text% b #t)
+               (x:report-extension-problem!
+                'unsupported "text%" b
+                (format "~a: extensions' transaction filters and listeners (~a) do not run on this tab: its text is in Racket's text%, not Rackmac's own text engine."
+                        (send b get-name)
+                        (string-join (map symbol->string (append (x:ext-filter-names) (x:ext-listener-names))) ", "))))))
