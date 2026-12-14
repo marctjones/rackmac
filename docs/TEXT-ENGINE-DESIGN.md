@@ -237,8 +237,8 @@ these constructors, registered through `owner.rkt`.
 ### 4.5 Structure: the document's parse as a state field (proposed 2026-12-13)
 
 _Written 2026-12-13 on `main` at `52f2d06`, after the owner asked whether the buffer should be pure text or more
-structured, and asked for this write-up of the recommendation. A proposal: nothing below is built. Claims about the
-code were read on that commit **(read)**._
+structured, and asked for this write-up of the recommendation. A proposal when written; S2 is built since (its
+"As built" note under Steps). Claims about the code were read on that commit **(read)**._
 
 **The decision this records.** The text stays plain characters: the chunk tree of §4.1 holds exactly what the file
 holds. A document's **structure** (headings, sections, lists, tables, code blocks, front matter) becomes a first-class,
@@ -338,6 +338,32 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
   as the first two providers; the field installed on engine tabs by Language. **Done when** a state built,
   edited, undone and redone always carries the structure a fresh parse of its text gives (a property test), and a
   worker can read it from a snapshot.
+  **As built (S2, #555; `rackmac/text-engine/structure.rkt`).** A provider is
+  `(make-structure-provider name #:parse #:update #:root #:kind #:range #:children [#:outline] [#:make-memo])`:
+  `parse` is `(memo text)`, `update` is `(memo old-tree old-text new-text change-set)` giving the tree and a
+  `structure-report`; texts are ropes and the change set is the transaction's own (several ranges possible), so
+  each provider decides whether to make a string. The report is provider-neutral, `(ranges structure-changed?
+  detail)`: ranges in the new text, and `detail` the provider's own (Markdown's `change-report`). It describes
+  one transaction, so a reader that skips states treats the change as total. `root`, `kind` (a symbol),
+  `range` (`(from . to)`), `children` and `outline` (`structure-heading`: level, from, to, plain text) are pure
+  reads of an immutable tree, so they are safe on a snapshot from any thread; Markdown makes its outline in
+  `update`, on the owning thread, because a heading's plain text forces its lazy inline parse, which writes to the
+  memo. `make-memo` gives a cache per document: made when the field starts or the provider changes and shared by
+  every later state of that lineage. The registry is keyed by Language (`register-structure-provider!`, undone
+  with its extension, as headings providers are); `structure-provider-for` walks the Language's ancestors,
+  taking at each a registry entry, then the Language's own `define-mode #:structure`, and gives paragraphs when
+  none has one. The field (`structure-field`, D0's registry, priority 100) holds provider, memo, tree, the last
+  report and the text it describes; it starts as paragraphs, since a field's init cannot know the tab, and
+  `structure-install.rkt` switches an engine tab to its Language's provider on open, reload and Language change
+  by an effect-only transaction: no undo step, and the tab stays unmodified. A transaction that changes no text
+  keeps the tree, with an empty report. Readers use `state-structure`, `structure-root`,
+  `structure-node-kind`/`-range`/`-children`, `structure-at` (innermost first; a caret just after a node's last
+  character is in it) and `structure-outline`; S3 wraps these with contracts, and D5b's CSV/TSV provider is one
+  more `make-structure-provider` registered for its Languages. Paragraphs rescan only a slice of the rope
+  around the change. Measured per keystroke on the 300 KB note, on a full plain-text engine state
+  (`tools/structure-bench.rkt`, a loaded machine): without the field 0.01 ms; paragraphs 0.04 to 0.07 ms;
+  Markdown 12 to 15 ms, against 10.4 ms for S1's `reparse` alone and 11.6 ms for today's `parser-reparse!`
+  (the rest is building the new string from the old one).
 - **S3, the queries in `rackmac/api`.** The interface of item 5, with contracts, for both engines: on `text%` the
   queries read `markdown-parser-document` (parsing when it is stale), on the engine the field. **Done when**
   `extension-api-test` covers each query on both engines.
