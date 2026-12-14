@@ -19,6 +19,13 @@ then `docs/TEXT-ENGINE-DESIGN.md` §4 (the model as built) and §8 (every phase 
   - **Phase 3, steps 1 to 3**: plain text opens in the new engine behind Settings → Experimental
     (`text-engine-plain-text`), with no `text%` copy; the seam works on the engine's state, so line tools and text
     commands work there; Find's matches are `mark` decorations the view draws (#537, #539, #543).
+  - **Phase 3, steps 4 and 5 (Wave C, merged later on 2026-12-13; see `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md`
+    §1.0)**: step 4, spell check on a worker thread in engine tabs, reading immutable snapshots in chunks, its
+    results mapped forward through edits made meanwhile, with the view's mark styles made general (#545,
+    `ff7e4c6`); step 5, markers, decoration sets and document providers in `rackmac/api`, the same on both engines
+    (#544, `387a4d7`; an extension's underline on an engine tab checked by pixels in `52f2d06`).
+  - **The chrome, step 4 (Wave C)**: the palette, pickers and Library search on Rackmac's own controls, with a
+    columned list (#546, `42b2fde`).
   - **The chrome, steps 1 to 3**: Rackmac's own controls in `rackmac/ui/controls/` (seven controls, an icon
     button, a toolbar button, a Tab order of its own); Settings, the find row, banners, the recovery dialog and the
     toolbar use no native control (#536, #538, #542).
@@ -39,14 +46,14 @@ and replaces the surface. The engine lets it go further than Emacs in these plac
 
 | Beyond Emacs | Why Emacs can't easily | In Rackmac today | Next |
 |---|---|---|---|
-| **Immutable snapshots for background readers** | Buffers are mutable; Lisp runs on one thread | The state is immutable; nothing reads it off the GUI thread yet | Spell check on a worker (§8 plan item 3), autosave on a worker (item 4), the Library index and export reading snapshots |
-| **Transactions as the one edit path, with filters and listeners** | `after-change-functions` see edits one at a time, after the fact, with no way to refuse or rewrite them | Built in `state.rkt`; the seam's edit groups become one transaction and one undo step | Expose filters and listeners to extensions (#544), with contracts |
-| **Positions and decorations that follow edits, for everyone** | Emacs has markers and overlays too: this row is parity, made stronger by living in an immutable state mapped through transactions | Markers and `mark` decorations in the model; Find uses them | #544: markers, decoration sets and document providers in `rackmac/api`, the same on both engines |
+| **Immutable snapshots for background readers** | Buffers are mutable; Lisp runs on one thread | The state is immutable; spell check reads snapshots on a worker thread in engine tabs (step 4, #545) | Autosave on a worker (item 4), the Library index and export reading snapshots |
+| **Transactions as the one edit path, with filters and listeners** | `after-change-functions` see edits one at a time, after the fact, with no way to refuse or rewrite them | Built in `state.rkt`; the seam's edit groups become one transaction and one undo step | Expose filters and listeners to extensions (#547), with contracts |
+| **Positions and decorations that follow edits, for everyone** | Emacs has markers and overlays too: this row is parity, made stronger by living in an immutable state mapped through transactions | Markers and `mark` decorations in the model; Find and spell check use them; markers, decoration sets and document providers are in `rackmac/api`, the same on both engines (step 5, #544) | Filters, listeners and state fields for extensions (#547) |
 | **An undo tree in the core** | `undo-tree` is a package; core undo is linear with undo-as-edit | `history.rkt` is a tree | A way to see and choose branches (none yet) |
 | **Several selections and several views of one state** | Multiple cursors and indirect buffers are add-ons | The selection holds several ranges; two views of one state are tested | Splits in the app; several cursors in the view |
 | **Large files and long lines** | Very long lines were slow for years; recent versions mitigate it | 100 MB opens in 0.44 s; a keystroke in a 5 MB line costs 3 µs in the model | Measure in the real app (the owner's week) |
 | **Lawful, tested projections** | Nothing comparable | `rackmac-lens` property tests | Use them for Markdown on the engine (Phase 4) |
-| **Contracts at the API boundary** | Elisp has none | Contracts on `rackmac/api`'s plain functions | The same on everything #544 exports |
+| **Contracts at the API boundary** | Elisp has none | Contracts on `rackmac/api`'s plain functions; #544's markers and decoration functions are exported without `contract-out` | Contracts on #544's exports and on #547's filters and listeners |
 
 **What still breaks DESIGN.md's own principles:** two text engines (principle 5) until code files (plan item 5)
 and Markdown (Phase 4) move; core features extensions can't reach (principle 4) until #544. DESIGN.md §1 still says
@@ -56,7 +63,7 @@ surfaces are "drawn by native controls"; that wording is out of date since the o
 
 Pieces in one wave touch different files. Briefs must name the files the other sessions own.
 
-1. **Wave C**: (a) **#544, the engine in the extension API** (Opus, high): the principle-4 gap, and the test of
+1. **Wave C** (merged 2026-12-13, §1.0 of the plan): (a) **#544, the engine in the extension API** (Opus, high): the principle-4 gap, and the test of
    whether the model's API is right. (b) **Spell check on a worker** (Opus, high; §8 Phase 3 plan item 3): the first
    reader of an immutable snapshot off the GUI thread. (c) **The chrome's palette and pickers** (Sonnet; §8 "The
    chrome", order item 4), which needs the list with columns. #544 touches `rackmac/api.rkt` and the seam; spell
