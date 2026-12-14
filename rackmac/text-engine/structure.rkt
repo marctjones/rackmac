@@ -104,8 +104,9 @@
       paragraph-structure-provider))
 
 ;; ---- paragraphs: blank-line blocks ----------------------------------------------------------------
-;; A paragraph is a run of lines holding something other than spaces and tabs; its range runs from its
-;; first line's start to its last line's end (the line break after it is outside). The root is the
+;; A paragraph is a run of lines holding something other than spaces, tabs and carriage returns; its
+;; range runs from its first line's start to its last line's end (the line break after it, \r\n or \n,
+;; is outside). Lines are split at \n only, as the rope splits them. The root is the
 ;; whole text. Every Language without a provider of its own gets this.
 
 (struct para-node (kind from to children) #:transparent)
@@ -119,9 +120,11 @@
       [else
        (define eol (let find ([j i]) (if (or (= j len) (char=? (string-ref s j) #\newline)) j (find (add1 j)))))
        (define blank? (for/and ([j (in-range i eol)]) (memv (string-ref s j) '(#\space #\tab #\return))))
+       ;; a line's end: before its line break, and before a carriage return ending it
+       (define end (if (and (> eol i) (char=? (string-ref s (sub1 eol)) #\return)) (sub1 eol) eol))
        (cond
          [blank? (loop (add1 eol) #f #f (if start (cons (cons start last-end) acc) acc))]
-         [else (loop (add1 eol) (or start i) eol acc)])])))
+         [else (loop (add1 eol) (or start i) end acc)])])))
 
 (define (spans->tree spans len)
   (para-node 'document 0 len (for/list ([sp (in-list spans)]) (para-node 'paragraph (car sp) (cdr sp) '()))))
@@ -147,21 +150,32 @@
      (define new-len (text-length new-text))
      (define delta (- new-len old-len))
      (define es-line-start (text-line->offset old-text (text-offset->line old-text es)))
-     (define ee-line-end (text-line-end old-text (text-offset->line old-text ee)))
+     ;; the start of the line after the last change's line (past the end when there is none); not
+     ;; text-line-end, which stops before a \r
+     (define ee-line (text-offset->line old-text ee))
+     (define ee-next (if (< ee-line (text-line-count old-text)) (text-line->offset old-text (add1 ee-line)) (add1 old-len)))
      (define old (para-node-children old-tree))
      ;; prefix: kept paragraphs before the change, in order; rest: the others
      (define-values (prefix-rev rest)
        (let loop ([o old] [acc '()])
-         (if (and (pair? o) (< (add1 (para-node-to (car o))) es-line-start))
+         ;; the next line starts at to + 1 after a \n, at to + 2 after \r\n (to is before the \r)
+         (if (and (pair? o)
+                  (let ([to (para-node-to (car o))])
+                    (or (< (+ 2 to) es-line-start)
+                        (and (< (+ 1 to) es-line-start) (char=? (text-char-ref old-text to) #\newline)))))
              (loop (cdr o) (cons (car o) acc))
              (values acc o))))
      ;; mid-old: rescanned; suffix: kept after the change (old offsets)
      (define-values (mid-old suffix)
        (let loop ([o rest] [acc '()])
-         (if (and (pair? o) (not (> (para-node-from (car o)) (add1 ee-line-end))))
+         (if (and (pair? o) (not (> (para-node-from (car o)) ee-next)))
              (loop (cdr o) (cons (car o) acc))
              (values (reverse acc) o))))
-     (define scan-from (if (null? prefix-rev) 0 (add1 (para-node-to (car prefix-rev)))))
+     ;; the start of the (blank) line after the last kept paragraph
+     (define scan-from
+       (if (null? prefix-rev)
+           0
+           (text-line->offset old-text (add1 (text-offset->line old-text (para-node-to (car prefix-rev)))))))
      (define scan-to (if (null? suffix) new-len (+ delta (sub1 (para-node-from (car suffix))))))
      (define mid-new
        (for/list ([sp (in-list (paragraph-spans (text-ref-string new-text scan-from scan-to)))])

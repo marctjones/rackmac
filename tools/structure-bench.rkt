@@ -79,3 +79,7 @@
 (printf "parser-reparse! (text% tabs today, middle): ~a ms\n"
         (real->decimal-string
          (chain-ms (lambda (s2 pos) (unless (= pos 0) (md:parser-reparse! parser s2 (md:edit pos pos "x"))))) 2))
+;; the field's own share for Markdown: the new string, built from the old one and the edit
+(printf "new string from the old one and the edit (300 KB): ~a ms\n"
+        (real->decimal-string
+         (/ (for/sum ([i 20]) (time-ms (lambda () (string-append (substring note 0 mid) "x" (substring note mid))))) 20) 2))

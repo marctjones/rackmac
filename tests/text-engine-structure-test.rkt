@@ -38,11 +38,12 @@
   (for/list ([n (structure-node-children st (structure-root st))]) (structure-node-range st n)))
 
 (test-case "paragraphs are runs of non-blank lines"
+  (check-equal? (para-spans "a\r\nb\r\n\r\nc\r\n") '((0 . 4) (8 . 9)))
   (check-equal? (para-spans "") '())
   (check-equal? (para-spans "\n\n  \n") '())
   (check-equal? (para-spans "one") '((0 . 3)))
   (check-equal? (para-spans "one\ntwo\n\nthree\n") '((0 . 7) (9 . 14)))
-  (check-equal? (para-spans "  a\n \t\nb\r\n\r\nc") '((0 . 3) (7 . 9) (12 . 13)))
+  (check-equal? (para-spans "  a\n \t\nb\r\n\r\nc") '((0 . 3) (7 . 8) (12 . 13)))
   (define st (state-structure (new-state "a\n\nbb\n" paragraph-structure-provider)))
   (check-eq? (structure-node-kind st (structure-root st)) 'document)
   (check-equal? (structure-node-range st (structure-root st)) '(0 . 6))
@@ -81,6 +82,9 @@
   (append (for/list ([s (in-range 4)]) (generate-notes 30 s))
           (list "" "one\n\ntwo\n" "# H1\n\nplain *text* [ref]\n\n> quoted\n\n- a\n- b\n\n```\ncode\n```\n\n[ref]: /url \"t\"\n")))
 
+;; S1's Markdown snippets, and line breaks with carriage returns (\r\n files, a stray \r)
+(define all-snippets (append snippets '("\r\n" "\r" "\r\n\r\n" "a\r\n" " \r\n")))
+
 (define (random-ranges text rng)
   ;; 1 to 3 disjoint (from to insert) ranges, sorted
   (define len (string-length text))
@@ -91,7 +95,7 @@
     (define a (list-ref points (* 2 i)))
     (define b (list-ref points (add1 (* 2 i))))
     (define to (if (= 0 (random 3 rng)) (min b (+ a (if del-big? 40 4))) a))
-    (list a to (if (= 0 (random 4 rng)) "" (list-ref snippets (random (length snippets) rng))))))
+    (list a to (if (= 0 (random 4 rng)) "" (list-ref all-snippets (random (length all-snippets) rng))))))
 
 ;; The structure s carries is the one a fresh parse of its text gives.
 (define (check-fresh! s p label)
@@ -106,6 +110,23 @@
   (define len (editor-state-length s))
   (for ([r (structure-report-ranges (structure-last-report st))])
     (check-true (<= 0 (car r) (cdr r) len) label)))
+
+;; A paragraph report is sound: with structure-changed? #f the old paragraphs, mapped through the
+;; change, are the new ones; a new paragraph outside the report's ranges is an old one, mapped.
+(define (check-para-report! old new cs label)
+  (define (spans st) (for/list ([n (structure-node-children st (structure-root st))]) (structure-node-range st n)))
+  (define (mapped sp) (cons (changes-map-pos cs (car sp) #:side 'before) (changes-map-pos cs (cdr sp) #:side 'after)))
+  (define old-mapped (map mapped (spans old)))
+  (define rep (structure-last-report new))
+  (unless (structure-report-structure-changed? rep)
+    (unless (equal? old-mapped (spans new))
+      (fail-check (format "~a: structure-changed? #f but the paragraphs moved\ntext: ~s" label
+                          (text->string (structure-text old))))))
+  (for ([sp (spans new)]
+        #:unless (for/or ([r (structure-report-ranges rep)]) (and (<= (car r) (cdr sp)) (<= (car sp) (cdr r)))))
+    (unless (member sp old-mapped)
+      (fail-check (format "~a: a new paragraph ~s outside the report is not an old one\ntext: ~s" label sp
+                          (text->string (structure-text old)))))))
 
 (define (run-property p name)
   (define rng (make-rng seed))
@@ -128,6 +149,11 @@
     (define s2 (cond [(editor-state? next) next] [next (apply-transaction s next)] [else #f]))
     (when s2
       (check-fresh! s2 p (format "~a op ~a" name i))
+;; paragraphs: the report is sound
+      (when (and (eq? p paragraph-structure-provider) (transaction? next)
+                 (eq? (structure-provider (state-structure s)) p))
+        (check-para-report! (state-structure s) (state-structure s2) (transaction-changes next)
+                            (format "~a op ~a" name i)))
       ;; Markdown: S1's soundness check of the report, for a change made in one range
       (when (and (eq? p markdown-structure-provider) (transaction? next)
                  (eq? (structure-provider (state-structure s)) p))
