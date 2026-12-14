@@ -318,6 +318,8 @@ not exist yet; this plan files nothing.
   `RACKMAC_TEXT_ENGINE=1`) turns the engine on for every test that does not set it. The lead runs both after each
   merge; each piece runs its own tests both ways.
 - **Owner question 10 is decided:** a Language with no structure provider gets paragraphs (S2).
+- **D3 merged** (`71704b3`, TEXT-ENGINE-DESIGN §5.1). Owner, 2026-12-13: Undo works across both panes of a split
+  (one history per document); Source and Formatted are chosen per pane. §5.1's questions 3 and 4 are open.
 - **Filed:** D0 #550, S1 #551, D3 #552, D4 #553, D2 #554, S2 #555.
 - **Started now, side by side, each in its own worktree:** D0, S1, D3, and D4 with #548 and #549. Then D1, D2 and
   S2 after D0 (S2 also after S1), and on through the table below.

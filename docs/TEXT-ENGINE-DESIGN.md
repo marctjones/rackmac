@@ -551,12 +551,13 @@ from the grep's lines)**.
    the view reads an engine document's selection directly.
 
 **Questions only the owner can decide.**
-1. **Undo across panes.** One history per document, so Undo in either pane undoes the latest change in either (the
-   recommendation; Word does this, **not checked**). Or should each pane undo only its own changes?
-2. **Display mode per pane or per document.** Can one pane show a note's Markdown Source while the other shows it
+1. **Decided (owner, 2026-12-13): undo across both panes.** ~~**Undo across panes.** One history per document, so Undo in either pane undoes the latest change in either (the
+   recommendation; Word does this, **not checked**). Or should each pane undo only its own changes?~~
+2. **Decided (owner, 2026-12-13): Source and Formatted per pane.** ~~**Display mode per pane or per document.** Can one pane show a note's Markdown Source while the other shows it
    Formatted (the classic use of a split; the recommendation)? Or does switching one switch both? The same question
    applies to a Docling page's JSON and to Word Wrap (the recommendation for Word Wrap: per document, since it is
-   saved with the file's settings).
+   saved with the file's settings).~~ (Docling's JSON and Word Wrap were not asked: Word Wrap per document stays the
+   recommendation until E2 settles it.)
 3. **Two different documents side by side.** E2's done criterion is one document twice. Are two different
    documents in two panes (DESIGN.md §14's "drag a tab to an edge") in scope for E2, or later? The design above
    allows both. Only `frame.rkt`'s work differs.
