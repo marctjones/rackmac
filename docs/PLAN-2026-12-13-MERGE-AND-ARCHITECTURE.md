@@ -58,7 +58,8 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
   `RACKMAC_TEXT_ENGINE=1` makes `text-engine-plain-text` default on (a settings file or a test that sets it still
   wins), and `racket tools/sweep.rkt [--engine]` runs every `tests/*.rkt` file one at a time under a 240 s alarm,
   a log per file. **With the engine on for every test: 179 of 179 files, 2,124 tests, no failures. With it off:
-  179 of 179, 2,124.** A probe confirmed that a test opening a `.txt` through `isolated-home.rkt` gets an engine
+  179 of 179, 2,124.** Again at `d84e96a`, after the fixes below: off, 180 of 180 files, 2,127 tests; on, 179 of 180,
+  the one failure a timing race in a new test (fixed in `83674d6`). A probe confirmed that a test opening a `.txt` through `isolated-home.rkt` gets an engine
   document under the switch. What this covers is bounded: 39 test files name a `.txt`, and a test that builds a
   `buffer%` itself never goes through the plain-text claimer, so it tests `text%` either way. #544, #545 and #546
   are closed. The live checks found two bugs: a file whose Language an extension defines opened as plain text when
@@ -73,11 +74,15 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
     worker and the underlines were confirmed at `f68751b`. Passed.
   - *#546:* the palette, Quick Open and Search Library open with the focus in the field; typing filters; Up, Down,
     Return, Tab and Escape work; the wheel scrolls the palette's list. **A mouse click on a row does not choose it
-    and a double-click does not open it** (Quick Open, Search Library): #548, cause not found.
+    and a double-click does not open it** (Quick Open, Search Library): #548. Cause located: in the pickers'
+    `'(no-sheet no-caption)` dialog (a borderless window) the click reaches the list with coordinates measured
+    from the main window, so no row is found; the recovery dialog, which has a title bar, gets them right. The
+    fix belongs to D4 (options on the issue).
   - *#544:* both examples load from `ext/`; Set Bookmark ("Bookmark set.") and Highlight Selection Everywhere
     ("3 highlighted", the selection keeps its own fill) work on an engine tab; a `.kv` named at launch opens as
     the table (after `06beebe`); a row click and Sort by Key work; File ▸ Save writes the sorted bytes. **Command-S
-    does nothing while the panel's list has focus**: #549 (a native control; plan item 12).
+    does nothing while the panel's list has focus** (File ▸ Save works): #549; likely the native list taking the
+    key, as #538 found for fields (plan item 12 replaces it), not yet confirmed.
 
 _§1.1 to §1.4 below are the plan as written before the merge._
 

@@ -4,18 +4,19 @@ _Updated 2026-12-10 by the lead session. Read "Start here" first; each track's d
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
-## Start here (2026-12-10)
+## Start here (2026-12-13)
 
 - **Wave C is finished (2026-12-13, the lead after the merges).** #546, #544 and #545 are merged (`42b2fde`,
   `387a4d7`, `ff7e4c6`), closed, and `main` was pushed at `f68751b`; the commits after it are local until the owner
   says to push. **Sweeps**, every `tests/*.rkt` one at a time (`racket tools/sweep.rkt [--engine]`, new;
   `RACKMAC_TEXT_ENGINE=1` turns the engine on for tests that do not set it): with the engine on, 179 of 179 files,
   2,124 tests; with it off, the same. Since then 2 files and 3 cases were added (`launch-extensions-test`, one case
-  each in `text-engine-spell-test` and `context-menu-test`): 180 files, 2,127 tests, each touched file run alone.
+  each in `text-engine-spell-test` and `context-menu-test`): full sweeps again at `d84e96a`: off, 180 of 180 files and 2,127 tests; on, 179 of 180, `context-menu-test`'s new case
+  failing once on timing (it now waits up to 2 s for the queued menu, `83674d6`; 38 of 38 on six reruns).
   **The live checks of PLAN-2026-12-13 §1.5 are done** (its §1.0 has the results): the right-click menu was never
   shown on any tab (popped up inside its own mouse event; fixed in `d96e477`, `d84e96a`); a file whose Language an
   extension defines opened as plain text at launch (fixed in `06beebe`); still open: **#548** (a click on a picker
-  row does not choose it; keys work) and **#549** (Command-S while a provider's panel list has focus).
+  row does not choose it, keys work; cause located: the borderless picker dialog's mouse coordinates, for D4) and **#549** (Command-S while a provider's panel list has focus).
   **Next: Wave D** (plan §2.3), starting with **D0** (state extensions register themselves instead of editing the
   list in `make-engine-state`), then #547 (D1), D2 and S1 side by side.
 - **Plan for merging Wave C and for the waves after it (2026-12-13):
