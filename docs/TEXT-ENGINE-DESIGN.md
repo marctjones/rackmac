@@ -366,9 +366,11 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
   character is in it) and `structure-outline`; S3 wraps these with contracts, and D5b's CSV/TSV provider is one
   more `make-structure-provider` registered for its Languages. Paragraphs rescan only a slice of the rope
   around the change. Measured per keystroke on the 300 KB note, on a full plain-text engine state
-  (`tools/structure-bench.rkt`, a loaded machine): without the field 0.01 ms; paragraphs 0.04 to 0.07 ms;
-  Markdown 12 to 15 ms, against 10.4 ms for S1's `reparse` alone and 11.6 ms for today's `parser-reparse!`
-  (the rest is building the new string from the old one). The cost is per transaction, so an edit group pays
+  (`tools/structure-bench.rkt`; two runs on a machine under load 18 to 35, so the figures are noisy): without the
+  field 0.01 ms; paragraphs 0.04 to 0.24 ms; Markdown 12 to 30 ms, against 10 to 17 ms for S1's `reparse` alone
+  and 12 to 15 ms for today's `parser-reparse!` in the same runs. Building the new string costs 0.5 ms; the rest of
+  the gap is not yet explained (likely collection of the two 1.2 MB strings each keystroke) and should be measured
+  again on a quiet machine. The cost is per transaction, so an edit group pays
   it for each edit on its pending state and once more for the group's transaction.
 - **S3, the queries in `rackmac/api`.** The interface of item 5, with contracts, for both engines: on `text%` the
   queries read `markdown-parser-document` (parsing when it is stale), on the engine the field. **Done when**
