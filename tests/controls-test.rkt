@@ -46,7 +46,11 @@
         (list "chooser" 200 28 (lambda (g w h st) (draw-chooser g w h "Theme" '("System" "Light" "Dark") 1 st)))
         (list "field" 200 28 (lambda (g w h st) (draw-text-field g w h "Width" "72" 0 0 2 2 st)))
         (list "tabs" 220 30 (lambda (g w h st) (draw-tabs g w h '("General" "Editor") 0 #f st)))
-        (list "list" 200 96 (lambda (g w h st) (draw-list g w h '("One" "Two" "Three") 0 1 #f st)))))
+        (list "list" 200 96 (lambda (g w h st) (draw-list g w h '("One" "Two" "Three") 0 1 #f st)))
+        (list "list with columns" 320 120
+              (lambda (g w h st)
+                (draw-list g w h '(("Save" "File" "⌘S") ("Save As…" "File" "⇧⌘S") ("Undo" "Edit" "⌘Z")) 0 1 #f st
+                           #:columns '("Command" "Category" "Shortcut") #:fixed '(80 70))))))
 
 (define (paint p st #:scale [scale 1.0])
   (render-bitmap (second p) (third p) (lambda (dc) ((fourth p) dc (second p) (third p) st))
@@ -351,6 +355,46 @@
   (send l set '("only"))
   (check-equal? (send l get-number) 1)
   (check-false (send l get-selection) "a selection past the new rows is dropped"))
+
+;; ---- the list with columns (the picker's, #546) -------------------------------------------------------------------
+
+(test-case "column-layout: the first column takes what the others leave, against the right edge"
+  (define one (column-layout 300 1 '() #f))
+  (check-equal? (map car one) '(12))
+  (define three (column-layout 600 3 '(120 100) #f))
+  (check-equal? (map car three) '(12 368 488) "columns 2 and 3 end at the right inset")
+  (check-true (< (+ (car (first three)) (cadr (first three))) (car (second three))) "no overlap")
+  (define with-bar (column-layout 600 3 '(120 100) #t))
+  (check-true (< (car (third with-bar)) (car (third three))) "the scroll bar's lane is kept free")
+  (check-equal? (map car (column-layout 600 3 '() #f)) '(12 348 468) "the default width is 120"))
+
+(test-case "a list with columns: rows of cells, a header, and clicks measured from below it"
+  (define-values (cb seen) (recorder))
+  (define f (fresh-frame))
+  (define l (new list-control% [parent f] [callback cb] [columns '("Name" "Where")] [fixed '(100)]
+                 [choices '(("a" "x") ("b" "y") "c")]))
+  (send f reflow-container)
+  (check-equal? (send l get-number) 3)
+  (check-equal? (send l get-row 1) '("b" "y"))
+  (check-equal? (send l get-row 2) '("c") "a bare string is a row of one cell")
+  (check-equal? (send l get-string 1) "b" "get-string is the first column")
+  (define y1 (+ 1 (list-row-height) 4 (* 1 (list-row-height)) 3))   ; border, header, list-pad, row 0, inside row 1
+  (click! l 20 y1)
+  (check-equal? (send l get-selection) 1)
+  (click! l 20 5)
+  (check-equal? (send l get-selection) 1 "a click in the header selects nothing")
+  (check-equal? (seen) '(list-box))
+  (check-equal? (list-visible-rows 200 #:header? #t) (sub1 (list-visible-rows 200)) "the header takes a row")
+  (send l set '(("only" "one")))
+  (check-equal? (send l get-selection) #f "a selection past the new rows is dropped"))
+
+(test-case "a list with columns draws its header and cells: differs from the same rows without"
+  (define rows '(("Save" "File") ("Undo" "Edit")))
+  (define (img cols)
+    (render-bitmap 240 100 (lambda (dc) (draw-list dc 240 100 rows 0 0 #f plain-state #:columns cols #:fixed '(80)))
+                   #:background (token 'surface)))
+  (check-false (same-pixels? (img '("Command" "Category")) (img #f)) "a header changes the picture")
+  (check-false (same-pixels? (img '("Command" "Category")) (img '("Name" "Where"))) "its labels are drawn"))
 
 ;; ---- the tabs --------------------------------------------------------------------------------------------------
 

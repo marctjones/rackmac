@@ -6,10 +6,14 @@
 ;;
 ;; Keyboard: type; Down and Up (from the box, or in the list) move through the lines; Return opens
 ;; the selected one (a note's title row opens its first match); Esc closes. The window is
-;; `ask-library-search`, a parameter, so tests answer it without a window.
+;; `ask-library-search`, a parameter, so tests answer it without a window. The window is a
+;; `dialog%` holding Rackmac's own controls (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome", step 4):
+;; a text field, a list and a status line; the keys are the dialog's, as in picker.rkt.
 (require racket/class "../buffer-api.rkt"
          racket/gui/base racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
+         "../ui/controls/list.rkt" "../ui/controls/text-field.rkt" "../ui/controls/simple.rkt"
+         (only-in "../ui/controls/look.rkt" focus-margin) (only-in "../ui/layout.rkt" list-inset)
          "../command.rkt" "../editor.rkt" "../owner.rkt" "../document-view.rkt")
 (provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
 
@@ -50,7 +54,6 @@
 ;; chose, or #f. `search-dialog` shows it; tests drive it without showing it.
 (define (make-search-dialog initial)
   (define result #f)
-  (define dlg (new dialog% [label "Search Library"] [parent (ui-parent)] [width 640] [height 460]))
   (define shown '())
   (define lb #f)
   (define status #f)
@@ -58,7 +61,7 @@
     (define-values (rows summary) (search-rows (send tf get-value)))
     (set! shown rows)
     (send lb set (if (null? rows) '("") (map search-row-label rows)))
-    (when (pair? rows) (send lb select 0))
+    (send lb set-selection (and (pair? rows) 0))
     (send status set-label summary))
   (define (choose!)
     (define i (send lb get-selection))
@@ -69,35 +72,32 @@
   (define (move! d)
     (define n (length shown))
     (when (> n 0)
-      (send lb select (max 0 (min (sub1 n) (+ d (or (send lb get-selection) 0)))))))
-  (define tf
-    (new (class text-field%
+      (send lb set-selection (max 0 (min (sub1 n) (+ d (or (send lb get-selection) 0)))))))
+  ;; The keys are the dialog's, taken before the focused control sees them: from the box or the list.
+  (define dlg
+    (new (class dialog%
            (super-new)
            (define/override (on-subwindow-char receiver e)
              (case (send e get-key-code)
                [(down) (move! 1) #t] [(up) (move! -1) #t]
                [(#\return #\newline numpad-enter) (choose!) #t]
-               [(escape) (send dlg show #f) #t]
+               [(escape) (send this show #f) #t]
                [else (super on-subwindow-char receiver e)])))
-         [parent dlg] [label #f] [init-value initial]
-         [callback (lambda (t e) (refresh!))]))
-  (set! lb (new (class list-box%
-                  (super-new)
-                  (define/override (on-subwindow-char receiver e)
-                    (case (send e get-key-code)
-                      [(#\return #\newline numpad-enter) (choose!) #t]
-                      [(escape) (send dlg show #f) #t]
-                      [else (super on-subwindow-char receiver e)])))
-                [parent dlg] [label #f] [choices '("")] [style '(single)]
-                [callback (lambda (l e) (when (eq? (send e get-event-type) 'list-box-dbclick) (choose!)))]))
-  (set! status (new message% [parent dlg] [label ""] [stretchable-width #t]))
+         [label "Search Library"] [parent (ui-parent)] [width 640] [height 460] [border 8] [spacing 4]))
+  (define tf
+    (new text-field-control% [parent dlg] [label #f] [init-value initial]
+         [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field) (refresh!)))]))
+  (set! lb (new list-control% [parent dlg] [choices '("")] [horiz-margin focus-margin]
+                [callback (lambda (l e) (when (eq? (send e get-event-type) 'list-box-dclick) (choose!)))]))
+  (set! status (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2]
+                      [horiz-margin (+ focus-margin list-inset)]))
   (refresh!)
-  (send tf focus)
   (values dlg (lambda () result) tf lb status))
 
 ;; (initial-query) -> (hit or #f). The real window.
 (define (search-dialog initial)
   (define-values (dlg result tf lb status) (make-search-dialog initial))
+  (queue-callback (lambda () (send tf focus)))   ; first focus in the box, once the modal dialog is up
   (send dlg show #t)
   (result))
 

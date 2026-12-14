@@ -1,5 +1,5 @@
 #lang racket/base
-;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt dressed
+;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt (on Rackmac's own controls) dressed
 ;; up with placement over the top third of the main window, a Category column, a help
 ;; footer and a helpful empty state (docs/UI-DESIGN.md §2, §7.3; issues #257, #30, #31, #39).
 (require racket/class racket/string racket/gui/base
@@ -41,14 +41,15 @@
 (define command-site-label (make-parameter (lambda (name) #f)))
 
 ;; item: (list title shortcut name search-fields category), per commands.rkt's palette-items.
-;; Footer = the command's help text, where it was defined, then the key hint.
+;; Footer = the key hint first, then the command's help text and where it was defined: the footer is
+;; one line that shortens with "…" at the dialog's width, so what must stay readable comes first.
 (define (command-footer it q)
   (cond
     [(not it) (format "No commands match '~a'. Check the spelling, or open Help > Keyboard Shortcuts." q)]
     [else
      (define c (find-command (caddr it)))
      (define site ((command-site-label) (caddr it)))
-     (string-append (if c (command-help c) "") (if site (format "   Defined in ~a." site) "") "   " hint)]))
+     (string-append hint "   " (if c (command-help c) "") (if site (format "   Defined in ~a." site) ""))]))
 
 ;; Used by both the Command Palette and Explain a Command, so both get the restyled columns,
 ;; placement, footer and empty state (they search the same list: commands.rkt's palette-items).
@@ -75,7 +76,7 @@
     [(not it) (format "No shortcuts match '~a'. Check the spelling, or open Help > Keyboard Shortcuts." q)]
     [else
      (define c (and (caddr it) (find-command (caddr it))))
-     (string-append (if c (command-help c) "") "   " hint)]))
+     (string-append hint "   " (if c (command-help c) ""))]))
 
 (define (cheat-sheet-pick)
   (pick "Keyboard Shortcuts" (cheat-sheet-items)

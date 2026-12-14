@@ -34,7 +34,11 @@
            (draw-text-field g w h #f s (field-first-visible (measure-gfx) s 0 (string-length s) 168)
                             (string-length s) (string-length s) (string-length s) st)))
    (list "tabs" 200 30 (lambda (g w h st) (draw-tabs g w h '("General" "Editor" "Publishing") 1 2 st)))
-   (list "list" 200 96 (lambda (g w h st) (draw-list g w h (for/list ([i 12]) (format "Matter ~a" i)) 2 3 4 st)))))
+   (list "list" 200 96 (lambda (g w h st) (draw-list g w h (for/list ([i 12]) (format "Matter ~a" i)) 2 3 4 st)))
+   (list "columns" 320 120
+         (lambda (g w h st)
+           (draw-list g w h '(("Save" "File" "⌘S") ("Save As…" "File" "⇧⌘S") ("Select All" "Edit" "⌘A") ("Undo" "Edit" "⌘Z"))
+                      0 1 2 st #:columns '("Command" "Category" "Shortcut") #:fixed '(80 70))))))
 
 (define pad 10)
 (define col-w (+ pad (apply max (map second rows))))
