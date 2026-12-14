@@ -218,8 +218,8 @@
 ;; ---- the recovery dialog ------------------------------------------------------------------------
 
 (test-case "the recovery dialog: OK is the default, a checkbox turns one document to Discard"
-  (define snaps (list (snapshot "a" #f "One" 'text-mode 0 0 "one" #f #f)
-                      (snapshot "b" #f "Two" 'text-mode 0 0 "two" #f #f)))
+  (define snaps (list (snapshot "a" #f "One" 'text-mode 0 0 "one" #f #f #f)
+                      (snapshot "b" #f "Two" 'text-mode 0 0 "two" #f #f #f)))
   (define-values (dlg decisions boxes ok) (make-recovery-dialog snaps))
   (check-true (send ok default-button?))
   (check-equal? (focus-order dlg) (append boxes (list ok)))

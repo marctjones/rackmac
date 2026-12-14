@@ -1431,7 +1431,7 @@ its text in the tab**.
 - **Known gaps, for the owner's week of use:** Find's highlights, spell check and the line tools are gated off
   (above); printing says it is not built; zoom does not reach the view; edits between `begin-edit-sequence` and
   `end-edit-sequence` are separate undo steps (closed by step 2, below); a backup of a Latin-1 file holding a character Latin-1 lacks fails as
-  Save does (with a codec the backup is the encoded bytes, `buffer.rkt`'s `backup-contents`); File > New makes a
+  Save does (with a codec the backup is the encoded bytes, `buffer.rkt`'s `backup-contents`; closed by step 6); File > New makes a
   `text%` tab (only opened files are claimed); the reload keeps no caret; no scroll bar; `rackmac/api`'s buffer
   functions refuse these tabs, as they refuse any tab a model owns.
 
@@ -1787,6 +1787,82 @@ engine tab, so an extension never asks which engine it is on.
   (the selected row to the system clipboard) was not run. Decorations with Word Wrap off on an engine tab, and
   thousands of ranges in one set, were not measured.
 
+**Phase 3, step 6, built 2026-12-14 on branch `claude/te-autosave-554-30df07` (#554, Wave D's D2): autosave,
+recovery and session restore on the state.** Plan item 4 below. The second reader of a snapshot off the GUI thread
+after spell check, and the first that writes a file.
+
+- **The autosave of an engine tab encodes nothing on the GUI thread.** The timer (`recovery.rkt`, unchanged: a
+  debounced one-shot per tab) now asks the engine's document for `backup-source`: the state's immutable text and
+  the caret, O(1). A worker thread (one per write, one write per tab at a time) writes them to a temporary file in
+  the recovery folder, private (0600) before any text goes in; it posts back with `queue-callback`, and the GUI
+  thread renames the file into place and only then records the tab's recovery id (still "proof that a backup is on
+  disk"). A timer that fires while a write is in flight marks the tab, which is written once more when it ends.
+  **A write made stale meanwhile is never put in place:** each tab has a generation, raised by
+  `forget-buffer-snapshot!` (Save, Don't Save, closing unmodified) and by a synchronous `snapshot-buffer!`; a write
+  that ends under an older generation deletes its file. `snapshot-buffer!` stays synchronous for its callers
+  (`external-change.rkt` wants the backup on disk at once) and writes the same format. `text%` tabs are as before.
+- **The backup keeps the text and the encoding apart.** A snapshot has a tenth field, `format`: `#f` (every tab
+  but the engine's, and every snapshot written before it) or `(list encoding eol byte-count)`. With it the file is
+  the snapshot's datum (its `text` written as `""`), a newline, then the text as UTF-8, `byte-count` bytes, read
+  back to the end; a payload shorter or longer is a damaged file and is moved aside like any other. The text is
+  never encoded as the file is, so **a Latin-1 file holding a character Latin-1 lacks has a backup** (before, the
+  backup was the codec's bytes, `buffer.rkt`'s `backup-contents`, and failed as Save does). Snapshots of 7 and 9
+  fields still read. A Rackmac from before this reads a 10-field snapshot as damaged and moves it aside (kept, not
+  deleted).
+- **Restore builds a state with the caret.** The Language registers its restorer with recovery
+  (`register-backup-restorer!`, so `recovery.rkt` does not load the engine): `lang-plain-text.rkt`'s
+  `engine-restore!`. Over a reopened file, the document's new `restore-text!` replaces the text in one transaction
+  whose selection is the backup's caret, so one Undo returns to the file's text, as a restore into `text%` does.
+  With no file to reopen (it changed or went since: a document with no file), a new state is built with the
+  caret (`make-engine-state`'s `#:caret`) and the backup's encoding and line endings, so Save As writes the file as
+  it was. With the setting now off, the backup comes back as an ordinary `text-mode` tab with the same text, caret
+  and encoding. **Session restore** already put the caret back through the document; a view made after that (the
+  tab shown later) started at the top: `make-view` now shows a caret that is not at 0 once the view has its size.
+- **Thread or place: a Racket thread suffices, measured.** The criterion, set before measuring: the GUI thread's
+  longest wait while a 100 MB file's backup is written stays under one frame at 60 Hz (16 ms).
+  `tools/autosave-measure.rkt [MB] [RUNS]` opens a generated file (89 million characters, Latin, accented and
+  Japanese) in an engine tab headless and runs the real `autosave-buffer!` while a loop of 1 ms `sleep/yield`
+  stands in for the event loop. Apple silicon, other sessions' tests running beside it, three runs:
+
+  | | run 1 | run 2 | run 3 |
+  |---|---|---|---|
+  | today: the tab's backup encoded and written on the GUI thread | 2,107 ms | 1,907 ms | 1,931 ms |
+  | worker: `autosave-buffer!` returns in | 0 ms | 0 ms | 0 ms |
+  | worker: the backup on disk after | 2,013 ms | 1,934 ms | 1,956 ms |
+  | worker: the GUI thread's longest gap (99th percentile) | 12 ms (2) | 3 ms (1) | 7 ms (1) |
+  | worker: the collector's share | 8 ms | 7 ms | 8 ms |
+  | a place: handing it the text, on the sender | 285 ms | 255 ms | 282 ms |
+
+  What makes the thread enough is **how it writes**, not the thread: a Racket thread is preempted at safe points,
+  but one large primitive (flattening 100 MB to one string, `write` escaping it, `string->bytes/utf-8`) runs to its
+  end, and a large allocation brings a collection that stops every thread. A first trial on a worker thread that
+  flattened the whole text and `write` it (as `write-snapshot!` does) held the ticker for 111 ms at 100 MB; the
+  shipped writer takes 64K characters at a time (`text-ref-string` of a slice, `write-string` to the file, a
+  `(sleep 0)` between slices), so no step is large and the garbage stays small. A place would not help: a rope
+  cannot cross a place channel shared, so the sender copies the text (255 to 285 ms for the whole string, a pause
+  worse than the thread's) or sends it in slices, which is the thread's loop again plus the copies; and Racket CS's
+  collector stops all places alike. **For S5 (large files):** the same measurement applies to any whole-document
+  pass moved off the GUI thread: in slices on a Racket thread, never one large primitive. Opening the 100 MB file
+  took 4.2 s on the GUI thread (decode, one `string->text`); that is S5's to move. Writing the payload as raw bytes
+  needs a reader of a rope's slice as UTF-8 bytes, which `rackmac-text` does not export (`text-ref-string` decodes
+  and the port encodes again); a ranged `text-write-bytes` would roughly halve the write. Not done here.
+- **Tests,** each run with the setting on and off: `tests/recovery-engine-test.rkt` (10: the worker writes it and
+  the GUI thread only takes the text, the state's caret; a Latin-1 file with 契約 in it, its backup, the
+  synchronous path, restored over the reopened file with the caret, the encoding and one Undo to the file's
+  text; Save while a write is in flight leaves no backup and no temporary file; an edit during a write is written
+  again; the detached restore; the setting off; a damaged payload moved aside; a 9-field snapshot; session
+  restore's caret shown by a view made later (fails without `make-view`'s change); a 10 MB backup with the GUI
+  thread's longest gap under 250 ms, which prints its numbers). `tests/crash-test.rkt` gains three cases with a
+  real SIGKILL: a `.txt` in the engine, the Latin-1 file, and a backup from the engine recovered with the setting
+  off; the headless worker (`recovery-worker.rkt`) now loads the engine's Language, edits and reads through the
+  document, and says which engine each tab used, so a case cannot pass on `text%` by accident.
+  `tests/find-row-test.rkt` builds snapshots with the new field.
+- **For the lead to check live:** a crash (`kill -9`) with an engine tab modified, and its recovery; a Latin-1 file
+  with a character Latin-1 lacks typed in, autosaved, crashed and restored (Save then says it cannot encode it, as
+  before); quitting with an engine tab scrolled far down and relaunching (the caret and the scroll come back).
+  **Not verified:** nothing was seen in a shown window; the view's scroll to the caret was checked through its
+  `get-top` in the hidden window, not looked at.
+
 **The plan for the rest of Phase 3**, each step behind the same setting, each with its tests run with it on and off:
 
 1. **The seam dispatches to the state.** `buffer-api.rkt`'s functions (length, substrings, `replace-range!`,
@@ -1800,7 +1876,7 @@ engine tab, so an extension never asks which engine it is on.
    immutable: nothing locks) and returns misspellings as ranges; a state field maps them through later changes
    and drops those an edit touched; the view draws them as a `mark` decoration (a wavy underline); the
    right-click menu's suggestions replace through one transaction.
-4. **Session restore and recovery onto the state.** Autosave snapshots the immutable text on the worker, not on the
+4. ~~**Session restore and recovery onto the state.**~~ Built as step 6, above. Autosave snapshots the immutable text on the worker, not on the
    GUI thread (today `'text-changed` → a timer → `backup-contents` encodes the whole text); the backup keeps the text
    and its encoding apart, so a Latin-1 file's backup never fails; restore builds a state, with the caret.
 5. **Code files.** The code face, unwrapped; syntax coloring as `mark` decorations from the lexer over the changed
