@@ -44,12 +44,16 @@
   (and (send e get-meta-down) (char? code)
        (let ([b (current-buffer)]) (and b (dispatch-key-event b e) #t))))
 
+;; Whether w's Command keys may go to the document: not from a dialog, which is modal, so a
+;; Command-W or Command-O there must not act on the window behind it.
+(define (sends-command-keys? w) (not (is-a? (send w get-top-level-window) dialog%)))
+
 ;; A control whose unused Command keys go to the document's keymap, after its own keys.
 (define (command-keys-mixin %)
   (class %
     (super-new)
     (define/override (handle-key e)
-      (or (super handle-key e) (panel-command-key! e)))))
+      (or (super handle-key e) (and (sends-command-keys? this) (panel-command-key! e))))))
 
 ;; ---- the rows -------------------------------------------------------------------------------
 
@@ -244,6 +248,12 @@
       (for ([n+h (in-list hooked)]) (remove-hook! (car n+h) (cdr n+h))))
     (define/public (is-disposed?) disposed?)
 
+    ;; The keyboard goes to the rows, or a form's first control (a document provider's tab gives
+    ;; its view the focus: basic-document.rkt's take-focus!), never to the panel itself.
+    (define/override (focus)
+      (define target (or lst (and (pair? form-controls) (cdr (car form-controls)))))
+      (if target (send target focus) (super focus)))
+
     ;; ---- state ----
     (define/public (get-list) lst)
     ;; Shows only the rows the i-th filter keeps (the choice above the list does this).
@@ -351,7 +361,7 @@
          #t]
         ;; The bench's rows use no Command key themselves (bench-table.rkt), so theirs go to the
         ;; document's keymap here; every other control sends its own, after its own keys.
-        [(and bench? (eq? receiver lst) (panel-command-key! e)) #t]
+        [(and bench? (eq? receiver lst) (sends-command-keys? this) (panel-command-key! e)) #t]
         [else (super on-subwindow-char receiver e)]))
 
     (refresh!)))

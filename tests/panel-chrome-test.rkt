@@ -186,6 +186,19 @@
   (send lst click-row! 0)
   (send lst on-char (key 'down))            ; traversal keys: find-row-test.rkt says why not deliver!
   (check-equal? (send lst get-selection) 1)
+  ;; a dialog is modal: a Command key in it never acts on the document behind it
+  (send view run-action-named! "Sort by Key")
+  (send (current-document) changed!)
+  (check-true (send b is-modified?))
+  (register-panel! 'chrome-modal #:title "Modal" #:place 'dialog
+                   #:view (form-view #:fields (list (panel-field 'n "Name" #:kind 'text #:get (lambda () "x") #:set! void))))
+  (define-values (dlg fv) (make-panel-dialog 'chrome-modal))
+  (send (send fv control-for 'n) on-char (key #\s #:cmd #t))
+  (pump)
+  (check-true (send b is-modified?) "Command-S in a dialog's field did not save the document behind it")
+  (send fv dispose!)
+  (unregister-panel! 'chrome-modal)
+  (send (current-document) set-modified #f)
   (kill-buffer! b)
   (pump))
 
