@@ -1,0 +1,76 @@
+#lang racket/base
+;; The house sweep: every tests/*.rkt file one at a time, each under an alarm, the way the lead
+;; session checks `main` before a push (docs/DEVELOPMENT.md, Tests; PLAN-2026-12-13 §1.5).
+;;
+;;   racket tools/sweep.rkt [--engine] [--timeout SECS] [--log DIR] [FILE ...]
+;;
+;; --engine sets RACKMAC_TEXT_ENGINE=1 for every file, so plain text opens in the new text engine
+;; unless a test or a settings file says otherwise (rackmac/lang-plain-text.rkt). Files run one at a
+;; time, so the two Scribble files never overlap (their worker check scans the whole machine).
+;; Each file's output goes to DIR/<name>.log; a summary line per file and a final tally are printed.
+;; Compile first: this tool does not run `raco make`.
+(require racket/list racket/string racket/file racket/port racket/system racket/runtime-path
+         racket/cmdline)
+
+(define-runtime-path tests-dir "../tests")
+
+(define engine? #f)
+(define timeout 240)
+(define log-dir (build-path (find-system-path 'temp-dir) "rackmac-sweep"))
+
+(define files
+  (command-line
+   #:once-each
+   [("--engine") "Run with RACKMAC_TEXT_ENGINE=1" (set! engine? #t)]
+   [("--timeout") secs "Seconds per file (default 240)" (set! timeout (string->number secs))]
+   [("--log") dir "Folder for each file's output" (set! log-dir (string->path dir))]
+   #:args fs fs))
+
+(define (all-test-files)
+  (sort (for/list ([p (in-list (directory-list tests-dir #:build? #t))]
+                   #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+          p)
+        string<? #:key path->string))
+
+;; Runs one file; returns (values status seconds name), status 'pass, 'fail or 'timeout.
+(define (run-one f)
+  (define name (let-values ([(_d n _) (split-path f)]) (path->string n)))
+  (define log (build-path log-dir (string-append name ".log")))
+  (define env (environment-variables-copy (current-environment-variables)))
+  (environment-variables-set! env #"RACKMAC_NO_FRONT" #"1")
+  (when engine? (environment-variables-set! env #"RACKMAC_TEXT_ENGINE" #"1"))
+  (define raco (find-executable-path "raco"))
+  (define start (current-inexact-milliseconds))
+  (define-values (proc out in err)
+    (parameterize ([current-environment-variables env])
+      (subprocess #f #f 'stdout raco "test" (path->string f))))
+  (close-output-port in)
+  (define sink (open-output-file log #:exists 'truncate))
+  (define pump (thread (lambda () (copy-port out sink) (close-output-port sink))))
+  (define done (sync/timeout timeout proc))
+  (unless done (subprocess-kill proc #t))
+  (thread-wait pump)
+  (close-input-port out)
+  (define secs (/ (- (current-inexact-milliseconds) start) 1000.0))
+  (values (cond [(not done) 'timeout]
+                [(zero? (subprocess-status proc)) 'pass]
+                [else 'fail])
+          secs
+          name))
+
+(module+ main
+  (make-directory* log-dir)
+  (define targets (if (null? files) (all-test-files) (map string->path files)))
+  (printf "sweep: ~a files, engine ~a, timeout ~as, logs in ~a\n"
+          (length targets) (if engine? "on" "off") timeout log-dir)
+  (define results
+    (for/list ([f (in-list targets)])
+      (define-values (status secs name) (run-one f))
+      (printf "~a ~a ~as\n" (case status [(pass) "ok     "] [(fail) "FAIL   "] [else "TIMEOUT"])
+              name (real->decimal-string secs 1))
+      (flush-output)
+      (cons name status)))
+  (define bad (filter (lambda (r) (not (eq? (cdr r) 'pass))) results))
+  (printf "\n~a of ~a files passed\n" (- (length results) (length bad)) (length results))
+  (for ([r (in-list bad)]) (printf "  ~a ~a\n" (cdr r) (car r)))
+  (exit (if (null? bad) 0 1)))

@@ -9,7 +9,8 @@
 ;; keystroke to the window. With the preference off, plain text opens in text% as always.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/string
+(require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
+         racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
@@ -423,3 +424,20 @@
   (pump)
   (check-false (send d current-view) "released when the tab closed")
   (check-false (memq v (shared-doc-views (send d get-shared-doc))) "and no longer follows the state"))
+
+(define-runtime-path lang-plain-text-module "../rackmac/lang-plain-text.rkt")
+(define-runtime-path settings-module "../rackmac/settings.rkt")
+(test-case "RACKMAC_TEXT_ENGINE turns the setting's default on, for an engine-on sweep (tools/sweep.rkt --engine)"
+  (define (default-with v)
+    (define env (environment-variables-copy (current-environment-variables)))
+    (environment-variables-set! env #"RACKMAC_TEXT_ENGINE" (and v (string->bytes/utf-8 v)))
+    (parameterize ([current-environment-variables env])
+      (string-trim
+       (with-output-to-string
+         (lambda ()
+           (system* (find-executable-path "racket") "-e"
+                    (format "(require (file ~s) (file ~s)) (display (setting-ref 'text-engine-plain-text))"
+                            (path->string lang-plain-text-module) (path->string settings-module))))))))
+  (check-equal? (default-with #f) "#f")
+  (check-equal? (default-with "0") "#f")
+  (check-equal? (default-with "1") "#t"))

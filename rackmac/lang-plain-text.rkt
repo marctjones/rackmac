@@ -21,8 +21,14 @@
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
 
+;; RACKMAC_TEXT_ENGINE=1 makes the default on, for a test sweep with the engine on for every test
+;; (tools/sweep.rkt --engine; PLAN-2026-12-13 §1.5). A settings file or a test that sets it wins.
+(define (engine-default)
+  (define v (getenv "RACKMAC_TEXT_ENGINE"))
+  (and v (not (member v '("" "0"))) #t))
+
 (define-setting text-engine-plain-text
-  #:contract boolean? #:default #f #:category "Experimental"
+  #:contract boolean? #:default (engine-default) #:category "Experimental"
   #:label "Open plain text in the new text engine"
   #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view. Experimental: Find, spell check and printing do not work there yet. Applies to files opened after it is turned on.")
 
