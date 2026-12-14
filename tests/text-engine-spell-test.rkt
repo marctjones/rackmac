@@ -378,6 +378,24 @@
   (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(0 . 12))
   (close! b))
 
+(test-case "a right-click pops the menu up after its event is handled, never inside it"
+  ;; Popped up from inside the right-click's own on-event, macOS tracked the menu but never showed
+  ;; it (found live 2026-12-13); queued, it showed. The handler is replaced, so nothing pops up here.
+  (define b (tab "Fix the wrng word.\n"))
+  (define v (send (engine-document-of b) current-view))
+  (define calls '())
+  (define was (view-context-handler))
+  (set-view-context-handler! (lambda (view x y) (set! calls (cons (list view x y) calls))))
+  (for ([e (list (new mouse-event% [event-type 'right-down] [right-down #t] [x 3] [y 4])
+                 (new mouse-event% [event-type 'right-down] [right-down #t] [control-down #t] [x 3] [y 4]))])
+    (set! calls '())
+    (send v on-event e)
+    (check-equal? calls '() "not called while the click is being handled")
+    (for ([i 10]) (sleep/yield 0.01))
+    (check-equal? calls (list (list v 3 4)) "called once the event has been handled"))
+  (set-view-context-handler! was)
+  (close! b))
+
 (test-case "Learn and Ignore on an engine tab; Check Document Now"
   (define b (tab "teh lyne and teh wrng.\n"))
   (define d (engine-document-of b))

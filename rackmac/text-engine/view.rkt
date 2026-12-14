@@ -731,8 +731,12 @@
          (context-click-at! (position-at (send e get-x) (send e get-y)))
          (damage!)
          (refresh)
+         ;; The menu pops up after this event is handled, not inside it: popped up from inside the
+         ;; right-click's own on-event, macOS tracked the menu but never showed it (found live,
+         ;; 2026-12-13; a queued popup showed).
          (define handler (view-context-handler))
-         (when handler (handler this (send e get-x) (send e get-y)))]
+         (define-values (x y) (values (send e get-x) (send e get-y)))
+         (when handler (queue-callback (lambda () (handler this x y)) #f))]
         [else (on-mouse-event e w h)]))
     (define (on-mouse-event e w h)
       (case (send e get-event-type)
