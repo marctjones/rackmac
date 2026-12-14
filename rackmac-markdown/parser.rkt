@@ -31,10 +31,26 @@
 ;; old and one new container with equal headers is compared recursively (the list holding the
 ;; edited paragraph changes its end, not its styling), and container tokens (`>`, bullets) are
 ;; diffed the same way.
+;;
+;; The pure entry point (TEXT-ENGINE-DESIGN §4.5 item 3, #551). `reparse` takes the old document
+;; it is given rather than the last one parsed, so an edit may apply to any older document (an
+;; undo branch, a speculative transaction, a second view). What survives between calls is the
+;; `parse-memo`: the inline table above, the configuration (extensions, keyword snapshot) and,
+;; per document it produced, that document's refdefs. Every hit is correct whichever document
+;; asks, because the table is chosen by content: it holds trees for one refdefs list only, and
+;; a parse whose refdefs differ starts a new one. A parse's leaves close over the table chosen
+;; for that parse, so a leaf of an older document forced late writes into its own table, never
+;; into one built for another refmap. A parser (for `text%` tabs) is a memo plus the last
+;; document; `parser-reparse!` is `reparse` from that document.
+;;
+;; The memo is mutable and unsynchronized: one rule, touched on one thread. Forcing a leaf's
+;; inline tree (`block-inlines`) writes to the table too, so that counts as touching it.
 (require racket/list racket/promise
          "ast.rkt" "blocks.rkt" "inlines.rkt")
 (provide make-parser parser? parser-extensions parser-document
          parser-parse! parser-reparse!
+         make-parse-memo parse-memo? parse-memo-extensions
+         reparse covering-edit
          (struct-out change-report)
          leaf-blocks)
 
@@ -50,44 +66,83 @@
 (struct change-report (ranges blocks inline-changed structure-changed? refmap-changed?)
   #:transparent)
 
-(struct parser (extensions
-                heading-keywords           ; keyword lists snapshotted at make-parser (design §3.1)
-                date-keywords
-                [document #:mutable]       ; the last parse's document, or #f
-                [refdefs #:mutable]        ; sorted (label dest title) list of that parse
-                [generation #:mutable]     ; its refmap fingerprint
-                [memo #:mutable]           ; (kind . content) -> content-relative inline list
-                [memo-stamp #:mutable]     ; (list generation extensions keywords...) the memo was built for
-                [memo-limit #:mutable]))   ; size past which the memo is checked for rebuilding
+(struct parse-memo (extensions
+                    heading-keywords       ; keyword lists snapshotted at creation (design §3.1)
+                    date-keywords
+                    [refdefs #:mutable]    ; the refdefs the table was built for, or `none`
+                    [table #:mutable]      ; (kind . content) -> content-relative inline list
+                    [limit #:mutable]      ; size past which the table is checked for rebuilding
+                    docs))                 ; weak: document this memo produced -> its refdefs
+
+(define (make-parse-memo #:extensions [extensions no-extensions])
+  (parse-memo extensions (heading-keywords) (date-keywords) none (make-hash) 64 (make-weak-hasheq)))
+
+(struct parser (memo [document #:mutable])) ; the last parse's document, or #f
 
 (define (make-parser #:extensions [extensions no-extensions])
-  (parser extensions (heading-keywords) (date-keywords) #f #f 0 (make-hash) #f 64))
+  (parser (make-parse-memo #:extensions extensions) #f))
+
+(define (parser-extensions p) (parse-memo-extensions (parser-memo p)))
 
 (define (parser-parse! p text)
-  (define-values (doc report) (run-parse! p text #f))
+  (define-values (doc report) (run-parse (parser-memo p) (parser-document p) text #f))
+  (set-parser-document! p doc)
   doc)
 
 (define (parser-reparse! p text e)
   (define old (parser-document p))
   (when old
-    (define old-len (string-length (document-text old)))
-    (define es (edit-start e)) (define ee (edit-end e))
-    (unless (and (<= 0 es ee old-len)
-                 (= (string-length text) (+ old-len (- (string-length (edit-text e)) (- ee es)))))
-      (raise-arguments-error 'parser-reparse! "the edit does not turn the last parsed text into the new text"
-                             "edit" e "old length" old-len "new length" (string-length text))))
-  (run-parse! p text e))
+    (check-edit! 'parser-reparse! "the edit does not turn the last parsed text into the new text"
+                 (string-length (document-text old)) text e))
+  (define-values (doc report) (run-parse (parser-memo p) old text e))
+  (set-parser-document! p doc)
+  (values doc report))
+
+;; The new document for `new-text` and the change report from `old-document`, where `edit`
+;; turns `old-text`, the old document's text, into `new-text`. With `old-document` #f (the
+;; first parse: old-text and the edit are then not checked) the report is full. So it is for
+;; an old document this memo did not make: the diff compares leaves by their source segments,
+;; which is exact only between parses of one configuration (extensions, keywords).
+(define (reparse old-document old-text new-text e memo)
+  (when old-document
+    (unless (= (string-length old-text) (string-length (document-text old-document)))
+      (raise-arguments-error 'reparse "the old text is not the old document's text"
+                             "old length" (string-length old-text)
+                             "document length" (string-length (document-text old-document))))
+    (check-edit! 'reparse "the edit does not turn the old text into the new text"
+                 (string-length old-text) new-text e))
+  (define old (and old-document (hash-ref (parse-memo-docs memo) old-document #f) old-document))
+  (run-parse memo old new-text e))
+
+(define (check-edit! who message old-len text e)
+  (define es (edit-start e)) (define ee (edit-end e))
+  (unless (and (<= 0 es ee old-len)
+               (= (string-length text) (+ old-len (- (string-length (edit-text e)) (- ee es)))))
+    (raise-arguments-error who message "edit" e "old length" old-len "new length" (string-length text))))
+
+;; Several changes (a change set with several ranges: sorted, disjoint edits in the old text's
+;; offsets) as one edit covering them all, from the first change's start to the last change's
+;; end, its text cut from the new text.
+(define (covering-edit changes new-text)
+  (cond
+    [(null? changes) (edit 0 0 "")]
+    [else
+     (define start (apply min (map edit-start changes)))
+     (define end (apply max (map edit-end changes)))
+     (define delta (for/sum ([c (in-list changes)])
+                     (- (string-length (edit-text c)) (- (edit-end c) (edit-start c)))))
+     (edit start end (substring new-text start (+ end delta)))]))
 
 ;; ---------------------------------------------------------------------------------------------
 ;; Parsing through the memo
 ;; ---------------------------------------------------------------------------------------------
 
-;; Parses `text`; with an edit `e` and a previous document, also diffs the two. Returns the
-;; document and the change report (#f without an edit).
-(define (run-parse! p text e)
-  (define old (parser-document p))
+;; Parses `text` through `m`; with an edit `e` and an old document, also diffs the two. Returns
+;; the document and the change report (#f without an edit; a full report with an edit and no
+;; old document).
+(define (run-parse m old text e)
   (define reuse (make-hasheq)) ; content string (by identity) -> the matched old leaf's tree
-  (define table #f)            ; set below, before any cell can be forced
+  (define table #f)            ; set below, before any cell can be forced; fixed for this parse
   (define (memo-inline-parser kind content refmap)
     (define reused (hash-ref reuse content none))
     (cond
@@ -98,40 +153,42 @@
        (cond
          [(eq? hit none)
           (define r (parse-inlines content refmap
-                                   (inline-options (parser-extensions p) kind
-                                                   (parser-heading-keywords p) (parser-date-keywords p))))
+                                   (inline-options (parse-memo-extensions m) kind
+                                                   (parse-memo-heading-keywords m)
+                                                   (parse-memo-date-keywords m))))
           (hash-set! table key r)
           r]
          [else hit])]))
-  (define doc (parse-blocks text #:extensions (parser-extensions p) #:inline-parser memo-inline-parser
-                           #:heading-keywords (parser-heading-keywords p)
-                           #:date-keywords (parser-date-keywords p)))
+  (define doc (parse-blocks text #:extensions (parse-memo-extensions m) #:inline-parser memo-inline-parser
+                           #:heading-keywords (parse-memo-heading-keywords m)
+                           #:date-keywords (parse-memo-date-keywords m)))
+  (define docs (parse-memo-docs m))
   (define refdefs (refmap->refdefs (document-refmap doc)))
-  (define refmap-changed? (not (and old (equal? refdefs (parser-refdefs p)))))
-  (define generation (if refmap-changed? (add1 (parser-generation p)) (parser-generation p)))
-  (define stamp (list generation (parser-extensions p) (parser-heading-keywords p) (parser-date-keywords p)))
-  (define same-stamp? (equal? stamp (parser-memo-stamp p)))
-  (set! table (if same-stamp? (parser-memo p) (make-hash)))
+  (define known-old-refdefs (and old (hash-ref docs old #f)))
+  (define old-refdefs (and old (or known-old-refdefs (refmap->refdefs (document-refmap old)))))
+  (define refmap-changed? (not (and old (equal? refdefs old-refdefs))))
+  (define same-table? (equal? refdefs (parse-memo-refdefs m)))
+  (set! table (if same-table? (parse-memo-table m) (make-hash)))
   (define report
     (and e
          (if old
              (let-values ([(report matched) (diff-documents old doc e refmap-changed?)])
-               (when same-stamp?
-                 (for ([m (in-list matched)])
-                   (define rel (inline-cell-relative (leaf-cell (car m))))
+               ;; an old leaf's tree is reusable when it was built under this memo's configuration
+               ;; and the same refdefs
+               (when (and known-old-refdefs (not refmap-changed?))
+                 (for ([mt (in-list matched)])
+                   (define rel (inline-cell-relative (leaf-cell (car mt))))
                    (when (promise-forced? rel)
-                     (hash-set! reuse (inline-cell-content (leaf-cell (cdr m))) (force rel)))))
+                     (hash-set! reuse (inline-cell-content (leaf-cell (cdr mt))) (force rel)))))
                report)
              (full-report doc))))
-  (when (> (hash-count table) (parser-memo-limit p))
+  (when (> (hash-count table) (parse-memo-limit m))
     (define limit (+ 64 (* 2 (length (leaf-blocks doc)))))
     (when (> (hash-count table) limit) (set! table (rebuild-table doc)))
-    (set-parser-memo-limit! p (max limit (+ 64 (hash-count table)))))
-  (set-parser-document! p doc)
-  (set-parser-refdefs! p refdefs)
-  (set-parser-generation! p generation)
-  (set-parser-memo! p table)
-  (set-parser-memo-stamp! p stamp)
+    (set-parse-memo-limit! m (max limit (+ 64 (hash-count table)))))
+  (hash-set! docs doc refdefs)
+  (set-parse-memo-refdefs! m refdefs)
+  (set-parse-memo-table! m table)
   (values doc report))
 
 ;; A table holding only the given document's leaves whose trees are known (forced): the others
