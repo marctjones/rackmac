@@ -56,7 +56,7 @@
          csv-node? csv-node-kind csv-node-from csv-node-to
          delimited-structure-provider csv-structure-provider tsv-structure-provider
          table-structure-provider table-structure-provider-for-extension
-         parse-csv-tree csv-tree-dump)
+         parse-csv-tree csv-tree-dump csv-reader-chunk-size)
 
 (define qc #\")
 
@@ -110,8 +110,10 @@
          [else (loop (fx+ j 1) #f #f ends)])])))
 
 ;; A reader of records at absolute positions of text t: slices of the rope, grown when a record needs more.
-(define chunk-size 16384)
+;; The slice size is a parameter so tests can make it tiny and reach every edge of a slice.
+(define csv-reader-chunk-size (make-parameter 16384))
 (define (make-reader t delim)
+  (define chunk-size (csv-reader-chunk-size))
   (define len (text-length t))
   (define base 0)
   (define str "")
@@ -257,15 +259,15 @@
        [(or (not (csv-tree-complete? old)) (<= es (csv-tree-window old)))
         (define-values (d w complete?) (sniff new-text ext))
         (if (eqv? d (csv-tree-delimiter old))
-            (incremental old new-text reps d w complete?)
+            (incremental old new-text cs reps d w complete?)
             (let ([tr (parse-csv-tree new-text d)])
               (values (struct-copy csv-tree tr [window w] [complete? complete?])
                       (full-structure-report (text-length new-text)
                                              (list (csv-change 0 (csv-record-count tr) 0 (csv-record-count old)))))))]
-       [else (incremental old new-text reps (csv-tree-delimiter old) (csv-tree-window old) #t)])]
-    [else (incremental old new-text reps delim #f #f)]))
+       [else (incremental old new-text cs reps (csv-tree-delimiter old) (csv-tree-window old) #t)])]
+    [else (incremental old new-text cs reps delim #f #f)]))
 
-(define (incremental old new-text reps delim window complete?)
+(define (incremental old new-text cs reps delim window complete?)
   (define os (csv-tree-starts old))
   (define orecs (csv-tree-recs old))
   (define n-old (vector-length orecs))
@@ -290,6 +292,14 @@
     (and (> n-old 0)
          (let ([i (old-index-at pos)]) (and (= (fxvector-ref os i) pos) i))))
   (define read (make-reader new-text delim))
+  (define (same-mapped? or os-start nr ns-start)
+    (and (= (rec-fields or) (rec-fields nr))
+         (for/and ([k (in-range (rec-fields or))])
+           (define ofrom (if (= k 0) os-start (+ os-start 1 (fxvector-ref or k))))
+           (define nfrom (if (= k 0) ns-start (+ ns-start 1 (fxvector-ref nr k))))
+           (and (= (changes-map-pos cs ofrom #:side 'before) nfrom)
+                (= (changes-map-pos cs (+ os-start (fxvector-ref or (add1 k))) #:side 'after)
+                   (+ ns-start (fxvector-ref nr (add1 k))))))))
   ;; the new tree, in segments: (vector 'copy from to shift) old records; (vector 'new starts recs) rescanned
   (define segs '())
   (define changes '())
@@ -323,9 +333,11 @@
            (set! new-count (+ new-count (length rs)))
            (define old-count (- old-end r))
            (set! changes (cons (csv-change first-new (length rs) r old-count) changes))
+           ;; the same records when each old one, its field boundaries mapped through the change (a start
+           ;; before an insertion there, an end after it), is a new one
            (unless (and (= old-count (length rs))
-                        (for/and ([nr (in-list rs)] [i (in-naturals r)])
-                          (= (rec-fields nr) (rec-fields (vector-ref orecs i)))))
+                        (for/and ([nr (in-list rs)] [ns (in-list (reverse starts))] [i (in-naturals r)])
+                          (same-mapped? (vector-ref orecs i) (fxvector-ref os i) nr ns)))
              (set! structure-changed? #t))
            (set! ranges (cons (cons scan-start end) ranges)))
          (cond

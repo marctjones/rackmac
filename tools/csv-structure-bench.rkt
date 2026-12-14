@@ -52,9 +52,17 @@
       (define s2 #f)
       (define ms (time-ms (lambda () (set! s2 (apply-transaction s tr)))))
       (values s2 (+ total ms))))
+  (set! last-typed s)
   (/ total n))
+(define last-typed #f)
 
 (define (fmt x) (real->decimal-string x 3))
+
+;; The state's tree is the one a fresh parse of its text gives (at full size, beyond the tests' texts).
+(define (check-fresh! s p what)
+  (unless (equal? (csv-tree-dump (structure-tree (state-structure s)))
+                  (csv-tree-dump (fresh-structure-tree p (editor-state-text s))))
+    (error 'csv-structure-bench "~a: the updated tree is not a fresh parse's" what)))
 
 (define text (make-csv (* mb 1000 1000)))
 (define rope (string->text text))
@@ -83,7 +91,9 @@
   (define st (structure-tree (state-structure s0)))
   (define close-ms (type! (+ field-start 6) "\""))
   (printf "  a quote opening a field in the middle: ~a ms (unclosed at ~a); typing inside it ~a ms; closing it ~a ms\n"
-          (fmt open-ms) (csv-tree-unclosed st) (fmt inside-ms) (fmt close-ms)))
+          (fmt open-ms) (csv-tree-unclosed st) (fmt inside-ms) (fmt close-ms))
+  (check-fresh! last-typed p "typing inside the opened field")
+  (check-fresh! s0 p "after closing the quote"))
 
 ;; The worst case: a file with no quote after the caret. A quote typed at a field's start makes the rest of
 ;; the file one field: every keystroke until it closes rescans to the end.
@@ -98,5 +108,6 @@
   (printf "no quotes after the caret (~a characters): a quote opening a field in the middle ~a ms (unclosed at ~a); typing inside it ~a ms\n"
           (string-length plain) (fmt open-ms) (csv-tree-unclosed (structure-tree (state-structure s1)))
           (fmt (typing-ms s1 (+ at 2) "y")))
+  (check-fresh! last-typed csv-structure-provider "typing inside a field open to the end")
   (define top-ms (time-ms (lambda () (apply-transaction s0 (make-transaction s0 #:changes (list (list 0 0 "\"")))))))
   (printf "  a quote opening the first field: ~a ms\n" (fmt top-ms)))

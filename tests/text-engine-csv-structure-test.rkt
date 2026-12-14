@@ -164,6 +164,14 @@
       (write-string (list-ref terms (if (= 0 (random 4 rng)) (random 3 rng) 0)) out)))
   (get-output-string out))
 
+(test-case "agreement with the grid's sniffing past its 100 records"
+  (define rng (make-rng seed))
+  (for ([i (in-range 40)])
+    (define d (list-ref '(#\, #\tab #\; #\|) (random 4 rng)))
+    (define s (string-append (random-csv rng (+ 95 (random 40 rng)) d)
+                             (random-csv rng 30 (list-ref '(#\, #\tab #\; #\|) (random 4 rng)))))
+    (check-sniff-agrees! s (format "long ~a" i))))
+
 (test-case "agreement with the grid's reader on random texts"
   (define rng (make-rng seed))
   (for ([i (in-range 400)])
@@ -219,11 +227,21 @@
       (define from (csv-record-start ntr i))
       (unless (for/or ([r (structure-report-ranges rep)]) (and (<= (car r) from) (<= (csv-record-next ntr i) (cdr r))))
         (fail-check (format "~a: changed record ~a is outside the report's ranges" label i)))))
+  ;; structure-changed? #f: every old record's fields, mapped through the change, are the new one's (the
+  ;; nodes; a terminator is not a node, so CRLF becoming LF is not a change of structure). A position at an
+  ;; insertion maps to either side of it (text typed after a CR, before a record, joins the terminator).
   (unless (structure-report-structure-changed? rep)
+    (define (maps-to? pos new-pos)
+      (or (= (changes-map-pos cs pos #:side 'before) new-pos) (= (changes-map-pos cs pos #:side 'after) new-pos)))
     (unless (and (= (csv-record-count otr) (csv-record-count ntr))
                  (for/and ([i (in-range (csv-record-count otr))])
-                   (= (csv-record-field-count otr i) (csv-record-field-count ntr i))))
-      (fail-check (format "~a: structure-changed? #f but records or fields were added or removed" label)))))
+                   (and (= (csv-record-field-count otr i) (csv-record-field-count ntr i))
+                        (for/and ([k (in-range (csv-record-field-count otr i))])
+                          (define o (csv-field-range otr i k))
+                          (define n (csv-field-range ntr i k))
+                          (and (maps-to? (car o) (car n)) (maps-to? (cdr o) (cdr n)))))))
+      (fail-check (format "~a: structure-changed? #f but the records are not the old ones, mapped\nold: ~s\nnew: ~s"
+                          label (text->string (structure-text old)) (text->string (structure-text new)))))))
 
 (define (check-fresh! s p label)
   (define st (state-structure s))
@@ -279,6 +297,14 @@
   (run-property csv-structure-provider "csv")
   (void (run-property tsv-structure-provider "tsv")))
 
+;; Slices of the rope as small as a character: every record crosses a slice's edge (a quote's lookahead
+;; for "", a CR's for LF, the retry with a larger slice).
+(test-case "tiny reader slices: the same property"
+  (for ([size '(1 2 7)])
+    (parameterize ([csv-reader-chunk-size size])
+      (void (run-property csv-structure-provider (format "csv, slices of ~a" size)))
+      (void (run-property table-structure-provider (format "sniffing, slices of ~a" size))))))
+
 (test-case "sniffing: the same, and the delimiter changes with the text as the grid's sniffing does"
   (check-true (> (run-property table-structure-provider "sniffing") 10)))   ; the delimiter did change
 
@@ -299,6 +325,11 @@
   (check-equal? (structure-report-detail rep3) (list (csv-change 2 1 2 1)))
   (check-equal? (structure-report-ranges rep3) '((8 . 13)))
   (check-false (structure-report-structure-changed? rep3))
+  ;; two ranges that move a comma within a record: the counts are the same, the fields are not
+  (define s6 (new-state "a,b\n" csv-structure-provider))
+  (define s7 (apply-transaction s6 (make-transaction s6 #:changes '((1 2 "") (3 3 ",")))))
+  (check-equal? (editor-state-string s7) "ab,\n")
+  (check-true (structure-report-structure-changed? (structure-last-report (state-structure s7))))
   ;; a LF typed after a lone-CR terminator joins it: the record before is rescanned
   (define s4 (new-state "a\rb\n" csv-structure-provider))
   (define s5 (apply-transaction s4 (make-transaction s4 #:changes '((2 2 "\n")))))
