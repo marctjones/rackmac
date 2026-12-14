@@ -1353,6 +1353,65 @@ long list's scroll bar. #540 (the picker test's crash under `.claude/worktrees/`
 default mode passed three runs in a row on this branch's worktree, where #540's note says `main` crashes most runs; no cause was found, so
 it may only be timing.
 
+**The chrome, step 5, built 2026-12-13/14 on branch `claude/chrome-5-553-25939d` (#553, D4; merged at `8dcfdaa`): panels
+on Rackmac's own controls, and Command keys from a panel (#549).** Both sweeps passed 181 of 181 on the branch. #548
+needed no app fix: the owner's real trackpad click on a Quick Open row opens the file; Quick Open and Search Library are
+sheets, not borderless dialogs, and the live check's synthetic click most likely named the main window.
+Changes a person sees: a panel's rows are single-selection plus Select All; the detail text can no longer be selected
+or copied; a shown panel's rows are in the main window's Tab order.
+
+*What changed.* No native control is left in a panel. Each part is now one of Rackmac's own controls:
+- **Title and note:** `bar-label-control%`. The title is in the bold control font. The note uses `text-2`; on the bench
+  it uses the bench's own text colours.
+- **Filter:** `chooser-control%`. When a panel's filters are given as a thunk, the chooser's choices are replaced with
+  `set-choices!`.
+- **Rows:** `list-control%` with columns, as the lead asked. `list.rkt` gains two additions, both off unless asked
+  for, so the pickers, the palette and Settings are unchanged:
+  - each row's depth: a tree's children are indented by `list-indent`;
+  - Select All: every row is drawn selected; it is quiet and ends when the selection is set or the rows change.
+
+  Later columns are 110 px and the first takes the rest. Rows used to allow several selected at once (`'extended`).
+  Now one row is selected, plus Select All, as the bench's rows already worked.
+- **Detail:** a new `text-block-control%` (`ui/controls/text-block.rkt`). The text is read-only and wrapped at word
+  boundaries; the wheel scrolls it by whole lines. Its colours are read from the theme each time it is drawn, so the
+  old step that re-coloured it on a theme change is gone. It takes no focus, so its text can no longer be selected
+  or copied as the locked field's could.
+- **Form fields:** `checkbox-control%`, `chooser-control%` and `text-field-control%`.
+- **Action buttons:** `button-control%` with no focus, like the find row's buttons. A click on one leaves the
+  keyboard in the rows.
+- **Dialog panels:** the Close button (`panels.rkt`) is `button-control%` and the dialog's default button, so Return
+  closes the dialog, as Escape does.
+- **Bench panels:** the rows stay `bench-table%`.
+
+`panel-view%`'s `focus` passes the focus to the rows, or to a form's first control. That way a provider tab's
+`take-focus!` puts the keyboard where ⌘S and the arrow keys work.
+
+*#549, cause confirmed.* Rackmac's menus have no shortcuts (frame.rkt's header). A Command key reaches a command
+only through the document's keymap, which the editor canvas asks from its `on-char`. The native list took the key,
+and nothing asked the keymap.
+
+The fix: a Command key with a character that a panel's control does not use goes to `(current-buffer)`'s keymap,
+after the control's own keys. This is the find field's rule from step 2, done in each control's `handle-key`
+through `command-keys-mixin`. The bench's rows (which use no Command key) forward theirs in `panel-view%`'s
+`on-subwindow-char`.
+
+Two limits:
+- Command with an arrow, Home, End or Delete is never forwarded.
+- Nothing is forwarded from inside a dialog: dialogs are modal, so ⌘W there must not close the tab behind.
+
+⌘C and ⌘A from the rows now reach the keymap, whose Copy and Select All act on the focused projection.
+
+*Checked.* `tests/panel-chrome-test.rkt`, 6 cases:
+- no native control in a panel, its dialog (Close included) or a bench panel;
+- the panel rendered from each control's own drawing, light and dark at 1x and 2x: the paper ground, the selected
+  row's fill and accent marker, its text, the detail's text, the title and a button's outline;
+- #549: with a `.kv` tab's rows focused and Sort by Key done, ⌘S delivered as `dispatch-on-char` delivers it saves
+  the sorted bytes. The test fails without the forwarding;
+- ⌘S in a dialog's field leaves the document unsaved. This fails without the dialog guard;
+- a form field keeps ⌘A for itself.
+
+`panel-test`, `annotation-panel-test` and `docx-review-test` now read the rows through the new table.
+
 **Phase 3: the new engine as a document provider (large).** Through PLATFORM-DESIGN §10.3's interface: a Language that
 opens plain text and code in the new engine, behind a setting, beside `text%`. The interface needs one change first:
 today a tab is always a `buffer%` holding the document's text as a locked, derived `text%` copy, kept in step by hand
