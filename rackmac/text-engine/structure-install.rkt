@@ -3,6 +3,8 @@
 ;; #555). An engine state starts with paragraphs (structure.rkt: a field's init cannot know the tab);
 ;; when a tab's document is opened or reloaded, or its Language changes, this switches the state to
 ;; the Language's provider with an effect-only transaction: no undo step, the tab stays unmodified.
+;; A backup restored (recovery.rkt: restore-backup! through the codec, then set-modified #t) is
+;; caught by 'buffer-modified-changed; on a tab already on its provider that costs one lookup.
 ;;
 ;; text-engine/document.rkt requires this module (and through it structure.rkt, which registers the
 ;; field), so it must not require document.rkt back: it reaches the document by the methods every
@@ -31,3 +33,4 @@
 (add-hook! 'after-open-file install-structure-provider!)
 (add-hook! 'after-reload install-structure-provider!)
 (add-hook! 'mode-changed install-structure-provider!)
+(add-hook! 'buffer-modified-changed install-structure-provider!)

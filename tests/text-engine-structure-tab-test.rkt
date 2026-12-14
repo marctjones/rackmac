@@ -2,7 +2,7 @@
 ;; The structure field on engine tabs (rackmac/text-engine/structure-install.rkt; TEXT-ENGINE-DESIGN
 ;; §4.5, S2, #555), in the real, hidden main window: a plain-text file opened in the engine carries
 ;; paragraphs (its Language, plain-text-engine-mode, a child of text-mode, has no provider); a provider
-;; registered for the Language is installed when the file opens and when it is reloaded, with no
+;; registered for the Language is installed when the file opens, is reloaded or is restored from a backup, with no
 ;; undo step and without marking the tab modified; typing keeps the structure current.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -66,6 +66,14 @@
   (define d2 (engine-document-of b))
   (check-eq? (structure-provider (state-structure (send d2 get-state))) custom)
   (check-equal? (structure-tree (state-structure (send d2 get-state))) 14)
+  ;; a backup restored as recovery.rkt restores it: through the codec, then marked modified
+  (send b restore-backup! #"from a backup\n")
+  (send b set-modified #t)
+  (define d3 (engine-document-of b))
+  (check-not-eq? d3 d2)
+  (check-eq? (structure-provider (state-structure (send d3 get-state))) custom)
+  (check-equal? (structure-tree (state-structure (send d3 get-state))) 14)
+  (send b set-modified #f)
   (kill-buffer! b)
   ;; leave the Language as it was
   (register-structure-provider! plain-text-engine-mode-name paragraph-structure-provider))

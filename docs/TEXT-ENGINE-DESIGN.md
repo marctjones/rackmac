@@ -346,7 +346,9 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
   detail)`: ranges in the new text, and `detail` the provider's own (Markdown's `change-report`). It describes
   one transaction, so a reader that skips states treats the change as total. `root`, `kind` (a symbol),
   `range` (`(from . to)`), `children` and `outline` (`structure-heading`: level, from, to, plain text) are pure
-  reads of an immutable tree, so they are safe on a snapshot from any thread; Markdown makes its outline in
+  reads of an immutable tree, so they are safe on a snapshot from any thread (only those: `equal?`, printing or
+  `block-inlines` on a Markdown tree or its report's `detail` force lazy inlines, which write the memo); Markdown
+  makes its outline in
   `update`, on the owning thread, because a heading's plain text forces its lazy inline parse, which writes to the
   memo. `make-memo` gives a cache per document: made when the field starts or the provider changes and shared by
   every later state of that lineage. The registry is keyed by Language (`register-structure-provider!`, undone
@@ -354,8 +356,11 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
   taking at each a registry entry, then the Language's own `define-mode #:structure`, and gives paragraphs when
   none has one. The field (`structure-field`, D0's registry, priority 100) holds provider, memo, tree, the last
   report and the text it describes; it starts as paragraphs, since a field's init cannot know the tab, and
-  `structure-install.rkt` switches an engine tab to its Language's provider on open, reload and Language change
-  by an effect-only transaction: no undo step, and the tab stays unmodified. A transaction that changes no text
+  `structure-install.rkt` switches an engine tab to its Language's provider on open, reload, Language change and a
+  backup restored (`'buffer-modified-changed`) by an effect-only transaction: no undo step, and the tab stays
+  unmodified. A provider registered or unloaded while tabs are open reaches a tab at its next such event. Switching
+  to the provider a state already has changes nothing, so a change of Markdown's heading or date keywords, which
+  S1 snapshots in the memo, needs a way to rebuild it when Markdown moves to the engine (Wave F). A transaction that changes no text
   keeps the tree, with an empty report. Readers use `state-structure`, `structure-root`,
   `structure-node-kind`/`-range`/`-children`, `structure-at` (innermost first; a caret just after a node's last
   character is in it) and `structure-outline`; S3 wraps these with contracts, and D5b's CSV/TSV provider is one
@@ -363,7 +368,8 @@ on the text, as `outline-structure.rkt` is today; the field then updates like an
   around the change. Measured per keystroke on the 300 KB note, on a full plain-text engine state
   (`tools/structure-bench.rkt`, a loaded machine): without the field 0.01 ms; paragraphs 0.04 to 0.07 ms;
   Markdown 12 to 15 ms, against 10.4 ms for S1's `reparse` alone and 11.6 ms for today's `parser-reparse!`
-  (the rest is building the new string from the old one).
+  (the rest is building the new string from the old one). The cost is per transaction, so an edit group pays
+  it for each edit on its pending state and once more for the group's transaction.
 - **S3, the queries in `rackmac/api`.** The interface of item 5, with contracts, for both engines: on `text%` the
   queries read `markdown-parser-document` (parsing when it is stale), on the engine the field. **Done when**
   `extension-api-test` covers each query on both engines.
