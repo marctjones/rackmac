@@ -14,6 +14,7 @@
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base
          "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
+         "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)

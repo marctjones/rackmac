@@ -8,17 +8,19 @@
          "../rackmac/text-engine/document.rkt"      ; requires every registering module
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/find-marks.rkt"
          "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/ext-marks.rkt"
+         "../rackmac/text-engine/structure.rkt"     ; S2 (#555): the structure field, priority 100
          "../rackmac-text/main.rkt")
 
 (test-case "the registered plain-text extensions, in the order make-engine-state used to list them"
   (check-equal? (engine-extension-names 'plain-text)
-                '(history folds find-marks spelling extension-marks))
+                '(history folds find-marks spelling extension-marks structure))
   (define exts (engine-extensions 'plain-text))
-  (check-equal? (cdr exts) (list fold-extension find-marks-extension spell-marks-extension ext-marks-extension)))
+  (check-equal? (cdr exts) (list fold-extension find-marks-extension spell-marks-extension ext-marks-extension
+                                structure-extension)))
 
 (test-case "a state made by make-engine-state has every registered field"
   (define s (make-engine-state "hello\n"))
-  (for ([f (list history-field fold-field find-marks-field spell-marks-field ext-marks-field)])
+  (for ([f (list history-field fold-field find-marks-field spell-marks-field ext-marks-field structure-field)])
     (check-not-exn (lambda () (state-field-ref s f))))
   ;; the same fields as a state made from the old hand-written list
   (define old (make-editor-state "hello\n"
@@ -37,7 +39,7 @@
   (register-engine-extension! 'test-kind 'b1 'eb1* #:priority 20)       ; replaces, keeps its tie place
   (check-equal? (engine-extensions 'test-kind) '(ea eb1* eb2 ec))
   (check-equal? (engine-extension-names 'other-kind) '())
-  (check-equal? (engine-extension-names 'plain-text) '(history folds find-marks spelling extension-marks)))
+  (check-equal? (engine-extension-names 'plain-text) '(history folds find-marks spelling extension-marks structure)))
 
 (test-case "a registration made after states exist reaches only later states"
   (define before (make-engine-state "x"))

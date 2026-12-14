@@ -9,14 +9,18 @@
 ;; Language is often recognized by `#:sniff`, which sees the file's first bytes before anything
 ;; decodes them, so a zip is not mistaken for a binary file and a Docling JSON file is not
 ;; mistaken for any other .json.
+;;
+;; A Language may name its structure provider (`#:structure`, TEXT-ENGINE-DESIGN §4.5): the tree an
+;; engine state keeps for its text. Opaque here (mode.rkt is pure and knows no provider);
+;; text-engine/structure.rkt reads it, after its own registry, through the Language's ancestors.
 (require racket/list racket/string syntax/location (for-syntax racket/base)
          "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
          mode-display-name mode-chain mode-keymaps mode-local find-highlighter mode-codec
-         mode-for-path mode-user-keymap sniff-size)
+         mode-for-path mode-user-keymap sniff-size mode-structure-provider)
 
 (struct mode (name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
-                   sniff file-codec))
+                   sniff file-codec structure))
 ;; load: (document bytes) -> void: the document, already set to the Language, now shows the file
 ;; (opening gives it an empty document; restoring a backup, one that holds something);
 ;; save: (document) -> bytes.
@@ -41,11 +45,12 @@
                         #:first-line [first-line #f]   ; regexp: a document whose first line matches is this Language
                         #:sniff [sniff #f]             ; byte regexp or (bytes -> any), on the file's first bytes
                         #:codec [codec #f]             ; a codec: the file is not the document's text
+                        #:structure [structure #f]     ; its structure provider (text-engine/structure.rkt)
                         #:site [site #f])              ; where it was defined (a srcloc), for Show Definition
   (define old (hash-ref modes name #f))
   (define old-site (set-site! 'mode name (or site (extension-site))))
   (hash-set! modes name (mode name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
-                              sniff codec))
+                              sniff codec structure))
   (register-undo! 'mode (lambda ()
                           (restore-site! 'mode name old-site)
                           (if old (hash-set! modes name old) (hash-remove! modes name))))
@@ -92,6 +97,10 @@
 
 (define (find-highlighter name)
   (for/or ([m (in-list (mode-chain name))]) (mode-highlighter m)))
+
+;; The Language's structure provider as #:structure named it (its own or an ancestor's), or #f.
+(define (mode-structure-provider name)
+  (for/or ([m (in-list (mode-chain name))]) (mode-structure m)))
 
 ;; The Language's codec (its own or an ancestor's), or #f: the file is the decoded text.
 (define (mode-codec name)
