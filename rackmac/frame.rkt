@@ -11,7 +11,7 @@
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
 (provide make-main-frame set-file-drop-handler! show-find-bar! hide-find-bar!
          find! replace-current! replace-all! focus-editor! main-frame main-canvas main-tabs
-         set-find-options! main-find-bar tab-strip-style
+         set-find-options! main-find-bar tab-strip-style editor-menu-popper set-editor-menu-popper!
          main-toolbar toolbar-shown? set-toolbar-shown! main-status-bar
          menu-for-title menu-item-for refresh-menu-enabled! tab-context-menu-groups
          register-submenu! register-menu-group-scope! register-menu-scope!
@@ -261,6 +261,12 @@
 ;; under the pointer first when the click lands outside the current selection. This
 ;; intercepts the event itself (no `super`) so text%'s own click handling never collapses
 ;; the selection before the check above runs.
+;; How the editor's right-click menu is shown: (canvas menu x y) -> any. Tests replace it, so
+;; nothing pops up in them. A plain variable, as text-engine/view.rkt's context handler is.
+(define popper (lambda (canvas menu x y) (send canvas popup-menu menu x y)))
+(define (editor-menu-popper) popper)
+(define (set-editor-menu-popper! f) (set! popper f))
+
 (define context-canvas%
   (class editor-canvas%
     (super-new)
@@ -284,8 +290,12 @@
       (cond
         [(and ed (context-click-event? ev))
          (send ed context-click! (send ev get-x) (send ev get-y))
-         (send this popup-menu (build-popup-menu (editor-menu-groups (send ed get-mode) ed))
-               (send ev get-x) (send ev get-y))]
+         ;; Popped up after this event is handled, not inside it: popped up from inside the
+         ;; right-click's own on-event, macOS tracked the menu but never showed it (found live,
+         ;; 2026-12-13, here and on the engine's view).
+         (define-values (x y) (values (send ev get-x) (send ev get-y)))
+         (define menu (build-popup-menu (editor-menu-groups (send ed get-mode) ed)))
+         (queue-callback (lambda () ((editor-menu-popper) this menu x y)) #f)]
         [else (super on-event ev)]))))
 
 (define (make-main-frame)

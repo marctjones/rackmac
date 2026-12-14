@@ -227,6 +227,26 @@
   (click! 1040)
   (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "world"))
 
+(test-case "a right-click on the real (hidden) editor canvas pops the menu up after its event is handled"
+  ;; Popped up from inside the right-click's own on-event, macOS tracked the menu but never showed
+  ;; it (found live 2026-12-13). The popper is replaced, so nothing pops up here.
+  (make-main-frame)
+  (define canvas (main-canvas))
+  (define b (new-buffer! "ctx-canvas"))
+  (set-current-buffer! b)
+  (send b insert "hello world foo")
+  (define calls '())
+  (define was (editor-menu-popper))
+  (set-editor-menu-popper! (lambda (c m x y) (set! calls (cons (list c (is-a? m popup-menu%) x y) calls))))
+  (for ([e (list (new mouse-event% [event-type 'right-down] [right-down #t] [x 5] [y 6])
+                 (new mouse-event% [event-type 'right-down] [right-down #t] [control-down #t] [x 5] [y 6]))])
+    (set! calls '())
+    (send canvas on-event e)
+    (check-equal? calls '() "not shown while the click is being handled")
+    (for ([i 10]) (sleep/yield 0.01))
+    (check-equal? calls (list (list canvas #t 5 6)) "shown once the event has been handled"))
+  (set-editor-menu-popper! was))
+
 ;; ---- the tab context menu's commands (RM-071) ------------------------------------------
 
 (test-case "tab-context-menu-groups: Close/Close Others/Close Right, then Copy Path/Reveal"
