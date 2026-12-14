@@ -166,7 +166,10 @@
   (define new-text (apply-changes text changes))
   (check-equal? new-text "01ab34589")
   (check-equal? (covering-edit changes new-text) (edit 2 8 "ab345"))
-  (check-equal? (covering-edit (reverse changes) new-text) (edit 2 8 "ab345")))
+  (check-equal? (covering-edit (reverse changes) new-text) (edit 2 8 "ab345"))
+  ;; an insertion and a replacement at one start: the end is the furthest end
+  (define cs (list (edit 2 2 "i") (edit 2 4 "r")))
+  (check-equal? (covering-edit (reverse cs) (apply-changes text cs)) (edit 2 4 "ir")))
 
 (test-case "reparse rejects an edit that does not fit the old text"
   (define memo (make-parse-memo))
@@ -199,16 +202,19 @@
         #:unless (memq n (change-report-inline-changed rep)))
     (check-eq? (cell-relative-inlines (cell o)) (cell-relative-inlines (cell n)))))
 
-(test-case "a document from another memo still reparses correctly"
-  (define text "[foo]\n\n[foo]: /a\n\nx *y*\n")
-  (define other (make-parse-memo))
+(test-case "a document from another memo (another configuration) gets a full report"
+  (define text "[foo]\n\n[foo]: /a\n\nx ~~y~~\n")
+  (define other (make-parse-memo #:extensions all-extensions))
   (define d0 (initial other text))
   (for-each block-inlines (leaf-blocks d0))
   (define memo (make-parse-memo))
   (define e (edit 0 0 "z "))
   (define-values (doc rep) (reparse d0 text (apply-edit text e) e memo))
   (check-equal? doc (parse-document (apply-edit text e)))
-  (check-false (change-report-refmap-changed? rep)))
+  ;; under all-extensions `~~y~~` was strikethrough; here it is not, so its leaf must be reported
+  (check-true (change-report-refmap-changed? rep))
+  (check-equal? (change-report-ranges rep) (list (cons 0 (string-length (apply-edit text e)))))
+  (check-equal? (length (change-report-inline-changed rep)) 2))
 
 (test-case "a leaf forced after another refmap's parse gets its own refmap's tree"
   (define memo (make-parse-memo))

@@ -98,19 +98,21 @@
   (set-parser-document! p doc)
   (values doc report))
 
-;; The new document for `new-text` and the change report from `old-document` (#f: none, which
-;; gives a full report), where `edit` turns `old-text`, the old document's text, into
-;; `new-text`. `old-document` should come from this memo; one parsed elsewhere still gives a
-;; correct result, only without reusing its inline trees.
+;; The new document for `new-text` and the change report from `old-document`, where `edit`
+;; turns `old-text`, the old document's text, into `new-text`. With `old-document` #f (the
+;; first parse: old-text and the edit are then not checked) the report is full. So it is for
+;; an old document this memo did not make: the diff compares leaves by their source segments,
+;; which is exact only between parses of one configuration (extensions, keywords).
 (define (reparse old-document old-text new-text e memo)
   (when old-document
     (unless (= (string-length old-text) (string-length (document-text old-document)))
       (raise-arguments-error 'reparse "the old text is not the old document's text"
                              "old length" (string-length old-text)
-                             "document length" (string-length (document-text old-document)))))
-  (check-edit! 'reparse "the edit does not turn the old text into the new text"
-               (string-length old-text) new-text e)
-  (run-parse memo old-document new-text e))
+                             "document length" (string-length (document-text old-document))))
+    (check-edit! 'reparse "the edit does not turn the old text into the new text"
+                 (string-length old-text) new-text e))
+  (define old (and old-document (hash-ref (parse-memo-docs memo) old-document #f) old-document))
+  (run-parse memo old new-text e))
 
 (define (check-edit! who message old-len text e)
   (define es (edit-start e)) (define ee (edit-end e))
@@ -125,10 +127,9 @@
   (cond
     [(null? changes) (edit 0 0 "")]
     [else
-     (define sorted (sort changes < #:key edit-start))
-     (define start (edit-start (car sorted)))
-     (define end (edit-end (last sorted)))
-     (define delta (for/sum ([c (in-list sorted)])
+     (define start (apply min (map edit-start changes)))
+     (define end (apply max (map edit-end changes)))
+     (define delta (for/sum ([c (in-list changes)])
                      (- (string-length (edit-text c)) (- (edit-end c) (edit-start c)))))
      (edit start end (substring new-text start (+ end delta)))]))
 
