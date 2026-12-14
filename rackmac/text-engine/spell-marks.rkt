@@ -22,7 +22,7 @@
 ;; wrong for a word whose spelling the edit changed. The one exception, as on text%, is an
 ;; insertion of only non-word characters (a space, a period) at a word's edge: the word is
 ;; unchanged, so its underline stays instead of flickering off until the recheck.
-(require racket/list "../text-lib.rkt")
+(require racket/list "../text-lib.rkt" "engine-extensions.rkt")
 (provide spell-marks-field spell-marks-extension
          spell-request-effect spell-result-effect spell-drop-word-effect spell-reset-effect
          spell-request-transaction spell-result-transaction spell-drop-word-transaction
@@ -54,6 +54,7 @@
 (define spell-marks-extension
   (list spell-marks-field
         (decoration-provider 'spelling (lambda (s) (spell-val-marks (state-field-ref s spell-marks-field))))))
+(register-engine-extension! 'plain-text 'spelling spell-marks-extension #:priority 30)
 
 ;; ---- what an edit does ---------------------------------------------------------------------------
 

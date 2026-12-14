@@ -7,7 +7,7 @@
 ;; the matches again. The view (view.rkt) draws every provider's `mark` decorations under the text;
 ;; it is the view, not this field, that tells the current match (the one the selection is exactly
 ;; on, as find-highlight.rkt does for text%).
-(require "../text-lib.rkt")
+(require "../text-lib.rkt" "engine-extensions.rkt")
 (provide find-marks-effect find-marks-field find-marks-extension
          find-marks-transaction state-find-mark-ranges)
 
@@ -36,6 +36,7 @@
 
 (define find-marks-extension
   (list find-marks-field (decoration-provider 'find-marks (lambda (s) (state-field-ref s find-marks-field)))))
+(register-engine-extension! 'plain-text 'find-marks find-marks-extension #:priority 20)
 
 ;; A transaction that sets the matches (no change to the text: no undo step, nothing modified).
 (define (find-marks-transaction s ranges)

@@ -12,7 +12,7 @@
 ;; Widths come from a per-character cache. racket/draw draws text with `combine?` #f character by
 ;; character, so a string's width is exactly the sum of its characters' widths (checked in
 ;; tests/text-view-spike-test.rkt): the cache is exact for this backend, not an estimate.
-(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt")
+(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt")
 (provide (struct-out lay) make-lay lay-with-text (struct-out row) (struct-out seg)
          layout-row rows-from row-before row-containing display-line-start
          make-row-index row-index-map!
@@ -35,6 +35,7 @@
                             (decoration-set-add v (decoration-replace (car (effect-value e)) (cdr (effect-value e)) 'fold))))))
 (define fold-extension
   (list fold-field (decoration-provider 'folds (lambda (s) (state-field-ref s fold-field)))))
+(register-engine-extension! 'plain-text 'folds fold-extension #:priority 10)
 
 ;; The state's replace decorations as a sorted vector of (cons from to), overlaps merged.
 (define (state-folds s)

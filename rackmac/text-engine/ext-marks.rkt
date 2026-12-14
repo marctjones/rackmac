@@ -10,7 +10,7 @@
 ;; A mark's spec is its set's style: an immutable hasheq with 'kind 'extension and any of 'background
 ;; (a theme token: a wash under the text), 'underline ('line or 'wavy) and 'color (the underline's
 ;; token). It is never 'match, which the view takes for Find's.
-(require racket/list "../text-lib.rkt")
+(require racket/list "../text-lib.rkt" "engine-extensions.rkt")
 (provide ext-marks-field ext-marks-extension ext-marks-effect
          ext-marks-set-effect ext-marks-clear-effect ext-marks-carry
          state-ext-mark-ranges state-ext-mark-names state-ext-mark-style)
@@ -65,6 +65,7 @@
 
 (define ext-marks-extension
   (list ext-marks-field (decoration-provider 'extension-marks (lambda (s) (all-marks (sets-of s))))))
+(register-engine-extension! 'plain-text 'extension-marks ext-marks-extension #:priority 40)
 
 ;; An edit group (text-engine/document.rkt) applies its edits to a pending state and then dispatches
 ;; ONE transaction from where it started; a set made inside the group is in the pending text's
