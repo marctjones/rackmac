@@ -62,7 +62,7 @@ scroll smoothly; every edit path testable without a window; an extension API tha
 replacing the `.docx` view (it has its own model and an `NSTextView`, and stays as it is); changing anything a person sees
 until Phase 3, and then only behind a setting.
 
-## 4. The model: four layers, pure, no GUI
+## 4. The model: four layers, pure, no GUI, and the structure over them
 
 Layers 1 to 4 are one library package, `rackmac-text/`, with no GUI dependency, beside `rackmac-markdown/` and
 `rackmac-lens/`, and tested the same way.
@@ -233,6 +233,132 @@ follows the branch last left, or a named child; typing or deleting within 500 ms
 selection is several ranges, sorted and merged, with a main one; a caret moves past typing at it, and a range does not
 grow at its edges. §7's `define-state-field`, `define-decorations` and `add-transaction-filter!` are Phase 3's names over
 these constructors, registered through `owner.rkt`.
+
+### 4.5 Structure: the document's parse as a state field (proposed 2026-12-13)
+
+_Written 2026-12-13 on `main` at `52f2d06`, after the owner asked whether the buffer should be pure text or more
+structured, and asked for this write-up of the recommendation. A proposal: nothing below is built. Claims about the
+code were read on that commit **(read)**._
+
+**The decision this records.** The text stays plain characters: the chunk tree of §4.1 holds exactly what the file
+holds. A document's **structure** (headings, sections, lists, tables, code blocks, front matter) becomes a first-class,
+incrementally maintained, immutable **state field** of §4.4, the one place every feature reads it from. The buffer does
+not become a tree of blocks. Formats whose truth is not text (`.docx`, the CSV grid, Docling) stay document providers
+with their own models (PLATFORM-DESIGN §10), and a rich view inside a text document (a table drawn as a table, a
+checkbox) is a `replace` or `widget` decoration over a range of the text (§4.3; Wave F's spike), so what is saved is
+still the text.
+
+**The buffer knows no format.** Neither the text nor the field assumes Markdown or any other format: the field holds
+whatever tree the tab's Language provides, and the engine only carries it, maps it and hands it out. Support for a
+structured text format (Markdown, XHTML or XML, CSV and TSV, front matter, a code Language) is a **structure
+provider** that a Language registers, added or removed like any extension. So a format can be supported well without
+the core growing a case for it, and two formats never meet in the core.
+
+Why plain text underneath:
+
+- **The file is the document.** Markdown and plain-text notes save byte for byte, so diffs, search, the Assistant,
+  version history and other apps all see exactly what Rackmac sees. A block tree makes saving a serialization, and
+  "opened and saved without a change" a promise that has to be proved per format.
+- **One way of editing.** Typing, several selections, undo, Find and the change sets every marker maps through
+  (§4.2) work on characters. A tree-shaped document would need its own version of each, and a schema per format.
+- **The tested core stays.** The chunk tree's numbers (§8, Phase 1) and the property tests against a plain-string
+  oracle assume the text is a sequence of characters.
+
+Why structure must be first-class anyway, and where this improves on Emacs's design: Emacs also keeps a buffer as text
+plus properties, but its structure is never a value. Each feature recovers it for itself (font-lock's regular
+expressions, a syntax cache, outline's own heading regexp), at its own time, with its own staleness. Here it is one
+value in the state: computed once per transaction, carried in every snapshot, undone with the text, readable from any
+thread, and testable without a window.
+
+**What exists today (read).** Rackmac is halfway there, on `text%`:
+
+- `rackmac-markdown/parser.rkt` is already incremental: a parser object per document runs the block phase in full on
+  every reparse, memoizes each leaf's inline parse, and `parser-reparse!` returns a change report saying which
+  characters may be styled differently. Its tests check reparse against a fresh parse.
+- `md-style.rkt` keeps one such parser per Markdown buffer in the Formatted view and restyles only the report's
+  regions. That parse, `markdown-parser-document`, is shared: `md-fold.rkt`, `md-checkbox.rkt`, `md-links.rkt`,
+  `md-front-matter.rkt`, `md-strike.rkt`, `spell.rkt` and `md-doc.rkt` read it, and `headings.rkt` builds the
+  Outline's headings from it through a per-Language provider and the `'headings-changed` hook.
+- Where it stops: the parse belongs to the Formatted view's styling, not to the document. In the Source view it is
+  stale or was never made, so features check `formatted?` first (18 uses under `rackmac/`) or, as `md-doc.rkt` does,
+  compare the cached text with the buffer's and parse the whole document again. It is a mutable object beside the
+  text, outside undo and snapshots, so the spell-check worker (#545) cannot read it, an engine tab has none, and
+  `rackmac/api` exports nothing to query it. It is Markdown's alone; other Languages have only the headings provider.
+
+**The design.**
+
+1. **A structure provider per Language.** A Language (`define-mode`) may name a structure provider: the initial
+   parse of a text, and an update from the old structure, the old text, the new text and the transaction's change
+   set. Markdown's wraps `rackmac-markdown`'s parser. A Language with none gets paragraphs (blank-line blocks), so
+   every text tab has a structure. A child Language inherits its parent's, as headings providers are found today.
+   The first providers after Markdown, each its own small piece of work: CSV and TSV (records and fields, quoting
+   included, so a cell's range in the text is known), XHTML and XML (elements and their ranges), and front matter as
+   a child of Markdown's.
+2. **The field.** `structure-field` is an ordinary state field whose value is immutable: the Language's tree, plus the
+   change report of the last update (which ranges may now look different). Its update runs in `apply-transaction`
+   with the other fields, so the structure in any state always describes that state's text: no `formatted?` checks,
+   no staleness, the same parse in the Source and Formatted views, and Undo restores the tree with the text.
+3. **Correct from any old state, not only the last one.** `parser-reparse!` today requires the edit to turn *the
+   parser's last parsed text* into the new text, and raises otherwise. In the engine a transaction may apply to an
+   older state (an undo branch, a speculative transaction, a second view). The provider's update therefore takes the
+   old tree it is given, not the parser's memory of the last one. The inline memo stays a cache shared by all states
+   of one document: it is keyed by content, so a hit is correct whichever state asks, and the only rule is that it is
+   touched on one thread. A change set with several ranges (several selections) becomes one covering edit, from its
+   first change's start to its last change's end, which the block pass handles as it handles one.
+4. **Large documents.** The block phase runs over the whole document on every keystroke, which is fine for notes and
+   not for a 100 MB file. Below a size threshold (to be measured, §8 Phase 1's file sizes) the field updates
+   synchronously. Above it, the field keeps the last tree and the version it describes, the parse runs on a worker
+   reading the snapshot (as spell check does, #545), and results are mapped forward through the edits made meanwhile.
+   Readers ask for the structure and get it with the version it describes, so a caller that needs it exact for the
+   current text says so and waits.
+5. **One query interface.** `state-structure`, `structure-at` (the innermost node holding a position, then its parents),
+   `structure-outline` (headings with level, span and plain text, the shape `headings.rkt` builds today),
+   `structure-node-range` and an iteration over a node's children. Document providers (`.docx`, Docling) answer the
+   same outline query through `document<%>`, so the Outline sidebar has one reader whatever the tab holds.
+6. **Consumers move to the field**, each reading it instead of `markdown-parser-document`: the Outline, folds (a
+   section's fold is a `replace` decoration over its node's range), styling (`mark` decorations for the change
+   report's ranges), checkboxes, list continuation (`md-lists.rkt`), Promote/Demote and Move Section
+   (`outline-structure.rkt`), links, front matter, and spell check, which skips code spans by asking the structure.
+7. **Extensions.** `rackmac/api` exports the queries, read-only, and lets an extension's Language register a structure
+   provider. An extension's decorations can then follow structure (highlight every defined term's section) without
+   parsing anything itself.
+
+**What this is not.** Not a block editor: the text stays the truth, and the structure is always derived from it, never
+edited directly. A command that changes structure (Move Section, a table edit in a Markdown note) is still a change set
+on the text, as `outline-structure.rkt` is today; the field then updates like any other.
+
+**Steps.** Each behind the engine's setting, with tests run with it on and off.
+
+- **S1, the parser (in `rackmac-markdown`).** A pure entry point: `(reparse old-document old-text new-text edit memo)`
+  returning the new document and its change report, beside today's `parser-reparse!`, which keeps working for
+  `text%` tabs. Property tests: reparse equals a fresh parse for random edit sequences, for edits applied to an
+  older document than the last one, and for multi-range change sets collapsed to one edit. **Done when** those pass
+  and the per-keystroke cost on the 300 KB benchmark note is no worse than `parser-reparse!`'s.
+- **S2, the field (in `rackmac/text-engine/`).** `structure-field` and the provider registry, Markdown and paragraphs
+  as the first two providers; the field installed on engine tabs by Language. **Done when** a state built,
+  edited, undone and redone always carries the structure a fresh parse of its text gives (a property test), and a
+  worker can read it from a snapshot.
+- **S3, the queries in `rackmac/api`.** The interface of item 5, with contracts, for both engines: on `text%` the
+  queries read `markdown-parser-document` (parsing when it is stale), on the engine the field. **Done when**
+  `extension-api-test` covers each query on both engines.
+- **S4, the first consumers.** The Outline and Move Section read the queries on both engines, and the `formatted?`
+  checks they needed go. The rest of item 6 moves with Wave F (Markdown on the engine), which this makes smaller:
+  each Markdown feature on the engine starts from the field instead of a parser of its own.
+- **S5, large files.** The threshold measured, and the worker path of item 4, when a file above it is opened in an
+  engine tab.
+
+**Open questions for the owner.**
+
+1. Should a Language with no provider get paragraphs (proposed), or nothing?
+2. **CSV and TSV: one truth or two?** Today the CSV grid is a document provider with its own model, kept in step
+   with the tab's text (`mirror-to-tab!`, §2). With a CSV structure provider, the grid could instead be a view over
+   the text: each cell edit a change set on the text, the grid redrawn from the field. That gives one source of
+   truth, byte-for-byte saving of unchanged rows, and undo shared with the text view, at the cost of reworking the
+   grid (Wave D's D5 moves it onto the exported provider names as it is). Keep the grid's own model, or move it onto
+   the text and the field?
+3. Code files' structure (functions, classes) today comes only from `headings.rkt`-style providers. Is a real parser
+   per code Language wanted later, or is Rackmac's code support meant to stay light (PRODUCT.md: an office app, not an
+   IDE)? Nothing in S1 to S5 depends on the answer.
 
 ## 5. Views: separate from state
 
@@ -1543,6 +1669,9 @@ that survive edits and decorations for extensions (Phase 4).
 5. **New, 2026-12-13.** How far does the move to custom controls reach, and when? ~~Only the document surface, or the
    window's chrome too?~~ **Decided 2026-12-13 (owner): "Chrome too"** (§6). ~~Does the chrome move before, with
    or after the text engine?~~ **Decided 2026-12-13 (owner): "After the spike"** (§8, "The chrome").
+6. **New, 2026-12-13.** ~~Should the text buffer be pure text, or more structured?~~ **Recommended 2026-12-13, and
+   written up at the owner's request: plain text underneath, structure as a first-class state field** (§4.5). Its two
+   open points are at the end of §4.5.
 
 ## 11. Verified and not verified
 
