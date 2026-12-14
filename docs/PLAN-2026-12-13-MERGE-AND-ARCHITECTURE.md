@@ -54,6 +54,18 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
   test; §1.6 (issues closed, sessions archived, `docs/TRACKS.md` brought up to date); this plan's own branch, step 5 of §1.4, which is
   not on `main`; the push, which is the owner's (Part 3, question 1).
 
+- **Finishing Wave C (the next lead, later on 2026-12-13).** The sweeps of §1.5's last row, from `fb30df0`:
+  `RACKMAC_TEXT_ENGINE=1` makes `text-engine-plain-text` default on (a settings file or a test that sets it still
+  wins), and `racket tools/sweep.rkt [--engine]` runs every `tests/*.rkt` file one at a time under a 240 s alarm,
+  a log per file. **With the engine on for every test: 179 of 179 files, 2,124 tests, no failures. With it off:
+  179 of 179, 2,124.** A probe confirmed that a test opening a `.txt` through `isolated-home.rkt` gets an engine
+  document under the switch. What this covers is bounded: 39 test files name a `.txt`, and a test that builds a
+  `buffer%` itself never goes through the plain-text claimer, so it tests `text%` either way. #544, #545 and #546
+  are closed. The live checks found two bugs: a file whose Language an extension defines opened as plain text when
+  named at launch or restored, because `main` opened files before loading extensions (fixed in `06beebe`, a test,
+  `tests/launch-extensions-test.rkt`); and the right-click menu on an engine tab is built and tracked by macOS but
+  never seen on screen (its cause is being found).
+
 _§1.1 to §1.4 below are the plan as written before the merge._
 
 ### 1.1 What is open
