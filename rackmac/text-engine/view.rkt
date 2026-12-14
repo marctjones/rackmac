@@ -135,11 +135,16 @@
     ;; fixed-size: (cons w h) to lay out at that size whatever the canvas's (tests, never shown)
     ;; buffered?: draw into an image at the display's scale, then put it on the canvas in one call
     ;; blit?: on a pure scroll, move the last frame and draw only what came into view
-    ;; partial-blit?: after an edit, put only the rows that changed on the canvas
+    ;; partial-blit?: after an edit, put only the rows that changed on the canvas. Off by default:
+    ;;   it relies on the canvas keeping what it showed (no-autoclear), and on macOS the canvas is
+    ;;   sometimes cleared to white between paints, so a click left only the caret's row drawn on a
+    ;;   white page (seen live in Dark Mode, 2026-12-14; in Light Mode the white hid it). The whole
+    ;;   frame is still drawn only where rows changed (blit? above); only the copy onto the canvas
+    ;;   is whole.
     ;; on-key: (key-event -> any): a key with Command, Control or Option the view does not take
     ;;   itself; a true result means it was used. focus-callback: (boolean -> any), focus came or went.
     (init-field doc [font view-font] [prose? #t] [wrap? #t] [fixed-size #f] [buffered? #t] [blit? #t]
-                [partial-blit? #t] [on-key #f] [focus-callback #f])
+                [partial-blit? #f] [on-key #f] [focus-callback #f])
     (super-new [style '(no-autoclear)])
     (inherit refresh)
     (define (get-client-size)
