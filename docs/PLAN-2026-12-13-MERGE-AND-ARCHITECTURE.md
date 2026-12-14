@@ -8,6 +8,8 @@ session that merges Wave C. Part 2 is the order of work after it. Part 3 lists w
 _**Updated 2026-12-13, later the same day, at the lead's word:** Wave C is merged on `main` (§1.0); owner question 2
 is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 is added to Wave D as S1 to S5 (§2.3).
 §1.1 to §1.4 are kept as written before the merge, as the record of what was planned._
+_**Updated again the same day:** owner question 9 is decided, "View over text", so the CSV and TSV grid becomes a
+view over the tab's text and its structure field; D5 is split into D5a and D5b (§2.3)._
 
 ## The short version
 
@@ -19,8 +21,8 @@ is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 i
   engine, the largest, made smaller by the structure field), G (`text%` removed), H (the platform's hosts and the
   professional features as extensions). Chrome steps run beside each wave.
 - **Questions for the owner** (Part 3): question 2 is decided (the API keeps its names). Seven of the first eight
-  are open, and questions 9 and 10 are new, from §4.5: question 9, the CSV grid's one truth or two, decides how D5
-  is done. The one that blocks work soonest: whether to push `main`.
+  are open. Questions 9 and 10 came from §4.5: question 9 is decided too ("View over text": the CSV grid becomes
+  a view over the tab's text and its structure field, piece D5b), and question 10 is open. The one that blocks work soonest: whether to push `main`.
 
 ---
 
@@ -40,9 +42,12 @@ is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 i
   #544's `hasheq` as a `mark-style`), so the integration commit is the test alone, not the mapping in
   `ext-marks.rkt` that §1.3 proposed. Points 2 and 3 of §1.3's list (one public word for a straight underline;
   refusing an unknown colour name when a style is made) were not checked by this session after the merge; they
-  are small and belong to D1 or D5 if still open.
-- **The sweep after #545: 178 of 179 files passed** (the branches' own sweeps recorded 184 and 186 files, §1.2;
-  why the merged tree's count is lower was not looked into here). The one failure, `docx-view-test`, is older than these merges
+  are small and belong to D1 or D5a if still open.
+- **The sweep after #545: 178 of 179 files passed** of `tests/*.rkt` (177 files before the merges, 179 after: one new test
+  file each from #544 and #545). The four library packages were run apart and all passed, `rackmac-text`'s 6 test
+  files among them. 179 + 6 = 185, which agrees with the branches' own 184 and 186 (§1.2): those counts took in
+  `rackmac-text/tests/` and, for #545, two files in subfolders of `tests/`. Nothing dropped out (the lead's
+  account). The one failure, `docx-view-test`, is older than these merges
   (it fails the same way at `aad0c61`) and has a session of its own. This session ran none of it.
 - **Not done yet:** the live checks of §1.5, the real macOS checker on the worker among them (#545's last commits
   say it is now covered by a test; a shown window is still owed); the one sweep with the setting on for every
@@ -276,7 +281,8 @@ not exist yet; this plan files nothing.
 | D2 _(to file)_ | Autosave, recovery and session restore on the state (Phase 3 plan item 4) | `recovery.rkt`, `session.rkt`, `recovery-worker.rkt`, `lang-plain-text.rkt` | D0 if it needs a field | Opus |
 | D3 _(to file)_ | Design only: the current view. A short section in TEXT-ENGINE-DESIGN §5: what `current-buffer` means with two views of one document; which of the 165 callers want the document, which the view; the `current-document` parameter | docs only | none | Opus or Fable |
 | D4 | Chrome step 5 | above | #546 merged | Opus |
-| D5 _(to file)_ | Close #544's three gaps: `define-mode #:kind` and a registered kind in `active-kind`; the three unchecked methods stated in `document<%>`, and with them §4.5's outline query for document providers; the CSV grid moved onto the exported names as the first real provider. **How the grid part is done waits on the owner** (Part 3, question 9) | `document-kind.rkt`, `mode.rkt`, `document.rkt`, `lang-table.rkt`, `table-document.rkt` | #544 merged; after D1 and S3 (all three touch `api.rkt`); after S2 (both touch `mode.rkt`); question 9 for the grid | Opus |
+| D5a _(to file)_ | Close two of #544's three gaps: `define-mode #:kind` and a registered kind in `active-kind`; the three unchecked methods stated in `document<%>`, and with them §4.5's outline query for document providers | `document-kind.rkt`, `mode.rkt`, `document.rkt` | #544 merged; after D1 and S3 (all three touch `api.rkt`, unless the lead applies D5a's few export lines); after S2 (both touch `mode.rkt`) | Opus |
+| D5b _(to file)_ | **The CSV and TSV grid as a view over the text** (owner, 2026-12-13: "View over text"; TEXT-ENGINE-DESIGN §4.5 and §10 on `main`, `69bd991`). Two parts, the first usable alone: **(1) a CSV and TSV structure provider**: records and fields with their ranges in the text, quoting included, updated per transaction like Markdown's. **(2) the grid reworked**: it keeps no model of its own; it draws from the structure field, each cell edit is a change set on the tab's text, undo is the text's, and `mirror-to-tab!` goes. This replaces #544's third gap ("the grid moved onto the exported names as it is"): the grid stops being a provider with a model, and `docs/examples/key-value-document.rkt` stays the proof of the exported provider names | `lang-table.rkt`, `table-document.rkt`, a new provider module, their tests | **S2** (the field and the provider registry); D5a (the registered kind, so the grid's tab still answers "table" to the menus); D3 helps (a grid and a text view of one document are two views of one state). Not beside chrome step 8, which changes `table-document.rkt`'s labels | Opus, high |
 | S1 _(to file)_ | **The structure field, step 1: a pure reparse in `rackmac-markdown`** (TEXT-ENGINE-DESIGN §4.5). `(reparse old-document old-text new-text edit memo)` beside today's `parser-reparse!`, correct from any old document, not only the last one parsed | `rackmac-markdown/parser.rkt` and its tests | none: it can start beside D0 | Opus |
 | S2 _(to file)_ | **Step 2: `structure-field` and the provider registry.** An immutable state field holding the Language's tree and the last change report; Markdown and paragraphs as the first two providers; installed on engine tabs by Language | a new module under `text-engine/` (name to choose), `mode.rkt` (a Language names its provider) | D0 (it registers through it, and stays out of `text-engine/document.rkt`), S1 | Opus |
 | S3 _(to file)_ | **Step 3: the queries in `rackmac/api`**, with contracts, on both engines: `state-structure`, `structure-at`, `structure-outline`, `structure-node-range`, children; an extension's Language can register a provider. On `text%` they read `markdown-parser-document` | `api.rkt`, `buffer-api.rkt`, `tests/extension-api-test.rkt` | S2; after D1 (`api.rkt`) | Opus |
@@ -301,13 +307,35 @@ not exist yet; this plan files nothing.
 - **S3 is done when** `extension-api-test` covers each query on both engines.
 - **S4 is done when** the Outline and Move Section give the same results as today in the Source and Formatted
   views, on both engines, with no `formatted?` check of their own.
-- **Wave D is done when** D0 to D5 and S1 to S3 are merged (S4 too, or explicitly carried to Wave E), a whole
-  sweep passes on and off, and the owner's week (#541) has either happened or been explicitly carried forward.
+- **D5b is done when** a CSV or TSV file opened, not edited and saved is byte for byte the same; a cell edit
+  changes only that cell's characters (unchanged rows keep their bytes and their quoting); Undo in the grid and in
+  the text view is one history; no `mirror-to-tab!` and no second model remain; the grid's tests and goldens pass
+  with the setting on and off; and typing in a large CSV does not wait on a whole-file reparse (or the piece says
+  at what size it does, and hands that to S5).
+- **D5b must settle first, in its brief:** the structure field exists only on engine tabs (S2), and a CSV tab's
+  text is a `text%` mirror today (by reading; not checked in the running app). So either CSV and TSV text moves
+  onto the engine as part of D5b (it is plain text, which the engine already opens behind the setting), or the
+  old model stays for `text%` tabs until Wave G and the grid has two paths meanwhile. Recommended: the first, with
+  the grid on the new path only when the setting is on, and the old grid untouched when it is off, so no path is
+  half-moved. Which is the lead's call, or the owner's if it changes what a person sees.
+- **Wave D is done when** D0 to D4, D5a and S1 to S3 are merged (S4 and D5b too, or explicitly carried to Wave E:
+  D5b is the largest piece after D1 and sits at the end of the longest chain in the wave), a whole sweep passes on
+  and off, and the owner's week (#541) has either happened or been explicitly carried forward.
 
 **The order inside the wave.** D0 goes first and is small; S1 can start at the same time, because it is pure code
 in `rackmac-markdown` and touches nothing else. Then D1, D2, D3, D4 and S2 run side by side:
 **`text-engine/document.rkt` has one owner in the wave, D2** (restore builds a state there), and D1 and S2 reach
-it only through D0's registry. **`api.rkt` is taken in turn: D1, then S3, then D5.** `mode.rkt` is S2's, then D5's.
+it only through D0's registry. **`api.rkt` is taken in turn: D1, then S3, then D5a.** `mode.rkt` is S2's, then D5a's.
+D5b comes last: after S2 and D5a, beside S3 and S4 (it touches neither `api.rkt` nor the Outline's files). Its
+first part, the CSV and TSV provider, can start as soon as S2 is merged; its second part needs D5a.
+
+| Runs side by side | After |
+|---|---|
+| D0, S1 | Wave C (merged) |
+| D1, D2, D3, D4, S2 | D0 (S2 also after S1) |
+| S3, and D5b part 1 (the CSV and TSV provider) | S2; S3 also after D1 |
+| D5a, S4 | S3 |
+| D5b part 2 (the grid) | D5a and D5b part 1 |
 
 **What the structure field is, and what it changes in this plan** (§4.5 is a proposal on `main` at `207cc47`,
 nothing built; its three open questions are the owner's, Part 3, questions 9 and 10):
@@ -322,7 +350,7 @@ nothing built; its three open questions are the owner's, Part 3, questions 9 and
   version it describes) comes after S4, in Wave E or later, when a file above the threshold is opened in an engine
   tab. It should share D2's measurement of whether a Racket thread is enough or a place is needed.
 - The providers after Markdown (CSV and TSV, XHTML and XML, front matter as Markdown's child) are each a small
-  piece of their own, after S2; the CSV one waits on question 9.
+  piece of their own, after S2; the CSV and TSV one is part 1 of D5b.
 
 *A change from the hand-off:* `HANDOFF-2026-12-13-ARCHITECTURE.md` put splits in Wave D. They are in Wave E here,
 after D3, because a second view makes "the current buffer" ambiguous in 165 call sites, and that should be
@@ -382,7 +410,7 @@ widgets and proportional text in the view (F0).
 are `buffer.rkt`, `commands.rkt`, `buffer-api.rkt`, `document.rkt`, `docling-edit.rkt`) as moved by E1, by F1 to
 F5, or still unowned. By reading, the Compare tab, text-first files, Scribble and Pollen sources are plain text or
 code and go with Phase 3 and E1; that is to be confirmed by the classification, not assumed. Anything unowned gets
-its own piece before G. Then: `buffer%` stops being a `text%`; the `.docx`, Docling and CSV tabs read their models with
+its own piece before G. Then: `buffer%` stops being a `text%`; the `.docx` and Docling tabs (the CSV grid has had no model since D5b) read their models with
 no mirror; the 29 `text-document?` gates become capability checks or go; `find-highlight.rkt`'s and `spell.rkt`'s
 `text%` paths, `extension-marks.rkt`'s `text%` half and the seam's `text%` half are deleted; the setting is removed.
 `pdf-export.rkt`'s `editor-canvas%` use is replaced. **Done when** `grep -r 'text%' rackmac` finds nothing but the
@@ -415,8 +443,9 @@ because the owner asked the lead to focus on the engine first, and because H1 an
 
 ```
 Wave C  #546 ──┐
-        #544 ──┼─► integration ─► Wave D  D0 registry ─► D1 #547 ─► S3 ─► D5 kinds, grid as provider (question 9)
+        #544 ──┼─► integration ─► Wave D  D0 registry ─► D1 #547 ─► S3 ─► D5a kinds ─┐
         #545 ──┘  (all merged)            S1 pure reparse ─► S2 structure field (after D0) ─► S3 queries ─► S4 Outline
+                                                             └► D5b CSV/TSV provider ─────────► D5b the grid as a view ◄┘
                                           D2 autosave on the state                                  └► Wave F, smaller
                                           D3 current-view design ─► Wave E  E2 splits ─► E4 tabs (chrome 6)
                                           D4 chrome 5 ─► H1, H4             E1 code files
@@ -476,14 +505,12 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
    note handing Wave C to a fresh lead; a read-only search of its transcript found nothing that is not already in
    the docs. That is not proof. Before that session is archived, please confirm nothing was agreed there that is
    not written down, in particular about Wave D's contents.
-9. **CSV and TSV: one truth or two?** (TEXT-ENGINE-DESIGN §4.5, its open question 2; it decides how D5 is done.)
-   Today the CSV grid is a document provider with its own model, kept in step with the tab's text
-   (`mirror-to-tab!`). With a CSV structure provider the grid could instead be a view over the text and the field:
-   each cell edit a change set on the text, unchanged rows saved byte for byte, undo shared with the text view, at
-   the cost of reworking the grid. **Keep the grid's own model** (then D5 moves it onto the exported provider
-   names as it is), **or move it onto the text and the field** (then D5's grid part waits for S2 and a CSV
-   provider, and its other two parts go ahead without it)?
-10. **§4.5's other two questions.** Should a Language with no structure provider get paragraphs (proposed there)
+9. **Decided (owner, 2026-12-13): "View over text."** The CSV and TSV grid becomes a view over the tab's text and
+   the CSV/TSV structure field; it keeps no model of its own, and `mirror-to-tab!` goes (recorded on `main` in
+   TEXT-ENGINE-DESIGN §4.5 and §10, `69bd991`). _(The question was: one truth or two, the grid's own model kept in
+   step with the text, or the grid as a view over the text and the field?)_ It is piece D5b in §2.3, which now
+   depends on S2 and a CSV and TSV structure provider.
+10. **§4.5's other two questions, still open.** Should a Language with no structure provider get paragraphs (proposed there)
     or nothing? This one S2 needs before it is finished. And is a real parser per code Language wanted later, or
     does code support stay light (an office app, not an IDE)? Nothing in S1 to S5 depends on that one; E1 would
     like to know.
