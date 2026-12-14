@@ -437,7 +437,8 @@ function's meaning decides them, so they are classified with their function.
 | **Total, `rackmac/`** (plus `(t)`) | **212** | **about 86** | **about 95** | **about 21** | **about 10** | |
 
 About half the sites want the view's selection, but **almost none of them reach it except through the seam's
-selection functions or a text% method on the tab**. That is the fact the recommendation rests on **(read for the11 large files and `(t)`; not checked for the 26 small ones)**. The tests are mostly the F kind ("the front tab is now
+selection functions or a text% method on the tab**. That is the fact the recommendation rests on **(read for the 11 large files and `(t)`; not checked for the
+26 small ones)**. The tests are mostly the F kind ("the front tab is now
 `Agenda.md`"); a few read its selection (`lib-linked-tags`, `session`, `md-copy`, `menu-kinds`, `workflow`) **(read
 from the grep's lines)**.
 
