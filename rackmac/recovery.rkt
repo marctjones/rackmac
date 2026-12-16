@@ -403,6 +403,10 @@
 ;; The Language that wrote such a backup restores it (lang-plain-text.rkt registers the engine's), so
 ;; this module does not load it: mode -> (cons enabled? restore), enabled?: () -> whether the Language
 ;; is on now, restore: (tab text encoding eol caret) -> any.
+;;
+;; A tab already in the engine (a generated tab: new-buffer! makes every one an engine tab, G2; or a
+;; file the engine's Language opened) takes ANY backup through its Language's restore, whatever the
+;; setting says: its text% is empty and locked, and nothing may be written there.
 (define backup-restorers (make-hasheq))
 (define (register-backup-restorer! mode restore #:enabled? [enabled? (lambda () #t)])
   (hash-set! backup-restorers mode (cons enabled? restore)))
@@ -420,10 +424,26 @@
   (define b (if (and p (not why))
                 (open-file! p)
                 (new-buffer! (snapshot-display-name s) #:mode lang)))
-  (unless (eq? (send b get-mode) lang) (send b set-mode! lang))
+  ;; a tab already in lang's Language, or in the engine's Language a generated tab of lang gets
+  ;; (plain text -> plain text in the engine), keeps it: setting lang there would take the tab out of
+  ;; the engine
+  (unless (memq (send b get-mode) (list lang (generated-tab-mode lang))) (send b set-mode! lang))
   (hash-set! ids b (snapshot-id s))          ; keep autosaving to the file it came from
+  (define restore
+    (cond
+      [(engine-document-of b)
+       (define r (hash-ref backup-restorers (send b get-mode) #f))
+       (unless r (error 'restore-snapshot! "no way to restore a backup into a ~a tab" (send b get-mode)))
+       (cdr r)]
+      [engine? (cdr restorer)]
+      [else #f]))
   (cond
-    [engine? ((cdr restorer) b (snapshot-text s) (car fmt) (cadr fmt) (snapshot-cursor s))]
+    [restore
+     (define text (snapshot-text s))
+     (restore b (if (bytes? text) (bytes->string/utf-8 text #\?) text)
+              (if fmt (car fmt) (send b local-ref 'encoding 'utf-8))
+              (if fmt (cadr fmt) (send b local-ref 'eol "\n"))
+              (snapshot-cursor s))]
     [else
      (when fmt
        (send b local-set! 'encoding (car fmt))

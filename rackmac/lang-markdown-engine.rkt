@@ -15,6 +15,7 @@
 ;; (lang-plain-text.rkt), with the kind 'markdown.
 (require "mode.rkt" "settings.rkt" "lang-plain-text.rkt"
          (only-in "buffer.rkt" set-engine-claimer!)
+         (only-in "editor.rkt" register-tab-engine!)
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode and markdown-mode are defined there
          (only-in "text-engine/structure.rkt" register-structure-provider! markdown-structure-provider))
@@ -38,6 +39,12 @@
 (define (restore! b text enc eol caret) (engine-restore! b text enc eol caret #:kind 'markdown))
 (register-backup-restorer! markdown-engine-mode-name restore!
                            #:enabled? (lambda () (setting-ref 'text-engine-markdown)))
+;; A Markdown tab the app makes (a review saved as a note, a backup with no file) is in the engine
+;; whatever the setting says (G2: generated tabs have no text% fallback). editor.rkt loads this module,
+;; and plain text's with it, before it makes its first tab.
+(define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown))
+(register-tab-engine! 'markdown-mode markdown-engine-mode-name new-tab!)
+(register-tab-engine! markdown-engine-mode-name markdown-engine-mode-name new-tab!)
 
 (define-mode markdown-engine-mode
   #:label "Markdown (new engine)"

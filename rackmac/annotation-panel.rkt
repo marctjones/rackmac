@@ -13,7 +13,8 @@
 ;; the document (the only way a Markdown note's comments outlive the session).
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/file
          "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
-         "fileio.rkt" "insert-date.rkt" "document-kind.rkt")
+         "fileio.rkt" "insert-date.rkt" "document-kind.rkt"
+         (only-in "buffer-api.rkt" replace-range! set-buffer-selection!))
 (provide ask-comment-text ask-reply-text ask-edit-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 
@@ -222,9 +223,10 @@
      (message "Saved the review as ~a." (path->string (file-name-from-path target)))
      target]
     [else
+     ;; an engine tab (G2); the review typed into it, so it is unsaved and one Undo away
      (define b (new-buffer! (review-note-name title) #:mode 'markdown-mode))
-     (send b insert md)
-     (send b set-position 0)
+     (replace-range! 0 0 md b)
+     (set-buffer-selection! 0 0 b)
      (set-current-buffer! b)
      b]))
 

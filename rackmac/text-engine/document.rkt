@@ -190,6 +190,24 @@
       (note-modified!)
       (set! locked? #t))
 
+    ;; The Activity log's next line (editor.rkt's log-message): str added at the end of a page the app
+    ;; writes, as set-text! writes one: not an edit (no undo step, so a long log keeps no history; no
+    ;; extension's filter sees it), the document left unmodified and as locked as it was.
+    (define/public (append-text! str)
+      (end-group-now!)
+      (define old (st))
+      (define n (editor-state-length old))
+      (define was-locked? locked?)
+      (set! locked? #f)
+      (dynamic-wind
+       void
+       (lambda ()
+         (doc-dispatch! sd (make-transaction old #:changes (list (list n n str))
+                                             #:annotations (list (cons add-to-history-annotation #f)))))
+       (lambda () (set! locked? was-locked?)))
+      (note-saved!)
+      (note-modified!))
+
     ;; Recovery (recovery.rkt, TEXT-ENGINE-DESIGN §8 Phase 3 item 4): what an automatic backup takes,
     ;; on the GUI thread and in O(1): the immutable text (a worker writes it out; nothing can change
     ;; it meanwhile) and the caret. Inside an edit group, the group's text so far.

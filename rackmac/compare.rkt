@@ -98,10 +98,9 @@
     [(not (and p (file-exists? p))) #f]
     [else
      (define-values (disk enc eol note) (decode-file (file->bytes p)))
-     (define c (new-buffer! (format "~a — Compare" (send b get-name))))
-     (send c insert (comparison-text (send b get-name) (buffer-text b) disk))
-     (send c set-position 0)
-     (send c set-modified #f)
+     ;; an engine tab born holding the comparison, unmodified, the caret at the start (G2)
+     (define c (new-buffer! (format "~a — Compare" (send b get-name))
+                            #:text (comparison-text (send b get-name) (buffer-text b) disk)))
      (send c set-read-only! "This is a comparison, not a document. Close it when you are done.")
      (set-current-buffer! c)
      c]))

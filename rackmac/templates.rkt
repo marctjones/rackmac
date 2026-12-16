@@ -15,7 +15,8 @@
 (require racket/class racket/gui/base racket/string racket/path racket/file racket/format
          "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "insert-date.rkt" "md-view.rkt"
          "picker.rkt" "commands.rkt" "hook.rkt" "frame.rkt"
-         "library/folders.rkt" "library/new-note.rkt")
+         "library/folders.rkt" "library/new-note.rkt"
+         (only-in "buffer-api.rkt" buffer-length set-buffer-selection!))
 (provide ask-template-title pick-template edit-templates-folder!
          templates-dir scan-templates template-title-for render-template
          create-note-from-template!)
@@ -201,7 +202,7 @@ TEXT
          (display-to-file body path #:exists 'error)
          (define b (open-file! path))
          (set-markdown-view! b 'formatted)
-         (send b set-position (min cursor (send b last-position)))
+         (let ([c (min cursor (buffer-length b))]) (set-buffer-selection! c c b))
          (set-current-buffer! b))])))
 
 ;; ---- File > New from Template (a submenu, like Open Recent: rebuilt fresh every time it

@@ -6,7 +6,8 @@
 ;; command). Routing Copy, Select All, Find and Save to it belongs in those commands, which are
 ;; in commands.rkt (Track 1, at rd-surface); this module gives them the pieces.
 (require racket/class racket/gui/base
-         "projection.rkt" "command.rkt" "editor.rkt" "context-menu.rkt")
+         "projection.rkt" "command.rkt" "editor.rkt" "context-menu.rkt"
+         (only-in "buffer-api.rkt" replace-range! set-buffer-selection!))
 (provide focused-text-projection current-projection open-as-document!)
 
 ;; The focused control when it is a text projection, else #f.
@@ -17,11 +18,12 @@
 
 (define (current-projection) (or (focused-text-projection) (last-focused-projection)))
 
-;; A new untitled document holding p's text, named after p.
+;; A new untitled document holding p's text, named after p: an engine tab (G2), the text typed into
+;; it, so it is unsaved and closing it asks.
 (define (open-as-document! p)
   (define b (new-buffer! (send p projection-title)))
-  (send b insert (send p projection-text) 0)
-  (send b set-position 0)
+  (replace-range! 0 0 (send p projection-text) b)
+  (set-buffer-selection! 0 0 b)
   (set-current-buffer! b)
   b)
 

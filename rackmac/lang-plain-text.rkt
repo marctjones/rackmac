@@ -18,7 +18,7 @@
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save engine-restore!
+(provide plain-text-engine-mode-name engine-load! engine-save engine-restore! engine-new-tab!
          register-engine-mode! engine-mode-name?)
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
@@ -91,6 +91,14 @@
   (if d
       (send d file-bytes)
       (encode-text (send b document-text) (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n"))))
+
+;; A tab the app makes (editor.rkt's new-buffer!: Compare, notes, Messages, a backup with no file):
+;; born holding text, unmodified, the caret at the start, saved as UTF-8 with \n line endings. For
+;; every such tab, whatever the setting above says (G2: generated tabs have no text% fallback).
+(define (engine-new-tab! b text #:kind [kind 'plain-text])
+  (attach-state! b (make-engine-state text #:kind kind) 'utf-8 "\n" #f kind))
+(register-tab-engine! 'text-mode plain-text-engine-mode-name engine-new-tab!)
+(register-tab-engine! plain-text-engine-mode-name plain-text-engine-mode-name engine-new-tab!)
 
 ;; ---- the tab ------------------------------------------------------------------------------------
 

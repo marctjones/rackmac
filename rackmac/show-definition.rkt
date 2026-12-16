@@ -7,7 +7,9 @@
 ;; executable (rackmac/eval.rkt): "Built into Rackmac (rackmac/commands.rkt, line 479)", never an
 ;; error.
 (require racket/class racket/path racket/string
-         "definition-site.rkt" "editor.rkt" "platform.rkt")
+         "definition-site.rkt" "editor.rkt" "platform.rkt"
+         (only-in "buffer-api.rkt" buffer-length buffer-substring buffer-line-count buffer-line-start
+                  set-buffer-selection!))
 (provide site-label show-definition! show-definition-of rackmac-source?)
 
 ;; Rackmac's own folder: this module's directory when it is a file on disk (a checkout or an
@@ -65,15 +67,17 @@
      (define b (open-file! p))
      (set-current-buffer! b)
      (when (rackmac-source? p) (send b set-read-only! "Part of Rackmac, shown read-only."))
-     (define last (send b last-position))
+     ;; through the seam, so it works whichever engine the file opened in (G2); positions and lines
+     ;; are clamped to the text, as text% clamped them
+     (define last (buffer-length b))
      (define line (srcloc-line loc))
      (define pos (let ([q (srcloc-position loc)]) (and q (sub1 q))))
      (define span (srcloc-span loc))
      (cond
-       [(and pos (< pos last) (eqv? (send b get-character pos) #\())
-        (send b set-position pos (min last (+ pos (or span 0))))]
-       [line (let ([s (send b paragraph-start-position (max 0 (sub1 line)))]) (send b set-position s s))]
-       [else (send b set-position 0)])
+       [(and pos (< pos last) (equal? (buffer-substring pos (add1 pos) b) "("))
+        (set-buffer-selection! pos (min last (+ pos (or span 0))) b)]
+       [line (let ([s (buffer-line-start (max 1 (min line (buffer-line-count b))) b)]) (set-buffer-selection! s s b))]
+       [else (set-buffer-selection! 0 0 b)])
      b]
     [else
      (message "Built into Rackmac (~a)." (site-label loc))
