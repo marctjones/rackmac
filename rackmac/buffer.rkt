@@ -5,7 +5,7 @@
 (require racket/class racket/gui/base racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "input.rkt" "theme.rkt" "fileio.rkt" "platform.rkt"
          "doc-text.rkt" "paste-dispatch.rkt" "document.rkt")
-(provide buffer% large-file-threshold set-plain-text-claimer!)
+(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer!)
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
 ;; or #f to keep text-mode: (path -> mode name or #f). The new engine's Language sets it while its
@@ -13,6 +13,11 @@
 ;; names has a codec, which gets the file's bytes; the tab's own text% is left empty.
 (define plain-text-claimer (lambda (path) #f))
 (define (set-plain-text-claimer! proc) (set! plain-text-claimer proc))
+;; The same for a file another Language claims without a codec of its own: (path mode -> mode name
+;; or #f). Markdown in the engine sets it while its preference is on (lang-markdown-engine.rkt;
+;; TEXT-ENGINE-DESIGN §8, Phase 4, F0).
+(define engine-claimer (lambda (path mode) #f))
+(define (set-engine-claimer! proc) (set! engine-claimer proc))
 
 ;; Documents longer than this many characters open without syntax coloring (it re-lexes the
 ;; whole document after edits, which gets slow). A parameter so tests can lower it.
@@ -284,8 +289,9 @@
       (define-values (text enc eol note) (if c (values #f 'utf-8 "\n" #f) (decode-file bs)))
       (define mode0 (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
       ;; plain text, not binary, that another engine's Language may take (its codec reads the bytes)
-      (define taken (and (not c) (eq? mode0 'text-mode) (not (eq? enc 'binary))
-                         (let ([m (plain-text-claimer p)]) (and m (mode-codec m) m))))
+      (define taken (and (not c) (not (eq? enc 'binary))
+                         (let ([m (if (eq? mode0 'text-mode) (plain-text-claimer p) (engine-claimer p mode0))])
+                           (and m (mode-codec m) m))))
       (define mode (or taken mode0))
       (define c* (or c (and taken (mode-codec taken))))
       (local-set! 'encoding enc)

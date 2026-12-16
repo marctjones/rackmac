@@ -204,3 +204,12 @@
   (send dc set-pen color 1 'transparent)
   (send dc set-brush color 'solid)
   (send dc draw-rounded-rectangle x y w h radius))
+
+;; ---- added for the text view's widgets (Phase 4, F0) ---------------------------------------------
+;; Kept apart, with its own provide, as above.
+(provide draw-image-scaled!)
+
+;; Draws all of img into the box (x y w h), scaled smoothly (an image preview drawn at the size its
+;; widget was given).
+(define (draw-image-scaled! g img x y w h)
+  (send (gfx-dc g) draw-bitmap-section-smooth img x y w h 0 0 (send img get-width) (send img get-height)))

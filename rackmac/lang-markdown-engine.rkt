@@ -1,0 +1,46 @@
+#lang racket/base
+;; Markdown notes in the new text engine, behind a preference (docs/TEXT-ENGINE-DESIGN.md §8, Phase 4,
+;; F0): with `text-engine-markdown` on, a file that would open as Markdown opens in this Language
+;; instead, whose codec reads the bytes into an engine state of kind 'markdown, shown in the engine's
+;; view with its decorations drawn: headings in their sizes, the prose at the measure, a task's
+;; checkbox that a click ticks, an image's preview below its line (text-engine/md-engine-*.rkt).
+;;
+;; A spike (F0), not Markdown on the engine: the Formatted view's other styles, folds by command,
+;; links, the front-matter summary, Find, spell check and printing are F1 to F4 (PLAN-2026-12-13
+;; §2.3, Wave F). The preference defaults to off whatever RACKMAC_TEXT_ENGINE says, so the sweep with
+;; the engine on (tools/sweep.rkt --engine) still opens Markdown as today. With it off nothing here
+;; is reached: no claimer answers, and Markdown opens in text% as before.
+;;
+;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
+;; (lang-plain-text.rkt), with the kind 'markdown.
+(require "mode.rkt" "settings.rkt" "lang-plain-text.rkt"
+         (only-in "buffer.rkt" set-engine-claimer!)
+         (only-in "recovery.rkt" register-backup-restorer!)
+         (only-in "modes.rkt")                            ; text-mode and markdown-mode are defined there
+         (only-in "text-engine/structure.rkt" register-structure-provider! markdown-structure-provider))
+(provide markdown-engine-mode-name)
+
+(define markdown-engine-mode-name 'markdown-engine-mode)
+
+(define-setting text-engine-markdown
+  #:contract boolean? #:default #f #:category "Experimental"
+  #:label "Open Markdown notes in the new text engine (preview)"
+  #:doc "Opens Markdown notes in Rackmac's own text engine, with headings in their sizes, checkboxes you can click and image previews. A preview of work in progress: links, folding, Find, spell check and printing do not work there yet, and most of the Formatted view's styles are missing. Applies to notes opened after it is turned on.")
+
+(set-engine-claimer!
+ (lambda (path mode)
+   (and (eq? mode 'markdown-mode) (setting-ref 'text-engine-markdown) markdown-engine-mode-name)))
+
+(register-engine-mode! markdown-engine-mode-name)
+(register-structure-provider! markdown-engine-mode-name markdown-structure-provider)
+
+(define (load! b bs) (engine-load! b bs #:kind 'markdown))
+(define (restore! b text enc eol caret) (engine-restore! b text enc eol caret #:kind 'markdown))
+(register-backup-restorer! markdown-engine-mode-name restore!
+                           #:enabled? (lambda () (setting-ref 'text-engine-markdown)))
+
+(define-mode markdown-engine-mode
+  #:label "Markdown (new engine)"
+  #:parent 'text-mode
+  #:codec (codec load! engine-save)
+  #:doc "Markdown notes in Rackmac's own text engine (a preview). Chosen for Markdown files when the setting text-engine-markdown is on.")

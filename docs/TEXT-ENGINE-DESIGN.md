@@ -2062,6 +2062,209 @@ checkboxes become `replace` decorations with a click handler, image previews bec
 become `mark` decorations from the parser. Then `buffer%` stops being a `text%`, and the derived-text tabs of the `.docx` and
 CSV models read the state instead of a mirror. **Done when** the setting is removed.
 
+**Phase 4, F0, built 2026-12-16 on branch `claude/charming-torvalds-4ccdac` (Wave F, PLAN-2026-12-13 §2.3): the view
+draws `replace` decorations, widgets and text in several sizes.** A design and a working spike, behind Settings →
+Experimental. With the setting off nothing changes: Markdown opens in `text%`, and a plain-text engine view lays out
+and draws as before (below, "Plain text unchanged").
+
+*The setting and the Language.* `text-engine-markdown` ("Open Markdown notes in the new text engine (preview)",
+category Experimental, `rackmac/lang-markdown-engine.rkt`) defaults to off **whatever `RACKMAC_TEXT_ENGINE` says**, so
+`tools/sweep.rkt --engine` still opens Markdown in `text%`. On, a file Markdown claims opens in `markdown-engine-mode`
+("Markdown (new engine)"): `buffer.rkt` gained `set-engine-claimer!`, the twin of the plain-text claimer for a file
+another Language claims without a codec; `lang-plain-text.rkt`'s codec, backup restorer and "leaving the Language"
+hook take a document kind and a list of engine Languages (`register-engine-mode!`), so the Markdown Language reuses
+them with the kind `'markdown`. Its structure field gets Markdown's provider (S2). The document is an
+`engine-document%` of kind `'markdown`, whose state has plain text's extensions and Markdown's own
+(`engine-extensions 'markdown #:with '(plain-text)`), shown in a **decorated** `text-view%` (`decorated? #t`), with
+the note's folder as `resource-dir` for pictures.
+
+*The model as built.* Nothing in `rackmac-text` changed: the four kinds of §4.3 were already there. What the view
+does with each:
+
+| Kind | Spec | Drawn | To the caret |
+|---|---|---|---|
+| `mark` | a `text-style` (`view-kinds.rkt`: size multiplier, bold, italic, face `'mono`/`'prose`, color role) | as the text's own font and ink: the layout measures the run in that font | nothing: ordinary text |
+| `mark` | anything else (Find's `'match`, `'spelling`, a `mark-style`) | as before: a wash under the text or an underline over it | nothing |
+| `replace` | a symbol, or a list or vector whose first element is a symbol: the kind | by the kind registered under that name (`register-replace-kind!`: width, draw, optional click); a spec with no registered kind as the "…" chip, as folds were | one unit: never inside (below) |
+| `widget` | as `replace` | by its kind (`register-widget-kind!`: size, draw) as a block below the row holding its position; that row is taller by it | none: it takes no position |
+| `line` | | not drawn yet (F5 needs it: below) | |
+
+Specs are plain data, compared with `equal?`: the frame is patched row by row where a row's spec changed, and the
+layout is rebuilt when a decoration set changes, so a spec made fresh each transaction (a closure) would redraw and
+relayout everything on every keystroke.
+
+*The layout as built* (`layout.rkt`). A row now has its own height (`row-h`), its text band (`row-text-h`, the caret's,
+the selection's and the marks' height), its baseline (`row-base`) and its widgets; a seg has a font and a color. The
+fonts on a row share one baseline: the band is the leading (1.25) times the tallest ascent plus the deepest descent,
+the baseline half the leftover below its top plus that ascent, each run drawn at the baseline less its font's ascent.
+A row in the lay's font alone, with no widget, takes the old values exactly (`line-h`, `text-dy`). Widths come from
+a per-character cache per font; `racket/draw` draws a run as the sum of its characters in a bold heading face too
+(tested). Text styles reach the layout as disjoint runs (overlapping marks merged outer to inner, as `md-style.rkt`'s
+role stack folds), looked up by binary search, as folds are. Replaced ranges keep their spec (`state-replaces`);
+where two overlap or nest they are one unit drawn by the one that starts first (a fold over a checkbox is a fold).
+A widget strictly inside a replaced range is not drawn.
+
+*The view as built* (`view.rkt`). Everything that assumed one row height now sums rows: the rows shown, the frame's
+row positions, hit-testing, scrolling (the content's movement is the heights of the rows passed, so the moved frame
+stays exact), bringing the caret into view (a row taller than the view is put at the top, with no loop), the dirty
+rows of a patched frame (each with its own height) and the underline's place (per row). A decorated view's frame
+image is six line heights taller than the view (two for plain text), so a heading cut by its edge is off screen; and
+when a scroll moves the frame down, the row the image's bottom edge now cuts is drawn again where it is, because
+`racket/draw` draws a cut row differently from the same row whole (§8, Phase 2) and a tall row (a picture) reaches
+from the margin into view on the next scroll (found by the new frame test; not done for plain text, whose frames
+are kept exactly as they were). A click on a replaced range whose kind takes clicks calls the kind and dispatches
+its edit as one transaction with user event `'toggle`, which history never joins to typing: one undo step, the
+selection mapped, the caret where it was. A Command-click in a decorated view goes first to
+`set-view-command-click-handler!`'s handler, for F3's links.
+
+*Never inside a replaced range.* One choke point: `doc-dispatch!`, which every transaction from the view, the
+document (commands, the seam, Find, Undo's restored selection, an extension) goes through. When the new selection has
+an end strictly inside a replaced range, a second, selection-only transaction moves it out before any view or watcher
+hears of the change, so they see one change. A caret goes to the edge it was moving toward (from the old caret: right
+to the end, left to the start), so Option-arrow and a click beside a box never stick; a selection's head goes outward
+from its anchor and its anchor outward from its head, so a selection that reaches into a replaced range takes all of
+it. **Find**: a match partly or wholly inside a replaced range selects the whole unit (a match inside a checkbox
+selects `[x]`). Whether Find opens a fold to show a match inside it instead is F2's to decide, by unfolding before it
+selects. Copy copies the source text (`[ ]`, the folded lines), and what is saved is the text: decorations are never
+in it (tested byte for byte, CRLF and UTF-8 kept).
+
+*The spike's three features*, one file each (who owns them: below). `line-decorations.rkt` keeps a decoration field
+line by line: a transaction maps the set through its changes and rescans only the lines it touched, one line at a
+time; when those lines hold what they held (typing in prose, or inside a heading), the mapped set is kept as it is,
+and only otherwise is the set filtered (O(n) in its decorations: 2.1 ms a keystroke at 2,140 in the 3 MB note before
+this skip, 0.2 ms after, plain text's own cost). A property test checks the kept fields against a state built afresh
+after each of 400 random edits (and, once, 6,000 over ten seeds); it found a bug the first version had (two touched
+lines scanned as one, so a heading split by a new line kept its old mark).
+
+- `md-engine-styles.rkt`: ATX headings as `text-style` marks at `doc-style.rkt`'s sizes (1.6, 1.35, 1.15), bold, in
+  `heading`, their `#`s in `text-2`; prose at the centered measure (`prose-wrap-width`, the view's font).
+- `md-engine-folds.rkt`: `section-range` and `fold-section-transaction`, a fold over the section under a heading,
+  through the fold field: drawn as the chip, stepped over, surviving an edit inside it.
+- `md-engine-inline.rkt`: a task's `[ ]`/`[x]` as a `replace` of kind `'checkbox`, drawn as a box (ticked in
+  `accent`), whose click changes the one character between the brackets; a line holding `![alt](path)` gets a widget
+  of kind `'image` at its end, the picture scaled to the measure and at most 280 px tall (a quiet box when it does not
+  load), cached by path and modification time.
+
+*Tests.* `tests/text-engine-f0-view-test.rkt` (16 cases, headless): a checkbox is a replace; the caret walk over it
+both ways; a caret, a selection, an anchor and a Find match put inside go to its edge; a click beside it is never
+inside; a click ticks it as one undo step and is not joined to typing; a Command-click reaches the hook; a picture's
+row height, a wide picture scaled, a missing one, a click on the picture lands on its line, Down skips it, it follows
+its line and goes with it; three heading sizes, body rows at the plain height, the centered measure, no wash under a
+heading; two fonts on one row on one baseline with exact widths; the line fields equal a fresh scan after random edits; a section fold; frames moved and patched equal to
+frames drawn whole at 1x and 2x through scrolls, typing, a new heading and a click; the setting off by default, off
+opens `text%`, on opens the engine and saves the same bytes. Offscreen images: `racket tools/window-render.rkt --set
+text-engine-markdown NOTE.md` (`--set` is new: a setting for one run). **Plain text unchanged:** the view and layout
+of `HEAD` before this work, kept beside the new ones for the check (not committed), drew 126 frames (wrapped,
+unwrapped, a fold, Find's marks, a selection, scrolls both ways, Page Down, typing, Command-arrows, a sideways scroll;
+1x and 2x) identical pixel for pixel to the new ones, with the same top, caret and `position-at` everywhere.
+
+*Measured* (`racket tools/text-view-spike/f0-bench.rkt`, Phase 2's method: 1100 by 800, 2x, a shown window that never
+takes focus, driven through the view's methods; frames paced at 60 Hz, 16.7 ms the budget). The machine was busy
+(load average 13.5 at the start, 54.5 at the end), so read the figures as Phase 2's C and D runs, not A and B.
+
+| Note | Open | Scroll, 2 rows a frame (down / up), p50 ms, over | Scroll, a page a frame (down / up) | Typing at the end, p50 / p95, over of 300 | Typing in a heading, mid-note | In-process keystroke: dispatch / layout / frame at 2x, ms |
+|---|---|---|---|---|---|---|
+| One page (709 chars, 13 decorations) | 138 ms | 7.2 (2 of 30) / 11.4 (0) | 7.3 (0) / 10.0 (0) | 9.0 / 12.7, 1 | 11.1 / 13.6, 4 | 0.13 / 0.11 / 2.4 |
+| 300 KB (5,263 lines, 214) | 220 ms | 8.3 (1 of 240) / 11.4 (0) | 12.9 (0) / 13.5 (3) | 22.6 / 24.9, 300 | 21.2 / 24.0, 294 | 10.0 / 0.21 / 2.9 |
+| 3 MB (52,621 lines, 2,140) | 735 ms | 11.3 (2) / 9.0 (0) | 13.8 (3) / 13.7 (2) | 157 / 234, 300 | 158 / 241, 300 | 150 / 0.15 / 2.9 |
+| 3 MB, structure on paragraphs | 695 ms | 9.3 (2) / 12.5 (0) | 15.1 (22) / 15.4 (45) | 16.7 / 18.6, 142 | 15.2 / 18.0, 36 | 2.4 / 0.17 / 2.7 |
+
+A checkbox clicked (the page, 60 clicks): p50 11.4 ms, p95 12.9, 1 over. Jump to the end and paint: 10 to 15 ms in
+every note. The transaction alone, in prose mid-note, plain-text state against Markdown's: 0.012 / 0.057 ms on the
+page, 0.039 / 8.7 ms at 300 KB, 0.18 / 127 ms at 3 MB, and 0.24 / 0.23 ms at 3 MB with the structure on paragraphs:
+F0's line fields cost what plain text costs; the rest of the difference is Markdown's structure provider. The
+"dispatch" column is more than the transaction: it is `doc-dispatch!` with the view attached, and the view's
+`doc-changed!` rebuilds the decorated layout's inputs whenever a provider's set changes, which a keystroke always does
+(a set mapped through an edit is a new set). Of those inputs, `state-text-styles` sweeps every text-style mark: 1 to 2
+ms at the 3 MB note's 2,140 marks (timed apart; the replaced ranges and the widgets take 0.05 ms each), most of that
+row's 2.4 ms (the dispatch with no view attached: 0.18 ms). The marks nest (a heading's mark holds its `#`s' mark), so
+a shortcut for disjoint marks does not apply; mapping the previous runs through the edit when only the touched lines'
+marks changed would make it O(touched lines). That is a core item (F0b), small at these sizes, linear in the marks.
+
+**Against Phase 2's criteria.** Opening passes everywhere (under 0.75 s, criterion 1's 2 s). Scrolling passes in
+the page, the 300 KB and the 3 MB notes (medians 7 to 14 ms, at most 3 frames of 240 over); in the last row, a page a
+frame drops 22 and 45 of 240, measured while the load rose to 54: Phase 2's accepted case (a screenful of new text a
+frame, on the processor), here with larger heading fonts; to watch, not a reason for Skia now. **Typing passes in the
+page** (median 9 to 11 ms, at most 4 of 300 over) and **fails in the large notes, because of Markdown's structure
+provider, not the view**: its update reparses the whole note (8.7 ms at 300 KB, 127 ms at 3 MB), while the view's own
+share, the layout and the frame, stays about 3 ms whatever the size (in-process column), plus the text-style sweep
+above (1 to 2 ms at 3 MB, growing with the marks). With a cheap structure
+(paragraphs) the 3 MB note types at a median of 15 to 17 ms under that load, about 6 ms of it in-process: the rest is
+putting the frame on the window, which Phase 2 measured at a median of 8 to 11 ms under heavy load, so this row wants a
+rerun on a quieter machine before it is called a pass. Making the provider incremental is F1's first task (brief below).
+
+*F5, the Docling Reading view: it moves onto this view.* Read from `docling-view.rkt`: what it draws with `text%` is
+headings in `doc-style.rkt`'s sizes (a `text-style`, the same sizes F0 draws), pictures and the "Page n" lines (widgets),
+list markers and item heads (replace decorations), dimmed furniture (a `text-style` color), tables as a grid (a widget,
+or rows of their own, as D5b's grid decides), comments (marks). Two things it needs that the view does not draw yet:
+**space above a paragraph** (`doc-style`'s space-before) and **the label gutter** left of the text in Structure. Both
+are `line` decorations (§4.3), which the model has and the view ignores. A view of its own would duplicate the rows,
+the caret, the selection and the frame for those two. So: one view; the core draws `line` decorations (a row's extra
+space above it, a label in a left margin) as a small core piece before F5, owned like the rest of the core (below).
+What stays F5's: the rendering's text and its map back to the JSON (`docling-edit.rkt`), which a view does not touch.
+
+*Who owns which part of the view, so F1, F2 and F3 run side by side.* The rule: **each piece owns its files; none
+edits `view.rkt`, `layout.rkt`, `view-kinds.rkt`, `line-decorations.rkt` or `document.rkt`'s require list**, which are
+the core and change only through the lead (one session at a time, as the chrome's shared files do). F0 already wired
+every piece's file in: `document.rkt` requires `md-engine-styles.rkt`, `md-engine-folds.rkt` and
+`md-engine-inline.rkt`, so a piece adds kinds, fields and providers inside its own file and registers them there.
+
+| Part | Owner | What may change |
+|---|---|---|
+| `view.rkt` (all of it: rows, frames, scrolling, keys, the mouse, `doc-dispatch!`, the click and Command-click routes) | core (the lead) | nothing in F1 to F3; a piece that needs a new route asks for a core change |
+| `layout.rkt` (rows, fonts, widgets, `state-replaces`, `state-text-styles`, `state-widgets`) | core | nothing in F1 to F3, except: the fold field at its top (`fold-effect`, `fold-field`) is **F2's** (an unfold effect, a spec of its own for a section fold) |
+| `view-kinds.rkt` (the registries, `text-style`, `style-font`) | core | a new `text-style` attribute that only changes the font (a face, a weight) is **F1's**; anything drawn (strike) is a core change |
+| `line-decorations.rkt`, `engine-extensions.rkt`, `document.rkt`, `lang-markdown-engine.rkt` | core | none by F1 to F3 |
+| `md-engine-styles.rkt`; `mark-style.rkt` (a strike style for `~~`, if F1 wants it drawn like an underline) | **F1** | all |
+| `md-engine-folds.rkt`, and the fold field in `layout.rkt` | **F2** | all; a replace kind of its own for a section fold or the front-matter summary |
+| `md-engine-inline.rkt` | **F3** | all; the Command-click handler (`set-view-command-click-handler!`) is set here |
+| `md-style.rkt`, `md-*.rkt` on `text%` | unchanged until F4 and G | read for reference only |
+
+Two pieces never register the same name: kind names (`'checkbox`, `'image` are F3's; F2 picks e.g. `'section-fold`,
+`'front-matter`), field names and engine-extension names (`'md-styles` F1, `'md-inline` F3, F2's own), priorities
+in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
+
+*Draft briefs for the lead to file* (the plan's table format, then each brief):
+
+| Piece | What | Depends on |
+|---|---|---|
+| F1 | Formatted styles as `mark` decorations (`text-style`, `mark-style`) from the structure field, for every role `md-style.rkt` knows; the Markdown provider's per-keystroke cost brought under budget on large notes; Formatted and Source as two decoration sets; the lens property tests as the oracle | F0 |
+| F2 | Folds and the front-matter summary as `replace` decorations: fold and unfold by command and in the gutter, sections from the structure field; Find opens a fold it lands in | F0 |
+| F3 | Checkboxes for every task state, image previews from the structure field (any image, not only alone on a line), links with Command-click and hover | F0 |
+| F0b | The core draws `line` decorations: space above a row and a label in a left margin (for F5); the text-style runs kept incrementally (mapped through an edit, not swept from every mark); anything F1 to F3 asked the core for | F0; before F5 |
+
+- **F1 brief.** Own `rackmac/text-engine/md-engine-styles.rkt` (and `mark-style.rkt` for a strike style). Replace its
+  line scan with marks built from the structure field (`state-structure`, the provider's change report: restyle only
+  the report's ranges), covering every role of `md-style.rkt`'s `apply-role` (emphasis, strong, code spans and blocks
+  in `'mono` at the code size with the sunk background as a `mark-style`, links, tags, quotes, tables in mono, front
+  matter, the heading keywords' colors) as `text-style`s, sizes from `doc-style.rkt`. **First, the cost:** with the
+  structure field on Markdown's provider a keystroke costs about 8.7 ms in the transaction (a median of 22.6 ms a keystroke in a window) at 300 KB and about 127 ms (157 ms in a window) at 3 MB (F0's
+  measurements; S2 found 12 to 30 ms at 300 KB, as today's `parser-reparse!` on `text%`), almost all of it the
+  provider's update rebuilding the whole string and reparsing; F1 makes it incremental (reparse the changed blocks),
+  or moves it off the GUI thread with the styles following a frame later, until typing in the 300 KB note is under
+  16 ms. Formatted and Source are two decoration sets over the same text (a view-level switch, asked of the core if
+  it needs one). Oracle: `rackmac-lens`'s property tests; every named style of `note-style-names` drawn the same size
+  and weight as on `text%`. Do not edit `view.rkt`, `layout.rkt` or `document.rkt`. **Done when** a note in the engine
+  looks like the Formatted view in `window-render` images (light and dark) and typing at the end of the 300 KB note is
+  under 16 ms at its median in `f0-bench.rkt`.
+- **F2 brief.** Own `rackmac/text-engine/md-engine-folds.rkt` and the fold field at the top of `layout.rkt`. Add an
+  unfold effect and commands (Fold Section, Unfold, Fold All, Unfold All) and the disclosure in the gutter, reading
+  sections from the structure field instead of scanning lines; the front-matter summary as a `replace` decoration of
+  a kind of its own (`register-replace-kind!` in your file) that draws the summary line; Find unfolds before selecting
+  a match inside a fold (today the selection takes the whole fold). Folds survive edits inside them (the class of bug
+  Matters' M3 pointed at): test an edit inside, Undo across, and a backup restored. Do not edit `view.rkt` or the rest
+  of `layout.rkt`. **Done when** every fold the `text%` view makes is made in the engine and survives the edits
+  `tests/fold-test.rkt` and `tests/front-matter-fold-test.rkt` make.
+- **F3 brief.** Own `rackmac/text-engine/md-engine-inline.rkt`. Checkboxes for every task state `md-checkbox.rkt`
+  knows (done, cancelled), read from the structure field's list items; image previews for any image node (not only one
+  alone on its line; `text%` has no image preview today, so F0's sizing, the measure and 280 px, is the rule
+  until UI-DESIGN says otherwise), remote images not fetched; links (`md-links.rkt`, `md-links-open.rkt`): set
+  `set-view-command-click-handler!` to open a link (note, file or URL) under the pointer, and a hover state if the core
+  adds a hover route (ask for it). Do not edit `view.rkt`, `layout.rkt` or `document.rkt`. **Done when** what
+  `tests/checkbox-test.rkt` and `tests/md-links-test.rkt` check on `text%` is checked on the engine, through the
+  view's methods.
+
+
 The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), folds
 that survive edits and decorations for extensions (Phase 4).
 

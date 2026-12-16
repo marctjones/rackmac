@@ -20,18 +20,27 @@
 ;; selection, then calls the handler given to `set-view-context-handler!` (by ui/context-menu.rkt,
 ;; which builds the app's context menu), so the view itself never names a command.
 ;;
+;; Phase 4, F0 (TEXT-ENGINE-DESIGN §8): a view made with `decorated? #t` (Markdown in the engine,
+;; behind Settings > Experimental) also draws every provider's `replace` decorations by their kind
+;; (view-kinds.rkt: a fold's chip, a checkbox with a click), widgets as blocks below their row (an
+;; image preview), and `mark` decorations whose spec is a text-style as the text's own font, so rows
+;; of several sizes share a page and each row has its own height. A view without it (plain text)
+;; lays out and draws as before. Any view keeps the selection out of replaced ranges: the caret is
+;; before or after one, never inside (doc-dispatch!).
+;;
 ;; Keys: the view takes the keys that move and edit (letters, Return, Backspace and Delete, the
 ;; arrows with Shift, Option and Command, Home, End, Page Up and Down). Any other key with Command,
 ;; Control or Option goes to `on-key`, which the app uses to run its commands (Save, Undo, Copy),
 ;; so the view never names a command.
 (require racket/class racket/gui/base racket/list racket/file
-         "layout.rkt" "mark-style.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
+         "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
          (only-in "spell-marks.rkt" spell-marks-extension)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          "../text-lib.rkt")
 (provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
          open-state string->state
          text-view% view-font view-context-handler set-view-context-handler!
+         view-command-click-handler set-view-command-click-handler!
          view-clipboard-writer view-clipboard-reader word-boundary
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
          spell-marks-extension)
@@ -49,16 +58,43 @@
 (define (doc-unwatch! d proc) (set-shared-doc-watchers! d (remq proc (shared-doc-watchers d))))
 
 ;; Applies tr (the guard, the state's filters, then the state, then its listeners) and tells every
-;; view, then every watcher. The new state, or #f when refused.
+;; view, then every watcher. The new state, or #f when refused. A selection that would end inside
+;; a replaced range is moved to its edge first (outside-replaces), in a second, selection-only
+;; transaction applied before anyone is told: the views and watchers see one change, old to new.
 (define (doc-dispatch! d tr)
   (define old (shared-doc-state d))
-  (define new (and (or (not (transaction-doc-changed? tr)) ((shared-doc-guard d) tr))
-                   (state-dispatch old tr)))
+  (define new
+    (let ([n (and (or (not (transaction-doc-changed? tr)) ((shared-doc-guard d) tr))
+                  (state-dispatch old tr))])
+      (define sel (and n (outside-replaces old n)))
+      (if sel (state-dispatch n (make-transaction n #:selection sel)) n)))
   (when new
     (set-shared-doc-state! d new)
     (for ([v (in-list (shared-doc-views d))]) (send v doc-changed! old new tr))
     (for ([w (in-list (shared-doc-watchers d))]) (w old new tr)))
   new)
+
+;; The selection of new moved out of any replaced range it ends inside, or #f when it ends in none.
+;; Each end goes to the edge it was moving toward: a caret moving right (from old's caret) to the
+;; range's end, moving left to its start; a range's head outward from its anchor, its anchor
+;; outward from its head, so a selection that reaches into a replaced range takes all of it.
+(define (outside-replaces old new)
+  (define m (selection-main (editor-state-selection new)))
+  (define a (sel-range-anchor m)) (define h (sel-range-head m))
+  (define (inside p)
+    (for/first ([dd (in-list (state-decorations-in new p p))]
+                #:when (and (eq? (decoration-kind dd) 'replace) (< (decoration-from dd) p (decoration-to dd))))
+      dd))
+  (define (out p toward-end?)
+    (let loop ([p p] [n 0])
+      (define r (and (< n 8) (inside p)))
+      (if r (loop (if toward-end? (decoration-to r) (decoration-from r)) (add1 n)) p)))
+  (cond
+    [(not (or (inside a) (inside h))) #f]
+    [(= a h)
+     (define c0 (sel-range-head (selection-main (editor-state-selection old))))
+     (selection-cursor (out h (>= h c0)))]
+    [else (selection-single (out a (< h a)) (out h (> h a)))]))
 
 ;; A state for a file's bytes (invalid UTF-8 replaced), or for a string, with undo and folds (the
 ;; view needs the fold field).
@@ -73,6 +109,12 @@
 (define context-handler #f)
 (define (view-context-handler) context-handler)
 (define (set-view-context-handler! f) (set! context-handler f))
+;; What a Command-click does in a decorated view (F3's links: md-engine-inline.rkt sets it): (view
+;; pos) -> boolean, #t when it took the click (the caret then stays); #f, or a handler that
+;; returns #f, and the click places the caret as any click does. Set once, at load.
+(define command-click-handler #f)
+(define (view-command-click-handler) command-click-handler)
+(define (set-view-command-click-handler! f) (set! command-click-handler f))
 (define (context-click-event? e)
   (or (send e button-down? 'right)
       (and (eq? (system-type 'os) 'macosx) (send e button-down? 'left) (send e get-control-down))))
@@ -121,8 +163,9 @@
 ;; or #f, and its marks: a (list x0 x1 style) for each `mark` decoration on it, style 'match,
 ;; 'match-current or a mark-style (see mark-spans). Two equal specs draw the same pixels, which is
 ;; what lets a frame after an edit draw only the rows whose spec changed (a change to the marks
-;; alone included).
-(struct spec (y parts sel caret marks) #:transparent)
+;; alone included). F0: h, the row's height; th, its text band's (the caret's, the selection's and
+;; the marks' height); ul, where its underlines go, from its top.
+(struct spec (y parts sel caret marks h th ul) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
 (define pad-y 12)
@@ -143,8 +186,11 @@
     ;;   is whole.
     ;; on-key: (key-event -> any): a key with Command, Control or Option the view does not take
     ;;   itself; a true result means it was used. focus-callback: (boolean -> any), focus came or went.
+    ;; decorated?: draw every provider's replace decorations by their kind, widgets and text styles
+    ;;   (Phase 4, F0); #f draws plain text and folds as before. resource-dir: where paths in the
+    ;;   document are relative to (an image preview's), passed to the kinds as ctx's 'resource-dir.
     (init-field doc [font view-font] [prose? #t] [wrap? #t] [fixed-size #f] [buffered? #t] [blit? #t]
-                [partial-blit? #f] [on-key #f] [focus-callback #f])
+                [partial-blit? #f] [on-key #f] [focus-callback #f] [decorated? #f] [resource-dir #f])
     (super-new [style '(no-autoclear)])
     (inherit refresh)
     (define (get-client-size)
@@ -174,7 +220,11 @@
     ;; ---- layout, rebuilt when the state or the width changes ----
     (define L #f) (define L-key #f)
     (define x-inset editor-inset-x)
+    (define font-widths (make-hasheq))
+    (define/public (set-resource-dir! d) (set! resource-dir d) (set! L-key #f) (invalidate!) (refresh))
     (define/public (current-layout)
+      (if decorated? (current-decorated-layout) (current-plain-layout)))
+    (define (current-plain-layout)
       (define s (shared-doc-state doc))
       (define-values (w h) (get-client-size))
       (define t (editor-state-text s))
@@ -197,9 +247,41 @@
         (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths))
         (set! L-key (vector t folds w (state-field-ref s fold-field) visible)))
       L)
+    ;; Decorated (F0): the layout is rebuilt when the text, the width or any provider's decorations
+    ;; change (each provider's set compared by identity, then what the layout reads by value). The
+    ;; row index is dropped when the replaced ranges or the text styles move, since rows start
+    ;; where those put them; widgets only make a row taller, which the index does not hold.
+    (define (current-decorated-layout)
+      (define s (shared-doc-state doc))
+      (define-values (w h) (get-client-size))
+      (define t (editor-state-text s))
+      (define sets (map cdr (state-decorations s)))
+      (define visible (+ left w 200))
+      (unless (and L-key (eq? (vector-ref L-key 0) t) (= (vector-ref L-key 2) w) (= (vector-ref L-key 4) visible)
+                   (= (length sets) (length (vector-ref L-key 3))) (andmap eq? sets (vector-ref L-key 3)))
+        (define-values (folds specs) (state-replaces s))
+        (define styles (state-text-styles s))
+        (define wids (state-widgets s))
+        (define-values (xi ww)
+          (cond [prose? (prose-wrap-width (max w 100) font prose-measure centered-inset)]
+                [wrap? (values editor-inset-x (max 40 (- w (* 2 editor-inset-x))))]
+                [else (values editor-inset-x #f)]))
+        (unless (and L-key (equal? (vector-ref L-key 1) (cons folds styles)) (= (vector-ref L-key 2) w))
+          (set! rows-cache (make-row-index)))
+        (set! x-inset xi)
+        (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths #:font-widths font-widths
+                          #:specs specs #:styles styles #:widgets wids
+                          #:ctx (hasheq 'resource-dir resource-dir 'font font)))
+        (set! L-key (vector t (cons folds styles) w sets visible)))
+      L)
     (define (line-h) (lay-line-h (current-layout)))
+    ;; The rows from the top whose tops are above h (the view's height): each row as tall as it is.
     (define/public (visible-rows [h (let-values ([(w h) (get-client-size)]) h)])
-      (rows-from (current-layout) top (add1 (exact-ceiling* (/ (+ h top-px) (line-h))))))
+      (define L (current-layout))
+      (let loop ([p top] [y (- pad-y top-px)] [acc '()])
+        (if (or (not p) (>= y h))
+            (reverse acc)
+            (let ([r (layout-row L p)]) (loop (row-next r) (+ y (row-h r)) (cons r acc))))))
 
     (define/public (get-top) top)
     (define/public (get-top-px) top-px)
@@ -212,23 +294,57 @@
     (define (text-len) (editor-state-length (shared-doc-state doc)))
 
     ;; ---- painting ----
-    ;; A row as drawn: (cons x string) for text, (list 'fold x w) for a fold's placeholder.
+    ;; A row as drawn: (cons x string) for text in the view's font and ink, (list 'fold x w) for a
+    ;; replaced range with no kind of its own (a fold's placeholder); in a decorated view also
+    ;; (vector 'text x string font color dy) for styled text (dy: from the row's top), (vector 'replace
+    ;; x w spec) for a replaced range drawn by its kind, (vector 'widget y w h spec) for a widget,
+    ;; y from the row's top.
     (define (row-parts L r)
-      (for*/list ([sg (in-list (row-segs r))]
-                  [p (in-list (if (eq? (seg-kind sg) 'fold)
-                                  (list (list 'fold (seg-x sg) (seg-w sg)))
-                                  (row-text-pieces L sg)))])
-        p))
+      (define plain-dy (lay-text-dy L))
+      (append
+       (for*/list ([sg (in-list (row-segs r))]
+                   [p (in-list (cond
+                                 [(eq? (seg-kind sg) 'fold)
+                                  (define sp (seg-font sg))
+                                  (if (and sp (replace-kind-of sp))
+                                      (list (vector 'replace (seg-x sg) (seg-w sg) sp))
+                                      (list (list 'fold (seg-x sg) (seg-w sg)
+                                                  (if (= (row-base r) (lay-base L)) plain-dy (- (row-base r) (- (lay-base L) plain-dy))))))]
+                                 [(and (eq? (seg-font sg) font) (not (seg-color sg)) (= (row-base r) (lay-base L)))
+                                  (row-text-pieces L sg)]
+                                 [else
+                                  (define dy (- (row-base r) (seg-ascent L sg)))
+                                  (for/list ([pc (in-list (row-text-pieces L sg))])
+                                    (vector 'text (car pc) (cdr pc) (seg-font sg) (seg-color sg) dy))]))])
+         p)
+       (let loop ([ws (row-widgets r)] [y (+ (row-text-h r) widget-gap)] [acc '()])
+         (if (null? ws)
+             (reverse acc)
+             (let ([w (car ws)])
+               (loop (cdr ws) (+ y (vector-ref w 2) widget-gap)
+                     (cons (vector 'widget y (vector-ref w 1) (vector-ref w 2) (vector-ref w 0)) acc)))))))
+    (define (kind-ctx ink quiet) (hasheq 'resource-dir resource-dir 'font font 'ink ink 'quiet quiet))
     (define (draw-row-parts! g parts x y lh ink quiet [dy (lay-text-dy (current-layout))])
       (for ([p (in-list parts)])
         (cond
+          [(vector? p)
+           (case (vector-ref p 0)
+             [(text) (draw-text! g (vector-ref p 2) (+ x (vector-ref p 1)) (+ y (vector-ref p 5)) (vector-ref p 3)
+                                 (let ([c (vector-ref p 4)]) (if c (token c) ink)))]
+             [(replace)
+              (define sp (vector-ref p 3))
+              ((replace-kind-draw (replace-kind-of sp)) g sp (+ x (vector-ref p 1)) y (vector-ref p 2) lh (kind-ctx ink quiet))]
+             [(widget)
+              (define sp (vector-ref p 4))
+              (define k (widget-kind-of sp))
+              (when k ((widget-kind-draw k) g sp x (+ y (vector-ref p 1)) (vector-ref p 2) (vector-ref p 3) (kind-ctx ink quiet)))])]
           [(string? (cdr p)) (draw-text! g (cdr p) (+ x (car p)) (+ y dy) font ink)]
           [else
            (define px (cadr p)) (define pw (caddr p))
            (gfx-set-smoothing! g 'smoothed)
            (stroke-rounded-rect! g (token 'stroke) 1 (+ x px 1.5) (+ y 2.5) (- pw 3) (- lh 5) 3)
            (gfx-set-smoothing! g 'aligned)
-           (draw-text! g " … " (+ x px) (+ y dy) font quiet)])))
+           (draw-text! g " … " (+ x px) (+ y (cadddr p)) font quiet)])))
 
     ;; Paints the view, or only the rows that reach into the band from y0 to y1, whole: never
     ;; under a clip, because racket/draw renders text that a clip cuts differently (even inside
@@ -244,22 +360,30 @@
       (define main (main-range))
       (define-values (sf st) (values (sel-range-from main) (sel-range-to main)))
       (define c (caret))
-      (define rows (for/list ([r (in-list (visible-rows h))] [i (in-naturals)]
-                              #:when (< (+ pad-y (* i lh) (- top-px)) h))
-                     r))
+      (define rows (visible-rows h))
       (define marks (visible-marks L rows))
       ;; the current match: the selection is exactly on one of Find's matches (as find-highlight.rkt
       ;; tells it on a text%); it is drawn as that match, not as a selection. Only Find's: a word
       ;; selected exactly on a misspelling (or an extension's mark) is still drawn selected.
       (define current? (and (< sf st) (for/or ([m (in-list marks)]) (and (eq? (caddr m) 'match) (= (car m) sf) (= (cadr m) st)))))
-      (for/list ([r (in-list rows)] [i (in-naturals)])
-        (define y (+ pad-y (* i lh) (- top-px)))
+      (for/fold ([acc '()] [y (- pad-y top-px)] #:result (reverse acc)) ([r (in-list rows)])
         (define r-end (or (row-next r) (text-length (lay-text L))))
         (define sel (and (not current?) (span L r r-end sf st)))
         ;; the caret: on this row when it is between the row's start and the next row's
         (define cx (and (>= c (row-start r)) (or (not (row-next r)) (< c (row-next r)))
                         (row-x-of L r c)))
-        (spec y (row-parts L r) sel cx (mark-spans L r r-end marks sf st))))
+        (values (cons (spec y (row-parts L r) sel cx (mark-spans L r r-end marks sf st) (row-h r) (row-text-h r) (row-ul L r)) acc)
+                (+ y (row-h r)))))
+    ;; Where row r's underlines go, from its top: just under the text's bottom, inside the band.
+    ;; A row in the view's font alone keeps the place it had before F0.
+    (define (row-ul L r)
+      (define m (lay-font-metrics L font))
+      (define bottom
+        (if (= (row-base r) (lay-base L))
+            (+ (lay-text-dy L) (vector-ref m 0))
+            (+ (row-base r) (for/fold ([d (vector-ref m 1)]) ([sg (in-list (row-segs r))] #:when (eq? (seg-kind sg) 'text))
+                              (max d (vector-ref (lay-font-metrics L (seg-font sg)) 1))))))
+      (min (- (row-text-h r) 1) (+ (exact-round* bottom) 1)))
 
     ;; From `from` to `to`, the part on row r (which ends at r-end) as (x0 . x1), or #f; past the
     ;; row's end (its line break) it reaches 6 px further, as a selection does.
@@ -274,8 +398,9 @@
         [else
          (define from (row-start (car rows)))
          (define to (or (row-next (last rows)) (text-length (lay-text L))))
+         ;; a text-style mark is the text's own font (the layout's), not a wash or an underline
          (for/list ([d (in-list (state-decorations-in (shared-doc-state doc) from (max to (add1 from))))]
-                    #:when (eq? (decoration-kind d) 'mark))
+                    #:when (and (eq? (decoration-kind d) 'mark) (not (text-style? (decoration-spec d)))))
            (list (decoration-from d) (decoration-to d) (decoration-spec d)))]))
     ;; Row r's marks, each with its style (mark-style.rkt's spec->mark-style): a mark whose spec is
     ;; 'match (Find's) is 'match-current when the selection is exactly on it. An underline stops at
@@ -293,23 +418,23 @@
     (define (row-text-end r r-end) (if (and (row-hard? r) (row-next r)) (sub1 r-end) r-end))
 
     (define (paint-rows g w specs y0 y1)
-      (define lh (line-h))
       (define ink (token 'text))
       (define quiet (token 'text-2))
       (define x0 (- x-inset left))
-      (define rows (filter (lambda (sp) (and (< (spec-y sp) y1) (> (+ (spec-y sp) lh) y0))) specs))
+      (define rows (filter (lambda (sp) (and (< (spec-y sp) y1) (> (+ (spec-y sp) (spec-h sp)) y0))) specs))
       (gfx-set-smoothing! g 'aligned)
       ;; the ground under the rows drawn: from the first one's top to the last one's bottom
       (define g0 (if (pair? rows) (min y0 (spec-y (car rows))) y0))
-      (define g1 (if (pair? rows) (max y1 (+ (spec-y (last rows)) lh)) y1))
+      (define g1 (if (pair? rows) (max y1 (+ (spec-y (last rows)) (spec-h (last rows)))) y1))
       (fill-rect! g (token 'surface) 0 g0 w (- g1 g0))
       (for ([sp (in-list rows)])
         (define y (spec-y sp))
+        (define lh (spec-th sp))
         (define sel (spec-sel sp))
         (paint-marks! g (spec-marks sp) x0 y lh)
         (when sel (fill-rect! g (token 'selection) (+ x0 (car sel)) y (- (cdr sel) (car sel)) lh))
         (draw-row-parts! g (spec-parts sp) x0 y lh ink quiet)
-        (paint-underlines! g (spec-marks sp) x0 y lh)
+        (paint-underlines! g (spec-marks sp) x0 y (spec-ul sp))
         (when (spec-caret sp) (fill-rect! g ink (+ x0 (spec-caret sp)) y 2 lh)))
       ;; the top inset stays the ground: rows scroll under it; so does the left one when scrolled
       (fill-rect! g (token 'surface) 0 0 w pad-y)
@@ -336,18 +461,12 @@
     ;; Underlines over the text, inside the row's band: just under the text's bottom (through the
     ;; descenders, as other Mac apps draw a misspelling), a straight line 1 px or a wave 2 px high
     ;; (troughs on that line, crests 2 px above), in the token's exact color (unsmoothed).
-    (define text-bottom #f)
-    (define (underline-y y lh)
-      (unless text-bottom
-        (define-values (w th d a) (text-extent (measure-gfx) "Xg" font))
-        (set! text-bottom (+ (lay-text-dy (current-layout)) th)))
-      (min (+ y lh -1) (+ y (exact-round* text-bottom) 1)))
-    (define (paint-underlines! g marks x0 y lh)
+    (define (paint-underlines! g marks x0 y ul)
       (for ([m (in-list marks)]
             #:when (and (mark-style? (caddr m)) (mark-style-underline (caddr m))))
         (define style (caddr m))
         (define x (+ x0 (car m))) (define x1 (+ x0 (cadr m)))
-        (define uy (underline-y y lh))
+        (define uy (+ y ul))
         (define color (token (mark-style-underline-color style)))
         (when (> x1 x)
           (case (mark-style-underline style)
@@ -378,10 +497,12 @@
     (define last-specs #f)       ; y -> the spec drawn there in the last frame
     (define last-kind #f)        ; how the last frame was made: 'whole, 'moved or the rows drawn
     (define/public (last-frame-kind) last-kind)
-    (define last-dirty '())      ; the ys of the rows the last frame drew, when it drew rows
+    (define last-dirty '())      ; (y . h) of the rows the last frame drew, when it drew rows
+    (define last-hs (hash))      ; y -> the height of the row drawn there in the last frame
     (define/public (render-frame w h scale)
       (define lh (line-h))
-      (define H (+ h (* 2 lh)))
+      ;; decorated: rows may be taller (a heading); the margin covers one three times a line's height
+      (define H (+ h (* (if decorated? 6 2) lh)))
       (define key (list w H scale current-appearance left))
       (unless (equal? frame-key key)
         (unless (and frame-key (equal? (take frame-key 3) (take key 3)))
@@ -400,21 +521,28 @@
          (set! last-kind 'moved)
          (if (>= shift 0)
              (paint-rows g w specs (- H shift) H)
-             (paint-rows g w specs 0 (+ pad-y (- shift))))]
+             (paint-rows g w specs 0 (+ pad-y (- shift))))
+         ;; decorated: moved down, the row the image's bottom edge now cuts was cut elsewhere (or
+         ;; not at all) in the last frame, and racket/draw draws a cut row differently: drawn again
+         ;; where it is, as a whole frame draws it. Rows that tall (a picture, a heading) reach from
+         ;; the margin into view on the next scroll
+         (when (and decorated? (< shift 0)) (paint-rows g w specs (- H 1) H))]
         [(and blit? (eq? shift 'damage) last-specs (dirty-rows specs))
          => (lambda (dirty)
               ;; the last frame; then each row whose spec changed, and where a row was and is no more
               (draw-image! g old 0 0)
               (set! last-kind (length dirty))
-              (set! last-dirty dirty)
-              (for ([y (in-list dirty)]) (paint-rows g w specs y (+ y lh))))]
+              (define hs (for/hash ([sp (in-list specs)]) (values (spec-y sp) (spec-h sp))))
+              (set! last-dirty (for/list ([y (in-list dirty)]) (cons y (hash-ref hs y (lambda () (hash-ref last-hs y lh))))))
+              (for ([yh (in-list last-dirty)]) (paint-rows g w specs (car yh) (+ (car yh) (cdr yh)))))]
         [else (set! last-kind 'whole) (paint-rows g w specs 0 H)])
       (set! last-specs (for/hash ([sp (in-list specs)]) (values (spec-y sp) sp)))
+      (set! last-hs (for/hash ([sp (in-list specs)]) (values (spec-y sp) (spec-h sp))))
       (vector-set! frames 0 new)
       (vector-set! frames 1 old)
       (set! shift 0)
       new)
-    (define/public (invalidate!) (set! shift #f) (set! text-bottom #f))
+    (define/public (invalidate!) (set! shift #f))
     ;; The light or dark appearance changed: the next frame is drawn whole, in the new colors.
     (define/public (appearance-changed!) (invalidate!) (refresh))
     ;; The ys of the rows whose spec differs from the last frame's at the same y, and where a row
@@ -446,10 +574,10 @@
          ;; frame drew are put on it: the copy onto the canvas, not the drawing, is most of a
          ;; frame's time at 2x (§8, Phase 2)
          (if (and partial-blit? (exact-integer? last-kind))
-             (let ([lh (line-h)])
-               (for ([y (in-list last-dirty)] #:when (< y h))
-                 (define y0 (max 0 y))
-                 (define y1 (min h (+ y lh)))
+             (let ()
+               (for ([yh (in-list last-dirty)] #:when (< (car yh) h))
+                 (define y0 (max 0 (car yh)))
+                 (define y1 (min h (+ (car yh) (cdr yh))))
                  (draw-image! cg img 0 y0 #:part (list 0 y0 w (- y1 y0))))
                (draw-image! cg img 0 0 #:part (list 0 0 w pad-y)))
              (draw-image! cg img 0 0))])
@@ -459,23 +587,24 @@
     ;; dy px down (negative: up), a row at a time underneath.
     (define/public (scroll-by! dy)
       (define L (current-layout))
-      (define lh (lay-line-h L))
       (define px0 top-px)
       (set! top-px (+ top-px dy))
-      (define rows
-        (let loop ([rows 0])
+      ;; moved: how far the top row's start moved down the page, the heights of the rows passed
+      (define moved
+        (let loop ([moved 0])
           (cond
-            [(>= top-px lh)
-             (define next (row-next (layout-row L top)))
-             (cond [next (set! top next) (set! top-px (- top-px lh)) (loop (add1 rows))]
-                   [else (set! top-px 0) rows])]
+            [(>= top-px (row-h (layout-row L top)))
+             (define r (layout-row L top))
+             (define next (row-next r))
+             (cond [next (set! top next) (set! top-px (- top-px (row-h r))) (loop (+ moved (row-h r)))]
+                   [else (set! top-px 0) moved])]
             [(< top-px 0)
              (define prev (row-before L top rows-cache))
-             (cond [prev (set! top (row-start prev)) (set! top-px (+ top-px lh)) (loop (sub1 rows))]
-                   [else (set! top-px 0) rows])]
-            [else rows])))
+             (cond [prev (set! top (row-start prev)) (set! top-px (+ top-px (row-h prev))) (loop (- moved (row-h prev)))]
+                   [else (set! top-px 0) moved])]
+            [else moved])))
       ;; how far the content actually moved, for the next frame's blit
-      (when (number? shift) (set! shift (+ shift (* rows lh) (- top-px px0)))))
+      (when (number? shift) (set! shift (+ shift moved (- top-px px0)))))
 
     ;; Unwrapped only: dx px right (negative: left), never before the start. A sideways move is
     ;; drawn as a whole frame (the blit only moves the frame up and down).
@@ -490,17 +619,26 @@
       (define L (current-layout))
       (define cr (row-containing L (caret) rows-cache))
       (define-values (w h) (get-client-size))
-      (define n (max 1 (- (exact-floor* (/ (- h pad-y) (lay-line-h L))) 1)))
+      (define lh (lay-line-h L))
+      ;; the rows that count as shown: from the top, each whose bottom is a line's height above the
+      ;; view's (the first always), counted from the top inset as if the top were not scrolled
+      (define (shown? target)
+        (let loop ([p top] [y pad-y] [first? #t])
+          (and p
+               (let ([r (layout-row L p)])
+                 (and (or first? (<= (+ y (row-h r) lh) h))
+                      (or (= (row-start r) target) (loop (row-next r) (+ y (row-h r)) #f)))))))
       (cond
         [(< (row-start cr) top) (set! top (row-start cr)) (set! top-px 0)]
-        [else
-         (define rows (rows-from L top (add1 n)))
-         (unless (memf (lambda (r) (= (row-start r) (row-start cr))) (take rows (min n (length rows))))
-           ;; below: put it on the last whole row, counting back from it
-           (set! top (row-start cr)) (set! top-px 0)
-           (for ([i (in-range (sub1 n))])
-             (define prev (row-before L top rows-cache))
-             (when prev (set! top (row-start prev)))))])
+        [(not (shown? (row-start cr)))
+         ;; below: put it on the last whole row, counting back from it while the rows above fit
+         (set! top (row-start cr)) (set! top-px 0)
+         (let loop ([room (- h pad-y lh (row-h cr))])
+           (define prev (row-before L top rows-cache))
+           (when (and prev (<= (row-h prev) room))
+             (set! top (row-start prev))
+             (loop (- room (row-h prev)))))]
+        [else (void)])
       (unless (wrapping?)
         (define cx (row-x-of L cr (caret)))
         (define room (max 40 (- w (* 2 x-inset))))
@@ -690,11 +828,46 @@
     (define drag-unit 'char)
     (define last-click-time 0) (define last-click-xy '(-100 . -100)) (define clicks 0)
     (define/public (position-at x y)
+      (define-values (pos sg) (hit-at x y))
+      pos)
+    ;; What is at (x, y): the position nearest it, and the replaced range's seg under it (in its
+    ;; row's text band) or #f.
+    (define/public (hit-at x y)
       (define L (current-layout))
       (define rows (visible-rows))
       (define yy (- (+ y top-px) pad-y))
-      (define i (max 0 (min (sub1 (length rows)) (exact-floor* (/ yy (lay-line-h L))))))
-      (if (pair? rows) (row-pos-at L (list-ref rows i) (- (+ x left) x-inset)) 0))
+      (define-values (r r-y)                   ; the row at yy (the first above it, the last below it)
+        (let loop ([rs rows] [ry 0])
+          (cond [(null? rs) (values #f 0)]
+                [(or (null? (cdr rs)) (< yy (+ ry (row-h (car rs))))) (values (car rs) ry)]
+                [else (loop (cdr rs) (+ ry (row-h (car rs))))])))
+      (cond
+        [(not r) (values 0 #f)]
+        [else
+         (define rx (- (+ x left) x-inset))
+         (define sg (and (<= r-y yy (+ r-y (row-text-h r)))
+                         (for/first ([s (in-list (row-segs r))]
+                                     #:when (and (eq? (seg-kind s) 'fold) (<= (seg-x s) rx (+ (seg-x s) (seg-w s)))))
+                           s)))
+         (values (row-pos-at L r rx) sg)]))
+    ;; A click on a replaced range whose kind takes clicks (a checkbox): its edit, as one
+    ;; transaction (one undo step, user event 'toggle), the selection where it was. #t if it did.
+    (define/public (click-replace! sg)
+      (define sp (seg-font sg))
+      (define k (and decorated? sp (replace-kind-of sp)))
+      (define edits (and k (replace-kind-click k) ((replace-kind-click k) sp (seg-from sg) (seg-to sg) (shared-doc-state doc))))
+      (cond
+        [(pair? edits)
+         (define s (shared-doc-state doc))
+         (define cs (changes (editor-state-length s) edits))
+         (define m (main-range))
+         (doc-dispatch! doc (make-transaction s #:changes cs
+                                              #:selection (selection-single (changes-map-pos cs (sel-range-anchor m))
+                                                                            (changes-map-pos cs (sel-range-head m)))
+                                              #:annotations (list (cons user-event-annotation 'toggle)
+                                                                  (cons time-annotation (current-inexact-milliseconds)))))
+         #t]
+        [else #f]))
     (define (select-unit! p unit anchor)
       (define t (editor-state-text (shared-doc-state doc)))
       (define L (current-layout))
@@ -749,9 +922,13 @@
          (set! clicks (if (and near? (< (- now last-click-time) 400)) (add1 (modulo clicks 3)) 1))
          (set! last-click-time now)
          (set! last-click-xy xy)
-         (define p (position-at (send e get-x) (send e get-y)))
+         (define-values (p hit) (hit-at (send e get-x) (send e get-y)))
          (set! drag-unit (case clicks [(2) 'word] [(3) 'line] [else 'char]))
          (cond
+           [(and hit (not (send e get-shift-down)) (click-replace! hit))
+            (set! drag-anchor #f)]
+           [(and decorated? command-click-handler (send e get-meta-down) (command-click-handler this p))
+            (set! drag-anchor #f)]
            [(and (send e get-shift-down) (eq? drag-unit 'char))
             (set! drag-anchor (sel-range-anchor (main-range)))
             (set-selection! drag-anchor p)]

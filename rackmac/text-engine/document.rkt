@@ -12,10 +12,14 @@
 ;;
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
-(require racket/class racket/gui/base
+(require racket/class racket/gui/base (only-in racket/path path-only)
          "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
+         ;; Markdown in the engine (Phase 4, F0): kind 'markdown. One file per Wave F piece, each
+         ;; required here once, so F1 to F3 never edit this list: styles F1, folds F2, inline F3
+         "md-engine-styles.rkt" "md-engine-folds.rkt" "md-engine-inline.rkt"
+         (only-in "view-kinds.rkt" set-style-mono-face!)
          (only-in "ext-transactions.rkt")   ; registers extensions' filters, listeners and fields (#547)
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
@@ -32,8 +36,14 @@
 ;; and the requires above (find-marks.rkt, spell-marks.rkt, ext-marks.rkt, layout.rkt) are what make
 ;; sure it has, before any state is made. A new feature's module is required here too. caret: where the
 ;; selection starts (a backup restored, recovery.rkt), at most the text's length.
-(define (make-engine-state str #:caret [caret 0])
-  (make-editor-state str #:selection (selection-cursor caret) #:extensions (engine-extensions 'plain-text)))
+;; kind: 'plain-text, or 'markdown for a note in the engine (Settings > Experimental; Phase 4, F0):
+;; plain text's extensions and Markdown's own (its Formatted styles, checkboxes, image previews).
+(define (make-engine-state str #:caret [caret 0] #:kind [kind 'plain-text])
+  (make-editor-state str #:selection (selection-cursor caret)
+                     #:extensions (if (eq? kind 'plain-text)
+                                      (engine-extensions 'plain-text)
+                                      (engine-extensions kind #:with '(plain-text)))))
+(set-style-mono-face! mono-face)
 
 ;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
 (define (engine-view-font #:code? [code? #f])
@@ -49,7 +59,8 @@
     (super-new)
     ;; tab: the buffer% this document is attached to. state: the editor-state read from the file.
     ;; wrap?: wrap at the prose measure (a note) or not at all (scrolled sideways).
-    (init-field tab state [wrap? #t])
+    ;; kind: 'plain-text, or 'markdown (a decorated view: Phase 4, F0).
+    (init-field tab state [wrap? #t] [kind 'plain-text])
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
     (define saved-node (history-current (state-history state)))
     (define forced-modified? #f)
@@ -415,7 +426,11 @@
     (define (retheme!) (when view (send view appearance-changed!)))
     (define/public (make-view parent)
       (set! view (new text-view% [parent parent] [doc sd] [font (engine-view-font)]
-                      [prose? wrap?] [wrap? #f] [on-key route-key]))
+                      [prose? wrap?] [wrap? #f] [on-key route-key]
+                      ;; Markdown (Phase 4, F0): styles, checkboxes and image previews are drawn;
+                      ;; an image's path is relative to the note's folder
+                      [decorated? (not (eq? kind 'plain-text))]
+                      [resource-dir (let ([p (send tab get-path)]) (and p (path-only p)))]))
       (add-hook! 'theme-changed retheme!)
       ;; A caret put back before there was a view (session restore, a backup restored) is shown once
       ;; the view has its size: a new view starts at the top.
