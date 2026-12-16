@@ -42,7 +42,11 @@
     (define/public (make-view parent) (set! view (new panel% [parent parent])) view)
     (define/public (release-view!) (set! released (add1 released)))
     (define/public (select-all) (set! selection '(A1 B1 A2 B2)) (note! 'select-all))
-    (define/public (print-document!) (note! 'print))))
+    (define/public (print-document!) (note! 'print))
+    (define/public (begin-edit-sequence . _) (void))
+    (define/public (end-edit-sequence . _) (void))
+    (define/public (can-do-edit-operation? . _) #f)
+    (define/public (document-outline) '())))
 
 (define f (make-main-frame))                ; hidden: show is never called
 

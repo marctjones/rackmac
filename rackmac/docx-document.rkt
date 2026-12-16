@@ -26,7 +26,9 @@
                   [undo docx-undo] [redo docx-redo] edit-state-can-undo? edit-state-can-redo?
                   projection-blocks projection-comments projection-suggestions
                   para-view? para-view-id para-view-text table-view? table-view-rows
-                  cell-view-blocks cell-view-grid-span cell-view-v-merge island-view? island-view-text))
+                  cell-view-blocks cell-view-grid-span cell-view-v-merge island-view? island-view-text
+                  para-view-props)
+         (only-in "text-engine/structure.rkt" structure-heading))
 (provide docx-document% (struct-out line) docx-view-maker docx-clipboard-writer docx-clipboard-reader docx-document-of docx-save-check)
 
 ;; One line of the document. kind: 'para, 'cell (a paragraph in a table cell) or 'island.
@@ -350,7 +352,20 @@
     (define/public (current-view) view)
     (define/public (release-view!)
       (when view (send view release!) (set! view #f)))
-    (define/public (print-document!) (when view (send view print!)))))
+    (define/public (print-document!) (when view (send view print!)))
+    ;; Sent by core without a check (document<%>): each of this document's edits is one undo step
+    ;; already (edit-group, above, groups its own), so there is nothing more to group here.
+    (define/public (begin-edit-sequence . _) (void))
+    (define/public (end-edit-sequence . _) (void))
+    ;; Its headings (document-view<%>; #560): the paragraphs with an outline level, as Word's Navigation
+    ;; pane lists them (Heading 1 is level 0 there, 1 here; a Title has none), positions in its text.
+    (define/public (document-outline)
+      (for*/list ([l (in-list lines)]
+                  [pv (in-value (line-pv l))]
+                  [lvl (in-value (and pv (hash-ref (para-view-props pv) 'outline-level #f)))]
+                  #:when (and lvl (<= 0 lvl 8)))
+        (structure-heading (min 6 (add1 lvl)) (line-start l) (+ (line-start l) (string-length (line-text l)))
+                           (string-trim (line-text l)))))))
 
 ;; Without the native view (another platform, or docx-view.rkt not loaded): a sentence.
 (define no-view%

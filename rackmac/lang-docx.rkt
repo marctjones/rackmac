@@ -17,7 +17,9 @@
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
          "docx-format.rkt"                  ; Bold, Italic, Underline, alignment, lists, styles, links (#449)
          "hook.rkt" "headings.rkt"
-         (only-in "docx-lib.rkt" open-docx [document-text docx-text] para-view-props))
+         (only-in "docx-lib.rkt" open-docx [document-text docx-text])
+         (only-in "text-engine/structure.rkt" structure-heading-level structure-heading-from structure-heading-to
+                  structure-heading-text))
 (provide docx-sniff docx-typing-refusal docx-document-of docx-search-text
          docx-editing-enabled docx-owner-file-reason docx-save-refusal)
 
@@ -152,12 +154,9 @@
   (define d (docx-document-of b))
   (if (not d)
       '()
-      (for*/list ([l (in-list (send d get-lines))]
-                  [pv (in-value (line-pv l))]
-                  [lvl (in-value (and pv (hash-ref (para-view-props pv) 'outline-level #f)))]
-                  #:when (and lvl (<= 0 lvl 8)))
-        (doc-heading (min 6 (add1 lvl)) (line-start l) (+ (line-start l) (string-length (line-text l)))
-                     (string-trim (line-text l))))))
+      (for/list ([h (in-list (send d document-outline))])   ; the document's own outline (#560)
+        (doc-heading (structure-heading-level h) (structure-heading-from h) (structure-heading-to h)
+                     (structure-heading-text h)))))
 (register-headings-provider! 'docx-mode docx-headings #:refresh-on 'docx-reprojected)
 
 (when docx-view-available?

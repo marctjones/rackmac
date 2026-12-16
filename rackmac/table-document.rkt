@@ -402,7 +402,9 @@
       view)
     (define/public (release-view!)
       (when view (send view release!) (set! view #f)))
-    (define/public (print-document!) (void))))
+    (define/public (print-document!) (void))
+    ;; No headings in a grid (document-view<%>; #560).
+    (define/public (document-outline) '())))
 
 ;; Without the native grid (another platform, or table-view.rkt not loaded): a sentence.
 (define no-view%

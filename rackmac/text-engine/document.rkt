@@ -15,6 +15,7 @@
 (require racket/class racket/gui/base
          "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
+         (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
          (only-in "ext-transactions.rkt")   ; registers extensions' filters, listeners and fields (#547)
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
@@ -427,6 +428,11 @@
         (send view detach!)
         (set! view #f)))
     (define/public (print-document!) (message "Printing is not built yet for documents in the new text engine."))
+    ;; Its headings (document-view<%>; #560): the outline of the structure its state carries (S2), '()
+    ;; for a state without that field.
+    (define/public (document-outline)
+      (define s (st))
+      (if (state-has-structure? s) (structure-outline (state-structure s)) '()))
 
     ;; A key the view does not take (Command, Control or Option with a key that is not a motion):
     ;; Rackmac's command for it in the tab's keymaps, run after this callback returns, as the

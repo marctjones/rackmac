@@ -16,14 +16,17 @@
          (only-in "../rackmac/command.rkt" command-checked?)
          (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
          (only-in "../rackmac/hook.rkt" error-reporter)
-         (only-in "../rackmac/frame.rkt" make-main-frame main-document-view)
+         (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
+         (only-in "../rackmac/mode.rkt" mode-document-kind)
+         (only-in "../rackmac/document-kind.rkt" kind-signature)
+         (only-in "../rackmac/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/extension-marks.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
          (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
-         (only-in "../rackmac/headings.rkt" document-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
+         (only-in "../rackmac/headings.rkt" document-headings buffer-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
          (only-in "../rackmac/md-style.rkt" markdown-parser-document)
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          "ui-harness.rkt")
@@ -33,6 +36,7 @@
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path bookmark-example "../docs/examples/bookmark-and-highlights.rkt")
 (define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
+(define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
@@ -578,6 +582,146 @@ EOS
   (check-exn exn:fail:contract? (lambda () (structure-heading 0 0 1 "level 0")))
   (check-true (structure-provider? paragraph-structure-provider))
   (check-equal? (structure-provider-name markdown-structure-provider) 'markdown))
+
+;; ---- document kinds and the outline of any tab (D5a, #560) ------------------------------------------
+;; An extension's Language names its kind with define-mode #:kind; active-kind answers it, and so the
+;; commands' #:when and the menus follow, through the real command registry and the real menu bar.
+
+(define (menu-titles) (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m get-label)))
+(define (on-bar? title) (and (member title (menu-titles)) #t))
+(define (outline-of b)
+  (for/list ([h (in-list (buffer-outline b))])
+    (list (structure-heading-level h) (structure-heading-from h) (structure-heading-to h) (structure-heading-text h))))
+
+(both "an extension's #:kind reaches active-kind, the commands' #:when and the menu bar" (engine)
+  (check-eq? (mode-document-kind 'kv-mode) 'key-value)
+  (define p (write-file! (format "kinds-~a.kv" engine) "b = 2\na = 1\n"))
+  (define kv (open-file! p))
+  (set-current-buffer! kv)
+  (pump)
+  (check-eq? (active-kind) 'key-value "the tab answers its Language's kind, not 'text")
+  (check-equal? (car (kind-signature)) 'key-value "and the menus' shape follows it")
+  (check-true (command-enabled? (find-command 'kv-sort-by-key)) "its #:when passes")
+  (check-true (on-bar? "Key-Value") "its menu is on the bar")
+  (check-not-false (menu-item-for 'kv-sort-by-key))
+  (check-false (on-bar? "Table") "and not another kind's")
+  ;; a text tab in front, on either engine: plain text again
+  (define t (tab "plain" engine))
+  (pump)
+  (check-eq? (active-kind) 'text)
+  (check-false (command-enabled? (find-command 'kv-sort-by-key)) "off for another kind")
+  (check-false (on-bar? "Key-Value") "the menu leaves the bar")
+  ;; and back: the command runs on the kind it is for
+  (set-current-buffer! kv)
+  (pump)
+  (check-true (on-bar? "Key-Value"))
+  (run-command 'kv-sort-by-key)
+  (check-equal? (send (current-document) document-text) "a\t1\nb\t2")
+  (close! t)
+  (close! kv))
+
+(test-case "#:kind: a child Language inherits it, a Language without one has none, and the old meaning is refused"
+  (define ext (load-ext! "memo-kind.rkt" #<<EOS
+(define-mode memo-mode #:label "Memo" #:files '("*.memo") #:parent 'text-mode #:kind 'memo)
+(define-mode short-memo-mode #:label "Short Memo" #:files '("*.smemo") #:parent 'memo-mode)
+EOS
+                      ))
+  (check-not-false ext)
+  (check-eq? (mode-document-kind 'memo-mode) 'memo)
+  (check-eq? (mode-document-kind 'short-memo-mode) 'memo "from the parent")
+  (check-false (mode-document-kind 'text-mode) "a built-in Language answers through document-kind.rkt's list")
+  (define b (open-file! (write-file! "note.smemo" "a memo")))
+  (set-current-buffer! b)
+  (pump)
+  (check-eq? (active-kind) 'memo "a text tab answers its Language's kind too")
+  (close! b)
+  (unload-extension! ext)
+  (check-false (mode-document-kind 'memo-mode) "gone with the extension")
+  (check-exn #rx"#:minor\\? #t" (lambda () (register-mode! 'old-minor-mode #:kind 'minor)) "the old #:kind 'minor points to #:minor?")
+  (check-exn #rx"leave both out" (lambda () (register-mode! 'old-major-mode #:kind 'major)))
+  (check-exn #rx"start screen" (lambda () (register-mode! 'start-kind-mode #:kind 'start)))
+  (check-exn exn:fail:contract? (lambda () (register-mode! 'string-kind-mode #:kind "memo"))))
+
+(test-case "document<%> states what core sends: a provider missing a method fails when it is made or attached"
+  (for ([m '(begin-edit-sequence end-edit-sequence can-do-edit-operation?)])
+    (check-not-false (memq m (interface->method-names document<%>)) (format "~a is in document<%>" m)))
+  (check-not-false (memq 'document-outline (interface->method-names document-view<%>)))
+  (check-exn #rx"missing|lacks|interface"
+             (lambda () (class* object% (document-view<%>) (super-new) (define/public (make-view p) #f)))
+             "a class that says it is one but lacks methods is refused when it is made")
+  (define half (new (class object% (super-new) (define/public (document-text) "") (define/public (make-view p) #f))))
+  (define b (new-buffer! "half"))
+  (check-exn #rx"lacks: .*begin-edit-sequence.*can-do-edit-operation\\?.*document-outline"
+             (lambda () (attach-document! b half))
+             "attach-document! names what is missing")
+  (check-exn #rx"must be an object" (lambda () (attach-document! b 'not-a-document)))
+  (check-false (basic-document-of b) "nothing was attached")
+  (send b set-modified #f)
+  (kill-buffer! b))
+
+(test-case "buffer-outline: a provider's tab answers through its document, as a text tab does through its structure"
+  ;; the example's provider has no headings
+  (define kv (open-file! (write-file! "outline.kv" "k = v\n")))
+  (check-equal? (buffer-outline kv) '())
+  (close! kv)
+  ;; a provider with headings: each "[section]" key is one, positions in its document-text
+  (define ext (load-ext! "sections.rkt" #<<EOS
+(define sections-document%
+  (class basic-document%
+    (init-field lines)
+    (super-new)
+    (define/override (describe-view)
+      (panel-list-view #:rows (lambda () (for/list ([l (in-list lines)] [i (in-naturals)]) (panel-row i (list l) l)))))
+    (define/override (document-outline)
+      (let loop ([ls lines] [pos 0] [acc '()])
+        (cond [(null? ls) (reverse acc)]
+              [else (define l (car ls))
+                    (define m (regexp-match #px"^\\[(.*)\\]$" l))
+                    (loop (cdr ls) (+ pos (string-length l) 1)
+                          (if m (cons (structure-heading 1 pos (+ pos (string-length l)) (cadr m)) acc) acc))])))))
+(define-mode sections-mode #:label "Sections" #:files '("*.sections") #:kind 'sections
+  #:codec (codec (lambda (tab bs)
+                   (detach-document! tab)
+                   (attach-document! tab (new sections-document% [tab tab]
+                                              [lines (regexp-split #rx"\n" (bytes->string/utf-8 bs))])))
+                 (lambda (tab) #"")))
+EOS
+                      ))
+  (check-not-false ext)
+  (define b (open-file! (write-file! "doc.sections" "[One]\nx = 1\n[Two]")))
+  (set-current-buffer! b)
+  (pump)
+  (check-eq? (active-kind) 'sections)
+  (check-equal? (outline-of b) '((1 0 5 "One") (1 12 17 "Two")))
+  (for ([h (in-list (buffer-outline b))])
+    (check-equal? (send (current-document) document-text (structure-heading-from h) (structure-heading-to h))
+                  (format "[~a]" (structure-heading-text h))
+                  "from and to are offsets in the document's text"))
+  (close! b)
+  (unload-extension! ext))
+
+(both "buffer-outline of a text tab is its structure's outline, on either engine" (engine)
+  (define b (tab "= Title\nbody" engine))
+  (check-equal? (buffer-outline b) (structure-outline (buffer-structure b)))
+  (close! b)
+  (define note (open-file! (write-file! (format "outline-~a.md" engine) "# Brief\n\nText.\n\n## Facts\n")))
+  (check-equal? (outline-of note) '((1 0 7 "Brief") (2 16 24 "Facts")))
+  (close! note))
+
+(test-case "buffer-outline of a .docx is its document's outline, the same headings the Outline lists"
+  (define p (build-path dir "contract.docx"))
+  (copy-file (build-path docx-corpus "pandoc-contract.docx") p #t)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  (check-eq? (active-kind) 'docx)
+  (check-equal? (map (lambda (h) (list (structure-heading-level h) (structure-heading-text h))) (buffer-outline b))
+                '((1 "Article I Definitions") (1 "Article II Term") (2 "Section 2.01 Commencement") (2 "Section 2.02 Renewal")))
+  (check-equal? (outline-of b)
+                (for/list ([h (in-list (buffer-headings b))])
+                  (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
+                "the Outline's reader (headings.rkt) and the query agree")
+  (close! b))
 
 ;; ---- unloading (last: the example's commands are gone after it) -----------------------------------
 

@@ -20,7 +20,10 @@
     make-view          ; parent area -> the panel frame.rkt shows in place of the canvas
     release-view!      ; frees what the view holds natively (the tab closed)
     select-all         ; selects the whole document, in its own terms
-    print-document!))  ; prints the document as its view shows it
+    print-document!    ; prints the document as its view shows it
+    document-outline)) ; -> its headings (TEXT-ENGINE-DESIGN §4.5 item 5; #560): a list of structure-heading
+                       ;    (text-engine/structure.rkt), from and to offsets in its document-text, '() for none.
+                       ;    rackmac/api's buffer-outline asks it, so a provider's outline is read as a text tab's is.
 
 ;; The document a tab shows: the one its Language attached, else the buffer itself.
 (define (buffer-document b) (or (send b local-ref 'document #f) b))

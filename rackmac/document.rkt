@@ -3,7 +3,8 @@
 ;;
 ;; `document<%>` is what commands use to edit the current document, whatever owns it: selection,
 ;; insert, delete, undo, find, copy, the visible text (word count reads it), save, modified state
-;; and focus, plus the edit version and read-only reason. `buffer%` implements it first (a text%
+;; and focus, plus the edit version, read-only reason, and the edit sequences and edit-operation
+;; question core sends without asking first. `buffer%` implements it first (a text%
 ;; owns the document); the `.docx` view implements it later (a model owns the document).
 ;;
 ;; `text-projection<%>` is the read-only text that a surface which is not a document (the
@@ -44,7 +45,13 @@
     is-modified? set-modified                            ; modified state
     take-focus!                                          ; focus
     edit-version                                         ; changes with every edit (anchors)
-    read-only-reason))                                   ; #f, or why the document cannot be edited
+    read-only-reason                                     ; #f, or why the document cannot be edited
+    ;; Sent by core without a check (PLATFORM-DESIGN §10.3 point 3; stated here since #560, so a
+    ;; document missing one fails when it is made, not at the first command that sends it):
+    begin-edit-sequence end-edit-sequence                ; (. _) a group of edits, one undo step; nest
+    can-do-edit-operation?))                             ; (op [recursive?]) -> boolean: 'copy, 'paste, 'undo...
+;; Core also sends `typing-refusal` and `save-refusal` when a document has them (each #f, or why typing or
+;; Save is refused): optional, asked with object-method-arity-includes?.
 
 ;; A document whose text is not a text% but is read by position all the same: the new engine's
 ;; (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; rackmac/text-engine/document.rkt). The tab holds no copy

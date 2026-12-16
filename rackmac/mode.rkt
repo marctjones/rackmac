@@ -13,14 +13,21 @@
 ;; A Language may name its structure provider (`#:structure`, TEXT-ENGINE-DESIGN §4.5): the tree an
 ;; engine state keeps for its text. Opaque here (mode.rkt is pure and knows no provider);
 ;; text-engine/structure.rkt reads it, after its own registry, through the Language's ancestors.
+;;
+;; A Language may say which kind of document it is (`#:kind`, PLATFORM-DESIGN §10.3 point 3; #560): a
+;; symbol that document-kind.rkt's `active-kind` answers for its tabs, before its fixed list of the
+;; built-in kinds, so an extension's Language drives the menus and the commands' `#:when` as a
+;; built-in kind does. A child Language inherits its parent's. Whether a mode is a major or a minor
+;; one is `#:minor?` (until #560 that was `#:kind 'major` / `#:kind 'minor`, which now raise).
 (require racket/list racket/string syntax/location (for-syntax racket/base)
          "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
          mode-display-name mode-chain mode-keymaps mode-local find-highlighter mode-codec
-         mode-for-path mode-user-keymap sniff-size mode-structure-provider)
+         mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind)
 
-(struct mode (name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
-                   sniff file-codec structure))
+;; role: 'major or 'minor. doc-kind: the document kind #:kind named, or #f (mode-document-kind asks the ancestors).
+(struct mode (name role parent keymap files locals on-enable on-disable highlighter doc label first-line
+                   sniff file-codec structure doc-kind))
 ;; load: (document bytes) -> void: the document, already set to the Language, now shows the file
 ;; (opening gives it an empty document; restoring a backup, one that holds something);
 ;; save: (document) -> bytes.
@@ -32,7 +39,8 @@
 (define modes (make-hasheq))
 
 (define (register-mode! name
-                        #:kind [kind 'major]
+                        #:minor? [minor? #f]           ; a minor mode, turned on and off per document
+                        #:kind [doc-kind #f]           ; the kind of document it is, for the menus (a symbol)
                         #:parent [parent #f]
                         #:keymap [keymap #f]
                         #:files [files '()]
@@ -47,14 +55,30 @@
                         #:codec [codec #f]             ; a codec: the file is not the document's text
                         #:structure [structure #f]     ; its structure provider (text-engine/structure.rkt)
                         #:site [site #f])              ; where it was defined (a srcloc), for Show Definition
+  (check-document-kind! name doc-kind)
+  (define role (if minor? 'minor 'major))
   (define old (hash-ref modes name #f))
   (define old-site (set-site! 'mode name (or site (extension-site))))
-  (hash-set! modes name (mode name kind parent keymap files locals on-enable on-disable highlighter doc label first-line
-                              sniff codec structure))
+  (hash-set! modes name (mode name role parent keymap files locals on-enable on-disable highlighter doc label first-line
+                              sniff codec structure doc-kind))
   (register-undo! 'mode (lambda ()
                           (restore-site! 'mode name old-site)
                           (if old (hash-set! modes name old) (hash-remove! modes name))))
   (run-hook 'mode-registered name))
+
+;; #:kind is a symbol naming a kind of document. 'start is the start screen, never a tab's; 'major and
+;; 'minor were #:kind's meaning before #560, so an old init file is told rather than changed in meaning.
+(define (check-document-kind! name k)
+  (cond
+    [(not k) (void)]
+    [(memq k '(major minor))
+     (raise-arguments-error 'define-mode
+                            (format "#:kind names the kind of document a Language is; for a minor mode write #:minor? #t~a"
+                                    (if (eq? k 'major) ", and for a major one leave both out" ""))
+                            "mode" name "#:kind" k)]
+    [(eq? k 'start) (raise-arguments-error 'define-mode "'start is the start screen's kind, not a document's" "mode" name)]
+    [(not (symbol? k)) (raise-argument-error 'define-mode "(or/c symbol? #f) for #:kind" k)]
+    [else (void)]))
 
 ;; The use records its own srcloc (definition-site.rkt), as define-command does.
 (define-syntax (define-mode stx)
@@ -68,8 +92,8 @@
   (define m (find-mode name))
   (or (and m (mode-label m))
       (string-titlecase (string-replace (regexp-replace #rx"-mode$" (symbol->string name) "") "-" " "))))
-(define (all-modes [kind #f])
-  (sort (for/list ([m (in-hash-values modes)] #:when (or (not kind) (eq? kind (mode-kind m)))) m)
+(define (all-modes [role #f])   ; 'major, 'minor, or #f for both
+  (sort (for/list ([m (in-hash-values modes)] #:when (or (not role) (eq? role (mode-role m)))) m)
         symbol<? #:key mode-name))
 
 ;; The mode followed by its ancestors, most specific first.
@@ -101,6 +125,10 @@
 ;; The Language's structure provider as #:structure named it (its own or an ancestor's), or #f.
 (define (mode-structure-provider name)
   (for/or ([m (in-list (mode-chain name))]) (mode-structure m)))
+
+;; The kind of document the Language says it is (its own #:kind or an ancestor's), or #f.
+(define (mode-document-kind name)
+  (for/or ([m (in-list (mode-chain name))]) (mode-doc-kind m)))
 
 ;; The Language's codec (its own or an ancestor's), or #f: the file is the decoded text.
 (define (mode-codec name)
