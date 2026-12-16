@@ -2062,6 +2062,160 @@ CSV models read the state instead of a mirror. **Done when** the setting is remo
 The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), folds
 that survive edits and decorations for extensions (Phase 4).
 
+### Wave G map (2026-12-16): who still needs `text%`, and which piece moves it
+
+_A read-only classification by the session `claude/objective-rhodes-850f78`, on `main` at `91a6b02`, for
+PLAN-2026-12-13 §2.3 Wave G (the owner made engine adoption the priority path on 2026-12-16). Nothing was built or
+run; every row is from reading the module, and `grep` and a regular expression for the editor methods found the
+rest. Where a row says "not checked", it was not._
+
+**What the count of 48 means.** `grep -rl 'text%' rackmac` finds 48 `.rkt` modules, and it finds them for three
+different reasons:
+
+| Why the module names `text%` | Modules | What it means for Wave G |
+|---|---|---|
+| It **is** one: `buffer%` is `(class* text% …)` | 1 (`buffer.rkt`) | `buffer%` stops being a `text%`: G itself |
+| It names it **in code**: a branch, a helper or a gate named for `text%` | 5 (`buffer-api`, `document-kind`, `extension-marks`, `spell`, `commands`) | the `text%` half is deleted in G; the 4 `text%-document?` gates go first (G1) |
+| It names it **only in a comment**, usually "as on `text%`" | 42 | 19 of the 42 sit in a module that still depends on `buffer%` being a `text%` (the comment is how the grep finds it: a Find paint hook, a snip, a mirror); the other 23 need a reworded comment and nothing else |
+
+So the plan's done-criterion, `grep -r 'text%' rackmac` finding only the `.docx` view, **cannot be met by code
+alone: 42 comments must be reworded** (a one-line pass inside G, listed below). The grep also **misses what
+matters most**: modules that never write `text%` but call `buffer%`'s inherited editor methods, or subclass `snip%`.
+Those are the real Wave G work, and **the plan's guess that Wave G is "the 48 files" is wrong in both directions**.
+
+**The hidden dependents (not in the 48).** By a regular expression for `(send b <get-start-position |
+set-position | insert | begin-edit-sequence | position-paragraph | find-snip | change-style | last-position …>)`
+and by reading the hits, **23 modules call `text%` methods on a `buffer%` directly** and are not in the 48:
+`annotation-panel`, `compare`, `doc-text`, `docling-kv`, `docling-picture`, `docling-source-page`, `highlight`,
+`lang-docling`, `lang-pollen`, `lang-scribble`, `md-doc`, `md-fold`, `md-front-matter`, `md-links`, `md-lists`,
+`md-tables`, `md-view`, `patch`, `projection-commands`, `recovery`, `show-definition`, `table-document`,
+`templates`. Seven modules subclass `snip%`: `docling-edit`, `docling-table`, `docling-kv`, `docling-picture`,
+`md-checkbox`, `md-fold`, `md-front-matter` (they are the F2, F3, F5 inputs: a snip is a `text%` concept the engine
+replaces with a `replace` decoration or a widget). `ui/icons`, `ui/start-screen` and the `docx-*` readers matched
+the pattern by name only (`get-text-extent`; `docx-document`'s own methods) and are not dependents. **The regex
+over-counts and under-counts at the edges; each dependent's own piece must re-read its module.**
+
+**The guesses the plan made, checked by reading:**
+- **The Compare tab is not "plain text, so Phase 3."** Phase 3 claims a *file* when it loads
+  (`set-plain-text-claimer!` in `buffer.rkt`'s `load-path!`), but `new-buffer!` (`editor.rkt:30`) always makes a
+  `buffer%`, and it has 13 callers (Compare, the Get Pollen note, Messages, templates, Scratch, …). Nothing in
+  Phase 3 changes that, so **every generated tab stays a `text%` until a piece changes `new-buffer!`: unowned**
+  (G2). Compare's `insert`, `set-position`, `set-read-only!` then go through the seam.
+- **Text-first files** (`text-first.rkt`) read through `buffer-text` and write through `patch.rkt`'s
+  `apply-edits!`, whose body is `(send doc begin-edit-sequence)` and `(send doc insert …)`: right for a `text%`,
+  wrong for an engine tab (it would write into the empty `text%`). It is the `patch.rkt` row of G2, and **a bug
+  today** if a text-first file ever opens in an engine tab, since a `.json` or `.rktd` settings file is plain text
+  (to check: whether any text-first file is claimed by a Language; not checked).
+- **Scribble** (`lang-scribble.rkt`, `scribble-mode`, parent `prog-mode`) goes with **E1** (a code mode), but its
+  `scribble-newline` calls `get-start-position`, `insert` and `begin-edit-sequence` directly: that is G2's, or it
+  breaks the day E1 moves the mode.
+- **Pollen** (`lang-pollen.rkt`): its sources are code modes (E1; the parent mode was not checked), and
+  `show-note!` is a generated tab (`lock`, `erase`, `insert`; G2).
+- **E3 is already delivered, in effect.** `ui/controls/field-model.rkt` is an editor state of `rackmac-text` and
+  `text-field-control%` (chrome step 1, #536) is what Settings, the pickers and the library search use; no native
+  `text-field%` is in the code. What field-model's header still says it wants is "when Phase 3's engine has a
+  single-line view, it replaces the field's drawing", a refinement and not a migration. **The plan's row E3 can be
+  closed, or narrowed to that.**
+- **`frame.rkt`'s `context-canvas%` (an `editor-canvas%`) is the host of every `text%` tab** and owns
+  `fit-measure!` (the centered measure). The engine has its own view and canvas. E2 replaces the global current
+  buffer, F0 puts the centered measure in the engine's view, and then G deletes the class. No piece of its own.
+
+**The `text-document?` gates, counted.** 29 lines mention `text-document?` or `text%-document?`: 6 in
+`document-kind.rkt` (two definitions, the export, two comments, `line-tools-document?`), **21 `#:when
+text-document?` in `commands.rkt`**, 1 in `office.rkt` (Export through Pandoc) and 1 in `pdf-export.rkt`. **None of
+the 23 `text-document?` uses is a `text%` check**: `text-document?` is `(document-supports? (current-document)
+'text)`, already a *capability* check, and it is true for both engines and false for a `.docx` or a Docling tab
+(whose text is derived). They stay as they are; if the name is to say what it means, it is renamed `has-text?`, a
+mechanical edit that is not worth a piece. **The gates that are real `text%` gates are the four `text%-document?`
+uses in `commands.rkt`**: Print (line 434) and Zoom In, Zoom Out, Zoom Reset (918 to 932). They become capability
+checks (`'zoom`, `'print`) when the engine's view zooms and prints: G1. The plan's "29 gates become capability
+checks or go" is therefore: 4 become capabilities, 25 stay, and `text%-document?` is deleted.
+
+**The table.** Columns: _Names `text%`_ is **class** (the module is one), **code** or **comment**; _Real
+dependency_ says whether anything would break if `buffer%` were not a `text%`. Movers: P3 = Phase 3 (plain text,
+done and behind the setting); G = Wave G itself; others as in the plan; **G1 to G5 and F5b are new, below**.
+
+| Module | Names | What it uses `text%` for | Real dependency | Moved by | Owner |
+|---|---|---|---|---|---|
+| `annotations.rkt` | comment | positions are offsets in "a document a `text%` owns"; the Docling provider fills its notes at load | no | F5b (Docling's fill); comment at G | F5b |
+| `api.rkt` | comment | says the API's edits need no `text%` method; names where seam features are `text%`-only | no | comment at G | G |
+| `basic-document.rkt` | comment | the tab's `text%` stays empty; the codec's save-as fallback writes the file's text into the tab's `text%` (line 143) | yes | G5 | G5 |
+| `buffer-api.rkt` | code | the seam's `text%` halves: `text%-set-marks!` and friends, `told-text%` (the one-time "no filters on this tab" notice), the `text%-structures` cache (S3) | yes | G (delete the halves) | G |
+| `buffer-caret.rkt` | comment | `buffer-text`, `buffer-selection` read the tab's own `text%` when no engine document is behind it | yes | G | G |
+| `buffer.rkt` | class | **is the `text%`**: undo, selection, `on-char`, `on-event`, `on-paint`, styles, snips, `copy`/`do-paste` overrides; ~43 `text%` method uses | yes | G (after F, G2, G3, G5) | G |
+| `clipboard-history.rkt` | comment | cut calls the overridden `copy`, which records the history (`buffer%`'s `copy` override); the engine path was not checked | yes | G (feed history from the engine's copy) | G |
+| `commands.rkt` | code | 21 `text-document?` (capability; stay), 4 `text%-document?` (Print, 3 × Zoom), ~54 `current-buffer` uses | yes (4 gates) | G1 (the 4); the rest stay | G1 |
+| `docling-edit.rkt` | comment | the Docling Edit model is the `text%` plus `head-snip`/`source-snip` classes; `editor-blocks` reads the `text%` back into blocks | yes | F5b | F5b |
+| `docling-table.rkt` | comment | `table-snip%` (a `snip%`) drawn in a line; `text%`'s break and padding rules | yes | F5 (a widget) | F5 |
+| `docling-view.rkt` | comment | the Reading view: a locked `text%`, 1,403 lines, 117 method uses, styles, snips, paragraph spacing | yes | F5 | F5 |
+| `document-kind.rkt` | code | defines `text%-document?` ("the tab's own `text%` holds text") | yes (1 definition) | G1 then G | G1 |
+| `document-view.rkt` | comment | "what `document<%>` leaves to the `text%`" | no | comment at G | G |
+| `document.rkt` | comment | `document<%>` is implemented first by `buffer%`; offsets are "in a document a `text%` owns" | no | comment at G | G |
+| `docx-document.rkt` | comment | its search and selection methods copy `text%`'s names ("as `text%`'s") | no | comment at G | G |
+| `editor.rkt` | comment | `new-buffer!` always makes a `buffer%` (13 callers); the file's selection is read through the seam | yes (`new-buffer!`) | G2 | G2 |
+| `extension-marks.rkt` | code | the `text%` half of extensions' decoration sets (marks as `text%` styles mapped by hand) | yes | G (delete) | G |
+| `find-highlight.rkt` | comment | Find's "highlight all" for a `text%`: a paint hook on `buffer%` | yes | G (delete; the engine's `find-marks` field replaces it) | G |
+| `frame.rkt` | comment | `context-canvas%`, an `editor-canvas%`, hosts every `text%` tab; `fit-measure!` centers it | yes | E2, F0, then G | E2 / F0 / G |
+| `input.rkt` | comment | unbound keys must not fall into `text%`'s built-in keymap; AltGr lets `text%` insert | yes | G (the key path of the `text%` canvas goes with it) | G |
+| `lang-docx.rkt` | comment | the tab's `text%` holds the document's text as derived, locked text, for what still reads it | yes | G5 | G5 |
+| `lang-plain-text.rkt` | comment | leaving the engine (save as, change Language) puts the text into the tab's `text%` | yes | G5 (needs a target that is not a `text%`) | G5 |
+| `lang-table.rkt` | comment | the CSV tab's `text%` holds the table's text as a mirror | yes | D5b part 2 | D5b |
+| `library/index-facts.rkt` | comment | offsets are "the `text%` position of the open note" | no | comment at G | G |
+| `library/index.rkt` | comment | same | no | comment at G | G |
+| `md-checkbox.rkt` | comment | `checkbox-snip%` (a `snip%`); a snip counts as one grapheme in `text%` | yes | F3 | F3 |
+| `md-style.rkt` | comment | Formatted styles by `change-style`; works around `mline.rkt` failing to find the last paragraph | yes | F1 | F1 |
+| `paste-dispatch.rkt` | comment | names `text%`'s own paste, which `buffer%`'s `do-paste` calls first | no | comment at G | G |
+| `pasteboard.rkt` | comment | "what `text%` itself pastes" | no | comment at G | G |
+| `pdf-export.rkt` | comment | a hidden `editor-canvas%` hosts a copy that `text%` lays out and prints (`print-to-dc`); 1 gate | yes | G1 | G1 |
+| `recovery-worker.rkt` | comment | autosave reads through the document, "never the tab's `text%`" | no | comment at G | G |
+| `search.rkt` | comment | "no `text%`"; pure matching | no | comment at G | G |
+| `selection-tools.rkt` | comment | the text tools run the same on both engines (through the seam) | no | comment at G | G |
+| `session.rkt` | comment | caret read through `buffer-caret` | no | comment at G | G |
+| `settings/grammar.rkt` | comment | offsets "like `text%`'s" | no | comment at G | G |
+| `spell-checker.rkt` | comment | shared by `spell.rkt` (`text%`) and the engine path | no | comment at G | G |
+| `spell-engine.rkt` | comment | the engine's spell path; says `text%` tabs keep `spell.rkt`'s | no | comment at G | G |
+| `spell.rkt` | code | the `text%` path: `spell-check-document/text%!`, `misspelling-at-selection/text%`, `replace-misspelling/text%!`, an idle timer over paragraphs | yes | F4 (Markdown and code on the engine), then G (delete) | G |
+| `strike.rkt` | comment | strikethrough as a `style-delta%` alignment, "a baseline shift `text%` cannot do" | yes | F1 (a `mark` style) | F1 |
+| `text-engine/document.rkt` | comment | "as `text%` does" (positional insert maps the selection) | no | comment at G | G |
+| `text-engine/find-marks.rkt` | comment | "as `find-highlight.rkt` does for `text%`" | no | comment at G | G |
+| `text-engine/mark-style.rkt` | comment | "as `spell.rkt` draws on `text%`" | no | comment at G | G |
+| `text-engine/spell-marks.rkt` | comment | "as on `text%`" | no | comment at G | G |
+| `text-engine/structure.rkt` | comment | the structure of a `text%` tab, which has no state behind it (S3); shared with `md-doc.rkt` | yes | G (with `buffer-api`'s cache) | G |
+| `text-engine/view.rkt` | comment | "as `text%`'s keymap takes them", "as `buffer.rkt` does on `text%`" | no | comment at G | G |
+| `ui/context-menu.rkt` | comment | "as the editor canvas pops up for a `text%` tab" | no | comment at G | G |
+| `ui/find-bar.rkt` | comment | highlight-all: a `text%` paints it, the engine uses `find-marks` (both paths in the module) | yes | G | G |
+| `ui/tokens.rkt` | comment | the OS colour `text%` draws its selection in | no | comment at G | G |
+
+**By owner** (the table's last column): G 32 (23 need a reworded comment only; 9 have a deletion or the class itself),
+G1 3 (`commands`, `pdf-export`, `document-kind`), G5 3, F5 2, F5b 2, F1 2 (`md-style`, `strike`), G2 1 (`editor`),
+D5b 1 (`lang-table`), F3 1 (`md-checkbox`), E2 / F0 / G 1 (`frame`). **No module of the 48 is moved by E1 or E3**:
+what E1 moves is the *dependents* above (`highlight`, `lang-scribble`, `lang-pollen`), not a module that names
+`text%`. **Unowned before this map** (the plan named no piece for them): `commands`' 4 gates, `document-kind`,
+`pdf-export`, `editor`, `basic-document`, `lang-docx`, `lang-plain-text`, `docling-edit` (the plan's F5 says
+"Reading view") and `annotations`: 9 of the 48, and of the 23 hidden dependents the 10 that are neither Markdown
+snips nor `highlight.rkt` (`annotation-panel`, `compare`, `lang-pollen`, `lang-scribble`, `patch`,
+`projection-commands`, `recovery`, `show-definition`, `table-document`, `templates`), plus the 5 Markdown
+command modules (`md-doc`, `md-links`, `md-lists`, `md-tables`, `md-view`), which F1 to F3 name as styles and
+folds but not as editing commands. `table-document.rkt` (CSV's tab, `erase`/`insert` into the mirror) goes with D5b part 2.
+
+**Pieces proposed** (the plan's table format; nothing is filed):
+
+| Piece | What | Files | Depends on | Model |
+|---|---|---|---|---|
+| **G1** | **Print, zoom and PDF export from the engine.** The engine's view zooms (`'zoom` capability) and prints; PDF export lays the copy out from the state on a printer DC, with no hidden `editor-canvas%`. The 4 `text%-document?` gates become capability checks and `text%-document?` is deleted. Tests on and off | `commands.rkt` (the 4 commands), `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt` (zoom only), `text-engine/layout.rkt` | none; **not beside E2** (`view.rkt`) | Opus (a layout on a printer DC) |
+| **G2** | **Generated tabs and direct sends.** `new-buffer!` can make an engine tab (Compare, notes, Messages, templates); the direct `(send b …)` calls of `compare`, `lang-pollen` (`show-note!`), `lang-scribble` (`scribble-newline`), `templates`, `recovery`, `show-definition`, `projection-commands`, `annotation-panel`, `patch` (`apply-edits!`: it writes into the empty `text%` of an engine tab) go through the seam. Done when each runs on an engine tab in a test | `editor.rkt`, `patch.rkt`, `compare.rkt`, `lang-pollen.rkt`, `lang-scribble.rkt`, `templates.rkt`, `recovery.rkt`, `show-definition.rkt`, `projection-commands.rkt`, `annotation-panel.rkt` | none for the seam calls; the engine for `new-buffer!` waits for the owner's week (#541) | Sonnet for the seam calls, Opus for `new-buffer!` and `recovery.rkt` |
+| **G3** | **Markdown's editing commands through the seam.** `md-doc`, `md-links`, `md-lists`, `md-tables`, `md-view`'s `get-start-position`, `set-position`, `begin-edit-sequence`, `position-paragraph` become seam calls, which work on a `text%` tab and an engine tab alike. It runs *before* F0, and makes F1 to F3 smaller, since the commands no longer care which engine they touch | `md-doc.rkt`, `md-links.rkt`, `md-lists.rkt`, `md-tables.rkt`, `md-view.rkt` | none; not beside F1 to F3 (`md-view.rkt`) | Sonnet |
+| **F5b** | **The Docling Edit mode on the engine** (F5 narrowed to the Reading view). `docling-edit.rkt`'s head and source snips become widgets or `replace` decorations; `editor-blocks` reads the state, not the `text%`; `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt` and `annotations.rkt`'s Docling fill follow | `docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt` | F0, F5 | Opus |
+| **G5** | **The derived-text mirrors go.** The tab's own `text%` stops holding a copy: `lang-docx` (derived locked text), `basic-document`'s and `lang-plain-text`'s save-as fallback (a target that is not a `text%`), `docx-document`'s text methods read the model | `lang-docx.rkt`, `basic-document.rkt`, `lang-plain-text.rkt`, `docx-document.rkt`, `buffer-caret.rkt` | G2, D5b part 2, F4 | Sonnet |
+| **G** (as the plan) | The deletions only, now a list: `buffer%` stops being a `text%`; `buffer-api`'s, `extension-marks`', `find-highlight`'s, `spell.rkt`'s and `structure.rkt`'s `text%` halves; `frame.rkt`'s `context-canvas%`; `input.rkt`'s `text%` key path; `clipboard-history`'s hook; the setting; **and the 42 comments reworded**. **Done when** `grep -r 'text%' rackmac` finds only the `.docx` view's native view and nothing in a comment | the rest of the 48 | F1 to F5, F5b, G1, G2, G3, G5 | Opus |
+
+**What changes in the plan** (done in the "Priority path" table): row 3 G-map is done; G1, G2 and G3 join row 3 to
+4, F5b joins row 6 beside F5, G5 comes before G. **E3 can be closed** (above). **Two questions for the lead, not
+the owner:** whether `new-buffer!` making engine tabs (G2) waits for the week, or stays behind the setting like
+everything else; and whether a text-first file ever opens as plain text in an engine tab today (it would lose a
+patch to the empty `text%`).
+
+
 ## 9. Risks
 
 - **Size.** This is the largest change the project has considered. Phases 0 and 1 are worth doing even if 3 and 4 never
