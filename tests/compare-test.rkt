@@ -3,7 +3,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string
          "../rackmac/compare.rkt" "../rackmac/editor.rkt" "../rackmac/external-change.rkt"
-         "../rackmac/command.rkt" "../rackmac/commands.rkt")
+         "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         (only-in "../rackmac/buffer-api.rkt" replace-range! text-engine-buffer? buffer-length buffer-substring))
 
 (test-case "line-diff marks lines only in yours, only on disk, and shared"
   (check-equal? (line-diff '("a" "b" "c") '("a" "x" "c"))
@@ -37,18 +38,21 @@
   (define p (build-path dir "doc.txt"))
   (display-to-file "one\ntwo\nthree\n" p #:exists 'truncate)
   (define b (open-file! p))
-  (send b insert "MINE " 0)
+  (replace-range! 0 0 "MINE " b)
   (display-to-file "one\n2\nthree\n" p #:exists 'truncate)
   (set-current-buffer! b)
   (run-command/safe 'compare-with-disk)
   (define c (current-buffer))
   (check-not-eq? c b)
   (check-regexp-match #rx"doc.txt — Compare" (send c get-name))
-  (define t (send c document-text))
+  (check-true (text-engine-buffer? c) "the comparison is an engine tab (G2)")
+  (define t (buffer-substring 0 (buffer-length c) c))
   (check-regexp-match #rx"− MINE one" t)
   (check-regexp-match #rx"[+] one" t)
   (check-regexp-match #rx"− two" t)
   (check-regexp-match #rx"[+] 2" t)
   (check-true (and (send c read-only-reason) #t))
-  (check-regexp-match #rx"^MINE one" (send b document-text) "your document is unchanged")
+  (check-false (replace-range! 0 0 "x" c) "the comparison refuses edits")
+  (check-false (send c is-modified?))
+  (check-regexp-match #rx"^MINE one" (buffer-substring 0 (buffer-length b) b) "your document is unchanged")
   (check-true (send b is-modified?)))

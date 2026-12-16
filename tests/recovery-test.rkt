@@ -8,7 +8,21 @@
 (require rackunit racket/file racket/class racket/path racket/list racket/gui/base racket/os
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/commands.rkt"
-         "../rackmac/command.rkt")
+         "../rackmac/command.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? insert-text replace-range! set-buffer-selection! buffer-selection-start
+                  buffer-length buffer-substring))
+
+;; Edits and reads through the seam: an untitled tab is an engine tab (G2), a note's file tab a text%.
+(require (only-in "../rackmac/lang-plain-text.rkt"))   ; its setting, set by a test below
+;; An engine tab's autosave runs on a worker: wait for it, as recovery-engine-test does.
+(define (autosave-now! b)
+  (autosave-buffer! b)
+  (define deadline (+ (current-inexact-milliseconds) 20000))
+  (let loop ()
+    (when (and (autosave-in-flight? b) (< (current-inexact-milliseconds) deadline))
+      (sleep/yield 0.01) (loop))))
+(define (append! b str) (replace-range! (buffer-length b) (buffer-length b) str b))
+(define (text-of b) (buffer-substring 0 (buffer-length b) b))
 
 (define dir (make-temporary-file "rackmac-recovery~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -29,7 +43,7 @@
 
 (test-case "a snapshot is written under <config dir>/recovery, never under the document's own folder"
   (define b (new-buffer! "untitled"))
-  (send b insert "hello world")
+  (insert-text "hello world" b)
   (snapshot-buffer! b)
   (check-true (directory-exists? (recovery-dir)))
   (check-equal? (recovery-dir) (build-path (config-dir) "recovery"))
@@ -41,8 +55,8 @@
   (define p (doc-path 1))
   (display-to-file "line one\nline two" p #:exists 'truncate)
   (define b (open-file! p))
-  (send b insert "!" (send b last-position))
-  (send b set-position 4)
+  (append! b "!")
+  (set-buffer-selection! 4 4 b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (define s (snapshot-for id))
@@ -50,12 +64,12 @@
   (check-equal? (snapshot-path s) (path->string p))
   (check-equal? (snapshot-mode s) (send b get-mode))
   (check-equal? (snapshot-cursor s) 4)
-  (check-equal? (snapshot-text s) (send b get-text))
+  (check-equal? (snapshot-text s) (text-of b))
   (check-regexp-match #rx"line one" (snapshot-text s)))
 
 (test-case "an untitled document's snapshot has no path but keeps its name"
   (define b (new-buffer! "untitled"))
-  (send b insert "scratch text")
+  (insert-text "scratch text" b)
   (snapshot-buffer! b)
   (define s (snapshot-for (buffer-recovery-id b)))
   (check-false (snapshot-path s))
@@ -63,10 +77,10 @@
 
 (test-case "re-snapshotting the same document overwrites its one file instead of piling up"
   (define b (new-buffer! "untitled"))
-  (send b insert "v1")
+  (insert-text "v1" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
-  (send b insert " v2")
+  (insert-text " v2" b)
   (snapshot-buffer! b)
   (check-equal? (buffer-recovery-id b) id "same id reused")
   (check-equal? (length (filter (lambda (s) (equal? (snapshot-id s) id)) (list-snapshots))) 1)
@@ -74,14 +88,14 @@
 
 (test-case "a snapshot is plain text on disk, not encrypted (encryption is explicitly not required)"
   (define b (new-buffer! "untitled"))
-  (send b insert "plainly readable")
+  (insert-text "plainly readable" b)
   (snapshot-buffer! b)
   (define bs (file->string (build-path (recovery-dir) (format "~a.rktd" (buffer-recovery-id b)))))
   (check-regexp-match #rx"plainly readable" bs))
 
 (test-case "no stray temp file is left behind after a write (atomic write via temp + rename)"
   (define b (new-buffer! "untitled"))
-  (send b insert "atomic")
+  (insert-text "atomic" b)
   (snapshot-buffer! b)
   (for ([p (in-list (directory-list (recovery-dir)))])
     (check-false (regexp-match? #rx"[.]tmp" (path->string p)) (format "leftover temp file ~a" p))))
@@ -110,7 +124,7 @@
   (setting-set! 'autosave-interval (t 0.2))
   (define b (new-buffer! "untitled"))
   (check-false (buffer-recovery-id b) "nothing snapshotted yet")
-  (send b insert "autosave me")
+  (insert-text "autosave me" b)
   (sleep/yield (t 0.4))
   (define id (buffer-recovery-id b))
   (check-not-false id "the debounce timer fired and wrote a snapshot")
@@ -127,16 +141,16 @@
 (test-case "autosave is off when the interval setting is #f"
   (setting-set! 'autosave-interval #f)
   (define b (new-buffer! "untitled"))
-  (send b insert "should not be saved")
+  (insert-text "should not be saved" b)
   (sleep/yield (t 0.3))
   (check-false (buffer-recovery-id b)))
 
 (test-case "the autosave timer is debounced: a fresh edit restarts the wait instead of firing on schedule"
   (setting-set! 'autosave-interval (t 0.6))
   (define b (new-buffer! "untitled"))
-  (send b insert "a")                     ; t=0: would fire at t=0.6 if NOT debounced
+  (insert-text "a" b)                     ; t=0: would fire at t=0.6 if NOT debounced
   (sleep/yield (t 0.3))
-  (send b insert "b")                     ; t=0.3: restarts the timer to fire at t=0.9
+  (insert-text "b" b)                     ; t=0.3: restarts the timer to fire at t=0.9
   (sleep/yield (t 0.45))                      ; now at t=0.75: past the un-debounced deadline (0.6),
   (check-false (buffer-recovery-id b)     ; still before the debounced one (0.9)
               "no snapshot yet: the second edit reset the debounce window")
@@ -151,7 +165,7 @@
   (define p (doc-path 3))
   (display-to-file "v1" p #:exists 'truncate)
   (define b (open-file! p))
-  (send b insert "!" (send b last-position))
+  (append! b "!")
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (check-not-false (snapshot-for id) "the snapshot exists before save")
@@ -160,7 +174,7 @@
 
 (test-case "closing a document that is no longer modified deletes its snapshot"
   (define b (new-buffer! "untitled"))
-  (send b insert "temp")
+  (insert-text "temp" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (check-not-false (snapshot-for id))
@@ -170,7 +184,7 @@
 
 (test-case "answering Don't Save (on close or on quit) discards the snapshot, as in Word and Pages"
   (define b (new-buffer! "untitled"))
-  (send b insert "changes the user chose to throw away")
+  (insert-text "changes the user chose to throw away" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (check-not-false (snapshot-for id))
@@ -187,10 +201,10 @@
 (test-case "quit: Don't Save on one document then Cancel on another keeps the first one's snapshot"
   (for ([order (in-list '(discard-first cancel-first))])
     (define keep (new-buffer! "untitled"))
-    (send keep insert "discard me, then change my mind")
+    (insert-text "discard me, then change my mind" keep)
     (snapshot-buffer! keep)
     (define other (new-buffer! "untitled"))
-    (send other insert "the one whose question gets Cancel")
+    (insert-text "the one whose question gets Cancel" other)
     (snapshot-buffer! other)
     (define-values (first second) (if (eq? order 'discard-first) (values keep other) (values other keep)))
     ;; Put the two documents at the front of the quit's order, in `order`.
@@ -213,7 +227,7 @@
 
 (test-case "close tab: Don't Save still discards the snapshot at once"
   (define b (new-buffer! "untitled"))
-  (send b insert "close me")
+  (insert-text "close me" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (parameterize ([confirm-save-changes (lambda (doc) 'discard)])
@@ -224,7 +238,7 @@
 
 (test-case "a document closed while modified without a Don't Save answer keeps its snapshot (safe default)"
   (define b (new-buffer! "untitled"))
-  (send b insert "unsaved work")
+  (insert-text "unsaved work" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (check-true (send b is-modified?))
@@ -237,16 +251,16 @@
 
 (test-case "recover-on-launch! lists every snapshot and applies Restore/Discard per document"
   (define b1 (new-buffer! "untitled"))
-  (send b1 insert "restore this text")
-  (send b1 set-position 3)
+  (insert-text "restore this text" b1)
+  (set-buffer-selection! 3 3 b1)
   (snapshot-buffer! b1)
   (define id1 (buffer-recovery-id b1))
 
   (define p2 (doc-path 4))
   (display-to-file "on disk" p2 #:exists 'truncate)
   (define b2 (open-file! p2))
-  (send b2 insert " plus edits" (send b2 last-position))
-  (send b2 set-position 5)
+  (append! b2 " plus edits")
+  (set-buffer-selection! 5 5 b2)
   (snapshot-buffer! b2)
   (define id2 (buffer-recovery-id b2))
   (kill-buffer! b2)   ; as after a crash: the file is no longer open, its snapshot remains
@@ -267,17 +281,17 @@
   (check-equal? (length (visible-buffers)) (add1 before-count) "exactly one new document was opened")
 
   (define restored (findf (lambda (b) (and (not (memq b (list b1 b2))) (send b is-modified?)
-                                           (regexp-match? #rx"on disk plus edits" (send b get-text))))
+                                           (regexp-match? #rx"on disk plus edits" (text-of b))))
                           (all-buffers)))
   (check-not-false restored)
   (check-true (send restored is-modified?))
   (check-eq? (send restored get-mode) 'markdown-mode "Language restored, not just copied from a coincidentally-matching default")
   (check-equal? (send restored get-path) (send b2 get-path) "original path restored")
-  (check-equal? (send restored get-start-position) 5 "cursor restored"))
+  (check-equal? (buffer-selection-start restored) 5 "cursor restored"))
 
 (test-case "when the decision function omits a snapshot, it is discarded"
   (define b (new-buffer! "untitled"))
-  (send b insert "leftover")
+  (insert-text "leftover" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (parameterize ([recovery-decide! (lambda (snaps) '())])
@@ -296,36 +310,36 @@
 (define unix? (not (eq? (system-type 'os) 'windows)))
 
 (define (activity-since before)
-  (define now (send (messages-buffer) get-text))
+  (define now (text-of (messages-buffer)))
   (substring now (min (string-length before) (string-length now))))
 
 (when unix?   ; file permissions and kill -0 are Unix/macOS behaviour
 (test-case "a failed autosave is reported once in the Activity log and never claims a backup exists"
   (setting-set! 'autosave-interval 30)
   (define b (new-buffer! "untitled"))
-  (send b insert "text with nowhere to go")
+  (insert-text "text with nowhere to go" b)
   (make-directory* (recovery-dir))
-  (define before (send (messages-buffer) get-text))
+  (define before (text-of (messages-buffer)))
   (dynamic-wind
    (lambda () (file-or-directory-permissions (recovery-dir) #o500))   ; unwritable
    (lambda ()
-     (autosave-buffer! b)
-     (autosave-buffer! b)
-     (autosave-buffer! b))
+     (autosave-now! b)
+     (autosave-now! b)
+     (autosave-now! b))
    (lambda () (file-or-directory-permissions (recovery-dir) #o700)))
   (define log (activity-since before))
   (check-equal? (length (regexp-match* #rx"Could not save an automatic backup" log)) 1
                 "reported once, not once per tick")
   (check-false (buffer-recovery-id b) "no id: nothing was written")
-  (autosave-buffer! b)                          ; the folder is writable again
+  (autosave-now! b)                          ; the folder is writable again
   (define id (buffer-recovery-id b))
   (check-not-false id)
   (check-equal? (snapshot-text (snapshot-for id)) "text with nowhere to go")
   ;; A new failure after a success is reported again.
-  (define before2 (send (messages-buffer) get-text))
+  (define before2 (text-of (messages-buffer)))
   (dynamic-wind
    (lambda () (file-or-directory-permissions (recovery-dir) #o500))
-   (lambda () (autosave-buffer! b))
+   (lambda () (autosave-now! b))
    (lambda () (file-or-directory-permissions (recovery-dir) #o700)))
   (check-regexp-match #rx"Could not save an automatic backup" (activity-since before2))))
 
@@ -334,7 +348,7 @@
   (clear-recovery!)
   (delete-directory/files (recovery-dir))
   (define b (new-buffer! "untitled"))
-  (send b insert "private notes")
+  (insert-text "private notes" b)
   (snapshot-buffer! b)
   (check-equal? (file-or-directory-permissions (recovery-dir) 'bits) #o700)
   (define f (build-path (recovery-dir) (format "~a.rktd" (buffer-recovery-id b))))
@@ -342,7 +356,7 @@
   ;; A snapshot and folder left world-readable by an older version are tightened on rewrite.
   (file-or-directory-permissions f #o644)
   (file-or-directory-permissions (recovery-dir) #o755)
-  (send b insert "!")
+  (insert-text "!" b)
   (snapshot-buffer! b)
   (check-equal? (file-or-directory-permissions (recovery-dir) 'bits) #o700)
   (check-equal? (file-or-directory-permissions f 'bits) #o600)))
@@ -371,7 +385,7 @@
 (define (crash-with-edits! p bytes edit)
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-bytes bytes o)))
   (define b (open-file! p))
-  (send b insert edit (send b last-position))
+  (append! b edit)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (kill-buffer! b)
@@ -401,11 +415,11 @@
   (clear-recovery!)
   (define p (doc-path 11))
   (define id (crash-with-edits! p #"original" " and my edits"))
-  (define before (send (messages-buffer) get-text))
+  (define before (text-of (messages-buffer)))
   (display-to-file "edited in another app" p #:exists 'truncate)
   (file-or-directory-modify-seconds p (+ (file-or-directory-modify-seconds p) 60))
   (define r (restore-only! id))
-  (check-equal? (send r get-text) "original and my edits" "the recovered text is kept")
+  (check-equal? (text-of r) "original and my edits" "the recovered text is kept")
   (check-false (send r get-path) "no file: Save will ask Save As")
   (check-true (send r is-modified?))
   (check-regexp-match #rx"changed since.*Save As" (activity-since before))
@@ -417,7 +431,7 @@
   (define id (crash-with-edits! p #"here" " then gone"))
   (delete-file p)
   (define r (restore-only! id))
-  (check-equal? (send r get-text) "here then gone")
+  (check-equal? (text-of r) "here then gone")
   (check-false (send r get-path)))
 
 (test-case "a document whose file never existed on disk keeps its path"
@@ -425,13 +439,13 @@
   (define p (doc-path 13))
   (when (file-exists? p) (delete-file p))
   (define b (open-file! p))
-  (send b insert "brand new")
+  (insert-text "brand new" b)
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (kill-buffer! b)
   (define r (restore-only! id))
   (check-equal? (send r get-path) p)
-  (check-equal? (send r get-text) "brand new"))
+  (check-equal? (text-of r) "brand new"))
 
 (test-case "snapshots from before file-mtime/owner existed are still read and restored"
   (clear-recovery!)
@@ -444,14 +458,36 @@
   (check-equal? (length (list-snapshots)) 2 "neither is quarantined")
   (check-equal? (snapshot-file-mtime (snapshot-for "1-1")) 'unknown)
   (define r (restore-only! "1-1"))
-  (check-equal? (send r get-text) "old format, edited")
+  (check-equal? (text-of r) "old format, edited")
   (check-equal? (send r get-path) p "file unchanged since the backup: path kept")
   (send r set-modified #f) (kill-buffer! r)
   ;; The same old snapshot, but the file was modified after the backup: detached.
   (write-raw-snapshot! "1-3" (path->string p) "note-14.md" 'markdown-mode 0 (- mtime 100) "older backup")
   (define r2 (restore-only! "1-3"))
-  (check-equal? (send r2 get-text) "older backup")
+  (check-equal? (text-of r2) "older backup")
   (check-false (send r2 get-path)))
+
+(test-case "a backup with no file comes back as an engine tab, old format or new, whatever the setting (G2)"
+  (clear-recovery!)
+  (setting-set! 'text-engine-plain-text #f #:save? #f)
+  ;; an old-format plain-text backup with no file (the text, no `format`)
+  (write-raw-snapshot! "2-1" #f "untitled" 'text-mode 3 (current-seconds) "old untitled text")
+  (define r (restore-only! "2-1"))
+  (check-true (text-engine-buffer? r) "into the engine, not the tab's empty text%")
+  (check-equal? (text-of r) "old untitled text")
+  (check-equal? (buffer-selection-start r) 3 "the caret where the backup had it")
+  (check-true (send r is-modified?))
+  (send r set-modified #f) (kill-buffer! r)
+  ;; a tab the app made, backed up (the engine's payload format) and restored
+  (define b (new-buffer! "untitled"))
+  (insert-text "made by the app" b)
+  (snapshot-buffer! b)
+  (define id (buffer-recovery-id b))
+  (kill-buffer! b)                               ; still modified: the backup stays, as after a crash
+  (define r2 (restore-only! id))
+  (check-true (text-engine-buffer? r2))
+  (check-equal? (text-of r2) "made by the app")
+  (check-true (send r2 is-modified?)))
 
 (test-case "a file already open (from the command line) is reused, not opened a second time"
   (clear-recovery!)
@@ -462,12 +498,12 @@
   (define r (restore-only! id))
   (check-eq? r opened "the recovered text went into the open document")
   (check-equal? (length (buffers-for p)) 1 "one document for the file")
-  (check-equal? (send r get-text) "disk text + recovered")
+  (check-equal? (text-of r) "disk text + recovered")
   (check-true (send r is-modified?)))
 
 (test-case "a snapshot with a wrong field type or a bad id is quarantined; the valid ones still restore"
   (clear-recovery!)
-  (define before (send (messages-buffer) get-text))
+  (define before (text-of (messages-buffer)))
   (write-raw-snapshot! "2-1" #f "untitled" 'text-mode 0 (current-seconds) 42 #f #f)       ; text = 42
   (write-raw-snapshot! "2-2" "relative/path" "x" 'text-mode 0 (current-seconds) "t" #f #f) ; relative path
   (with-output-to-file (build-path (recovery-dir) "2-3.rktd") #:exists 'truncate        ; id is a path
@@ -478,8 +514,9 @@
                                      (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))])
     (recover-on-launch!))
   (check-equal? offered '("2-4"))
-  (check-equal? (send (current-buffer) get-text) "the good one")
-  (check-eq? (send (current-buffer) get-mode) 'text-mode "an unknown Language falls back")
+  (check-equal? (text-of (current-buffer)) "the good one")
+  (check-eq? (send (current-buffer) get-mode) 'plain-text-engine-mode
+             "an unknown Language falls back to plain text, in the engine (G2)")
   (for ([id '("2-1" "2-2" "2-3")])
     (check-false (file-exists? (build-path (recovery-dir) (format "~a.rktd" id))))
     (check-true (for/or ([f (directory-list (recovery-dir))])
@@ -493,18 +530,18 @@
   (define p (doc-path 16))
   (define bad-id (crash-with-edits! p #"unreadable" " soon"))
   (define ok (new-buffer! "untitled"))
-  (send ok insert "restore me anyway")
+  (insert-text "restore me anyway" ok)
   (snapshot-buffer! ok)
   (define ok-id (buffer-recovery-id ok))
   (kill-buffer! ok)                       ; still modified: its snapshot stays
-  (define before (send (messages-buffer) get-text))
+  (define before (text-of (messages-buffer)))
   (dynamic-wind
    (lambda () (file-or-directory-permissions p #o000))   ; opening the file now raises
    (lambda ()
      (parameterize ([recovery-decide! (lambda (snaps) (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))])
        (recover-on-launch!)))
    (lambda () (file-or-directory-permissions p #o644)))
-  (check-not-false (findf (lambda (b) (equal? (send b get-text) "restore me anyway")) (all-buffers)))
+  (check-not-false (findf (lambda (b) (equal? (text-of b) "restore me anyway")) (all-buffers)))
   (check-false (snapshot-for bad-id) "the failing one is no longer offered")
   (check-true (for/or ([f (directory-list (recovery-dir))])
                 (regexp-match? (regexp (format "^~a[.]rktd[.]corrupt-" bad-id)) (path->string f))))

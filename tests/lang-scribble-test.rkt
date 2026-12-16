@@ -105,8 +105,9 @@
   (list (send c red) (send c green) (send c blue)))
 
 (test-case "the Language's highlighter colors the editor, and is not an edit"
-  (define b (fresh! "@title{Hello}\nplain words\n" #:mode 'text-mode))
-  (send b set-modified #f)
+;; a plain-text tab the app made is an engine tab (G2); choosing Scribble moves its text into the
+  ;; Language's editor
+  (define b (new-buffer! "t.scrbl" #:text "@title{Hello}\nplain words\n"))
   (send b set-mode! 'scribble-mode)
   (check-not-equal? (color-at b 1) (color-at b 15) "@title differs from prose")
   (check-false (send b is-modified?)))

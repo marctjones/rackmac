@@ -14,9 +14,17 @@
 ;; buffer.rkt), carrying offset ranges with map-position, so a comment stays on its words. Two
 ;; rules decide `outdated`: a comment, only when its whole range is deleted; a suggestion, when any
 ;; edit touches its range, because its replacement was written against the old text.
+;;
+;; A tab in the new text engine (every tab the app makes, G2; plain text) holds its text in its
+;; document, not in its text%: the offset-range defaults below read and edit `text-of` the tab, the
+;; anchors are that document's, and the session store carries them through the document's own
+;; change sets (add-changes-watcher!) once its edit is counted ('text-changed), as text%'s
+;; 'text-edited carries them.
 (require racket/class racket/list racket/string
          "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "insert-date.rkt"
-         "patch.rkt")
+         "patch.rkt"
+         (only-in "buffer-caret.rkt" text-model-document)
+         (only-in "text-lib.rkt" changes-replacements))
 (provide (struct-out annotation) (struct-out reply) make-annotation make-reply
          annotation-capabilities
          make-annotation-provider annotation-provider?
@@ -84,7 +92,10 @@
   (define q (annotation-provider-quote (annotation-provider-for doc)))
   (or (and q (q doc a))
       (let-values ([(s e) (annotation-range a)])
-        (and s (send doc document-text s e)))))
+        (and s (send (text-of doc) document-text s e)))))
+
+;; Where an offset range is read and edited: a tab's engine document, else the tab (or document).
+(define (text-of doc) (or (text-model-document doc) doc))
 
 ;; ---- providers ------------------------------------------------------------------------------
 
@@ -130,20 +141,21 @@
   (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
                        (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))
                        quote resolve-author! delete!
-                       (or selection (lambda (doc) (cons (send doc get-start-position) (send doc get-end-position))))))
+                       (or selection (lambda (doc) (let ([t (text-of doc)]) (cons (send t get-start-position) (send t get-end-position)))))))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))
-  (when s (send doc set-position s e)))
+  (when s (send (text-of doc) set-position s e)))
 
 (define (default-accept! doc a)
   (define-values (s e) (annotation-range a))
   (unless s
     (raise-argument-error 'accept-suggestion! "an offset-range anchor (a model's provider supplies #:accept!)"
                           (anchor-locator (annotation-anchor a))))
-  (send doc begin-edit-sequence)
-  (send doc insert (annotation-replacement a) s e)
-  (send doc end-edit-sequence))
+  (define t (text-of doc))
+  (send t begin-edit-sequence)
+  (send t insert (annotation-replacement a) s e)
+  (send t end-edit-sequence))
 
 (define providers (make-hasheq))   ; mode name -> provider
 
@@ -178,7 +190,7 @@
   (define p
     (make-annotation-provider
      #:list get
-     #:add! (lambda (doc a) (hash-set! table doc (append (get doc) (list a))) a)
+     #:add! (lambda (doc a) (watch-engine! doc) (hash-set! table doc (append (get doc) (list a))) a)
      #:update! (lambda (doc a)
                  (hash-set! table doc (for/list ([x (in-list (get doc))])
                                         (if (equal? (annotation-id x) (annotation-id a)) a x))))
@@ -188,10 +200,34 @@
   (add-hook! 'text-edited (lambda (doc s old-end new-len) (carry-all! table doc s old-end new-len)))
   p)
 
+;; An engine tab: its change sets, gathered as they apply, are carried through every session store
+;; once the edit is counted (the document's edit-version moves after its watchers hear of it, so an
+;; anchor made before would be stale at once); replacements last first, so each one's offsets are
+;; still those of the text it applies to.
+(add-hook! 'text-changed
+           (lambda (tab)
+             (define css (hash-ref engine-pending tab '()))
+             (when (pair? css)
+               (hash-remove! engine-pending tab)
+               (for* ([table (in-list (hash-values store-tables))]
+                      [cs (in-list (reverse css))]
+                      [r (in-list (reverse (changes-replacements cs)))])
+                 (carry-all! table tab (car r) (cadr r) (string-length (caddr r)))))))
+
+;; Engine documents whose change sets are gathered for their tab: tab -> change sets, newest first.
+(define engine-pending (make-weak-hasheq))
+(define engine-watched (make-ephemeron-hasheq))   ; engine document -> #t
+(define (watch-engine! doc)
+  (define d (text-model-document doc))
+  (when (and d (not (hash-ref engine-watched d #f)))
+    (hash-set! engine-watched d #t)
+    (send d add-changes-watcher! (lambda (cs) (hash-update! engine-pending doc (lambda (l) (cons cs l)) '())))))
+
 (define (session-store? p) (and (hash-ref store-tables p #f) #t))
 
 (define (session-store-set! p doc as)
   (define table (hash-ref store-tables p (lambda () (raise-argument-error 'session-store-set! "a session store" p))))
+  (watch-engine! doc)
   (hash-set! table doc as)
   (run-hook 'annotations-changed doc))
 
@@ -221,7 +257,7 @@
              [(and (eq? (annotation-kind a) 'suggestion) (edit-touches? e start end)) 'outdated]
              [(and (eq? (annotation-kind a) 'comment) (< start end) (= ns ne)) 'outdated]
              [else 'open]))
-     (struct-copy annotation a [anchor (make-anchor doc (cons ns ne))] [state state])]))
+     (struct-copy annotation a [anchor (make-anchor (text-of doc) (cons ns ne))] [state state])]))
 
 ;; Does edit e remove characters of [start, end), or insert strictly inside it?
 (define (edit-touches? e start end)
@@ -255,8 +291,8 @@
 
 ;; The open annotations under an offset selection (or the caret), narrowest first.
 (define (default-ids-at-selection lister doc)
-  (define s (send doc get-start-position))
-  (define e (send doc get-end-position))
+  (define s (send (text-of doc) get-start-position))
+  (define e (send (text-of doc) get-end-position))
   (define hits
     (for/list ([a (in-list (lister doc))]
                #:when (eq? (annotation-state a) 'open)
@@ -304,11 +340,11 @@
 
 (define (new-comment! doc start end text)
   (check-editable 'new-comment! doc 'add)
-  (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor doc (cons start end)) #:text text)))
+  (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor (text-of doc) (cons start end)) #:text text)))
 
 (define (new-suggestion! doc start end replacement [text ""])
   (check-editable 'new-suggestion! doc 'suggest)
-  (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor doc (cons start end)) #:text text
+  (add! doc (make-annotation #:id (next-id) #:anchor (make-anchor (text-of doc) (cons start end)) #:text text
                              #:kind 'suggestion #:replacement replacement)))
 
 ;; Changes the words of a comment (not a suggestion's replacement), where the format can store that.
@@ -360,7 +396,7 @@
                             [state 'resolved]
                             [outcome 'accepted]
                             [anchor (if s
-                                        (make-anchor doc (cons s (+ s (string-length (annotation-replacement c)))))
+                                        (make-anchor (text-of doc) (cons s (+ s (string-length (annotation-replacement c)))))
                                         (annotation-anchor after))])))
 
 (define (reject-suggestion! doc a)

@@ -10,7 +10,8 @@
          "../rackmac/projection.rkt" "../rackmac/ui/projection-copy.rkt" "../rackmac/projection-commands.rkt"
          "../rackmac/ui/sidebar.rkt" "../rackmac/ui/outline.rkt" "../rackmac/picker.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/context-menu.rkt"
-         "../rackmac/platform.rkt")
+         "../rackmac/platform.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))
 
 (define fr (new frame% [label "projection test"] [width 300] [height 400]))   ; never shown
 (define copied '())
@@ -68,7 +69,10 @@
   (send lst on-focus #t)
   (check-true (command-enabled? (find-command 'open-as-document)))
   (run-command 'open-as-document)
-  (check-equal? (send (current-buffer) document-text) "One.md\nTwo.md")
+  (define b (current-buffer))
+  (check-true (text-engine-buffer? b) "an engine tab (G2)")
+  (check-equal? (buffer-substring 0 (buffer-length b) b) "One.md\nTwo.md")
+  (check-true (send b is-modified?) "unsaved, so closing it asks")
   (check-regexp-match #rx"^Recent" (send (current-buffer) get-name))
   (check-not-false (memq 'open-as-document
                          (for/list ([it (context-items)] #:when (eq? (context-item-group it) 'library))

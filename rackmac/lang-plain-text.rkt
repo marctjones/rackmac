@@ -130,6 +130,7 @@
                        (send b end-edit-sequence)))
                (unless (send b read-only-reason) (send b lock #f))
                (send b clear-undos)
+               (send b rehighlight!)                 ; the new Language colored the empty text% first
                (send b set-position (car sel) (cdr sel))
                (send b set-modified modified?)
                (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
