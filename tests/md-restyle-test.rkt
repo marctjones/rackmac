@@ -90,7 +90,8 @@
   (check-equal? (send big-note get-text) big))
 
 (test-case "opening a 5,000-line note renders it once, as a whole"
-  (define b (new-buffer! "open" #:mode 'text-mode))
+  ;; Markdown restyles text% until its MVP (G2)
+  (define b (new-text%-tab! "open" #:mode 'text-mode))
   (send b insert big)
   (collect-garbage)
   (define t0 (current-process-milliseconds))
@@ -142,7 +143,7 @@
   (check-equal? (style-map b) (style-map (rendered-fresh "Plain line.\n")) "and the heading style is gone"))
 
 (test-case "a whole-document restyle happens on open and Language change, not on typing"
-  (define b (new-buffer! "lang" #:mode 'text-mode))
+  (define b (new-text%-tab! "lang" #:mode 'text-mode))
   (send b insert "- item\n")
   (define seen (restyles-during b (lambda () (send b set-mode! 'markdown-mode))))
   (check-equal? seen (list (cons 0 7)))
