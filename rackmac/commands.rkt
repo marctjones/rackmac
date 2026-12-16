@@ -585,9 +585,10 @@ TEMPLATE
      (call-with-edit-group
       (lambda ()
         (define-values (s e) (buffer-selection b))
-        (when (< s e) (delete-selection! b))
-        (define converted (convert-paste b s))
-        (if converted (insert-text converted b) (send (d) paste)))
+        (define converted (convert-paste b s))   ; asked first: nothing converts, the selection stays the engine's
+        (cond [converted (replace-range! s e converted b)
+                         (let ([end (+ s (string-length converted))]) (set-buffer-selection! end end b))]
+              [else (send (d) paste)]))
       b)]
     [else (send (d) paste)]))
 (define-command (select-all)
