@@ -19,8 +19,8 @@
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/md-style.rkt" markdown-parser-document)
          "../rackmac/headings.rkt"
-         (only-in "../rackmac/library/outline.rkt" outline-rows-for heading-at-caret empty-outline-text)
-         (only-in "../rackmac/ui/outline.rkt" outline-row-label outline-row-level)
+         (only-in "../rackmac/library/outline.rkt" outline-rows-for heading-at-caret row-at-caret empty-outline-text)
+         (only-in "../rackmac/ui/outline.rkt" outline-row-label outline-row-level outline-row-data)
          "../rackmac/outline-structure.rkt" "../rackmac/commands.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" buffer-document)
@@ -131,6 +131,20 @@
   (close! b)
   (parameterize ([current-extension md-ext])
     (register-structure-provider! 'plain-text-engine-mode markdown-structure-provider)))
+
+(test-case "the sidebar follows the caret from the rows it holds, the same section heading-at-caret gives"
+  (for ([k (in-list kinds)])
+    (define b (tab note k))
+    (send (main-sidebar) refresh-outline!)
+    (define lst (send (main-sidebar) get-outline-list))
+    (for ([pos (in-range (add1 (string-length note)))])
+      (define h (heading-at-caret b pos))
+      (define r (row-at-caret (send lst all-rows) pos))
+      (check-equal? (and r (outline-row-data r)) h (format "~a: row-at-caret ~a" k pos))
+      (set-buffer-selection! pos pos b)
+      (send (main-sidebar) follow-caret!)
+      (when h (check-equal? (outline-row-data (send lst get-selected)) h (format "~a: follow-caret! ~a" k pos))))
+    (close! b)))
 
 ;; ---- Move Section and Promote / Demote ------------------------------------------------------------
 

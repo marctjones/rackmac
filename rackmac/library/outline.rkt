@@ -11,7 +11,7 @@
 ;; changed (after a Formatted-view restyle, an edit in an engine tab, a Language change).
 (require racket/class racket/list "../headings.rkt" "../ui/outline.rkt" "../panel.rkt"
          (only-in "../document-view.rkt" buffer-document))
-(provide empty-outline-text outline-rows-for heading-at-caret jump-to-heading!
+(provide empty-outline-text outline-rows-for heading-at-caret row-at-caret jump-to-heading!
          outline-panel-rows outline-panel-view)
 
 (define empty-outline-text "No headings yet. Start a line with # to make one.")
@@ -40,6 +40,13 @@
 (define (heading-at-caret b pos)
   (for/fold ([best #f]) ([h (in-list (buffer-headings b))] #:when (<= (doc-heading-start h) pos))
     h))
+
+;; The same, over outline rows already made (outline-rows-for): the last heading row at or before
+;; `pos`, or #f. What the sidebar asks on every caret move, so it reads no document.
+(define (row-at-caret rows pos)
+  (for/fold ([best #f]) ([r (in-list rows)])
+    (define h (outline-row-data r))
+    (if (and (doc-heading? h) (<= (doc-heading-start h) pos)) r best)))
 
 ;; Moves the caret to the start of heading `h` in buffer `b` and scrolls it into view, like a
 ;; Find match (ui/find-bar.rkt's `step!`) -- the sidebar keeps the keyboard, so another click or

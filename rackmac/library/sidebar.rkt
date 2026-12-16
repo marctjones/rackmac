@@ -413,10 +413,11 @@
     ;; idea as Recent/Folders following the open document.
     (define/public (follow-caret!)
       (define b (current-buffer))
-      (define h (heading-at-caret b (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0))))
-      ;; `equal?`, not `eq?`: heading-at-caret re-walks the document, so its heading is a fresh
-      ;; (transparent, structurally equal) doc-heading, not the one the outline's rows hold.
-      (define row (and h (findf (lambda (r) (equal? (outline-row-data r) h)) (send outline-list all-rows))))
+      ;; It runs on every caret move ('status-changed), so it reads the rows the Outline already
+      ;; holds, refreshed with the headings, and never asks the document (a Markdown note's headings
+      ;; come from its structure, which on text% may mean a parse).
+      (define row (row-at-caret (send outline-list all-rows)
+                                (let ([sel (and b (buffer-selection-or-false b))]) (if sel (car sel) 0))))
       (when row (send outline-list select-quietly! row)))
 
     ;; Right-click: the row under the pointer is selected (by the list) and becomes the target.
