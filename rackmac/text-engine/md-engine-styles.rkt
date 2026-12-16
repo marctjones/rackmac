@@ -201,8 +201,15 @@
 ;; ---- the field ---------------------------------------------------------------------------------------
 
 ;; set: the decorations; doc: the Markdown document they were made from (#f: none, the structure is
-;; not Markdown's); view: 'formatted or 'source.
-(struct md-styles (set doc view))
+;; not Markdown's); view: 'formatted or 'source. For the view's text-style runs (F0b,
+;; register-style-source! below): gen, this value's number; base, the number of the value it was
+;; made from (#f when built afresh); regions, where it differs from that one beyond the lines the edit
+;; touched, as (from . to) in its text, or 'all.
+(struct md-styles (set doc view gen base regions))
+(define gens 0)
+(define (next-gen!) (set! gens (add1 gens)) gens)
+(define (styles set doc view #:from [from #f] #:regions [regions 'all])
+  (md-styles set doc view (next-gen!) (and from (md-styles-gen from)) (if from regions 'all)))
 
 ;; value: 'formatted or 'source.
 (define md-view-effect (effect-type 'md-view))
@@ -216,11 +223,11 @@
          (and (eq? (structure-provider st) markdown-structure-provider) (structure-root st)))))
 
 (define (build doc view t)
-  (md-styles (cond
+  (styles (cond
                [(not doc) (decoration-set)]
                [(eq? view 'source) (decoration-set (append (source-base t) (source-span t 0 (text-length t))))]
                [else (decoration-set (markdown-style-marks doc 0 (string-length (md:document-text doc))))])
-             doc view))
+          doc view))
 
 ;; Sorted, merged (from . to).
 (define (merge-spans spans)
@@ -239,7 +246,8 @@
                     (string<? (format "~s" (decoration-spec a)) (format "~s" (decoration-spec b))))))))
 
 ;; The mapped set with the marks over `regions` replaced by `fresh` (each region widened first to
-;; the marks that meet it, so no mark is cut). Kept as it is when it already holds them.
+;; the marks that meet it, so no mark is cut). Kept as it is when it already holds them. Returns the
+;; set and the regions it changed ('() when kept).
 (define (restyle mapped regions make-marks len)
   (define widened
     (let widen ([rs (merge-spans regions)])
@@ -253,9 +261,10 @@
   (define had (remove-duplicates
                (for*/list ([r (in-list widened)] [d (in-list (decorations-in mapped (car r) (max (cdr r) (add1 (car r)))))]) d)))
   (if (equal? (sort fresh decoration<?) (sort had decoration<?))
-      mapped
-      (for/fold ([set (decoration-set-filter mapped (lambda (d) (not (inside? d))))]) ([d (in-list fresh)])
-        (decoration-set-add set d))))
+      (values mapped '())
+      (values (for/fold ([set (decoration-set-filter mapped (lambda (d) (not (inside? d))))]) ([d (in-list fresh)])
+                (decoration-set-add set d))
+              widened)))
 
 (define (update v tr s)
   (define doc (markdown-doc s))
@@ -287,15 +296,18 @@
         (define (source-marks from to) (source-span t from to))
         ;; the base mark meets every region: leave it out of the widening and the comparison
         (define others (decoration-set-filter based (lambda (d) (not (equal? (decoration-spec d) source-text-style)))))
-        (define restyled (restyle others lines source-marks len))
+        ;; the base mark changes only at the text's ends, on the lines the edit touched
+        (define-values (restyled where) (restyle others lines source-marks len))
         (if (eq? restyled others)
-            (md-styles based doc view)
-            (md-styles (for/fold ([set restyled]) ([d (in-list (source-base t))]) (decoration-set-add set d)) doc view))]
+            (styles based doc view #:from v #:regions '())
+            (styles (for/fold ([set restyled]) ([d (in-list (source-base t))]) (decoration-set-add set d)) doc view
+                    #:from v #:regions where))]
        [else
         (define regions
           (append (md:change-report-ranges rep)
                   (for/list ([b (in-list (md:change-report-blocks rep))]) (cons (md:block-start b) (md:block-end b)))))
-        (md-styles (restyle mapped regions (lambda (from to) (markdown-style-marks doc from to)) len) doc view)])]))
+        (define-values (set where) (restyle mapped regions (lambda (from to) (markdown-style-marks doc from to)) len))
+        (styles set doc view #:from v #:regions where)])]))
 
 (define md-styles-field
   (state-field 'md-styles
@@ -307,3 +319,19 @@
 (define md-styles-extension
   (list md-styles-field (decoration-provider 'md-styles (lambda (s) (md-styles-set (state-field-ref s md-styles-field))))))
 (register-engine-extension! 'markdown 'md-styles md-styles-extension #:priority 200)
+
+;; F0b (the core keeps the view's text-style runs by mapping them, view-kinds.rkt's
+;; register-style-source!): what one update restyled, beyond the lines its edit touched, from the
+;; regions the field recorded; 'all when new's value was not made from old's. Looked up at run time
+;; so this file builds on a core without F0b too (then the view sweeps every mark, as before); a
+;; plain require once F0b is on main.
+(define (md-styles-dirty old new tr)
+  (define o (state-field-ref old md-styles-field))
+  (define n (state-field-ref new md-styles-field))
+  (cond
+    [(eq? o n) '()]
+    [(eqv? (md-styles-base n) (md-styles-gen o)) (md-styles-regions n)]
+    [else 'all]))
+(let ([register (dynamic-require (module-path-index-join "view-kinds.rkt" (variable-reference->module-path-index (#%variable-reference)))
+                                 'register-style-source! (lambda () #f))])
+  (when register (register 'md-styles md-styles-dirty)))
