@@ -2263,6 +2263,58 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   adds a hover route (ask for it). Do not edit `view.rkt`, `layout.rkt` or `document.rkt`. **Done when** what
   `tests/checkbox-test.rkt` and `tests/md-links-test.rkt` check on `text%` is checked on the engine, through the
   view's methods.
+  **As built (F3, 2026-12-16, branch `claude/laughing-edison-c5478c`; only `md-engine-inline.rkt` and tests
+  changed).** *One field, read from the structure.* `'md-inline` (priority 210) is a state field of its own,
+  no longer a line scan: it reads Markdown's tree in the structure field (`state-structure`), so a state whose
+  structure is not Markdown's (paragraphs, before `structure-install.rkt` switches a new tab) has no boxes and
+  no pictures. A first parse, a provider switch or a change to the reference definitions reads the whole tree;
+  any other transaction maps the set through its changes and reads again only the top-level blocks the
+  structure's change report names, and when those hold what the mapped set already holds (typing in prose or
+  in a task's text) the set is kept as it is, with no O(n) filter. A property test checks the kept field
+  against a fresh read after 600 random edits (and, once, 10,000 over 20 seeds: no difference), with lists,
+  quotes, code, references, links and images in the edits. *Checkboxes:* every list item with a task (the
+  parser's `list-item-task`, its `'task-marker` token) is a `replace` with the spec `(list 'checkbox state)`,
+  state `open`, `done` (`[x]`, `[X]`) or `cancelled` (`[-]`), drawn as `md-checkbox.rkt` draws it (14 px; done
+  filled with the accent and ticked, open outlined in `text-2`, cancelled in `text-disabled` with a dash),
+  in lists inside quotes and nested lists too, never in code. A click toggles as Mark Done does (open to done;
+  done, `[X]` and cancelled to open), one undo step. *Pictures:* every image node (mid-paragraph, several on a
+  line, a reference image, one inside a link, in a quote or a table cell) is a widget `(list 'image dest)` at
+  the image's last character, so the picture is drawn below the row the image ends on; only a leaf whose
+  source holds `![` has its lazy inlines parsed. Paths are read as `resolve-link` reads them (percent-escapes
+  decoded, a `#fragment` dropped, relative to the note's folder); a missing file is a quiet box "Picture not
+  found: …", and any URL with a scheme (`https:`, `HTTP:`, `file:` too) is a quiet box "Online picture, not
+  downloaded: …", never fetched. *Links:* `set-view-command-click-handler!` is set to `engine-follow-link!`,
+  which finds the target with `md-links.rkt`'s `link-target-at` on the structure's document (inline,
+  reference, autolink, inside emphasis, wiki links) and runs the `'follow-link` hook with the view's tab, as
+  `buffer%`'s `link-click-at!` does, so `md-links-open.rkt` opens it: a note in Rackmac, a wiki link by the
+  Library's titles, a file in its default app, a URL in the browser, "Can't find …" for a missing one. No
+  link there, no tab for the view, or no Markdown structure: `#f`, and the click places the caret.
+  *Tests:* `tests/text-engine-f3-inline-test.rkt` (25 cases, headless, the links through a real tab opened
+  with the setting on, `open-externally` parameterized). Ported from `checkbox-test.rkt`: the states, the
+  text untouched and out of undo, Right and Left over a box, the key-by-key walk (Right, Shift-Left,
+  Option-arrow, every caret and selection set), no Backspace or Delete leaves part of a marker, Backspace
+  after and Delete before remove it whole and Undo brings it back, a click toggles as one undo step with the
+  caret kept, the done/`[X]`/cancelled items open again, a click beside the box toggles nothing, Copy gives
+  the Markdown, typing a task makes a box and breaking the item takes it away, the boxes' colors light and
+  dark. From `md-links-test.rkt`: the link under a position, ⌘-click on a web link (caret kept), a plain
+  click, a relative `.md` link, a wiki link, a file and a missing file, ⌘-click away from a link.
+  `tests/text-engine-f0-view-test.rkt`'s helper now installs Markdown's provider as a tab does (F1 will need
+  the same once its styles read the structure), and its checkbox specs are `'(checkbox open)` and
+  `'(checkbox done)`. Window renders (light and dark) are in the session notes, `f3-images/`.
+  *Measured* (a dense variant of the 300 KB note with 3,825 boxes and pictures, on a machine busy with a test
+  sweep): a keystroke mid-note costs the same with and without the field, within the noise; the whole-tree
+  read when Markdown's provider is installed adds about 25 ms at 300 KB and 150 to 280 ms at 3 MB (12,795
+  picture leaves parsed).
+  *Not done here, for the core or another piece:*
+  (1) **hover** (the status line naming a link's target, and the pointer over it while Command is held):
+  `view.rkt` has no hover route; asked of F0b as `set-view-hover-handler!` called with `(view pos-or-#f)` on
+  motion and leaving, which F3 would set to run the `'echo` message as `buffer%`'s `link-hover-at!` does.
+  (2) **Mark Done (⇧⌘U)** does nothing on an engine tab (checked: the text is unchanged); the Markdown
+  commands on the engine are Wave G's. (3) The **strike and dimmed text** of a cancelled item are the
+  `task-cancelled` role (F1) and a strike style (F1's `mark-style.rkt` or the core). (4) The Source view and
+  Ctrl+click on Windows: the engine has no Source view yet (F1), and the view's route reads only Command.
+  (5) Optional, core: `make-engine-state … #:kind 'markdown` could start on Markdown's provider, so tools and
+  tests need not switch it and no first frame is drawn before `structure-install.rkt` runs.
 
 
 The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), folds

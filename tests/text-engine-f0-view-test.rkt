@@ -15,6 +15,7 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/text-engine/md-engine-folds.rkt" "../rackmac/text-engine/md-engine-styles.rkt"
+         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")
@@ -35,7 +36,12 @@
 
 (define hidden (new frame% [label "f0"]))
 (define font (engine-view-font))
-(define (md-doc str) (make-shared-doc (make-engine-state str #:kind 'markdown)))
+;; A Markdown state as a tab has it: structure-install.rkt switches a new tab to Markdown's provider,
+;; which F3's checkboxes and pictures read (F1's styles too, once they read the structure).
+(define (md-state str)
+  (define s0 (make-engine-state str #:kind 'markdown))
+  (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider)))
+(define (md-doc str) (make-shared-doc (md-state str)))
 (define (md-view d #:w [w 700] #:h [h 500] #:blit? [blit? #t])
   (new text-view% [parent hidden] [doc d] [font font] [decorated? #t] [resource-dir dir]
        [fixed-size (cons w h)] [blit? blit?]))
@@ -71,7 +77,7 @@
 
 (test-case "a task's [ ] and [x] are replace decorations of kind 'checkbox, and the text is untouched"
   (define d (md-doc tasks))
-  (check-equal? (replaces-of d) (list (list box1 (+ box1 3) '(checkbox #f)) (list box2 (+ box2 3) '(checkbox #t))))
+  (check-equal? (replaces-of d) (list (list box1 (+ box1 3) '(checkbox open)) (list box2 (+ box2 3) '(checkbox done))))
   (check-equal? (text-of d) tasks))
 
 (test-case "caret walk: Right and Left step over a checkbox whole, and never stop inside one"
@@ -130,7 +136,7 @@
   (click! v x y)
   (check-equal? (text-of d) (string-append "- [x] Call the client\n- [x] Send the letter\nNotes after.\nHi"))
   (check-equal? (send v get-caret) caret "the click does not move the caret")
-  (check-equal? (third (first (replaces-of d))) '(checkbox #t) "the box shows the new state")
+  (check-equal? (third (first (replaces-of d))) '(checkbox done) "the box shows the new state")
   (send v undo!)
   (check-equal? (text-of d) (string-append tasks "Hi") "one Undo undoes the click alone")
   (send v undo!)
@@ -252,13 +258,13 @@
                       [dd (in-list (decoration-set->list (cdr p)))])
             (list (car p) (decoration-kind dd) (decoration-from dd) (decoration-to dd) (format "~s" (decoration-spec dd))))
           (lambda (a b) (string<? (format "~s" a) (format "~s" b)))))
-  (for/fold ([s (make-engine-state "# Start\n- [ ] one\nbody\n" #:kind 'markdown)]) ([i 400])
+  (for/fold ([s (md-state "# Start\n- [ ] one\nbody\n")]) ([i 400])
     (define len (editor-state-length s))
     (define from (rand (add1 len)))
     (define to (min len (+ from (rand 4))))
     (define ins (if (zero? (rand 3)) "" (list-ref pieces (rand (length pieces)))))
     (define s2 (apply-transaction s (make-transaction s #:changes (list (list from to ins)))))
-    (define fresh (make-engine-state (text->string (editor-state-text s2)) #:kind 'markdown))
+    (define fresh (md-state (text->string (editor-state-text s2))))
     (unless (equal? (decos s2) (decos fresh))
       (fail (format "after edit ~a (~s at ~a..~a): ~s\nkept ~s\nfresh ~s\nbefore ~s" i ins from to (text->string (editor-state-text s2))
                     (decos s2) (decos fresh) (text->string (editor-state-text s)))))
