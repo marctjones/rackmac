@@ -1,11 +1,12 @@
 #lang racket/base
-;; table-document% (rackmac/table-document.rkt, tab-surface): the document a table tab owns, with no window.
-;; Selection is cells; every edit is one operation and one undo step; copy and paste are Excel's; Find and
-;; word count read the tab-separated projection; Save writes the file's own bytes and rebases the table.
+;; table-document% (rackmac/table-document.rkt, tab-surface; D5b): the grid over a CSV tab's text, with no
+;; window. Selection is cells; every edit is one transaction on the text and one undo step, in the state's own
+;; history; copy and paste are Excel's; Find and word count read the file's text; Save writes that text.
 (require "no-front.rkt")
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/table-document.rkt" "../rackmac/table-codec.rkt" "../rackmac/table/model.rkt"
-         "../rackmac/document.rkt" "../rackmac/editor.rkt")
+         "../rackmac/table-document.rkt" "../rackmac/document.rkt" "../rackmac/editor.rkt"
+         "../rackmac/text-lib.rkt"
+         (only-in "../rackmac/text-engine/view.rkt" doc-dispatch! shared-doc-state))
 
 ;; A stand-in tab: what the document asks of its buffer.
 (define stub-tab%
@@ -19,21 +20,22 @@
     (define/public (is-modified?) modified?)
     (define/public (get-path) #f)))
 
-(define (make-doc text [path "x.csv"])
-  (define l (open-table-bytes (string->bytes/utf-8 text) path))
+(define (make-doc text [ext "csv"])
   (define tab (new stub-tab%))
-  (values (new table-document% [tab tab] [table (loaded-table l)] [enc (loaded-enc l)]) tab))
-(define (texts d) (table-texts (send d get-table)))
+  (values (new table-document% [tab tab] [text text] [extension ext]) tab))
+(define (texts d)
+  (for/list ([r (in-range (send d nrows))]) (for/list ([c (in-range (send d ncols))]) (send d cell-text r c))))
 
 (define csv "Name,Status,Amount\nAcme,Open,10\nBeta,Closed,9\nCarol,Open,100\n")
 
 (test-case "column labels are a spreadsheet's"
   (check-equal? (map column-label '(0 1 25 26 27 51 52 701 702)) '("A" "B" "Z" "AA" "AB" "AZ" "BA" "ZZ" "AAA")))
 
-(test-case "the document is a document<%> and its text is the tab-separated projection"
+(test-case "the document is a document<%> and its text is the file's own"
   (define-values (d tab) (make-doc csv))
   (check-true (is-a? d document<%>))
-  (check-equal? (send d document-text) "Name\tStatus\tAmount\nAcme\tOpen\t10\nBeta\tClosed\t9\nCarol\tOpen\t100")
+  (check-false (document-supports? d 'text) "not edited by position as a text tab is: the menus keep the table's")
+  (check-equal? (send d document-text) csv)
   (check-equal? (list (send d nrows) (send d ncols)) '(4 3))
   (check-true (send d header-row? 0))
   (check-false (send d header-row? 1))
@@ -187,19 +189,39 @@
   (send d insert "p\tq\nr\ts")
   (check-equal? (list (send d cell-text 1 0) (send d cell-text 1 1) (send d cell-text 2 0) (send d cell-text 2 1)) '("p" "q" "r" "s")))
 
-(test-case "Find reads the projection and selects the cell it is in"
+(test-case "Find reads the file's text and selects the cell it is in"
   (define-values (d tab) (make-doc csv))
   (define pos (send d find-string "Beta"))
-  (check-true (number? pos))
-  (send d set-position pos)
+  (check-equal? pos (string-length "Name,Status,Amount\nAcme,Open,10\n"))
+  (send d set-position pos (+ pos 4))
   (check-equal? (call-with-values (lambda () (send d active-cell)) list) '(2 0))
+  (check-equal? (list (send d get-start-position) (send d get-end-position)) (list pos (+ pos 4)) "the match stays selected")
   (define pos2 (send d find-string "Open" 'forward 'start 'eof #t))
   (check-true (and pos2 (> pos2 pos)))
-  (send d set-position pos2)
+  (send d set-position pos2 (+ pos2 4))
   (check-equal? (call-with-values (lambda () (send d active-cell)) list) '(3 1))
   (check-false (send d find-string "nowhere"))
-  (check-equal? (send d get-start-position) pos2)
-  (check-equal? (send d get-end-position) (+ pos2 4)))
+  ;; selecting a cell selects its characters in the text
+  (send d select-cell! 1 1)
+  (check-equal? (send d document-text (send d get-start-position) (send d get-end-position)) "Open"))
+
+(test-case "Replace inside a field edits the cell, written by the quoting rules; across fields it edits the text"
+  (define-values (d tab) (make-doc "a,b\nOpen matter,x\n\"Say \"\"hi\"\"\",y\n"))
+  (define p (send d find-string "Open"))
+  (send d insert "Shut, then" p (+ p 4))
+  (check-equal? (send d cell-text 1 0) "Shut, then matter")
+  (check-equal? (send d document-text) "a,b\n\"Shut, then matter\",x\n\"Say \"\"hi\"\"\",y\n")
+  (define q (send d find-string "hi"))
+  (send d insert "bye" q (+ q 2))
+  (check-equal? (send d cell-text 2 0) "Say \"bye\"" "a quoted field stays quoted, its quotes doubled")
+  (send d undo) (send d undo)
+  (check-equal? (send d cell-text 1 0) "Open matter")
+  ;; Replace All gives the whole text back: only what differs is replaced, one undo step
+  (define all (send d document-text))
+  (send d insert (regexp-replace* #rx"x" all "z") 0 (string-length all))
+  (check-equal? (send d cell-text 1 1) "z")
+  (send d undo)
+  (check-equal? (send d document-text) all))
 
 (test-case "read-only: nothing edits; copy and select all stay"
   (define-values (d tab) (make-doc csv))
@@ -211,24 +233,72 @@
   (check-false (send d can-do-edit-operation? 'paste))
   (check-equal? (send d read-only-reason) "too big"))
 
-(test-case "Save: the file's own bytes; an edit changes only its row; after saving the rows are verbatim again"
+(test-case "Save: the file's own bytes; an edit changes only that field; undo back to the save is unmodified"
   (define-values (d tab) (make-doc csv))
   (check-equal? (send d file-bytes) (string->bytes/utf-8 csv))
   (send d set-cell-text! 2 1 "Open")
   (check-equal? (send d file-bytes) #"Name,Status,Amount\nAcme,Open,10\nBeta,Open,9\nCarol,Open,100\n")
   (send d note-saved!)
   (check-false (send d is-modified?))
-  (define t (send d get-table))
-  (check-true (for/and ([i (in-range (table-nrows t))]) (row-verbatim? t (table-row t i))) "rebased onto what was written")
+  (check-false (send tab is-modified?))
   (send d undo)
   (check-true (send d is-modified?))
-  (check-equal? (send d file-bytes) (string->bytes/utf-8 csv)))
+  (check-equal? (send d file-bytes) (string->bytes/utf-8 csv))
+  (send d redo)
+  (check-false (send d is-modified?) "back at the saved step: the dot goes")
+  (check-false (send tab is-modified?)))
 
-(test-case "file-bytes has no side effect on the table (backups call it too)"
+(test-case "file-bytes has no side effect (backups call it too)"
   (define-values (d tab) (make-doc csv))
   (send d set-cell-text! 1 1 "Z")
   (define v (send d edit-version))
   (void (send d file-bytes))
   (check-equal? (send d edit-version) v)
-  (define t (send d get-table))
-  (check-false (row-verbatim? t (table-row t 1)) "still edited: not rebased until the save happened"))
+  (check-true (send d is-modified?)))
+
+(test-case "one history: an edit made to the text from elsewhere is undone by the grid, and the grid's by the state"
+  (define-values (d tab) (make-doc csv))
+  (define sd (send d get-shared-doc))
+  ;; another view of the same document (a text view) types into the text
+  (define s (shared-doc-state sd))
+  (doc-dispatch! sd (make-transaction s #:changes (list (list 0 4 "Who")) #:selection (selection-cursor 3)
+                                      #:annotations (list (cons user-event-annotation 'input))))
+  (check-equal? (send d cell-text 0 0) "Who" "the grid reads the text")
+  (check-true (send d is-modified?))
+  (send d set-cell-text! 3 2 "7")
+  (send d undo)
+  (check-equal? (send d cell-text 3 2) "100")
+  (send d undo)
+  (check-equal? (send d cell-text 0 0) "Name" "the grid's Undo took back the other view's edit")
+  (check-false (send d is-modified?))
+  (send d redo)
+  (check-equal? (send d cell-text 0 0) "Who")
+  (check-equal? (call-with-values (lambda () (send d active-cell)) list) '(0 0) "the active cell is where the edit was")
+  ;; and the state's own undo takes back the grid's edit
+  (send d select-cell! 2 0)
+  (send d set-cell-text! 2 0 "Bravo")
+  (send d select-cell! 0 1)
+  (doc-dispatch! sd (undo-transaction (shared-doc-state sd)))
+  (check-equal? (send d cell-text 2 0) "Beta")
+  (check-equal? (call-with-values (lambda () (send d active-cell)) list) '(2 0)))
+
+(test-case "a cell edit replaces only that field's characters; rows keep their quoting and line endings"
+  (define text "h1,h2\r\n\"a\",\"b\"\r\nc,d")
+  (define-values (d tab) (make-doc text))
+  (send d set-cell-text! 1 1 "B")
+  (check-equal? (send d document-text) "h1,h2\r\n\"a\",\"B\"\r\nc,d")
+  (send d select-cell! 2 0)
+  (send d move-rows! 'up)
+  (check-equal? (send d document-text) "h1,h2\r\nc,d\r\n\"a\",\"B\"" "terminators stay with positions")
+  (send d select-cell! 2 0)
+  (send d insert-rows! 'below)
+  (check-equal? (send d document-text) "h1,h2\r\nc,d\r\n\"a\",\"B\"\r\n," "no final line ending before, none after"))
+
+(test-case "the header row is the document's flag: no edit, no undo step"
+  (define-values (d tab) (make-doc csv))
+  (send d set-header-row! #f)
+  (check-false (send d can-undo?))
+  (check-false (send d is-modified?))
+  (send d select-cell! 1 2)
+  (send d sort-by-column! #t)
+  (check-equal? (map (lambda (r) (list-ref r 2)) (texts d)) '("9" "10" "100" "Amount") "without a header the first row sorts too"))

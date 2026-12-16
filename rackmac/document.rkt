@@ -28,6 +28,8 @@
 ;;           engine's document (text-model<%>, below); features that still send text% methods to the
 ;;           tab (Find's highlights, spell check, zoom, printing) ask document-kind.rkt's
 ;;           text%-document?, which the new engine's document is not.
+;;   own-text  its document-text is the tab's text, and the tab's text% holds no copy: buffer-caret.rkt's
+;;           buffer-text (word count, readers of an open file) asks it. The CSV grid (D5b).
 (define (document-supports? doc capability)
   (and (object? doc)
        (object-method-arity-includes? doc 'document-capabilities 0)
