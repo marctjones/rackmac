@@ -371,6 +371,67 @@ different-counterparty trap apart (Acme/Globex, Fabrikam/Tailspin) but missed ab
 insurance certificate and "LoL" for limitation of liability. Conclusion: the 4 B model may drive the capture-time
 hint (a wrong hint costs nothing); merge suggestions wait for the on-demand model to pass the bar.
 
+### 7.6 More model features, by tier
+
+**What a small model can be trusted with:** work whose answer is already in the text the person gave it, where a
+wrong answer is visible and cheap to ignore. **What needs a larger model or a person in the loop:** anything that
+needs knowledge, judgment across many documents, or substance, and any action whose mistake would hide something
+(a merge, an automatic close). Each feature below gets its own invented evaluation set, like
+`duplicates.rktd`, before it ships (§7.5), so "is the small model good enough?" is measured, not assumed.
+
+Three tiers:
+
+- **Tier 1, local, always on:** the small resident model (§7.3), running in the background. Nothing leaves the
+  machine.
+- **Tier 2, local, on request:** the on-demand model (Qwen3.5-9B, gpt-oss-20b), loaded when a command needs it.
+- **Tier 3, a large hosted model (Sonnet or Opus), on request, only for folders the person has cleared** through
+  the Assistant's privacy gate (ASSISTANT-DESIGN §4.1), with the indicator showing. It is off until the person
+  confirms that their employer allows it for this material, including privileged material (§7.4).
+
+#### Tier 1: bookkeeping and small helps
+
+| # | Feature | What it does | Why (practice it follows) |
+|---|---|---|---|
+| M10 | **Close loops** | A pasted message ("Thanks, signed") or a line the person writes ("sent to Sam") → suggests ticking the matching open task, with both texts shown. Never ticks on its own. | Open loops cost attention (ADHD); closing them is bookkeeping nobody does |
+| M11 | **Waiting-on capture** | "Sam will send the revised draft Monday" in a paste or meeting note → a Waiting on entry with its source; a later message from Sam → suggests closing it. | Removes anxious "did they reply?" checking |
+| M12 | **Promises in the person's own writing** | While drafting, "I'll send you the redline tomorrow" → one dim offer to file it under I owe. | Commitments made in passing get lost (ADHD) |
+| M13 | **Which matter?** | Suggests a capture's matter from the existing matter names (`ext/matters.rkt`); choosing from a fixed list. | "One place" without filing effort |
+| M14 | **Neutral, verb-first titles** | "STILL haven't done the Acme thing ugh" → "Acme: reply on renewal terms"; "DPA" → "Reply to Sam on the Northwind DPA audit clause". The original wording is always kept beneath. | CBT for all three conditions targets self-criticism; tasks should start with a physical verb (ADHD practice) |
+| M15 | **Sort Later jots** | Suggests, per jot: a task, a question for someone, or a thought with no action. The person decides; the label is never shown as a judgment. | Anxiety therapy separates worries one can act on from those one cannot |
+| M16 | **1:1 agendas** | Finds mentions of a team member across notes, untagged ones included, and offers them for the next 1:1 note. | Managers lose "I meant to raise that" |
+| M17 | **Dates as written** | "Before Thursday" → a suggested calendar date counted from the capture date; ambiguous phrases are flagged, never guessed; the words are kept. | Time blindness, without invented dates |
+| M18 | **The first sentence** | In a prepared workspace (M9), one opening sentence from the headings and the quoted source, for the person to rewrite. Editing costs less than starting. | Behavioural activation's smaller first step, applied to the blank page |
+| M19 | **Holding reply** | One keypress drafts "Got it, I'll come back to you by Friday" in the person's register; the date becomes an I owe item. | Turns an open worry into a dated commitment; closes the loop for the other person |
+
+**Left out on purpose: tone checks** ("does this sound curt?"). Re-checking messages is a form of reassurance-seeking,
+which anxiety treatment tries to reduce. If the owner wants one later, it runs once per draft, never on repeat.
+
+#### Tier 2: local, on request
+
+- **M8's merge judgments** (§7.2.1) once the model passes the bar.
+- **Summaries of a pasted thread,** with the source one click away; accuracy falls with length, so long threads go
+  to Tier 3 if cleared.
+- **Where was I?** (M5) for long documents.
+
+#### Tier 3: a large hosted model, cleared folders only
+
+| # | Feature | What it does |
+|---|---|---|
+| L1 | **What is blocking this?** | Reads a matter folder and answers who is waiting on whom and what blocks progress, citing the notes it used. |
+| L2 | **Legal drafting** | First drafts of a memo or a response to counsel, comparisons of clause versions, issue-spotting in a redline. Always a draft for the lawyer's review, with its sources cited; never presented as authority. |
+| L3 | **Plan a project** | Turns "prepare the Q2 privacy program update" into steps, dependencies and owners. Focus still shows only the first step (R12); the plan is a note the person can open. |
+| L4 | **Briefings** | Before a meeting, one page from every prior note on that matter; for a matter dormant for months, "where this stands". |
+| L5 | **The week for the role** | Drafts the team status update from the week's notes, and drafts delegation messages for items the person chooses to hand off. The model never chooses whom to delegate to. |
+| L6 | **Think it through** | When stuck ("I don't know where to start"), asks a few good questions instead of producing a list, then offers a first step. |
+
+#### Boundaries for every tier
+
+- Suggestions only; nothing is sent, merged, ticked or filed without a keypress.
+- Work from the text given, show the source beside the result, never invent dates, names or facts.
+- **No therapy and no mood reading.** No model in Focus comments on how the person seems, offers emotional
+  support, or infers a state from their writing. Clinical care stays with clinicians; Focus stays a work tool.
+- No prompts or outputs are logged; accepted text is ordinary text in ordinary files.
+
 ## 8. Phases
 
 | Phase | What | Needs |
@@ -382,6 +443,8 @@ hint (a wrong hint costs nothing); merge suggestions wait for the on-demand mode
 | F-4 | M1 and M2 over the Assistant's Ollama provider | ASSISTANT-DESIGN §11.2 built |
 | F-5 | M3, M4, M5 | F-4 |
 | F-6 | M6 find by meaning; M7 | F-4; an embedding store beside the Library index |
+| F-7 | Tier 1 helps M10–M19, each after its evaluation set passes | F-4 |
+| F-8 | Tier 3 features L1–L6 | ASSISTANT-DESIGN's hosted provider and privacy gate built; the owner's confirmation of employer policy |
 | later | Webex, email and calendar as capture sources writing the same task shape | owner's word |
 
 ## 9. Questions for the owner
