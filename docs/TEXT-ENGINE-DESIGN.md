@@ -2312,11 +2312,18 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
     | 50 KB | 6,879 | 1.20 / 1.49 ms | 1.07 / 1.84 ms | 2.4 to 3.2 ms |
     | 300 KB | 45,892 | 4.91 / 5.65 ms | 8.19 / 9.76 ms | 2.6 to 3.7 ms |
 
+    With F0b c128fa6, F1 also declares its set marks only (`#:kinds '(mark)`, passed when the registry takes it),
+    so replaces, widgets and line decorations skip it; and `~~` is a mark-style `'strike` (`mark-style.rkt` is
+    F0b's version exactly). On a scratch merge: F0b core (17), F0 view (16), F1 styles (9) pass; at load 87 a
+    keystroke is 0.94 / 0.42 ms at 10 KB, 0.85 / 0.55 ms at 50 KB and **1.22 / 2.23 ms at 300 KB** (p50, end /
+    mid; p95 at most 3.97 ms); images `f1-with-f0b-light.png` and `-dark.png` in `f1-images/`, the strike through
+    the text and not its tildes. Without F0b the view draws `'strike` as a wave: merge F0b first.
+
   - **Asked of the core** (sent to the core session): (1) F0b's incremental runs: cache each provider's extracted
     lists by set identity, let a marks-only provider be skipped by replaces and widgets, and use disjoint, folded
     marks as they are (or take the field's restyled regions); (2) a range removal in `rackmac-text`'s rangeset,
     O(k log n), so a keystroke that changes styles does not filter the whole set; (3) strike for `~~` (a mark-style
-    line kind); (4) list and quote indents as `line` decorations (text%: 24 px a level, 16 px hanging);
+    line kind; done in F0b c128fa6); (4) list and quote indents as `line` decorations (text%: 24 px a level, 16 px hanging);
     (5) for Source, an uncentered measure, and View > Show Markdown Source wired to engine tabs (the command is
     enabled for `markdown-mode` only).
 - **F2 brief.** Own `rackmac/text-engine/md-engine-folds.rkt` and the fold field at the top of `layout.rkt`. Add an
