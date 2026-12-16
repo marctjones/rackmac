@@ -238,10 +238,12 @@ the legal substance of a matter as if it were authoritative, or acting on anythi
 | M1 | **Draft the _next_ line** when parking | the last ~2,000 characters edited and the cursor's paragraph → one line under 15 words | in the background while the person types, every few minutes of editing, so it is ready the instant Park is pressed; a stale draft is dropped | the field is empty |
 | M2 | **Pasted message → task** | the pasted text → title, who asked, the ask in one line, any date mentioned (as written, never inferred) | on paste, ~1–2 s; the task is created at once with the plain title and the fields fill in when ready | first line as title |
 | M3 | **Action items from a meeting note** | the note → candidate lines such as "I'll send…" or "Sam to check…" not yet written as boxes | on command **Find Action Items**, or when the note is closed | nothing |
-| M4 | **Suggest a first step** | the task and its linked document's title and first paragraph → three tiny physical steps | on command, from the task's menu or Just one | the person writes it |
+| M4 | **Suggest a first step, then the next one** | the task and its linked document's title and first paragraph → three tiny physical steps; when one is done, what the person just wrote → the next step only | on command, from the task's menu or Just one; the next step when a step is ticked | the person writes it |
 | M5 | **Where was I?** | a parked document's recent edits and its _next_ line → three lines | when resuming something parked more than a day ago | the _next_ line alone |
 | M6 | **Find by meaning** | embeddings of Library paragraphs → "the thing about the data transfer clause" finds it | index built in the background on idle; search on demand | the Library's word search |
 | M7 | **Done log in words** | the day's ticked boxes, parks and edits → three or four plain lines | on command only | the raw list |
+| M8 | **Reconcile duplicates** (§7.2.1) | open tasks → embeddings propose look-alike pairs; the model judges each pair against a strict sameness rule | in the background after capture; shown only when the inbox is opened | duplicates stay; nothing is lost |
+| M9 | **Prepare the workspace** (§7.2.2) | the task, its source quote and matter → a named note in the matter folder with the source quoted and a heading skeleton | when Start is pressed, and in the background for the most likely next task | Start opens an empty note named after the task |
 
 M1, M2 and M3 address the two named problems directly; build them first. Each suggestion shows in a quiet style,
 and accepting it is one keypress. Wording rule R6 applies to the model's output: the prompt forbids praise, urgency
@@ -250,7 +252,46 @@ own framing (M1, M4, M5, M7) only. Text taken from the source in M2 and M3 is ne
 says "urgent" keeps the word, because spotting urgent messages is exactly what the person relies on.
 
 **Latency budget.** If a suggestion is not ready when the person needs it, they do not wait for it: no spinner
-blocks anything. M1 is precomputed for this reason.
+blocks anything. M1 and M9 are precomputed for this reason.
+
+#### 7.2.1 Duplicates: capture freely, reconcile later
+
+Writing a task down again instead of checking whether it is already there is the **right behaviour** to support.
+Checking costs time at the worst moment, and checking is the habit anxiety treatment tries to reduce. So Focus never
+asks "is this already on your list?" at capture. It makes duplicates harmless instead:
+
+- **Capture is unchanged:** type, Return, saved.
+- **Optional quiet hint while typing:** if an open task is a close match, one dim line under the field says
+  "already captured: Reply to Sam re Northwind audit". Return still captures; the hint is never a question. The
+  tool did the checking, so the person did not have to.
+- **Background reconciliation:** an embedding model (M6's) proposes look-alike pairs among open tasks; the language
+  model judges each pair against a strict rule: **same action, same matter, same person or counterparty**. Similar
+  wording is not enough ("review Acme NDA" and "review Globex NDA" are different tasks). Pairs the model judges the
+  same become suggestions.
+- **Suggestions appear only when the inbox is opened:** "These look like the same thing", with **Merge** and **Keep
+  both**. Nothing merges itself. Keep both is remembered, so the pair is not suggested again.
+- **A merge loses nothing:** the kept task gathers every wording and capture date as a quoted list beneath it, and
+  the merge is one undo step and can be split again from the task's menu.
+- **Repeated capture is a signal, not a score:** when the same task has been captured three or more times, the inbox
+  offers, once, "This keeps coming up. Want a first step?", leading to Dreaded's flow (§4.2). No count is shown.
+- **Model size:** the 2026-12-16 check (§7.5) found the 4 B model not good enough for this judgment; M8 uses the
+  on-demand model (Qwen3.5-9B or gpt-oss-20b), and ships only after the evaluation set reaches the bar in §7.5.
+
+#### 7.2.2 Preparing the workspace
+
+Breaking a task into a list of steps is itself a task, and a full breakdown becomes one more list. What lowers the
+cost of starting most is having the place to work already set up. So **Start** (§4) on a task does the setup:
+
+- creates a note named after the task in its matter folder (`ext/matters.rkt`'s current matter, else the inbox's
+  folder), or opens the linked document if there is one;
+- quotes the source (the pasted Webex message or email, M2) at the top, with who asked and when;
+- adds a **skeleton of headings** drafted from the source text only (for a reply: "Their change", "Our position",
+  "Proposed language"); never legal substance, which is where small models invent;
+- puts the cursor on the first blank line, with the first step shown in the quiet bar above.
+
+M9 runs in the background for the task most likely to be started next (the top of Just one), so Start is instant.
+The prepared note is not written to disk until Start is pressed, so unused preparations leave nothing behind.
+Steps after the first come one at a time (M4), from what the person just wrote; the whole breakdown is never shown.
 
 ### 7.3 Hardware and models
 
@@ -316,6 +357,19 @@ Model features are tested against a fake Ollama server with recorded responses (
 of **invented** Webex messages, emails and meeting notes in `tests/focus/eval/`, never real work content, run by
 hand against the installed model and scored on simple checks: title under 80 characters, no invented dates, no
 banned words, action items found.
+
+**Duplicates (M8)** have their own set, `tests/focus/eval/duplicates.rktd`: invented task lists with the correct
+groups, including traps (same wording, different counterparty). `racket tools/focus-eval.rkt [MODEL]` sends each list
+to the local Ollama and reports, over all pairs, **false merges** (pairs the model joined that are different tasks)
+and **missed duplicates**. A false merge is the costly error, since it can hide a task; the bar for shipping M8 is
+**no false merges** across the set and most duplicates found. The tool is never run in CI.
+
+Baseline, 2026-12-16, `qwen3.5:4b` with thinking off and temperature 0, two runs (identical): **found 18 of 28
+duplicate pairs (64%), with one false group per run**. It joined four Contoso items that are three different tasks
+(a renewal date, a signature status, and telling the manager), which counts as five false pairs a run. It kept every
+different-counterparty trap apart (Acme/Globex, Fabrikam/Tailspin) but missed abbreviations such as "COI" for
+insurance certificate and "LoL" for limitation of liability. Conclusion: the 4 B model may drive the capture-time
+hint (a wrong hint costs nothing); merge suggestions wait for the on-demand model to pass the bar.
 
 ## 8. Phases
 
