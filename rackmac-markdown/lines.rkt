@@ -60,12 +60,14 @@
 
 ;; Returns a list of line-records covering the whole source, in order. An empty source yields
 ;; a single empty line record (start=end=0) so the block parser always has at least one line.
-(define (source-lines source)
-  (define len (string-length source))
-  (let loop ([i 0] [acc '()])
+;; With `from` and `to` (a window, parser.rkt's incremental reparse): the lines of [from, to)
+;; only, `from` a line's start and `to` a line's start or the source's end.
+(define (source-lines source [from 0] [to (string-length source)])
+  (define len to)
+  (let loop ([i from] [acc '()])
     (cond
       [(>= i len)
-       (reverse (if (null? acc) (cons (line-record 0 0 0) acc) acc))]
+       (reverse (if (null? acc) (cons (line-record from from from) acc) acc))]
       [else
        (define content-end
          (let scan ([j i])
