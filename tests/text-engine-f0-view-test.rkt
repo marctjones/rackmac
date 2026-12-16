@@ -140,6 +140,19 @@
   (click! v x2 y2)
   (check-true (string-prefix? (text-of d) "- [x] Call the client\n- [ ] Send") "a ticked box clears"))
 
+(test-case "a Command-click goes to the hook F3's links will set; taken, it leaves the caret alone"
+  (define d (md-doc "See [the lease](lease.md) first.\n"))
+  (define v (md-view d))
+  (send v set-caret! 0)
+  (define seen #f)
+  (define old (view-command-click-handler))
+  (set-view-command-click-handler! (lambda (view pos) (set! seen pos) #t))
+  (send v on-event (new mouse-event% [event-type 'left-down] [x 200] [y 20] [left-down #t] [meta-down #t]))
+  (send v on-event (new mouse-event% [event-type 'left-up] [x 200] [y 20]))
+  (set-view-command-click-handler! old)
+  (check-equal? seen (send v position-at 200 20))
+  (check-equal? (send v get-caret) 0 "the hook took it"))
+
 ;; ---- a widget: the image preview ----------------------------------------------------------------
 
 (test-case "an image preview is a widget below its line: the row is taller, and holds no caret position"

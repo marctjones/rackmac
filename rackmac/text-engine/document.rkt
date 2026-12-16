@@ -15,7 +15,9 @@
 (require racket/class racket/gui/base (only-in racket/path path-only)
          "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
-         "md-engine-styles.rkt" "md-engine-inline.rkt"   ; Markdown in the engine (Phase 4, F0): 'markdown
+         ;; Markdown in the engine (Phase 4, F0): kind 'markdown. One file per Wave F piece, each
+         ;; required here once, so F1 to F3 never edit this list: styles F1, folds F2, inline F3
+         "md-engine-styles.rkt" "md-engine-folds.rkt" "md-engine-inline.rkt"
          (only-in "view-kinds.rkt" set-style-mono-face!)
          (only-in "ext-transactions.rkt")   ; registers extensions' filters, listeners and fields (#547)
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])

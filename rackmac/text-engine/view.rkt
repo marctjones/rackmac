@@ -40,6 +40,7 @@
 (provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
          open-state string->state
          text-view% view-font view-context-handler set-view-context-handler!
+         view-command-click-handler set-view-command-click-handler!
          view-clipboard-writer view-clipboard-reader word-boundary
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
          spell-marks-extension)
@@ -108,6 +109,12 @@
 (define context-handler #f)
 (define (view-context-handler) context-handler)
 (define (set-view-context-handler! f) (set! context-handler f))
+;; What a Command-click does in a decorated view (F3's links: md-engine-inline.rkt sets it): (view
+;; pos) -> boolean, #t when it took the click (the caret then stays); #f, or a handler that
+;; returns #f, and the click places the caret as any click does. Set once, at load.
+(define command-click-handler #f)
+(define (view-command-click-handler) command-click-handler)
+(define (set-view-command-click-handler! f) (set! command-click-handler f))
 (define (context-click-event? e)
   (or (send e button-down? 'right)
       (and (eq? (system-type 'os) 'macosx) (send e button-down? 'left) (send e get-control-down))))
@@ -919,6 +926,8 @@
          (set! drag-unit (case clicks [(2) 'word] [(3) 'line] [else 'char]))
          (cond
            [(and hit (not (send e get-shift-down)) (click-replace! hit))
+            (set! drag-anchor #f)]
+           [(and decorated? command-click-handler (send e get-meta-down) (command-click-handler this p))
             (set! drag-anchor #f)]
            [(and (send e get-shift-down) (eq? drag-unit 'char))
             (set! drag-anchor (sel-range-anchor (main-range)))
