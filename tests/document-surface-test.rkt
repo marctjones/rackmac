@@ -45,7 +45,7 @@
     (define/public (print-document!) (note! 'print))
     (define/public (begin-edit-sequence . _) (void))
     (define/public (end-edit-sequence . _) (void))
-    (define/public (can-do-edit-operation? . _) #f)
+    (define/public (can-do-edit-operation? . _) #t)   ; as when it had none: every Edit command applies
     (define/public (document-outline) '())))
 
 (define f (make-main-frame))                ; hidden: show is never called
