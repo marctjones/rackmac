@@ -2287,6 +2287,18 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
     68 ms, 52.5 of them in `layout.rkt`'s `state-text-styles` (which sorts and sweeps every mark), 4.1 in
     `state-replaces` and 3.5 in `state-widgets` (each walks every provider's whole set); 3 MB (460,000 marks): about
     1 s. That is F0b's "text-style runs kept incrementally", sent to the core session with these figures.
+    Everyday notes (`racket tools/text-view-spike/f1-sizes.rkt`: prefixes of the 300 KB note, a decorated view
+    attached, headless, load 29; keystroke = the dispatch with every field and the view's rebuild of the layout's
+    inputs; then the frame at 2x):
+
+    | Note | Marks | Keystroke p50 / p95, at the end | mid-note | Frame at 2x, p50 |
+    |---|---|---|---|---|
+    | 10 KB | 1,260 | 2.7 / 6.0 ms | 1.9 / 3.2 ms | 4.9 to 6.2 ms |
+    | 50 KB | 6,879 | 9.2 / 11.7 ms | 9.8 / 12.3 ms | 4.9 to 7.0 ms |
+    | 300 KB | 45,892 | 65 / 86 ms | 64 / 74 ms | 5.2 to 7.6 ms |
+
+    So a 10 KB note types well inside 16 ms, a 50 KB note sits at its edge before the window flush, and the cost
+    grows with the marks (the core's sweep), not with the parse.
   - **Asked of the core** (sent to the core session): (1) F0b's incremental runs: cache each provider's extracted
     lists by set identity, let a marks-only provider be skipped by replaces and widgets, and use disjoint, folded
     marks as they are (or take the field's restyled regions); (2) a range removal in `rackmac-text`'s rangeset,
