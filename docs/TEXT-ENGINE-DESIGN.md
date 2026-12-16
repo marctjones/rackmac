@@ -2315,6 +2315,11 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   Ctrl+click on Windows: the engine has no Source view yet (F1), and the view's route reads only Command.
   (5) Optional, core: `make-engine-state … #:kind 'markdown` could start on Markdown's provider, so tools and
   tests need not switch it and no first frame is drawn before `structure-install.rkt` runs.
+  *When F0b (`claude/blissful-herschel-6da779`) and F3 are both on `main`:* add
+  `(register-style-source! 'md-inline 'none)` after F3's `register-engine-extension!` (the field holds no
+  text-style marks; unregistered, its set changing on every edit makes F0b's view sweep every text-style mark
+  each keystroke). F3's checkbox click returns plain edits, which F0b's click results still take as before;
+  its draw functions use only `ui/gfx.rkt`, so they run on F0b's PDF and printer surfaces unchanged.
 
 
 The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), folds
