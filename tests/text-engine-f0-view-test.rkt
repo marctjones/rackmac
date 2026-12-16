@@ -15,6 +15,7 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/text-engine/md-engine-folds.rkt" "../rackmac/text-engine/md-engine-styles.rkt"
+         "../rackmac/text-engine/structure.rkt"
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")
@@ -35,7 +36,10 @@
 
 (define hidden (new frame% [label "f0"]))
 (define font (engine-view-font))
-(define (md-doc str) (make-shared-doc (make-engine-state str #:kind 'markdown)))
+;; on Markdown's structure provider, as structure-install.rkt puts a tab's state (F1's styles read it)
+(define (md-doc str)
+  (define s (make-engine-state str #:kind 'markdown))
+  (make-shared-doc (apply-transaction s (structure-provider-transaction s markdown-structure-provider))))
 (define (md-view d #:w [w 700] #:h [h 500] #:blit? [blit? #t])
   (new text-view% [parent hidden] [doc d] [font font] [decorated? #t] [resource-dir dir]
        [fixed-size (cons w h)] [blit? blit?]))
@@ -207,7 +211,7 @@
   (define lh (lay-line-h L))
   (check-true (> (h-of 0) (h-of 2) (h-of 6) lh) (format "h1 > h2 > h3 > body: ~a ~a ~a ~a" (h-of 0) (h-of 2) (h-of 6) lh))
   (check-equal? (h-of 4) lh "a body row keeps the plain height")
-  (define title-seg (for/first ([s (row-segs (first rows))] #:when (= (seg-from s) 2)) s))
+  (define title-seg (for/first ([s (row-segs (first rows))] #:when (<= (seg-from s) 2 (sub1 (seg-to s)))) s))
   (check-= (send (seg-font title-seg) get-size) (* (heading-size-of 1) (send font get-size)) 0.01)
   (check-eq? (send (seg-font title-seg) get-weight) 'bold)
   (check-eq? (seg-color title-seg) 'heading)
