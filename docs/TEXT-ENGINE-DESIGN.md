@@ -2247,6 +2247,53 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   and weight as on `text%`. Do not edit `view.rkt`, `layout.rkt` or `document.rkt`. **Done when** a note in the engine
   looks like the Formatted view in `window-render` images (light and dark) and typing at the end of the 300 KB note is
   under 16 ms at its median in `f0-bench.rkt`.
+- **F1 as built (2026-12-16, branch `claude/compassionate-jennings-42ac12`, not merged).** Two commits: the cost
+  (`121316c`) and the styles (`30a0480`). **Outside the owned files**, because the first task needed them:
+  `rackmac-markdown/parser.rkt`, `blocks.rkt`, `lines.rkt` and `structure.rkt`'s `md-update`; and one helper in
+  `tests/text-engine-f0-view-test.rkt` (its documents now go on Markdown's structure provider, as a tab's do).
+  - *The cost.* `reparse` now parses only a window of top-level blocks: the blocks the edit touches plus one
+    unchanged block on each side, which widens to 3 and then 9 before the whole text is parsed. The block pass
+    handles each line from the blocks the lines above left open, so the window is accepted when its first block
+    is the old one unmoved and its last the old one shifted by the edit's size. The blocks before it are shared,
+    those after it shifted (`shift-block`, inline trees kept), and the diff runs over the window alone. Two global
+    things are guarded: reference definitions (the window must hold the same ones before and after; the refmap
+    keeps each definition's node, positions included, so nodes after the window are shifted in it too) and an
+    unclosed `---` at the top, which any later line can turn into front matter (then the whole text is parsed).
+    `structure.rkt` builds the new string with one copy, not two. At 300 KB: the reparse costs 0.2 to 0.7 ms at
+    the end and about 1 ms mid-note (it was 6.3); Markdown's whole transaction in the engine costs 0.52 ms (8.2).
+    Oracles: `incremental-test.rkt` (2 x 10,000 edits; 200,000 each on seeds 7 and 99) and the new
+    `window-test.rkt` (random edits in the 300 KB note `equal?` to a whole parse, the window path taken).
+  - *The styles.* `md-engine-styles.rkt` reads the structure field's Markdown document through `style-runs` and
+    `with-table-roles`, and folds each run's role stack as `md-style.rkt` does (`apply-role` and `stack->fx`,
+    rewritten without racket/gui). The fold gives a `text-style` and, for code's sunk paper and a link's underline
+    (not under its markup), a `mark-style`. Runs are disjoint and folded already, so marks never nest, and adjacent
+    runs with the same spec are one mark. Sizes come from `doc-style.rkt`. A table is mono at the code size, every
+    character. Heading keywords take their state's color (`md-heading-state.rkt`). The field holds the set and the
+    document it came from. A transaction maps the set, then restyles the change report's ranges and changed
+    blocks, widened to the marks that meet them; the mapped set is kept when those marks are already right
+    (typing inside a run). Otherwise it is filtered: O(n), because the decoration set has no range removal.
+    **Formatted and Source** are two sets over one text: `md-view-effect` / `md-view-transaction`, never an edit.
+    Source is text%'s Markdown Source: the code face over the text, ATX heading lines bold in `heading`, inline
+    code in `string`. It is read from lines, so the inline phase is never forced. Only the shown set is built.
+  - *Checked.* `tests/text-engine-f1-styles-test.rkt` (8): every `note-style-names` style and the table stacks have
+    the size, weight, slant, face and ink text% gives them; text% rounds sizes down to whole points (code: 13 for
+    15 x 0.93), the engine keeps the exact multiple. The field through 500 random edits equals a fresh build,
+    character by character, in both views. The structure field updates first. The engine tests (F0 16, structure,
+    outline, find, spell, seam) pass. Images (`window-render --set text-engine-markdown`, light and dark, beside
+    text%'s): `f1-images/` in the session notes folder. They match the Formatted view except for what is not F1's:
+    the front-matter summary (F2), the cancelled task's box (F3), the strike, and the quote's indent (below).
+  - **Not done: the 16 ms budget, held up by the core.** Every role styled gives 45,892 marks at 300 KB (F0: 214).
+    In-process at load 40: the state's transaction is 1.3 ms, but a keystroke with a decorated view attached is
+    68 ms, 52.5 of them in `layout.rkt`'s `state-text-styles` (which sorts and sweeps every mark), 4.1 in
+    `state-replaces` and 3.5 in `state-widgets` (each walks every provider's whole set); 3 MB (460,000 marks): about
+    1 s. That is F0b's "text-style runs kept incrementally", sent to the core session with these figures.
+  - **Asked of the core** (sent to the core session): (1) F0b's incremental runs: cache each provider's extracted
+    lists by set identity, let a marks-only provider be skipped by replaces and widgets, and use disjoint, folded
+    marks as they are (or take the field's restyled regions); (2) a range removal in `rackmac-text`'s rangeset,
+    O(k log n), so a keystroke that changes styles does not filter the whole set; (3) strike for `~~` (a mark-style
+    line kind); (4) list and quote indents as `line` decorations (text%: 24 px a level, 16 px hanging);
+    (5) for Source, an uncentered measure, and View > Show Markdown Source wired to engine tabs (the command is
+    enabled for `markdown-mode` only).
 - **F2 brief.** Own `rackmac/text-engine/md-engine-folds.rkt` and the fold field at the top of `layout.rkt`. Add an
   unfold effect and commands (Fold Section, Unfold, Fold All, Unfold All) and the disclosure in the gutter, reading
   sections from the structure field instead of scanning lines; the front-matter summary as a `replace` decoration of
