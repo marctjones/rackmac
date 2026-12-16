@@ -25,12 +25,16 @@ piece, it takes the first unblocked row below. Each piece still runs its own tes
 | 1 | **D5a** (#560): `define-mode #:kind`, the `document<%>` methods | the grid's tab keeps its kind when D5b moves it; needed by G | now, beside S4 |
 | 2 | **D5b part 2**: the CSV and TSV grid as a view over the text | the first document whose model goes away, replaced by the text and its structure field | after D5a |
 | 2 | **#558**: D1's follow-ups (filters that rewrite edits; a refused edit group restores markers) | every edit as a transaction (§2.5 item 2) | after D5a (`api.rkt`) |
-| 3 | **G-map**: classify every module that names `text%` (48 under `rackmac/` on 2026-12-16; §2.3 Wave G's first step) as moved by E1, by F1 to F5, or unowned; file a piece for each unowned one | turns "Wave G" into a list of filed pieces; read-only, so it can run beside anything | now |
+| 3 | ~~**G-map**~~ done 2026-12-16: the map is `docs/TEXT-ENGINE-DESIGN.md` §8 "Wave G map" (48 modules, one row each; 23 more modules call `text%` methods without naming it) | it found the unowned pieces below: G1, G2, G3, F5b, G5 | done |
+| 3 | **G2** _(to file)_: generated tabs and direct sends: `new-buffer!` can make an engine tab; Compare, the Pollen note, Scribble's newline, templates, recovery, Show Definition, projection commands, the annotation panel and `patch.rkt`'s `apply-edits!` go through the seam (`editor.rkt`, `patch.rkt`, `compare.rkt`, `lang-pollen.rkt`, `lang-scribble.rkt`, `templates.rkt`, `recovery.rkt`, `show-definition.rkt`, `projection-commands.rkt`, `annotation-panel.rkt`) | Phase 3 claims a file by path, but 13 callers of `new-buffer!` always make a `text%`; `apply-edits!` writes into an engine tab's empty `text%`. Sonnet for the seam calls, Opus for `new-buffer!` and `recovery.rkt` | the seam calls now; `new-buffer!` after the lead's call on #541 |
+| 3 | **G3** _(to file)_: Markdown's editing commands through the seam (`md-doc.rkt`, `md-links.rkt`, `md-lists.rkt`, `md-tables.rkt`, `md-view.rkt`). Sonnet | F1 to F3 name styles, folds and checkboxes, not these commands; done first, they make F smaller and work on both engines | now; not beside F1 to F3 (`md-view.rkt`) |
 | 3 | **E1**: code files on the engine (coloring as `mark` decorations, off the GUI thread) | the largest set of tabs after plain text; with it, Scribble, Pollen and text-first files can follow | now |
-| 3 | **E3**: one-line text fields on the engine's state | the chrome's fields stop keeping a model of their own | now |
+| 3 | **E3**: one-line text fields on the engine's state. **By the Wave G map, already delivered in effect** (`field-model.rkt` is a `rackmac-text` state and `text-field-control%` is what Settings, the pickers and library search use; #536); close it, or narrow it to "the engine's single-line view replaces the field's drawing" | no native `text-field%` is left in the code | closed unless narrowed |
 | 4 | **E2**: splits, two views of one state; the current view replaces the global current buffer | §2.5 item 4; D3's design is merged | now; not beside E4 (`frame.rkt`) |
+| 4 | **G1** _(to file)_: print, zoom and PDF export from the engine; the 4 `text%-document?` gates (Print, Zoom In, Out, Reset) become capability checks and `text%-document?` goes (`commands.rkt`, `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt`, `text-engine/layout.rkt`). Opus | the only `text%`-only gates in the code base (the other 25 `text-document?` uses are already capability checks); `pdf-export.rkt` hosts a hidden `editor-canvas%` | now; not beside E2 (`view.rkt`) |
 | 5 | **F0**: `replace` decorations, widgets, proportional text and the centered measure in the view (design and spike) | unblocks every Markdown feature on the engine: folds, checkboxes, tables drawn as tables, hidden markup, image previews | **waits on the owner's answer below** |
-| 6 | **F1 to F5**, then **G** (one engine, `text%` removed) | §2.3 | after F0; G after F |
+| 6 | **F1 to F5**, plus **F5b** _(to file)_: the Docling Edit mode on the engine (`docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt`; Opus; F5 narrows to the Reading view) | §2.3 | after F0; F5b after F5 |
+| 7 | **G5** _(to file)_: the derived-text mirrors go (`lang-docx.rkt`, `basic-document.rkt`, `lang-plain-text.rkt`'s save-as fallback, `docx-document.rkt`, `buffer-caret.rkt`; Sonnet), then **G** (one engine, `text%` removed; now a list of deletions and 42 reworded comments, Opus) | Wave G map | G5 after G2, D5b part 2 and F4; G after F1 to F5, F5b, G1, G2, G3, G5 |
 
 Chrome steps 6 to 8 run beside, as before, when they share no file with a row above.
 
@@ -500,7 +504,7 @@ widgets and proportional text in the view (F0).
 
 ---
 
-**Wave G: one engine.** Before it starts, **classify every file that names `text%`** (39 on `main`; the heaviest
+**Wave G: one engine.** **The classification is done (2026-12-16; `docs/TEXT-ENGINE-DESIGN.md` §8 "Wave G map"), and its result differs from the guesses below:** the Compare tab and the other generated tabs are *not* Phase 3's (`new-buffer!` always makes a `text%`), 23 modules use `text%` methods without naming it, only 4 of the 29 `text-document?` lines are real `text%` gates, and G1, G2, G3, F5b and G5 are new pieces. The text as written before it: before it starts, **classify every file that names `text%`** (39 on `main`; the heaviest
 are `buffer.rkt`, `commands.rkt`, `buffer-api.rkt`, `document.rkt`, `docling-edit.rkt`) as moved by E1, by F1 to
 F5, or still unowned. By reading, the Compare tab, text-first files, Scribble and Pollen sources are plain text or
 code and go with Phase 3 and E1; that is to be confirmed by the classification, not assumed. Anything unowned gets
