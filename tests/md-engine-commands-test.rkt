@@ -104,6 +104,7 @@
   (define b (note "1. one\n2. two"))
   (sel! b 6)
   (run-command 'markdown-enter)
+  (check-true (modified? b) "a real edit marks the note modified (the control for the no-op checks)")
   (undo! b)
   (check-equal? (text b) "1. one\n2. two"))
 
@@ -235,6 +236,21 @@
   (run-command 'table-delete-column)
   (check-equal? (text b3) before "the table's only remaining column stays"))
 
+(test-case "tables: deleting every row leaves the header and delimiter; a one-column table"
+  (define b (note aligned))
+  (sel! b (pos-of b "Bob"))
+  (run-command 'table-delete-row)
+  (sel! b (pos-of b "Alexandra"))
+  (run-command 'table-delete-row)
+  (check-equal? (text b) "| Name | Age |\n| ---- | --: |\n")
+  (define b2 (note "| Only |\n|---|\n| a |\n| b |\n"))
+  (sel! b2 (pos-of b2 "a"))
+  (run-command 'table-tab)
+  (check-equal? (text b2) "| Only |\n| ---- |\n| a    |\n| b    |\n")
+  (define before (text b2))
+  (run-command 'table-delete-column)
+  (check-equal? (text b2) before))
+
 (test-case "tables: each structural command, and Tab's realignment, is one undo step"
   (define b (note aligned))
   (sel! b (pos-of b "Bob"))
@@ -291,6 +307,10 @@
   (sel! b 8)
   (run-command 'table-tab)
   (check-equal? (text b) "- one\n  - \n- two")
+  (define b1 (note "plain"))
+  (sel! b1 0)
+  (run-command 'table-tab)
+  (check-equal? (text b1) "  plain" "table-tab falls through to plain Tab on a plain line")
   (define b2 (note "plain text, no table here"))
   (sel! b2 3)
   (for ([name '(table-insert-row-above table-insert-row-below table-delete-row
@@ -378,6 +398,9 @@
   (check-equal? (sel b) '(15 . 36))
   (run-command 'insert-link)
   (check-equal? (sel b) '(15 . 36))
+  (sel! b 5 13)                   ; the link's text selected
+  (run-command 'insert-link)
+  (check-equal? (sel b) '(15 . 36))
   (define b2 (note "a [x]() b"))
   (sel! b2 3)
   (run-command 'insert-link)
@@ -447,6 +470,12 @@
   (undo! b)
   (check-equal? (text b) "- [x] one"))
 
+(test-case "format: Mark Done on a heading line cycles its keyword"
+  (define b (note "# TODO Plan\n"))
+  (sel! b 9)
+  (run-command 'mark-done)
+  (check-equal? (text b) "# WAITING Plan\n"))
+
 (test-case "format: Insert Horizontal Rule and Insert Table"
   (define b (note "para one\npara two"))
   (sel! b 3)
@@ -459,6 +488,10 @@
   (sel! b2 6)
   (run-command 'insert-horizontal-rule)
   (check-equal? (text b2) "above\n\n---\n\nbelow")
+  (define b4 (note "last line"))
+  (sel! b4 9)
+  (run-command 'insert-horizontal-rule)
+  (check-equal? (text b4) "last line\n\n---\n" "at the end of the document")
   (define b3 (note "intro"))
   (sel! b3 2)
   (run-command 'insert-table)
