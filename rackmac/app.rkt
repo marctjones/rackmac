@@ -43,6 +43,7 @@
          "lang-docling.rkt"              ; Docling documents (JSON) shown as pages; read-only for now
          "lang-table.rkt"                ; CSV and TSV files in a grid
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
+         "lang-markdown-engine.rkt"      ; Markdown in the new text engine, behind a setting (Phase 4, F0)
          "lang-docx.rkt"                 ; Word documents (.docx) in a native view; read-only for now
          "publish-settings.rkt"          ; #424: output folder, preview target, refresh, build outside Library
          "scribble-preview.rkt"          ; #420: Preview builds a .scrbl to HTML in a sandboxed process

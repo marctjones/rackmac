@@ -18,9 +18,17 @@
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save engine-restore!)
+(provide plain-text-engine-mode-name engine-load! engine-save engine-restore!
+         register-engine-mode! engine-mode-name?)
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
+
+;; The Languages whose tabs hold an engine document (this one; Markdown in the engine,
+;; lang-markdown-engine.rkt): leaving one for a Language not in this list puts the text back into
+;; the tab's text% (the 'mode-changed hook below).
+(define engine-modes (list plain-text-engine-mode-name))
+(define (register-engine-mode! name) (unless (memq name engine-modes) (set! engine-modes (cons name engine-modes))))
+(define (engine-mode-name? name) (and (memq name engine-modes) #t))
 
 ;; RACKMAC_TEXT_ENGINE=1 makes the default on, for a test sweep with the engine on for every test
 ;; (tools/sweep.rkt --engine; PLAN-2026-12-13 §1.5). A settings file or a test that sets it wins.
@@ -42,9 +50,10 @@
 ;; The file's bytes into a state; the tab keeps the encoding and line endings (as for any text
 ;; file), and holds no text. Safe to run again (a reload, a backup restored): a new document
 ;; replaces the one before, whose view frame.rkt releases.
-(define (engine-load! b bs)
+;; kind: the engine document's kind ('plain-text, or 'markdown: Phase 4, F0).
+(define (engine-load! b bs #:kind [kind 'plain-text])
   (define-values (text enc eol note) (decode-file bs))
-  (attach-state! b (make-engine-state text) enc eol note)
+  (attach-state! b (make-engine-state text #:kind kind) enc eol note kind)
   (when (eq? enc 'binary) (send b set-read-only! note)))
 
 ;; A backup put back (recovery.rkt, TEXT-ENGINE-DESIGN §8 Phase 3 item 4): the backup keeps the text
@@ -52,7 +61,7 @@
 ;; holds the file's text in a document gets it as one undoable edit (the file's text one Undo
 ;; away); a tab with none (a backup restored as a document with no file) gets a new state, built
 ;; with the caret where the backup had it.
-(define (engine-restore! b text enc eol caret)
+(define (engine-restore! b text enc eol caret #:kind [kind 'plain-text])
   (define d (engine-document-of b))
   (cond
     [d (send b local-set! 'encoding enc)
@@ -60,20 +69,20 @@
        (send d restore-text! text caret)]
     [else
      (define c (max 0 (min caret (string-length text))))
-     (attach-state! b (make-engine-state text #:caret c) enc eol #f)]))
+     (attach-state! b (make-engine-state text #:caret c #:kind kind) enc eol #f kind)]))
 
 ;; With the setting off, recovery.rkt restores such a backup as an ordinary plain-text tab.
 (register-backup-restorer! plain-text-engine-mode-name engine-restore!
                            #:enabled? (lambda () (setting-ref 'text-engine-plain-text)))
 
-(define (attach-state! b state enc eol note)
+(define (attach-state! b state enc eol note [kind 'plain-text])
   (send b local-set! 'encoding enc)
   (send b local-set! 'eol eol)
   (send b local-set! 'file-note note)
   (detach-document! b)
   (send b call-with-write-access (lambda () (send b erase)))
   (send b lock #t)
-  (define d (new engine-document% [tab b] [state state]
+  (define d (new engine-document% [tab b] [state state] [kind kind]
                  [wrap? (and (mode-local (send b get-mode) 'wrap-lines #t) #t)]))
   (attach-document! b d))
 
@@ -100,7 +109,7 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define d (engine-document-of b))
-             (when (and d (not (eq? (send b get-mode) plain-text-engine-mode-name)))
+             (when (and d (not (engine-mode-name? (send b get-mode))))
                (define text (send d document-text))
                (define sel (send d text-selection))
                (define modified? (send d is-modified?))

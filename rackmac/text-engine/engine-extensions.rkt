@@ -6,14 +6,17 @@
 ;; conflict).
 ;;
 ;;   (register-engine-extension! kind name ext #:priority n)
-;;     kind      the document kind the extension is for: 'plain-text is the only one so far
+;;     kind      the document kind the extension is for: 'plain-text, or 'markdown (Markdown in the
+;;               engine, behind Settings > Experimental; its states also get every 'plain-text one)
 ;;     name      a symbol, unique within its kind; registering a name again replaces its entry (so
 ;;               re-instantiating a module in a test does not double a field)
 ;;     ext       whatever make-editor-state's #:extensions takes: an extension, or a list of them
 ;;     priority  a real number; extensions go in ascending priority, ties in registration order. Order
 ;;               matters (a field may read another's value), so it is in the number, not in which
 ;;               module happened to be instantiated first
-;;   (engine-extensions kind)       the extensions for a new state of that kind, in order
+;;   (engine-extensions kind [#:with kinds])  the extensions for a new state of that kind, in order;
+;;               with #:with, those of the other kinds too, all in one order (Markdown in the
+;;               engine, Phase 4 F0: 'markdown #:with '(plain-text))
 ;;   (engine-extension-names kind)  their names, in order (for tests and tools)
 ;;
 ;; A registration counts only if its module is instantiated before the state is made. The registry
@@ -22,7 +25,8 @@
 ;; A new feature adds ONE require there, never an entry in a list.
 ;;
 ;; Priorities in use (leave gaps): 0 history, 10 folds, 20 Find's marks, 30 spelling, 40 extensions'
-;; decorations. A new field that reads none of them takes 100 or more.
+;; decorations. A new field that reads none of them takes 100 or more. 'markdown: 200 the Formatted
+;; styles (md-engine-styles.rkt), 210 checkboxes and image previews (md-engine-inline.rkt).
 (require "../text-lib.rkt")
 (provide register-engine-extension! engine-extensions engine-extension-names)
 
@@ -43,12 +47,12 @@
              (cons (entry name priority (if prior (entry-seq prior) seq-counter) ext)
                    (filter (lambda (e) (not (eq? (entry-name e) name))) old))))
 
-(define (sorted kind)
-  (sort (hash-ref entries kind '())
+(define (sorted kind [also '()])
+  (sort (apply append (for/list ([k (in-list (cons kind also))]) (hash-ref entries k '())))
         (lambda (a b) (or (< (entry-priority a) (entry-priority b))
                           (and (= (entry-priority a) (entry-priority b)) (< (entry-seq a) (entry-seq b)))))))
 
-(define (engine-extensions kind) (map entry-ext (sorted kind)))
+(define (engine-extensions kind #:with [also '()]) (map entry-ext (sorted kind also)))
 (define (engine-extension-names kind) (map entry-name (sorted kind)))
 
 ;; Undo is the first extension of every plain-text state; it lives in rackmac-text, so it registers here.

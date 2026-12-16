@@ -513,7 +513,12 @@
          (set! last-kind 'moved)
          (if (>= shift 0)
              (paint-rows g w specs (- H shift) H)
-             (paint-rows g w specs 0 (+ pad-y (- shift))))]
+             (paint-rows g w specs 0 (+ pad-y (- shift))))
+         ;; decorated: moved down, the row the image's bottom edge now cuts was cut elsewhere (or
+         ;; not at all) in the last frame, and racket/draw draws a cut row differently: drawn again
+         ;; where it is, as a whole frame draws it. Rows that tall (a picture, a heading) reach from
+         ;; the margin into view on the next scroll
+         (when (and decorated? (< shift 0)) (paint-rows g w specs (- H 1) H))]
         [(and blit? (eq? shift 'damage) last-specs (dirty-rows specs))
          => (lambda (dirty)
               ;; the last frame; then each row whose spec changed, and where a row was and is no more
