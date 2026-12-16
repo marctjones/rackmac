@@ -24,7 +24,7 @@
 
 ;; The note with "[ ]" and "[x]" swapped for marker snips and an image snip after the heading.
 (define (decorated)
-  (define b (new-buffer! "tasks.md" #:mode 'text-mode))
+  (define b (new-text%-tab! "tasks.md" #:mode 'text-mode))
   (send b insert source)
   (for ([m (in-list (reverse (regexp-match-positions* #rx"\\[.\\]" source)))])
     (send b insert (new marker-snip% [source (substring source (car m) (cdr m))]) (car m) (cdr m)))

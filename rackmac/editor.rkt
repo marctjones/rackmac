@@ -7,7 +7,7 @@
 (provide current-buffer set-current-buffer! current-document all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
-         new-buffer! register-tab-engine! generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
+         new-buffer! new-text%-tab! register-tab-engine! generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
          message log-message messages-buffer show-messages!
          ui-parent set-ui-parent!
          buffer-string selection-string buffer-modified?
@@ -32,6 +32,16 @@
 (define (make-tab! name)
   (define b (new buffer% [name (unique-name name)]))
   (set! buffers (append buffers (list b)))
+  b)
+
+;; A tab whose text is its own text%, never the engine's: ONLY the fixture of the tests of text%'s own
+;; features (its canvas, snips, styles, Markdown's decorations), which go when text% does (Wave G).
+;; Nothing in the app makes one: new-buffer! below is what makes tabs.
+(define (new-text%-tab! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t])
+  (define b (make-tab! name))
+  (send b set-mode! mode)
+  (send b set-shown! shown?)
+  (run-hook 'buffers-changed)
   b)
 
 ;; The tabs the app makes itself (Compare, notes, Messages, Open as Document, a backup with no file,

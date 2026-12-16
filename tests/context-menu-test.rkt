@@ -77,7 +77,7 @@
   (check-equal? (length (send menu get-items)) 1))
 
 (test-case "a popup item runs its command"
-  (define b (new-buffer! "ctx-run"))
+  (define b (new-text%-tab! "ctx-run"))
   (set-current-buffer! b)
   (send b insert "hello")
   (send b set-position 0)
@@ -87,7 +87,7 @@
   (check-equal? (send b get-end-position) 5))
 
 (test-case "enabled states: a text document with no selection dims Cut/Copy/Paste-needing items"
-  (define b (new-buffer! "ctx-enable"))
+  (define b (new-text%-tab! "ctx-enable"))
   (set-current-buffer! b)
   (send b insert "some text")
   (send b set-position 0)
@@ -97,7 +97,7 @@
   (check-equal? (enabled-map menu) (list #f #f #t #t #t) "Cut/Copy dim, Paste depends on the clipboard, Select All and Find always apply"))
 
 (test-case "enabled states: with a selection, Cut and Copy light up"
-  (define b (new-buffer! "ctx-enable-sel"))
+  (define b (new-text%-tab! "ctx-enable-sel"))
   (set-current-buffer! b)
   (send b insert "some text")
   (send b set-position 0 4)
@@ -106,7 +106,7 @@
   (check-equal? (take (enabled-map menu) 2) (list #t #t)))
 
 (test-case "a Racket document's menu includes Run Selection and Toggle Comment"
-  (define b (new-buffer! "ctx-racket"))
+  (define b (new-text%-tab! "ctx-racket"))
   (set-current-buffer! b)
   (send b set-mode! 'racket-mode)
   (send b insert "(+ 1 2)")
@@ -118,7 +118,7 @@
 ;; ---- word selection under a right-click outside the selection (RM-058) ----------------
 
 (test-case "a click outside the selection selects the word under the pointer"
-  (define b (new-buffer! "ctx-word"))
+  (define b (new-text%-tab! "ctx-word"))
   (send b insert "hello world foo")
   (send b set-position 0)                          ; no selection
   (send b context-click-at! 7)                     ; inside "world"
@@ -127,7 +127,7 @@
   (check-equal? (send b get-text 6 11) "world"))
 
 (test-case "a click right at a word's edge still selects that word"
-  (define b (new-buffer! "ctx-word-edge"))
+  (define b (new-text%-tab! "ctx-word-edge"))
   (send b insert "hello world foo")
   (send b context-click-at! 11)                    ; right after "world", before the space
   (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "world")
@@ -135,7 +135,7 @@
   (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "foo"))
 
 (test-case "a click inside the current selection leaves it alone"
-  (define b (new-buffer! "ctx-word-keep"))
+  (define b (new-text%-tab! "ctx-word-keep"))
   (send b insert "hello world foo")
   (send b set-position 0 5)                        ; "hello" selected
   (send b context-click-at! 2)                     ; inside the selection
@@ -143,7 +143,7 @@
   (check-equal? (send b get-end-position) 5))
 
 (test-case "a click outside the current selection replaces it with the word under the pointer"
-  (define b (new-buffer! "ctx-word-replace"))
+  (define b (new-text%-tab! "ctx-word-replace"))
   (send b insert "hello world foo")
   (send b set-position 0 5)                        ; "hello" selected
   (send b context-click-at! 13)                    ; outside, inside "foo"
@@ -151,7 +151,7 @@
 
 (test-case "context-click! converts device coordinates the same way (RM-058 through the canvas)"
   (define f (new frame% [label "ctx"] [width 300] [height 200]))
-  (define b (new-buffer! "ctx-device"))
+  (define b (new-text%-tab! "ctx-device"))
   (send b insert "hello world foo")
   (define c (new editor-canvas% [parent f] [editor b]))
   (send f reflow-container)
@@ -187,7 +187,7 @@
   (check-equal? (send t get-start-position) (send t get-end-position) "plain text%: no word gets selected"))
 
 (test-case "a second click at the same position selects the word; a third selects the line"
-  (define b (new-buffer! "click-word"))
+  (define b (new-text%-tab! "click-word"))
   (send b insert "hello world foo\nsecond line")
   (send b click-at! 8 1000)                        ; inside "world"
   (check-equal? (send b get-start-position) (send b get-end-position) "first click: just a caret")
@@ -198,14 +198,14 @@
                 "hello world foo\n" "third click: the whole line"))
 
 (test-case "clicks too far apart in time do not chain into a double-click"
-  (define b (new-buffer! "click-slow"))
+  (define b (new-text%-tab! "click-slow"))
   (send b insert "hello world")
   (send b click-at! 8 0)
   (send b click-at! 8 900)                         ; well past double-click-interval
   (check-equal? (send b get-start-position) (send b get-end-position)))
 
 (test-case "clicking a different position resets the streak"
-  (define b (new-buffer! "click-move"))
+  (define b (new-text%-tab! "click-move"))
   (send b insert "hello world")
   (send b click-at! 2 0)
   (send b click-at! 8 20)                          ; different position: back to a single click
@@ -214,7 +214,7 @@
 (test-case "double-click through the real (hidden) editor canvas selects the word"
   (define f (make-main-frame))
   (define canvas (main-canvas))
-  (define b (new-buffer! "click-canvas"))
+  (define b (new-text%-tab! "click-canvas"))
   (set-current-buffer! b)
   (send b insert "hello world foo")
   (send b set-position 0)
@@ -232,7 +232,7 @@
   ;; it (found live 2026-12-13). The popper is replaced, so nothing pops up here.
   (make-main-frame)
   (define canvas (main-canvas))
-  (define b (new-buffer! "ctx-canvas"))
+  (define b (new-text%-tab! "ctx-canvas"))
   (set-current-buffer! b)
   (send b insert "hello world foo")
   (define calls '())
@@ -255,7 +255,7 @@
                 '((close-tab close-other-tabs close-tabs-to-right) (copy-tab-path reveal-in-file-manager))))
 
 (define (fresh-tabs names)
-  (define bs (for/list ([n names]) (new-buffer! n)))
+  (define bs (for/list ([n names]) (new-text%-tab! n)))
   (for ([b (all-buffers)] #:unless (or (memq b bs) (messages-buffer? b))) (kill-buffer! b))
   (set-current-buffer! (car bs))
   bs)
@@ -306,7 +306,7 @@
 ;; ---- menu on-demand enabling (RM-065) ---------------------------------------------------
 
 (test-case "opening the Edit menu enables Cut/Copy only when there is a selection"
-  (define b (new-buffer! "menu-enable"))
+  (define b (new-text%-tab! "menu-enable"))
   (set-current-buffer! b)
   (send b insert "some text")
   (send b set-position 0)
@@ -320,7 +320,7 @@
   (check-true (send (menu-item-for 'copy) is-enabled?)))
 
 (test-case "File > Save disables once there is nothing to save"
-  (define b (new-buffer! "menu-save"))
+  (define b (new-text%-tab! "menu-save"))
   (set-current-buffer! b)
   (send b insert "x")
   (run-hook 'status-changed)

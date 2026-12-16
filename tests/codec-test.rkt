@@ -59,7 +59,7 @@
 
 (test-case "opening hands the codec the file's bytes; the editor never holds them raw"
   (define before loads)
-  (define b (new-buffer! "opened"))
+  (define b (new-text%-tab! "opened"))
   (send b load-path! (write-file "opened.txt" #"UPPER:SOME WORDS"))
   (check-eq? (send b get-mode) 'upper-test-mode)
   (check-equal? (send b document-text) "some words")
@@ -67,7 +67,7 @@
   (check-false (send b is-modified?)))
 
 (test-case "Save and Save As write the codec's bytes, not the editor's text"
-  (define b (new-buffer! "u" #:mode 'upper-test-mode))
+  (define b (new-text%-tab! "u" #:mode 'upper-test-mode))
   (send b insert "hello")
   (check-equal? (send b file-bytes) #"UPPER:HELLO")
   (define p (build-path dir "u.txt"))
@@ -76,17 +76,17 @@
   (check-false (send b is-modified?)))
 
 (test-case "opening: a #lang first line still beats a codec Language that claims the name"
-  (define b (new-buffer! "named"))
+  (define b (new-text%-tab! "named"))
   (send b load-path! (write-file "manual.upr" #"#lang scribble/manual\n@title{Hi}\n"))
   (check-eq? (send b get-mode) 'scribble-mode)
   (check-equal? (send b document-text) "#lang scribble/manual\n@title{Hi}\n" "decoded and inserted, not loaded by the codec")
-  (define c (new-buffer! "named2"))
+  (define c (new-text%-tab! "named2"))
   (send c load-path! (write-file "other.upr" #"anything"))
   (check-eq? (send c get-mode) 'named-codec-test-mode "without a #lang line the name decides")
   (check-equal? (send c document-text) "through the codec"))
 
 (test-case "a file full of null bytes that a Language claims is not locked as binary"
-  (define b (new-buffer! "z"))
+  (define b (new-text%-tab! "z"))
   (send b load-path! (write-file "archive.bin" (bytes-append #"ZIPX" (make-bytes 100 0))))
   (check-eq? (send b get-mode) 'zip-test-mode)
   (check-equal? (send b document-text) "104 bytes")
@@ -94,7 +94,7 @@
   (check-false (send b is-locked?)))
 
 (test-case "without a codec the file is the encoded text, as before"
-  (define b (new-buffer! "plain"))
+  (define b (new-text%-tab! "plain"))
   (send b load-path! (write-file "plain.txt" #"caf\351 au lait\r\n"))   ; Latin-1, CRLF
   (check-eq? (send b get-mode) 'text-mode)
   (check-equal? (send b document-text) "café au lait\n")
@@ -108,7 +108,7 @@
 
 (test-case "a backup of a codec document holds the save half's bytes and comes back through the load half"
   (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s)))
-  (define b (new-buffer! "backup" #:mode 'upper-test-mode))
+  (define b (new-text%-tab! "backup" #:mode 'upper-test-mode))
   (send b insert "unsaved words")
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
@@ -124,7 +124,7 @@
 
 (test-case "a backup of a text document still holds its text"
   (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s)))
-  (define b (new-buffer! "notes.md" #:mode 'markdown-mode))
+  (define b (new-text%-tab! "notes.md" #:mode 'markdown-mode))
   (send b insert "plain words")
   (snapshot-buffer! b)
   (check-equal? (snapshot-text (car (list-snapshots))) "plain words")
@@ -133,12 +133,12 @@
 ;; ---- items 3 and 4: document<%>, the edit version, anchors ----------------------------------
 
 (test-case "buffer% is a document<%>"
-  (define b (new-buffer! "d"))
+  (define b (new-text%-tab! "d"))
   (check-true (is-a? b document<%>))
   (check-not-exn (lambda () (send b take-focus!)) "no canvas: nothing to focus, no error"))
 
 (test-case "every edit bumps the version; styling and decoration swaps do not; anchors go stale"
-  (define b (new-buffer! "v"))
+  (define b (new-text%-tab! "v"))
   (define v0 (send b edit-version))
   (send b insert "abc")
   (check-true (> (send b edit-version) v0))
@@ -155,13 +155,13 @@
 ;; ---- item 7: read-only with a reason, strikethrough, sub/superscript, author-name -----------
 
 (test-case "a binary file opens read-only, and says why"
-  (define b (new-buffer! "bin"))
+  (define b (new-text%-tab! "bin"))
   (send b load-path! (write-file "blob.dat" (bytes 1 2 0 3 4)))
   (check-true (string? (send b read-only-reason)))
   (check-true (send b is-locked?)))
 
 (test-case "read-only with a reason locks; write access for a Language restores the lock"
-  (define b (new-buffer! "ro"))
+  (define b (new-text%-tab! "ro"))
   (send b insert "fixed")
   (send b set-read-only! "Shown for review only.")
   (check-equal? (send b read-only-reason) "Shown for review only.")
@@ -174,7 +174,7 @@
   (check-false (send b is-locked?)))
 
 (define (laid-out-note text)
-  (define b (new-buffer! "strike.md" #:mode 'markdown-mode))
+  (define b (new-text%-tab! "strike.md" #:mode 'markdown-mode))
   (send b insert text)
   (set-markdown-view! b 'formatted)
   (define fr (new frame% [label "strike"] [width 600] [height 400]))   ; never shown
