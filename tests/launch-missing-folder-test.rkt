@@ -23,4 +23,4 @@
   (check-equal? (directory-list lib) '() "no note was created")
   (check-false (directory-exists? gone))
   (check-false (regexp-match? #rx"Could not create"
-                              (send (messages-buffer) document-text 0 (send (messages-buffer) last-position)))))
+                              (buffer-string (messages-buffer)))))

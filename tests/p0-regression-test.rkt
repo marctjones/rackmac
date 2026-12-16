@@ -59,7 +59,7 @@
   (check-false (send m is-shown?))
   (check-not-eq? (current-buffer) m)
   (message "after close")
-  (check-regexp-match #rx"after close" (send (messages-buffer) get-text))
+  (check-regexp-match #rx"after close" (buffer-string (messages-buffer)))
   (check-eq? (messages-buffer) m "the same log, not a new one"))
 
 ;; ---- modes -------------------------------------------------------------------------

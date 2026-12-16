@@ -31,7 +31,7 @@
   (display-to-file body p #:exists 'truncate/replace)
   p)
 
-(define (activity) (send (messages-buffer) get-text))
+(define (activity) (buffer-string (messages-buffer)))
 (define (activity-since mark) (substring (activity) mark))
 (define (close-all!) (for ([b (all-buffers)] #:unless (messages-buffer? b)) (kill-buffer! b)))
 

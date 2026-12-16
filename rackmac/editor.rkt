@@ -63,9 +63,15 @@
 ;; The Language a tab new-buffer! makes for mode ends up in: its engine's, or mode itself.
 (define (generated-tab-mode mode) (let ([e (tab-engine-for mode)]) (if e (car e) mode)))
 (define (tab-engine-for mode)
-  (unless tab-engines-loaded?
-    (set! tab-engines-loaded? #t)
-    (dynamic-require tab-engines-module #f))
+  (case tab-engines-loaded?
+    [(#f) (set! tab-engines-loaded? 'loading)
+          (dynamic-require tab-engines-module #f)
+          (set! tab-engines-loaded? #t)
+          ;; plain text's tabs are always the engine's: never a text% by a registration gone missing
+          (unless (hash-ref tab-engines 'text-mode #f)
+            (error 'new-buffer! "the text engine's Languages did not register (lang-plain-text.rkt)"))]
+    [(loading) (error 'new-buffer! "a tab was made while the text engine was loading")]
+    [else (void)])
   (define e (hash-ref tab-engines mode #f))
   (and e ((caddr e)) (cons (car e) (cadr e))))
 
@@ -129,7 +135,13 @@
                (when (and note (not (send b read-only-reason))) (message "~a: ~a" (send b get-name) note))
                (when (send b large?)
                  (message "~a is a large file, so syntax coloring is off for it." (send b get-name)))]
-              [else (send b set-mode! (or (mode-for-path p) 'text-mode))])   ; a new file still gets its Language
+              [else
+               ;; a new file still gets its Language, in the engine when a file of it would open there
+               (define mode0 (or (mode-for-path p) 'text-mode))
+               (define engine (let ([m (claimed-engine-mode p mode0)]) (and m (tab-engine-for m))))
+               (cond [engine (send b set-mode! (car engine))
+                             ((cdr engine) b "")]
+                     [else (send b set-mode! mode0)])])
         (send b set-path! p)
         (run-hook 'after-open-file b)          ; recents.rkt (#274) records path/time/cursor here
         b)))

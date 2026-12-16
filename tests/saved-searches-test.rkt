@@ -79,7 +79,7 @@
 
 ;; ---- the commands --------------------------------------------------------------------------------
 
-(define (activity) (send (messages-buffer) get-text))
+(define (activity) (buffer-string (messages-buffer)))
 (test-case "Save Search…, Saved Searches…, Edit Saved Searches"
   (when (file-exists? (saved-searches-path)) (delete-file (saved-searches-path)))
   (define before (activity))

@@ -117,7 +117,12 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define d (engine-document-of b))
-             (when (and d (not (engine-mode-name? (send b get-mode))))
+             (cond
+               ;; Plain Text chosen for a plain-text tab in the engine: it stays there, Plain Text in
+               ;; the engine (G2; plain text has no text% to go back to)
+               [(and d (eq? (send b get-mode) 'text-mode) (eq? (get-field kind d) 'plain-text))
+                (send b set-mode! plain-text-engine-mode-name)]
+               [(and d (not (engine-mode-name? (send b get-mode))))
                (define text (send d document-text))
                (define sel (send d text-selection))
                (define modified? (send d is-modified?))
@@ -133,7 +138,7 @@
                (send b rehighlight!)                 ; the new Language colored the empty text% first
                (send b set-position (car sel) (cdr sel))
                (send b set-modified modified?)
-               (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
+               (run-hook 'buffers-changed)])))      ; frame.rkt shows the canvas in the view's place
 
 ;; ---- the Language -------------------------------------------------------------------------------
 

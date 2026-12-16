@@ -5,7 +5,7 @@
 (require racket/class racket/gui/base racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "input.rkt" "theme.rkt" "fileio.rkt" "platform.rkt"
          "doc-text.rkt" "paste-dispatch.rkt" "document.rkt")
-(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer!)
+(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-mode)
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
 ;; or #f to keep text-mode: (path -> mode name or #f). The new engine's Language sets it while its
@@ -18,6 +18,10 @@
 ;; TEXT-ENGINE-DESIGN §8, Phase 4, F0).
 (define engine-claimer (lambda (path mode) #f))
 (define (set-engine-claimer! proc) (set! engine-claimer proc))
+;; The engine Language that takes a file of Language mode0 at path, or #f: what load-path! asks, and
+;; what editor.rkt's open-file! asks for a file that does not exist yet.
+(define (claimed-engine-mode path mode0)
+  (if (eq? mode0 'text-mode) (plain-text-claimer path) (engine-claimer path mode0)))
 
 ;; Documents longer than this many characters open without syntax coloring (it re-lexes the
 ;; whole document after edits, which gets slow). A parameter so tests can lower it.
@@ -290,7 +294,7 @@
       (define mode0 (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
       ;; plain text, not binary, that another engine's Language may take (its codec reads the bytes)
       (define taken (and (not c) (not (eq? enc 'binary))
-                         (let ([m (if (eq? mode0 'text-mode) (plain-text-claimer p) (engine-claimer p mode0))])
+                         (let ([m (claimed-engine-mode p mode0)])
                            (and m (mode-codec m) m))))
       (define mode (or taken mode0))
       (define c* (or c (and taken (mode-codec taken))))

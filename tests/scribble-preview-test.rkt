@@ -25,7 +25,7 @@
   p)
 (define good "#lang scribble/base\n@title{Minutes}\nAgreed.\n")
 
-(define (activity) (send (messages-buffer) get-text))
+(define (activity) (buffer-string (messages-buffer)))
 (define (activity-since mark) (substring (activity) mark))
 
 ;; Starts the build and waits for its result to reach the GUI thread.
