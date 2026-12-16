@@ -10,7 +10,8 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
-         "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt"
+         "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt" "../rackmac/command.rkt"
+         (only-in "../rackmac/md-fold.rkt")   ; the View menu's commands, which fold in the engine too
          "../rackmac/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-folds.rkt"
@@ -327,6 +328,23 @@
   (check-equal? (fm d) '(open))
   (check-equal? (length (folds d)) 1 "the section stays folded")
   (check-equal? (text-of d) fsource)
+  (kill-buffer! b))
+
+(test-case "the View menu's commands fold in the engine; Collapse All and Expand All are there too"
+  (define-values (b d) (note source))
+  (for ([c '(collapse-section expand-section collapse-all-sections expand-all-sections)])
+    (check-true (command-enabled? (find-command c)) (format "~a applies to a note in the engine" c)))
+  (send d set-position (car (at-text "First")))
+  (run-command 'collapse-section)
+  (check-equal? (folds d) (list (cons (cdr (at-text "# One")) (- (car (at-text "# Two")) 1))))
+  (run-command 'expand-section)
+  (check-equal? (folds d) '())
+  (run-command 'collapse-all-sections)
+  (check-equal? (length (folds d)) 2)
+  (run-command 'expand-all-sections)
+  (check-equal? (folds d) '())
+  (check-false (send d can-undo?))
+  (check-false (send d is-modified?))
   (kill-buffer! b))
 
 (setting-set! 'text-engine-markdown #f #:save? #f)

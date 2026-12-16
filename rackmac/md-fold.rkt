@@ -19,7 +19,9 @@
 (require racket/class racket/gui/base racket/list
          "doc-text.rkt" "hook.rkt" "command.rkt" "editor.rkt" "md-style.rkt" "md-view.rkt"
          "md-view-commands.rkt" "md-outline.rkt" "document-kind.rkt"
-         (rename-in "ui/tokens.rkt" [token color-token]))
+         (rename-in "ui/tokens.rkt" [token color-token])
+         ;; Markdown in the engine (F2): the commands below fold there too, by decorations
+         (prefix-in engine: "text-engine/md-engine-folds.rkt"))
 (provide fold-snip% fold-snip? fold-snips collapse-section! expand-section! expand-all-folds!
          reveal-range! section-fold-range)
 
@@ -240,18 +242,39 @@
 
 ;; ---- commands ---------------------------------------------------------------------------------
 
+;; A Markdown note in the engine (Settings > Experimental; text-engine/md-engine-folds.rkt, F2): the
+;; same commands fold there with decorations. The lead allowed this one change to this text% file
+;; (TEXT-ENGINE-DESIGN §8, "F2 as built"); the text% path is as it was.
+(define (engine-note?) (and (document-open?) (engine:engine-markdown-document? (current-document))))
+
 (define-command (collapse-section)
   #:title "Collapse Section" #:menu "View" #:menu-order 26
   #:aliases ("collapse section" "fold section" "fold heading")
   #:help "Hide the body of the section the caret is in, leaving its heading and a … to click."
   #:keys/mac ("Mod-Alt-[")
-  #:when markdown-editable?
-  (collapse-section! (current-buffer)))
+  #:when (lambda () (or (markdown-editable?) (engine-note?)))
+  (if (engine-note?) (engine:collapse-section! (current-document)) (collapse-section! (current-buffer))))
 
 (define-command (expand-section)
   #:title "Expand Section" #:menu "View" #:menu-order 27
   #:aliases ("expand section" "unfold section" "unfold heading")
   #:help "Show the hidden body of the folded section on the caret's line."
   #:keys/mac ("Mod-Alt-]")
-  #:when markdown-editable?
-  (expand-section! (current-buffer)))
+  #:when (lambda () (or (markdown-editable?) (engine-note?)))
+  (if (engine-note?) (engine:expand-section! (current-document)) (expand-section! (current-buffer))))
+
+;; Every section at once: in the engine only (text% is not extended; it is to be deleted, Wave G).
+;; No keys of their own (no owner decision on them).
+(define-command (collapse-all-sections)
+  #:title "Collapse All Sections" #:menu "View" #:menu-order 28
+  #:aliases ("collapse all" "fold all" "collapse all headings")
+  #:help "Hide the body of every section, leaving the headings and a … to click on each."
+  #:when engine-note?
+  (engine:collapse-all-sections! (current-document)))
+
+(define-command (expand-all-sections)
+  #:title "Expand All Sections" #:menu "View" #:menu-order 29
+  #:aliases ("expand all" "unfold all" "expand all headings")
+  #:help "Show the hidden body of every folded section."
+  #:when engine-note?
+  (engine:expand-all-sections! (current-document)))

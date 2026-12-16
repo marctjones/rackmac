@@ -2292,13 +2292,14 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   extensions' effects to its end. `fold-section-transaction` and its siblings are pure. Folding is never an edit:
   no undo step, the tab stays unmodified.
 
-  **Tests: `tests/text-engine-f2-folds-test.rkt`, 21 cases**, on notes opened in the engine with the setting on.
+  **Tests: `tests/text-engine-f2-folds-test.rkt`, 22 cases**, on notes opened in the engine with the setting on.
   Everything `fold-test.rkt` and `front-matter-fold-test.rkt` check, through the document and a view:
   - collapse, save, copy and search; the caret never inside; Find opens and selects the match; Expand and a click;
     a parent's fold holding its child; a stale heading; typing in the heading; an empty section;
   - the summary; opening and closing by click; re-summarizing; Find opening the block; a block being typed; broken
     fences; no front matter; both kinds together;
-  - Collapse All and Expand All, and the fold field's `unfold-effect` on plain text.
+  - Collapse All and Expand All; the four View commands run on a note in the engine; the fold field's
+    `unfold-effect` on plain text.
 
   **Folds survive edits.** An edit inside a fold grows it, and Undo and Redo map it back and forth. An edit before
   a fold moves it and one after leaves it. Undoing an edit made before the fold existed, which reaches inside it,
@@ -2306,21 +2307,27 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   is left behind; the front matter closes again, summarized from the backup, and one Undo returns the file's text
   with its own summary.
 
-  **Not done: three things that need the lead.**
-  1. *The commands.* The engine tab's mode is `markdown-engine-mode`, so `md-fold.rkt`'s Collapse Section and
-     Expand Section (`#:when markdown-editable?`) are disabled there. Engine commands with the same titles would
-     show twice in the View menu, fight over ⌥⌘[ and ⌥⌘], and collide in the palette, which looks commands up by
-     title (`ui/palette.rkt`). So none are registered yet. Proposed: the two `define-command`s in `md-fold.rkt`
-     widen their `#:when` to an engine Markdown document (`engine-markdown-document?`) and call this file's
-     functions, with Collapse All Sections and Expand All Sections beside them (View 28 and 29). That is a
-     `text%` file, so it waits for the lead's word.
-  2. *A core change: the gutter disclosure.* The view draws nothing in the left margin and sends it no clicks.
-     It belongs with F0b's `line` decorations ("a label in a left margin"), plus a click route for them. The
-     drawing (a ▸ or ▾ beside a heading that has a section) can then be a `line` kind registered here.
-  3. *A core change: effects from a click.* A kind's `#:click` returning effects as well as edits would replace
-     the state-lookup workaround above. Also, `md-fold.rkt`'s own `'reveal-range` handler calls `find-first-snip`
-     on whatever document it gets, so in any engine tab each Find step logs an error (`run-hook` catches it). It
-     needs a `text%` guard.
+  **The commands, and the one `text%` file changed.** The engine tab's mode is `markdown-engine-mode`, so
+  `md-fold.rkt`'s Collapse Section and Expand Section (`#:when markdown-editable?`) were disabled there. Engine
+  commands with the same titles would show twice in the View menu, fight over ⌥⌘[ and ⌥⌘], and collide in the
+  palette, which looks commands up by title. So, by the lead's leave (2026-12-16; a narrow exception to "`md-*.rkt`
+  read-only until F4"), **`md-fold.rkt`'s two `define-command`s changed and nothing else in it.**
+  - Their `#:when` also holds for a note in the engine, and there they call this file's `collapse-section!` and
+    `expand-section!`. The `text%` path is as it was.
+  - New beside them: **Collapse All Sections** and **Expand All Sections** (View, 28 and 29), with no keys (no
+    owner decision on keys). They work in the engine only, since `text%` is not extended, so they are dimmed on a
+    `text%` note.
+  - Goldens updated: `menu-snapshot-test.rkt` and `menu-kinds-test.rkt`.
+
+  **Left for F0b** (on its row in the plan):
+  1. *The gutter disclosure.* The view draws nothing in the left margin and sends it no clicks. Once F0b gives the
+     margin a drawn, clickable decoration, the ▸ or ▾ beside a heading that has a section is a kind registered
+     here. Until then, folding is by command, and unfolding by command, a click on the "…" or Find.
+  2. *Effects from a click.* A kind's `#:click` returning effects as well as edits would replace the workaround
+     above, which is marked in the file ("Clicks", `click-with`).
+  3. *Find in an engine tab.* `md-fold.rkt`'s own `'reveal-range` handler calls `find-first-snip` on whatever
+     document it gets, so each Find step in an engine tab logs an error (`run-hook` catches it). It is outside
+     the lead's exception, so it is left; it goes when `md-fold.rkt` does.
 
   Images: `racket tools/window-render.rkt --set text-engine-markdown`, light and dark, show the front-matter
   summary. A copy of `render-window!` with a hook that folds "## Repairs" after opening shows the pill.

@@ -284,7 +284,7 @@
 (add-hook! 'reveal-range (lambda (d from to) (when (engine-markdown-document? d) (reveal-range! d from to))))
 
 ;; ---- clicks --------------------------------------------------------------------------------------
-;; A kind's click may only return edits to the text (view-kinds.rkt). An unfold changes none, so the
+;; A WORKAROUND until F0b lets a kind's #:click return effects (PLAN-2026-12-13, F0b's row). A kind's click may only return edits to the text (view-kinds.rkt). An unfold changes none, so the
 ;; click finds the document whose state is the one clicked (the view's, at the click), dispatches
 ;; its own transaction there, and returns an edit that changes nothing: the view then dispatches an
 ;; empty change (no undo step) and leaves the caret where this put it.
