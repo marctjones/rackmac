@@ -38,7 +38,8 @@
          (prefix-in x: "text-engine/ext-transactions.rkt")
          (prefix-in s: "text-engine/structure.rkt")
          (only-in "text-engine/structure-install.rkt" install-structure-provider!)
-         (only-in "md-doc.rkt" current-md-document)
+         (only-in "md-style.rkt" markdown-parser-document)
+         (only-in "markdown-lib.rkt" parse-document all-extensions [document-text md-document-text])
          (only-in "mode.rkt" mode-local)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
@@ -661,8 +662,14 @@
        [(and old (eq? (vector-ref old 0) p) (string=? (vector-ref old 1) str)) (vector-ref old 2)]
        [else
         (define st (if (eq? p s:markdown-structure-provider)
-                       ;; the Formatted view's parse when it matches the text, else a fresh one
-                       (s:markdown-document-structure (current-md-document x))
+                       ;; the Formatted view's parse when it matches the text, else a fresh one: the
+                       ;; Source view does not keep md-style.rkt's parse live, so after an edit made
+                       ;; there it is stale, and a note that opened in Source never had one (#f)
+                       (s:markdown-document-structure
+                        (let ([cached (markdown-parser-document x)])
+                          (if (and cached (string=? (md-document-text cached) str))
+                              cached
+                              (parse-document str #:extensions all-extensions))))
                        (s:text-structure p (string->text str))))
         (hash-set! text%-structures x (vector p str st))
         st])]))
