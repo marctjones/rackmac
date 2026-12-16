@@ -26,7 +26,7 @@
     (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-render~a" 'directory))))))
 (require 'no-front)
 
-(require racket/class racket/gui/base racket/path racket/list racket/cmdline racket/string
+(require racket/class racket/gui/base racket/path racket/list racket/cmdline racket/string racket/file
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
@@ -164,6 +164,8 @@
      [("--setting") v "Set View > Editor Theme to system, light or dark, as a person would, instead of forcing --theme"
                     (set! setting (string->symbol v)) (set! theme setting)]
      #:args fs fs))
+  ;; AppKit's writeToFile: fails silently into a missing folder
+  (make-directory* out)
   (when settings?
     (define file (build-path out (format "settings-~a.png" theme)))
     (render-settings! file #:theme theme)

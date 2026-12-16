@@ -56,13 +56,23 @@
     ;; size-add cannot be negative), on the sunk paper
     [(code code-block) (with #:size (document-style-size 'code) #:face 'mono #:bg 'line-highlight)]
     [(front-matter) (with #:size (document-style-size 'code) #:face 'mono #:fg 'text-2)]
+    ;; a pipe table (UI-DESIGN §2.2): the mono face at the code size, so the columns that Tab
+    ;; aligns with spaces (md-tables.rkt) line up; stack->fx keeps every character in it that size
+    [(table) (with #:size (document-style-size 'code) #:face 'mono)]
     [(link wiki-link image) (with #:fg 'accent #:underline 'on)]
     [(tag) (with #:fg 'accent)]
     [(quote html task-done) (with #:fg 'text-2)]
     [(task-cancelled) (with #:fg 'text-disabled)]
     [else f]))                ; link-dest, date: markup only; strike: painted (md-strike.rkt)
 
-(define (stack->fx roles) (for/fold ([f plain]) ([r (in-list roles)]) (apply-role f r)))
+;; In a table every character keeps the table's size: the pipes and delimiter row are markup,
+;; which is drawn smaller elsewhere, and a code span is a little smaller again; either would
+;; make a column narrower than the spaces that align it.
+(define (stack->fx roles)
+  (define f (for/fold ([f plain]) ([r (in-list roles)]) (apply-role f r)))
+  (if (memq 'table roles)
+      (struct-copy fx f [size (fx-size (apply-role plain 'table))])
+      f))
 
 (define (fx->delta f)
   (define d (make-object style-delta%))
@@ -142,7 +152,7 @@
     (lambda ()
       (define base-name (send b default-style-name))
       (send b change-style (send editor-style-list find-named-style base-name) 0 'end)
-      (apply-runs! b (style-runs doc) base-name #:skip-base? #t)
+      (apply-runs! b (with-table-roles (style-runs doc) (table-spans doc)) base-name #:skip-base? #t)
       (apply-margins! b doc 0 (send b last-position))))
   (run-hook 'document-restyled b 0 (send b last-position)))
 
@@ -209,10 +219,11 @@
   (define regions
     (for/list ([r (in-list (report-regions report))])
       (cons (min last (car r)) (min last (cdr r)))))
+  (define tables (table-spans doc))
   (with-styling b
     (lambda ()
       (for ([r (in-list regions)])
-        (apply-runs! b (style-runs doc #:start (car r) #:end (cdr r)) base-name)
+        (apply-runs! b (with-table-roles (style-runs doc #:start (car r) #:end (cdr r)) tables) base-name)
         (apply-margins! b doc (car r) (cdr r)))))
   (for ([r (in-list regions)]) (run-hook 'document-restyled b (car r) (cdr r))))
 
@@ -239,6 +250,36 @@
 
 ;; One change-style per stretch of runs that resolve to the same style. After a reset to the
 ;; base style, runs without roles need nothing.
+;; Pipe tables have no role of their own in style-runs (rackmac-markdown's vocabulary is shared
+;; with the HTML exporter and the engine's mark styles), so here every run inside a table block
+;; gets an outermost 'table role, split where a run crosses a table's edge.
+(define (table-spans doc)
+  (for/list ([l (in-list (block-layouts doc))] #:when (eq? (layout-kind l) 'table))
+    (cons (layout-start l) (layout-end l))))
+
+(define (with-table-roles runs spans)
+  (if (null? spans)
+      runs
+      (let loop ([rs runs] [spans spans] [acc '()])
+        (cond
+          [(null? rs) (reverse acc)]
+          [else
+           (define r (car rs))
+           (define s (run-start r)) (define e (run-end r))
+           (define spans* (let skip ([sp spans]) (if (and (pair? sp) (<= (cdr (car sp)) s)) (skip (cdr sp)) sp)))
+           (cond
+             [(or (null? spans*) (<= e (car (car spans*)))) (loop (cdr rs) spans* (cons r acc))]
+             [else
+              (define ts (car (car spans*))) (define te (cdr (car spans*)))
+              (cond
+                [(< s ts)          ; the part before the table, then the rest
+                 (loop (list* (run s ts (run-roles r) (run-node r)) (run ts e (run-roles r) (run-node r)) (cdr rs))
+                       spans* acc)]
+                [(> e te)          ; the part inside, then the rest after it
+                 (loop (list* (run s te (run-roles r) (run-node r)) (run te e (run-roles r) (run-node r)) (cdr rs))
+                       spans* acc)]
+                [else (loop (cdr rs) spans* (cons (run s e (cons 'table (run-roles r)) (run-node r)) acc))])])]))))
+
 (define (apply-runs! b runs base-name #:skip-base? [skip-base? #f])
   (define base (send editor-style-list find-named-style base-name))
   (let loop ([rs runs] [cur #f] [from 0] [to 0])

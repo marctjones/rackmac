@@ -184,3 +184,55 @@
           (check-true (<= (hex-distance m (token-hex 'text-2 app)) 12) (format "~a: ~a" (name-of "markup color" app scale) m)))
         (check-true (> (hash-ref (bitmap-colors code) (token-hex 'line-highlight app) 0) 0)
                     (name-of "code background" app scale))))))
+
+;; ---- pipe tables (UI-DESIGN §2.2: a mono block, its columns aligned by Tab) -------------------
+
+(define table-note
+  (string-append
+   "Before the table.\n\n"
+   "| Party | Role      |\n"
+   "|-------|-----------|\n"
+   "| Smith | `P` **x** |\n"
+   "| Jones | Defendant |\n\n"
+   "After the table.\n"))
+
+;; Every character of [start, end) in one face and one size, and as wide as every other one:
+;; what makes the spaces Tab pads a column with line the pipes up.
+(define (table-span) (values (index-of table-note "| Party") (+ (index-of table-note "Defendant |") 11)))
+(define measure-dc (new bitmap-dc% [bitmap (make-bitmap 1 1)]))
+(define (advance b pos)
+  (define-values (w h d a) (send measure-dc get-text-extent (send b get-text pos (add1 pos)) (font-at b pos)))
+  w)
+(define (check-mono-table b start end)
+  (define size (size-at b start))
+  (define width (advance b start))
+  (for ([pos (in-range start end)] #:unless (char=? (string-ref (send b get-text pos (add1 pos)) 0) #\newline))
+    (define ch (send b get-text pos (add1 pos)))
+    (check-equal? (send (font-at b pos) get-face) mono-face (format "~s at ~a is mono" ch pos))
+    (check-equal? (size-at b pos) size (format "~s at ~a is the table's size" ch pos))
+    (check-= (advance b pos) width 0.01 (format "~s at ~a is as wide as the rest" ch pos))))
+
+(test-case "a pipe table is one mono block: cells, pipes, the delimiter row and code all one size"
+  (define b (note table-note))
+  (define-values (start end) (table-span))
+  (check-mono-table b start end)
+  (check-equal? (fg-at b start) (token-hex 'text-2) "the pipes are still markup")
+  (check-equal? (fg-at b (index-of table-note "Party")) (token-hex 'text) "cell text is text")
+  (check-equal? (send (font-at b (index-of table-note "Before")) get-face) prose-face "prose before it")
+  (check-equal? (send (font-at b (index-of table-note "After")) get-face) prose-face "prose after it")
+  (check-true (< (size-at b (index-of table-note "Party")) (size-at b (index-of table-note "Before")))
+              "the code size, a little smaller than the prose")
+  (check-equal? (send b get-text 0 'eof) table-note "styling never changes the text"))
+
+(test-case "typing keeps a table mono; a delimiter row typed under a line turns it into a table"
+  (define b (note table-note))
+  (send b insert "s" (index-of table-note "Jones |"))   ; "Joness"
+  (define-values (start end0) (table-span))
+  (check-mono-table b start (add1 end0))
+  ;; a new table, typed line by line after the last paragraph
+  (define b2 (note "Intro.\n\n"))
+  (send b2 insert "| A | B |" (send b2 last-position))
+  (check-equal? (send (font-at b2 10) get-face) prose-face
+                "a header line alone is still a paragraph")
+  (send b2 insert "\n|---|---|\n| 1 | 2 |" (send b2 last-position))
+  (check-mono-table b2 8 (send b2 last-position)))
