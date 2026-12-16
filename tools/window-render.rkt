@@ -5,7 +5,7 @@
 ;; "Status and next steps"; #508 draws a Docling page alone).
 ;;
 ;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments] [--start] [--settings]
-;;                                  [--find QUERY]
+;;                                  [--find QUERY] [--set NAME[=VALUE]] ...
 ;;                                  FILE ...
 ;;
 ;; Each file is opened as the app opens it (`open-file!`) in the real main window, which is never
@@ -15,7 +15,9 @@
 ;; and the editor in its dark theme. Named <file>-<theme>[-comments].png. --settings draws the
 ;; Settings dialog the same way, never shown, as settings-<theme>.png (the chrome's controls, §8).
 ;; --find QUERY opens the Find and Replace row, with Advanced disclosed, searching for QUERY, as
-;; <file>-<theme>-find.png (the chrome, step 2).
+;; <file>-<theme>-find.png (the chrome, step 2). --set NAME turns a boolean setting on (NAME=VALUE
+;; sets it to VALUE, read as a Racket datum) for this run only, before any file opens: for instance
+;; --set text-engine-markdown, Markdown in the new text engine (TEXT-ENGINE-DESIGN §8, Phase 4, F0).
 
 ;; First, before racket/gui loads: never take keyboard focus (rackmac/no-front.rkt).
 (module no-front racket/base
@@ -163,6 +165,10 @@
      [("--find") q "Open the Find and Replace row searching for q" (set! query q)]
      [("--setting") v "Set View > Editor Theme to system, light or dark, as a person would, instead of forcing --theme"
                     (set! setting (string->symbol v)) (set! theme setting)]
+     #:multi
+     [("--set") nv "Set a setting for this run: NAME (on) or NAME=VALUE"
+                (define m (regexp-match #rx"^([^=]+)(?:=(.*))?$" nv))
+                (setting-set! (string->symbol (cadr m)) (if (caddr m) (read (open-input-string (caddr m))) #t) #:save? #f)]
      #:args fs fs))
   ;; AppKit's writeToFile: fails silently into a missing folder
   (make-directory* out)

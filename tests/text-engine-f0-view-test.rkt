@@ -15,7 +15,7 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/text-engine/md-engine-folds.rkt" "../rackmac/text-engine/md-engine-styles.rkt"
-         "../rackmac/ui/gfx.rkt"
+         "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")
 
@@ -55,6 +55,12 @@
   (send v on-event (new mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
   (send v on-event (new mouse-event% [event-type 'left-up] [x x] [y y])))
 
+(define (count-color img role)
+  (define c (token role))
+  (define w (send img get-width)) (define h (send img get-height))
+  (define b (make-bytes (* 4 w h))) (send img get-argb-pixels 0 0 w h b)
+  (for/sum ([i (in-range 0 (bytes-length b) 4)])
+    (if (and (= (bytes-ref b (+ i 1)) (send c red)) (= (bytes-ref b (+ i 2)) (send c green)) (= (bytes-ref b (+ i 3)) (send c blue))) 1 0)))
 (define (heading-size-of n) (text-style-size (heading-text-style n)))
 (define (exact-ceiling x) (inexact->exact (ceiling x)))
 
@@ -193,6 +199,9 @@
   (check-eq? (send (seg-font title-seg) get-weight) 'bold)
   (check-eq? (seg-color title-seg) 'heading)
   (check-eq? (seg-color (first (row-segs (first rows)))) 'text-2 "the # is markup, quiet")
+  ;; a heading's style is its font, not a wash: no pixel of the match or selection colors under it
+  (define img (send v render-frame 1200 500 1.0))
+  (check-equal? (for/sum ([c (in-list '(match match-current))]) (count-color img c)) 0)
   ;; the measure: the view's font, centered
   (define-values (xi ww) (prose-wrap-width 1200 font prose-measure centered-inset))
   (check-= (lay-wrap L) ww 0.001)

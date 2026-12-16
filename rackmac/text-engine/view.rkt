@@ -391,8 +391,9 @@
         [else
          (define from (row-start (car rows)))
          (define to (or (row-next (last rows)) (text-length (lay-text L))))
+         ;; a text-style mark is the text's own font (the layout's), not a wash or an underline
          (for/list ([d (in-list (state-decorations-in (shared-doc-state doc) from (max to (add1 from))))]
-                    #:when (eq? (decoration-kind d) 'mark))
+                    #:when (and (eq? (decoration-kind d) 'mark) (not (text-style? (decoration-spec d)))))
            (list (decoration-from d) (decoration-to d) (decoration-spec d)))]))
     ;; Row r's marks, each with its style (mark-style.rkt's spec->mark-style): a mark whose spec is
     ;; 'match (Find's) is 'match-current when the selection is exactly on it. An underline stops at
