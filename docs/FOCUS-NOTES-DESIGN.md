@@ -371,6 +371,13 @@ different-counterparty trap apart (Acme/Globex, Fabrikam/Tailspin) but missed ab
 insurance certificate and "LoL" for limitation of liability. Conclusion: the 4 B model may drive the capture-time
 hint (a wrong hint costs nothing); merge suggestions wait for the on-demand model to pass the bar.
 
+`qwen3.5:9b` (7.6 GB in Ollama), same settings, two runs: **no false merges, but only 9 of 28 pairs found (32%)**.
+It is safe and timid: it missed every abbreviation ("LoL", "COI"), "Omars review" without the apostrophe, and the two
+1:1 agenda lines. Its two runs differed in one case despite temperature 0, so results need several runs. Next
+experiment, before trying a larger model: ask about **one candidate pair at a time** (as M8 does in the design, with
+embeddings proposing pairs) instead of grouping a whole list, and give the model the matter and people names; both
+should raise recall without loosening the sameness rule.
+
 ### 7.6 More model features, by tier
 
 **What a small model can be trusted with:** work whose answer is already in the text the person gave it, where a
