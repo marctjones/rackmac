@@ -22,6 +22,11 @@
 ;;   (library-index-all-tags)             -> (listof (cons/c string? exact-nonnegative-integer?))
 ;;                                           ; each tag and how many notes carry it, by name
 ;;   (library-index-notes-with-tag tag)   -> (listof index-note?)        ; case-insensitive, no "#"
+;;   (library-index-note-fields path)     -> (listof (cons/c string? (or/c string? (listof string?))))
+;;                                           ; front matter, in order (fields:, schema 2)
+;;   (library-index-note-field path key)  -> (or/c string? (listof string?) #f)   ; key any case
+;;   (library-index-notes-with-field key [value]) -> (listof index-note?) ; key, value any case
+;;   (library-index-field-values key)     -> (listof (cons/c string? exact-nonnegative-integer?))
 ;;   (library-index-links path)           -> (listof index-link?)        ; the note's outgoing links
 ;;   (library-index-links-to path)        -> (listof index-link?)        ; backlinks: links in OTHER
 ;;       notes that reach `path` -- a Markdown link whose resolved path is it, or a [[wiki link]]
@@ -103,6 +108,7 @@
          (struct-out index-task) (struct-out index-date) (struct-out index-hit)
          library-index-note library-index-notes library-index-headings
          library-index-note-tags library-index-all-tags library-index-notes-with-tag
+         library-index-note-fields library-index-note-field library-index-notes-with-field library-index-field-values
          library-index-links library-index-links-to library-index-resolve-wiki
          library-index-tasks library-index-dates library-index-search library-index-search-paths library-index-ready?
          ;; the app's index
@@ -114,7 +120,7 @@
          library-index-remove-file! library-index-indexed-path?
          library-index-schema-version library-index-max-bytes)
 
-(define library-index-schema-version 1)
+(define library-index-schema-version 2)   ; 2: front-matter fields (PLATFORM-DESIGN G3, M2)
 (define library-index-max-bytes (make-parameter (* 4 1024 1024)))
 (define batch-size 250)                     ; files per transaction in a reconcile
 
@@ -160,6 +166,11 @@
        pos INTEGER, line INTEGER)"
     "CREATE TABLE dates (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        date TEXT NOT NULL, keyword TEXT, pos INTEGER, line INTEGER, context TEXT)"
+    ;; one row per value: a list field has a row per item (is_list 1), in order (seq)
+    "CREATE TABLE fields (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+       key TEXT NOT NULL COLLATE NOCASE, value TEXT NOT NULL COLLATE NOCASE, is_list INTEGER NOT NULL, seq INTEGER NOT NULL)"
+    "CREATE INDEX fields_file ON fields(file_id)"
+    "CREATE INDEX fields_key ON fields(key, value)"
     "CREATE INDEX headings_file ON headings(file_id)"
     "CREATE INDEX tags_file ON tags(file_id)"
     "CREATE INDEX tags_tag ON tags(tag)"
@@ -275,6 +286,7 @@
     (insert-link . "INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     (insert-task . "INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     (insert-date . "INSERT INTO dates VALUES (?, ?, ?, ?, ?, ?)")
+    (insert-field . "INSERT INTO fields VALUES (?, ?, ?, ?, ?)")
     (insert-fts . "INSERT INTO fts (rowid, title, body) VALUES (?, ?, ?)")
     (stamp . "SELECT mtime, size FROM files WHERE path = ?")))
 
@@ -325,6 +337,11 @@
     (for ([d (in-list (note-facts-dates facts))])
       (w-exec idx 'insert-date id (date-fact-date d) (nullable (date-fact-keyword d)) (date-fact-pos d)
               (date-fact-line d) (date-fact-context d)))
+    (for ([kv (in-list (note-facts-fields facts))] [seq (in-naturals)])
+      (define v (cdr kv))
+      (if (list? v)
+          (for ([item (in-list v)]) (w-exec idx 'insert-field id (car kv) item 1 seq))
+          (w-exec idx 'insert-field id (car kv) v 0 seq)))
     (when (library-index-fts? idx)
       (w-exec idx 'insert-fts id (note-facts-title facts) (or text "")))))
 
@@ -431,7 +448,7 @@
   (reading idx '()
            (lambda (r)
              (query-list r "SELECT t.tag FROM tags t JOIN files f ON f.id = t.file_id WHERE f.path = ?
-                            GROUP BY t.tag ORDER BY min(coalesce(t.pos, -1))" (key-of p)))))
+                            GROUP BY t.tag ORDER BY min(coalesce(t.pos, -1)), min(t.rowid)" (key-of p)))))
 
 (define (library-index-all-tags #:index [idx (current-library-index)])
   (reading idx '()
@@ -445,6 +462,46 @@
            (lambda (r)
              (map row->note (query-rows r (string-append "SELECT DISTINCT " note-cols " FROM files f JOIN tags t ON t.file_id = f.id
                                                           WHERE t.tag = ? ORDER BY f.title, f.path") t)))))
+
+;; Front matter: (cons key value) in the note's order, value a string or a list of strings, as the
+;; note wrote it (key case as written). An empty list field is not stored, so it reads as absent.
+(define (library-index-note-fields p #:index [idx (current-library-index)])
+  (reading idx '()
+           (lambda (r)
+             (define rows (query-rows r "SELECT x.key, x.value, x.is_list, x.seq FROM fields x JOIN files f ON f.id = x.file_id
+                                         WHERE f.path = ? ORDER BY x.seq, x.rowid" (key-of p)))
+             (let loop ([rows rows] [acc '()])
+               (cond
+                 [(null? rows) (reverse acc)]
+                 [(= 1 (vector-ref (car rows) 2))
+                  (define seq (vector-ref (car rows) 3))
+                  (define-values (same rest) (splitf-at rows (lambda (v) (= (vector-ref v 3) seq))))
+                  (loop rest (cons (cons (vector-ref (car rows) 0) (map (lambda (v) (vector-ref v 1)) same)) acc))]
+                 [else (loop (cdr rows) (cons (cons (vector-ref (car rows) 0) (vector-ref (car rows) 1)) acc))])))))
+
+;; The value of one front-matter field (key without regard to case), or #f.
+(define (library-index-note-field p key #:index [idx (current-library-index)])
+  (for/or ([kv (in-list (library-index-note-fields p #:index idx))]) (and (string-ci=? (car kv) key) (cdr kv))))
+
+;; Notes whose front matter has `key` (without regard to case); with `value`, only those where it is
+;; that value or, for a list, one of its items (without regard to case either). By title.
+(define (library-index-notes-with-field key [value #f] #:index [idx (current-library-index)])
+  (reading idx '()
+           (lambda (r)
+             (map row->note
+                  (if value
+                      (query-rows r (string-append "SELECT DISTINCT " note-cols " FROM files f JOIN fields x ON x.file_id = f.id
+                                                    WHERE x.key = ? AND x.value = ? ORDER BY f.title, f.path") key value)
+                      (query-rows r (string-append "SELECT DISTINCT " note-cols " FROM files f JOIN fields x ON x.file_id = f.id
+                                                    WHERE x.key = ? ORDER BY f.title, f.path") key))))))
+
+;; Every value a field takes across the Library, with how many notes carry it, by value.
+(define (library-index-field-values key #:index [idx (current-library-index)])
+  (reading idx '()
+           (lambda (r)
+             (for/list ([v (in-list (query-rows r "SELECT min(value), count(DISTINCT file_id) FROM fields WHERE key = ?
+                                                   GROUP BY value ORDER BY value" key))])
+               (cons (vector-ref v 0) (vector-ref v 1))))))
 
 (define link-cols "f.path, l.kind, l.target, l.heading, l.resolved, l.pos, l.line, l.context")
 (define (row->link v)

@@ -1,9 +1,11 @@
 #lang racket/base
 ;; Linked From (#305 backlinks-panel) and Tags (#296 tags): the rows over a small Library, that
 ;; they follow a save (live after save), what choosing a row does, and the sidebar showing them.
+;; Tags is a built-in extension (rackmac/ext/tags.rkt) since G3: loaded here as the app loads it,
+;; its names reached through the extension namespace (tests/tags-ext-test.rkt tests the extension).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path
-         "../rackmac/library/index.rkt" "../rackmac/library/linked-from.rkt" "../rackmac/library/tags-section.rkt"
+(require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path racket/runtime-path
+         "../rackmac/library/index.rkt" "../rackmac/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
          "../rackmac/library/sidebar.rkt" "../rackmac/library/folders.rkt"
          "../rackmac/ui/outline.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt")
 
@@ -26,6 +28,13 @@
 (enable-library-index! #:file 'memory)
 (check-true (library-index-wait!))
 (define idx (current-library-index))
+(void (load-builtin-extensions!))
+(define-runtime-path tags-file "../rackmac/ext/tags.rkt")
+(define (ext-ref name) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require tags-file name)))
+(define (tag-rows) ((ext-ref 'tag-rows)))
+(define (open-tag! t) ((ext-ref 'open-tag!) t))
+(define choose-tagged-note (ext-ref 'choose-tagged-note))
+(define (tag-labels-ci rows) (map (lambda (r) (string-foldcase (car (row-cells r)))) rows))
 
 (define (labels rows) (map outline-row-label rows))
 (define (labels-ci rows) (map string-foldcase (labels rows)))   ; a tag shows in the case it was first indexed
@@ -59,16 +68,16 @@
   (check-equal? (send (current-buffer) get-start-position) (caar (regexp-match-positions #rx"Smith matter" (send (current-buffer) document-text)))))
 
 (test-case "Tags: every tag once, without regard to case, with the notes that carry it; not from code"
-  (check-equal? (labels-ci (tag-rows #:index idx)) '("#billing  2" "#client  1") "#Billing and #billing are one tag")
+  (check-equal? (tag-labels-ci (tag-rows)) '("#billing  2" "#client  1") "#Billing and #billing are one tag")
   (check-equal? (map index-note-title (library-index-notes-with-tag "BILLING" #:index idx)) '("Letter" "Smith matter"))
   (check-equal? (library-index-notes-with-tag "nottag" #:index idx) '() "a # inside a code span is not a tag"))
 
 (test-case "choosing a tag opens its note, or asks among several"
-  (open-tag! "Client" #:index idx)
+  (open-tag! "Client")
   (check-equal? (path->string (send (current-buffer) get-path)) (path-of "Smith Matter.md"))
   (define asked #f)
   (parameterize ([choose-tagged-note (lambda (tag ns) (set! asked (map index-note-title ns)) (path-of "Letter.md"))])
-    (open-tag! "billing" #:index idx))
+    (open-tag! "billing"))
   (check-equal? asked '("Letter" "Smith matter"))
   (check-equal? (path->string (send (current-buffer) get-path)) (path-of "Letter.md")))
 

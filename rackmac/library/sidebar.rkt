@@ -9,12 +9,24 @@
 ;; document's headings; its data comes from rackmac/library/outline.rkt and its painted list from
 ;; rackmac/ui/outline.rkt (headings are never foldable, so it is not another bench-list%).
 ;;
+;; Sections from extensions (PLATFORM-DESIGN §10.2, gap G2, the smallest host): a panel registered
+;; with `#:place 'sidebar` (rackmac/panel.rkt) and a list view is a section here, between Folders and
+;; the Outline, in registration order: a header with the panel's title that collapses (keyed by the
+;; panel's name in `library-collapsed-sections`), and its rows in the same painted list as the
+;; Outline (ui/outline.rkt), one line per row (cells joined by two spaces; children indented), or
+;; the view's #:empty text. Return, a click or a double-click runs the panel's default action on the
+;; row. Rows are asked for again after each hook the view's #:refresh-on names and whenever the
+;; sidebar refreshes. A section comes and goes with its panel ('panels-changed), so it unloads with
+;; its extension. Not yet (§10.2 items 2-5): other actions, a context menu, #:order, and drawing
+;; with bench-table% (panels.rkt's make-sidebar-panel-view, still unused here).
+;;
 ;; Refresh: a rescan when the window is activated, after our own saves and after our own file
 ;; actions, and on 'library-changed from rackmac/library/watch.rkt (#303) when something
 ;; outside Rackmac adds, renames or removes a file or folder.
 (require racket/class racket/gui/base racket/list racket/path racket/file racket/string
          "folders.rkt" "recents.rkt" "open-recent.rkt" "outline.rkt"
-         "linked-from.rkt" "tags-section.rkt"          ; #305 Linked From, #296 Tags
+         "linked-from.rkt"                             ; #305 Linked From
+         "../panel.rkt"                                ; 'sidebar panels: extension sections
          "../command.rkt" "../commands.rkt" "../editor.rkt" "../frame.rkt" "../hook.rkt"
          "../settings.rkt" "../platform.rkt" "../input.rkt" "../context-menu.rkt" "../owner.rkt"
          "../ui/sidebar.rkt" "../ui/outline.rkt" "../ui/context-menu.rkt" "../buffer-caret.rkt")
@@ -276,6 +288,9 @@
 
 (define recent-shown-count 10)
 
+;; A section hosted for a 'sidebar panel: its panel, header, list and the hooks it added (name . proc).
+(struct hosted (name panel header list [hooks #:mutable]))
+
 (define sidebar-panel%
   (class horizontal-panel%
     (init [width (setting-ref 'library-width)])
@@ -310,20 +325,71 @@
     (define outline-list (new outline-list% [parent column]
                               [on-activate (lambda (r how) (outline-activate! r))]))
 
-    ;; Tags (#296) and Linked From (#305): the index's tags with their counts, and the notes that link
-    ;; to this one. Both are painted lists of their own, like the Outline, and stay short (they
-    ;; scroll) so the Outline keeps the room.
-    (define tags-header (new section-header% [parent column] [label "Tags"]
-                             [on-toggle (lambda () (toggle-section! 'tags))]))
-    (define tags-list (new outline-list% [parent column]
-                           [on-activate (lambda (r how) (let ([t (tag-row-name r)]) (when t (open-tag! t))))]))
+    ;; Linked From (#305): the notes that link to this one. A painted list of its own, like the
+    ;; Outline, kept short (it scrolls) so the Outline keeps the room. Tags (#296) is now an
+    ;; extension's section (rackmac/ext/tags.rkt), hosted below.
     (define linked-header (new section-header% [parent column] [label "Linked From"]
                                [on-toggle (lambda () (toggle-section! 'linked-from))]))
     (define linked-list (new outline-list% [parent column]
                              [on-activate (lambda (r how) (let ([d (outline-row-data r)]) (when d (open-linked! d))))]))
-    (for ([l (list tags-list linked-list)]) (send l stretchable-height #f))
+    (send linked-list stretchable-height #f)
 
-    (define/public (get-tags-list) tags-list)
+    ;; ---- sections from 'sidebar panels (the host; see the header) ----
+    ;; In registration order (hosted, below the class).
+    (define sections '())
+    (define/public (hosted-section-names) (map hosted-name sections))
+    (define/public (get-section-list name)
+      (define h (findf (lambda (h) (eq? (hosted-name h) name)) sections))
+      (and h (hosted-list h)))
+    ;; Tags kept its accessor (tests, tools): the hosted Tags section's list, or #f before it loads.
+    (define/public (get-tags-list) (get-section-list 'tags))
+
+    (define (make-section p)
+      (define name (panel-name p))
+      (define header (new section-header% [parent column] [label (panel-title p)]
+                          [on-toggle (lambda () (toggle-section! name))]))
+      (define h #f)
+      (define lst (new outline-list% [parent column]
+                       [on-activate (lambda (r how) (let ([pr (outline-row-data r)]) (when pr (run-default! h pr))))]))
+      (send lst stretchable-height #f)
+      (set! h (hosted name p header lst '()))
+      (set-hosted-hooks! h (for/list ([hook (in-list (view-refresh-on (panel-view p)))])
+                             (define proc (lambda args (refresh-section! h)))
+                             (add-hook! hook proc)
+                             (cons hook proc)))
+      h)
+    (define (drop-section! h)
+      (for ([n+p (in-list (hosted-hooks h))]) (remove-hook! (car n+p) (cdr n+p)))
+      ;; taken out of the column for good (a collapsed list is already out of it; never re-added)
+      (send column change-children (lambda (cs) (remq* (list (hosted-header h) (hosted-list h)) cs))))
+
+    ;; The sections, made to match the registered 'sidebar panels that have a list view.
+    (define/public (sync-sections!)
+      (define wanted (filter (lambda (p) (eq? (view-kind (panel-view p)) 'list)) (panels-for-place 'sidebar)))
+      (define keep (for/list ([p (in-list wanted)])
+                     (or (findf (lambda (h) (eq? (hosted-panel h) p)) sections) (make-section p))))
+      (for ([h (in-list sections)] #:unless (memq h keep)) (drop-section! h))
+      (define fresh (filter (lambda (h) (not (memq h sections))) keep))
+      (set! sections keep)
+      (layout-sections!)
+      (for ([h (in-list fresh)]) (refresh-section! h)))
+
+    (define (refresh-section! h)
+      (define v (panel-view (hosted-panel h)))
+      (define rows (with-handlers ([exn:fail? (lambda (e) (report-error! (hosted-name h) e) '())]) ((view-rows v))))
+      (send (hosted-list h) set-rows!
+            (if (null? rows)
+                (list (empty-outline-row (view-empty v)))
+                (for/list ([d+r (in-list (flatten-rows rows))])
+                  (heading-row (add1 (car d+r)) (string-join (row-cells (cdr d+r)) "  ") (cdr d+r)))))
+      (fit-short! (hosted-list h)))
+    (define/public (refresh-sections!) (for-each refresh-section! sections))
+
+    (define (run-default! h r)
+      (define a (findf panel-action-default? (panel-actions (hosted-panel h))))
+      (when (and a ((panel-action-enabled? a) r))
+        (with-handlers ([exn:fail? (lambda (e) (report-error! (hosted-name h) e))])
+          ((panel-action-proc a) r))))
     (define/public (get-linked-list) linked-list)
     (define/public (get-filter-row) filter-row)
     (define/public (get-recent-list) recent-list)
@@ -340,15 +406,16 @@
       (send recent-header set-collapsed! (and (collapsed? 'recent) #t))
       (send folders-header set-collapsed! (and (collapsed? 'folders) #t))
       (send outline-header set-collapsed! (and (collapsed? 'outline) #t))
-      (send tags-header set-collapsed! (and (collapsed? 'tags) #t))
+      (for ([h (in-list sections)]) (send (hosted-header h) set-collapsed! (and (collapsed? (hosted-name h)) #t)))
       (send linked-header set-collapsed! (and (collapsed? 'linked-from) #t))
       (send column change-children
             (lambda (cs) (append (list filter-row recent-header)
                                  (if (collapsed? 'recent) '() (list recent-list))
                                  (list folders-header)
                                  (if (collapsed? 'folders) '() (list folders-list))
-                                 (list tags-header)
-                                 (if (collapsed? 'tags) '() (list tags-list))
+                                 (append* (for/list ([h (in-list sections)])
+                                            (cons (hosted-header h)
+                                                  (if (collapsed? (hosted-name h)) '() (list (hosted-list h))))))
                                  (list outline-header)
                                  (if (collapsed? 'outline) '() (list outline-list))
                                  (list linked-header)
@@ -396,9 +463,6 @@
     (define max-short-list 90)           ; points: a list taller than this scrolls
     (define (fit-short! lst)
       (send lst min-height (min max-short-list (max 1 (inexact->exact (ceiling (send lst content-height)))))))
-    (define/public (refresh-tags!)
-      (send tags-list set-rows! (tag-rows))
-      (fit-short! tags-list))
     (define/public (refresh-linked!)
       (define b (current-buffer))
       (define p (and b (send b get-path)))
@@ -407,7 +471,7 @@
                 (linked-from-rows (path->string (simplify-path (path->complete-path p))))
                 (list (empty-outline-row "Not saved yet."))))
       (fit-short! linked-list))
-    (define/public (refresh-index-sections!) (refresh-tags!) (refresh-linked!))
+    (define/public (refresh-index-sections!) (refresh-sections!) (refresh-linked!))
 
     ;; The Outline's selection follows the caret's section (docs/UI-DESIGN.md §2.5), the same
     ;; idea as Recent/Folders following the open document.
@@ -528,11 +592,12 @@
     (define/public (refresh-all!) (refresh-folders!) (refresh-recent!) (refresh-outline!) (refresh-index-sections!))
 
     (define/public (refresh-colors!)
-      (for ([c (list filter-row recent-header folders-header outline-header tags-header linked-header)]) (send c refresh))
+      (for ([c (list* filter-row recent-header folders-header outline-header linked-header (map hosted-header sections))])
+        (send c refresh))
       (send recent-list refresh-colors!)
       (send folders-list refresh-colors!)
       (send outline-list refresh-colors!)
-      (send tags-list refresh-colors!)
+      (for ([h (in-list sections)]) (send (hosted-list h) refresh-colors!))
       (send linked-list refresh-colors!)
       (refresh))
     (inherit refresh)
@@ -546,7 +611,7 @@
       (append (list filter-row)
               (if (collapsed? 'recent) '() (list recent-list))
               (if (collapsed? 'folders) '() (list folders-list))
-              (if (collapsed? 'tags) '() (list tags-list))
+              (for/list ([h (in-list sections)] #:unless (collapsed? (hosted-name h))) (hosted-list h))
               (if (collapsed? 'outline) '() (list outline-list))
               (if (collapsed? 'linked-from) '() (list linked-list))))
     (define/public (next-focus from shift?)
@@ -577,7 +642,7 @@
          (or (dispatch-key-event (current-buffer) e) (super on-subwindow-char receiver e))]
         [else (super on-subwindow-char receiver e)]))
 
-    (layout-sections!)
+    (sync-sections!)
     (refresh-all!)))
 
 ;; ---- Show Library -------------------------------------------------------------------------
@@ -616,7 +681,8 @@
    (add-hook! 'headings-changed (lambda (b) (when (eq? b (current-buffer)) (send panel refresh-outline!))))
    (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-outline!)))
    (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-linked!)))
-   (add-hook! 'library-index-changed (lambda (paths) (send panel refresh-index-sections!)))   ; #296, #305
+   (add-hook! 'library-index-changed (lambda (paths) (send panel refresh-linked!)))   ; #305; sections have their own #:refresh-on
+   (add-hook! 'panels-changed (lambda () (send panel sync-sections!)))                ; G2: sections come and go with panels
    (add-hook! 'status-changed (lambda () (send panel follow-caret!)))
    (add-hook! 'setting-changed (lambda (name)
                                  (when (memq name '(library-folders library-show-all-files))

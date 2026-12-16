@@ -5,7 +5,7 @@
 ;; "Status and next steps"; #508 draws a Docling page alone).
 ;;
 ;;   racket tools/window-render.rkt [--out DIR] [--theme light|dark] [--size WxH] [--comments] [--start] [--settings]
-;;                                  [--find QUERY]
+;;                                  [--find QUERY] [--library DIR]
 ;;                                  FILE ...
 ;;
 ;; Each file is opened as the app opens it (`open-file!`) in the real main window, which is never
@@ -15,7 +15,9 @@
 ;; and the editor in its dark theme. Named <file>-<theme>[-comments].png. --settings draws the
 ;; Settings dialog the same way, never shown, as settings-<theme>.png (the chrome's controls, §8).
 ;; --find QUERY opens the Find and Replace row, with Advanced disclosed, searching for QUERY, as
-;; <file>-<theme>-find.png (the chrome, step 2).
+;; <file>-<theme>-find.png (the chrome, step 2). --library DIR makes DIR the only Library folder, builds the
+;; Library index for it and loads the built-in extensions (load-init!) as the app does at launch, so the
+;; sidebar's index sections (Tags, Linked From) and extension sections have something to show.
 
 ;; First, before racket/gui loads: never take keyboard focus (rackmac/no-front.rkt).
 (module no-front racket/base
@@ -30,7 +32,8 @@
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
-         "../rackmac/ui/settings-dialog.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/eval.rkt"
+         (only-in "../rackmac/library/index.rkt" enable-library-index! library-index-wait!))
 (provide render-window! render-settings!)
 
 (define-cstruct _P ([x _double] [y _double]))
@@ -150,6 +153,7 @@
   (define setting #f)
   (define settings? #f)
   (define query #f)
+  (define library #f)
   (define files
     (command-line
      #:once-each
@@ -163,7 +167,14 @@
      [("--find") q "Open the Find and Replace row searching for q" (set! query q)]
      [("--setting") v "Set View > Editor Theme to system, light or dark, as a person would, instead of forcing --theme"
                     (set! setting (string->symbol v)) (set! theme setting)]
+     [("--library") dir "Make dir the Library folder, index it and load the built-in extensions"
+                    (set! library (path->string (path->complete-path dir)))]
      #:args fs fs))
+  (when library
+    (setting-set! 'library-folders (list library))
+    (enable-library-index!)
+    (library-index-wait!)
+    (load-init!))
   (when settings?
     (define file (build-path out (format "settings-~a.png" theme)))
     (render-settings! file #:theme theme)

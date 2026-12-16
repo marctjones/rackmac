@@ -50,14 +50,16 @@ This is a real extension platform, not a sketch. The Emacs ideas are present.
 
 The features below are ordinary modules in `rackmac/`, wired in by `app.rkt` and `frame.rkt`. None is an extension, and
 only a handful of modules (`eval`, `settings`, `version`, `info`, `smoke`) require `rackmac/api` at all. The only
-built-in that uses `define-panel` is `annotation-panel.rkt`.
+built-in that uses `define-panel` is `annotation-panel.rkt`. (Since then, 2026-12-12 and 2026-12-16, two built-in
+extensions do: `ext/matters.rkt` and `ext/tags.rkt`; see §9 and §3, G3.)
 
 | Feature | Lives in | Could an extension build it with today's API? |
 |---|---|---|
 | Markdown notes: formatted view, folds, checkboxes, lists, front matter | `md-*.rkt`, `rackmac-markdown/` | Partly: commands, hooks and a mode yes; the formatted view is core drawing (G1) |
 | Library: folders, recents, new note, watch, open | `library/*.rkt` | Partly: commands and settings yes; the sidebar host is fixed (G2) |
-| Library index (SQLite): headings, tags, links, tasks, dates, search | `library/index.rkt`, `index-facts.rkt` | No: not exported (G3) |
-| Sidebar sections: Recent, Folders, Tags, Outline, Linked From | `library/sidebar.rkt`, `tags-section.rkt`, `linked-from.rkt` | No: hard-coded in `sidebar-panel%` (G2) |
+| Library index (SQLite): headings, tags, links, tasks, dates, front-matter fields, search | `library/index.rkt`, `index-facts.rkt` | Yes, to read (G3 closed 2026-12-16: `library/index-api.rkt`, re-exported by `rackmac/api`); writing a fact of its own, no |
+| Sidebar sections: Recent, Folders, Outline, Linked From | `library/sidebar.rkt`, `linked-from.rkt` | No: hard-coded in `sidebar-panel%` (G2) |
+| Sidebar section: Tags | `ext/tags.rkt`, a built-in extension (2026-12-16) | Yes: it is one, hosted as a `'sidebar` panel (G2's smallest host) |
 | `.docx` native view, comments, tracked changes, formatting | `docx-*.rkt`, `rackmac-docx/` | No: a native view and a codec (G1, G4) |
 | Docling viewer and editor | `docling*.rkt` | No: same reason |
 | CSV and TSV grid | `lang-table.rkt`, `md-table-model.rkt` | No: a native view (G1) |
@@ -83,9 +85,36 @@ an extension.
 - **G2, the sidebar is not a registry.** The Library sidebar's sections are written into `sidebar-panel%`. `panel.rkt`
   accepts `'sidebar` panels, but `panels.rkt` says outright that "today nothing calls" the function that draws them but
   tests. An extension can register a sidebar panel and it will not appear.
+  **Partly closed 2026-12-16, the smallest host Tags needed:** `sidebar-panel%` now hosts every `'sidebar` panel whose view
+  is a list (`define-panel #:place 'sidebar`, nothing new in the API) as a section between Folders and the Outline, in
+  registration order: a header that collapses (state in `library-collapsed-sections` under the panel's name), the rows in
+  the same painted list as the Outline (`ui/outline.rkt`; cells joined by two spaces, children indented, `#:empty` when
+  none), the default action on Return or a click, a place in Tab order, a refresh after each `#:refresh-on` hook and with
+  the sidebar's own refreshes, and removal on `panels-changed`, so it unloads with its extension (`tests/tags-ext-test.rkt`).
+  The sections sit between Folders and the Outline, not after the built-ins as §10.2 proposed, so Tags keeps its place.
+  **Still open (§10.2 items 2-5):** table and tree views, actions other than the default, a context menu, `#:order`,
+  drawing with `bench-table%` (`make-sidebar-panel-view` is still called only by tests), and `panel-shown?` answering
+  true for a hosted section. Recent, Folders, Outline and Linked From stay built in.
 - **G3, the Library index is private.** The index (SQLite, written by a worker thread) and its `library-index-*` readers
   are not in `rackmac/api`. An extension cannot ask "which notes link here" or "which tasks are open". There is also
   no way to add a fact to the index (a matter number, a citation).
+  **Closed for reading, 2026-12-16.** `rackmac/api` re-exports `library/index-api.rkt`, which puts contracts on the
+  app's index queries (no `#:index`: an extension reads the app's index only, never opens or writes one, never sees SQL):
+  `library-folders`, `library-index-ready?`, `library-index-notes`, `library-index-note`; a note's
+  `library-index-headings`, `-note-tags`, `-note-fields`, `-note-field`, `-links` and `-links-to`; across the Library
+  `library-index-all-tags`, `-notes-with-tag`, `-notes-with-field`, `-field-values`, `-resolve-wiki`, `-tasks`, `-dates`,
+  `-search` and `-search-paths`; the result structs' predicates and accessors (`index-note-path`, `index-task-due`, ...;
+  no constructors); and `new-note!` (`#:text`, `#:name`), which creates a note in the Library and opens it without a
+  dialog. Front-matter fields are newly indexed (a `fields` table; schema version 2, so an existing index rebuilds once
+  on first launch). Refresh on `library-index-changed`, already public in the hook table. Contracts and results are
+  tested in `tests/extension-api-test.rkt`. **The proof:** the Tags sidebar section moved out of core into the built-in
+  extension `rackmac/ext/tags.rkt` (beside `matters.rkt` in `eval.rkt`'s `builtin-extensions`), which requires only
+  `rackmac/api` and Racket (a test reads its `require` forms). Tags look and behave as before: the window drawn with
+  `tools/window-render.rkt --library` (a new option) is byte-identical before and after, and the tags, sidebar, outline
+  and search tests pass with only the built-ins loaded first. Search Library's `tag:name` reads the same index and stays
+  in core. **Still open:** adding a fact of one's own to the index (a citation; a matter number outside front matter);
+  a pure `front-matter-ref`/`front-matter-set` over text (M2's other half, for an open, unsaved note); and Matters still
+  uses its own workarounds and should move onto these queries (M1, M2, M6 below).
 - **G4, codecs and `#:sniff` are internal in practice.** `register-mode!` accepts `#:codec` and `#:sniff`, but
   `rackmac/api` does not export the `codec` struct, so an extension cannot construct one.
 - **G5, no import or export registry.** Pandoc and the native PDF writer are called directly; File > Export is built
@@ -207,13 +236,17 @@ after `load-init!`, also after a second one).
 
 ### 9.2 Gaps found (numbered M1...; "G" numbers are §3's)
 
-**M1. No way to list the Library's notes (G3).** Needed: "every Markdown note under the Library folders". Lacking: no
+**M1. No way to list the Library's notes (G3). Closed 2026-12-16** (§3, G3): `library-folders` and
+`library-index-notes`; Matters does not use them yet. The original finding: Needed: "every Markdown note under the Library folders". Lacking: no
 `library-files` in the API (`library/folders.rkt` has one, private). `setting-ref 'library-folders` works, but the setting
 itself is defined in core and its name is undocumented. Workaround: walked the folders myself (`in-directory`, the same
 skip list and extensions, copied). Smallest fix: export `library-folders` as documented and `library-files` (path list) from
 `rackmac/api`.
 
-**M2. No reader for front matter (G3, the "add a fact to the index" half).** Needed: the value of `matter:`. Lacking: the
+**M2. No reader for front matter (G3, the "add a fact to the index" half). Closed for saved notes, 2026-12-16**
+(§3, G3): the index stores front matter, read with `library-index-note-fields`/`-note-field`, `-notes-with-field` and
+`-field-values` (which is the list of matters). Not closed: reading or setting a field in an open, unsaved note's
+text (Set Matter still needs its own writer). The original finding: Needed: the value of `matter:`. Lacking: the
 parser (`rackmac-markdown/`, `md-front-matter.rkt`) is core and tied to the formatted view. Workaround: a small reader and
 writer for the one-line `key: value` subset (quoting handled), about 40 lines. It will not read a multi-line value or a
 list. Smallest fix: `(front-matter-ref text key)` and `(front-matter-set text key value)` as pure functions in the API
@@ -244,7 +277,8 @@ read-only check, undo in a test. Used: `send b get-path`, `begin-edit-sequence`,
 those methods is in the API's list, so nothing promises they stay. Smallest fix: `buffer-path`, `buffer-read-only?`,
 `call-with-edit-group` (one undo step) and `replace-range!` as functions, and a sentence saying which `buffer%` methods are public.
 
-**M6. No "create a note" (G3).** Needed: a file in the Library with given text. Lacking: `new-note.rkt`'s logic is private.
+**M6. No "create a note" (G3). Closed 2026-12-16** (§3, G3): `new-note!` with `#:text` and `#:name`, which New Note's
+command now calls too. The original finding: Needed: a file in the Library with given text. Lacking: `new-note.rkt`'s logic is private.
 Workaround: `(run-command 'new-note)` and edit the buffer it makes. It works and keeps New Note's folder choice, "add a
 folder first" prompt and rename-on-first-save, but it ties the extension to a command name and means a dialog can appear
 (the headless test has a Library folder, so none does). Smallest fix: `(new-note! #:text string)` returning the buffer.
@@ -292,6 +326,11 @@ Hit: **G3** (M1, M2, M6), **G6** (M7, M4 partly), **G7** (M8, M9: no notion of a
 G5** (Matters has no view, codec or export). **G2** not hit, because a `'right` panel was enough; Matters would be better in the
 Library sidebar and cannot be, still. (M3 later turned out not to hold.) The first four of M1, M2, M3 and M5 would also be needed by Tags and Linked
 From (step 3), so they are the ones to do first.
+
+**Update, 2026-12-16.** G3 is closed for reading (§3): M1, M2 (for saved notes) and M6 have API answers, and Tags moved
+out of core onto them as `rackmac/ext/tags.rkt`. G2 is partly closed: the sidebar hosts `'sidebar` list panels, the
+smallest host Tags needed (§3, G2), so Matters could now be a sidebar section too. Still open from this list: moving
+Matters itself onto the new queries, M2's text-level reader and writer, M4, M7's name check, and M9.
 
 ### 9.5 Not verified
 

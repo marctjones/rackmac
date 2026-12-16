@@ -5,6 +5,8 @@
 ;; the public `rackmac/api` collection), and every body that reads or edits text runs twice, on a
 ;; plain-text file opened with the `text-engine-plain-text` preference off (text%) and on (the new
 ;; engine): the same calls give the same results, so an extension never asks which engine it is on.
+;; Also the Library in rackmac/api (PLATFORM-DESIGN §3 G3): the read-only index queries over a small
+;; Library, their contracts, and new-note!.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
@@ -16,6 +18,7 @@
          (only-in "../rackmac/command.rkt" command-checked?)
          (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
          (only-in "../rackmac/hook.rkt" error-reporter)
+         (only-in "../rackmac/library/index.rkt" enable-library-index! disable-library-index! library-index-wait!)
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view)
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
@@ -578,6 +581,104 @@ EOS
   (check-exn exn:fail:contract? (lambda () (structure-heading 0 0 1 "level 0")))
   (check-true (structure-provider? paragraph-structure-provider))
   (check-equal? (structure-provider-name markdown-structure-provider) 'markdown))
+
+;; ---- the Library index, read-only (G3; M1, M2, M6) ------------------------------------------------
+
+(define lib-dir (make-temporary-file "ext-api-lib-~a" 'directory))
+(define (lib-path rel) (path->string (simplify-path (build-path lib-dir rel))))
+(define (lib-note! rel text) (display-to-file text (build-path lib-dir rel) #:exists 'truncate) (lib-path rel))
+
+(test-case "with no index open, every query answers empty, never raises"
+  (check-false (library-index-ready?))
+  (check-equal? (library-index-notes) '())
+  (check-false (library-index-note "/nowhere.md"))
+  (check-equal? (library-index-note-fields "/nowhere.md") '())
+  (check-equal? (library-index-tasks #:state 'open) '())
+  (check-equal? (library-index-search "anything") '()))
+
+(define smith (lib-note! "Smith.md" (string-append "---\ntitle: Smith v. Jones\nmatter: Smith v. Jones\n"
+                                                   "tags: [client, billing]\nparties:\n  - Smith\n  - Jones\n---\n"
+                                                   "# Facts\n\nRetainer signed #Urgent.\n\n## Deadlines\n\n"
+                                                   "- [ ] File the answer due 2026-12-20\n- [x] Send the letter\n")))
+(define letter (lib-note! "Letter.md" "# Letter\n\nWe act in [[Smith v. Jones]]; see [facts](Smith.md#facts).\nMet 2026-12-01. #billing\n"))
+(define plain (lib-note! "Plain.txt" "no front matter, no facts\n"))
+(setting-set! 'library-folders (list (path->string lib-dir)))
+(enable-library-index! #:file 'memory)
+(check-true (library-index-wait!))
+
+(test-case "Library notes: every note, one by path, the Library folders"
+  (check-true (library-index-ready?))
+  (check-equal? (library-folders) (list (path->string lib-dir)))
+  (check-equal? (map index-note-title (library-index-notes)) '("Letter" "Plain.txt" "Smith v. Jones"))
+  (define n (library-index-note smith))
+  (check-true (index-note? n))
+  (check-equal? (list (index-note-path n) (index-note-title n) (index-note-name n)) (list smith "Smith v. Jones" "Smith.md"))
+  (check-false (library-index-note (lib-path "Missing.md"))))
+
+(test-case "a note's facts: headings, tags, front-matter fields, links"
+  (check-equal? (for/list ([h (library-index-headings smith)]) (list (index-heading-level h) (index-heading-text h) (index-heading-line h)))
+                '((1 "Facts" 9) (2 "Deadlines" 13)))   ; lines count the front matter
+  (check-equal? (library-index-note-tags smith) '("client" "billing" "Urgent"))
+  (check-equal? (library-index-note-fields smith)
+                '(("title" . "Smith v. Jones") ("matter" . "Smith v. Jones") ("tags" "client" "billing") ("parties" "Smith" "Jones")))
+  (check-equal? (library-index-note-field smith "MATTER") "Smith v. Jones" "a key without regard to case")
+  (check-equal? (library-index-note-field smith "parties") '("Smith" "Jones"))
+  (check-false (library-index-note-field smith "court"))
+  (check-equal? (library-index-note-fields plain) '() "a note with no front matter has no fields")
+  (check-equal? (for/list ([l (library-index-links letter)]) (list (index-link-kind l) (index-link-target l) (index-link-heading l)))
+                '((wiki "Smith v. Jones" #f) (file "Smith.md#facts" "facts")))   ; the destination as written
+  (check-equal? (index-link-resolved (second (library-index-links letter))) smith)
+  (check-equal? (remove-duplicates (map index-link-path (library-index-links-to smith))) (list letter) "backlinks, by title and by file"))
+
+(test-case "across the Library: tags, fields, wiki targets, tasks, dates, search"
+  (check-equal? (map (lambda (t) (cons (string-foldcase (car t)) (cdr t))) (library-index-all-tags))
+                '(("billing" . 2) ("client" . 1) ("urgent" . 1)))
+  (check-equal? (map index-note-path (library-index-notes-with-tag "#BILLING")) (list letter smith))
+  (check-equal? (map index-note-path (library-index-notes-with-field "matter")) (list smith))
+  (check-equal? (map index-note-path (library-index-notes-with-field "Matter" "smith V. JONES")) (list smith) "value without regard to case")
+  (check-equal? (map index-note-path (library-index-notes-with-field "parties" "Jones")) (list smith) "a list field matches an item")
+  (check-equal? (library-index-notes-with-field "matter" "Acme") '())
+  (check-equal? (library-index-field-values "parties") '(("Jones" . 1) ("Smith" . 1)))
+  (check-equal? (map index-note-path (library-index-resolve-wiki "smith v. jones")) (list smith))
+  (define open-tasks (library-index-tasks #:state 'open))
+  (check-equal? (map (lambda (t) (list (index-task-kind t) (index-task-text t) (index-task-due t))) open-tasks)
+                '((checkbox "File the answer due 2026-12-20" "2026-12-20")))
+  (check-equal? (length (library-index-tasks #:state '(open done) #:path smith)) 2)
+  (check-equal? (library-index-tasks #:due-to "2026-12-01") '())
+  (check-equal? (map index-date-date (library-index-dates #:from "2026-12-01" #:to "2026-12-31")) '("2026-12-01" "2026-12-20"))
+  (check-equal? (map index-hit-path (library-index-search "retainer")) (list smith))
+  (check-true (regexp-match? #rx"<Retainer> signed" (index-hit-snippet (car (library-index-search "retainer" #:open "<" #:close ">"))))) 
+  (check-equal? (library-index-search-paths "act in" #:phrase? #t) (list letter))
+  (check-true (hook-public? 'library-index-changed) "the hook to refresh on is in the public table"))
+
+(test-case "the Library exports carry contracts: a wrong argument is the caller's"
+  (check-exn exn:fail:contract? (lambda () (library-index-note 42)))
+  (check-exn exn:fail:contract? (lambda () (library-index-notes-with-tag 'billing)))
+  (check-exn exn:fail:contract? (lambda () (library-index-note-field smith 'matter)))
+  (check-exn exn:fail:contract? (lambda () (library-index-tasks #:state 'pending)))
+  (check-exn exn:fail:contract? (lambda () (library-index-tasks #:due-to "12/20/2026")))
+  (check-exn exn:fail:contract? (lambda () (library-index-dates #:from 20261201)))
+  (check-exn exn:fail:contract? (lambda () (library-index-search "x" #:limit 0)))
+  (check-exn exn:fail:contract? (lambda () (new-note! #:text 'not-text)))
+  (check-exn #rx"library-index-note" (lambda () (library-index-note 42)) "the error names the function")
+  (check-false (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (index-note-path 'not-a-note))))
+
+(test-case "new-note! creates a note in the Library with its text and opens it, asking nothing"
+  (define b (new-note! #:text "---\nmatter: Acme\n---\n# Acme intake\n" #:name "Acme: intake"))
+  (check-true (text-buffer? b))
+  (check-eq? (current-buffer) b)
+  (check-equal? (buffer-path b) (build-path lib-dir "Acme intake.md") "the name is made safe for a file")
+  (check-equal? (file->string (build-path lib-dir "Acme intake.md")) "---\nmatter: Acme\n---\n# Acme intake\n")
+  (define b2 (new-note! #:text "again" #:name "Acme: intake"))
+  (check-equal? (buffer-path b2) (build-path lib-dir "Acme intake 1.md") "an existing name is never overwritten")
+  (define b3 (new-note!))
+  (check-equal? (buffer-path b3) (build-path lib-dir "Untitled 1.md") "no name: New Note's Untitled N")
+  (for ([x (list b b2 b3)]) (kill-buffer! x))
+  (setting-set! 'library-folders '())
+  (check-false (new-note! #:text "nowhere") "no Library folder: #f, and no dialog")
+  (setting-set! 'library-folders (list (path->string lib-dir))))
+
+(disable-library-index!)
 
 ;; ---- unloading (last: the example's commands are gone after it) -----------------------------------
 

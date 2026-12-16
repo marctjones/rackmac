@@ -10,7 +10,8 @@
                   [detach-document! core:detach-document!] [buffer-document core:buffer-document])
          (only-in "buffer.rkt" buffer%)
          "basic-document.rkt"
-         (only-in "hook-names.rkt" hook-names hook-description hook-public?))
+         (only-in "hook-names.rkt" hook-names hook-description hook-public?)
+         "library/index-api.rkt")
 (provide (all-from-out racket/class)
          define-command
          define-mode register-mode!
@@ -76,6 +77,11 @@
          ;; whose view frame.rkt shows in the editor's place. The interfaces state what core sends; a
          ;; provider starts from basic-document% (basic-document.rkt) and overrides what it does.
          document<%> document-view<%> basic-document%
+         ;; the Library (library/index-api.rkt, which has the contracts; PLATFORM-DESIGN §3 G3): the Library
+         ;; folders, and read-only queries of the Library index -- every note, a note's headings, tags,
+         ;; front-matter fields and links, notes by tag or field, tasks, dates, backlinks and search --
+         ;; plus new-note!, which creates a note. Refresh on the hook 'library-index-changed (paths).
+         (all-from-out "library/index-api.rkt")
          ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
          hook-names hook-description hook-public?
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the Library index (#302 lib-index, rackmac/library/index.rkt) stores about one note,
-;; extracted from its text in one pass: title, headings, tags, links, tasks and dates. Pure (no
+;; extracted from its text in one pass: title, headings, tags, links, tasks, dates and front-matter fields. Pure (no
 ;; GUI, no database, no file access), so it is tested on strings and the index's worker thread
 ;; can call it freely.
 ;;
@@ -21,7 +21,10 @@
          markdown-path? extract-note-facts plain-note-facts)
 
 ;; title: the front matter's `title:`, else the first heading's text, else `fallback-title`.
-(struct note-facts (title headings tags links tasks dates) #:transparent)
+;; fields: the front matter's fields as rackmac-markdown's reader leaves them, in order: a list of
+;; (cons key value), value a string or a list of strings; '() with no front matter, or with YAML
+;; beyond that reader (nested maps, multi-line strings).
+(struct note-facts (title headings tags links tasks dates fields) #:transparent)
 (struct heading-fact (level text pos line) #:transparent)
 ;; name: without the "#", as written. pos/line #f for a front-matter tag.
 (struct tag-fact (name pos line) #:transparent)
@@ -43,7 +46,7 @@
   (and (member (path-get-extension p) '(#".md" #".markdown")) #t))
 
 ;; A note that is not Markdown (.txt, .rkt, .py) is indexed by name and full text only.
-(define (plain-note-facts fallback-title) (note-facts fallback-title '() '() '() '() '()))
+(define (plain-note-facts fallback-title) (note-facts fallback-title '() '() '() '() '() '()))
 
 ;; text: the note's text. note-path: its complete path (for resolving relative links).
 ;; heading-keywords: the configured heading states (md-heading-state.rkt's list; first = not
@@ -139,7 +142,10 @@
               (append fm-tags (reverse tags))
               (sort (reverse links) < #:key link-fact-pos)
               (sort (reverse tasks) < #:key task-fact-pos)
-              (sort (reverse dates) < #:key date-fact-pos)))
+              (sort (reverse dates) < #:key date-fact-pos)
+              (for/list ([kv (in-list (or fields '()))]
+                         #:when (and (string? (car kv)) (or (string? (cdr kv)) (and (list? (cdr kv)) (andmap string? (cdr kv))))))
+                kv)))
 
 (define (flatten-inlines xs)
   (append* (for/list ([x (in-list xs)])

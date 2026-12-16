@@ -11,7 +11,7 @@
          "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/sidebar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/settings.rkt" "../rackmac/store.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
-         "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt"
+         "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/ui/start-screen.rkt" sv-item-kind))
 
 (define dir (make-temporary-file "rackmac-sidebar~a" 'directory))
@@ -33,6 +33,8 @@
 (add-library-folder-path! lib)
 (enable-recent-tracking!)
 (clear-recent-files!)
+;; the built-in extensions, as the app loads them: Tags is one, a hosted sidebar section (G2/G3)
+(void (load-builtin-extensions!))
 
 ;; Polls `ready?` while the event queue runs, up to `limit` seconds; returns whether it held.
 (define (wait-until ready? [limit 5])
