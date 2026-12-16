@@ -11,7 +11,7 @@
 (require racket/class "../buffer-api.rkt"
          racket/gui/base racket/string racket/list racket/path racket/file
          "folders.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../owner.rkt")
-(provide existing-library-folder confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
+(provide new-library-note! existing-library-folder confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
          first-heading-title sanitize-note-filename)
 
 ;; "New Note needs a Library folder. Add one now?" -- a parameter (docs/DEVELOPMENT.md: dialogs
@@ -105,15 +105,33 @@
     (or (existing-library-folder)
         (and ((confirm-add-folder-first?))
              (begin (run-command/safe 'add-library-folder) (existing-library-folder)))))
+  (if folder
+      (new-library-note! #:folder folder)
+      (begin (no-folder-message) #f)))
+
+(define (no-folder-message)
+  (message (if (null? (library-folder-paths))
+               "New Note needs a Library folder."
+               "New Note needs a Library folder that exists: none of yours can be found right now.")))
+
+;; A new note in the Library, opened and made current: the buffer, or #f (said in the status bar)
+;; when there is no Library folder or the file cannot be written. Never asks anything, so an
+;; extension can call it headless (rackmac/api's new-note!; PLATFORM-DESIGN M6). folder: the
+;; sidebar's target folder, else the first Library folder that exists. name: the file's name
+;; without ".md" (made safe, and unique with " 2", " 3"...); without one it is "Untitled N.md",
+;; which New Note offers to rename to its first heading on the first save. text: the file's text.
+(define (new-library-note! #:text [text ""] #:name [name #f] #:folder [folder (existing-library-folder)])
+  (define safe (and name (sanitize-note-filename name)))
   (cond
-    [(not folder)
-     (message (if (null? (library-folder-paths))
-                  "New Note needs a Library folder."
-                  "New Note needs a Library folder that exists: none of yours can be found right now."))]
+    [(not (and folder (directory-exists? folder))) (no-folder-message) #f]
+    [(and name (not safe)) (raise-argument-error 'new-note! "a name with letters or digits in it" name)]
     [else
-     (define p (next-untitled-path folder))
-     (with-handlers ([exn:fail? (lambda (e) (report-error! 'new-note e) (message "Could not create a new note in \"~a\". Check that the folder is there and can be written to." folder))])
-       (display-to-file "" p #:exists 'error)
+     (define p (if safe (unique-sibling-path folder safe "md") (next-untitled-path folder)))
+     (with-handlers ([exn:fail? (lambda (e) (report-error! 'new-note e)
+                                  (message "Could not create a new note in \"~a\". Check that the folder is there and can be written to." folder)
+                                  #f)])
+       (call-with-output-file p (lambda (out) (write-string text out)) #:exists 'error)
        (define b (open-file! p))
-       (hash-set! pending-rename b #t)
-       (set-current-buffer! b))]))
+       (unless safe (hash-set! pending-rename b #t))
+       (set-current-buffer! b)
+       b)]))

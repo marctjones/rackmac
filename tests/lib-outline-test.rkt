@@ -11,7 +11,10 @@
          "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"
          "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt")
+         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt")
+
+;; Tags (a built-in extension's sidebar section since G3) sits between Folders and the Outline.
+(void (load-builtin-extensions!))
 
 ;; ---- heading extraction and indentation (pure) -----------------------------------------------
 

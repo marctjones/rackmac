@@ -5,8 +5,9 @@
 ;; this module decides what is in it. A panel shows once something asks for it (its own View
 ;; command, usually); the slot is shown exactly while at least one of its panels is. A panel
 ;; registered with #:place 'dialog opens in a dialog of its own instead (show-panel-dialog!). A
-;; 'sidebar panel is drawn on the bench by make-sidebar-panel-view, which the Library sidebar's
-;; host calls; that host lands with library/sidebar.rkt, so today nothing calls it but tests.
+;; 'sidebar panel with a list view is a section of the Library sidebar (library/sidebar.rkt draws it
+;; with ui/outline.rkt's list); make-sidebar-panel-view, the bench-table.rkt drawing, is still
+;; called only by tests.
 (require racket/class racket/gui/base racket/list
          "panel.rkt" "hook.rkt" "frame.rkt" "editor.rkt" "ui/panel-view.rkt" "ui/layout.rkt" "ui/tokens.rkt"
          (only-in "ui/controls/main.rkt" button-control%))
@@ -26,8 +27,9 @@
   (hash-set! sidebar-views name v)
   v)
 
-;; Is a 'sidebar panel drawn? Only while a sidebar view of it exists and is not disposed: until
-;; library/sidebar.rkt hosts them, a 'sidebar panel never says it is shown (a View command's tick).
+;; Is a 'sidebar panel drawn? Only while a sidebar view of it exists and is not disposed. A section
+;; library/sidebar.rkt hosts is not such a view, so it never says it is shown (a View command's tick)
+;; yet: PLATFORM-DESIGN §3, G2, still open.
 (define (sidebar-drawn? name)
   (define v (hash-ref sidebar-views name #f))
   (and v (not (send v is-disposed?)) (eq? (send v get-panel) (find-panel name))))

@@ -7,10 +7,9 @@
 ;; Pure (no GUI), so a description can be built and checked headless. Registrations go through
 ;; register-undo!, so a panel unloads with the extension that added it. Panels go in the window's
 ;; right-hand slot ('right), a dialog of their own ('dialog), or the Library sidebar ('sidebar),
-;; drawn there on the bench by rackmac/ui/bench-table.rkt. The sidebar's host, the one call that
-;; puts its panels in the sidebar, lands with library/sidebar.rkt (rackmac/panels.rkt has the
-;; builder, make-sidebar-panel-view); until then a 'sidebar panel registers and is listed but
-;; is not drawn.
+;; hosted there by library/sidebar.rkt: a list view becomes a section between Folders and the Outline
+;; (PLATFORM-DESIGN §3, G2's smallest host). Other views register and are listed but are not drawn
+;; yet; rackmac/panels.rkt's make-sidebar-panel-view (the bench-table.rkt drawing) is not used by it.
 ;;
 ;; Views: a list, a table or a tree of rows; a form of fields (check boxes, choices, text and
 ;; number fields); or a document view, the text-first loop offered to extensions: the rows are

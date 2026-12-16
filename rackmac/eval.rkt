@@ -87,11 +87,13 @@
 ;; Listed here, not found by reading the directory, so the app bundle (no sources on disk) loads
 ;; the same ones, and raco exe knows to embed them (define-runtime-module-path-index).
 (define-runtime-module-path-index matters-mpi "ext/matters.rkt")
+(define-runtime-module-path-index tags-mpi "ext/tags.rkt")
 (define (runtime-module mpi)
   (let ([n (resolved-module-path-name (module-path-index-resolve mpi))])
     (if (path? n) n (list 'quote n))))
 (define builtin-extensions
-  (list (cons "matters.rkt" (lambda () (runtime-module matters-mpi)))))
+  (list (cons "matters.rkt" (lambda () (runtime-module matters-mpi)))
+        (cons "tags.rkt" (lambda () (runtime-module tags-mpi)))))
 (define (builtin-extension-names) (map car builtin-extensions))
 
 (define (make-editor-namespace)
