@@ -94,12 +94,12 @@
       (values (cons (- b a) tr) (cons (- c b) lay) (cons (- e c) fr))))
   (define len (editor-state-length s0))
   (define mid-heading (let ([m (regexp-match-positions #rx"\n## [^\n]*" str (quotient (string-length str) 2))]) (if m (- (cdar m) 1) (error "no heading mid-note"))))
-  (define mid-para (let ([m (regexp-match-positions #px"\n- [A-Z][^\n]{30}" str (quotient (string-length str) 2))]) (if m (+ (caar m) 12) (error "no list item mid-note"))))
+  (define mid-para (let ([m (regexp-match-positions #px"\n(?:- )?[A-Za-z][^\n]{30}" str (quotient (string-length str) 2))]) (if m (+ (caar m) 12) (error "no prose line mid-note"))))
   (printf "\n~a: ~a characters, ~a lines; state built in ~a ms\n" label (string-length str)
           (text-line-count (editor-state-text s0)) (~r t-state #:precision 0))
   (define-values (dec-n) (for/sum ([p (state-decorations s0)]) (decoration-set-count (cdr p))))
   (printf "  decorations: ~a\n" dec-n)
-  (for ([where (list "at the end" "in a heading, mid-note" "in a list item, mid-note")]
+  (for ([where (list "at the end" "in a heading, mid-note" "in prose, mid-note")]
         [pos (list len mid-heading mid-para)])
     (define-values (tr lay fr) (stages pos 40))
     (printf "  a keystroke ~a: transaction ~a ms, layout ~a ms, frame at 2x ~a ms\n" where
@@ -108,7 +108,7 @@
   (define p0 (make-engine-state str))
   (define plain (for/list ([i 40]) (define a (now)) (apply-transaction p0 (make-transaction p0 #:changes (list (list mid-para mid-para "x")))) (- (now) a)))
   (define md (for/list ([i 40]) (define s (shared-doc-state d)) (define a (now)) (apply-transaction s (make-transaction s #:changes (list (list mid-para mid-para "x")))) (- (now) a)))
-  (printf "  the transaction alone, in a list item mid-note: plain text ~a ms, Markdown ~a ms\n" (~r (mean plain) #:precision 3) (~r (mean md) #:precision 3))
+  (printf "  the transaction alone, in prose mid-note: plain text ~a ms, Markdown ~a ms\n" (~r (mean plain) #:precision 3) (~r (mean md) #:precision 3))
   (send v detach!))
 
 ;; ---- a shown window ----
