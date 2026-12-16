@@ -1,0 +1,344 @@
+#lang racket/base
+;; Wave F, piece F2 (docs/TEXT-ENGINE-DESIGN.md §8, "Phase 4, F0", the F2 brief and its "as built"
+;; note): folds and the front-matter summary for Markdown in the engine, as `replace` decorations
+;; (rackmac/text-engine/md-engine-folds.rkt). What tests/fold-test.rkt and
+;; tests/front-matter-fold-test.rkt check on text%, checked here on a note opened in the engine, through
+;; the document and its view: a fold hides a section from the structure field's outline, folding is not
+;; an edit, save and copy see the whole text, the caret never rests inside, Find opens what it lands
+;; in, a click unfolds; and a fold survives an edit inside it, Undo across it, and a backup restored.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
+(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
+         "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
+         "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt"
+         "../rackmac/lang-markdown-engine.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-folds.rkt"
+         "../rackmac-text/main.rkt")
+
+(define dir (make-temporary-file "f2-folds-~a" 'directory))
+(define (write-file! name content)
+  (define p (build-path dir name))
+  (call-with-output-file p (lambda (o) (write-string content o)) #:exists 'truncate)
+  p)
+
+(define f (make-main-frame))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(setting-set! 'text-engine-markdown #t #:save? #f)
+
+(define counter 0)
+;; A note in the engine holding text; its buffer and document.
+(define (note text)
+  (set! counter (add1 counter))
+  (define b (open-file! (write-file! (format "n~a.md" counter) text)))
+  (set-current-buffer! b)
+  (pump)
+  (define d (engine-document-of b))
+  (unless d (error 'note "not opened in the engine"))
+  (values b d))
+(define (state d) (send d get-state))
+(define (text-of d) (send d document-text))
+(define (folds d) (state-section-folds (state d)))
+(define (fm d) (state-front-matter (state d)))
+(define (caret d) (send d get-start-position))
+(define (view d) (send d current-view))
+;; Inside a replaced unit the view lays out (any provider's), strictly.
+(define (inside-fold? d pos)
+  (define-values (units specs) (state-replaces (state d)))
+  (for/or ([u (in-vector units)]) (< (car u) pos (cdr u))))
+;; The view's point over the replaced range that starts at pos.
+(define (point-over v pos)
+  (or (for*/first ([y (in-range 0 600 3)] [x (in-range 0 900 2)]
+                   #:when (let-values ([(p sg) (send v hit-at x y)]) (and sg (= (seg-from sg) pos))))
+        (list x y))
+      (error 'point-over "no replaced range at ~a" pos)))
+(define hidden (new frame% [label "f2"]))
+;; A click through a view of the note's shared document with a size (the tab's own view is never
+;; shown here, so it has none): the state it clicks is the tab's.
+(define (click-at! v0 pos)
+  (define v (new text-view% [parent hidden] [doc (send v0 get-doc)] [font (engine-view-font)] [decorated? #t]
+                 [fixed-size (cons 700 500)]))
+  (define xy (point-over v pos))
+  (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
+  (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v detach!))
+
+;; ---- sections (tests/fold-test.rkt) ---------------------------------------------------------------
+
+(define source
+  (string-append "# One\n\nFirst body line.\nSecond body line with needle.\n\n"
+                 "## Child\n\nChild body.\n\n"
+                 "# Two\n\nTwo body.\n"))
+(define (at-text s [src source]) (car (regexp-match-positions (regexp-quote s) src)))
+
+(test-case "Collapse Section hides the body in one fold over the source; folding is not an edit"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "First")))
+  (check-true (collapse-section! d))
+  (define hs (cdr (at-text "# One")))
+  (define one-end (- (car (at-text "# Two")) 1))              ; the newline before the next heading stays
+  (check-equal? (folds d) (list (cons hs one-end)))
+  (check-equal? (text-of d) source "the text is unchanged")
+  (check-false (send d is-modified?) "folding is not an edit")
+  (check-false (send d can-undo?) "and never enters undo")
+  (check-equal? (caret d) hs "the caret was in the section: now at the heading's end")
+  (kill-buffer! b))
+
+(test-case "round trip: save, copy and search see the hidden text"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "First")))
+  (collapse-section! d)
+  (define p (make-temporary-file "rackmac-f2-~a.md"))
+  (send d save-to! p)
+  (check-equal? (file->bytes p) (string->bytes/utf-8 source))
+  (delete-file p)
+  (send (view d) select-all!)
+  (check-equal? (send (view d) selected-text) source "copy")
+  (check-equal? (find-matches (text-of d) "needle") (list (at-text "needle")))
+  (kill-buffer! b))
+
+(test-case "the caret never rests inside a fold"
+  (define-values (b d) (note source))
+  (collapse-section! d)
+  (define v (view d))
+  (send v set-caret! 0)
+  (for ([i (in-range (string-length source))])
+    (send v handle-key! 'right)
+    (check-false (inside-fold? d (caret d)) (format "Right #~a" i)))
+  (for ([p (in-range (string-length source))])
+    (send d set-position p)
+    (check-false (inside-fold? d (caret d)) (format "set-position ~a" p))
+    (send d set-position 0 p)
+    (check-false (inside-fold? d (send d get-end-position)) (format "selection to ~a" p)))
+  (kill-buffer! b))
+
+(test-case "Find opens a fold a match is in, and the match is then selected as itself"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "First")))
+  (collapse-section! d)
+  (define m (at-text "needle"))
+  (run-hook 'reveal-range d (car m) (cdr m))
+  (check-equal? (folds d) '() "unfolded")
+  (send d set-position (car m) (cdr m))
+  (check-equal? (cons (send d get-start-position) (send d get-end-position)) m "the match itself, not the whole fold")
+  (check-equal? (text-of d) source)
+  (check-false (send d can-undo?))
+  (kill-buffer! b))
+
+(test-case "Expand Section and a click on the fold put it back"
+  (define-values (b d) (note source))
+  (collapse-section! d)
+  (check-equal? (length (folds d)) 1)
+  (send d set-position 2)
+  (check-true (expand-section! d))
+  (check-equal? (folds d) '())
+  (collapse-section! d)
+  (define start (car (car (folds d))))
+  (click-at! (view d) start)
+  (check-equal? (folds d) '() "a click on the … opens it")
+  (check-equal? (caret d) start "the caret at the heading's end, where the fold was")
+  (check-false (send d can-undo?) "the click is not an edit")
+  (check-false (send d is-modified?))
+  (check-equal? (text-of d) source)
+  (kill-buffer! b))
+
+(test-case "folding a parent takes its folded child with it; expanding restores everything"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "Child body")))
+  (collapse-section! d)
+  (check-equal? (length (folds d)) 1 "the child")
+  (send d set-position 2)
+  (collapse-section! d)
+  (check-equal? (length (folds d)) 1 "one fold now: the parent's")
+  (check-equal? (car (car (folds d))) (cdr (at-text "# One")))
+  (expand-section! d)
+  (check-equal? (folds d) '())
+  (check-equal? (text-of d) source)
+  (kill-buffer! b))
+
+(test-case "Collapse All and Expand All"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "Child body")))
+  (check-true (collapse-all-sections! d))
+  (check-equal? (folds d) (list (cons (cdr (at-text "# One")) (- (car (at-text "# Two")) 1))
+                                (cons (cdr (at-text "# Two")) (string-length source))))
+  (check-false (inside-fold? d (caret d)) "the caret went before the fold it was in")
+  (check-true (expand-all-sections! d))
+  (check-equal? (folds d) '())
+  (check-false (send d can-undo?))
+  (kill-buffer! b))
+
+(test-case "a fold whose heading is edited away goes back to text"
+  (define-values (b d) (note source))
+  (collapse-section! d)
+  (send d delete 0 2)                                           ; "# One" -> "One"
+  (check-equal? (folds d) '())
+  (check-equal? (text-of d) (substring source 2))
+  (kill-buffer! b))
+
+(test-case "typing in the heading line keeps the fold"
+  (define-values (b d) (note source))
+  (collapse-section! d)
+  (send d insert "s" (cdr (at-text "# One")))
+  (check-equal? (length (folds d)) 1)
+  (check-equal? (car (car (folds d))) (add1 (cdr (at-text "# One"))))
+  (check-equal? (text-of d) (string-replace source "# One" "# Ones"))
+  (kill-buffer! b))
+
+(test-case "an empty section has nothing to fold"
+  (define-values (b d) (note "# Empty\n# Next\n"))
+  (send d set-position 2)
+  (check-false (collapse-section! d))
+  (kill-buffer! b))
+
+;; ---- folds survive edits (the brief: an edit inside, Undo across, a backup restored) -------------
+
+(test-case "a fold survives an edit inside it, and Undo and Redo across it"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "First")))
+  (collapse-section! d)
+  (define r (car (folds d)))
+  ;; an edit inside the hidden text, as Replace or an extension makes it
+  (send d insert "XX" (car (at-text "First")))
+  (check-equal? (folds d) (list (cons (car r) (+ 2 (cdr r)))) "the fold holds the new text")
+  (check-equal? (text-of d) (string-replace source "First" "XXFirst"))
+  (send d undo)
+  (check-equal? (text-of d) source)
+  (check-equal? (folds d) (list r) "Undo maps it back")
+  (send d redo)
+  (check-equal? (folds d) (list (cons (car r) (+ 2 (cdr r)))) "and Redo forward")
+  ;; an edit before it moves it; one after it leaves it
+  (send d insert "Intro\n" 0)
+  (check-equal? (folds d) (list (cons (+ 6 (car r)) (+ 8 (cdr r)))))
+  (send d insert "!" (string-length (text-of d)))
+  (check-equal? (folds d) (list (cons (+ 6 (car r)) (+ 8 (cdr r)))))
+  ;; Undo of an edit made before the fold existed, that reaches inside it
+  (send d undo) (send d undo) (send d undo)
+  (check-equal? (text-of d) source)
+  (check-equal? (folds d) (list r))
+  (check-false (inside-fold? d (caret d)))
+  (kill-buffer! b))
+
+(test-case "a backup restored: the text replaced whole, no fold left behind, one Undo back"
+  (define-values (b d) (note (string-append "---\ntitle: T\n---\n" source)))
+  (send d set-position (+ 17 (car (at-text "First"))))
+  (collapse-section! d)
+  (check-equal? (length (folds d)) 1)
+  (define backup (string-append "---\ntitle: Backup\n---\n" (string-replace source "First" "Restored")))
+  (send d restore-text! backup 0)
+  (send b set-modified #t) (pump)
+  (check-equal? (text-of d) backup)
+  (check-equal? (folds d) '() "the folded text was replaced: nothing is left folded")
+  (check-equal? (fm d) (list 'closed 21 "▸ Backup") "the front matter closed again, summarized from the backup")
+  (for ([p (in-range (string-length backup))])
+    (send d set-position p)
+    (check-false (inside-fold? d (caret d))))
+  (send d undo)
+  (check-equal? (text-of d) (string-append "---\ntitle: T\n---\n" source))
+  (check-equal? (fm d) (list 'closed 16 "▸ T"))
+  (kill-buffer! b))
+
+;; ---- front matter (tests/front-matter-fold-test.rkt) ----------------------------------------------
+
+(define fmt "---\ntitle: My Note\ntags: [alpha, beta]\nauthor: Someone Else\n---")
+(define fsource (string-append fmt "\n# Heading\n\nBody with needle.\n"))
+
+(test-case "the summary is title · tags"
+  (check-equal? (front-matter-summary '(("title" . "My Note") ("tags" "a" "b"))) "My Note · a, b")
+  (check-equal? (front-matter-summary '(("title" . "Only"))) "Only")
+  (check-equal? (front-matter-summary '(("tags" "x"))) "x")
+  (check-equal? (front-matter-summary '(("author" . "Me"))) "Front matter"))
+
+(test-case "a note with front matter opens with the one-line summary; not an edit"
+  (define-values (b d) (note fsource))
+  (check-equal? (fm d) (list 'closed (string-length fmt) "▸ My Note · alpha, beta"))
+  (check-equal? (text-of d) fsource)
+  (check-false (send d is-modified?))
+  (check-false (send d can-undo?))
+  (define p (make-temporary-file "rackmac-f2-fm-~a.md"))
+  (send d save-to! p)
+  (check-equal? (file->bytes p) (string->bytes/utf-8 fsource))
+  (delete-file p)
+  (send (view d) select-all!)
+  (check-equal? (send (view d) selected-text) fsource "copy sees the whole block")
+  (kill-buffer! b))
+
+(test-case "a click opens the block and a click on its ▾ --- closes it again"
+  (define-values (b d) (note fsource))
+  (click-at! (view d) 0)
+  (check-equal? (fm d) '(open))
+  (check-equal? (caret d) (string-length fmt) "the caret after the block, as on text%")
+  (check-false (inside-fold? d 10) "the rest of the block is ordinary text")
+  (click-at! (view d) 0)
+  (check-equal? (fm d) (list 'closed (string-length fmt) "▸ My Note · alpha, beta"))
+  (check-equal? (text-of d) fsource)
+  (check-false (send d is-modified?) "opening and closing are not edits")
+  (check-false (send d can-undo?))
+  (kill-buffer! b))
+
+(test-case "editing inside the opened block re-summarizes it when it closes"
+  (define-values (b d) (note fsource))
+  (click-at! (view d) 0)
+  (send d insert " Two" (cdr (at-text "My Note" fsource)))
+  (check-equal? (fm d) '(open) "still open while editing")
+  (click-at! (view d) 0)
+  (check-equal? (fm d) (list 'closed (+ 4 (string-length fmt)) "▸ My Note Two · alpha, beta"))
+  (kill-buffer! b))
+
+(test-case "Find opens a closed block"
+  (define-values (b d) (note fsource))
+  (define m (at-text "Someone" fsource))
+  (run-hook 'reveal-range d (car m) (cdr m))
+  (check-equal? (fm d) '(open))
+  (send d set-position (car m) (cdr m))
+  (check-equal? (cons (send d get-start-position) (send d get-end-position)) m)
+  (kill-buffer! b))
+
+(test-case "a block being typed stays open under the caret; breaking its fences makes it text"
+  (define-values (b d) (note "\n# Title\n"))
+  (check-false (fm d))
+  (send d set-position 0)
+  (send d insert "---\ntitle: Fresh\n---")                     ; typed at the caret: it ends in the block
+  (check-false (fm d) "the caret is at the block's end: it stays text")
+  (send d set-position 10)
+  (check-false (fm d) "the caret is in the block: it stays text")
+  (send d set-position (string-length (text-of d)))
+  (check-equal? (car (fm d)) 'closed "the caret left: it closes")
+  (define-values (c e) (note fsource))
+  (click-at! (view e) 0)
+  (send e delete (- (string-length fmt) 3) (string-length fmt))   ; the closing fence
+  (check-false (fm e) "no block, no fold")
+  (kill-buffer! b) (kill-buffer! c))
+
+(test-case "a note without front matter, and one whose first block is not front matter"
+  (define-values (b d) (note "# Just a heading\n\nBody\n"))
+  (check-false (fm d))
+  (define-values (c e) (note "text\n---\ntitle: x\n---\n"))
+  (check-false (fm e))
+  (kill-buffer! b) (kill-buffer! c))
+
+(test-case "folds of sections and front matter coexist"
+  (define-values (b d) (note fsource))
+  (send d set-position (car (at-text "Body" fsource)))
+  (collapse-section! d)
+  (check-equal? (length (folds d)) 1)
+  (check-equal? (car (fm d)) 'closed)
+  (click-at! (view d) 0)
+  (check-equal? (fm d) '(open))
+  (check-equal? (length (folds d)) 1 "the section stays folded")
+  (check-equal? (text-of d) fsource)
+  (kill-buffer! b))
+
+(setting-set! 'text-engine-markdown #f #:save? #f)
+
+(test-case "the fold field's unfold-effect: overlapping folds and the exact one go, others stay; a spec is kept"
+  (define s0 (make-editor-state "0123456789abcdefghij" #:extensions (list fold-extension)))
+  (define (fx s . es) (apply-transaction s (make-transaction s #:effects es)))
+  (define s1 (fx s0 (effect fold-effect (cons 2 5)) (effect fold-effect (list 8 12 'mine)) (effect fold-effect (cons 15 18))))
+  (check-equal? (state-folds s1) (vector (cons 2 5) (cons 8 12) (cons 15 18)))
+  (check-equal? (for/list ([d (in-list (decoration-set->list (state-field-ref s1 fold-field)))]) (decoration-spec d))
+                '(fold mine fold))
+  (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 10 11)))) (vector (cons 2 5) (cons 15 18)) "a range inside one")
+  (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 5 8)))) (vector (cons 2 5) (cons 8 12) (cons 15 18)) "touching is not overlapping")
+  (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 2 5)))) (vector (cons 8 12) (cons 15 18)) "exactly one")
+  (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 0 20)))) (vector) "all of them"))

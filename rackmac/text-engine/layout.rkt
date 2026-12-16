@@ -25,6 +25,7 @@
          row-x-of row-pos-at char-width fold-at state-folds
          move-char row-text-pieces
          fold-effect fold-field fold-extension
+         unfold-effect unfold-hits? decoration-set-unfold   ; F2
          prose-wrap-width
          ;; Phase 4, F0
          state-replaces state-text-styles state-widgets lay-font-metrics seg-ascent
@@ -33,15 +34,36 @@
 ;; ---- folds as rackmac-text decorations --------------------------------------------------------
 
 ;; A state field holding the folds as a decoration set of `replace` decorations, mapped through
-;; every change; fold-effect adds one (value: (cons from to), in the new document's coordinates).
+;; every change (a fold survives an edit inside it; one whose text is all deleted is dropped).
+;; Effects, in the new document's coordinates, applied in order (F2, TEXT-ENGINE-DESIGN §8):
+;;   fold-effect    adds one. value: (cons from to), drawn as the "…" chip (spec 'fold), or
+;;                  (list from to spec), drawn by spec's kind (view-kinds.rkt)
+;;   unfold-effect  removes folds. value: (cons from to): every fold that overlaps it (shares a
+;;                  character with it), and one exactly on it. Other fields that keep folds of their
+;;                  own (md-engine-folds.rkt's sections and front matter) honour it too, so one
+;;                  effect opens whatever hides a range (Find, a click).
 (define fold-effect (effect-type 'fold))
+(define unfold-effect (effect-type 'unfold))
+(define (fold-effect-decoration v)
+  (if (and (pair? v) (exact-integer? (cdr v)))
+      (decoration-replace (car v) (cdr v) 'fold)
+      (decoration-replace (car v) (cadr v) (caddr v))))
+;; Whether a fold [f, t) is opened by unfolding [from, to).
+(define (unfold-hits? f t from to)
+  (or (< (max f from) (min t to)) (and (= f from) (= t to))))
+;; set without the folds an unfold of [from, to) opens.
+(define (decoration-set-unfold set from to)
+  (decoration-set-filter set (lambda (d) (not (unfold-hits? (decoration-from d) (decoration-to d) from to)))))
 (define fold-field
   (state-field 'folds
                #:init (lambda (s) (decoration-set))
                #:update (lambda (v tr s)
                           (for/fold ([v (decoration-set-map v (transaction-changes tr))])
-                                    ([e (transaction-effects tr)] #:when (effect-of? e fold-effect))
-                            (decoration-set-add v (decoration-replace (car (effect-value e)) (cdr (effect-value e)) 'fold))))))
+                                    ([e (transaction-effects tr)])
+                            (cond
+                              [(effect-of? e fold-effect) (decoration-set-add v (fold-effect-decoration (effect-value e)))]
+                              [(effect-of? e unfold-effect) (decoration-set-unfold v (car (effect-value e)) (cdr (effect-value e)))]
+                              [else v])))))
 (define fold-extension
   (list fold-field (decoration-provider 'folds (lambda (s) (state-field-ref s fold-field)))))
 (register-engine-extension! 'plain-text 'folds fold-extension #:priority 10)

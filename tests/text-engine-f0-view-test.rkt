@@ -15,6 +15,7 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/text-engine/md-engine-folds.rkt" "../rackmac/text-engine/md-engine-styles.rkt"
+         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")
@@ -270,12 +271,15 @@
 (test-case "a section fold hides the section, the caret steps over it, and it survives an edit inside it"
   (define str "# A\nfirst\n\n## B\nsecond\n\n# C\nlast")
   (define d (md-doc str))
+  ;; F2: sections come from the structure field, on Markdown's provider (structure-install.rkt
+  ;; switches an opened tab to it), and end before the newline that precedes the next heading
+  (doc-dispatch! d (structure-provider-transaction (shared-doc-state d) markdown-structure-provider))
   (define v (md-view d))
   (define r (section-range (shared-doc-state d) 0))
-  (check-equal? r (cons 3 (string-length "# A\nfirst\n\n## B\nsecond")) "to the end of the section, its blank lines kept")
+  (check-equal? r (cons 3 (string-length "# A\nfirst\n\n## B\nsecond\n")) "to the newline before the next heading")
   (doc-dispatch! d (fold-section-transaction (shared-doc-state d) 0))
   (define rows (rows-from (send v current-layout) 0 10))
-  (check-equal? (length rows) 4 "# A …, the blank line, # C, last")
+  (check-equal? (length rows) 3 "# A …, # C, last")
   (send v set-caret! 3) (send v handle-key! 'right)
   (check-equal? (send v get-caret) (cdr r) "Right steps over the fold")
   ;; an edit inside the hidden text (as a command or an extension makes it): the fold stays
