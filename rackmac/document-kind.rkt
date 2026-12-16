@@ -12,6 +12,12 @@
 ;;   docx        a Word document in its native view
 ;;   table       a CSV or TSV file in the table grid
 ;;   text-first  the settings, shortcuts and toolbar layout files: text that Rackmac itself reads
+;; and any kind a Language registers with `define-mode #:kind` (PLATFORM-DESIGN §10.3 point 3; #560): a
+;; tab whose Language (or an ancestor) names one answers it before the list above is tried, so an
+;; extension's provider gets its own menus instead of plain text's. The predicates below stay keyed
+;; on the built-in Languages' names, since core sends their documents methods of their own classes:
+;; a Language that names a built-in kind (D5b's table-mode, 'table) gets the menus that ask
+;; `active-kind`, and the commands that ask a predicate keep asking for that Language by name.
 ;; Read-only and "a list has the keyboard" are not kinds but states a tab (or the window) can be in
 ;; on top of its kind: `document-read-only?` here, and commands.rkt's `projection-in-focus`.
 ;;
@@ -19,7 +25,7 @@
 ;; the local the owner sets, so this file needs none of those modules and nothing cycles.
 (require racket/class racket/path
          "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt" (only-in "document.rkt" document-supports? text-model<%>))
-(provide document-open? active-kind active-view kind-signature
+(provide document-open? active-kind active-view kind-signature registered-kind
          set-start-screen-probe!
          document-read-only? editable-document? editable-text-document? text-document? text%-document?
          code-language? markdown-note? docling-page? docx-document? table-document? text-first-file?
@@ -55,9 +61,15 @@
            (equal? here (simplify-path (path->complete-path (build-path (config-dir) n))))))
        #t))
 
+;; The kind the tab's Language registered (define-mode #:kind, its own or an ancestor's), or #f.
+(define (registered-kind [b (current-buffer)])
+  (define m (send b get-mode))
+  (and m (mode-document-kind m)))
+
 (define (active-kind)
   (define b (current-buffer))
   (cond [(not (document-open?)) 'start]
+        [(registered-kind b) => values]
         [(docx-document? b) 'docx]
         [(table-document? b) 'table]
         [(docling-page? b) 'docling]

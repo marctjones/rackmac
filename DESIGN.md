@@ -373,7 +373,6 @@ A mode bundles a keymap, hooks, syntax rules, variables, and enable/disable beha
 
 ```racket
 (define-mode racket-mode
-  #:kind 'major
   #:parent prog-mode
   #:file-patterns '("*.rkt" "*.scrbl")
   #:keymap (keymap ("Mod-Enter" racket-eval-region))
@@ -383,7 +382,7 @@ A mode bundles a keymap, hooks, syntax rules, variables, and enable/disable beha
   #:on-enable  (λ (buf) (lsp-start buf 'racket-langserver))
   #:on-disable (λ (buf) (lsp-stop buf)))
 
-(define-mode word-wrap-mode #:kind 'minor ...)
+(define-mode word-wrap-mode #:minor? #t ...)   ; #:kind names a kind of document (#560)
 ```
 
 - **Derivation** (`#:parent`) inherits keymap, hooks, and locals, as with `define-derived-mode`.

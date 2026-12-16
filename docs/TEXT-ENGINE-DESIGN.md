@@ -736,8 +736,11 @@ formatted); other Languages parse with their provider. **Registration** applies 
 switch with an effect-only transaction, no undo step) and to `text%` tabs at their next query; unloading the extension
 puts the previous provider back the same way. A provider made with the API's `make-structure-provider` reports the
 whole text as changed on every edit and pays a copy of the text per edit, so it suits notes, not files of many
-megabytes; the built-in providers use S2's rope interface. Not yet: document providers (`.docx`, Docling) answering
-the outline query through `document<%>` (item 5's last sentence).
+megabytes; the built-in providers use S2's rope interface. Document providers answer the outline query since D5a (#560): `buffer-outline` gives any tab's
+headings as `structure-heading`s, a text tab's from its structure and a provider's (`.docx`, an extension's) from
+`document-view<%>`'s `document-outline`, positions in the document's `document-text`. A Docling page is a text tab whose headings its text
+does not mark, so its Language sets the local `outline` ((tab) -> its `structure-heading`s, mapped from the Outline's
+`docling-headings`), which `buffer-outline` asks first.
 
 ## 8. The plan
 

@@ -184,7 +184,7 @@
     (remove-hook! 'echo spy)))
 
 (test-case "minor-mode keymaps take priority over the major mode and global map"
-  (register-mode! 'ct-minor #:kind 'minor)
+  (register-mode! 'ct-minor #:minor? #t)
   (define b (fresh! "x"))
   (define-command (ct-minor-cmd) (send (current-buffer) insert "M"))
   (keymap-bind! (mode-user-keymap 'ct-minor) "Ctrl-F9" 'ct-minor-cmd)

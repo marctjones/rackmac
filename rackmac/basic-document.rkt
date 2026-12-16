@@ -2,9 +2,10 @@
 ;; basic-document%: a document provider's starting point (docs/PLATFORM-DESIGN.md §10.3, proposal 2; #544).
 ;; A Language whose file is not text (a key-value file shown as a table, say) supplies a codec whose load
 ;; half makes one of these over the extension's own model and attaches it to the tab; frame.rkt then
-;; shows its view where the editor goes. It implements document<%> and document-view<%>, and the three
-;; methods core sends without checking (begin-edit-sequence, end-edit-sequence, can-do-edit-operation?),
-;; with working defaults, so an extension overrides only what its document does.
+;; shows its view where the editor goes. It implements document<%> (with the three methods core sends
+;; without checking, begin-edit-sequence, end-edit-sequence and can-do-edit-operation?, which the
+;; interface states since #560) and document-view<%> (with its outline, none by default), with working
+;; defaults, so an extension overrides only what its document does.
 ;;
 ;; The view is described, not drawn (owner, 2026-12-13, PLATFORM-DESIGN §10.5 question 6): the
 ;; extension overrides `describe-view` to return a panel view (panel-table-view, panel-list-view,
@@ -131,7 +132,10 @@
     (define/public (select-all)
       (define lst (and view (send view get-list)))
       (when lst (send lst projection-select-all!)))
-    (define/public (print-document!) (message "Printing is not built for this kind of document."))))
+    (define/public (print-document!) (message "Printing is not built for this kind of document."))
+    ;; Its headings, for the Outline and rackmac/api's buffer-outline (document-view<%>; #560): a list
+    ;; of structure-heading, from and to being offsets in document-text. None by default.
+    (define/public (document-outline) '())))
 
 (define (basic-document-of b)
   (define d (buffer-document b))

@@ -39,6 +39,7 @@
          (prefix-in s: "text-engine/structure.rkt")
          (only-in "text-engine/structure-install.rkt" install-structure-provider!)
          (only-in "md-doc.rkt" current-md-document)
+         (only-in "mode.rkt" mode-local)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
                   user-event-annotation changes-replacements text->string text-length))
@@ -118,6 +119,7 @@
   [structure-node-children (-> structure? any/c list?)]
   [structure-at (-> structure? exact-nonnegative-integer? (non-empty-listof any/c))]
   [structure-outline (-> structure? (listof structure-heading?))]
+  [buffer-outline (->* () (any/c) (listof structure-heading?))]
   [structure-heading? (-> any/c boolean?)]
   [structure-heading (-> exact-positive-integer? exact-nonnegative-integer? exact-nonnegative-integer? string? structure-heading?)]
   [structure-heading-level (-> structure-heading? exact-positive-integer?)]
@@ -594,6 +596,10 @@
 ;; - structure-outline: the headings, in order, each a structure-heading (level from to text), text
 ;;   being the heading's plain text, markup stripped: the shape headings.rkt gives the Outline.
 ;;   Markdown's are its top-level headings (none inside a list or a quote); paragraphs have none.
+;; - buffer-outline: the same headings for any tab, whatever it holds (TEXT-ENGINE-DESIGN §4.5 item 5;
+;;   #560): a text tab's are structure-outline's of buffer-structure; a tab whose document a model owns
+;;   (a .docx, an extension's provider) answers through its document-view<%>'s document-outline, from
+;;   and to being offsets in that document's document-text.
 ;; Nodes are values of the provider's own; compare them by kind and range, not by equal?.
 ;;
 ;; On a tab in the text engine, the structure is the state's structure field: it describes that
@@ -660,6 +666,23 @@
                        (s:text-structure p (string->text str))))
         (hash-set! text%-structures x (vector p str st))
         st])]))
+
+;; Any tab's headings: a text tab's from its structure, a model's document's from the document itself.
+;; A Language whose page is drawn from a model the text does not show as headings (Docling's) sets
+;; the local `outline`, (tab) -> list of structure-heading, which is asked first.
+(define (buffer-outline [b (current-buffer)])
+  (define d (and (is-a? b buffer%) (not (engine-of b)) (not (text-buffer? b)) (buffer-document b)))
+  (define lang-outline (and (is-a? b buffer%) (send b get-mode) (mode-local (send b get-mode) 'outline #f)))
+  (cond
+    [lang-outline (lang-outline b)]
+    [(not d) (structure-outline (buffer-structure b))]       ; text, on either engine (or not a buffer: refused there)
+    [(is-a? d document-view<%>)
+     (define hs (send d document-outline))
+     (unless (and (list? hs) (andmap s:structure-heading? hs))   ; an extension's: say whose fault
+       (raise-arguments-error 'buffer-outline "a document's document-outline must give a list of structure-heading"
+                              "document" d "gave" hs))
+     hs]
+    [else '()]))                                              ; a model with no view: nothing to outline
 
 ;; A provider over strings (above). The report of an update is the whole new text: what may look
 ;; different is not known to such a provider.

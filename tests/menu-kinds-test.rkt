@@ -15,7 +15,7 @@
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
-         "../rackmac/input.rkt" "../rackmac/hook.rkt"
+         "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
          "../rackmac/app.rkt")   ; every feature module, so every menu item that exists is on the bar
 
 (define home (make-temporary-file "rackmac-menu-kinds~a" 'directory))
@@ -418,3 +418,30 @@
   (check-equal? (snapshot-edit) before)
   (docx!)
   (check-not-false (menu-item-for 'kind-scope-probe) "shown in a .docx"))
+
+;; A Language may name its own kind (define-mode #:kind; PLATFORM-DESIGN §10.3 point 3; #560): its tabs
+;; answer it before the built-in list, a child Language inherits it, and a menu scoped to it follows,
+;; through register-menu-scope! as the Table menu does. The built-in kinds are not changed by it.
+(test-case "a registered kind: active-kind, the menus' shape and a menu scoped to it"
+  (register-mode! 'brief-kind-mode #:label "Brief" #:parent 'markdown-mode #:kind 'brief)
+  (register-mode! 'short-brief-kind-mode #:label "Short Brief" #:parent 'brief-kind-mode)
+  (register-menu-scope! "Brief" (lambda () (eq? (active-kind) 'brief)))
+  (register-command! 'brief-kind-probe void #:title "Brief Probe" #:menu "Brief" #:menu-order 10
+                     #:when (lambda () (eq? (active-kind) 'brief)))
+  (close-all!)
+  (define b (show! (new-buffer! "x.brief" #:mode 'brief-kind-mode)))
+  (check-eq? (registered-kind b) 'brief)
+  (check-eq? (active-kind) 'brief "before the built-in list: a child of Markdown, yet not 'markdown")
+  (check-false (active-view) "a registered kind has one view, as far as active-view knows")
+  (check-equal? (kind-signature) '(brief #f #f))
+  (check-not-false (member "Brief" (top-titles)) "its scoped menu is on the bar")
+  (check-true (lit? 'brief-kind-probe))
+  (close-all!)
+  (show! (new-buffer! "y.brief" #:mode 'short-brief-kind-mode))
+  (check-eq? (active-kind) 'brief "a child Language inherits it")
+  (note!)
+  (check-eq? (active-kind) 'markdown "the built-in kinds are unchanged")
+  (check-false (registered-kind))
+  (check-false (member "Brief" (top-titles)) "and the menu leaves the bar")
+  (start!)
+  (check-eq? (active-kind) 'start "no tab: the start screen, whatever is registered"))

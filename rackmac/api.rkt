@@ -1,11 +1,12 @@
 #lang racket/base
 ;; The public API: what init files and live-evaluated code get with (require rackmac/api).
-(require racket/class racket/contract
+(require racket/class racket/contract (only-in racket/string string-join)
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "eval.rkt" "theme.rkt"
          "owner.rkt" "version.rkt" "toolbar.rkt" "status.rkt" "picker.rkt" "context-menu.rkt"
          (rename-in "settings.rkt" [setting-set! settings:setting-set!])
          "definition-site.rkt" "panel.rkt" "panels.rkt" "buffer-api.rkt"
          (only-in "document.rkt" document<%>)
+         (only-in "document-kind.rkt" active-kind)
          (only-in "document-view.rkt" document-view<%> [attach-document! core:attach-document!]
                   [detach-document! core:detach-document!] [buffer-document core:buffer-document])
          (only-in "buffer.rkt" buffer%)
@@ -14,6 +15,10 @@
 (provide (all-from-out racket/class)
          define-command
          define-mode register-mode!
+         ;; the kind of document the current tab is (document-kind.rkt): 'start, a built-in kind ('markdown,
+         ;; 'text, 'code, 'docx, 'table, 'docling, 'text-first), or the one its Language names with
+         ;; `define-mode #:kind` (#560), for a command's #:when and a menu that belongs to that kind
+         active-kind
          (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!])
          bind-key! unbind-key!
          declare-extension! (rename-out [api-version rackmac-api-version])
@@ -67,14 +72,16 @@
          ;; provider, which goes with the extension when it unloads. Contracts are in buffer-api.rkt.
          structure? state-structure buffer-structure structure-length structure-provider-name
          structure-root structure-node-kind structure-node-range structure-node-children
-         structure-at structure-outline
+         structure-at structure-outline buffer-outline
          structure-heading structure-heading? structure-heading-level structure-heading-from
          structure-heading-to structure-heading-text
          structure-provider? make-structure-provider register-structure-provider! structure-provider-for
          paragraph-structure-provider markdown-structure-provider
          ;; document providers (PLATFORM-DESIGN §10.3): a Language's codec attaches a document to a tab,
-         ;; whose view frame.rkt shows in the editor's place. The interfaces state what core sends; a
-         ;; provider starts from basic-document% (basic-document.rkt) and overrides what it does.
+         ;; whose view frame.rkt shows in the editor's place. The interfaces state all core sends (#560:
+         ;; the edit sequences, can-do-edit-operation? and document-outline included); a provider starts
+         ;; from basic-document% (basic-document.rkt) and overrides what it does. attach-document! refuses
+         ;; a document that is not a document-view<%>, naming the methods it lacks.
          document<%> document-view<%> basic-document%
          ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
          hook-names hook-description hook-public?
@@ -120,7 +127,7 @@
           [codec-save (-> codec? procedure?)]
           ;; the document a tab shows: the one its Language's codec attached, or the tab itself
           [buffer-document (-> (is-a?/c buffer%) any/c)]
-          [attach-document! (-> (is-a?/c buffer%) (is-a?/c document<%>) any)]
+          [attach-document! (-> (is-a?/c buffer%) any/c any)]
           [detach-document! (-> (is-a?/c buffer%) any)]
           ;; the basic-document% a tab shows, or #f
           [basic-document-of (-> (is-a?/c buffer%) (or/c (is-a?/c basic-document%) #f))]))
@@ -131,7 +138,22 @@
 ;; registered with the extension loading now (register-state-field!).
 (define-syntax-rule (define-state-field id #:init init #:update update)
   (define id (register-state-field! 'id #:init init #:update update)))
-(define (attach-document! b d) (core:attach-document! b d))
+(define (attach-document! b d)
+  (unless (is-a? d document-view<%>)
+    (define missing
+      (if (object? d)
+          (for/list ([m (in-list (interface->method-names document-view<%>))]
+                     #:unless (method-in-interface? m (object-interface d)))
+            m)
+          '()))
+    (raise-arguments-error
+     'attach-document!
+     (if (pair? missing)
+         (format "a document must implement document-view<%> (start from basic-document%); it lacks: ~a"
+                 (string-join (map symbol->string (sort missing symbol<?)) ", "))
+         "a document must be an object implementing document-view<%> (start from basic-document%)")
+     "document" d))
+  (core:attach-document! b d))
 (define (detach-document! b) (core:detach-document! b))
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
