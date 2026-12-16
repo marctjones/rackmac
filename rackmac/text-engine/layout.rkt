@@ -9,17 +9,26 @@
 ;; what the first rows of a short one do. The scroll position is a row start (an offset), not a
 ;; pixel height, so nothing needs the height of the whole document.
 ;;
+;; Phase 4, F0 (§8): a lay may also carry text styles (`mark` decorations whose spec is a
+;; text-style, view-kinds.rkt), so one row can mix fonts of several sizes aligned on one baseline;
+;; specs for its replaced ranges, drawn by their kind; and block widgets drawn below the row that
+;; holds their position. Each row then has its own height. A lay with none of these (plain text)
+;; lays out and measures exactly as before: every row lay-line-h tall, one font.
+;;
 ;; Widths come from a per-character cache. racket/draw draws text with `combine?` #f character by
 ;; character, so a string's width is exactly the sum of its characters' widths (checked in
 ;; tests/text-view-spike-test.rkt): the cache is exact for this backend, not an estimate.
-(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt")
+(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt" "view-kinds.rkt")
 (provide (struct-out lay) make-lay lay-with-text (struct-out row) (struct-out seg)
          layout-row rows-from row-before row-containing display-line-start
          make-row-index row-index-map!
          row-x-of row-pos-at char-width fold-at state-folds
          move-char row-text-pieces
          fold-effect fold-field fold-extension
-         prose-wrap-width)
+         prose-wrap-width
+         ;; Phase 4, F0
+         state-replaces state-text-styles state-widgets lay-font-metrics seg-ascent
+         lay-replace-spec widget-gap)
 
 ;; ---- folds as rackmac-text decorations --------------------------------------------------------
 
@@ -51,27 +60,106 @@
           (cons (cons (caar acc) (max (cdar acc) (cdr f))) (cdr acc))
           (cons f acc))))))
 
+;; ---- Phase 4, F0: what a decorated view lays out --------------------------------------------
+
+;; Every provider's replace decorations: (values folds specs). folds: a sorted vector of (cons from
+;; to), overlaps merged into one unit, as state-folds; specs: an immutable hash from a unit's start
+;; to the spec it is drawn by. Where replaces overlap or nest, the unit is drawn by the spec of the
+;; one that starts first (the longer, when two start together): a fold over a checkbox is a fold.
+(define (state-replaces s)
+  (define ds (for*/list ([p (in-list (state-decorations s))]
+                         [d (in-list (decoration-set->list (cdr p)))]
+                         #:when (eq? (decoration-kind d) 'replace))
+               d))
+  (define sorted (sort ds (lambda (a b) (or (< (decoration-from a) (decoration-from b))
+                                            (and (= (decoration-from a) (decoration-from b))
+                                                 (> (decoration-to a) (decoration-to b)))))))
+  (define-values (units specs)
+    (for/fold ([acc '()] [specs (hasheqv)]) ([d (in-list sorted)])
+      (define f (decoration-from d)) (define t (decoration-to d))
+      (if (and (pair? acc) (<= f (cdar acc)))
+          (values (cons (cons (caar acc) (max (cdar acc) t)) (cdr acc)) specs)
+          (values (cons (cons f t) acc) (if (decoration-spec d) (hash-set specs f (decoration-spec d)) specs)))))
+  (values (list->vector (reverse units)) specs))
+
+;; Every provider's `mark` decorations whose spec is a text-style, flattened: a sorted vector of
+;; disjoint (vector from to style), where marks overlap their styles merged (text-style-merge,
+;; outer first: the one that starts first, the longer when two start together).
+(define (state-text-styles s)
+  (define ms (for*/list ([p (in-list (state-decorations s))]
+                         [d (in-list (decoration-set->list (cdr p)))]
+                         #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
+               d))
+  (cond
+    [(null? ms) (vector)]
+    [else
+     (define order (sort ms (lambda (a b) (or (< (decoration-from a) (decoration-from b))
+                                              (and (= (decoration-from a) (decoration-from b))
+                                                   (> (decoration-to a) (decoration-to b)))))))
+     (define bounds (sort (remove-duplicates (append (map decoration-from ms) (map decoration-to ms))) <))
+     ;; a sweep: `active` holds the marks over the current interval, in `order`'s order
+     (define-values (runs _active _rest)
+       (for/fold ([runs '()] [active '()] [rest order]) ([lo (in-list bounds)] [hi (in-list (cdr (append bounds (list #f))))])
+         (define-values (starting rest*) (splitf-at rest (lambda (d) (= (decoration-from d) lo))))
+         (define act (filter (lambda (d) (> (decoration-to d) lo)) (append active starting)))
+         (define runs*
+           (cond
+             [(or (not hi) (null? act)) runs]
+             [else
+              (define st (for/fold ([st (text-style-spec (car act))]) ([d (in-list (cdr act))]) (text-style-merge st (decoration-spec d))))
+              (if (and (pair? runs) (= (vector-ref (car runs) 1) lo) (equal? (vector-ref (car runs) 2) st))
+                  (cons (vector (vector-ref (car runs) 0) hi st) (cdr runs))
+                  (cons (vector lo hi st) runs))]))
+         (values runs* act rest*)))
+     (list->vector (reverse runs))]))
+(define (text-style-spec d) (decoration-spec d))
+
+;; Every provider's widgets: a vector of (vector pos spec), sorted by position (stable).
+(define (state-widgets s)
+  (define ws (for*/list ([p (in-list (state-decorations s))]
+                         [d (in-list (decoration-set->list (cdr p)))]
+                         #:when (eq? (decoration-kind d) 'widget))
+               (vector (decoration-from d) (decoration-spec d))))
+  (list->vector (sort ws < #:key (lambda (v) (vector-ref v 0)))))
+
 ;; ---- the layout's inputs ----------------------------------------------------------------------
 
 ;; text: a rackmac-text text. folds: a sorted vector of (cons from to). font: a font%. wrap: the
 ;; wrap width in px, or #f for no wrap. visible: with no wrap, how far right a row is measured
 ;; (past it, the row's text is not drawn and not measured). widths: the per-character cache.
 ;; line-h: a row's height, the text's height and its leading; text-dy: where the text sits in it.
-(struct lay (text folds font wrap visible line-h text-dy fold-w widths g ascii))
+;; F0: specs (a replaced unit's start -> its spec), styles (state-text-styles), widgets
+;; (state-widgets), ctx (passed to the kinds), fw (font -> per-character widths, for fonts other
+;; than `font`), metrics (font -> (vector height descent ascent)), leading, wsizes (spec -> sizes).
+(struct lay (text folds font wrap visible line-h text-dy fold-w widths g ascii
+                  specs styles widgets ctx fw metrics leading base wsizes))
 
 (define (make-lay text folds font #:wrap [wrap #f] #:visible [visible 4000] #:widths [widths (make-hasheqv)]
-                  #:leading [leading 1.25])
+                  #:leading [leading 1.25]
+                  #:specs [specs (hasheqv)] #:styles [styles (vector)] #:widgets [widgets (vector)]
+                  #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)])
   (define g (measure-gfx))
   (define-values (w h d a) (text-extent g "Xg" font))
   ;; whole pixels, with leading enough that no row's ink reaches into the next (descenders run
   ;; a few pixels past the font's height)
   (define lh (exact-ceiling (* leading h)))
-  (define L0 (lay text folds font wrap visible lh (exact-floor (/ (- lh h) 2)) (text-width g " … " font) widths g #f))
+  (define text-dy (exact-floor (/ (- lh h) 2)))
+  (define metrics (make-hasheq))
+  (hash-set! metrics font (vector h d (- h d)))
+  (define L0 (lay text folds font wrap visible lh text-dy (text-width g " … " font) widths g #f
+                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash)))
   ;; the widths of ASCII characters in a vector, read without a hash lookup
   (struct-copy lay L0 [ascii (for/vector #:length 128 ([i 128]) (char-width L0 (integer->char i)))]))
 
 (define (lay-with-text L text folds)
   (struct-copy lay L [text text] [folds folds]))
+
+;; A font's (vector height descent ascent), measured once per lay.
+(define (lay-font-metrics L f)
+  (hash-ref! (lay-metrics L) f
+             (lambda () (define-values (w h d a) (text-extent (lay-g L) "Xg" f)) (vector h d (- h d)))))
+;; Where a seg's text is drawn in its row: the row's baseline less the seg's font's ascent.
+(define (seg-ascent L s) (vector-ref (lay-font-metrics L (seg-font s)) 2))
 
 ;; The wrap width for prose: the measure (prose-measure characters of "0", as buffer.rkt's
 ;; measure-width) or the view less its insets (layout.rkt's centered-inset), whichever is
@@ -82,14 +170,68 @@
   (values x (max 40 (min measure (- view-w (* 2 x))))))
 
 (define tab-stops 4)
-(define (char-width L c)
-  (define ws (lay-widths L))
+;; c's width in the lay's font, or in font f.
+(define (char-width L c [f #f])
+  (define ws (if (or (not f) (eq? f (lay-font L))) (lay-widths L) (hash-ref! (lay-fw L) f make-hasheqv)))
   (or (hash-ref ws c #f)
       (let ([w (if (char=? c #\tab)
-                   (* tab-stops (char-width L #\space))
-                   (text-width (lay-g L) (string c) (lay-font L)))])
+                   (* tab-stops (char-width L #\space f))
+                   (text-width (lay-g L) (string c) (or f (lay-font L))))])
         (hash-set! ws c w)
         w)))
+
+;; The spec a replaced unit starting at from is drawn by, or #f (the default chip).
+(define (lay-replace-spec L from) (hash-ref (lay-specs L) from #f))
+;; A replaced unit's width: its kind's, or the chip's.
+(define (replace-width L from f)
+  (define spec (lay-replace-spec L from))
+  (define k (and spec (replace-kind-of spec)))
+  (if k ((replace-kind-width k) spec f) (lay-fold-w L)))
+
+;; The text style at pos: (values style-or-#f end), end where it stops holding (+inf.0: never).
+(define (style-at L pos)
+  (define v (lay-styles L))
+  (define n (vector-length v))
+  (cond
+    [(zero? n) (values #f +inf.0)]
+    [else
+     (let loop ([lo 0] [hi n])                ; the first run whose `to` is > pos
+       (if (< lo hi)
+           (let ([mid (quotient (+ lo hi) 2)])
+             (if (> (vector-ref (vector-ref v mid) 1) pos) (loop lo mid) (loop (add1 mid) hi)))
+           (cond
+             [(= lo n) (values #f +inf.0)]
+             [else
+              (define r (vector-ref v lo))
+              (if (<= (vector-ref r 0) pos)
+                  (values (vector-ref r 2) (vector-ref r 1))
+                  (values #f (vector-ref r 0)))])))]))
+
+;; The widgets at positions from <= p < to (p <= to for the document's last row), not hidden by a
+;; replaced unit (strictly inside one): a list of (vector spec w h).
+(define widget-gap 6)
+(define (widgets-in L from to last?)
+  (define v (lay-widgets L))
+  (define n (vector-length v))
+  (cond
+    [(zero? n) '()]
+    [else
+     (define i0 (let loop ([lo 0] [hi n])       ; the first widget at or after from
+                  (if (< lo hi)
+                      (let ([mid (quotient (+ lo hi) 2)])
+                        (if (>= (vector-ref (vector-ref v mid) 0) from) (loop lo mid) (loop (add1 mid) hi)))
+                      lo)))
+     (for/list ([i (in-range i0 n)]
+                #:break (let ([p (vector-ref (vector-ref v i) 0)]) (if last? (> p to) (>= p to)))
+                #:unless (let* ([p (vector-ref (vector-ref v i) 0)] [f (fold-at L p)]) (and f (< (car f) p))))
+       (define spec (vector-ref (vector-ref v i) 1))
+       (define k (widget-kind-of spec))
+       (define-values (w h)
+         (if k
+             (apply values (hash-ref! (lay-wsizes L) spec
+                                      (lambda () (call-with-values (lambda () ((widget-kind-size k) spec (lay-ctx L) (or (lay-wrap L) 600))) list))))
+             (values 0 0)))
+       (vector spec w h))]))
 
 ;; ---- folds ------------------------------------------------------------------------------------
 
@@ -106,9 +248,14 @@
 
 ;; A row: start, its first offset; next, the start of the row after it (#f for the document's
 ;; last row); segs, what it shows; hard?, whether it ends at a line break. A seg is text [from, to)
-;; at x, w wide, or a fold [from, to) drawn as a placeholder.
-(struct row (start next segs hard?) #:transparent)
-(struct seg (kind from to x w) #:transparent)
+;; at x, w wide, in font (its color a tokens role or #f), or a replaced unit [from, to) (kind
+;; 'fold; font: its spec, or #f) drawn by its kind. F0: text-h, the height of the row's text band
+;; (where the caret and the selection are drawn); h, the whole row's, its widgets below included;
+;; base, the baseline's offset from the row's top; widgets, a list of (vector spec w h) drawn
+;; below the text band, top to bottom. A row built only for its next start (build? #f) has no
+;; segs, and 0 for its sizes.
+(struct row (start next segs hard? h text-h base widgets) #:transparent)
+(struct seg (kind from to x w font color) #:transparent)
 
 ;; A cursor over the text that fetches it a piece at a time.
 (define piece 1024)
@@ -120,6 +267,35 @@
       (set! buf (text-ref-string t p (min (text-length t) (+ p piece)))))
     (string-ref buf (- p start))))
 
+;; A row's sizes from its segs and widgets: a row in the lay's font alone, with no widget, is
+;; line-h tall with the text at text-dy, as before F0. Otherwise the fonts on it share one
+;; baseline: the band is the leading times the tallest ascent plus the deepest descent.
+(define (make-row L start next segs hard? build?)
+  (cond
+    [(not build?) (row start next segs hard? 0 0 0 '())]
+    [else
+     (define F (lay-font L))
+     (define last? (not next))
+     (define ws (widgets-in L start (or next (text-length (lay-text L))) last?))
+     ;; the fonts on the row: its text segs', and the lay's when it shows no text or a replaced unit
+     (define fonts
+       (remove-duplicates
+        (append (for/list ([s (in-list segs)] #:when (eq? (seg-kind s) 'text)) (seg-font s))
+                (if (for/and ([s (in-list segs)]) (eq? (seg-kind s) 'text)) (if (null? segs) (list F) '()) (list F)))
+        eq?))
+     (cond
+       [(and (null? ws) (andmap (lambda (f) (eq? f F)) fonts))
+        (row start next segs hard? (lay-line-h L) (lay-line-h L) (lay-base L) '())]
+       [else
+        (define all fonts)
+        (define ms (map (lambda (f) (lay-font-metrics L f)) all))
+        (define A (apply max (map (lambda (m) (vector-ref m 2)) ms)))
+        (define D (apply max (map (lambda (m) (vector-ref m 1)) ms)))
+        (define band (exact-ceiling (* (lay-leading L) (+ A D))))
+        (define base (+ (exact-floor (/ (- band (+ A D)) 2)) A))
+        (define wh (for/sum ([w (in-list ws)]) (+ (vector-ref w 2) widget-gap)))
+        (row start next segs hard? (+ band (if (null? ws) 0 (+ wh widget-gap))) band base ws)])]))
+
 ;; The row that starts at pos. build?: #f skips building its segs (only the next start is
 ;; wanted: indexing a long line's rows).
 (define (layout-row L pos [build? #t])
@@ -129,25 +305,36 @@
   (define limit (or W (lay-visible L)))
   (define ref (make-reader t))
   (define ascii (lay-ascii L))
-  (define (width c)
-    (define i (char->integer c))
-    (if (< i 128) (vector-ref ascii i) (char-width L c)))
+  (define F (lay-font L))
   ;; segs is built in reverse; (seg-start, seg-x) is the text seg being measured; (bp, bsegs) the
-  ;; row as it would end after the last space (bp #f: no space yet)
-  (let loop ([p pos] [x 0] [segs '()] [seg-start pos] [seg-x 0] [bp #f] [bsegs '()] [fold (fold-at L pos)])
-    (define (flush) (if (and build? (> p seg-start)) (cons (seg 'text seg-start p seg-x (- x seg-x)) segs) segs))
-    (define (done next hard?) (row pos next (reverse (flush)) hard?))
+  ;; row as it would end after the last space (bp #f: no space yet); (f, fc, fend) the font and
+  ;; color the text is measured in, until fend
+  (define-values (st0 fend0) (style-at L pos))
+  (let loop ([p pos] [x 0] [segs '()] [seg-start pos] [seg-x 0] [bp #f] [bsegs '()] [fold (fold-at L pos)]
+             [f (if st0 (style-font F st0) F)] [fc (and st0 (text-style-color st0))] [fend fend0])
+    (define (width c)
+      (if (eq? f F)
+          (let ([i (char->integer c)]) (if (< i 128) (vector-ref ascii i) (char-width L c)))
+          (char-width L c f)))
+    (define (flush) (if (and build? (> p seg-start)) (cons (seg 'text seg-start p seg-x (- x seg-x) f fc) segs) segs))
+    (define (done next hard?) (make-row L pos next (reverse (flush)) hard? build?))
     (cond
       [(= p len) (done #f #t)]
       [(and fold (= p (car fold)))
-       (define fw (lay-fold-w L))
+       (define fw (replace-width L (car fold) f))
        (cond
          [(and W (> x 0) (> (+ x fw) W)) (done p #f)]
          [else
-          (define segs* (if build? (cons (seg 'fold (car fold) (cdr fold) x fw) (flush)) '()))
+          (define segs* (if build? (cons (seg 'fold (car fold) (cdr fold) x fw (lay-replace-spec L (car fold)) #f) (flush)) '()))
           (define q (cdr fold))
           (define x* (+ x fw))
-          (loop q x* segs* q x* q segs* (fold-at L q))])]
+          (define-values (st e) (style-at L q))
+          (loop q x* segs* q x* q segs* (fold-at L q) (if st (style-font F st) F) (and st (text-style-color st)) e)])]
+      [(>= p fend)
+       ;; a style starts or ends here: the seg so far closes, the next is measured in the new font
+       (define-values (st e) (style-at L p))
+       (define segs* (flush))
+       (loop p x segs* p x bp bsegs fold (if st (style-font F st) F) (and st (text-style-color st)) e)]
       [else
        (define c (ref p))
        (cond
@@ -157,11 +344,11 @@
           (cond
             [(and W (> x 0) (> (+ x cw) W))
              ;; wrap at the last space on the row, or mid-word when the row has none
-             (if bp (row pos bp (reverse bsegs) #f) (done p #f))]
+             (if bp (make-row L pos bp (reverse bsegs) #f build?) (done p #f))]
             [(and (not W) (> x limit))
              ;; past the visible width of an unwrapped row: stop measuring, find where it ends
              (define segs* (flush))
-             (row pos (unwrapped-row-end L p) (reverse segs*) #t)]
+             (make-row L pos (unwrapped-row-end L p) (reverse segs*) #t build?)]
             [else
              (define p* (add1 p))
              (define x* (+ x cw))
@@ -169,8 +356,8 @@
              ;; but go on measuring the same seg: one seg per run of text, not one per word
              (if (and W (char=? c #\space))
                  (loop p* x* segs seg-start seg-x p*
-                       (if build? (cons (seg 'text seg-start p* seg-x (- x* seg-x)) segs) '()) fold)
-                 (loop p* x* segs seg-start seg-x bp bsegs fold))])])])))
+                       (if build? (cons (seg 'text seg-start p* seg-x (- x* seg-x) f fc) segs) '()) fold f fc fend)
+                 (loop p* x* segs seg-start seg-x bp bsegs fold f fc fend))])])])))
 
 ;; Where an unwrapped row that has reached p ends: after the next line break that no fold hides.
 (define (unwrapped-row-end L p)
@@ -308,7 +495,7 @@
           (if (< pos (seg-to s)) (seg-x s) (loop (cdr ss) (+ (seg-x s) (seg-w s))))]
          [(<= pos (seg-from s)) (seg-x s)]
          [(< pos (seg-to s))
-          (+ (seg-x s) (for/sum ([p (in-range (seg-from s) pos)]) (char-width L (ref p))))]
+          (+ (seg-x s) (for/sum ([p (in-range (seg-from s) pos)]) (char-width L (ref p) (seg-font s))))]
          [else (loop (cdr ss) (+ (seg-x s) (seg-w s)))])])))
 
 ;; The position on row r nearest x: a boundary of its text, or either side of a fold.
@@ -329,7 +516,7 @@
             (cond
               [(= p (seg-to s)) (min p end-pos)]
               [else
-               (define cw (char-width L (ref p)))
+               (define cw (char-width L (ref p) (seg-font s)))
                (if (< x (+ px (/ cw 2))) p (walk (add1 p) (+ px cw)))]))])])))
 
 ;; ---- motion -----------------------------------------------------------------------------------
@@ -359,7 +546,7 @@
           (reverse (if (> i start) (cons (cons x0 (substring str start i)) acc) acc))]
          [else
           (define c (string-ref str i))
-          (define x* (+ x (char-width L c)))
+          (define x* (+ x (char-width L c (seg-font s))))
           (if (char=? c #\tab)
               (loop (add1 i) (add1 i) x* x* (if (> i start) (cons (cons x0 (substring str start i)) acc) acc))
               (loop (add1 i) start x* x0 acc))]))]))
