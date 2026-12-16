@@ -125,7 +125,6 @@
   (define r (save-review-as-note! u))
   (check-true (is-a? r object%))
   (check-eq? (current-buffer) r)
-  (check-true (text-engine-buffer? r) "the review note is an engine tab (G2)")
   (check-true (send r is-modified?) "the review is unsaved, so closing it asks")
   (check-regexp-match #rx"^# Review of Draft" (buffer-substring 0 (buffer-length r) r))
   (check-regexp-match #rx"Untitled" (buffer-substring 0 (buffer-length r) r) "the quote was read from the engine")

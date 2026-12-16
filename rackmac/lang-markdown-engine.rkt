@@ -28,9 +28,9 @@
   #:label "Open Markdown notes in the new text engine (preview)"
   #:doc "Opens Markdown notes in Rackmac's own text engine, with headings in their sizes, checkboxes you can click and image previews. A preview of work in progress: links, folding, Find, spell check and printing do not work there yet, and most of the Formatted view's styles are missing. Applies to notes opened after it is turned on.")
 
-(set-engine-claimer!
- (lambda (path mode)
-   (and (eq? mode 'markdown-mode) (setting-ref 'text-engine-markdown) markdown-engine-mode-name)))
+(define (claim path mode)
+  (and (eq? mode 'markdown-mode) (setting-ref 'text-engine-markdown) markdown-engine-mode-name))
+(set-engine-claimer! claim)
 
 (register-engine-mode! markdown-engine-mode-name)
 (register-structure-provider! markdown-engine-mode-name markdown-structure-provider)
@@ -39,11 +39,13 @@
 (define (restore! b text enc eol caret) (engine-restore! b text enc eol caret #:kind 'markdown))
 (register-backup-restorer! markdown-engine-mode-name restore!
                            #:enabled? (lambda () (setting-ref 'text-engine-markdown)))
-;; A Markdown tab the app makes (a review saved as a note, a backup with no file) is in the engine
-;; whatever the setting says (G2: generated tabs have no text% fallback). editor.rkt loads this module,
-;; and plain text's with it, before it makes its first tab.
+;; A Markdown tab the app makes (a review saved as a note, a backup with no file) opens where a
+;; Markdown file opens: the claimer above decides both (the lead's decision of 2026-12-16, G2), so
+;; these tabs move to the engine when Markdown does. editor.rkt loads this module, and plain text's
+;; with it, before it makes its first tab.
 (define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown))
-(register-tab-engine! 'markdown-mode markdown-engine-mode-name new-tab!)
+(register-tab-engine! 'markdown-mode markdown-engine-mode-name new-tab!
+                      #:when (lambda () (and (claim #f 'markdown-mode) #t)))
 (register-tab-engine! markdown-engine-mode-name markdown-engine-mode-name new-tab!)
 
 (define-mode markdown-engine-mode

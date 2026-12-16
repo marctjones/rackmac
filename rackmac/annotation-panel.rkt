@@ -223,7 +223,8 @@
      (message "Saved the review as ~a." (path->string (file-name-from-path target)))
      target]
     [else
-     ;; an engine tab (G2); the review typed into it, so it is unsaved and one Undo away
+     ;; a Markdown tab where Markdown files open (G2); the review typed into it, so it is unsaved
+     ;; and one Undo away
      (define b (new-buffer! (review-note-name title) #:mode 'markdown-mode))
      (replace-range! 0 0 md b)
      (set-buffer-selection! 0 0 b)
