@@ -2299,6 +2299,19 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
 
     So a 10 KB note types well inside 16 ms, a 50 KB note sits at its edge before the window flush, and the cost
     grows with the marks (the core's sweep), not with the parse.
+  - **With F0b (branch `claude/blissful-herschel-6da779`, d77d5ba), the budget holds.** F1 registers
+    `(register-style-source! 'md-styles …)`, looked up at run time so F1 builds without F0b: the field value carries
+    a generation and the regions it restyled, and the dirty procedure answers those regions when the new value was
+    built from the old one, else `'all`. On a scratch merge of both branches: F0b core (12), F0 view (16) and F1
+    styles (8) tests pass; 1,200 random edits gave runs equal to a full sweep every time, with no `'all`
+    fallback; `f1-sizes.rkt` at load 18:
+
+    | Note | Marks | Keystroke p50 / p95, at the end | mid-note | Frame at 2x, p50 |
+    |---|---|---|---|---|
+    | 10 KB | 1,260 | 0.75 / 1.08 ms | 0.44 / 0.99 ms | 2.5 to 3.2 ms |
+    | 50 KB | 6,879 | 1.20 / 1.49 ms | 1.07 / 1.84 ms | 2.4 to 3.2 ms |
+    | 300 KB | 45,892 | 4.91 / 5.65 ms | 8.19 / 9.76 ms | 2.6 to 3.7 ms |
+
   - **Asked of the core** (sent to the core session): (1) F0b's incremental runs: cache each provider's extracted
     lists by set identity, let a marks-only provider be skipped by replaces and widgets, and use disjoint, folded
     marks as they are (or take the field's restyled regions); (2) a range removal in `rackmac-text`'s rangeset,
