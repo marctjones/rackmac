@@ -2231,7 +2231,7 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
 | F1 | Formatted styles as `mark` decorations (`text-style`, `mark-style`) from the structure field, for every role `md-style.rkt` knows; the Markdown provider's per-keystroke cost brought under budget on large notes; Formatted and Source as two decoration sets; the lens property tests as the oracle | F0 |
 | F2 | Folds and the front-matter summary as `replace` decorations: fold and unfold by command and in the gutter, sections from the structure field; Find opens a fold it lands in | F0 |
 | F3 | Checkboxes for every task state, image previews from the structure field (any image, not only alone on a line), links with Command-click and hover | F0 |
-| F0b | The core draws `line` decorations: space above a row and a label in a left margin (for F5); the text-style runs kept incrementally (mapped through an edit, not swept from every mark); anything F1 to F3 asked the core for | F0; before F5 |
+| F0b | The core draws `line` decorations: space above a row and a label in a left margin (for F5); the text-style runs kept incrementally (mapped through an edit, not swept from every mark); anything F1 to F3 asked the core for. **Asked so far (2026-12-16):** F2: a left-margin gutter the view draws and routes clicks to (the fold disclosure); a replace kind's `#:click` able to return effects (unfold), not only text edits | F0; before F5 |
 
 - **F1 brief.** Own `rackmac/text-engine/md-engine-styles.rkt` (and `mark-style.rkt` for a strike style). Replace its
   line scan with marks built from the structure field (`state-structure`, the provider's change report: restyle only
