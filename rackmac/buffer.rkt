@@ -155,8 +155,11 @@
     ;; (item 4): an anchor made at one version is stale at another (document.rkt).
     (define/public (edit-version) version)
 
-    ;; What this document can do, for document.rkt's `document-supports?`: it is text, edited by position.
-    (define/public (document-capabilities) '(text))
+    ;; What this document can do, for document.rkt's `document-supports?`: it is text, edited by
+    ;; position; it draws at the app's text size (zoom) and prints itself (File > Print).
+    (define/public (document-capabilities) '(text zoom print))
+    ;; File > Print: text%'s own print, with the system's print panel.
+    (define/public (print-document!) (send this print #t #t 'standard #f))
 
     ;; Focus, for `document<%>`: the canvas showing this document, if any.
     (define/public (take-focus!)

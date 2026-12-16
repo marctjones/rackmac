@@ -40,6 +40,7 @@
 (provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
          open-state string->state
          text-view% view-font view-context-handler set-view-context-handler!
+         paint-state-pages!   ; Print and Export as PDF (G1)
          view-command-click-handler set-view-command-click-handler!
          view-clipboard-writer view-clipboard-reader word-boundary
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
@@ -157,6 +158,100 @@
      (define to (let fwd ([q p]) (if (and (< q len) (same? q) (not (char=? (ch q) #\newline))) (fwd (add1 q)) q)))
      (values from (max to (min len (add1 p))))]))
 
+;; ---- painting a row (the view, and print: paint-state-pages!) ---------------------------------
+
+;; A row as drawn: (cons x string) for text in the view's font and ink, (list 'fold x w) for a
+;; replaced range with no kind of its own (a fold's placeholder); in a decorated view also
+;; (vector 'text x string font color dy) for styled text (dy: from the row's top), (vector 'replace
+;; x w spec) for a replaced range drawn by its kind, (vector 'widget y w h spec) for a widget,
+;; y from the row's top.
+(define (layout-row-parts L r font)
+  (define plain-dy (lay-text-dy L))
+  (append
+   (for*/list ([sg (in-list (row-segs r))]
+               [p (in-list (cond
+                             [(eq? (seg-kind sg) 'fold)
+                              (define sp (seg-font sg))
+                              (if (and sp (replace-kind-of sp))
+                                  (list (vector 'replace (seg-x sg) (seg-w sg) sp))
+                                  (list (list 'fold (seg-x sg) (seg-w sg)
+                                              (if (= (row-base r) (lay-base L)) plain-dy (- (row-base r) (- (lay-base L) plain-dy))))))]
+                             [(and (eq? (seg-font sg) font) (not (seg-color sg)) (= (row-base r) (lay-base L)))
+                              (row-text-pieces L sg)]
+                             [else
+                              (define dy (- (row-base r) (seg-ascent L sg)))
+                              (for/list ([pc (in-list (row-text-pieces L sg))])
+                                (vector 'text (car pc) (cdr pc) (seg-font sg) (seg-color sg) dy))]))])
+     p)
+   (let loop ([ws (row-widgets r)] [y (+ (row-text-h r) widget-gap)] [acc '()])
+     (if (null? ws)
+         (reverse acc)
+         (let ([w (car ws)])
+           (loop (cdr ws) (+ y (vector-ref w 2) widget-gap)
+                 (cons (vector 'widget y (vector-ref w 1) (vector-ref w 2) (vector-ref w 0)) acc)))))))
+(define (kind-ctx resource-dir font ink quiet) (hasheq 'resource-dir resource-dir 'font font 'ink ink 'quiet quiet))
+;; Draws a row's parts (layout-row-parts) with its left edge at x and its top at y; lh: its text
+;; band's height; dy: where text in the lay's font sits from the row's top (lay-text-dy).
+(define (paint-row-parts! g parts x y lh ink quiet dy font resource-dir)
+  (for ([p (in-list parts)])
+    (cond
+      [(vector? p)
+       (case (vector-ref p 0)
+         [(text) (draw-text! g (vector-ref p 2) (+ x (vector-ref p 1)) (+ y (vector-ref p 5)) (vector-ref p 3)
+                             (let ([c (vector-ref p 4)]) (if c (token c) ink)))]
+         [(replace)
+          (define sp (vector-ref p 3))
+          ((replace-kind-draw (replace-kind-of sp)) g sp (+ x (vector-ref p 1)) y (vector-ref p 2) lh (kind-ctx resource-dir font ink quiet))]
+         [(widget)
+          (define sp (vector-ref p 4))
+          (define k (widget-kind-of sp))
+          (when k ((widget-kind-draw k) g sp x (+ y (vector-ref p 1)) (vector-ref p 2) (vector-ref p 3) (kind-ctx resource-dir font ink quiet)))])]
+      [(string? (cdr p)) (draw-text! g (cdr p) (+ x (car p)) (+ y dy) font ink)]
+      [else
+       (define px (cadr p)) (define pw (caddr p))
+       (gfx-set-smoothing! g 'smoothed)
+       (stroke-rounded-rect! g (token 'stroke) 1 (+ x px 1.5) (+ y 2.5) (- pw 3) (- lh 5) 3)
+       (gfx-set-smoothing! g 'aligned)
+       (draw-text! g " … " (+ x px) (+ y (cadddr p)) font quiet)])))
+
+;; Paints state s on dc a page at a time, for Print and Export as PDF (G1): its rows wrapped at the
+;; page's width less two margins, in font, as a view of the same kind draws them (decorated?: the
+;; replace kinds, widgets and text styles; resource-dir: as the view's), in the current appearance's
+;; ink on no ground (paper is the ground), with no caret, selection or marks (Find's matches and
+;; misspellings are the screen's, not the document's). A row that does not fit below the last
+;; starts a new page; a row taller than a page is put on a page of its own and cut by its edge.
+;; Sends dc start-page and end-page for each page (the caller sends start-doc and end-doc), and
+;; returns the number of pages: at least 1, an empty page for empty text.
+(define (paint-state-pages! s dc #:font font #:width page-w #:height page-h #:margin [m 72]
+                            #:decorated? [decorated? #f] #:resource-dir [resource-dir #f])
+  (define g (->gfx dc))
+  (define t (editor-state-text s))
+  (define ww (max 40 (- page-w (* 2 m))))
+  (define L
+    (if decorated?
+        (let-values ([(folds specs) (state-replaces s)])
+          (make-lay t folds font #:wrap ww #:specs specs #:styles (state-text-styles s) #:widgets (state-widgets s)
+                    #:ctx (hasheq 'resource-dir resource-dir 'font font)))
+        (make-lay t (state-folds s) font #:wrap ww)))
+  (define ink (token 'text))
+  (define quiet (token 'text-2))
+  (define bottom (- page-h m))
+  (send dc start-page)
+  (gfx-set-smoothing! g 'smoothed)
+  (let loop ([p 0] [y m] [pages 1])
+    (cond
+      [(not p) (send dc end-page) pages]
+      [else
+       (define r (layout-row L p))
+       (define new-page? (and (> (+ y (row-h r)) bottom) (> y m)))
+       (when new-page?
+         (send dc end-page)
+         (send dc start-page)
+         (gfx-set-smoothing! g 'smoothed))
+       (define y* (if new-page? m y))
+       (paint-row-parts! g (layout-row-parts L r font) m y* (row-text-h r) ink quiet (lay-text-dy L) font resource-dir)
+       (loop (row-next r) (+ y* (row-h r)) (if new-page? (add1 pages) pages))])))
+
 ;; ---- the view ---------------------------------------------------------------------------------
 
 ;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, its caret's x
@@ -222,6 +317,23 @@
     (define x-inset editor-inset-x)
     (define font-widths (make-hasheq))
     (define/public (set-resource-dir! d) (set! resource-dir d) (set! L-key #f) (invalidate!) (refresh))
+    ;; Zoom (G1): the view's font changes (the app's text size). Every width measured in the old one
+    ;; goes, the layout and the row index are made again, the top stays on the row holding its text,
+    ;; and the next frame is drawn whole. A text-style's size is a multiple of this font's, so
+    ;; Markdown's headings scale with it.
+    (define/public (get-font) font)
+    (define/public (set-font! f)
+      (unless (eq? f font)
+        (set! font f)
+        (hash-clear! widths)
+        (set! font-widths (make-hasheq))
+        (set! L-key #f)
+        (set! rows-cache (make-row-index))
+        (set! goal-x #f)
+        (set! top (row-start (row-containing (current-layout) top rows-cache)))
+        (set! top-px 0)
+        (invalidate!)
+        (unless fixed-size (refresh))))
     (define/public (current-layout)
       (if decorated? (current-decorated-layout) (current-plain-layout)))
     (define (current-plain-layout)
@@ -294,57 +406,9 @@
     (define (text-len) (editor-state-length (shared-doc-state doc)))
 
     ;; ---- painting ----
-    ;; A row as drawn: (cons x string) for text in the view's font and ink, (list 'fold x w) for a
-    ;; replaced range with no kind of its own (a fold's placeholder); in a decorated view also
-    ;; (vector 'text x string font color dy) for styled text (dy: from the row's top), (vector 'replace
-    ;; x w spec) for a replaced range drawn by its kind, (vector 'widget y w h spec) for a widget,
-    ;; y from the row's top.
-    (define (row-parts L r)
-      (define plain-dy (lay-text-dy L))
-      (append
-       (for*/list ([sg (in-list (row-segs r))]
-                   [p (in-list (cond
-                                 [(eq? (seg-kind sg) 'fold)
-                                  (define sp (seg-font sg))
-                                  (if (and sp (replace-kind-of sp))
-                                      (list (vector 'replace (seg-x sg) (seg-w sg) sp))
-                                      (list (list 'fold (seg-x sg) (seg-w sg)
-                                                  (if (= (row-base r) (lay-base L)) plain-dy (- (row-base r) (- (lay-base L) plain-dy))))))]
-                                 [(and (eq? (seg-font sg) font) (not (seg-color sg)) (= (row-base r) (lay-base L)))
-                                  (row-text-pieces L sg)]
-                                 [else
-                                  (define dy (- (row-base r) (seg-ascent L sg)))
-                                  (for/list ([pc (in-list (row-text-pieces L sg))])
-                                    (vector 'text (car pc) (cdr pc) (seg-font sg) (seg-color sg) dy))]))])
-         p)
-       (let loop ([ws (row-widgets r)] [y (+ (row-text-h r) widget-gap)] [acc '()])
-         (if (null? ws)
-             (reverse acc)
-             (let ([w (car ws)])
-               (loop (cdr ws) (+ y (vector-ref w 2) widget-gap)
-                     (cons (vector 'widget y (vector-ref w 1) (vector-ref w 2) (vector-ref w 0)) acc)))))))
-    (define (kind-ctx ink quiet) (hasheq 'resource-dir resource-dir 'font font 'ink ink 'quiet quiet))
+    (define (row-parts L r) (layout-row-parts L r font))
     (define (draw-row-parts! g parts x y lh ink quiet [dy (lay-text-dy (current-layout))])
-      (for ([p (in-list parts)])
-        (cond
-          [(vector? p)
-           (case (vector-ref p 0)
-             [(text) (draw-text! g (vector-ref p 2) (+ x (vector-ref p 1)) (+ y (vector-ref p 5)) (vector-ref p 3)
-                                 (let ([c (vector-ref p 4)]) (if c (token c) ink)))]
-             [(replace)
-              (define sp (vector-ref p 3))
-              ((replace-kind-draw (replace-kind-of sp)) g sp (+ x (vector-ref p 1)) y (vector-ref p 2) lh (kind-ctx ink quiet))]
-             [(widget)
-              (define sp (vector-ref p 4))
-              (define k (widget-kind-of sp))
-              (when k ((widget-kind-draw k) g sp x (+ y (vector-ref p 1)) (vector-ref p 2) (vector-ref p 3) (kind-ctx ink quiet)))])]
-          [(string? (cdr p)) (draw-text! g (cdr p) (+ x (car p)) (+ y dy) font ink)]
-          [else
-           (define px (cadr p)) (define pw (caddr p))
-           (gfx-set-smoothing! g 'smoothed)
-           (stroke-rounded-rect! g (token 'stroke) 1 (+ x px 1.5) (+ y 2.5) (- pw 3) (- lh 5) 3)
-           (gfx-set-smoothing! g 'aligned)
-           (draw-text! g " … " (+ x px) (+ y (cadddr p)) font quiet)])))
+      (paint-row-parts! g parts x y lh ink quiet dy font resource-dir))
 
     ;; Paints the view, or only the rows that reach into the band from y0 to y1, whole: never
     ;; under a clip, because racket/draw renders text that a clip cuts differently (even inside

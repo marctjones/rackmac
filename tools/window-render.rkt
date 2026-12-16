@@ -21,6 +21,8 @@
 ;; <file>-<theme>-find.png (the chrome, step 2). --set NAME turns a boolean setting on (NAME=VALUE
 ;; sets it to VALUE, read as a Racket datum) for this run only, before any file opens: for instance
 ;; --set text-engine-markdown, Markdown in the new text engine (TEXT-ENGINE-DESIGN §8, Phase 4, F0).
+;; --zoom N runs View > Zoom In N times (Zoom Out for a negative N) on each file once it is open, as
+;; <file>-<theme>-zoomN.png, then Actual Size: the text size a person picks (G1).
 
 ;; First, before racket/gui loads: never take keyboard focus (rackmac/no-front.rkt).
 (module no-front racket/base
@@ -64,7 +66,7 @@
 ;; Draws the window holding `path` into out-file, or the start screen (no document) for path #f.
 ;; theme: 'light or 'dark.
 (define (render-window! path out-file #:theme [theme 'light] #:width [w 1280] #:height [h 820]
-                        #:panel [panel #f] #:setting [setting #f] #:find [query #f])
+                        #:panel [panel #f] #:setting [setting #f] #:find [query #f] #:zoom [zoom 0])
   (cond
     [setting                              ; as a person would: View > Editor Theme, the app does the rest
      (unless frame (set! frame (make-main-frame)))
@@ -79,6 +81,7 @@
   (define f frame)
   (define b (and path (open-file! path)))
   (when b (set-current-buffer! b))
+  (for ([i (in-range (abs zoom))]) (run-command/safe (if (> zoom 0) 'zoom-in 'zoom-out)))
   (when panel (run-command/safe panel))
   (when query
     (show-find-bar! #t)
@@ -157,6 +160,7 @@
   (define settings? #f)
   (define query #f)
   (define library #f)
+  (define zoom 0)
   (define files
     (command-line
      #:once-each
@@ -168,6 +172,7 @@
      [("--start") "Also draw the start screen (no document), as start-screen-<theme>.png" (set! start? #t)]
      [("--settings") "Also draw the Settings dialog, as settings-<theme>.png" (set! settings? #t)]
      [("--find") q "Open the Find and Replace row searching for q" (set! query q)]
+     [("--zoom") n "Zoom In n times (Zoom Out for negative n) once each file is open" (set! zoom (string->number n))]
      [("--setting") v "Set View > Editor Theme to system, light or dark, as a person would, instead of forcing --theme"
                     (set! setting (string->symbol v)) (set! theme setting)]
      [("--library") dir "Make dir the Library folder, index it and load the built-in extensions"
@@ -194,7 +199,9 @@
     (printf "~a\n" file))
   (for ([p (in-list files)])
     (define name (path->string (file-name-from-path p)))
-    (define file (build-path out (format "~a-~a~a~a.png" name theme (if panel "-panel" "") (if query "-find" ""))))
+    (define file (build-path out (format "~a-~a~a~a~a.png" name theme (if panel "-panel" "") (if query "-find" "")
+                                         (if (zero? zoom) "" (format "-zoom~a" zoom)))))
     (render-window! (path->complete-path p) file #:theme theme #:width (car size) #:height (cdr size) #:panel panel
-                    #:setting setting #:find query)
+                    #:setting setting #:find query #:zoom zoom)
+    (unless (zero? zoom) (run-command/safe 'zoom-reset))
     (printf "~a\n" file)))

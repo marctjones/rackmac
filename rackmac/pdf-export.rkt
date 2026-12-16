@@ -14,13 +14,18 @@
 ;; Code documents print in the mono face, not centered, wrapped at the right margin (on screen
 ;; they do not wrap). Plain Text notes print in the serif face like Markdown ones.
 ;;
+;; A tab in the new text engine (plain text, and Markdown behind Settings > Experimental) is not copied
+;; into a text%: its document draws its own state on the pdf-dc%, a page at a time, as its view shows
+;; it, in the print font and dark ink (text-engine/document.rkt's paint-pages!; G1). No hidden canvas.
+;;
 ;; Not done: pdf-dc% writes no /Title, and its cairo surface is private, so the note's title is
 ;; not in the PDF's metadata (the file name carries it).
 (require racket/class racket/gui/base racket/port racket/system racket/string (only-in "buffer-caret.rkt" buffer-text)
          "command.rkt" "editor.rkt" "buffer.rkt" "settings.rkt" "platform.rkt" "theme.rkt"
          "md-style.rkt" "ui/tokens.rkt" "document-kind.rkt"
-         (only-in "office.rkt" reveal-after-export))
-(provide export-pdf! export-document-pdf! ask-pdf-path
+         (only-in "office.rkt" reveal-after-export)
+         (only-in "text-engine/document.rkt" engine-document-of))
+(provide export-pdf! export-document-pdf! export-engine-pdf! ask-pdf-path
          paper-for-locale system-paper export-paper paper-size page-margin print-font-size
          prepare-export-buffer call-with-print-look draw-footer)
 
@@ -140,9 +145,9 @@
     (define/override (end-page) (draw-footer this pages page-w page-h) (super end-page))
     (super-new)))
 
-;; Writes `text` (Language `mode`) to the PDF `out`; returns the number of pages.
-(define (export-pdf! text mode out #:paper [paper (export-paper)])
-  (define-values (w h) (paper-size paper))
+;; The setup a pdf-dc% writing `out` is made under: unscaled (the default scales by 0.8), no margin
+;; of its own, the editor's margin 1 in (text%'s print-to-dc reads it).
+(define (pdf-ps-setup out)
   (define ps (new ps-setup%))
   (send ps set-mode 'file)
   (send ps set-file out)
@@ -151,21 +156,40 @@
   (send ps set-translation 0 0)
   (send ps set-scaling 1 1)
   (send ps set-editor-margin page-margin page-margin)
+  ps)
+
+;; Runs (proc dc w h) with a footed pdf-dc% writing `out` on `paper`, between start-doc and
+;; end-doc; returns the number of pages it drew.
+(define (call-with-pdf-dc out paper proc)
+  (define-values (w h) (paper-size paper))
+  (parameterize ([current-ps-setup (pdf-ps-setup out)])
+    (define dc (new footed-pdf-dc% [interactive #f] [parent #f] [use-paper-bbox #f] [as-eps #f]
+                    [width w] [height h] [output out] [page-w w] [page-h h]))
+    (send dc start-doc "Export as PDF")
+    (proc dc w h)
+    (send dc end-doc)
+    (send dc page-count)))
+
+;; An engine tab's document d (text-engine/document.rkt) to the PDF `out`: its own state drawn on
+;; the pages, 1 in margins, the page number in the footer. Returns the number of pages.
+(define (export-engine-pdf! d out #:paper [paper (export-paper)])
+  (call-with-pdf-dc out paper (lambda (dc w h) (send d paint-pages! dc w h #:margin page-margin))))
+
+;; Writes `text` (Language `mode`) to the PDF `out`; returns the number of pages.
+(define (export-pdf! text mode out #:paper [paper (export-paper)])
+  (define-values (w h) (paper-size paper))
   (call-with-print-look
    (lambda ()
      (define b (prepare-export-buffer text mode #:width (- w (* 2 page-margin))))
-     (parameterize ([current-ps-setup ps])
-       (define dc (new footed-pdf-dc% [interactive #f] [parent #f] [use-paper-bbox #f] [as-eps #f]
-                       [width w] [height h] [output out] [page-w w] [page-h h]))
-       (send dc start-doc "Export as PDF")
-       (send b print-to-dc dc -1)
-       (send dc end-doc)
-       (send (host-canvas) set-editor #f)
-       (send dc page-count)))))
+     (begin0 (call-with-pdf-dc out paper (lambda (dc w h) (send b print-to-dc dc -1)))
+             (send (host-canvas) set-editor #f)))))
 
-;; A buffer's text, as its Language shows it.
+;; A buffer's text, as its Language shows it: an engine tab's from its own document.
 (define (export-document-pdf! b out #:paper [paper (export-paper)])
-  (export-pdf! (buffer-text b) (send b get-mode) out #:paper paper))
+  (define d (engine-document-of b))
+  (if d
+      (export-engine-pdf! d out #:paper paper)
+      (export-pdf! (buffer-text b) (send b get-mode) out #:paper paper)))
 
 ;; ---- the command ----------------------------------------------------------------------------
 
