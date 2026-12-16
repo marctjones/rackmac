@@ -49,15 +49,16 @@
 ;; decision of 2026-12-16: no text% fallback, no setting). The engine's Languages register here how
 ;; a tab of a Language becomes theirs, since this module cannot require the engine (the engine's
 ;; document requires it): mode -> (cons engine-mode (tab text -> any)), the procedure attaching a
-;; document holding text, unmodified, the caret at the start. #:when, when given, is asked each time
-;; whether that Language takes the tab now: Markdown's tabs go where Markdown's files go (its claimer,
-;; lang-markdown-engine.rkt), so they move to the engine when Markdown does. lang-markdown-engine.rkt, and through
-;; it lang-plain-text.rkt, are loaded on the first tab made, so no process makes a text% by not
-;; having loaded them. A Language with no engine yet (the code Languages: Racket, Scribble, ...;
-;; E1) still gets a text% tab: there is no engine Language to put it in.
+;; document holding text, unmodified, the caret at the start. Plain text's tabs are always the
+;; engine's ('text-mode is registered). Every other Language's tabs go where its files go: the same
+;; choice, claimed-engine-mode (buffer.rkt), with no path; so Markdown's move to the engine with
+;; Markdown's MVP, and the code Languages' (Scratch Pad, Pollen, Scribble) with E1, with no change
+;; here (the lead's call, 2026-12-16). An engine mode registers itself, for a tab made in it directly.
+;; lang-markdown-engine.rkt, and through it lang-plain-text.rkt, are loaded on the first tab made, so
+;; no process makes a text% by not having loaded them.
 (define tab-engines (make-hasheq))
-(define (register-tab-engine! mode engine-mode attach #:when [now? (lambda () #t)])
-  (hash-set! tab-engines mode (list engine-mode attach now?)))
+(define (register-tab-engine! mode engine-mode attach)
+  (hash-set! tab-engines mode (cons engine-mode attach)))
 (define-runtime-module-path-index tab-engines-module "lang-markdown-engine.rkt")
 (define tab-engines-loaded? #f)
 ;; The Language a tab new-buffer! makes for mode ends up in: its engine's, or mode itself.
@@ -72,8 +73,12 @@
             (error 'new-buffer! "the text engine's Languages did not register (lang-plain-text.rkt)"))]
     [(loading) (error 'new-buffer! "a tab was made while the text engine was loading")]
     [else (void)])
-  (define e (hash-ref tab-engines mode #f))
-  (and e ((caddr e)) (cons (car e) (cadr e))))
+  (or (hash-ref tab-engines mode #f)
+      (let ([claimed (claimed-engine-mode #f mode)])
+        (and claimed
+             (or (hash-ref tab-engines claimed #f)
+                 (error 'new-buffer! "~a claims ~a's files but registered no way to make its tabs"
+                        claimed mode))))))
 
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])

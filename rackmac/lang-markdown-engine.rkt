@@ -44,8 +44,6 @@
 ;; these tabs move to the engine when Markdown does. editor.rkt loads this module, and plain text's
 ;; with it, before it makes its first tab.
 (define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown))
-(register-tab-engine! 'markdown-mode markdown-engine-mode-name new-tab!
-                      #:when (lambda () (and (claim #f 'markdown-mode) #t)))
 (register-tab-engine! markdown-engine-mode-name markdown-engine-mode-name new-tab!)
 
 (define-mode markdown-engine-mode
