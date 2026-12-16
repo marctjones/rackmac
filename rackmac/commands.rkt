@@ -11,7 +11,8 @@
          (only-in "buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
                   move-caret! goto-line! set-buffer-text! buffer-word-wrap? set-buffer-word-wrap! buffer-line-text
                   buffer-selected-lines buffer-selection set-buffer-selection! buffer-length buffer-line-count
-                  buffer-line-start buffer-line-end buffer-position->line buffer-substring)
+                  buffer-line-start buffer-line-end buffer-position->line buffer-substring text-engine-buffer?)
+         (only-in "paste-dispatch.rkt" convert-paste)
          "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
@@ -576,7 +577,19 @@ TEMPLATE
   #:aliases ("paste clipboard")
   #:help "Insert the clipboard contents at the cursor."
   #:title "Paste" #:menu "Edit" #:menu-order 22 #:keys ("Mod-v")
-  (send (d) paste))
+  (define b (current-buffer))
+  (cond
+    ;; an engine tab: the paste converters (a spreadsheet range to a Markdown table, paste-dispatch.rkt)
+    ;; are asked here, as buffer%'s do-paste asks them for a text% (G2); one undo step either way
+    [(text-engine-buffer? b)
+     (call-with-edit-group
+      (lambda ()
+        (define-values (s e) (buffer-selection b))
+        (when (< s e) (delete-selection! b))
+        (define converted (convert-paste b s))
+        (if converted (insert-text converted b) (send (d) paste)))
+      b)]
+    [else (send (d) paste)]))
 (define-command (select-all)
   #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
   #:icon "select-all"

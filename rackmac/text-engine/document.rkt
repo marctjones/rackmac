@@ -433,9 +433,12 @@
     (define/public (in-edit-group?) (positive? group-depth))
     ;; As text%'s, for the Edit commands' #:when (commands.rkt can-edit?).
     (define/public (can-do-edit-operation? op [recursive? #t])
+      (define selected? (let ([m (main)]) (< (sel-range-from m) (sel-range-to m))))
       (cond
-        [(memq op '(copy select-all)) #t]
+        [(eq? op 'select-all) #t]
+        [(eq? op 'copy) selected?]                 ; as text%: Copy and Cut need a selection (G2)
         [(edit-refusal) #f]
+        [(eq? op 'cut) selected?]
         [(eq? op 'undo) (can-undo?)]
         [(eq? op 'redo) (can-redo?)]
         [else #t]))

@@ -16,7 +16,8 @@
          "../rackmac/settings.rkt" "../rackmac/recovery.rkt"
          "../rackmac/library/folders.rkt"
          "../rackmac/ui/controls/main.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/ui/change-banner.rkt"
-         (only-in mred/private/wx mred->wx))
+         (only-in mred/private/wx mred->wx)
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
 
 (define lib-dir (make-temporary-file "rackmac-find-row~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string lib-dir)))
@@ -27,11 +28,13 @@
 (define (fb) (main-find-bar))
 (define (field) (send (fb) get-find-field))
 
+;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
+(define (ed b) (or (text-model-document b) b))
 (define (doc text [from 0] [to from])
   (define b (new-buffer! "f"))
   (set-current-buffer! b)
-  (send b insert text)
-  (send b set-position from to)
+  (send (ed b) insert text)
+  (send (ed b) set-position from to)
   b)
 
 (define (key code #:cmd [cmd #f] #:shift [shift #f])
@@ -115,8 +118,8 @@
     (check-equal? (send (field) get-value) "" "Command-Z undid the paste, in the field")
     (check-eq? (deliver! (field) (key #\z #:cmd #t #:shift #t)) 'on-char)
     (check-equal? (send (field) get-value) "beta" "Shift-Command-Z redid it"))
-  (check-equal? (send b get-text) "alpha beta alpha" "the document's text is untouched")
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(6 10)
+  (check-equal? (buffer-string b) "alpha beta alpha" "the document's text is untouched")
+  (check-equal? (list (send (ed b) get-start-position) (send (ed b) get-end-position)) '(6 10)
                 "its selection is the field's match (\"beta\"), not the whole text: Select All was the field's")
   (hide-find-bar!))
 
@@ -141,12 +144,12 @@
   (deliver! (field) (key #\f #:cmd #t))
   (check-equal? (send (field) get-value) "c.t" "Command-F keeps the query, not the match it stepped to")
   ;; Command with an arrow, Home, End or Delete stays in the field: never the document's caret
-  (send b set-position 4)
+  (send (ed b) set-position 4)
   (for ([code '(up down left right home end delete #\backspace)])
     (deliver! (field) (key code #:cmd #t)))
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(4 4)
+  (check-equal? (list (send (ed b) get-start-position) (send (ed b) get-end-position)) '(4 4)
                 "the document's caret did not move")
-  (check-equal? (send b get-text) "cat dog cat")
+  (check-equal? (buffer-string b) "cat dog cat")
   (hide-find-bar!))
 
 ;; ---- focus between the field and the document ---------------------------------------------------
@@ -161,7 +164,7 @@
   (check-equal? (send (fb) count-text) "2 of 3")
   (deliver! (field) (key #\return #:shift #t))
   (check-equal? (send (fb) count-text) "1 of 3")
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(0 3)
+  (check-equal? (list (send (ed b) get-start-position) (send (ed b) get-end-position)) '(0 3)
                 "the match is selected in the document")
   (hide-find-bar!))
 

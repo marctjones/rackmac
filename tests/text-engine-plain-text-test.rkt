@@ -159,7 +159,10 @@
   (check-equal? (buffer-text b) "locked")
   (check-false (send b is-modified?))
   (check-false (send d can-do-edit-operation? 'paste))
-  (check-true (send d can-do-edit-operation? 'copy))
+  (check-false (send d can-do-edit-operation? 'copy) "nothing selected: nothing to copy")
+  (send d set-position 0 3)
+  (check-true (send d can-do-edit-operation? 'copy) "read-only, yet the selection can be copied")
+  (check-false (send d can-do-edit-operation? 'cut))
   (kill-buffer! b))
 
 (test-case "Save As under a name another Language claims puts the text into text%, losing nothing"
@@ -185,7 +188,7 @@
   (define d (doc-of b))
   (send d set-position 4)
   (type! d " text")
-  (send b set-mode! 'text-mode)
+  (send b set-mode! 'racket-mode)                 ; Plain Text itself keeps the tab in the engine (G2)
   (check-equal? (send b get-text) "kept text")
   (check-true (send b is-modified?) "still unsaved")
   (send b set-modified #f)

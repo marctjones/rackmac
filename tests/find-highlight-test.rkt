@@ -63,7 +63,7 @@
 ;; after `set-find-highlights!` -- so the whole path (buffer.rkt's on-paint -> find-highlight.rkt's
 ;; hook -> paint-match-wash!) runs, not just the pure drawing function above.
 (define (render text ranges #:select [sel #f])
-  (define b (new-buffer! "find-highlight-test"))
+  (define b (new-text%-tab! "find-highlight-test"))   ; text%'s paint hook (the engine's marks: window-test)
   (send b insert text)
   (send b clear-undos)
   (send b set-modified #f)

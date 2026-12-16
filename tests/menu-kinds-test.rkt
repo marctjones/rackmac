@@ -13,6 +13,7 @@
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
@@ -37,7 +38,9 @@
 (define (start!) (close-all!))
 (define (note!) (show! (new-buffer! "note.md" #:mode 'markdown-mode)))
 (define (note-source!) (define b (note!)) (set-markdown-view! b 'source) b)
-(define (text!) (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
+;; text% until G1 lets the engine's tabs zoom and print (commands.rkt's text%-document? gates): the
+;; table below is the product's, and a plain-text tab the app makes is in the engine (G2)
+(define (text!) (show! (new-text%-tab! "plain.txt" #:mode 'text-mode)))
 (define (code!) (show! (new-buffer! "code.rkt" #:mode 'racket-mode)))
 (define (scribble!) (show! (new-buffer! "doc.scrbl" #:mode 'scribble-mode)))
 (define (docling!) (show! (open-file! (copy-fixture docling-fixtures "docx_comments.docx.json"))))
@@ -177,7 +180,7 @@
   (check-equal? (shape 'read-only) '(#f #f)))
 
 (test-case "Cut and Copy need a selection; Cut also needs a document that can change"
-  (define (with-selection! b) (send b insert "some words") (send b set-position 0 4) b)
+  (define (with-selection! b) (insert-text "some words" b) (set-buffer-selection! 0 4 b) b)
   (close-all!)
   (check-false (lit? 'cut)) (check-false (lit? 'copy))
   (for ([k '(note note-source text code scribble text-first)])

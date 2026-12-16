@@ -60,7 +60,7 @@
 (define (enabled? name) (command-enabled? (find-command name)))
 
 (test-case "current-document is the tab's attached document, else the tab"
-  (define plain (new-buffer! "note"))
+  (define plain (new-text%-tab! "note"))   ; a tab with no document of its own
   (set-current-buffer! plain)
   (check-eq? (current-document) plain)
   (define-values (b d) (open-stub!))
@@ -108,7 +108,7 @@
   (check-not-false (memq 'select-line (map caddr (palette-items #:all? #t))) "Explain a Command still lists everything")
   (for ([n names]) (check-true (enabled? n) (format "~a is enabled" n)))
   (kill-buffer! b)
-  (define plain (new-buffer! "note"))
+  (define plain (new-text%-tab! "note"))   ; a tab with no document of its own
   (set-current-buffer! plain)
   (check-not-false (memq 'toggle-comment (map caddr (palette-items))) "a text% still lists every command")
   (kill-buffer! plain))
@@ -121,7 +121,7 @@
   (check-equal? (send tabs get-children) (list view))
   (check-eq? (main-document-view) view)
   (check-not-false (member '(focus) (get-field calls d)) "the view takes the focus")
-  (define plain (new-buffer! "note"))
+  (define plain (new-text%-tab! "note"))   ; a tab with no document of its own
   (set-current-buffer! plain)
   (check-equal? (send tabs get-children) (list (main-canvas)) "a text% tab shows the canvas")
   (check-false (main-document-view))

@@ -8,7 +8,8 @@
          "../rackmac/context-menu.rkt" "../rackmac/context-defaults.rkt" "../rackmac/owner.rkt"
          "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
-         "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt")
+         "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text))
 
 (define (names groups) (map (lambda (g) (map context-item-command g)) groups))
 
@@ -77,30 +78,25 @@
   (check-equal? (length (send menu get-items)) 1))
 
 (test-case "a popup item runs its command"
-  (define b (new-text%-tab! "ctx-run"))
+  (define b (new-buffer! "ctx-run" #:text "hello"))   ; an engine tab, as the app makes (G2)
+  (check-true (text-engine-buffer? b))
   (set-current-buffer! b)
-  (send b insert "hello")
-  (send b set-position 0)
   (define menu (build-popup-menu '((select-all))))
   (send (car (send menu get-items)) command (new control-event% [event-type 'menu]))
-  (check-equal? (send b get-start-position) 0)
-  (check-equal? (send b get-end-position) 5))
+  (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(0 5)))
 
 (test-case "enabled states: a text document with no selection dims Cut/Copy/Paste-needing items"
-  (define b (new-text%-tab! "ctx-enable"))
+  (define b (new-buffer! "ctx-enable" #:text "some text"))
   (set-current-buffer! b)
-  (send b insert "some text")
-  (send b set-position 0)
   (run-hook 'status-changed)
   (define menu (build-popup-menu (editor-menu-groups (send b get-mode))))
   ;; order: Cut Copy Paste | Select All | Find
   (check-equal? (enabled-map menu) (list #f #f #t #t #t) "Cut/Copy dim, Paste depends on the clipboard, Select All and Find always apply"))
 
 (test-case "enabled states: with a selection, Cut and Copy light up"
-  (define b (new-text%-tab! "ctx-enable-sel"))
+  (define b (new-buffer! "ctx-enable-sel" #:text "some text"))
   (set-current-buffer! b)
-  (send b insert "some text")
-  (send b set-position 0 4)
+  (set-buffer-selection! 0 4 b)
   (run-hook 'status-changed)
   (define menu (build-popup-menu (editor-menu-groups (send b get-mode))))
   (check-equal? (take (enabled-map menu) 2) (list #t #t)))
@@ -255,7 +251,7 @@
                 '((close-tab close-other-tabs close-tabs-to-right) (copy-tab-path reveal-in-file-manager))))
 
 (define (fresh-tabs names)
-  (define bs (for/list ([n names]) (new-text%-tab! n)))
+  (define bs (for/list ([n names]) (new-buffer! n)))
   (for ([b (all-buffers)] #:unless (or (memq b bs) (messages-buffer? b))) (kill-buffer! b))
   (set-current-buffer! (car bs))
   bs)
@@ -306,23 +302,21 @@
 ;; ---- menu on-demand enabling (RM-065) ---------------------------------------------------
 
 (test-case "opening the Edit menu enables Cut/Copy only when there is a selection"
-  (define b (new-text%-tab! "menu-enable"))
+  (define b (new-buffer! "menu-enable" #:text "some text"))
   (set-current-buffer! b)
-  (send b insert "some text")
-  (send b set-position 0)
   (run-hook 'status-changed)
   (send (menu-for-title "Edit") on-demand)
   (check-false (send (menu-item-for 'cut) is-enabled?))
-  (send b set-position 0 4)
+  (set-buffer-selection! 0 4 b)
   (run-hook 'status-changed)
   (send (menu-for-title "Edit") on-demand)
   (check-true (send (menu-item-for 'cut) is-enabled?))
   (check-true (send (menu-item-for 'copy) is-enabled?)))
 
 (test-case "File > Save disables once there is nothing to save"
-  (define b (new-text%-tab! "menu-save"))
+  (define b (new-buffer! "menu-save"))
   (set-current-buffer! b)
-  (send b insert "x")
+  (insert-text "x" b)
   (run-hook 'status-changed)
   (send (menu-for-title "File") on-demand)
   (check-true (send (menu-item-for 'save) is-enabled?))
