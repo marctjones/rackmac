@@ -11,6 +11,39 @@ is decided (Part 3); the structure field of `docs/TEXT-ENGINE-DESIGN.md` §4.5 i
 _**Updated again the same day:** owner question 9 is decided, "View over text", so the CSV and TSV grid becomes a
 view over the tab's text and its structure field; D5 is split into D5a and D5b (§2.3)._
 
+## Priority path: the text engine throughout the code base (owner, 2026-12-16)
+
+**The owner set the order of development on 2026-12-16:** first come the pieces that put Rackmac's own text engine
+in place of `text%` across the code base. Feature work that does not move a reader, a view or a document onto the
+engine comes after it, unless it is a fix for lost text, a crash or a broken build. When a lead chooses the next
+piece, it takes the first unblocked row below. Each piece still runs its own tests with the engine on and off
+(`racket tools/sweep.rkt [--engine]`), and the lead runs both sweeps after each merge.
+
+| Order | Piece | Why it is on the path | Can start |
+|---|---|---|---|
+| 1 | **S4** (#561): the Outline and Move Section read the structure queries | removes the Outline's `formatted?` checks and its own parse; the first consumer of S3 | now |
+| 1 | **D5a** (#560): `define-mode #:kind`, the `document<%>` methods | the grid's tab keeps its kind when D5b moves it; needed by G | now, beside S4 |
+| 2 | **D5b part 2**: the CSV and TSV grid as a view over the text | the first document whose model goes away, replaced by the text and its structure field | after D5a |
+| 2 | **#558**: D1's follow-ups (filters that rewrite edits; a refused edit group restores markers) | every edit as a transaction (§2.5 item 2) | after D5a (`api.rkt`) |
+| 3 | **G-map**: classify every module that names `text%` (48 under `rackmac/` on 2026-12-16; §2.3 Wave G's first step) as moved by E1, by F1 to F5, or unowned; file a piece for each unowned one | turns "Wave G" into a list of filed pieces; read-only, so it can run beside anything | now |
+| 3 | **E1**: code files on the engine (coloring as `mark` decorations, off the GUI thread) | the largest set of tabs after plain text; with it, Scribble, Pollen and text-first files can follow | now |
+| 3 | **E3**: one-line text fields on the engine's state | the chrome's fields stop keeping a model of their own | now |
+| 4 | **E2**: splits, two views of one state; the current view replaces the global current buffer | §2.5 item 4; D3's design is merged | now; not beside E4 (`frame.rkt`) |
+| 5 | **F0**: `replace` decorations, widgets, proportional text and the centered measure in the view (design and spike) | unblocks every Markdown feature on the engine: folds, checkboxes, tables drawn as tables, hidden markup, image previews | **waits on the owner's answer below** |
+| 6 | **F1 to F5**, then **G** (one engine, `text%` removed) | §2.3 | after F0; G after F |
+
+Chrome steps 6 to 8 run beside, as before, when they share no file with a row above.
+
+**Lower on the order now:** Wave H (the platform's hosts and the professional features as extensions; H2 and H3,
+the Library index API with Tags as an extension, were started on 2026-12-16 at the owner's click and are finished, not
+stopped); the `.docx`, Docling, Pollen and tabular feature issues; the v0.4 to v0.7 issues that touch neither the
+engine nor a reader of it.
+
+**The one gate no session can pass: the owner's week in the engine (#541).** §2.4's longest chain runs through it,
+and Wave F does not start until Phase 3 is done. A question for the owner (Part 3, question 11): may F0's design and
+spike, and F1 to F3 behind the Experimental setting, start before the week ends, with only *making the engine the
+default for Markdown* waiting on the week? Until the owner answers, rows 1 to 4 are the path.
+
 ## The short version
 
 - **Wave C is merged on `main`, in the planned order, and not pushed** (§1.0): #546, #544, #545, then a test that
@@ -539,7 +572,7 @@ and has not started**; it is the one step no session can do.
 
 Nothing below was guessed in the plan above; where the plan needed an answer it says "recommended" and waits.
 
-1. **Push `main`?** Wave C is merged on it and not pushed (§1.0); the live checks of §1.5 and the sweeps are done.
+1. ~~**Push `main`?**~~ **Done (owner, 2026-12-16): pushed at `b6c7e2e`.** Wave C was merged on it and not pushed (§1.0); the live checks of §1.5 and the sweeps are done.
    TRACKS says nothing is pushed unless the owner says so: waiting on the owner's word.
 2. **Decided (owner, 2026-12-13): no API rename.** "No Emacs names" covers only user-facing names and labels.
    Internal and extension API names such as `current-buffer`, `set-buffer-decorations!` and `define-mode` stay.
@@ -575,6 +608,12 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
     or nothing?~~ **Decided (owner, 2026-12-13): paragraphs** (S2 builds it). Still open: is a real parser per code Language wanted later, or
     does code support stay light (an office app, not an IDE)? Nothing in S1 to S5 depends on that one; E1 would
     like to know.
+
+11. **(2026-12-16) Wave F before the week ends?** With the engine first on the path ("Priority path" above), may
+    F0 (the design and spike for `replace` decorations, widgets and proportional text) and F1 to F3, all behind
+    Settings → Experimental, start before the owner's week in the engine (#541) ends, so that only making the
+    engine the default for Markdown waits on the week? Recommended: yes, because nothing changes for a person who
+    leaves the setting off, and F0 is the step that unblocks the most.
 
 ## Verified and not verified
 

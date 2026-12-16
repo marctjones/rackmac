@@ -1,11 +1,18 @@
 # Parallel tracks: status board
 
-_Updated 2026-12-10 by the lead session. Read "Start here" first; each track's design
+_Updated 2026-12-16 by the lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Priority path (owner, 2026-12-16): the text engine first.** Development now goes first to the pieces that put
+  Rackmac's own text engine in place of `text%` across the code base; the order is the table "Priority path" at the top
+  of `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md` (now: S4 #561 and D5a #560 side by side, then D5b part 2 and #558;
+  the `text%` classification, E1, E3; then E2). Other feature work waits unless it fixes lost text, a crash or the build.
+  Open for the owner: that plan's Part 3 question 11 (may Wave F's F0 to F3 start behind the setting before the week
+  in the engine, #541, ends). Also 2026-12-16: Markdown tables are one mono block in the Formatted view (`f53743d`);
+  `main` pushed at `b6c7e2e`; H2 and H3 (the Library index API, Tags as an extension) running in their own session.
 - **Wave C is finished (2026-12-13, the lead after the merges).** #546, #544 and #545 are merged (`42b2fde`,
   `387a4d7`, `ff7e4c6`), closed, and `main` was pushed at `f68751b`; the commits after it are local until the owner
   says to push. **Sweeps**, every `tests/*.rkt` one at a time (`racket tools/sweep.rkt [--engine]`, new;
