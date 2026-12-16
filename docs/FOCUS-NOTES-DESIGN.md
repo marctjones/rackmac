@@ -1,0 +1,329 @@
+# Focus: notes and tasks for starting work and coming back to it
+
+_Status: design proposal (2026-12-16), from a conversation with the owner, checked against the research in
+[research/FOCUS-EVIDENCE.md](research/FOCUS-EVIDENCE.md) (§10). Nothing here is built or filed. It
+follows [PRODUCT.md](PRODUCT.md) (lawyers writing confidential notes; an office app) and builds on pieces already
+designed elsewhere: Today (#297) and Meeting Notes in [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.md),
+Matters (`ext/matters.rkt`), Tags (`ext/tags.rkt`), the Library index, and the Assistant's local Ollama provider
+([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md) §11). "Focus" is a working name; the owner picks the real one._
+
+_Priority: under the owner's priority path of 2026-12-16 (text engine first, TRACKS.md "Start here"), this waits.
+Pieces that are pure logic (the parked store, the capture parser) can be written as a built-in extension, like
+`ext/matters.rkt`, when the owner says to start._
+
+## 0. The short version
+
+- **The problem it solves:** work that never gets started, and work that gets interrupted and never resumed.
+  It does not try to organize everything.
+- **Nothing pushes.** No notifications, no badges, no sounds. The app remembers for the person and shows what it
+  remembers in places they already look.
+- **Nothing accuses.** No red, no "overdue", no counts of what is left, no streaks. Old items go quiet instead
+  of piling up.
+- **Park and resume** is the center: one keystroke (or none) saves where you were and what you meant to do next;
+  coming back opens the exact spot with that line beside it.
+- **Start small:** every task can carry a tiny first step, and starting a task opens the work itself.
+- **Capture by pasting:** a Webex message, an email or a meeting-note line becomes a task with its source text
+  kept, without any integration.
+- **Work only.** No personal or health data, ever; no mood or energy tracking in this version.
+- **A local model helps later, optionally** (§7): it drafts the "next I was going to" line, pulls action items
+  out of meeting notes, and suggests first steps. Everything works without it.
+
+## 1. Who and what for
+
+The owner is a director-level lawyer managing a small team at a large company. Work arrives through **Webex**,
+**email** and **meetings** (meeting notes). The needs, in the owner's words where possible:
+
+1. **Starting tasks** is where things break down most.
+2. **Getting interrupted** mid-task "and not remembering to go back and finish it."
+3. **Notifications** "often just stress me out because now it is one more thing to track."
+4. **Low-capacity days** happen: little gets done at the computer beyond checking Webex for anything urgent and
+   attending scheduled meetings. The design must not punish those days and should make the next day cheaper.
+5. **No calendar, email or Webex access for now**; integrations come later.
+6. **Work only.**
+
+Most task apps make point 4 worse: a growing, red, counted backlog reads as a verdict and makes the next day harder
+to start. The rules in §2 exist to break that loop.
+
+## 2. Design rules
+
+These are rules, not preferences: a later change that breaks one needs the owner's word.
+
+| # | Rule | Why |
+|---|---|---|
+| R1 | No notifications, pop-ups, badges, sounds or bouncing Dock icon from this mode. | Each one is "one more thing to track". |
+| R2 | No red, no "overdue", no count of open items anywhere in this mode. A past date reads "still open". | A counted backlog makes starting harder. |
+| R3 | At most three parked items shown; the rest fold under "+N more", the one count this mode shows. | Out of sight is forgotten; a full wall is avoided. |
+| R4 | Nothing is required at capture: no project, tag, date or priority. | Deciding at capture time is where systems stop being used. |
+| R5 | Items untouched for 21 days (a setting) move to **Set down**: searchable, restorable with one click, never shown as a list unless opened. A task with a real deadline (`due` date) never sets itself down. | Old items go quiet instead of piling up; legal deadlines must not vanish. |
+| R6 | The app's own words are plain and neutral: no praise, no scolding, no exclamation marks, and no "be kind to yourself" copy either. | Shame drives withdrawal; many people also distrust self-compassion messages (§10). |
+| R7 | Everything lives in plain Markdown files in the Library. | Starting over or switching tools never loses history. |
+| R8 | Work data only. No mood, energy or health fields. | Work files on a work machine are company records. |
+| R9 | Every model feature is a suggestion the person accepts; the mode works fully with no model. | §7. |
+| R10 | Anything the app brings back (a parked item, a set-down item, an old task) comes with one small next step, never alone. | Shame leads to withdrawal when a failure looks beyond repair, and to repair when it looks fixable (§10). |
+| R11 | No streaks, in any form, ever. | Pointing out a broken streak reduced persistence (§10). |
+
+**Conflict to settle:** PROFESSIONAL-TOOLS-DESIGN plans the Today view (#297) with an "overdue" section. Under R2
+either Today's heading becomes "Still open" for everyone, or Focus has its own view and Today stays as designed.
+Recommended: change Today, since the softer wording costs nothing for other people.
+
+## 3. Park and resume
+
+### 3.1 Parking on purpose
+
+**Park** (a command with a shortcut, proposed ⌥⌘P; not yet checked against the keymap or `shortcuts-test`) does three things:
+
+1. Saves the document and records a **breadcrumb**: file, cursor position, scroll position, time.
+2. Shows a one-line field under the document: _Next I was going to…_ Type a few words and press Return, or press
+   Return or Escape to skip. The field never blocks; clicking elsewhere keeps an empty breadcrumb.
+3. Puts the item at the top of the **Parked** shelf.
+
+### 3.2 Parking automatically
+
+The person who most needs parking is the one who forgets to park, and the research on resuming work found
+automatic "what I was doing" cues worked better than notes alone (§10). So Rackmac records a breadcrumb with no line
+when a document **edited in the last few minutes** is left without being closed, in any of three ways:
+
+- switching to another tab or document in Rackmac;
+- Rackmac losing focus to another app;
+- **no keystroke or click in Rackmac for a few minutes** (a setting, default 3) after editing. This one matters
+  most: Webex runs only on the owner's Windows machine, so when it interrupts work done on the Mac, Rackmac never
+  loses focus and the first two triggers never fire.
+
+The breadcrumb records what the person was looking at (file, position, the paragraph's opening words, the last
+few edits), since concrete, chronological cues of recent activity were the ones that helped. The shelf shows it in a quieter style ("Parked
+automatically"). Saving, closing or ticking the task clears it. Nothing is shown at the moment of leaving.
+
+### 3.3 The Parked shelf
+
+A sidebar section (the section host of PLATFORM-DESIGN §10), above the Outline:
+
+```
+Parked
+  Vendor indemnity memo — "check the cap in §7.2"      2 h
+  Priya 1:1 agenda — (parked automatically)            yesterday
+  DPA redline — "reply to Sam's comment on 4.1"        Mon
+  +4 more
+```
+
+- Clicking a row reopens the document at the breadcrumb, with the _next_ line shown in a quiet bar above the text
+  until the first keystroke.
+- When the window comes forward after more than an hour away, the most recent parked item appears as one quiet line
+  at the top of the window ("Parked: Vendor indemnity memo, check the cap in §7.2"). It is not a notification: it
+  is drawn in the window, makes no sound, and goes away on its own when the person starts typing anywhere.
+- A row's menu: **Resume**, **Unpark** (done with it), **Set down**.
+
+### 3.4 Storage
+
+Breadcrumbs live in one Markdown file in the Library, `Focus/parked.md`, one list item per breadcrumb, with the
+position kept as a link fragment, so the file stays readable and editable by hand:
+
+```markdown
+- [Vendor indemnity memo](../Matters/Acme/indemnity.md#L212) — check the cap in §7.2 <!-- parked 2026-12-16T10:42 -->
+```
+
+(**verify** the fragment form against the Library's link resolver; the timestamp may move to front matter per item
+if the Markdown engine prefers.) A line number goes stale as soon as text is added above it, so the breadcrumb
+also keeps a short quote of the text at the cursor; resume finds that text first (or a text-engine anchor, once the
+engine offers one) and falls back to the line number.
+
+## 4. Starting
+
+- **First step.** A task line may carry a first step after `→`:
+  `- [ ] Respond to DPA redline → open Sam's email and read only his first comment`.
+  Today and the shelf show the first step, not the whole task.
+- **Starting means opening.** A task that links to a document (`[[DPA redline]]` or a path) opens it with **Start**;
+  a task with no link opens the note it lives in, at the task line.
+- **Just one** (a command and a view): one task and its first step, full width, nothing else. **Another** shows a
+  different one; **Start** opens it; Escape returns. The choice is simple and visible: the most recently parked
+  item first, then the most recently captured, never "most important". The app does not rank the person's work.
+- **Done log.** Ticking a box, unparking, or the command **Log Done…** (a free line, for unplanned work: "talked
+  Priya through the escalation") appends to `Focus/done/2026-12-16.md`. The log is never compared with anything.
+  It exists so that "attended 4 meetings, cleared 2 urgent Webex threads" is on record for the person, on any day.
+  It is shown during the workday and at its end, never pushed in the evening: a small study found that writing a
+  list of completed tasks at bedtime slowed falling asleep compared with writing a to-do list (§10).
+- **Clean slate, offered only after a bad stretch.** When the person comes back after several days with no
+  activity in Rackmac, or on a Monday or the first of a month, one quiet line offers **Start Clean**: every open
+  item moves to Set down (deadlines excepted, R5), one click restores it all. It is never offered to someone in
+  the middle of a productive run, and never announced ahead ("a fresh start is coming Monday"), since resets
+  demotivated people who were doing well and an upcoming fresh start invited slacking now (§10).
+
+## 5. Capture without integrations
+
+- **Paste as Task** (shortcut to choose; not ⌥⌘V, which sits beside Paste as Plain Text ⇧⌥⌘V and is Move in Finder): the clipboard becomes a task in `Focus/inbox.md`. The first line (trimmed to
+  ~80 characters) becomes the title; the whole text is kept below it as a quote, with a `source:` of `webex`,
+  `email` or `paste` (chosen from a small menu that remembers the last choice). Later integrations write the same
+  shape, so nothing about the inbox changes when they arrive.
+- **Attach a next step later, lightly.** Capture asks for nothing, but the relief from a nagging unfinished task
+  came from making a specific plan, not from writing the task down (§10). So the inbox offers, when the person
+  opens it (never as a prompt), a one-line "first step?" field beside each item without one; M4 can draft it.
+- **Quick Capture** (a global shortcut when Rackmac is running; **verify** that `racket/gui` can register one without a new dependency, else a Dock-menu item and an in-app shortcut): one line, Return, gone. Goes to the inbox.
+- **Meeting notes.** The Meeting Notes template already planned (PROFESSIONAL-TOOLS-DESIGN, `meeting-notes`) is
+  the place notes are taken. Any `- [ ]` line in a meeting note is a task where it stands; nothing is copied. A line
+  `- [ ] @Sam send revised DPA` is something owed to the person and goes to **Waiting on** rather than their own list.
+- **I owe / Waiting on.** Two filtered views over all open boxes: without an `@name` (I owe) and with one (Waiting
+  on). Each 1:1 note can show "Waiting on Sam" for the report it belongs to.
+
+## 6. Low-capacity days
+
+On those days the person still checks Webex for anything urgent and goes to meetings. The mode meets them there:
+
+- Opening the meeting note before a meeting is one click from the Library or the switcher. Boxes written there are
+  real work and land in the done log when ticked.
+- **Just one** offers the smallest parked item. Ignoring it is fine and leaves no trace.
+- Nothing accumulates against the person: R2 and R5 mean the next morning looks the same as it would have.
+- The app cannot do more than that, and should not try: no prompts asking why, no check-ins.
+
+## 7. A local open-weight model
+
+### 7.1 What it is for, and what it is not
+
+A model helps exactly where the person has to **write a small thing at the worst moment**: the _next_ line when
+interrupted, a first step when stuck, a title for a pasted message, the action items at the end of a meeting. It
+drafts; the person accepts with Return or ignores it.
+
+It is **not** for: a chat window to manage (one more thing to track), ranking or prioritizing the person's work,
+reading mood or "detecting" a bad day from writing (R8; surveillance of the user by their own tool), summarizing
+the legal substance of a matter as if it were authoritative, or acting on anything without a keypress.
+
+### 7.2 Features, in order of value
+
+| # | Feature | Model input → output | When it runs | Without a model |
+|---|---|---|---|---|
+| M1 | **Draft the _next_ line** when parking | the last ~2,000 characters edited and the cursor's paragraph → one line under 15 words | in the background while the person types, every few minutes of editing, so it is ready the instant Park is pressed; a stale draft is dropped | the field is empty |
+| M2 | **Pasted message → task** | the pasted text → title, who asked, the ask in one line, any date mentioned (as written, never inferred) | on paste, ~1–2 s; the task is created at once with the plain title and the fields fill in when ready | first line as title |
+| M3 | **Action items from a meeting note** | the note → candidate lines such as "I'll send…" or "Sam to check…" not yet written as boxes | on command **Find Action Items**, or when the note is closed | nothing |
+| M4 | **Suggest a first step** | the task and its linked document's title and first paragraph → three tiny physical steps | on command, from the task's menu or Just one | the person writes it |
+| M5 | **Where was I?** | a parked document's recent edits and its _next_ line → three lines | when resuming something parked more than a day ago | the _next_ line alone |
+| M6 | **Find by meaning** | embeddings of Library paragraphs → "the thing about the data transfer clause" finds it | index built in the background on idle; search on demand | the Library's word search |
+| M7 | **Done log in words** | the day's ticked boxes, parks and edits → three or four plain lines | on command only | the raw list |
+
+M1, M2 and M3 address the two named problems directly; build them first. Each suggestion shows in a quiet style,
+and accepting it is one keypress. Wording rule R6 applies to the model's output: the prompt forbids praise, urgency
+and judgment, and a tiny post-filter drops lines containing words such as "overdue", "urgent", "should have" from the model's
+own framing (M1, M4, M5, M7) only. Text taken from the source in M2 and M3 is never filtered: a Webex message that
+says "urgent" keeps the word, because spotting urgent messages is exactly what the person relies on.
+
+**Latency budget.** If a suggestion is not ready when the person needs it, they do not wait for it: no spinner
+blocks anything. M1 is precomputed for this reason.
+
+### 7.3 Hardware and models
+
+Two machines (checked 2026-12-16):
+
+- **The Mac: Apple M5, 24 GB** of unified memory. It does **not** run Webex. Ollama 0.40.22 is installed
+  (Homebrew cask `ollama-app`) and `qwen3.5:4b` is pulled.
+- **A ThinkPad, 32 GB RAM, Windows 11, no discrete GPU** (processor to confirm). It runs Webex. Windows follows
+  macOS here as everywhere (Windows work is labelled `platform:windows` and deferred), but nothing in this design is
+  Mac-only.
+
+The tasks are **short extraction and rewriting jobs** over text the person supplies. Small models suit them, with
+one firm limit: small models invent facts when asked to recall knowledge (an independent benchmark put 4–9 B models
+around 80% on knowledge-recall hallucination). So every prompt **extracts from or restates the given text only**,
+and every suggestion is shown beside its source.
+
+| Role | Model (Dec 2026) | Memory at 4-bit | Mac M5 24 GB | ThinkPad 32 GB |
+|---|---|---|---|---|
+| M1, M2, M4, M7 (default, kept loaded) | **Qwen3.5-4B** or **Gemma 4 E4B**, both Apache 2.0, thinking turned off | ~3–4 GB (Ollama's `qwen3.5:4b` is 4.0 GB on disk) | fast; always resident | background jobs only; measure once on the machine |
+| M3, M5 (on demand) | Qwen3.5-9B (~6 GB), gpt-oss-20b (12.1 GB measured by Apple on an M5 24 GB), Gemma 4 26B MoE (~4 B active) | 6–16 GB | fits, loaded on demand and unloaded after; with no Webex on the Mac there is room | MoE models are the better fit on CPU; no credible measured speeds found, so treat as background |
+| M6 embeddings | **Qwen3-Embedding-0.6B** (Apache 2.0); EmbeddingGemma 308 M as a lighter option | <1 GB | trivial | trivial; build while idle and plugged in |
+| watch, not ship | Qwen4-35B-A3B (released 2026-12-03; ~57 B stored parameters) | too large for 24 GB | no | no |
+
+M6 combines embeddings with SQLite-style full-text search: names, matter numbers and dates are found better by
+words than by meaning. Windows NPUs (Foundry Local / Windows ML) are a possible later path with a short curated model
+list; not the main path.
+
+**Runtime:** Ollama, which ASSISTANT-DESIGN §11 already chose as the local provider, runs on both macOS and
+Windows and serves an HTTP API; it accepts a JSON schema in its `format` field, which M2 and M3 use (the output is
+still validated). Rackmac talks to it with the standard library (`net/http-client`, `json`) and never installs,
+starts or updates it, or downloads a model (§11.2's rule). Because llama.cpp's `llama-server` and LM Studio offer
+the same OpenAI-compatible shape, the endpoint stays swappable. Focus adds no second model path: it is one more
+client of the Assistant's provider layer, with its own small prompts.
+
+**Runtime safety rules** (from 2026's Ollama advisories, CVE-2026-7482 and CVE-2026-5757, and scans finding many
+Ollama servers open to the internet): connect only to `127.0.0.1`; read `/api/version` and decline to run on a
+version older than the last security fix; use only pinned local model tags so text can never go to a cloud-hosted
+model; never call model-creation or download endpoints. Other programs on the same machine can reach a local HTTP
+server, so an embedded runtime is a possible later hardening step.
+
+**Batteries and heat.** Background work (M1 drafts, M6 indexing) pauses on battery below a set level; otherwise it
+runs only after a few seconds of idle.
+
+### 7.4 Confidentiality and policy
+
+- **Nothing leaves the machine** when the provider is Ollama on `localhost`; this is the main reason to use a local
+  model for work notes at all. Focus refuses to run M1–M7 against a remote provider unless the person turns that on
+  per folder through the Assistant's privacy gate (ASSISTANT-DESIGN §4.1).
+- **Company policy still applies.** Large employers often restrict AI tools, local ones included, and the notes are
+  confidential and may be privileged. The owner should confirm with their security and legal teams before using M1–M7
+  on work data; the mode ships with the model features off.
+- **No logs of prompts or outputs** are kept; accepted suggestions are ordinary text in ordinary files, and nothing
+  marks them as machine-written beyond the person's own choice to keep them.
+- **Licences:** use Apache 2.0 or MIT models only (Qwen3.5, Gemma 4, gpt-oss as of Dec 2026). The Llama licence's
+  700-million-monthly-user clause and use policy make it a poor fit for a very large employer. Some employers also
+  restrict models by country of origin whatever the licence; Gemma 4 and gpt-oss are U.S.-origin alternatives to
+  Qwen.
+
+### 7.5 Testing
+
+Model features are tested against a fake Ollama server with recorded responses (ASSISTANT-DESIGN's
+`tests/assistant/fake-ollama.rkt`), so CI never needs a model. Prompt quality is checked by a small evaluation set
+of **invented** Webex messages, emails and meeting notes in `tests/focus/eval/`, never real work content, run by
+hand against the installed model and scored on simple checks: title under 80 characters, no invented dates, no
+banned words, action items found.
+
+## 8. Phases
+
+| Phase | What | Needs |
+|---|---|---|
+| F-0 | Rules R1–R9 written into the Today design; Today's "overdue" decision (§2) | owner |
+| F-1 | Park (manual and automatic), Parked shelf, resume at breadcrumb, `Focus/parked.md` | sidebar section host; the text engine for cursor and scroll positions |
+| F-2 | Paste as Task, Quick Capture, inbox, first step `→`, Start | Library index (G3) |
+| F-3 | Just one, done log, Set down (R5), I owe / Waiting on | Today (#297), Meeting Notes |
+| F-4 | M1 and M2 over the Assistant's Ollama provider | ASSISTANT-DESIGN §11.2 built |
+| F-5 | M3, M4, M5 | F-4 |
+| F-6 | M6 find by meaning; M7 | F-4; an embedding store beside the Library index |
+| later | Webex, email and calendar as capture sources writing the same task shape | owner's word |
+
+## 9. Questions for the owner
+
+1. **Is Rackmac open all day,** visible or one click away? The shelf and the "Parked:" line work only where the
+   person looks.
+2. **Where are meeting notes taken today** (Word, OneNote, paper)? Would they be taken in Rackmac?
+3. **What usually interrupts:** a Webex ping, a person, or a meeting starting? Webex lives on the Windows machine,
+   so §3.2 adds an idle trigger; is three minutes without a keystroke a good default?
+4. **Today's wording** (§2): change "overdue" to "still open" for everyone?
+5. **The name** of the mode: "Focus" is a working name.
+6. **Model features at work:** is a local model allowed on the work machine under company policy (§7.4), and are
+   Chinese-origin models (Qwen) acceptable, or should the default be Gemma 4? Which ThinkPad processor (Intel, AMD,
+   or Snapdragon)?
+7. **Which machine runs Rackmac at work,** the Mac, the ThinkPad, or both? If both, parked items and the inbox
+   need to be in a folder both can see (the Library already lives in plain files).
+
+## 10. What the research says
+
+The research behind this section is in
+[research/FOCUS-EVIDENCE.md](research/FOCUS-EVIDENCE.md), with notes in
+`docs/research/focus-notes/`. Two limits apply to every line: **no study tested these tool
+features directly**, and most samples were students, volunteers or office workers, not people diagnosed with ADHD,
+depression or anxiety. A verdict means "consistent with what is known", not "proven for this person".
+
+| Idea | Verdict | Main sources | What changed in this design |
+|---|---|---|---|
+| Park and resume (§3) | Supported | Altmann & Trafton 2002; Trafton et al. 2003; Altmann, Trafton & Hambrick 2014; a 2021 meta-analysis of 33 experiments (*Applied Ergonomics*); DeLine & Parnin 2010; the Ovsiankina effect confirmed by Ghibellini & Meier 2025 | automatic cues of recent activity, and an idle trigger (§3.2) |
+| Showing parked items where the person looks, not as alerts | Supported in principle; no direct comparison with pop-ups | Gilbert 2015, 2022; prospective-memory studies in adult ADHD (event cues much less impaired than time-based ones) | none |
+| No notifications (R1) | Supported for the tool's own alerts | Stothart et al. 2015; Kushlev, Proulx & Dunn 2016; Mark, Gudith & Klocke 2008; Fitz et al. 2019 | if Rackmac ever advises on other apps, checking about three times a day beat both hourly batching and none (Fitz 2019) |
+| Reminders kept where work happens | Supported as a principle | Gilbert et al. 2022; Hamatani et al. 2024 (organisational strategies among the most active parts of adult ADHD therapy); Safren et al. 2010; Solanto et al. 2010; Cochrane (Lopez et al. 2018: modest, short-term) | none |
+| No shame cues (R2, R11) | Supported, indirectly | Kim et al. 2011; Leach & Cidam 2015; Silverman & Barasch 2023 on broken streaks | R10, R11 |
+| Neutral tone (R6) | Supported, modestly | Sirois 2014; Wohl, Pychyl & Bennett 2010; Breines & Chen 2012; Chwyl et al. 2021 | R6 forbids "be kind to yourself" copy too |
+| Small steps on low-capacity days (§6) | Supported for therapist-guided behavioural activation, not apps | Richards et al. 2016 (COBRA, *Lancet*); Ekers et al. 2014 | none |
+| Tiny first step (§4) | Mixed | Bandura & Schunk 1981; Netzer Turgeman & Pollak 2023 | none |
+| If-then plans | Mixed: supported generally and in children with ADHD; untested alone in adults with ADHD | Gollwitzer & Sheeran 2006; Gawrilow; Fuermaier et al. 2013 (adults with ADHD weakest at forming plans) | M4 drafts the plan for the person to accept |
+| Done log (§4) | Mixed | Amabile & Kramer 2011; Mongrain & Anselmo-Matthews 2012; Scullin et al. 2018 | shown in the workday, not at bedtime |
+| Clean slate | Mixed | Dai, Milkman & Riis 2014; Beshears et al. 2021 | offered only after a bad stretch, never announced, reversible (§4) |
+| Capture relieves worry (§5) | Mixed | Masicampo & Baumeister 2011 (no replication found); the Zeigarnik effect failed in Ghibellini & Meier 2025 | a light "first step?" later (§5) |
+| One low-friction inbox | No direct evidence | — | none; plausible from the above |
+| Old items set themselves down (R5) | No direct evidence | — | deadlines exempt (R5) |
+| Digital tools for adult ADHD | Low-quality evidence; no trial of a task app found | Schofield et al. 2026 scoping review | none |
+
+The popular claim that refocusing after an interruption takes 23 minutes misreads Gloria Mark's work: it was the
+average time before people *returned* to an interrupted task, usually after doing others in between.
