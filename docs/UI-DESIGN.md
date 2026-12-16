@@ -347,7 +347,7 @@ styles, paragraph margins and a few snips (§5.3):
 | ```` ```lang ```` fenced code | `mono`, `line-highlight` background across the block, Racket/Python coloring inside (v0.5) | style runs; the block is a paragraph range |
 | `[text](url)`, `<https://…>`, `[[Note]]` | text in `accent`, underlined; `(url)` in "Markup"; hover shows the target in the status message; **⌘-click follows** (Word's convention); plain click places the caret | `set-clickback` on the span; modifier check in `buffer%` `on-event` |
 | `![alt](image.png)` | v0.5: the source line stays; an `image-snip%` preview (scaled to the measure) sits on its own line below, excluded from the file by `document-text` | image snip with `get-text` "" |
-| `\| a \| b \|` tables | `mono` block with columns aligned on Tab (v0.5); no table layout in `text%` | style runs + reformat command |
+| `\| a \| b \|` tables | `mono` block at the code size, every character (pipes and delimiter row too) one size, so the columns Tab aligns line up (built 2026-12-16, `md-style.rkt` `with-table-roles`); no table layout in `text%`: drawing a grid waits for the engine's `replace` decorations (Wave F) | style runs + reformat command |
 | `---` | a thin `stroke` line drawn by a rule snip | snip with `get-text` `---` |
 | `#tag`, `2026-09-30`, `due 2026-09-30`, `TODO`/`WAITING`/`DONE` in a heading | v0.4: tag in `accent` tinted background; today's date `accent`, overdue `error`, done `success`; keyword bold in the state's color | style runs |
 | YAML front matter | collapsed to one dim line "title · tags" with a disclosure; open shows the block in `mono` | v0.4 fold snip |
