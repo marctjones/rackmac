@@ -110,9 +110,13 @@ an extension.
   tested in `tests/extension-api-test.rkt`. **The proof:** the Tags sidebar section moved out of core into the built-in
   extension `rackmac/ext/tags.rkt` (beside `matters.rkt` in `eval.rkt`'s `builtin-extensions`), which requires only
   `rackmac/api` and Racket (a test reads its `require` forms). Tags look and behave as before: the window drawn with
-  `tools/window-render.rkt --library` (a new option) is byte-identical before and after, and the tags, sidebar, outline
-  and search tests pass with only the built-ins loaded first. Search Library's `tag:name` reads the same index and stays
-  in core. **Still open:** adding a fact of one's own to the index (a citation; a matter number outside front matter);
+  `tools/window-render.rkt --library` (a new option) is byte-identical before and after, and the search tests pass
+  unchanged; the sidebar and outline tests now load the built-ins first, and `lib-linked-tags-test` reaches Tags'
+  `tag-rows`, `open-tag!` and `choose-tagged-note` through the extension namespace and the app's index instead of a
+  private index, with the same expectations. Search Library's `tag:name` reads the same index and stays in core.
+  `racket tools/sweep.rkt` passes, 189 of 189 files, with the engine off and on. **Not verified:** the live app was not
+  driven (the window was drawn hidden, in the light theme only), and no `Rackmac.app` was built with `ext/tags.rkt`
+  embedded. **Still open:** adding a fact of one's own to the index (a citation; a matter number outside front matter);
   a pure `front-matter-ref`/`front-matter-set` over text (M2's other half, for an open, unsaved note); and Matters still
   uses its own workarounds and should move onto these queries (M1, M2, M6 below).
 - **G4, codecs and `#:sniff` are internal in practice.** `register-mode!` accepts `#:codec` and `#:sniff`, but
