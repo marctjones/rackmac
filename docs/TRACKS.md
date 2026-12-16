@@ -6,6 +6,11 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Merged 2026-12-16 (lead, owner's yes), one at a time, both sweeps after each:** the Wave G map (`a455d70`), D5a
+  #560 (`842bcc7`), G3 the Library index API with Tags as `ext/tags.rkt` (`72d58e2`; the index format is now version 2,
+  so an existing index rebuilds once), F0 (`949642a`), S4 #561 (`06a7073`). On `06a7073`: 191 of 191 files with the
+  engine off and on. Started next: F1, F2, F3 (TEXT-ENGINE-DESIGN §8 "Phase 4, F0" briefs). Compile `rackmac/ext/*.rkt`
+  and `rackmac/text-engine/*.rkt` too (CI's line lacks them; a stale `ext/matters.rkt` failed a sweep).
 - **Priority path (owner, 2026-12-16): the text engine first.** Development now goes first to the pieces that put
   Rackmac's own text engine in place of `text%` across the code base; the order is the table "Priority path" at the top
   of `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md` (now: S4 #561 and D5a #560 side by side, then D5b part 2 and #558;

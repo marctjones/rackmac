@@ -21,8 +21,8 @@ piece, it takes the first unblocked row below. Each piece still runs its own tes
 
 | Order | Piece | Why it is on the path | Can start |
 |---|---|---|---|
-| 1 | **S4** (#561): the Outline and Move Section read the structure queries | removes the Outline's `formatted?` checks and its own parse; the first consumer of S3 | now |
-| 1 | **D5a** (#560): `define-mode #:kind`, the `document<%>` methods | the grid's tab keeps its kind when D5b moves it; needed by G | now, beside S4 |
+| 1 | ~~**S4**~~ (#561) **merged 2026-12-16** (`06a7073`): the Outline and Move Section read the structure queries on both engines | done | done |
+| 1 | ~~**D5a**~~ (#560) **merged 2026-12-16** (`842bcc7`): `define-mode #:kind` (major or minor is now `#:minor? #t`), the `document<%>` methods, `buffer-outline` | done | done |
 | 2 | **D5b part 2**: the CSV and TSV grid as a view over the text | the first document whose model goes away, replaced by the text and its structure field | after D5a |
 | 2 | **#558**: D1's follow-ups (filters that rewrite edits; a refused edit group restores markers) | every edit as a transaction (§2.5 item 2) | after D5a (`api.rkt`) |
 | 3 | ~~**G-map**~~ done 2026-12-16: the map is `docs/TEXT-ENGINE-DESIGN.md` §8 "Wave G map" (48 modules, one row each; 23 more modules call `text%` methods without naming it) | it found the unowned pieces below: G1, G2, G3, F5b, G5 | done |
@@ -32,7 +32,7 @@ piece, it takes the first unblocked row below. Each piece still runs its own tes
 | 3 | **E3**: one-line text fields on the engine's state. **By the Wave G map, already delivered in effect** (`field-model.rkt` is a `rackmac-text` state and `text-field-control%` is what Settings, the pickers and library search use; #536); close it, or narrow it to "the engine's single-line view replaces the field's drawing" | no native `text-field%` is left in the code | closed unless narrowed |
 | 4 | **E2**: splits, two views of one state; the current view replaces the global current buffer | §2.5 item 4; D3's design is merged | now; not beside E4 (`frame.rkt`) |
 | 4 | **G1** _(to file)_: print, zoom and PDF export from the engine; the 4 `text%-document?` gates (Print, Zoom In, Out, Reset) become capability checks and `text%-document?` goes (`commands.rkt`, `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt`, `text-engine/layout.rkt`). Opus | the only `text%`-only gates in the code base (the other 25 `text-document?` uses are already capability checks); `pdf-export.rkt` hosts a hidden `editor-canvas%` | now; not beside E2 (`view.rkt`) |
-| 5 | **F0**: `replace` decorations, widgets, proportional text and the centered measure in the view (design and spike) | unblocks every Markdown feature on the engine: folds, checkboxes, tables drawn as tables, hidden markup, image previews | **now** (owner, 2026-12-16, question 11) |
+| 5 | ~~**F0**~~ **merged 2026-12-16** (`949642a`): `replace` decorations, widgets, proportional text; Markdown in the engine behind Settings → Experimental; TEXT-ENGINE-DESIGN §8 "Phase 4, F0" has the measurements, who owns which file, and the F1, F2, F3 and F0b briefs | done | done |
 | 6 | **F1, F2, F3** side by side, behind Settings → Experimental (F0 says who owns `text-engine/view.rkt`); then F4, F5, plus **F5b** _(to file)_: the Docling Edit mode on the engine (`docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt`; Opus; F5 narrows to the Reading view) | §2.3 | after F0; F5b after F5 |
 | 7 | **G5** _(to file)_: the derived-text mirrors go (`lang-docx.rkt`, `basic-document.rkt`, `lang-plain-text.rkt`'s save-as fallback, `docx-document.rkt`, `buffer-caret.rkt`; Sonnet), then **G** (one engine, `text%` removed; now a list of deletions and 42 reworded comments, Opus) | Wave G map | G5 after G2, D5b part 2 and F4; G after F1 to F5, F5b, G1, G2, G3, G5 |
 
