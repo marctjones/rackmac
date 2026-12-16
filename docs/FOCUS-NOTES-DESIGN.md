@@ -21,7 +21,13 @@ Pieces that are pure logic (the parked store, the capture parser) can be written
   of piling up.
 - **Park and resume** is the center: one keystroke (or none) saves where you were and what you meant to do next;
   coming back opens the exact spot with that line beside it.
-- **Start small:** every task can carry a tiny first step, and starting a task opens the work itself.
+- **One next step, not a list.** The mode opens on a single next step; lists are one action away. Capture
+  everything, show one thing.
+- **Start small:** every task can carry a tiny first step, and starting a task opens the work itself. A task being
+  avoided can be marked **Dreaded**: only its first step shows, with an optional ten-minute limit.
+- **Later:** one key jots a stray thought or worry without leaving the task.
+- **A daily card the tool assembles** stands in for the daily review that ADHD therapy teaches; skipping it costs
+  nothing.
 - **Capture by pasting:** a Webex message, an email or a meeting-note line becomes a task with its source text
   kept, without any integration.
 - **Work only.** No personal or health data, ever; no mood or energy tracking in this version.
@@ -61,6 +67,8 @@ These are rules, not preferences: a later change that breaks one needs the owner
 | R9 | Every model feature is a suggestion the person accepts; the mode works fully with no model. | §7. |
 | R10 | Anything the app brings back (a parked item, a set-down item, an old task) comes with one small next step, never alone. | Shame leads to withdrawal when a failure looks beyond repair, and to repair when it looks fixable (§10). |
 | R11 | No streaks, in any form, ever. | Pointing out a broken streak reduced persistence (§10). |
+| R12 | The mode's home is one next step. Lists (inbox, Parked, I owe, Waiting on) are one deliberate action away, never the default. | Capture everything (ADHD practice) but do not make anxious or depressed users face an unbounded list ([profile analysis](research/FOCUS-PROFILE-ANALYSIS.md) §3). |
+| R13 | No manufactured urgency, no "hardest first" default, no timer cycles. | Urgency aggravates anxiety; graded starts are the depression and anxiety practice; Pomodoro evidence is mixed (profile analysis §4). |
 
 **Conflict to settle:** PROFESSIONAL-TOOLS-DESIGN plans the Today view (#297) with an "overdue" section. Under R2
 either Today's heading becomes "Still open" for everyone, or Focus has its own view and Today stays as designed.
@@ -147,6 +155,43 @@ engine offers one) and falls back to the line number.
   the middle of a productive run, and never announced ahead ("a fresh start is coming Monday"), since resets
   demotivated people who were doing well and an upcoming fresh start invited slacking now (§10).
 
+### 4.1 Later: a jot for stray thoughts and worries
+
+While working, a thought arrives: "did Sam ever reply about the audit clause?" Acting on it is a self-interruption,
+and self-interruptions slowed the main task more than outside interruptions in one study. **Later** (one shortcut)
+opens a one-line field at the bottom of the window; Return files the line in `Focus/later.md` and puts the person
+back exactly where they were. It is the ADHD therapies' "distractibility delay" and anxiety therapy's "worry
+postponement" in one gesture. Later items appear on the daily card (§4.3) and in the inbox; nothing else asks about
+them.
+
+### 4.2 Dreaded
+
+A task the person is avoiding can be marked **Dreaded** (a menu item; stored as a `#dreaded` tag so it is plain
+text). A dreaded task:
+
+- shows only its first step, never the whole task, and asks for one if it has none (M4 can draft three);
+- offers **Ten minutes**: a quiet elapsed bar under the document, no sound; at ten minutes it says "You can stop
+  here" once and stays out of the way if the person keeps going;
+- when the first step is done, offers the next small step rather than the whole remainder.
+
+This is behavioural activation's graded task and anxiety therapy's stepwise approach. It is never "do the hardest
+thing first", and the app never marks anything dreaded on its own.
+
+### 4.3 The daily card
+
+The first time the window comes forward each day, the top of the window shows one card, assembled by the tool from
+what already exists, no input asked:
+
+```
+  Parked:   Vendor indemnity memo — check the cap in §7.2
+  Later:    2 jots from yesterday
+  Next:     DPA redline → open Sam's email and read his first comment
+```
+
+There is no greeting. Any keystroke or click elsewhere dismisses it; it does not come back that day; missing it entirely costs nothing.
+It stands in for the daily planner review that adult ADHD therapy treats as core, without being a ritual to keep.
+No counts beyond the Later number, which links to the jots.
+
 ## 5. Capture without integrations
 
 - **Paste as Task** (shortcut to choose; not ⌥⌘V, which sits beside Paste as Plain Text ⇧⌥⌘V and is Move in Finder): the clipboard becomes a task in `Focus/inbox.md`. The first line (trimmed to
@@ -161,7 +206,8 @@ engine offers one) and falls back to the line number.
   the place notes are taken. Any `- [ ]` line in a meeting note is a task where it stands; nothing is copied. A line
   `- [ ] @Sam send revised DPA` is something owed to the person and goes to **Waiting on** rather than their own list.
 - **I owe / Waiting on.** Two filtered views over all open boxes: without an `@name` (I owe) and with one (Waiting
-  on). Each 1:1 note can show "Waiting on Sam" for the report it belongs to.
+  on). Each 1:1 note can show "Waiting on Sam" for the report it belongs to. Both are opened on request only and
+  never appear on the home view or the daily card, so they cannot become something to check over and over (R12).
 
 ## 6. Low-capacity days
 
@@ -278,7 +324,7 @@ banned words, action items found.
 | F-0 | Rules R1–R9 written into the Today design; Today's "overdue" decision (§2) | owner |
 | F-1 | Park (manual and automatic), Parked shelf, resume at breadcrumb, `Focus/parked.md` | sidebar section host; the text engine for cursor and scroll positions |
 | F-2 | Paste as Task, Quick Capture, inbox, first step `→`, Start | Library index (G3) |
-| F-3 | Just one, done log, Set down (R5), I owe / Waiting on | Today (#297), Meeting Notes |
+| F-3 | One-next-step home (R12), Just one, Later, Dreaded, daily card, done log, Set down (R5), I owe / Waiting on | Today (#297), Meeting Notes |
 | F-4 | M1 and M2 over the Assistant's Ollama provider | ASSISTANT-DESIGN §11.2 built |
 | F-5 | M3, M4, M5 | F-4 |
 | F-6 | M6 find by meaning; M7 | F-4; an embedding store beside the Library index |
@@ -300,6 +346,9 @@ banned words, action items found.
    need to be in a folder both can see (the Library already lives in plain files).
 
 ## 10. What the research says
+
+How this design differs from ordinary task apps, from designs for ADHD, depression or anxiety alone, and from
+popular advice, with what has clinical consensus: [research/FOCUS-PROFILE-ANALYSIS.md](research/FOCUS-PROFILE-ANALYSIS.md).
 
 The research behind this section is in
 [research/FOCUS-EVIDENCE.md](research/FOCUS-EVIDENCE.md), with notes in
