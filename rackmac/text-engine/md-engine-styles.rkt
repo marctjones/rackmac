@@ -27,9 +27,9 @@
 ;; code face, an ATX heading's line bold in `heading`, an inline code span in `string`; it reads
 ;; lines, not the parse, so it never forces an inline tree. Only the view's set is built.
 ;;
-;; What this file cannot draw (F1's as-built note, "asked of the core"): strikethrough (`~~`; the
-;; view draws a mark-style's wash and underline only), list and quote indents (`line` decorations,
-;; F0b), and Source's uncentered measure (the view centers every decorated view).
+;; `~~` is a mark-style 'strike, which F0b's view draws (before F0b the view draws it as a wave).
+;; What this file cannot draw (F1's as-built note, "asked of the core"): list and quote indents
+;; (`line` decorations, F0b), and Source's uncentered measure (the view centers every decorated view).
 (require racket/list racket/string
          "../text-lib.rkt" "view-kinds.rkt" "mark-style.rkt" "engine-extensions.rkt" "structure.rkt"
          "line-decorations.rkt"
@@ -46,7 +46,7 @@
 ;; ---- the fold: md-style.rkt's apply-role and stack->fx, without racket/gui ------------------------
 
 ;; What a role does to the text (UI-DESIGN §2.2). size multiplies the size so far; face 'mono or #f;
-;; fg and bg ui/tokens.rkt roles or #f; underline 'on, 'off or #f.
+;; fg and bg ui/tokens.rkt roles or #f; underline 'on (a link's), 'strike (~~), 'off or #f.
 (struct fx (size bold? italic? face fg bg underline) #:transparent)
 (define plain-fx (fx 1.0 #f #f #f #f #f #f))
 
@@ -72,11 +72,15 @@
     [(front-matter) (with #:size (document-style-size 'code) #:face 'mono #:fg 'text-2)]
     ;; a pipe table: the mono face at the code size, every character in it (stack->fx)
     [(table) (with #:size (document-style-size 'code) #:face 'mono)]
-    [(link wiki-link image) (with #:fg 'accent #:underline 'on)]
+    ;; one line per mark-style: inside ~~ a link keeps the strike (its accent ink still says link)
+    [(link wiki-link image)
+     (with #:fg 'accent #:underline (if (eq? (fx-underline f) 'strike) 'strike 'on))]
+    ;; a line through the text (F0b's 'strike), not through its ~~ (markup sets 'off)
+    [(strike) (if (eq? (fx-underline f) 'off) f (with #:underline 'strike))]
     [(tag) (with #:fg 'accent)]
     [(quote html task-done) (with #:fg 'text-2)]
     [(task-cancelled) (with #:fg 'text-disabled)]
-    [else f]))                ; link-dest, date: markup only; strike: painted on text% (md-strike.rkt)
+    [else f]))                ; link-dest, date: markup only
 
 ;; In a table every character keeps the table's size (markup and code spans would narrow a column).
 (define (stack->fx roles)
@@ -89,12 +93,13 @@
 (define (fx->text-style f)
   (and (or (not (= (fx-size f) 1.0)) (fx-bold? f) (fx-italic? f) (fx-face f) (fx-fg f))
        (text-style (fx-size f) (fx-bold? f) (fx-italic? f) (fx-face f) (fx-fg f))))
-;; The mark-style: the background and a link's underline (in the text's ink), or #f.
+;; The mark-style: the background, and a link's underline or a strike (in the text's ink), or #f.
 (define (fx->mark-style f)
-  (define u? (eq? (fx-underline f) 'on))
+  (define line (case (fx-underline f) [(on) 'straight] [(strike) 'strike] [else #f]))
+  (define u? (and line #t))
   (and (or (fx-bg f) u?)
        ;; the underline's color only when there is one, so code and its backticks are one mark
-       (make-mark-style #:background (fx-bg f) #:underline (and u? 'straight)
+       (make-mark-style #:background (fx-bg f) #:underline line
                         #:underline-color (if u? (or (fx-fg f) 'text) 'text))))
 
 ;; ---- runs to marks ---------------------------------------------------------------------------------
@@ -334,4 +339,10 @@
     [else 'all]))
 (let ([register (dynamic-require (module-path-index-join "view-kinds.rkt" (variable-reference->module-path-index (#%variable-reference)))
                                  'register-style-source! (lambda () #f))])
-  (when register (register 'md-styles md-styles-dirty)))
+  ;; marks only (F0b's #:kinds): the view skips this set when it gathers replaces, widgets and lines
+  (when register
+    ;; accepted keywords: #f means any; F0b before c128fa6 takes none
+    (define-values (_ keys) (procedure-keywords register))
+    (if (or (not keys) (memq '#:kinds keys))
+        (keyword-apply register '(#:kinds) '((mark)) (list 'md-styles md-styles-dirty))
+        (register 'md-styles md-styles-dirty))))

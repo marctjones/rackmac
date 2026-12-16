@@ -96,6 +96,20 @@
     (check-= (text-style-size (style-at i)) (document-style-size 'code) 1e-9 (format "table char ~a" i)))
   (check-equal? (per-char (marks-of s) (string-length str)) (per-char (fresh-marks str) (string-length str))))
 
+(test-case "~~ strikes its text in the text's ink, not its tildes; a link inside keeps the strike"
+  (check-equal? (fx->mark-style (stack->fx '(strike))) (make-mark-style #:underline 'strike #:underline-color 'text))
+  (check-false (fx->mark-style (stack->fx '(strike markup))))
+  (check-equal? (fx->mark-style (stack->fx '(strike link))) (make-mark-style #:underline 'strike #:underline-color 'accent))
+  (check-equal? (fx->mark-style (stack->fx '(link strike))) (make-mark-style #:underline 'strike #:underline-color 'accent))
+  (define str "Was ~~gone [here](https://x.org)~~ now.\n")
+  (define v (per-char (marks-of (md-state str)) (string-length str)))
+  (define (line-at i) (let ([m (cdr (vector-ref v i))]) (and m (mark-style-underline m))))
+  (check-false (line-at 4))                                  ; ~
+  (check-eq? (line-at 6) 'strike)                            ; g
+  (check-eq? (line-at 12) 'strike)                           ; h, in the link
+  (check-false (line-at 3))
+  (check-false (line-at (- (string-length str) 3))))
+
 (define (random-session! seed edits view)
   (define rng (make-pseudo-random-generator))
   (parameterize ([current-pseudo-random-generator rng]) (random-seed seed))
