@@ -29,8 +29,8 @@ piece, it takes the first unblocked row below. Each piece still runs its own tes
 | 3 | **E1**: code files on the engine (coloring as `mark` decorations, off the GUI thread) | the largest set of tabs after plain text; with it, Scribble, Pollen and text-first files can follow | now |
 | 3 | **E3**: one-line text fields on the engine's state | the chrome's fields stop keeping a model of their own | now |
 | 4 | **E2**: splits, two views of one state; the current view replaces the global current buffer | §2.5 item 4; D3's design is merged | now; not beside E4 (`frame.rkt`) |
-| 5 | **F0**: `replace` decorations, widgets, proportional text and the centered measure in the view (design and spike) | unblocks every Markdown feature on the engine: folds, checkboxes, tables drawn as tables, hidden markup, image previews | **waits on the owner's answer below** |
-| 6 | **F1 to F5**, then **G** (one engine, `text%` removed) | §2.3 | after F0; G after F |
+| 5 | **F0**: `replace` decorations, widgets, proportional text and the centered measure in the view (design and spike) | unblocks every Markdown feature on the engine: folds, checkboxes, tables drawn as tables, hidden markup, image previews | **now** (owner, 2026-12-16, question 11) |
+| 6 | **F1, F2, F3** side by side, behind Settings → Experimental; then F4, F5; then **G** (one engine, `text%` removed) | §2.3 | F1 to F3 after F0 merges (F0 says who owns `text-engine/view.rkt`); G after F |
 
 Chrome steps 6 to 8 run beside, as before, when they share no file with a row above.
 
@@ -40,9 +40,9 @@ stopped); the `.docx`, Docling, Pollen and tabular feature issues; the v0.4 to v
 engine nor a reader of it.
 
 **The one gate no session can pass: the owner's week in the engine (#541).** §2.4's longest chain runs through it,
-and Wave F does not start until Phase 3 is done. A question for the owner (Part 3, question 11): may F0's design and
-spike, and F1 to F3 behind the Experimental setting, start before the week ends, with only *making the engine the
-default for Markdown* waiting on the week? Until the owner answers, rows 1 to 4 are the path.
+and Phase 3 is not done until it ends. **Decided (owner, 2026-12-16, Part 3 question 11): Wave F starts now** behind
+Settings → Experimental: F0 now, F1 to F3 after it. Only *making the engine the default for Markdown* waits on the
+week (and on Wave F's own "done when").
 
 ## The short version
 
@@ -609,7 +609,7 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
     does code support stay light (an office app, not an IDE)? Nothing in S1 to S5 depends on that one; E1 would
     like to know.
 
-11. **(2026-12-16) Wave F before the week ends?** With the engine first on the path ("Priority path" above), may
+11. **Decided (owner, 2026-12-16): yes, start F0 to F3.** _(The question was:)_ **Wave F before the week ends?** With the engine first on the path ("Priority path" above), may
     F0 (the design and spike for `replace` decorations, widgets and proportional text) and F1 to F3, all behind
     Settings → Experimental, start before the owner's week in the engine (#541) ends, so that only making the
     engine the default for Markdown waits on the week? Recommended: yes, because nothing changes for a person who
