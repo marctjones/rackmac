@@ -20,7 +20,8 @@
 ;;   typing       keystrokes through the view's key handler, repainted and flushed, at the end and
 ;;                in a heading in the middle
 ;;   (last)       the 3 MB note again with the structure field on paragraphs, without Markdown's provider
-;;   click        a checkbox ticked through click-replace!, repainted and flushed
+;;   click        a checkbox ticked through click-replace!, repainted and flushed (on the page only:
+;;                the 300 KB note has no tasks)
 (require "no-front-unless.rkt")
 (require racket/class racket/gui/base racket/list racket/string racket/math racket/format racket/file
          racket/system racket/runtime-path
@@ -92,13 +93,13 @@
       (define e (now))
       (values (cons (- b a) tr) (cons (- c b) lay) (cons (- e c) fr))))
   (define len (editor-state-length s0))
-  (define mid-heading (let ([m (regexp-match-positions #rx"\n## [^\n]*" str (quotient (string-length str) 2))]) (if m (- (cdar m) 1) 10)))
-  (define mid-para (let ([m (regexp-match-positions #rx"\n[A-Za-z][^\n]{60}" str (quotient (string-length str) 2))]) (if m (+ (caar m) 30) 20)))
+  (define mid-heading (let ([m (regexp-match-positions #rx"\n## [^\n]*" str (quotient (string-length str) 2))]) (if m (- (cdar m) 1) (error "no heading mid-note"))))
+  (define mid-para (let ([m (regexp-match-positions #px"\n- [A-Z][^\n]{30}" str (quotient (string-length str) 2))]) (if m (+ (caar m) 12) (error "no list item mid-note"))))
   (printf "\n~a: ~a characters, ~a lines; state built in ~a ms\n" label (string-length str)
           (text-line-count (editor-state-text s0)) (~r t-state #:precision 0))
   (define-values (dec-n) (for/sum ([p (state-decorations s0)]) (decoration-set-count (cdr p))))
   (printf "  decorations: ~a\n" dec-n)
-  (for ([where (list "at the end" "in a heading, mid-note" "in a paragraph, mid-note")]
+  (for ([where (list "at the end" "in a heading, mid-note" "in a list item, mid-note")]
         [pos (list len mid-heading mid-para)])
     (define-values (tr lay fr) (stages pos 40))
     (printf "  a keystroke ~a: transaction ~a ms, layout ~a ms, frame at 2x ~a ms\n" where
@@ -107,7 +108,7 @@
   (define p0 (make-engine-state str))
   (define plain (for/list ([i 40]) (define a (now)) (apply-transaction p0 (make-transaction p0 #:changes (list (list mid-para mid-para "x")))) (- (now) a)))
   (define md (for/list ([i 40]) (define s (shared-doc-state d)) (define a (now)) (apply-transaction s (make-transaction s #:changes (list (list mid-para mid-para "x")))) (- (now) a)))
-  (printf "  the transaction alone, mid-paragraph: plain text ~a ms, Markdown ~a ms\n" (~r (mean plain) #:precision 3) (~r (mean md) #:precision 3))
+  (printf "  the transaction alone, in a list item mid-note: plain text ~a ms, Markdown ~a ms\n" (~r (mean plain) #:precision 3) (~r (mean md) #:precision 3))
   (send v detach!))
 
 ;; ---- a shown window ----
@@ -143,7 +144,7 @@
   (define tj (now)) (send v set-caret! len) (send v show-caret!) (send v refresh-now)
   (printf "  jump to the end and paint: ~a ms\n" (~r (- (now) tj) #:precision 1))
   (printf "  typing at the end: ~a\n" (summary (run-frames v keystrokes (lambda () (send v handle-key! (string-ref "the quick brown fox " (random 20)))))))
-  (define h (let ([m (regexp-match-positions #rx"\n## [^\n]*" str (quotient (string-length str) 2))]) (if m (- (cdar m) 1) 10)))
+  (define h (let ([m (regexp-match-positions #rx"\n## [^\n]*" str (quotient (string-length str) 2))]) (if m (- (cdar m) 1) (error "no heading mid-note"))))
   (send v set-caret! h) (send v show-caret!) (send v refresh-now)
   (printf "  typing in a heading, mid-note: ~a\n" (summary (run-frames v keystrokes (lambda () (send v handle-key! (string-ref "the quick brown fox " (random 20)))))))
   ;; a checkbox: the first one on screen after jumping to the first task

@@ -239,6 +239,32 @@
   (check-equal? (row-pos-at L r (+ (seg-x big) 1)) 6)
   (check-equal? (row-x-of L r 9) (seg-x (third (row-segs r)))))
 
+;; ---- the line-by-line fields: kept incrementally, equal to a fresh scan --------------------------
+
+(test-case "the styles and inline fields after random edits equal those of a state built afresh from the text"
+  (define rng (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator rng]) (random-seed 7))
+  (define (rand n) (parameterize ([current-pseudo-random-generator rng]) (random n)))
+  (define pieces '("# " "## " "- [ ] " "- [x] " "[x]" "x" " " "\n" "word " "![p](pic.png)" "#" "]" "[" "-"))
+  (define (decos s)
+    (sort (for*/list ([p (in-list (state-decorations s))]
+                      #:when (memq (car p) '(md-styles md-inline))
+                      [dd (in-list (decoration-set->list (cdr p)))])
+            (list (car p) (decoration-kind dd) (decoration-from dd) (decoration-to dd) (format "~s" (decoration-spec dd))))
+          (lambda (a b) (string<? (format "~s" a) (format "~s" b)))))
+  (for/fold ([s (make-engine-state "# Start\n- [ ] one\nbody\n" #:kind 'markdown)]) ([i 400])
+    (define len (editor-state-length s))
+    (define from (rand (add1 len)))
+    (define to (min len (+ from (rand 4))))
+    (define ins (if (zero? (rand 3)) "" (list-ref pieces (rand (length pieces)))))
+    (define s2 (apply-transaction s (make-transaction s #:changes (list (list from to ins)))))
+    (define fresh (make-engine-state (text->string (editor-state-text s2)) #:kind 'markdown))
+    (unless (equal? (decos s2) (decos fresh))
+      (fail (format "after edit ~a (~s at ~a..~a): ~s\nkept ~s\nfresh ~s\nbefore ~s" i ins from to (text->string (editor-state-text s2))
+                    (decos s2) (decos fresh) (text->string (editor-state-text s)))))
+    s2)
+  (void))
+
 ;; ---- the fold: a section as one replaced range ---------------------------------------------------
 
 (test-case "a section fold hides the section, the caret steps over it, and it survives an edit inside it"
