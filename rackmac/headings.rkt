@@ -13,13 +13,20 @@
 ;; Headings are also a Language capability (docs/TEXT-FIRST-SURFACES-DESIGN.md §8; DESIGN.md §1,
 ;; who owns the shared files): a Language registers a provider, a function from a document to its
 ;; `doc-heading`s, found through the Language's chain, so a child Language inherits its parent's.
-;; Markdown's is this walk (registered by rackmac/library/outline.rkt, which has the parse); the
-;; Docling mode registers its own. Each provider names the hook after which its headings may have
-;; changed (its first argument the document); when it runs, so does 'headings-changed, which the
-;; Outline listens to whatever the Language.
-(require racket/class racket/list racket/string "markdown-lib.rkt" "mode.rkt" "hook.rkt" "owner.rkt")
+;; The Docling mode and Word documents register their own. Each provider names the hook after which
+;; its headings may have changed (its first argument the document); when it runs, so does
+;; 'headings-changed, which the Outline listens to whatever the Language.
+;;
+;; A Language with no headings provider has its structure's outline (buffer-api.rkt's
+;; buffer-structure and structure-outline; TEXT-ENGINE-DESIGN §4.5, S4 #561): Markdown's is its
+;; top-level headings, on either engine and in either view, with no parse of the Outline's own.
+;; A Language whose structure is paragraphs has none.
+(require racket/class racket/list racket/string "markdown-lib.rkt" "mode.rkt" "hook.rkt" "owner.rkt"
+         (only-in "buffer-api.rkt" buffer-structure structure-outline structure-provider-for
+                  paragraph-structure-provider text-buffer? text-engine-buffer?
+                  structure-heading-level structure-heading-from structure-heading-to structure-heading-text))
 (provide (struct-out doc-heading) document-headings inlines->text
-         register-headings-provider! headings-provider-for buffer-headings)
+         register-headings-provider! headings-provider-for buffer-headings structure-headings)
 
 ;; ---- the capability ---------------------------------------------------------------------------
 
@@ -45,10 +52,41 @@
 ;; A document whose Language changes has another provider, or none.
 (add-hook! 'mode-changed (lambda (doc) (run-hook 'headings-changed doc)))
 
-;; A document's headings from its Language's provider; '() when its Language has none.
+;; A document's headings from its Language's provider, else from its structure.
 (define (buffer-headings doc)
   (define p (headings-provider-for (send doc get-mode)))
-  (if p (p doc) '()))
+  (if p (p doc) (structure-headings doc)))
+
+;; Does `doc`'s Outline come from its structure? A text tab whose Language has no headings provider
+;; and a structure provider other than paragraphs (which has no headings).
+(define (structure-outlined? doc)
+  (and (text-buffer? doc)
+       (let ([lang (send doc get-mode)])
+         (and (not (headings-provider-for lang))
+              (not (eq? (structure-provider-for lang) paragraph-structure-provider))))))
+
+;; The headings of `doc`'s structure, as doc-headings; '() when it has none. A text% tab too large
+;; to style (buffer.rkt's large?) keeps an empty Outline, as it had before (no parse is made for it).
+(define (structure-headings doc)
+  (cond
+    [(not (structure-outlined? doc)) '()]
+    [(and (not (text-engine-buffer? doc)) (send doc large?)) '()]
+    [else
+     (for/list ([h (in-list (structure-outline (buffer-structure doc)))])
+       (doc-heading (structure-heading-level h) (structure-heading-from h) (structure-heading-to h)
+                    (structure-heading-text h)))]))
+
+;; When a structure's headings may have changed. A text% tab's Markdown parse is current when the
+;; Formatted view has restyled ('document-restyled; 'text-changed runs before that, and asking then
+;; would parse the whole note again on every keystroke). An engine tab's structure field is updated
+;; with its text, so 'text-changed is enough. The Source view of a text% tab has neither: its Outline
+;; is made when asked (a tab switch, a Language change, a change of view).
+(add-hook! 'document-restyled
+           (lambda (doc . _) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))
+(add-hook! 'text-changed
+           (lambda (doc) (when (and (text-engine-buffer? doc) (structure-outlined? doc)) (run-hook 'headings-changed doc))))
+(add-hook! 'markdown-view-changed
+           (lambda (doc) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))
 
 ;; level: 1-6. start/end: the heading block's span, as offsets into the document text --
 ;; the same numbers `send buffer set-position` and `document-restyled` use. text: the heading's

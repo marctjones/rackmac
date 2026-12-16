@@ -4,15 +4,14 @@
 ;; activating one does. The fifth section of the Library sidebar, in its lower half, below
 ;; Folders; the future Backlinks panel (#305/E16.M1) shares that lower half beside it.
 ;;
-;; rackmac/headings.rkt walks the parsed document into a flat, ordered heading list; this module
-;; only turns that into outline-list% rows and moves the caret when one is activated.
+;; rackmac/headings.rkt gives the flat, ordered heading list (a Markdown note's from its structure);
+;; this module only turns that into outline-list% rows and moves the caret when one is activated.
 ;; rackmac/library/sidebar.rkt places the section (header + list) in the panel and wires the
-;; live-update hook: `document-restyled`, run by md-style.rkt for md-restyle-region (an edited
-;; region) and for the whole document (open, Language change) -- rebuilding from it is how the
-;; Outline "updates from md-restyle-region" (#298's acceptance criterion).
-(require racket/class racket/list "../headings.rkt" "../md-style.rkt" "../ui/outline.rkt" "../panel.rkt"
+;; live-update hook: 'headings-changed, which headings.rkt runs when a document's headings may have
+;; changed (after a Formatted-view restyle, an edit in an engine tab, a Language change).
+(require racket/class racket/list "../headings.rkt" "../ui/outline.rkt" "../panel.rkt"
          (only-in "../document-view.rkt" buffer-document))
-(provide empty-outline-text outline-rows-for heading-at-caret jump-to-heading!
+(provide empty-outline-text outline-rows-for heading-at-caret row-at-caret jump-to-heading!
          outline-panel-rows outline-panel-view)
 
 (define empty-outline-text "No headings yet. Start a line with # to make one.")
@@ -20,14 +19,9 @@
 ;; told to type "#": its Language registered its own provider.
 (define other-empty-outline-text "No headings in this document.")
 
-;; Markdown's headings provider (headings are a Language capability, rackmac/headings.rkt): the
-;; headings of `b`'s parsed document -- empty for a document with none, or with no parser yet (a
-;; large file, where syntax coloring and this are both off). Other Languages register their own;
-;; one without a provider has an empty Outline. Asked again after every restyle.
-(define (markdown-buffer-headings b)
-  (define doc (markdown-parser-document b))
-  (if doc (document-headings doc) '()))
-(register-headings-provider! 'markdown-mode markdown-buffer-headings #:refresh-on 'document-restyled)
+;; Markdown registers no headings provider: its headings are its structure's outline
+;; (rackmac/headings.rkt's structure-headings; S4, #561), the same parse on both engines and in both
+;; views, empty for a note with none or one too large to style. Other Languages register their own.
 
 ;; A blank heading ("#" with nothing after it) still needs a label to click.
 (define (heading-label h) (define t (doc-heading-text h)) (if (string=? t "") "(untitled heading)" t))
@@ -37,8 +31,7 @@
 (define (outline-rows-for b)
   (define hs (buffer-headings b))
   (if (null? hs)
-      (list (empty-outline-row (let ([p (headings-provider-for (send b get-mode))])
-                                 (if (or (not p) (eq? p markdown-buffer-headings)) empty-outline-text other-empty-outline-text))))
+      (list (empty-outline-row (if (headings-provider-for (send b get-mode)) other-empty-outline-text empty-outline-text)))
       (for/list ([h (in-list hs)]) (heading-row (doc-heading-level h) (heading-label h) h))))
 
 ;; The last heading `b`'s caret is at or past -- i.e. the section it is in -- or #f before the
@@ -47,6 +40,13 @@
 (define (heading-at-caret b pos)
   (for/fold ([best #f]) ([h (in-list (buffer-headings b))] #:when (<= (doc-heading-start h) pos))
     h))
+
+;; The same, over outline rows already made (outline-rows-for): the last heading row at or before
+;; `pos`, or #f. What the sidebar asks on every caret move, so it reads no document.
+(define (row-at-caret rows pos)
+  (for/fold ([best #f]) ([r (in-list rows)])
+    (define h (outline-row-data r))
+    (if (and (doc-heading? h) (<= (doc-heading-start h) pos)) r best)))
 
 ;; Moves the caret to the start of heading `h` in buffer `b` and scrolls it into view, like a
 ;; Find match (ui/find-bar.rkt's `step!`) -- the sidebar keeps the keyboard, so another click or

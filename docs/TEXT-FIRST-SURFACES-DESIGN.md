@@ -557,7 +557,7 @@ on `document-restyled`, a hook md-style.rkt runs (library/outline.rkt:10–12). 
 `buffer-headings` resolves the buffer's mode through `mode-chain`, which mode.rkt already exports (rackmac/mode.rkt:7),
 so Track 0's file does not change and a child Language inherits its parent's provider. A provider is a function from
 a buffer to `doc-heading`s; `#:refresh-on` names the hook after which the Outline asks again, as §6's panels do.
-Markdown's provider is today's walk, unchanged; Track 2 registers Docling's at `dl-outline-source`. Registrations go
+Markdown's provider is today's walk, unchanged (since S4, #561, Markdown registers none: a Language without a provider has its structure's outline, TEXT-ENGINE-DESIGN §4.5); Track 2 registers Docling's at `dl-outline-source`. Registrations go
 through `register-undo!`, so an extension's provider unloads with it. A Language with no provider gets today's empty
 Outline and its empty-state text.
 

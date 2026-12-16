@@ -6,16 +6,46 @@
 ;; way md-lists.rkt's Enter/Tab/Shift-Tab are: outside a heading line, and outside Markdown
 ;; altogether, they fall through to the plain commands unchanged.
 ;;
+;; The headings are the tab's structure's outline (buffer-api.rkt's buffer-structure and
+;; structure-outline; TEXT-ENGINE-DESIGN §4.5, S4 #561), so the commands read the same parse in the
+;; Source and Formatted views and on either engine, and make none of their own. Siblings and
+;; subtrees come from md-outline.rkt's pure model, fed from that outline.
+;;
 ;; Renumbering a heading's '#'s (or converting a setext underline) is handled by
 ;; rackmac-markdown's own `set-heading-level-edits` (the same operation Heading 1-3/Body Text use,
-;; md-format.rkt); splicing a moved section's text is one text-replacement edit. Both go through
-;; rackmac/md-doc.rkt's `apply-md-edits!`, the same begin-edit-sequence/end-edit-sequence grouping
-;; the other Markdown editing commands use to make a multi-part change one undo step, rather than
-;; a new mechanism. The heading structure itself (siblings, subtrees) comes from md-outline.rkt.
+;; md-format.rkt), given the parsed document the Markdown structure holds; splicing a moved
+;; section's text is one text-replacement edit. Both are applied through buffer-api.rkt's
+;; replace-range! inside one call-with-edit-group, one undo step on either engine.
+;;
+;; The commands run on a tab whose structure is Markdown's. Today that is a Markdown note on text%
+;; (the menus and keys are Markdown's, behind markdown-editable?); an engine tab whose Language has
+;; Markdown's structure provider gets the same results from move-section! and retarget-headings!,
+;; and their gates follow when Markdown opens in the engine (Wave F).
 (require racket/class "buffer-api.rkt"
          racket/list
-         "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-outline.rkt"
+         "command.rkt" "editor.rkt" "md-view-commands.rkt" "md-outline.rkt"
          "../rackmac-markdown/main.rkt")
+(provide markdown-structure move-section! retarget-headings!)
+
+;; `b`'s structure when it is Markdown's, else #f.
+(define (markdown-structure b)
+  (and (text-buffer? b)
+       (let ([st (buffer-structure b)])
+         (and (eq? (structure-provider-name st) 'markdown) st))))
+
+;; The outline md-outline.rkt's model reads: level and span per top-level heading.
+(define (structure->outline st)
+  (for/list ([h (in-list (structure-outline st))])
+    (outline-heading (structure-heading-level h) (structure-heading-from h) (structure-heading-to h))))
+
+;; Applies `edits` (sorted, non-overlapping, offsets into the old text) as one undo step: last
+;; first, so earlier offsets stay valid.
+(define (apply-edits! b edits)
+  (call-with-edit-group
+   (lambda ()
+     (for ([e (in-list (reverse edits))])
+       (replace-range! (edit-start e) (edit-end e) (edit-text e) b)))
+   b))
 
 ;; ---- caret/selection -> heading(s) -------------------------------------------------------------
 
@@ -45,8 +75,6 @@
              #:when (<= p1 (sub1 (buffer-position->line (outline-heading-start h) b)) p2))
     h))
 
-(define (outline-of b) (document-outline (current-md-document b)))
-
 ;; ---- Promote / Demote ---------------------------------------------------------------------------
 
 ;; `h`'s new level moving `delta` (-1 promote, +1 demote), or #f at the boundary: H1 can't promote
@@ -56,10 +84,13 @@
   (define lvl (+ (outline-heading-level h) delta))
   (and (<= 1 lvl 6) lvl))
 
+;; Promote (delta -1) or Demote (+1) every heading in `b`'s selection; `fallback`, a command name,
+;; runs when the selection holds none. `b`'s structure must be Markdown's.
 (define (retarget-headings! b delta fallback)
-  (define outline (outline-of b))
+  (define st (markdown-structure b))
+  (define outline (structure->outline st))
   (define targets (headings-in-selection b outline))
-  (define doc (current-md-document b))
+  (define doc (structure-root st))
   (define edits
     (append*
      (for*/list ([h (in-list targets)] [lvl (in-value (retarget-level h delta))] #:when lvl)
@@ -68,9 +99,9 @@
     [(null? targets) (run-command fallback)]
     [(null? edits) (void)]            ; every targeted heading is already at the boundary
     [else
-     (define-values (s e) (selection-range b))
+     (define-values (s e) (buffer-selection b))
      (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
-     (apply-md-edits! b edits)
+     (apply-edits! b edits)
      (set-buffer-selection! ns (max ns ne) b)]))
 
 (define-command (promote-heading)
@@ -78,14 +109,14 @@
   #:help "Decrease the heading's level by one, or the editor's normal Outdent Lines elsewhere."
   #:when markdown-editable?
   (define b (current-buffer))
-  (if (markdown-document? b) (retarget-headings! b -1 'outdent-lines) (run-command 'outdent-lines)))
+  (if (markdown-structure b) (retarget-headings! b -1 'outdent-lines) (run-command 'outdent-lines)))
 
 (define-command (demote-heading)
   #:title "Demote Heading" #:aliases ("demote heading" "indent heading" "heading level down")
   #:help "Increase the heading's level by one, or the editor's normal Indent Lines elsewhere."
   #:when markdown-editable?
   (define b (current-buffer))
-  (if (markdown-document? b) (retarget-headings! b 1 'indent-lines) (run-command 'indent-lines)))
+  (if (markdown-structure b) (retarget-headings! b 1 'indent-lines) (run-command 'indent-lines)))
 
 ;; ---- Move Section Up / Down -----------------------------------------------------------------
 
@@ -93,8 +124,10 @@
 (define (move-target outline h dir)
   (if (eq? dir 'up) (previous-sibling outline h) (next-sibling outline h)))
 
+;; Move the section whose heading holds `b`'s caret past its sibling in `dir` ('up or 'down);
+;; `fallback`, a command name, runs off a heading line. `b`'s structure must be Markdown's.
 (define (move-section! b dir fallback)
-  (define outline (outline-of b))
+  (define outline (structure->outline (markdown-structure b)))
   (define pos (buffer-selection-start b))
   (define h (heading-at-position b outline pos))
   (cond
@@ -109,15 +142,15 @@
          (if (eq? dir 'up)
              (values (outline-heading-start sib) h-start h-end)
              (values h-start h-end (heading-subtree-end outline sib doc-end))))
-       (define before-text (send b document-text region-start mid))
+       (define before-text (buffer-substring region-start mid b))
        ;; The section moving into the middle of the document must keep its own line to itself: it
        ;; only lacks a trailing newline when it was the document's last line (no final newline),
        ;; which is fine there but would otherwise glue it to what follows.
-       (define after-raw (send b document-text mid region-end))
+       (define after-raw (buffer-substring mid region-end b))
        (define after-text (if (regexp-match? #rx"\n$" after-raw) after-raw (string-append after-raw "\n")))
        (define delta (- pos h-start))                  ; caret's offset within h's own text
        (define new-caret (if (eq? dir 'up) (+ region-start delta) (+ region-start (string-length after-text) delta)))
-       (apply-md-edits! b (list (edit region-start region-end (string-append after-text before-text))))
+       (apply-edits! b (list (edit region-start region-end (string-append after-text before-text))))
        (set-buffer-selection! new-caret new-caret b))]))
 
 (define-command (move-section-up)
@@ -125,11 +158,11 @@
   #:help "Move this heading and its section above the previous one, or the editor's normal Move Line Up elsewhere."
   #:when markdown-editable?
   (define b (current-buffer))
-  (if (markdown-document? b) (move-section! b 'up 'move-line-up) (run-command 'move-line-up)))
+  (if (markdown-structure b) (move-section! b 'up 'move-line-up) (run-command 'move-line-up)))
 
 (define-command (move-section-down)
   #:title "Move Section Down" #:aliases ("move section down" "move heading down")
   #:help "Move this heading and its section below the next one, or the editor's normal Move Line Down elsewhere."
   #:when markdown-editable?
   (define b (current-buffer))
-  (if (markdown-document? b) (move-section! b 'down 'move-line-down) (run-command 'move-line-down)))
+  (if (markdown-structure b) (move-section! b 'down 'move-line-down) (run-command 'move-line-down)))
