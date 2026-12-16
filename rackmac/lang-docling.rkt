@@ -10,7 +10,8 @@
 ;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
 (require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
-         "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt")
+         "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
+         (only-in "text-engine/structure.rkt" structure-heading))
 (provide docling-page-prompt docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -23,12 +24,19 @@
                                                               (cons "Mod-u" 'docling-underline)
                                                               (cons "Mod-Alt-u" 'toggle-docling-source))))
 
+;; The same headings for rackmac/api's buffer-outline (the `outline` local, below): a Docling page is a text
+;; tab, but its headings are the model's titles and section headers, which its text does not mark.
+(define (docling-outline b)
+  (for/list ([h (in-list (docling-headings b))])
+    (structure-heading (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h))))
+
 (define-mode docling-mode
   #:label "Docling Document"
   #:parent 'text-mode
   #:keymap docling-keymap
   #:locals `((edit-guard . ,docling-edit-allowed?) (restyle-edit . ,docling-restyle-edit!)
-             (inline-format . ,docling-inline-format))
+             (inline-format . ,docling-inline-format)
+             (outline . ,docling-outline))   ; rackmac/api's buffer-outline (#560): the page's headings
   #:sniff docling-sniff-rx
   #:codec (codec docling-load! docling-save)
   #:highlighter docling-highlight!

@@ -39,6 +39,7 @@
          (prefix-in s: "text-engine/structure.rkt")
          (only-in "text-engine/structure-install.rkt" install-structure-provider!)
          (only-in "md-doc.rkt" current-md-document)
+         (only-in "mode.rkt" mode-local)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
                   user-event-annotation changes-replacements text->string text-length))
@@ -667,13 +668,17 @@
         st])]))
 
 ;; Any tab's headings: a text tab's from its structure, a model's document's from the document itself.
+;; A Language whose page is drawn from a model the text does not show as headings (Docling's) sets
+;; the local `outline`, (tab) -> list of structure-heading, which is asked first.
 (define (buffer-outline [b (current-buffer)])
   (define d (and (is-a? b buffer%) (not (engine-of b)) (not (text-buffer? b)) (buffer-document b)))
+  (define lang-outline (and (is-a? b buffer%) (send b get-mode) (mode-local (send b get-mode) 'outline #f)))
   (cond
+    [lang-outline (lang-outline b)]
     [(not d) (structure-outline (buffer-structure b))]       ; text, on either engine (or not a buffer: refused there)
     [(is-a? d document-view<%>)
      (define hs (send d document-outline))
-     (unless (and (list? hs) (andmap s:structure-heading? hs))
+     (unless (and (list? hs) (andmap s:structure-heading? hs))   ; an extension's: say whose fault
        (raise-arguments-error 'buffer-outline "a document's document-outline must give a list of structure-heading"
                               "document" d "gave" hs))
      hs]

@@ -20,6 +20,7 @@
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
+         (only-in "../rackmac/lang-docling.rkt") ; and Docling's, for the outline of a Docling page
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
@@ -37,6 +38,7 @@
 (define-runtime-path bookmark-example "../docs/examples/bookmark-and-highlights.rkt")
 (define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
+(define-runtime-path docling-fixtures "data/docling")
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
@@ -717,6 +719,20 @@ EOS
   (check-eq? (active-kind) 'docx)
   (check-equal? (map (lambda (h) (list (structure-heading-level h) (structure-heading-text h))) (buffer-outline b))
                 '((1 "Article I Definitions") (1 "Article II Term") (2 "Section 2.01 Commencement") (2 "Section 2.02 Renewal")))
+  (check-equal? (outline-of b)
+                (for/list ([h (in-list (buffer-headings b))])
+                  (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
+                "the Outline's reader (headings.rkt) and the query agree")
+  (close! b))
+
+(test-case "buffer-outline of a Docling page: a text tab whose Language gives its outline, as the Outline lists it"
+  (define p (build-path dir "comments.docx.json"))
+  (copy-file (build-path docling-fixtures "docx_comments.docx.json") p #t)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  (check-eq? (active-kind) 'docling)
+  (check-equal? (map structure-heading-text (buffer-outline b)) '("Document with Comments"))
   (check-equal? (outline-of b)
                 (for/list ([h (in-list (buffer-headings b))])
                   (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
