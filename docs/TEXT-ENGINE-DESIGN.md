@@ -2159,7 +2159,7 @@ unwrapped, a fold, Find's marks, a selection, scrolls both ways, Page Down, typi
 takes focus, driven through the view's methods; frames paced at 60 Hz, 16.7 ms the budget). The machine was busy
 (load average 13.5 at the start, 54.5 at the end), so read the figures as Phase 2's C and D runs, not A and B.
 
-| Note | Open | Scroll, 2 rows a frame (down / up), p50 ms, over | Scroll, a page a frame (down / up) | Typing at the end, p50 / p95, over of 300 | Typing in a heading, mid-note | In-process keystroke: transaction / layout / frame at 2x, ms |
+| Note | Open | Scroll, 2 rows a frame (down / up), p50 ms, over | Scroll, a page a frame (down / up) | Typing at the end, p50 / p95, over of 300 | Typing in a heading, mid-note | In-process keystroke: dispatch / layout / frame at 2x, ms |
 |---|---|---|---|---|---|---|
 | One page (709 chars, 13 decorations) | 138 ms | 7.2 (2 of 30) / 11.4 (0) | 7.3 (0) / 10.0 (0) | 9.0 / 12.7, 1 | 11.1 / 13.6, 4 | 0.13 / 0.11 / 2.4 |
 | 300 KB (5,263 lines, 214) | 220 ms | 8.3 (1 of 240) / 11.4 (0) | 12.9 (0) / 13.5 (3) | 22.6 / 24.9, 300 | 21.2 / 24.0, 294 | 10.0 / 0.21 / 2.9 |
@@ -2169,8 +2169,14 @@ takes focus, driven through the view's methods; frames paced at 60 Hz, 16.7 ms t
 A checkbox clicked (the page, 60 clicks): p50 11.4 ms, p95 12.9, 1 over. Jump to the end and paint: 10 to 15 ms in
 every note. The transaction alone, in prose mid-note, plain-text state against Markdown's: 0.012 / 0.057 ms on the
 page, 0.039 / 8.7 ms at 300 KB, 0.18 / 127 ms at 3 MB, and 0.24 / 0.23 ms at 3 MB with the structure on paragraphs:
-F0's own fields cost what plain text costs; the difference is Markdown's structure provider. The paragraphs
-provider's own 2.1 ms is the rest of that row's 2.4 ms transaction.
+F0's line fields cost what plain text costs; the rest of the difference is Markdown's structure provider. The
+"dispatch" column is more than the transaction: it is `doc-dispatch!` with the view attached, and the view's
+`doc-changed!` rebuilds the decorated layout's inputs whenever a provider's set changes, which a keystroke always does
+(a set mapped through an edit is a new set). Of those inputs, `state-text-styles` sweeps every text-style mark: 1 to 2
+ms at the 3 MB note's 2,140 marks (timed apart; the replaced ranges and the widgets take 0.05 ms each), most of that
+row's 2.4 ms (the dispatch with no view attached: 0.18 ms). The marks nest (a heading's mark holds its `#`s' mark), so
+a shortcut for disjoint marks does not apply; mapping the previous runs through the edit when only the touched lines'
+marks changed would make it O(touched lines). That is a core item (F0b), small at these sizes, linear in the marks.
 
 **Against Phase 2's criteria.** Opening passes everywhere (under 0.75 s, criterion 1's 2 s). Scrolling passes in
 the page, the 300 KB and the 3 MB notes (medians 7 to 14 ms, at most 3 frames of 240 over); in the last row, a page a
@@ -2178,7 +2184,8 @@ frame drops 22 and 45 of 240, measured while the load rose to 54: Phase 2's acce
 frame, on the processor), here with larger heading fonts; to watch, not a reason for Skia now. **Typing passes in the
 page** (median 9 to 11 ms, at most 4 of 300 over) and **fails in the large notes, because of Markdown's structure
 provider, not the view**: its update reparses the whole note (8.7 ms at 300 KB, 127 ms at 3 MB), while the view's own
-share, the layout and the frame, stays about 3 ms whatever the size (in-process column). With a cheap structure
+share, the layout and the frame, stays about 3 ms whatever the size (in-process column), plus the text-style sweep
+above (1 to 2 ms at 3 MB, growing with the marks). With a cheap structure
 (paragraphs) the 3 MB note types at a median of 15 to 17 ms under that load, about 6 ms of it in-process: the rest is
 putting the frame on the window, which Phase 2 measured at a median of 8 to 11 ms under heavy load, so this row wants a
 rerun on a quieter machine before it is called a pass. Making the provider incremental is F1's first task (brief below).
@@ -2221,7 +2228,7 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
 | F1 | Formatted styles as `mark` decorations (`text-style`, `mark-style`) from the structure field, for every role `md-style.rkt` knows; the Markdown provider's per-keystroke cost brought under budget on large notes; Formatted and Source as two decoration sets; the lens property tests as the oracle | F0 |
 | F2 | Folds and the front-matter summary as `replace` decorations: fold and unfold by command and in the gutter, sections from the structure field; Find opens a fold it lands in | F0 |
 | F3 | Checkboxes for every task state, image previews from the structure field (any image, not only alone on a line), links with Command-click and hover | F0 |
-| F0b | The core draws `line` decorations: space above a row and a label in a left margin (for F5), and anything F1 to F3 asked the core for | F0; before F5 |
+| F0b | The core draws `line` decorations: space above a row and a label in a left margin (for F5); the text-style runs kept incrementally (mapped through an edit, not swept from every mark); anything F1 to F3 asked the core for | F0; before F5 |
 
 - **F1 brief.** Own `rackmac/text-engine/md-engine-styles.rkt` (and `mark-style.rkt` for a strike style). Replace its
   line scan with marks built from the structure field (`state-structure`, the provider's change report: restyle only
