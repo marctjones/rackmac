@@ -22,13 +22,16 @@
 ;; The field's decorations are mapped through every change like any `replace`: a fold survives an
 ;; edit inside it, and Undo and Redo map it as any edit does.
 (require racket/class racket/list racket/string
-         "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch!) "engine-extensions.rkt" "structure.rkt"
+         "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch! shared-doc-state view-hover-handler set-view-hover-handler!)
+         ;; first, so its hover handler is set before this file wraps it (the hover, below)
+         (only-in "md-engine-inline.rkt") "engine-extensions.rkt" "structure.rkt"
          "../ui/gfx.rkt" "../ui/tokens.rkt"
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "../hook.rkt" add-hook!))
 (provide md-folds-field md-folds-extension
          section-fold-effect front-matter-effect
-         state-section-folds state-front-matter state-section-disclosures
+         state-section-folds state-front-matter state-section-disclosures state-section-hover
+         section-hover-effect
          section-range fold-section-transaction unfold-section-transaction
          collapse-all-transaction expand-all-transaction
          reveal-range-transaction front-matter-transaction
@@ -86,14 +89,17 @@
 ;; new one holds them). front-matter-effect: value 'open or 'close.
 (define section-fold-effect (effect-type 'section-fold))
 (define front-matter-effect (effect-type 'front-matter))
+;; section-hover-effect: value the start of the heading the pointer is over (its triangle shows), or #f.
+(define section-hover-effect (effect-type 'section-hover))
 
 ;; sections: a decoration set of replaces with spec 'section-fold. fm-open?: the person opened the
 ;; front matter. fm-closed?: it is drawn closed now. fm: its decoration or #f. disclosures: the
-;; gutter's triangles, a list of (cons heading-from 'open or 'closed). set: the provider's set
-;; (sections, fm and a line decoration per disclosure), kept the same object when nothing changed,
-;; so the view does not relayout.
-(struct mdf (sections fm-open? fm-closed? fm disclosures set))
-(define empty-mdf (mdf (decoration-set) #f #f #f '() (decoration-set)))
+;; gutter's triangles, a list of (cons heading-from 'open or 'closed). hover: the heading-from the
+;; pointer is over, or #f: only its triangle is drawn (the owner's "show on hover", 2026-12-16).
+;; set: the provider's set (sections, fm and a line decoration per disclosure), kept the same object
+;; when nothing changed, so the view does not relayout.
+(struct mdf (sections fm-open? fm-closed? fm disclosures hover set))
+(define empty-mdf (mdf (decoration-set) #f #f #f '() #f (decoration-set)))
 
 ;; The disclosures: one per heading whose section is not empty and whose line shows (a heading in a
 ;; folded section shares the fold's row, so it has none); 'closed when its section is folded.
@@ -113,8 +119,10 @@
        (loop (cdr hrs) fs*
              (if (and r (not hidden?)) (cons (cons from (if (hash-ref starts (car r) #f) 'closed 'open)) acc) acc))])))
 
-(define (disclosure-lines ds)
-  (for/list ([d (in-list ds)]) (decoration-line (car d) (list 'section-disclosure (cdr d)))))
+;; Every disclosure keeps its line decoration, so the gutter's column and its clicks stay put; only
+;; the hovered one is drawn.
+(define (disclosure-lines ds hover)
+  (for/list ([d (in-list ds)]) (decoration-line (car d) (list 'section-disclosure (cdr d) (eqv? (car d) hover)))))
 
 ;; The front-matter block: (values end fields), or (values #f #f): the first block when it is one
 ;; and starts at 0, with "---" its first line.
@@ -147,7 +155,8 @@
   (define changed? (not (changes-empty? cs)))
   (define effects (for/list ([e (in-list (transaction-effects tr))]
                              #:when (or (effect-of? e section-fold-effect) (effect-of? e unfold-effect)
-                                        (effect-of? e front-matter-effect) (effect-of? e structure-provider-effect)))
+                                        (effect-of? e front-matter-effect) (effect-of? e structure-provider-effect)
+                                        (effect-of? e section-hover-effect)))
                     e))
   (define old-fm (mdf-fm v))
   (define old-fm-range (and old-fm (cons (decoration-from old-fm) (decoration-to old-fm))))
@@ -197,12 +206,22 @@
          [fm-closed? (decoration-replace 0 end (list 'front-matter (string-append "▸ " (front-matter-summary fields))))]
          [fm-open? (decoration-replace 0 3 '(front-matter-open))]
          [else #f]))                     ; being typed: plain text, as on text%
-     ;; the triangles follow the outline and the folds: only an edit or an effect changes them
-     (define ds (if (or changed? (pair? effects)) (disclosures-of s sections) (mdf-disclosures v)))
-     (if (and (eq? sections (mdf-sections v)) (equal? fm old-fm) (equal? ds (mdf-disclosures v)))
+     ;; the triangles follow the outline and the folds: only an edit or an effect other than the
+     ;; hover changes them
+     (define ds (if (or changed? (for/or ([e (in-list effects)]) (not (effect-of? e section-hover-effect))))
+                    (disclosures-of s sections)
+                    (mdf-disclosures v)))
+     ;; the hovered heading: mapped through an edit, set by the hover's effect; a heading with no
+     ;; triangle (gone, or now inside a fold) shows none
+     (define hover
+       (let ([h (for/fold ([h (if (and changed? (mdf-hover v)) (changes-map-pos cs (mdf-hover v)) (mdf-hover v))])
+                          ([e (in-list effects)] #:when (effect-of? e section-hover-effect))
+                  (effect-value e))])
+         (and h (assv h ds) h)))
+     (if (and (eq? sections (mdf-sections v)) (equal? fm old-fm) (equal? ds (mdf-disclosures v)) (eqv? hover (mdf-hover v)))
          (struct-copy mdf v [fm-open? fm-open?] [fm-closed? fm-closed?])
-         (mdf sections fm-open? fm-closed? fm ds
-              (for/fold ([set (if fm (decoration-set-add sections fm) sections)]) ([l (in-list (disclosure-lines ds))])
+         (mdf sections fm-open? fm-closed? fm ds hover
+              (for/fold ([set (if fm (decoration-set-add sections fm) sections)]) ([l (in-list (disclosure-lines ds hover))])
                 (decoration-set-add set l))))]))
 
 ;; Whether s's text could hold a front matter: it starts with "---" (cheap, read before the tree).
@@ -228,6 +247,9 @@
 ;; The gutter's triangles: a list of (cons heading-from 'open or 'closed), in order.
 (define (state-section-disclosures s)
   (if (has-field? s) (mdf-disclosures (state-field-ref s md-folds-field)) '()))
+;; The heading-from whose triangle shows (the pointer is over its line), or #f.
+(define (state-section-hover s)
+  (and (has-field? s) (mdf-hover (state-field-ref s md-folds-field))))
 ;; The front matter as drawn: (list 'closed end label), (list 'open), or #f.
 (define (state-front-matter s)
   (define fm (and (has-field? s) (mdf-fm (state-field-ref s md-folds-field))))
@@ -365,16 +387,42 @@
 (register-replace-kind! 'front-matter-open #:width label-width #:draw draw-label
                         #:click (lambda (spec from to s) (front-matter-transaction s 'close)))
 
-;; The gutter's triangle beside a heading whose section is not empty: "▸" in `text-2` when it is
-;; folded, "▾" in the quieter `text-disabled` when it is open. Its click folds or unfolds it.
+;; The gutter's triangle beside a heading whose section is not empty, while the pointer is over the
+;; heading's line or the gutter beside it: "▸" in `text-2` when it is folded, "▾" in the quieter
+;; `text-disabled` when it is open; nothing otherwise (a folded section still shows its "…"). Its
+;; click folds or unfolds it.
 (define (disclosure-glyph spec) (if (eq? (cadr spec) 'closed) "▸" "▾"))
 (register-gutter-kind!
  'section-disclosure
  #:width (lambda (spec font) (+ 2 (max (text-width (measure-gfx) "▸" font) (text-width (measure-gfx) "▾" font))))
  #:draw (lambda (g spec x y w h ctx)
-          (define font (hash-ref ctx 'font))
-          (define str (disclosure-glyph spec))
-          (define-values (tw th td ta) (text-extent g str font))
-          (draw-text! g str (+ x (max 0 (/ (- w tw) 2))) (+ y (max 0 (/ (- h th) 2))) font
-                      (token (if (eq? (cadr spec) 'closed) 'text-2 'text-disabled))))
+          (when (caddr spec)
+            (define font (hash-ref ctx 'font))
+            (define str (disclosure-glyph spec))
+            (define-values (tw th td ta) (text-extent g str font))
+            (draw-text! g str (+ x (max 0 (/ (- w tw) 2))) (+ y (max 0 (/ (- h th) 2))) font
+                        (token (if (eq? (cadr spec) 'closed) 'text-2 'text-disabled)))))
  #:click disclosure-click)
+;; ---- the hover ---------------------------------------------------------------------------------
+;; The view has one hover handler (view.rkt, F0b), which F3's links set (md-engine-inline.rkt, required
+;; above so it is set first). This one wraps it: F3's runs first and its cursor is the answer; then,
+;; when the pointer moves onto or off a heading's line (or the gutter beside it), an effect, no undo
+;; step, says which heading's triangle shows. Dispatched only when that heading changes.
+(define (heading-hover-at s pos)
+  (and pos
+       (let* ([t (editor-state-text s)] [line (text-offset->line t pos)])
+         (for/first ([d (in-list (state-section-disclosures s))] #:when (= line (text-offset->line t (car d))))
+           (car d)))))
+(define (section-hover! view pos)
+  (define doc (send view get-doc))
+  (define s (shared-doc-state doc))
+  (when (has-field? s)
+    (define h (heading-hover-at s pos))
+    (unless (eqv? h (state-section-hover s))
+      (doc-dispatch! doc (make-transaction s #:effects (list (effect section-hover-effect h)))))))
+(let ([prev (view-hover-handler)])
+  (set-view-hover-handler!
+   (lambda (view pos mods)
+     (define c (and prev (prev view pos mods)))
+     (section-hover! view pos)
+     c)))

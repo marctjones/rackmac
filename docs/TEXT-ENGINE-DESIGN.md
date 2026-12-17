@@ -2421,12 +2421,22 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
     is found by its line, because the click gives the row's start. A caret inside the section moves before the fold,
     as with Collapse Section. The triangles live only in the provider's set, not in the folds, so mapping and
     `state-section-folds` are unchanged. They are recomputed only on an edit or an effect, and a selection that only
-    moves keeps the set itself, so there is no relayout. **New UI:** `text%` had no triangles (folding there was by
-    command), and with no hover route free (F3 owns the one handler) the ▾ is always shown, quietly. The owner may
-    want it shown only on hover, or not at all.
+    moves keeps the set itself, so there is no relayout. **Shown on hover** (the owner's decision, 2026-12-16): only
+    the triangle of the heading whose line, or the gutter beside it, is under the pointer is drawn. A folded
+    section keeps its "…". Every heading keeps its line decoration, spec `(section-disclosure open|closed shown?)`,
+    so the gutter column and its clicks stay put. The hovered heading is an effect-only transaction
+    (`section-hover-effect`, no undo step), dispatched only when the heading under the pointer changes, and mapped
+    through edits.
+  - **The hover route.** The view has one hover handler (`set-view-hover-handler!`), and F3's links set it.
+    `md-engine-folds.rkt` requires `md-engine-inline.rkt` first, so F3's is set, and then wraps it: F3's runs first
+    and its cursor is the answer, then the triangle's hover. This depends on load order. A core change would remove
+    that: `add-view-hover-handler!`, several handlers, every one called, the first cursor wins. Asked of the lead,
+    not made. A test that moves the pointer into a view must send `leave` before `detach!`, or the view's 100 ms
+    Command poll keeps the process alive.
   - **Sections in one pass:** `heading-ranges` finds every heading's fold range from the end with a per-level
     table, instead of scanning forward from each heading.
-  - **Tests:** 28 cases, 6 new. The triangles open, closed, absent for an empty section and for a heading inside a
+  - **Tests:** 29 cases, 7 new. Show on hover: drawn only under the pointer (text or gutter), none over a body line
+    or after `leave`, kept through an edit elsewhere, a click where it shows folds, and the hover is no undo step. The triangles open, closed, absent for an empty section and for a heading inside a
     fold. A click on the triangle (through a sized view's gutter) folds and unfolds, takes the caret out, and is no
     undo step. They follow an edit above, Undo, Collapse All, Expand All and a heading edited away. A selection that
     only moves keeps the set `eq?`, with and without front matter. Clicks on a bare shared document with no tab work.

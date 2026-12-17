@@ -63,6 +63,7 @@
   (define xy (point-over v pos))
   (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
   (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!))
 
 ;; ---- sections (tests/fold-test.rkt) ---------------------------------------------------------------
@@ -376,6 +377,7 @@
   (define xy (or (gutter-point v line-pos) (error 'gutter-click! "no triangle beside ~a" line-pos)))
   (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
   (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!))
 
 (define one (car (at-text "# One")))
@@ -465,6 +467,47 @@
   (click! start)
   (check-equal? (state-section-folds (shared-doc-state doc)) '() "the … opens")
   (check-equal? (sel-range-head (selection-main (editor-state-selection (shared-doc-state doc)))) start)
+  (send v on-event (new mouse-event% [event-type (quote leave)] [x 0] [y 0]))
   (send v detach!))
+
+(test-case "show on hover: only the triangle of the heading under the pointer is drawn; not an edit"
+  (define-values (b d) (note source))
+  (define v (sized-view (send (view d) get-doc)))
+  (define (move! x y) (send v on-event (new mouse-event% [event-type 'motion] [x x] [y y])))
+  (define (shown) (for/list ([dec (in-list (decoration-set->list (cdr (assq 'md-folds (state-decorations (state d))))))]
+                             #:when (and (pair? (decoration-spec dec)) (eq? (car (decoration-spec dec)) 'section-disclosure))
+                             #:when (caddr (decoration-spec dec)))
+                    (decoration-from dec)))
+  (check-equal? (shown) '() "nothing drawn while the pointer is elsewhere")
+  (define g-one (gutter-point v one))
+  (define g-child (gutter-point v child))
+  (define g-body (list (car g-one) (cadr (or (for*/first ([y (in-range 0 500 2)]
+                                                          #:when (let ([p (send v position-at (+ (send v get-x-inset) 20) y)])
+                                                                   (= (text-offset->line (editor-state-text (state d)) p)
+                                                                      (text-offset->line (editor-state-text (state d)) (car (at-text "First"))))))
+                                               (list 0 y))))))
+  (move! (+ (send v get-x-inset) 30) (cadr g-one))
+  (check-equal? (state-section-hover (state d)) one "over the heading's text")
+  (check-equal? (shown) (list one) "its triangle alone")
+  (move! (car g-body) (cadr g-body))
+  (check-false (state-section-hover (state d)) "over a body line: none")
+  (move! (car g-child) (cadr g-child))
+  (check-equal? (shown) (list child) "over the gutter beside a heading")
+  (send d insert "x" (car (at-text "Two body")))
+  (check-equal? (shown) (list child) "an edit elsewhere keeps it")
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+  (check-equal? (shown) '() "the pointer left the view")
+  (move! (car g-one) (cadr g-one))
+  (send v on-event (new mouse-event% [event-type 'left-down] [x (car g-one)] [y (cadr g-one)] [left-down #t]))
+  (send v on-event (new mouse-event% [event-type 'left-up] [x (car g-one)] [y (cadr g-one)]))
+  (check-equal? (map car (folds d)) (list (cdr (at-text "# One"))) "a click where it shows folds")
+  (check-equal? (state-section-disclosures (state d)) (list (cons one 'closed) (cons two 'open)) "the x went in after # Two")
+  (check-equal? (shown) (list one) "still under the pointer, now ▸")
+  (check-equal? (send d can-undo?) #t "the one Undo step is the typed x, not the hover")
+  (send d undo)
+  (check-false (send d can-undo?))
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
+  (send v detach!)
+  (kill-buffer! b))
 
 (setting-set! 'text-engine-markdown #f #:save? #f)
