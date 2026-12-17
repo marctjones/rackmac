@@ -23,9 +23,14 @@ owner, and how the sessions work together._
   2026-12-16 (default on); Markdown switches when F1, F3 and G3 are merged. The plan's "Priority path" has the rules.
   Also 2026-12-16: Markdown tables are one mono block in the Formatted view (`f53743d`);
   `main` pushed at `b6c7e2e`; H2 and H3 (the Library index API, Tags as an extension) running in their own session.
-- **Merge order (2026-12-16):** core view (G1, F0b) merges first; then F3 merges `main` into its branch and applies its
-  `F3-after-F0b.md` patch (hover, cursor, and `(register-style-source! 'md-inline 'none)`) before its sweeps. F1 registers its
-  style source by run-time lookup (`db9e06d`), so it merges in either order.
+- **Merged 2026-12-16, second round (lead, owner's yes):** core view G1 + F0b (`3a7c428`), F2 (`2bdf6cf`), F1
+  (`cd75350`), G3 (`ae09150`), D5b part 2 (`a24cc1c`), G2 (`bda7b10`); each branch passed both sweeps before merging.
+  `main` after all six: 196 of 197 test files pass both ways; the one failure is `text-engine-f0b-core-test` line 291
+  (style sources that don't register force a full restyle), fixed by F3's patch and F2's follow-up.
+  The engine's language is now "Plain Text" and the old editor's "Plain Text (old editor)" (`05bd7b2`). **Next:** F3
+  merges `main` and applies its `F3-after-F0b.md` patch, then sweeps; F2's follow-up (style source, transaction clicks,
+  gutter disclosure) from `main`; then Markdown switches to the engine by default.
+  **Owner, 2026-12-16:** the fold triangles beside headings show on hover only; a folded section keeps its "…" chip.
 - **Wave C is finished (2026-12-13, the lead after the merges).** #546, #544 and #545 are merged (`42b2fde`,
   `387a4d7`, `ff7e4c6`), closed, and `main` was pushed at `f68751b`; the commits after it are local until the owner
   says to push. **Sweeps**, every `tests/*.rkt` one at a time (`racket tools/sweep.rkt [--engine]`, new;
