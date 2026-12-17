@@ -4,7 +4,10 @@
 (require rackunit racket/class racket/file racket/string
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/buffer.rkt" "../rackmac/hook.rkt"
-         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! buffer-selection-start))   ; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! buffer-selection-start
+                  text-engine-buffer?)
+         (only-in racket/gui/base sleep/yield)
+         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; engine or text%, as the file opens (G2)
 
 (define dir (make-temporary-file "rm-files~a" 'directory))
 (define (file name content) (define p (build-path dir name)) (display-to-file content p #:exists 'truncate) p)
@@ -62,18 +65,32 @@
   (run-command 'save-all)
   (check-equal? last-echo "Nothing to save."))
 
+;; An engine code tab colors on a worker: wait until it is done.
+(define (colored! b)
+  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (sleep/yield 0.005) (loop (add1 n)))))
+
 (test-case "large files open without syntax coloring, with a message"
   (parameterize ([large-file-threshold 50])
     (define p (file "big.rkt" (string-append "(define x 1) ; " (make-string 100 #\a))))
     (define b (open-file! p))
-    (check-true (send b large?))
+    (check-true (send b large?) "measured in the engine document when the tab is in the engine")
     (check-regexp-match #rx"large file" last-echo)
-    (define (fg pos) (send (send (send (send b find-snip pos 'after) get-style) get-foreground) red))
-    (check-equal? (fg 1) (fg 20) "no coloring: 'define' looks like the comment")))
+    (cond
+      [(text-engine-buffer? b)
+       (colored! b)
+       (check-equal? (code-color-spans b) '() "no coloring")]
+      [else
+       (define (fg pos) (send (send (send (send b find-snip pos 'after) get-style) get-foreground) red))
+       (check-equal? (fg 1) (fg 20) "no coloring: 'define' looks like the comment")])))
 
 (test-case "small Racket files are colored"
   (define p (file "small.rkt" "(define x 1) ; note"))
   (define b (open-file! p))
   (check-false (send b large?))
-  (define (fg pos) (send (send (send (send b find-snip pos 'after) get-style) get-foreground) red))
-  (check-not-equal? (fg 2) (fg 16) "keyword and comment differ"))
+  (cond
+    [(text-engine-buffer? b)                  ; colored on the engine's worker (E1)
+     (colored! b)
+     (check-equal? (map caddr (code-color-spans b)) '(keyword constant comment) "keyword and comment differ")]
+    [else
+     (define (fg pos) (send (send (send (send b find-snip pos 'after) get-style) get-foreground) red))
+     (check-not-equal? (fg 2) (fg 16) "keyword and comment differ")]))

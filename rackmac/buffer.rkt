@@ -486,7 +486,11 @@
       (context-click-at! (send this find-position ex ey)))
 
     ;; ---- change notification ---------------------------------------------
-    (define/public (large?) (> (send this last-position) (large-file-threshold)))
+    ;; Long enough that coloring is left off: measured in the tab's engine document when it has one
+    ;; (its text% then holds nothing), as md-view.rkt's markdown-long-note? measures a note.
+    (define/public (large?)
+      (define d (local-ref 'document #f))
+      (> (if (is-a? d text-model<%>) (send d text-length) (send this last-position)) (large-file-threshold)))
     (define/public (rehighlight!)
       (define h (find-highlighter major))
       (when (and h (not (large?)))

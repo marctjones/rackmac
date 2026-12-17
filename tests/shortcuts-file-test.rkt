@@ -10,6 +10,7 @@
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt" "../rackmac/patch.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac-lens/main.rkt"
          (prefix-in api: "../rackmac/api.rkt")
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length)
          (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers markdown-engine-mode
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))
@@ -128,7 +129,8 @@
 
 (test-case "saving a shortcuts.rkt tab loads it"
   (define b (open-file! (shortcuts-file-path)))
-  (send b insert "(\"Mod-Shift-F6\" insert-date)\n" (send b last-position))
+  ;; through the seam: a #lang rackmac/keymap file is a code tab in the engine (E1)
+  (replace-range! (buffer-length b) (buffer-length b) "(\"Mod-Shift-F6\" insert-date)\n" b)
   (send b save-to! (shortcuts-file-path))
   (check-equal? (bound "Mod-Shift-F6") 'insert-date))
 

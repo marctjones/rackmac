@@ -162,8 +162,11 @@
   (and d (state-has-code-colors? (send d get-state)) d))
 (define (state-of d) (shared-doc-state (send d get-shared-doc)))
 (define (dispatch! d tr) (doc-dispatch! (send d get-shared-doc) tr))
+;; None for a file over large-file-threshold (buffer.rkt's large?, measured in the engine document):
+;; such a file opens uncolored, with a message (editor.rkt), on either editor.
 (define (colorer-of b)
-  (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path)))
+  (and (not (send b large?))
+       (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path))))
 
 (define jobs (make-weak-hasheq))            ; document -> the job in flight
 (define job-tokens (make-weak-hasheq))      ; document -> that job's token

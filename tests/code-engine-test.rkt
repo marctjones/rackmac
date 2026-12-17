@@ -16,7 +16,7 @@
          "../rackmac/lang-scribble.rkt" "../rackmac/lang-pollen.rkt" "../rackmac/pollen-detect.rkt"
          "../rackmac/lang-code-engine.rkt"
          (only-in "../rackmac/highlight.rkt" racket-token-key)
-         (only-in "../rackmac/buffer.rkt" claimed-engine-mode)
+         (only-in "../rackmac/buffer.rkt" claimed-engine-mode large-file-threshold)
          (only-in "../rackmac/settings.rkt" [setting-set! raw-setting-set!])
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
@@ -33,6 +33,9 @@
 (raw-setting-set! 'text-engine-code #t #:save? #f)
 (raw-setting-set! 'text-engine-markdown #t #:save? #f)
 (raw-setting-set! 'text-engine-plain-text #t #:save? #f)
+;; This file colors a 600 KB line and a 5 MB file, to measure the engine at sizes text% never colored;
+;; the app leaves files over the threshold uncolored on either editor (tests/files-test.rkt).
+(large-file-threshold 100000000)
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 
