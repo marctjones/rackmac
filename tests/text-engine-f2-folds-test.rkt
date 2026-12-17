@@ -15,6 +15,7 @@
          "../rackmac/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-folds.rkt"
+         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
          "../rackmac-text/main.rkt")
 
 (define dir (make-temporary-file "f2-folds-~a" 'directory))
@@ -62,6 +63,7 @@
   (define xy (point-over v pos))
   (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
   (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!))
 
 ;; ---- sections (tests/fold-test.rkt) ---------------------------------------------------------------
@@ -347,7 +349,6 @@
   (check-false (send d is-modified?))
   (kill-buffer! b))
 
-(setting-set! 'text-engine-markdown #f #:save? #f)
 
 (test-case "the fold field's unfold-effect: overlapping folds and the exact one go, others stay; a spec is kept"
   (define s0 (make-editor-state "0123456789abcdefghij" #:extensions (list fold-extension)))
@@ -360,3 +361,153 @@
   (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 5 8)))) (vector (cons 2 5) (cons 8 12) (cons 15 18)) "touching is not overlapping")
   (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 2 5)))) (vector (cons 8 12) (cons 15 18)) "exactly one")
   (check-equal? (state-folds (fx s1 (effect unfold-effect (cons 0 20)))) (vector) "all of them"))
+
+;; ---- the gutter's triangles and the clicks' transactions (the follow-up on F0b) -----------------
+
+(define (disclosures d) (state-section-disclosures (state d)))
+(define (sized-view doc) (new text-view% [parent hidden] [doc doc] [font (engine-view-font)] [decorated? #t]
+                              [fixed-size (cons 700 500)]))
+;; The point in v's gutter beside the line that starts at line-pos, or #f when nothing is drawn there.
+(define (gutter-point v line-pos)
+  (for*/first ([y (in-range 0 500 2)] [x (in-range 0 (send v get-x-inset) 2)]
+               #:when (let-values ([(sp pos) (send v gutter-at x y)]) (and sp (= pos line-pos))))
+    (list x y)))
+(define (gutter-click! d line-pos)
+  (define v (sized-view (send (view d) get-doc)))
+  (define xy (or (gutter-point v line-pos) (error 'gutter-click! "no triangle beside ~a" line-pos)))
+  (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
+  (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
+  (send v detach!))
+
+(define one (car (at-text "# One")))
+(define child (car (at-text "## Child")))
+(define two (car (at-text "# Two")))
+
+(test-case "a triangle beside each heading with a section: ▾ open, ▸ folded; none for an empty section"
+  (define-values (b d) (note source))
+  (check-equal? (disclosures d) (list (cons one 'open) (cons child 'open) (cons two 'open)))
+  (define v (sized-view (send (view d) get-doc)))
+  (check-not-false (gutter-point v one) "drawn in the gutter beside the heading")
+  (check-false (gutter-point v (car (at-text "First"))) "not beside a body line")
+  (send v detach!)
+  (send d set-position (car (at-text "Child body")))
+  (collapse-section! d)
+  (check-equal? (disclosures d) (list (cons one 'open) (cons child 'closed) (cons two 'open)))
+  (kill-buffer! b)
+  (define-values (b2 d2) (note "# Empty\n# Next\n\nbody\n"))
+  (check-equal? (disclosures d2) (list (cons (string-length "# Empty\n") 'open)))
+  (kill-buffer! b2))
+
+(test-case "a heading inside a folded section has no triangle (it shares the fold's row)"
+  (define-values (b d) (note source))
+  (send d set-position 2)
+  (collapse-section! d)
+  (check-equal? (disclosures d) (list (cons one 'closed) (cons two 'open)))
+  (expand-section! d)
+  (check-equal? (disclosures d) (list (cons one 'open) (cons child 'open) (cons two 'open)))
+  (kill-buffer! b))
+
+(test-case "a click on the triangle folds, and a click on it again unfolds; not an edit"
+  (define-values (b d) (note source))
+  (send d set-position (car (at-text "needle")))
+  (gutter-click! d one)
+  (check-equal? (folds d) (list (cons (cdr (at-text "# One")) (- two 1))))
+  (check-equal? (caret d) (cdr (at-text "# One")) "the caret was in the section: out of it, before the fold")
+  (check-equal? (disclosures d) (list (cons one 'closed) (cons two 'open)))
+  (gutter-click! d one)
+  (check-equal? (folds d) '())
+  (check-equal? (disclosures d) (list (cons one 'open) (cons child 'open) (cons two 'open)))
+  (gutter-click! d child)
+  (check-equal? (folds d) (list (cons (cdr (at-text "## Child")) (- two 1))) "the child's own section")
+  (check-false (send d can-undo?) "no undo step")
+  (check-false (send d is-modified?))
+  (check-equal? (text-of d) source)
+  (kill-buffer! b))
+
+(test-case "the triangles follow an edit above them, Undo, Collapse All and a heading edited away"
+  (define-values (b d) (note source))
+  (send d insert "Intro.\n\n" 0)
+  (define n (string-length "Intro.\n\n"))
+  (check-equal? (map car (disclosures d)) (list (+ one n) (+ child n) (+ two n)))
+  (send d undo)
+  (check-equal? (map car (disclosures d)) (list one child two))
+  (collapse-all-sections! d)
+  (check-equal? (disclosures d) (list (cons one 'closed) (cons two 'closed)))
+  (expand-all-sections! d)
+  (check-equal? (map cdr (disclosures d)) '(open open open))
+  (send d delete two (+ two 2))                                ; "# Two" -> "Two"
+  (check-equal? (map car (disclosures d)) (list one child))
+  (kill-buffer! b))
+
+(test-case "a selection that only moves keeps the set itself (no relayout), front matter or not"
+  (for ([text (list source (string-append "---\ntitle: T\n---\n\n" source))])
+    (define-values (b d) (note text))
+    (define (set-now) (cdr (assq (quote md-folds) (state-decorations (state d)))))
+    (define s0 (set-now))
+    (send d set-position (- (string-length text) 3))
+    (send d set-position (- (string-length text) 5))
+    (check-eq? (set-now) s0 (substring text 0 3))
+    (kill-buffer! b)))
+
+(test-case "a click on a fold or the front matter needs no open document: its transaction is the click's"
+  (define s0 (make-engine-state (string-append "---\ntitle: T\n---\n\n" source) #:kind 'markdown))
+  (define doc (make-shared-doc (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider))))
+  (define off (string-length "---\ntitle: T\n---\n\n"))
+  (check-equal? (state-front-matter (shared-doc-state doc)) (list 'closed 16 "▸ T"))
+  (define v (sized-view doc))
+  (define (click! pos)
+    (define xy (point-over v pos))
+    (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
+    (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)])))
+  (click! 0)
+  (check-equal? (state-front-matter (shared-doc-state doc)) (list 'open) "opened")
+  (doc-dispatch! doc (fold-section-transaction (shared-doc-state doc) (+ off 2)))
+  (define start (car (car (state-section-folds (shared-doc-state doc)))))
+  (click! start)
+  (check-equal? (state-section-folds (shared-doc-state doc)) '() "the … opens")
+  (check-equal? (sel-range-head (selection-main (editor-state-selection (shared-doc-state doc)))) start)
+  (send v on-event (new mouse-event% [event-type (quote leave)] [x 0] [y 0]))
+  (send v detach!))
+
+(test-case "show on hover: only the triangle of the heading under the pointer is drawn; not an edit"
+  (define-values (b d) (note source))
+  (define v (sized-view (send (view d) get-doc)))
+  (define (move! x y) (send v on-event (new mouse-event% [event-type 'motion] [x x] [y y])))
+  (define (shown) (for/list ([dec (in-list (decoration-set->list (cdr (assq 'md-folds (state-decorations (state d))))))]
+                             #:when (and (pair? (decoration-spec dec)) (eq? (car (decoration-spec dec)) 'section-disclosure))
+                             #:when (caddr (decoration-spec dec)))
+                    (decoration-from dec)))
+  (check-equal? (shown) '() "nothing drawn while the pointer is elsewhere")
+  (define g-one (gutter-point v one))
+  (define g-child (gutter-point v child))
+  (define g-body (list (car g-one) (cadr (or (for*/first ([y (in-range 0 500 2)]
+                                                          #:when (let ([p (send v position-at (+ (send v get-x-inset) 20) y)])
+                                                                   (= (text-offset->line (editor-state-text (state d)) p)
+                                                                      (text-offset->line (editor-state-text (state d)) (car (at-text "First"))))))
+                                               (list 0 y))))))
+  (move! (+ (send v get-x-inset) 30) (cadr g-one))
+  (check-equal? (state-section-hover (state d)) one "over the heading's text")
+  (check-equal? (shown) (list one) "its triangle alone")
+  (move! (car g-body) (cadr g-body))
+  (check-false (state-section-hover (state d)) "over a body line: none")
+  (move! (car g-child) (cadr g-child))
+  (check-equal? (shown) (list child) "over the gutter beside a heading")
+  (send d insert "x" (car (at-text "Two body")))
+  (check-equal? (shown) (list child) "an edit elsewhere keeps it")
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+  (check-equal? (shown) '() "the pointer left the view")
+  (move! (car g-one) (cadr g-one))
+  (send v on-event (new mouse-event% [event-type 'left-down] [x (car g-one)] [y (cadr g-one)] [left-down #t]))
+  (send v on-event (new mouse-event% [event-type 'left-up] [x (car g-one)] [y (cadr g-one)]))
+  (check-equal? (map car (folds d)) (list (cdr (at-text "# One"))) "a click where it shows folds")
+  (check-equal? (state-section-disclosures (state d)) (list (cons one 'closed) (cons two 'open)) "the x went in after # Two")
+  (check-equal? (shown) (list one) "still under the pointer, now ▸")
+  (check-equal? (send d can-undo?) #t "the one Undo step is the typed x, not the hover")
+  (send d undo)
+  (check-false (send d can-undo?))
+  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
+  (send v detach!)
+  (kill-buffer! b))
+
+(setting-set! 'text-engine-markdown #f #:save? #f)
