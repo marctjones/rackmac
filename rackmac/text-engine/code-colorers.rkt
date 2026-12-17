@@ -97,11 +97,12 @@
         (define (crosses-line? s e)
           (for/or ([i (in-range (- s restart) (- (min e len) restart))]) (char=? (string-ref str i) #\newline)))
         ;; the start of the line after the one holding p (p >= restart), or len; asked once per token
-        ;; for the same p until lexing moves on, so the last answer is kept
+        ;; with p moving along a line, so the answer is kept while p stays on the line it was found
+        ;; for (scanning from each token's p made an edit at the start of a 1 MB line quadratic)
         (define last-p -1)
         (define last-nls len)
         (define (next-line-start* p)
-          (unless (= p last-p)
+          (unless (and (<= last-p p) (< p last-nls))
             (set! last-p p)
             (set! last-nls (let find ([i (- p restart)])
                              (cond [(>= i (string-length str)) len]

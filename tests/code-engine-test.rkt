@@ -210,6 +210,17 @@
   (check-equal? (code-color-spans b) '())
   (kill-buffer! b))
 
+(test-case "an edit at the start of one very long line recolors in linear time"
+  (define line (apply string-append (for/list ([i 100000]) "(f 1) ")))   ; 600 KB, one line
+  (define b (open! "long.rkt" line))
+  (wait-colored! b 30)
+  (replace-range! 0 0 "\"" b)                 ; opens a string: the whole line is one token now
+  (wait-colored! b 10)                        ; was quadratic in the line's length: minutes
+  (replace-range! 0 1 "" b)
+  (wait-colored! b 10)
+  (check-equal? (code-color-spans b) (fresh-racket-spans line))
+  (kill-buffer! b))
+
 ;; ---- 5 MB: typing does not wait on the lexer -----------------------------------------------------------
 
 (test-case "typing in a 5 MB Racket file does not wait on the lexer"
