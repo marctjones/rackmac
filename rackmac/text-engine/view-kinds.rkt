@@ -16,8 +16,12 @@
 ;; and the layout is rebuilt when the decorations change, so a spec made fresh after every edit (a
 ;; closure, a mutable struct) would redraw every row and relayout on every keystroke.
 ;;
-;;   (register-replace-kind! name #:width w #:draw d [#:click c])
+;;   (register-replace-kind! name #:width w #:draw d [#:click c] [#:size z])
 ;;     width  (spec font) -> px          how wide the replaced range is drawn; font: the text's at it
+;;     size   (spec ctx max-w) -> (values w h), optional (F5): the unit is a box w wide and h tall
+;;            (max-w: the room left on its row), and the row's text band is at least h tall, so
+;;            a block (a Docling table or picture) stands in the text as one unit; width is then
+;;            not asked
 ;;     draw   (g spec x y w h ctx) -> any  draws it in the box (x y w h): a row's text band
 ;;     click  (spec from to state) -> a click result (below), or #f: a click places the caret
 ;;            before or after it, as on any replaced range.
@@ -40,6 +44,13 @@
 ;;     draw   (g spec x y w h ctx) -> any    in the box (x y w h): the column's part of the row's band
 ;;     click  (spec pos state) -> a click result, or #f: a click there places the caret as on the text
 ;;
+;;   a line-layout       (line-layout indent hang align) (F5): where the line's rows stand. indent,
+;;                       in body line heights (it follows zoom), moves every row of the line right;
+;;                       hang, more for the rows after the first (in line heights, or 'first: the
+;;                       width of the replaced unit the line starts with, a list marker hanging in
+;;                       the indent); align 'left, 'right or 'center within the wrap width (only in
+;;                       a wrapped view). A line with none is laid out as before.
+;;
 ;; A click result, what a replace kind's or a gutter kind's click returns (click-result->transaction):
 ;;   #f or '()           not taken
 ;;   a list              of edits (list from to string), in the state's coordinates, and effects
@@ -58,12 +69,13 @@
 (require racket/draw racket/class)
 (provide register-replace-kind! register-widget-kind! replace-kind-of widget-kind-of spec-kind
          (struct-out replace-kind) (struct-out widget-kind)
+         (struct-out line-layout)                     ; F5
          ;; F0b
          (struct-out line-style) register-gutter-kind! gutter-kind-of (struct-out gutter-kind)
          register-style-source! style-source-dirty style-source-kinds
          (struct-out text-style) text-style-merge style-font set-style-mono-face!)
 
-(struct replace-kind (name width draw click))
+(struct replace-kind (name width draw click size))   ; size: #f, or F5's box (above)
 (struct widget-kind (name size draw))
 
 (struct gutter-kind (name width draw click))
@@ -76,6 +88,8 @@
 
 ;; A line decoration's spec that the view draws itself (above).
 (struct line-style (above label label-color) #:transparent)
+;; F5: a line decoration's spec that places the line's rows (above).
+(struct line-layout (indent hang align) #:transparent)
 
 ;; ---- text-style sources (F0b) -----------------------------------------------------------------
 ;; What a decoration provider's update can restyle, by the provider's name, so the view need not
@@ -100,8 +114,8 @@
 (define (style-source-kinds name) (hash-ref source-kinds name #f))
 (define widget-kinds (make-hasheq))
 
-(define (register-replace-kind! name #:width width #:draw draw #:click [click #f])
-  (hash-set! replace-kinds name (replace-kind name width draw click)))
+(define (register-replace-kind! name #:width [width (lambda (spec font) 0)] #:draw draw #:click [click #f] #:size [size #f])
+  (hash-set! replace-kinds name (replace-kind name width draw click size)))
 (define (register-widget-kind! name #:size size #:draw draw)
   (hash-set! widget-kinds name (widget-kind name size draw)))
 
