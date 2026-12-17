@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt" "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-kv.rkt"
+         "../rackmac/docling-view.rkt" "docling-page-util.rkt" "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-kv.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
          "../rackmac/ui/layout.rkt" "docling-build.rkt" "docling-oracle.rkt")
 
@@ -15,14 +15,14 @@
 
 (define (open-text text) (let ([b (open-file! (write-docling-file dir text))]) (set-current-buffer! b) b))
 (define (open-sample name) (let ([b (open-file! (sample-path name))]) (set-current-buffer! b) b))
-(define (lines b) (string-split (send b document-text) "\n"))
+(define (lines b) (string-split (page-string b) "\n"))
 (define (saved b) (string->jdoc (bytes->string/utf-8 (send b file-bytes))))
 (define (unchanged? b) (equal? (send b file-bytes) (file->bytes (send b get-path))))
 (define (structure! on?)
   (setting-set! 'docling-show-labels on?)
   (for ([b (in-list (all-buffers))] #:when (docling-shown? b)) (docling-rerender! b)))
 ;; Each paragraph's head info, in page order.
-(define (infos b) (for*/list ([p (in-range (add1 (send b last-paragraph)))] [i (in-value (paragraph-info b p))] #:when i) i))
+(define (infos b) (for*/list ([p (in-range (add1 (last-paragraph b)))] [i (in-value (paragraph-info b p))] #:when i) i))
 (define (count-of s xs) (length (filter (lambda (x) (equal? x s)) xs)))
 
 ;; ---- rich table cells (#509) -------------------------------------------------------------------
@@ -44,7 +44,7 @@
     (structure! on?)
     (define b (open-text rich-doc))
     (check-equal? (count-of "Feature" (lines b)) 0 "no loose paragraph repeats the cell")
-    (check-equal? (length (regexp-match* #rx"Feature" (send b document-text))) 1 "the grid stands for it once")
+    (check-equal? (length (regexp-match* #rx"Feature" (page-string b))) 1 "the grid stands for it once")
     (check-equal? (map hd-kind (infos b)) '(text table text))
     (check-true (unchanged? b) "an unedited file saves byte for byte")
     (kill-buffer! b))
@@ -52,8 +52,8 @@
 
 (test-case "editing around a table with rich cells leaves the cells' items as they were"
   (define b (open-text rich-doc))
-  (define p (send b position-paragraph (caar (regexp-match-positions #rx"After" (send b document-text #:keep-positions? #t)))))
-  (send b insert "Text " (add1 (send b paragraph-start-position p)))
+  (define p (position-paragraph b (caar (regexp-match-positions #rx"After" (page-chars b)))))
+  (send (pg b) insert "Text " (add1 (paragraph-start b p)))
   (define d (saved b))
   (check-equal? (jref (docling-item d "#/texts/1") "text") "Feature")
   (check-equal? (jref (docling-item d "#/texts/3") "text") "Text After the table")
@@ -95,10 +95,10 @@
 (test-case "hidden is not gone: editing in Reading keeps the picture's text in the file"
   (structure! #f)
   (define b (open-text picture-doc))
-  (define p (send b position-paragraph (caar (regexp-match-positions #rx"After" (send b document-text #:keep-positions? #t)))))
-  (send b insert "Just " (add1 (send b paragraph-start-position p)))
+  (define p (position-paragraph b (caar (regexp-match-positions #rx"After" (page-chars b)))))
+  (send (pg b) insert "Just " (add1 (paragraph-start b p)))
   ;; and a structural edit: Enter splits the first paragraph, which re-orders the body's children
-  (send b set-position (+ 1 (send b paragraph-start-position 0) 6))
+  (send (pg b) set-position (+ 1 (paragraph-start b 0) 6))
   (run-command 'docling-enter)
   (define d (saved b))
   (check-equal? (for/list ([r (in-list (jref (docling-item d "#/pictures/0") "children"))]) (jref (docling-item d (jref r "$ref")) "text"))
@@ -113,7 +113,7 @@
   (test-case "samples: rich cells once (docx_rich_tables_01, the 10-Q)"
     (structure! #f)
     (define b (open-sample "docx_rich_tables_01.docx.json"))
-    (check-equal? (length (regexp-match* #rx"Reorganize into the mandatory sequence" (send b document-text))) 1)
+    (check-equal? (length (regexp-match* #rx"Reorganize into the mandatory sequence" (page-string b))) 1)
     (check-true (unchanged? b))
     (kill-buffer! b)
     (define q (open-sample "grve_10q_htm.xml.json"))
@@ -160,9 +160,9 @@
 (define (geometry b)
   (define lead (send b local-ref 'measure-lead 0))
   (define inset (lead-inset 1400 (send b measure-width) lead))
-  (values (for/list ([p (in-range (send b last-paragraph))])
+  (values (for/list ([p (in-range (last-paragraph b))])
             (define x (box 0.0))
-            (send b position-location (add1 (send b paragraph-start-position p)) x #f)
+            (send b position-location (add1 (paragraph-start b p)) x #f)
             (+ inset (unbox x)))
           (for/list ([l (in-range (add1 (send b last-line)))]) (send b line-start-position l))))
 
@@ -191,17 +191,17 @@
 (test-case "toggling Structure twice after an edit leaves the edit undoable"
   (setting-set! 'docling-show-labels #f)
   (define b (open-text plain-doc))
-  (send b insert "Calm: " (add1 (send b paragraph-start-position 2)))
-  (check-true (string-contains? (send b document-text) "Calm: To get started"))
+  (send (pg b) insert "Calm: " (add1 (paragraph-start b 2)))
+  (check-true (string-contains? (page-string b) "Calm: To get started"))
   (for ([on? '(#t #f)]) (setting-set! 'docling-show-labels on?) (docling-set-structure! b on?))
-  (send b undo)
-  (check-false (string-contains? (send b document-text) "Calm:") "⌘Z still undoes the edit")
+  (send (pg b) undo)
+  (check-false (string-contains? (page-string b) "Calm:") "⌘Z still undoes the edit")
   (kill-buffer! b))
 
 (test-case "Structure names blocks as the Paragraph menu does, none clipped, at the top of their block"
   (setting-set! 'docling-show-labels #t)
   (define b (laid-out (open-text plain-doc)))
-  (define names (for/list ([p (in-range (send b last-paragraph))]) (docling-paragraph-name b p)))
+  (define names (for/list ([p (in-range (last-paragraph b))]) (docling-paragraph-name b p)))
   (check-equal? names '("Title" "Heading 1" "Text" "List Item" "Checkbox" "Table"))
   (define g (layout-gutter (send b local-ref 'docling-layout)))
   (define dc (new bitmap-dc% [bitmap (make-bitmap 1 1)]))
@@ -209,9 +209,9 @@
   (for ([n (in-list names)])
     (define-values (w h d a) (send dc get-text-extent n))
     (check-true (<= (+ w 12) g) (format "~a fits the gutter" n)))
-  (define table-p (sub1 (send b last-paragraph)))
+  (define table-p (sub1 (last-paragraph b)))
   (define y (box 0.0))
-  (send b position-location (send b paragraph-start-position table-p) #f y #f)   ; the bottom of the head, on the grid's baseline
+  (send b position-location (paragraph-start b table-p) #f y #f)   ; the bottom of the head, on the grid's baseline
   (check-true (< (docling-label-y b table-p) (- (unbox y) 20)) "the table's name is at its top, not its last line")
   (setting-set! 'docling-show-labels #f)
   (kill-buffer! b))
@@ -242,8 +242,8 @@
    #:body '("#/texts/0" "#/texts/1" "#/texts/2" "#/texts/3" "#/groups/0")))
 
 ;; The top of paragraph p's text, and the bottom of paragraph p's last line.
-(define (text-top b p) (let ([y (box 0.0)]) (send b position-location (add1 (send b paragraph-start-position p)) #f y #t) (unbox y)))
-(define (para-bottom b p) (let ([y (box 0.0)]) (send b position-location (send b paragraph-end-position p) #f y #f) (unbox y)))
+(define (text-top b p) (let ([y (box 0.0)]) (send b position-location (add1 (paragraph-start b p)) #f y #t) (unbox y)))
+(define (para-bottom b p) (let ([y (box 0.0)]) (send b position-location (paragraph-end b p) #f y #f) (unbox y)))
 (define (line-height b)
   (define f (send (send (send b get-style-list) find-named-style (send b default-style-name)) get-font))
   (define-values (w h d a) (send (new bitmap-dc% [bitmap (make-bitmap 1 1)]) get-text-extent "Xg" f))
@@ -261,16 +261,16 @@
   (check-= (gap 5) 0 1.5 "between the items of one list: none")
   (check-= (text-top b 0) 0 0.5 "nothing above the first paragraph")
   (check-true (unchanged? b) "spacing writes nothing")
-  (check-false (string-contains? (send b document-text) "  ") "and adds no text")
+  (check-false (string-contains? (page-string b) "  ") "and adds no text")
   (kill-buffer! b))
 
 (test-case "a wrapped list item's second line starts under its text, not under its marker"
   (setting-set! 'docling-show-labels #f)
   (define b (laid-out (open-text spaced-doc)))
   (define p 4)
-  (define start (send b paragraph-start-position p))
+  (define start (paragraph-start b p))
   (define first-line (send b position-line (add1 start)))
-  (check-true (> (send b position-line (send b paragraph-end-position p)) first-line) "the item wraps")
+  (check-true (> (send b position-line (paragraph-end b p)) first-line) "the item wraps")
   (define (x-at pos) (let ([x (box 0.0)]) (send b position-location pos x #f) (unbox x)))
   (check-= (x-at (send b line-start-position (add1 first-line))) (x-at (add1 start)) 0.5)
   (kill-buffer! b))
@@ -342,8 +342,8 @@
   (setting-set! 'docling-show-labels #f)
   (define b (open-text caption-doc))
   (for ([cap '("Figure 1" "Table 1")])
-    (define at (caar (regexp-match-positions (regexp-quote cap) (send b document-text #:keep-positions? #t))))
-    (send b insert "New " at))
+    (define at (caar (regexp-match-positions (regexp-quote cap) (page-chars b))))
+    (send (pg b) insert "New " at))
   (define d (saved b))
   (check-equal? (jref (docling-item d "#/texts/1") "text") "New Figure 1: the duck")
   (check-equal? (jref (docling-item d "#/texts/2") "text") "New Table 1: food")
@@ -353,7 +353,7 @@
 (test-case "Move Up on a picture takes its caption with it"
   (setting-set! 'docling-show-labels #f)
   (define b (open-text caption-doc))
-  (send b set-position (send b paragraph-start-position 1))       ; the picture's paragraph
+  (send (pg b) set-position (paragraph-start b 1))       ; the picture's paragraph
   (docling-move! b -1)
   (check-equal? (page-kinds b) '("picture" "caption" "text" "caption" "table" "text"))
   (define d (saved b))
@@ -361,17 +361,17 @@
                 "the caption still stands just before its picture in the file")
   (check-equal? (validate-with-docling-core (list (bytes->string/utf-8 (send b file-bytes)))) '()
                 "docling-core loads the moved document (when installed)")
-  (send b undo)
+  (send (pg b) undo)
   (check-true (unchanged? b) "one undo")
   (kill-buffer! b))
 
 (test-case "Enter just before a picture's group puts the new paragraph above the whole group"
   (setting-set! 'docling-show-labels #f)
   (define b (open-text caption-doc))
-  (send b set-position (send b paragraph-end-position 0))          ; the end of the opening paragraph
+  (send (pg b) set-position (paragraph-end b 0))          ; the end of the opening paragraph
   (run-command 'docling-enter)
   (check-equal? (page-kinds b) '("text" "text" "picture" "caption" "caption" "table" "text"))
-  (check-equal? (send b position-paragraph (send b get-start-position)) 1 "the caret is in the new paragraph")
+  (check-equal? (position-paragraph b (page-caret b)) 1 "the caret is in the new paragraph")
   (check-equal? (cdr (body-children (saved b))) '("#/texts/4" "#/texts/1" "#/pictures/0" "#/tables/0" "#/texts/3")
                 "in the file it comes before the caption, which stays just before its picture")
   (kill-buffer! b))
@@ -439,11 +439,11 @@
   (setting-set! 'docling-show-labels #f)
   (define b (open-text (pdf-doc)))
   (docling-go-to-page! b 2)
-  (check-equal? (send b get-text (send b get-start-position) (send b paragraph-end-position (send b position-paragraph (send b get-start-position))))
+  (check-equal? (send b get-text (page-caret b) (paragraph-end b (position-paragraph b (page-caret b))))
                 "On page two")
   (check-false (docling-go-to-page! b 9) "no paragraph came from page 9")
   (parameterize ([docling-page-prompt (lambda () "1")]) (run-command 'docling-go-to-page))
-  (check-equal? (send b position-paragraph (send b get-start-position)) 0)
+  (check-equal? (position-paragraph b (page-caret b)) 0)
   (kill-buffer! b))
 
 (test-case "flowing documents have no page breaks; a file with no origin but pages is paged"
@@ -474,7 +474,7 @@
   (check-not-false k)
   (check-true (send k open?*))
   (check-equal? (map car (send k drawn-lines)) '("Key-Value Region: 2 keys, 3 values — Hide" "Name" "Ada Lovelace" "Role" "Analyst" "Writer" "Other cells" "stray"))
-  (check-true (string-contains? (send b document-text) "Name\tAda Lovelace\nRole\tAnalyst\tWriter\nstray"))
+  (check-true (string-contains? (page-string b) "Name\tAda Lovelace\nRole\tAnalyst\tWriter\nstray"))
   (check-true (unchanged? b))
   (kill-buffer! b))
 
@@ -484,13 +484,13 @@
   (define k (kv-snip-of b))
   (check-false (send k open?*))
   (check-equal? (map car (send k drawn-lines)) '("Key-Value Region: 30 keys, 30 values — Show"))
-  (check-true (string-contains? (send b document-text) "Key29\tvalue 29"))
+  (check-true (string-contains? (page-string b) "Key29\tvalue 29"))
   (send k on-event (send b get-dc) 0 0 0 0 (new mouse-event% [event-type 'left-down]))
   (check-true (send k open?*))
   (check-equal? (length (send k drawn-lines)) 61)
-  (check-true (string-contains? (send b document-text) "Key29\tvalue 29"))
+  (check-true (string-contains? (page-string b) "Key29\tvalue 29"))
   (define before (send b get-text))
-  (send b insert "x" (add1 (send b get-snip-position k)))
+  (send (pg b) insert "x" (add1 (send b get-snip-position k)))
   (check-equal? (send b get-text) before "the edit guard refuses typing into it")
   (check-true (unchanged? b))
   (kill-buffer! b))

@@ -10,7 +10,7 @@
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
          "../rackmac/editor.rkt" "../rackmac/annotations.rkt" "../rackmac/definition-site.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
-         "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "../rackmac/docling-edit.rkt" (only-in "../rackmac/docling/model.rkt" cell))
+         "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "docling-page-util.rkt" (only-in "../rackmac/docling/model.rkt" cell))
 
 (define dir (make-temporary-file "rackmac-docling~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -33,11 +33,11 @@
 (define (style-at b pos)
   (send (send b find-snip pos 'after) get-style))
 (define (pos-of b str)
-  (define m (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t)))
+  (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
 ;; The last occurrence (a phrase can appear plain earlier and formatted later).
 (define (last-pos-of b str)
-  (define ms (regexp-match-positions* (regexp-quote str) (send b document-text #:keep-positions? #t)))
+  (define ms (regexp-match-positions* (regexp-quote str) (page-chars b)))
   (and (pair? ms) (car (car (reverse ms)))))
 (define (laid-out! b) (new editor-canvas% [parent (new frame% [label "layout"])] [editor b]))   ; never shown
 
@@ -47,7 +47,7 @@
   (define b (open "docx_comments.docx.json"))
   (check-eq? (send b get-mode) 'docling-mode)
   (check-true (docling-shown? b))
-  (define shown (send b document-text))
+  (define shown (page-string b))
   (check-true (string-prefix? shown "Document with Comments\n"))
   (check-false (string-contains? shown "schema_name"))
   (check-false (send b is-modified?)))
@@ -74,11 +74,11 @@
 (test-case "switching to Plain Text shows the JSON; switching back shows the page; the file is unchanged"
   (define b (open "unit_test_formatting.docx.json"))
   (send b set-mode! 'text-mode)
-  (check-equal? (send b document-text) (original "unit_test_formatting.docx.json"))
+  (check-equal? (page-string b) (original "unit_test_formatting.docx.json"))
   (check-false (send b is-locked?) "plain text is editable")
   (check-false (send b is-modified?))
   (send b set-mode! 'docling-mode)
-  (check-true (string-prefix? (send b document-text) "italic\n"))
+  (check-true (string-prefix? (page-string b) "italic\n"))
   (send b save-to! (send b get-path))
   (check-equal? (file->string (send b get-path)) (original "unit_test_formatting.docx.json")))
 
@@ -89,7 +89,7 @@
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-string changed o)))
   (reload-buffer! b)
   (check-eq? (send b get-mode) 'docling-mode)
-  (check-true (string-prefix? (send b document-text) "Renamed Title\n"))
+  (check-true (string-prefix? (page-string b) "Renamed Title\n"))
   (check-equal? (send b file-bytes) (string->bytes/utf-8 changed)))
 
 (test-case "a schema newer than the mode reads opens read-only, with a reason: typing changes nothing"
@@ -100,9 +100,9 @@
   (check-eq? (send b get-mode) 'docling-mode)
   (check-true (send b is-locked?))
   (check-regexp-match #rx"read-only" (send b read-only-reason))
-  (define before (send b document-text))
-  (send b insert "typed" 1)
-  (check-equal? (send b document-text) before)
+  (define before (page-string b))
+  (send (pg b) insert "typed" 1)
+  (check-equal? (page-string b) before)
   (check-false (send b is-modified?))
   (define ok (open "docx_comments.docx.json"))
   (check-false (send ok is-locked?) "a current schema can be edited")
@@ -114,7 +114,7 @@
   (define b (open-file! p))
   (check-not-eq? (send b get-mode) 'docling-mode)
   (send b set-mode! 'docling-mode)
-  (check-equal? (send b document-text) "{\"a\": 1}")
+  (check-equal? (page-string b) "{\"a\": 1}")
   (check-false (send b is-locked?))
   (check-false (docling-shown? b)))
 
@@ -127,7 +127,7 @@
 
 (test-case "comments are not in the page's text: they are in the Comments panel (docling-comments-test.rkt)"
   (define b (open "docx_comments.docx.json"))
-  (define lines (string-split (send b document-text) "\n"))
+  (define lines (string-split (page-string b) "\n"))
   (check-equal? (second lines) "This is the first paragraph that has a comment attached to it.")
   (check-equal? (third lines) "This second paragraph also has a reviewer annotation.")
   (check-false (for/or ([l lines]) (string-prefix? l "Comment")))
@@ -156,16 +156,16 @@
 (test-case "list items are indented by depth and show their stored markers"
   (define b (open "text_document_01.odt.json"))
   (laid-out! b)
-  (define text (send b document-text))
+  (define text (page-string b))
   (check-true (string-contains? text "numbered list 1\n"))
   (check-false (string-contains? text "1. numbered list 1") "the marker is decoration, not text")
   (define (glyph-of str)
-    (head-glyph (send (paragraph-head b (send b position-paragraph (pos-of b str))) get-info)))
+    (head-glyph (send (paragraph-head b (position-paragraph b (pos-of b str))) get-info)))
   (check-equal? (glyph-of "numbered list 1") "1. ")
   (check-equal? (glyph-of "bullet list 2.1") "• " "an empty bullet marker shows a bullet")
   (define (x-of str)
     (define x (box 0))
-    (send b position-location (send b paragraph-start-position (send b position-paragraph (pos-of b str))) x #f)
+    (send b position-location (paragraph-start b (position-paragraph b (pos-of b str))) x #f)
     (unbox x))
   (check-true (< (x-of "Title") (x-of "numbered list 1")) "a list is indented")
   (check-true (< (x-of "numbered list 1") (x-of "bullet list 2.1")) "a list in a list is indented further")
@@ -189,7 +189,7 @@
 (test-case "page headers and footers are dimmed, and can be hidden"
   (define b (open "2305.03393v1-pg9.json"))
   (define header "Optimized Table Tokenization for Table Structure Recognition")
-  (check-true (string-prefix? (send b document-text) header))
+  (check-true (string-prefix? (page-string b) header))
   (check-equal? (docling-paragraph-label b 0) "page_header")
   (define body-color (send (style-at b (pos-of b "5.1 Hyper")) get-foreground))
   (define header-color (send (style-at b 0) get-foreground))
@@ -199,13 +199,13 @@
                "furniture is a different, quieter color")
   (setting-set! 'docling-show-furniture #f)
   (docling-rerender! b)
-  (check-true (string-contains? (send b document-text) header) "Structure always shows them")
+  (check-true (string-contains? (page-string b) header) "Structure always shows them")
   (setting-set! 'docling-show-labels #f)                  ; Reading
   (docling-rerender! b)
-  (check-false (string-contains? (send b document-text) header) "Reading hides them unless asked")
+  (check-false (string-contains? (page-string b) header) "Reading hides them unless asked")
   (setting-set! 'docling-show-furniture #t)
   (docling-rerender! b)
-  (check-true (string-contains? (send b document-text) header))
+  (check-true (string-contains? (page-string b) header))
   (setting-set! 'docling-show-labels #t)
   (docling-rerender! b)
   (check-equal? (send b file-bytes) (original-bytes "2305.03393v1-pg9.json")))
@@ -220,10 +220,10 @@
   (check-not-false t)
   (define cells (send t get-text 0 (send t get-count)))
   (check-true (string-prefix? cells "# enc-layers\t# dec-layers\tLanguage\tTEDs") "cells, tab-separated, a line per row")
-  (check-true (string-contains? (send b document-text) "# enc-layers") "Find and Copy see the table's words")
-  (define above (send b paragraph-start-position (sub1 (send b position-paragraph (send b get-snip-position t)))))
-  (check-true (string-prefix? (send b document-text (add1 above) (+ above 9)) "Table 1.") "the caption is drawn above its table (§11.3)")
-  (check-equal? (docling-paragraph-label b (send b position-paragraph (send b get-snip-position t))) "table"))
+  (check-true (string-contains? (page-string b) "# enc-layers") "Find and Copy see the table's words")
+  (define above (paragraph-start b (sub1 (position-paragraph b (send b get-snip-position t)))))
+  (check-true (string-prefix? (page-string b (add1 above) (+ above 9)) "Table 1.") "the caption is drawn above its table (§11.3)")
+  (check-equal? (docling-paragraph-label b (position-paragraph b (send b get-snip-position t))) "table"))
 
 (test-case "the grid always fits its line, so wrapping never turns it back into text"
   (define b (open "2305.03393v1-pg9.json"))
@@ -296,16 +296,16 @@
 
 (test-case "right after opening, Undo changes nothing: rendering is not an edit to undo"
   (define b (open "docx_comments.docx.json"))
-  (define shown (send b document-text))
-  (send b undo)
-  (check-equal? (send b document-text) shown)
+  (define shown (page-string b))
+  (send (pg b) undo)
+  (check-equal? (page-string b) shown)
   (check-false (send b is-modified?)))
 
 (test-case "after switching to Plain Text, Undo does not bring the page back"
   (define b (open "docx_comments.docx.json"))
   (send b set-mode! 'text-mode)
-  (send b undo)
-  (check-equal? (send b document-text) (original "docx_comments.docx.json")))
+  (send (pg b) undo)
+  (check-equal? (page-string b) (original "docx_comments.docx.json")))
 
 (test-case "a document too long to color still opens as a page, and still saves its JSON"
   (parameterize ([large-file-threshold 100])     ; every fixture's page is longer than this
@@ -319,7 +319,7 @@
     (define-values (base name d?) (split-path p))
     (define b (open (path->string name)))
     (check-eq? (send b get-mode) 'docling-mode (path->string name))
-    (check-true (> (send b last-position) 0) (path->string name))
+    (check-true (> (page-length b) 0) (path->string name))
     (check-equal? (send b file-bytes) (file->bytes p) (path->string name))))
 
 (test-case "a Language records where define-mode was written, for Show Definition"

@@ -3,7 +3,7 @@
 ;; that frame.rkt shows only while one of its commands applies, and a toolbar group scoped to
 ;; 'docling-mode. Other documents see neither (tests/menu-snapshot-test.rkt pins their menus).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/lang-docling.rkt"
          "../rackmac/app.rkt")   ; every feature module, so the other documents' menus are the real ones
@@ -46,7 +46,7 @@
 (test-case "the items light up for what the caret is in: Paragraph Type needs a paragraph, the list items a list item"
   (define b (open "text_document_01.odt.json"))
   (define (enabled? name) (send (menu-for-title "Paragraph") on-demand) (send (menu-item-for name) is-enabled?))
-  (define (at str) (send b set-position (+ 3 (caar (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t))))))
+  (define (at str) (send (pg b) set-position (+ 3 (caar (regexp-match-positions (regexp-quote str) (page-chars b))))))
   (at "Subtitle")
   (check-true (enabled? 'docling-type-heading-3))
   (check-false (enabled? 'docling-renumber-list) "a heading is not in a list")
@@ -56,7 +56,7 @@
 
 (test-case "the current type is checked in the menu"
   (define b (open "text_document_01.odt.json"))
-  (send b set-position (+ 3 (caar (regexp-match-positions #rx"Heading level 2: A" (send b document-text #:keep-positions? #t)))))
+  (send (pg b) set-position (+ 3 (caar (regexp-match-positions #rx"Heading level 2: A" (page-chars b)))))
   (send (menu-for-title "Paragraph") on-demand)
   (check-true (send (menu-item-for 'docling-type-heading-2) is-checked?))
   (check-false (send (menu-item-for 'docling-type-heading-1) is-checked?)))

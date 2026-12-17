@@ -3,7 +3,7 @@
 ;; page and box of the paragraph the caret is in, read from `prov` and `pages`, and painted to scale on
 ;; the page's picture, or on its outline when the document has no picture.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path net/base64
+(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path net/base64
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-source-page.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/settings.rkt")
 
@@ -40,13 +40,13 @@
 
 (test-case "the caret's paragraph is the item: a table, a paragraph, a new paragraph from a split"
   (define b (open pdf))
-  (define (at str) (send b set-position (+ (caar (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t))) 3)))
+  (define (at str) (send (pg b) set-position (+ (caar (regexp-match-positions (regexp-quote str) (page-chars b))) 3)))
   (define text-0 (jref (docling-item (doc pdf) "#/texts/0") "text"))
   (at text-0)
   (check-equal? (page-info-boxes (source-page-info-at b)) (page-info-boxes (source-page-info (doc pdf) "#/texts/0")))
   (run-command 'docling-enter)                               ; a new paragraph: the box of the one it came from
-  (define q (+ 1 (send b paragraph-start-position (add1 (send b position-paragraph (send b get-start-position))))))
-  (send b set-position (send b get-start-position))
+  (define q (+ 1 (paragraph-start b (add1 (position-paragraph b (page-caret b))))))
+  (send (pg b) set-position (page-caret b))
   (check-equal? (page-info-page (source-page-info-at b)) 1)
   (define c (open "docx_comments.docx.json"))
   (send c set-position 3)

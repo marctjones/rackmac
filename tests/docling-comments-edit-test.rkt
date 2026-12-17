@@ -10,7 +10,7 @@
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/annotation-panel.rkt" "../rackmac/panels.rkt" "../rackmac/panel.rkt"
          "../rackmac/frame.rkt" "../rackmac/insert-date.rkt" "../rackmac/settings.rkt" "../rackmac/document.rkt"
-         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
+         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
          "docling-oracle.rkt")
 
@@ -31,7 +31,7 @@
 (define (saved b) (string->jdoc (bytes->string/utf-8 (send b file-bytes))))
 (define (original) (file->bytes (build-path fixtures comments)))
 (define (pos-of b str)
-  (define m (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t)))
+  (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
 (define par3 "This third paragraph has no comments attached to it.")
 (define par1 "This is the first paragraph that has a comment attached to it.")
@@ -127,30 +127,30 @@
   (edit-annotation! b (find-annotation b (annotation-id a)) "Second draft.")
   (define edited (send b file-bytes))
   (check-not-equal? edited added)
-  (send b undo)
+  (send (pg b) undo)
   (check-equal? (send b file-bytes) added)
   (check-true (and (with-text b "First draft.") #t) "undo shows the earlier words")
-  (send b undo)
+  (send (pg b) undo)
   (check-equal? (send b file-bytes) (original))
   (check-equal? (length (document-annotations b)) 3 "undo removes the new comment from the panel")
-  (send b redo)
+  (send (pg b) redo)
   (check-equal? (send b file-bytes) added)
   (check-equal? (length (document-annotations b)) 4)
-  (send b redo)
+  (send (pg b) redo)
   (check-equal? (send b file-bytes) edited)
   (delete-annotation! b (with-text b "Second draft."))
   (check-equal? (send b file-bytes) (original) "added, edited and deleted: the file is as it was read")
-  (send b undo)
+  (send (pg b) undo)
   (check-equal? (send b file-bytes) edited)
   (check-equal? (length (document-annotations b)) 4))
 
 (test-case "a new comment survives typing, a structural command and re-rendering"
   (define b (open))
   (comment-on b par3 "Keep me.")
-  (send b insert "Really. " (pos-of b par3))
+  (send (pg b) insert "Really. " (pos-of b par3))
   (check-true (and (with-text b "Keep me.") #t))
   (define s (pos-of b "Really. This third"))
-  (send b set-position (+ s 12))
+  (send (pg b) set-position (+ s 12))
   (set-current-buffer! b)
   (run-command 'docling-enter)
   (check-equal? (length (document-annotations b)) 4)
@@ -164,7 +164,7 @@
 (test-case "a comment on a paragraph made by Enter is written too"
   (define b (open))
   (set-current-buffer! b)
-  (send b set-position (+ (pos-of b par3) 12))
+  (send (pg b) set-position (+ (pos-of b par3) 12))
   (run-command 'docling-enter)
   (define second-half (pos-of b "aragraph has no comments"))
   (new-comment! b (add1 second-half) (+ second-half 9) "On the new item.")
@@ -193,9 +193,9 @@
 (test-case "a comment cannot be put on a table or a picture yet"
   (define name "unit_test_formatting.docx.json")
   (define b (open-text name (fixture name)))
-  (define tbl (for/first ([p (in-range (add1 (send b last-paragraph)))] #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'table))) ) p))
+  (define tbl (for/first ([p (in-range (add1 (last-paragraph b)))] #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'table))) ) p))
   (when tbl
-    (define s (send b paragraph-start-position tbl))
+    (define s (paragraph-start b tbl))
     (check-exn exn:fail:user? (lambda () (new-comment! b (add1 s) (+ s 2) "x")))))
 
 (test-case "the Comments panel edits and deletes Docling comments, and shows no Reply or Resolve"

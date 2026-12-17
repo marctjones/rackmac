@@ -7,7 +7,7 @@
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/document.rkt"
-         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
+         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/md-format.rkt"
          "../rackmac/docling/json.rkt")
 
@@ -22,7 +22,7 @@
 (define (open name) (open-text name (fixture name)))
 (define comments "docx_comments.docx.json")
 (define (pos-of b str)
-  (define m (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t)))
+  (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
 (define (range a) (let-values ([(s e) (annotation-range a)]) (cons s e)))
 
@@ -69,24 +69,24 @@
   (define par "This is the first paragraph that has a comment attached to it.")
   (define start (pos-of b par))
   (define before (range (first (document-annotations b))))
-  (send b insert "Really! " start)               ; before the paragraph's first character: stays outside
+  (send (pg b) insert "Really! " start)               ; before the paragraph's first character: stays outside
   (check-equal? (range (first (document-annotations b))) (cons (+ (car before) 8) (+ (cdr before) 8)))
-  (send b insert " Indeed." (+ (cdr before) 8))                 ; at the end: stays outside
+  (send (pg b) insert " Indeed." (+ (cdr before) 8))                 ; at the end: stays outside
   (check-equal? (range (first (document-annotations b))) (cons (+ (car before) 8) (+ (cdr before) 8)))
-  (send b insert "very " (+ (car before) 8 (string-length "This is the first ")))
+  (send (pg b) insert "very " (+ (car before) 8 (string-length "This is the first ")))
   (check-equal? (range (first (document-annotations b))) (cons (+ (car before) 8) (+ (cdr before) 8 5)) "typed inside: the range grows")
   (check-eq? (annotation-state (first (document-annotations b))) 'open)
   (define r (range (first (document-annotations b))))
   ;; formatting rebuilds the paragraph's snips, not its text
   (set-current-buffer! b)
-  (send b set-position (+ (car r) 8))
+  (send (pg b) set-position (+ (car r) 8))
   (run-command 'toggle-bold)
   (check-equal? (range (first (document-annotations b))) r)
   (check-eq? (annotation-state (first (document-annotations b))) 'open)
-  (send b undo)
+  (send (pg b) undo)
   (check-equal? (range (first (document-annotations b))) r "undoing the formatting")
   (check-eq? (annotation-state (first (document-annotations b))) 'open)
-  (send b redo)
+  (send (pg b) redo)
   (check-equal? (range (first (document-annotations b))) r)
   (check-false (anchor-stale? (annotation-anchor (first (document-annotations b)))))
   (docling-rerender! b)

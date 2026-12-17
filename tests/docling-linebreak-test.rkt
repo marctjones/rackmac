@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-edit.rkt" "../rackmac/docling-view.rkt"
+         "docling-page-util.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-breaks~a" 'directory))
@@ -36,37 +36,37 @@
   b)
 (define (saved b) (string->jdoc (bytes->string/utf-8 (send b file-bytes))))
 (define (texts b) (for/list ([x (docling-blocks (saved b))]) (apply string-append (map run-text (block-runs x)))))
-(define (para-start b n) (send b paragraph-start-position n))
+(define (para-start b n) (paragraph-start b n))
 
 (test-case "an item with line breaks is one paragraph, and the file comes back byte for byte"
   (define b (open))
-  (check-equal? (send b last-paragraph) 4 "four items, then the empty last paragraph")
+  (check-equal? (last-paragraph b) 4 "four items, then the empty last paragraph")
   (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
   (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First line\nSecond line" "plain" "Windows\r\nends"))
-  (define breaks (for/sum ([pos (in-range (add1 (para-start b 0)) (send b paragraph-end-position 0))])
+  (define breaks (for/sum ([pos (in-range (add1 (para-start b 0)) (paragraph-end b 0))])
                    (if (docling-break? (send b find-snip (add1 pos) 'before)) 1 0)))
   (check-equal? breaks 3 "the code block's three line breaks are break snips"))
 
 (test-case "the break is a snip of one position that reads as the character"
   (define b (open))
   (define start (para-start b 1))
-  (define text (send b get-text (add1 start) (send b paragraph-end-position 1)))
+  (define text (send b get-text (add1 start) (paragraph-end b 1)))
   (check-equal? text "First line\nSecond line")
-  (check-equal? (- (send b paragraph-end-position 1) (add1 start)) (string-length "First line\nSecond line")
+  (check-equal? (- (paragraph-end b 1) (add1 start)) (string-length "First line\nSecond line")
                 "as many positions as characters"))
 
 (test-case "Shift-Enter puts a break in the paragraph, one undo step; Enter splits the item as before"
   (define b (open))
-  (send b set-position (+ (add1 (para-start b 2)) 2))
+  (send (pg b) set-position (+ (add1 (para-start b 2)) 2))
   (run-command 'docling-line-break)
   (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First line\nSecond line" "pl\nain" "Windows\r\nends"))
-  (check-equal? (send b get-start-position) (+ (add1 (para-start b 2)) 3))
-  (send b undo)
+  (check-equal? (page-caret b) (+ (add1 (para-start b 2)) 3))
+  (send (pg b) undo)
   (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json))))
 
 (test-case "Enter in a code block adds a line to the block instead of splitting it"
   (define b (open))
-  (send b set-position (+ (add1 (para-start b 0)) 10))        ; after "import sys"
+  (send (pg b) set-position (+ (add1 (para-start b 0)) 10))        ; after "import sys"
   (run-command 'docling-enter)
   (check-equal? (length (texts b)) 4)
   (check-equal? (car (texts b)) "import sys\n\nprint(sys.argv)\n\nx = 1")
@@ -75,7 +75,7 @@
 (test-case "a break is deleted like a character"
   (define b (open))
   (define at (+ (add1 (para-start b 1)) (string-length "First line")))    ; just before the break
-  (send b delete at (add1 at))
+  (send (pg b) delete at (add1 at))
   (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First lineSecond line" "plain" "Windows\r\nends")))
 
 (test-case "Enter at a break's end splits a text item there, nothing lost"
@@ -88,7 +88,7 @@
 
 (test-case "a split in the middle of a multi-line text keeps every character, and merging puts it back"
   (define b (open))
-  (send b set-position (+ (add1 (para-start b 1)) (string-length "First line\nSec")))
+  (send (pg b) set-position (+ (add1 (para-start b 1)) (string-length "First line\nSec")))
   (run-command 'docling-enter)
   (check-equal? (take (drop (texts b) 1) 2) '("First line\nSec" "ond line"))
   (run-command 'docling-backspace)
@@ -98,4 +98,4 @@
   (define b (open))
   (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
   (define start (add1 (para-start b 3)))
-  (check-equal? (send b get-text start (send b paragraph-end-position 3)) "Windows\r\nends"))
+  (check-equal? (send b get-text start (paragraph-end b 3)) "Windows\r\nends"))

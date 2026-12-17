@@ -2,7 +2,7 @@
 ;; The document style sheet (rackmac/doc-style.rkt, docs/DOCLING-MODE-DESIGN.md §11.7, #519): one place
 ;; for how headings and the rest look, read by Markdown notes and the Docling view alike.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/class racket/gui/base racket/file
+(require rackunit "docling-page-util.rkt" racket/class racket/gui/base racket/file
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt"
          "../rackmac/md-style.rkt" "../rackmac/doc-style.rkt" "../rackmac/docling-view.rkt"
          "docling-build.rkt")
@@ -15,7 +15,7 @@
 ;; tests/text-engine-f1-styles-test.rkt).
 (define (note text)
   (define b (new-text%-tab! "style" #:mode 'markdown-mode))
-  (send b insert text)
+  (send (pg b) insert text)
   b)
 (define (docling text)
   (define b (open-file! (write-docling-file dir text)))
