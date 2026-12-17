@@ -148,6 +148,61 @@ the full sweeps, one branch at a time (below). A piece's session does not merge,
   run styles as `text-style` and `mark-style` marks, paragraph spacing and the Structure labels as `line-style`s,
   list indents as the new `line-layout`. What the core lacked was added, additively: `line-layout` (indent,
   hanging indent, alignment) and a replace kind with `#:size` (a unit drawn as a box of its own height).
+  *Merge point.* `9317c07` is a safe place to stop: the core additions (`69cfb28`, `28c335d`, and `5acee12` after
+  it) plus `tests/text-engine-row-geometry-pin-test.rkt`, which pins a Markdown note's rows (700 and 320 px,
+  wrapped and not) to what the pre-F5 `layout.rkt` drew. Rows without a `line-layout` or a sized box stay byte
+  for byte as before. Main keeps working there: Docling is still on `text%`.
+  *What changed after it* (`faec70f`..`83a1c74`). The engine is Docling's only page: there is no `text%` path and
+  no switch. `RACKMAC_TEXT_ENGINE=0` (`sweep.rkt --text%`) changes only plain text, as the "switch at MVP, no
+  compatibility" rule asks.
+  - **The page is engine state.** `text-engine/docling-page.rkt` holds the page field: entries (the blocks), units
+    (a head, join, break or float on each position that stands for one), options (Reading or Structure,
+    furniture), and the decorations built from them. A transaction filter is the edit guard. Typing in a run is
+    allowed; typing that would break an item's shape is refused, and a stray line break becomes a space. The
+    caret never rests before a head. Positions match the old `text%` (a head is one character, a join one space),
+    so the commands' arithmetic did not change.
+  - `text-engine/docling-kinds.rkt` holds the replace kinds (head, rule, table, picture, key-value) and the label
+    gutter's margin labels. A float right after its head is one replace from the head through it, since layout
+    joins replaces that touch.
+  - `text-engine/docling-document.rkt` (`docling-document%`, the tab's engine document) has two jobs:
+    `backup-source` returns the JSON, so recovery restores the file and not the page's words; `lang-docling`
+    registers the restorer.
+  - **Ported to the page:** `docling-view.rkt` and `docling-edit.rkt` (the commands read and write the entries;
+    each is one `page-edit!`, so one undo step) and `docling-table.rkt` (a grid drawn and measured for a replace
+    box). Also `lang-docling.rkt` (the Outline is a headings provider refreshed on `'text-changed`; Go to Page;
+    Show JSON) and `docling-source-page.rkt`.
+  - **Removed:** `picture-snip%`, `kv-snip%` and every head, join and break snip.
+  - **Additive outside Docling:** `rackmac-text/state.rkt` exports `transaction-with-selection` (a filter that
+    moves the caret); `layout.rkt`'s indent is no longer rounded (`5acee12`); `view.rkt` is untouched.
+  - **Not touched:** `annotations.rkt` (its session store is format-neutral, and Docling fills it from the entries
+    as before) and `doc-text.rkt` (Markdown's checkbox and fold snips still need it). Its `head-snip<%>` interface
+    now has no implementer; delete it in G.
+  - *Tests.* All Docling tests now drive the page's engine document through `tests/docling-page-util.rkt`:
+    - `pg`, `page-string`, `page-chars`, `page-caret` and `style-at`, for the text and its styles;
+    - `page-view`, a headless `text-view%` per width, for `x-of-pos`, `replace-seg-at`, `page-rows`, `text-top`
+      and `row-starts`.
+
+    No test file was deleted: none tested only `text%`. What the checks now measure:
+    - "Locked" is `read-only-reason`; the `text%` stays locked behind an engine tab by design.
+    - Structure's labels sit in the left margin, so the text moves right only when the margin is too narrow, and
+      Reading and Structure keep the same x and line breaks.
+    - Backups hold the JSON.
+    - The large-file case only checks that the page opens; the engine has no coloring limit.
+    - `menu-kinds-test` selects through `set-buffer-selection!`.
+
+    Results at `83a1c74`: the affected set (61 files: `docling-*`, `doc-style`, `recovery*`, `text-engine-*`,
+    `md-engine*`, `table-docling`, `docx-*`, `extension-api`, `toolbar-kinds`, `menu-kinds`) passes 61/61, both
+    with the engine and with `--text%`. The full sweep was not run.
+  - *Visual check.* `tools/docling-render.rkt` draws the engine page. Against `1ec73b3`'s `text%` render, the
+    2305.03393 page and the formatting fixture read the same, with small differences: a smaller top inset, lines
+    about 3 px taller, a slightly deeper bullet indent, and the caret drawn in renders.
+  - *Left for later:*
+    - superscript and subscript sit on the baseline (only their size changes);
+    - open pages are not redrawn when the style sheet changes (they are on the next edit or rerender);
+    - the spacing differences above;
+    - the design docs still describe the snips (history; reword them in G).
+  - *Unverified:* the live app was not driven, so no keystrokes, clicks or scrolling in a real window were tested.
+    Only tests and headless renders back this up.
 - **G5, the mirrors.** The tab's `text%` stops holding a copy: `lang-docx.rkt` (derived locked text),
   `basic-document.rkt`'s and `lang-plain-text.rkt`'s save-as fallback (a target that is not a `text%`),
   `docx-document.rkt`'s text methods read the model, `buffer-caret.rkt`'s `buffer-text` loses its `text%` branch.
