@@ -994,8 +994,8 @@
       taken)
 
     ;; What a key event does: Command, Control and Option with an arrow (or Option with Delete)
-    ;; move by word or line here; any other key with Command or Control, and Return and Tab, go to
-    ;; on-key first.
+    ;; move by word or line here, except Option with Up or Down, which on-key may take; any other key
+    ;; with Command or Control, and Return and Tab, go to on-key first.
     (define/public (handle-key-event! e)
       (define code (send e get-key-code))
       (define cmd? (send e get-meta-down))
@@ -1005,6 +1005,9 @@
       (define moving? (memq code '(left right up down home end prior next #\backspace #\rubout delete)))
       (cond
         [(eq? code 'release) #f]
+        ;; Option with Up or Down: a Language may bind it (Markdown's Move Section Up and Down);
+        ;; on-key first, and the line move when nothing is bound
+        [(and alt? (not ctrl?) (not cmd?) (memq code '(up down)) on-key (on-key e)) #t]
         [(and moving? (not ctrl?))
          (handle-key! code #:extend? shift? #:by (cond [cmd? 'line] [alt? 'word] [else 'char]))]
         [(or cmd? ctrl? (and alt? (not (char? code))) (and (symbol? code) (not (memq code '(wheel-up wheel-down wheel-left wheel-right numpad-enter)))))
