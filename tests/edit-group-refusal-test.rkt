@@ -288,3 +288,41 @@
   (check-equal? (text b) "!onxe two")
   (check-equal? (marker-position m) 6)
   (close! b))
+
+;; ---- dispatches made while a group's end commits (#558 review) ----------------------------------------
+
+;; What runs on 'text-changed (the find bar recomputes its matches and sets the find marks; any hook may
+;; edit) dispatches to the same document while the group's transaction is being told: only the group's
+;; own commit is the group's, so the markers keep the group's edits.
+(define (with-text-changed-hook h thunk)
+  (add-hook! 'text-changed h)
+  (dynamic-wind void thunk (lambda () (remove-hook! 'text-changed h))))
+
+(test-case "a 'text-changed hook that sets Find's marks does not take the group's edits back from the markers"
+  (define b (tab "one two three four"))
+  (define d (engine-document-of b))
+  (define m (make-marker 8 b))
+  (with-text-changed-hook
+   (lambda (t) (when (eq? t b) (send d set-find-marks! '((0 . 3)))))
+   (lambda () (call-with-edit-group (lambda () (replace-range! 0 0 ">> " b)) b)))
+  (check-equal? (text b) ">> one two three four")
+  (check-equal? (marker-position m) 11 "the marker keeps the group's edit")
+  (close! b))
+
+(test-case "a hook that makes a group of its own while a group commits: both groups' edits move the markers"
+  (define b (tab "one two three four"))
+  (define c (new-comment! b 8 13 "Three?"))
+  (define m (make-marker 8 b))
+  (define once? #t)
+  (with-text-changed-hook
+   (lambda (t)
+     (when (and (eq? t b) once?)
+       (set! once? #f)
+       (call-with-edit-group (lambda () (replace-range! (buffer-length b) (buffer-length b) "." b)) b)))
+   (lambda () (call-with-edit-group (lambda () (replace-range! 0 0 ">> " b) (replace-range! 3 3 "x" b)) b)))
+  (check-equal? (text b) ">> xone two three four.")
+  (check-equal? (marker-position m) 12)
+  (replace-range! 0 0 "" b)
+  (define-values (cs ce) (annotation-range (find-annotation b (annotation-id c))))
+  (check-equal? (cons cs ce) '(12 . 17) "the comment's anchor too")
+  (close! b))

@@ -513,7 +513,8 @@
 ;; that raises is reported and the field keeps its value. set-buffer-field-value! sets it outright:
 ;; not an edit, no undo step, the document stays unmodified. Inside an edit group (call-with-edit-group)
 ;; it reads back at once and is set with the group's edits, at its value at the group's end; if the
-;; group is refused, it is not set.
+;; group is refused, it is not set. Fields have no undo history: Undo takes back the text, not a
+;; field's value, whether it was set inside a group or not.
 ;;
 ;; Everything registered while an extension loads is removed when it unloads, from every open tab.
 ;;
@@ -544,7 +545,10 @@
   (changes-map-pos (transaction-changes tr) pos #:side side))
 ;; A filter's rewrite of tr (#558): the edit s gets instead, as ranges (list from to text) in s's
 ;; text, in order and not overlapping. It keeps tr's kind of event, whether it goes in the undo
-;; history, and its effects. The selection maps through the rewrite as text%'s positional insert
+;; history, and its effects as they are: an effect that holds positions (Find's matches, an
+;; extension's decorations or a field value set in an edit group, all for the text tr would have
+;; made) is not mapped to the rewrite's text, so a filter that rewrites such an edit should leave
+;; them out or make its own. The selection maps through the rewrite as text%'s positional insert
 ;; maps it (each end at or after an edit moves past its new text, so typing leaves the caret after
 ;; what was typed, and a caret elsewhere stays), or is a caret at #:caret, a position in the new text.
 (define (rewrite-transaction s tr ranges #:caret [caret #f])

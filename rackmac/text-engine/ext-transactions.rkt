@@ -35,6 +35,7 @@
 (provide ext-transactions-extension ext-filter-names ext-listener-names ext-field-names
          register-ext-filter! unregister-ext-filter! register-ext-listener! unregister-ext-listener!
          register-ext-field! ext-field? ext-field-name state-ext-field-value set-field-effect has-ext-fields?
+         set-field-effect-field ext-refusals ext-last-refusal
          transaction-filterable?
          extension-reporter set-extension-reporter! transaction-budget-ms set-transaction-budget-ms!
          report-interval-ms set-report-interval-ms! reset-report-throttle! report-extension-problem!)
@@ -165,6 +166,8 @@
           (cond
             [(or (not r) (string? r))
              (check-budget! "filter" timings*)
+             (set! refusals (add1 refusals))
+             (set! last-refusal (and (string? r) r))
              (when (string? r) (report-extension-problem! 'refused (who-of e) (entry-name e) r))
              #f]
             ;; a rewrite (#558): the next filters see it, and it is what applies
@@ -176,6 +179,13 @@
                       (who-of e) (entry-name e)))
              (loop (cdr es) timings* tr)]
             [else (loop (cdr es) timings* tr)])]))]))
+
+;; Refusals so far, and the last one's reason (#f when the filter gave none): text-engine/document.rkt
+;; reads them so a refused edit group can say why (patch.rkt's message), from the filter's own words.
+(define refusals 0)
+(define last-refusal #f)
+(define (ext-refusals) refusals)
+(define (ext-last-refusal) last-refusal)
 
 ;; ---- the one listener -----------------------------------------------------------------------------------
 
@@ -194,6 +204,8 @@
 ;; value: (cons ext-field value), set outright after the field's update.
 (define set-field-type (effect-type 'extension-field-set))
 (define (set-field-effect f v) (effect set-field-type (cons f v)))
+;; The field an effect sets, or #f when it is not a field's set.
+(define (set-field-effect-field e) (and (effect-of? e set-field-type) (car (effect-value e))))
 
 (define (init-value f s)
   (define init (ext-field-init f))
