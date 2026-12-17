@@ -28,6 +28,9 @@ Pieces that are pure logic (the parked store, the capture parser) can be written
 - **Later:** one key jots a stray thought or worry without leaving the task.
 - **A daily card the tool assembles** stands in for the daily review that ADHD therapy teaches; skipping it costs
   nothing.
+- **Four kinds, sorted by what brings each back** (§5.1): Do, Waiting (a check-back point), When (an event, not
+  a date, where possible) and Agenda (opening that person's 1:1 note). Admin, Dreaded and hard deadline are marks
+  any of them can carry. None is asked for at capture.
 - **Capture by pasting:** a Webex message, an email or a meeting-note line becomes a task with its source text
   kept, without any integration.
 - **Work only.** No personal or health data, ever; no mood or energy tracking in this version.
@@ -208,6 +211,63 @@ No counts beyond the Later number, which links to the jots.
 - **I owe / Waiting on.** Two filtered views over all open boxes: without an `@name` (I owe) and with one (Waiting
   on). Each 1:1 note can show "Waiting on Sam" for the report it belongs to. Both are opened on request only and
   never appear on the home view or the daily card, so they cannot become something to check over and over (R12).
+  Check-back points for Waiting items are in §5.1.
+
+### 5.1 Kinds of item: sorted by what brings each one back
+
+Ordinary task apps sort items by **type** (task, project, someday). This mode sorts them by **what will bring
+each one back** to the person. The reason is the strongest finding in the prospective memory research for adult
+ADHD: remembering to act **when a time comes** is reliably impaired, while remembering to act **when something
+happens** ("when I open Lee's 1:1 note") is much less so (§10). So every kind below except Do is defined by a
+trigger, and an event is preferred to a date wherever one exists. No study has tested task categories directly;
+the kinds are an inference from that research, and "waiting for" and "someday" lists come from the Getting Things
+Done tradition, which has no trials.
+
+| Kind | Example | What brings it back | Where it shows |
+|---|---|---|---|
+| **Do** (the default) | Reply to Sam on the audit clause | Being the next step | The home view (R12), Just one, the inbox |
+| **Waiting** | Sam to send the revised DPA | A check-back point: an event where possible (Sam's reply pasted in closes it, M11), a date otherwise | Nowhere until its check-back comes; then once, quietly, on the daily card with a ready next step ("Ask Sam where the DPA is", M19 can draft it) |
+| **When** (can't be done yet) | Once the Q2 budget is approved, start the vendor RFP | An event first: a document arriving, a matter opened, a name or phrase appearing in a paste. A date only as a fallback | Out of sight until its trigger; then on the daily card, with its first step |
+| **Agenda** | Raise the hiring plan with Lee | Opening that person's 1:1 or meeting note | At the top of that note, as unticked boxes; ticked there, done |
+
+**Stored as plain text**, so the kinds are readable and editable by hand (**verify** the exact markers against the
+Markdown engine and `ext/tags.rkt`):
+
+```markdown
+- [ ] Reply to Sam on the audit clause
+- [ ] @Sam send revised DPA · back Fri
+- [ ] start vendor RFP · when "Q2 budget approved"
+- [ ] for @Lee: raise the hiring plan
+```
+
+`@Sam` already means "Sam owes this" (§5); `back` is the check-back point; `when` holds the trigger phrase;
+`for @Lee` files the line to Lee's next 1:1 note.
+
+**Rules for kinds:**
+
+- **Never asked for at capture** (R4). Everything captured is Do until the person or the model says otherwise. The
+  model (M20) suggests a kind from the wording ("waiting on Sam", "once X is approved", "raise with Lee"); the
+  person accepts with one key or ignores it, and the item stays Do.
+- **A Waiting or When item with no trigger gets a default check-back** of one week (a setting), so nothing can
+  disappear for good. A check-back that passes reads "still open", never "overdue" (R2).
+- **Kinds are not lists to review.** Waiting and When have filtered views for when the person asks, but neither
+  appears on the home view, and the Waiting view is never offered as something to check (R12; checking for replies
+  is the anxious loop this design avoids).
+- **"Someday" is not a kind.** It is what Set down (R5) already does. Thoughts with no action stay in Later (§4.1)
+  and are sorted there (M15).
+
+**Three attributes, which any kind can carry, also suggested and never required:**
+
+| Attribute | Stored as | What it changes |
+|---|---|---|
+| **Admin** (versus substantive) | `#admin` | Scheduling, forms, filing and approvals. On a low-capacity day Just one may offer "three admin items, about ten minutes each" (§6). On an ordinary day the home view prefers substantive work, so admin does not crowd it out. Admin items are kept apart on purpose: they are the work people do instead of the dreaded work, and batching them is common practice, but neither point has trial evidence. |
+| **Dreaded** | `#dreaded` | §4.2: only the first step shows, with an optional ten minutes. |
+| **Hard deadline** | `due 2027-01-15` | A real date, usually a legal one. It never sets itself down (R5), stays visible on the daily card from a week before (a setting), and is the only thing in this mode shown with a date. Still no red and no "overdue" (R2). |
+
+**Waiting on the team versus outside parties.** The person manages a team, and the two follow-ups work differently:
+a report's item comes back in that report's 1:1 note (Agenda's trigger), while an outside counterparty's needs a
+check-back date. The tool tells them apart from a list of team names (`Focus/team.md`, one name per line, written
+once) and never asks at capture. This split is the design's own inference, not research.
 
 ## 6. Low-capacity days
 
@@ -215,7 +275,8 @@ On those days the person still checks Webex for anything urgent and goes to meet
 
 - Opening the meeting note before a meeting is one click from the Library or the switcher. Boxes written there are
   real work and land in the done log when ticked.
-- **Just one** offers the smallest parked item. Ignoring it is fine and leaves no trace.
+- **Just one** offers the smallest parked item. Ignoring it is fine and leaves no trace. If there is no parked
+  item, it may offer a short run of admin items instead (§5.1), since those need the least starting.
 - Nothing accumulates against the person: R2 and R5 mean the next morning looks the same as it would have.
 - The app cannot do more than that, and should not try: no prompts asking why, no check-ins.
 
@@ -409,6 +470,7 @@ Three tiers:
 | M17 | **Dates as written** | "Before Thursday" → a suggested calendar date counted from the capture date; ambiguous phrases are flagged, never guessed; the words are kept. | Time blindness, without invented dates |
 | M18 | **The first sentence** | In a prepared workspace (M9), one opening sentence from the headings and the quoted source, for the person to rewrite. Editing costs less than starting. | Behavioural activation's smaller first step, applied to the blank page |
 | M19 | **Holding reply** | One keypress drafts "Got it, I'll come back to you by Friday" in the person's register; the date becomes an I owe item. | Turns an open worry into a dated commitment; closes the loop for the other person |
+| M20 | **Suggest a kind** | From the wording, suggests Waiting ("Sam will send…"), When ("once the budget is approved…"), Agenda ("raise with Lee") or the admin mark ("schedule", "submit the form"), with the trigger filled in. One key accepts; ignoring it leaves a Do item. | Sorting by trigger without a decision at capture (R4, §5.1) |
 
 **Left out on purpose: tone checks** ("does this sound curt?"). Re-checking messages is a form of reassurance-seeking,
 which anxiety treatment tries to reduce. If the owner wants one later, it runs once per draft, never on repeat.
@@ -446,11 +508,11 @@ which anxiety treatment tries to reduce. If the owner wants one later, it runs o
 | F-0 | Rules R1–R9 written into the Today design; Today's "overdue" decision (§2) | owner |
 | F-1 | Park (manual and automatic), Parked shelf, resume at breadcrumb, `Focus/parked.md` | sidebar section host; the text engine for cursor and scroll positions |
 | F-2 | Paste as Task, Quick Capture, inbox, first step `→`, Start | Library index (G3) |
-| F-3 | One-next-step home (R12), Just one, Later, Dreaded, daily card, done log, Set down (R5), I owe / Waiting on | Today (#297), Meeting Notes |
+| F-3 | One-next-step home (R12), Just one, Later, Dreaded, daily card, done log, Set down (R5), I owe / Waiting on, the four kinds with their triggers and the admin and deadline marks (§5.1) | Today (#297), Meeting Notes |
 | F-4 | M1 and M2 over the Assistant's Ollama provider | ASSISTANT-DESIGN §11.2 built |
 | F-5 | M3, M4, M5 | F-4 |
 | F-6 | M6 find by meaning; M7 | F-4; an embedding store beside the Library index |
-| F-7 | Tier 1 helps M10–M19, each after its evaluation set passes | F-4 |
+| F-7 | Tier 1 helps M10–M20, each after its evaluation set passes | F-4 |
 | F-8 | Tier 3 features L1–L6 | ASSISTANT-DESIGN's hosted provider and privacy gate built; the owner's confirmation of employer policy |
 | later | Webex, email and calendar as capture sources writing the same task shape | owner's word |
 
@@ -496,6 +558,10 @@ depression or anxiety. A verdict means "consistent with what is known", not "pro
 | Capture relieves worry (§5) | Mixed | Masicampo & Baumeister 2011 (no replication found); the Zeigarnik effect failed in Ghibellini & Meier 2025 | a light "first step?" later (§5) |
 | One low-friction inbox | No direct evidence | — | none; plausible from the above |
 | Old items set themselves down (R5) | No direct evidence | — | deadlines exempt (R5) |
+| Kinds sorted by trigger, events preferred to dates (§5.1) | Supported in principle; no study of task categories | Adult ADHD prospective memory: time-based impaired in every study, event-based much less (the 2014 adult study as cited in a 2018 *ADHD Attention Deficit and Hyperactivity Disorders* article); Gilbert 2022 on offloading intentions; Dodhia & Dismukes 2009 | Waiting, When and Agenda defined by their triggers |
+| Separate "waiting for" and "someday" lists | No evidence either way (Getting Things Done tradition, no trials) | — | Waiting kept, with a check-back; someday folded into Set down |
+| Admin kept apart from substantive work, and batched | No direct evidence | — | a mark, not a kind; used on low-capacity days |
+| Waiting on the team versus outside parties | The design's own inference | — | team items return in the 1:1 note |
 | Digital tools for adult ADHD | Low-quality evidence; no trial of a task app found | Schofield et al. 2026 scoping review | none |
 
 The popular claim that refocusing after an interruption takes 23 minutes misreads Gloria Mark's work: it was the
