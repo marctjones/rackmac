@@ -87,7 +87,12 @@
     (define forced-modified? #f)
     (define mirroring? #f)             ; the tab's flag is being set from here: not the person's doing
     (define version 0)
+    ;; view: the active view, the one last focused (current-view); views: every view of this
+    ;; document, the active one included (a split shows two: E2, TEXT-ENGINE-DESIGN §5.1).
+    ;; view-modes: an inactive view's Formatted or Source (Markdown), or #f.
     (define view #f)
+    (define views '())
+    (define view-modes (make-hasheq))
     (define locked? #f)                ; set-text!'s read-only page: no edit applies
     ;; An edit group (begin-edit-sequence ... end-edit-sequence): the edits apply to `pending`, a
     ;; state only this document sees, so what reads the text inside the group sees them; the group's
@@ -108,6 +113,7 @@
     (define/public (get-shared-doc) sd)
     (define/public (get-state) (shared-doc-state sd))
     (define/public (current-view) view)
+    (define/public (get-views) views)
     ;; text: the seam (buffer-api.rkt) works on it, so the features built on the seam do (§8, Phase 3
     ;; step 2).
     ;; zoom, print: View > Zoom In, Out and Actual Size, and File > Print (G1).
@@ -197,7 +203,7 @@
     (define/public (word-wrap?) wrap?)
     (define/public (set-word-wrap! on?)
       (set! wrap? (and on? #t))
-      (when view (if (code?) (send view set-wrapping! #f wrap?) (send view set-wrapping! wrap? #f))))
+      (for ([v (in-list views)]) (if (code?) (send v set-wrapping! #f wrap?) (send v set-wrapping! wrap? #f))))
     ;; Code (E1, kind 'code: lang-code-engine.rkt): the code face, and wrapped at the view's width or
     ;; not at all (scrolled sideways), never at the prose measure.
     (define (code?) (eq? kind 'code))
@@ -472,25 +478,69 @@
     ;; ---- document-view<%> ----
     ;; The appearance or the text size changed (zoom runs 'theme-changed): the view takes the font
     ;; at the size now, and draws its next frame whole.
-    (define (retheme!) (when view (send view set-font! (view-font)) (send view appearance-changed!)))
+    (define (retheme!) (for ([v (in-list views)]) (send v set-font! (view-font)) (send v appearance-changed!)))
+    ;; A view of this document in parent. The first is the active view; another (a split's second
+    ;; pane) starts inactive, with the active view's selection and Formatted or Source as its own.
     (define/public (make-view parent)
-      (set! view (new text-view% [parent parent] [doc sd] [font (view-font)]
-                      [prose? (and wrap? (not (code?)))] [wrap? (and wrap? (code?))] [on-key route-key]
-                      ;; Markdown (Phase 4, F0): styles, checkboxes and image previews are drawn;
-                      ;; an image's path is relative to the note's folder
-                      [decorated? (not (eq? kind 'plain-text))]
-                      [resource-dir (let ([p (send tab get-path)]) (and p (path-only p)))]))
-      (add-hook! 'theme-changed retheme!)
-      ;; A caret put back before there was a view (session restore, a backup restored) is shown once
-      ;; the view has its size: a new view starts at the top.
-      (unless (zero? (sel-range-head (main)))
-        (queue-callback (lambda () (when view (send view show-caret!) (send view refresh))) #f))
-      view)
+      (define v (new text-view% [parent parent] [doc sd] [font (view-font)]
+                     [prose? (and wrap? (not (code?)))] [wrap? (and wrap? (code?))] [on-key route-key]
+                     ;; Markdown (Phase 4, F0): styles, checkboxes and image previews are drawn;
+                     ;; an image's path is relative to the note's folder
+                     [decorated? (not (eq? kind 'plain-text))]
+                     [resource-dir (let ([p (send tab get-path)]) (and p (path-only p)))]
+                     [on-activate (lambda (v) (set-active-view! v))]))
+      (when (null? views) (add-hook! 'theme-changed retheme!))
+      (set! views (append views (list v)))
+      (cond
+        [view (deactivate-view! v (shared-doc-state sd))]
+        [else (set! view v)])
+      ;; A caret put back before there was a view (session restore, a backup restored), or a second
+      ;; pane's, is shown once the view has its size: a new view starts at the top.
+      (unless (and (eq? v view) (zero? (sel-range-head (main))))
+        (queue-callback (lambda () (when (memq v views) (send v show-caret!) (send v refresh))) #f))
+      v)
+    ;; Every view goes (the tab closed).
     (define/public (release-view!)
-      (when view
+      (unless (null? views)
         (remove-hook! 'theme-changed retheme!)
-        (send view detach!)
+        (for ([v (in-list views)]) (send v detach!))
+        (set! views '())
+        (hash-clear! view-modes)
         (set! view #f)))
+    ;; One view goes (a split's pane closed). When it was the active one, another becomes active
+    ;; first, with its own selection.
+    (define/public (release-one-view! v)
+      (when (memq v views)
+        (when (eq? v view)
+          (define others (remq v views))
+          (if (pair? others) (set-active-view! (car others)) (set! view #f)))
+        (send v detach!)
+        (set! views (remq v views))
+        (hash-remove! view-modes v)
+        (when (null? views) (remove-hook! 'theme-changed retheme!) (set! view #f))))
+    ;; v becomes the active view (focus moved into it): the view it leaves keeps the state's
+    ;; selection and view as its own, and v's own go into the state, in one transaction that
+    ;; changes no text (so no undo step, nothing modified, no 'text-changed). Not inside an edit
+    ;; group, whose state is pending.
+    (define/public (set-active-view! v)
+      (when (and (memq v views) (not (eq? v view)) (not pending))
+        (define s (shared-doc-state sd))
+        (when view (deactivate-view! view s))
+        (define mode (hash-ref view-modes v #f))
+        (hash-remove! view-modes v)
+        (define sel (send v activate!))
+        (set! view v)
+        (define switch? (and mode (not (eq? mode (view-mode-of s)))))
+        (doc-dispatch! sd (make-transaction s #:selection sel
+                                            #:effects (if switch? (list (effect md-view-effect mode)) '())))
+        ;; the tab's record of the view (md-view.rkt: the status segment, View's checkmark) follows
+        (when switch? (send tab local-set! 'markdown-view mode) (run-hook 'markdown-view-changed tab))))
+    (define (view-mode-of s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-md-view s)))
+    (define (deactivate-view! v s)
+      (define mode (view-mode-of s))
+      (hash-set! view-modes v mode)
+      (send v deactivate! (editor-state-selection s)
+            (and mode (lambda (s2) (if (eq? (view-mode-of s2) mode) s2 (apply-transaction s2 (md-view-transaction s2 mode)))))))
     ;; Draws the text on dc a page at a time (view.rkt's paint-state-pages!), each page w by h with
     ;; margin m on every side, in the print font and dark ink, as this document's view would show it:
     ;; Markdown's styles, checkboxes and pictures too. The number of pages. For Print and Export as PDF.
