@@ -148,10 +148,12 @@ the full sweeps, one branch at a time (below). A piece's session does not merge,
   run styles as `text-style` and `mark-style` marks, paragraph spacing and the Structure labels as `line-style`s,
   list indents as the new `line-layout`. What the core lacked was added, additively: `line-layout` (indent,
   hanging indent, alignment) and a replace kind with `#:size` (a unit drawn as a box of its own height).
-  *Merge point.* `9317c07` is a safe place to stop: the core additions (`69cfb28`, `28c335d`, and `5acee12` after
-  it) plus `tests/text-engine-row-geometry-pin-test.rkt`, which pins a Markdown note's rows (700 and 320 px,
-  wrapped and not) to what the pre-F5 `layout.rkt` drew. Rows without a `line-layout` or a sized box stay byte
-  for byte as before. Main keeps working there: Docling is still on `text%`.
+  *Merge point.* `9317c07` is a safe place to stop: the core additions (`69cfb28`, `28c335d`) plus
+  `tests/text-engine-row-geometry-pin-test.rkt`, which pins a Markdown note's rows (700 and 320 px, wrapped and
+  not) to what the pre-F5 `layout.rkt` drew. Rows without a `line-layout` or a sized box stay byte for byte as
+  before. Main keeps working there: Docling is still on `text%`. One more `layout.rkt` change comes *after* the
+  merge point: `5acee12` stops rounding a `line-layout` indent. It too changes only rows with a `line-layout`,
+  and the pin test still passes. E1 never made contact, so no split of `layout-row`/`make-row` was agreed.
   *What changed after it* (`faec70f`..`83a1c74`). The engine is Docling's only page: there is no `text%` path and
   no switch. `RACKMAC_TEXT_ENGINE=0` (`sweep.rkt --text%`) changes only plain text, as the "switch at MVP, no
   compatibility" rule asks.
@@ -190,19 +192,30 @@ the full sweeps, one branch at a time (below). A piece's session does not merge,
     - The large-file case only checks that the page opens; the engine has no coloring limit.
     - `menu-kinds-test` selects through `set-buffer-selection!`.
 
-    Results at `83a1c74`: the affected set (61 files: `docling-*`, `doc-style`, `recovery*`, `text-engine-*`,
-    `md-engine*`, `table-docling`, `docx-*`, `extension-api`, `toolbar-kinds`, `menu-kinds`) passes 61/61, both
-    with the engine and with `--text%`. The full sweep was not run.
+    Results, both with the engine and with `--text%`:
+    - at `83a1c74`, the named set passes 61/61 (`docling-*`, `doc-style`, `recovery*`, `text-engine-*`,
+      `md-engine*`, `table-docling`, `docx-*`, `extension-api`, `toolbar-kinds`, `menu-kinds`);
+    - a second set of 23 that reach Docling, comments, find, the outline, export, menus or the seams passed 22.
+      `seam-test` found `'measure-changed` in the hook table with nothing running it (the old page ran it).
+      The entry is removed from `hook-names.rkt`. `frame.rkt`'s listener for it is now never called; it is E2's
+      file, so it is left for E2 or G. `seam-test` and `extension-api` then pass;
+    - `rackmac-text/tests` pass under `raco test`.
+
+    The full sweep was not run.
   - *Visual check.* `tools/docling-render.rkt` draws the engine page. Against `1ec73b3`'s `text%` render, the
     2305.03393 page and the formatting fixture read the same, with small differences: a smaller top inset, lines
     about 3 px taller, a slightly deeper bullet indent, and the caret drawn in renders.
-  - *Left for later:*
+  - *Regressions against the `text%` page:*
     - superscript and subscript sit on the baseline (only their size changes);
-    - open pages are not redrawn when the style sheet changes (they are on the next edit or rerender);
+    - open pages are not redrawn when the style sheet changes (they are on the next edit or rerender).
+  - *Left for later:*
     - the spacing differences above;
     - the design docs still describe the snips (history; reword them in G).
-  - *Unverified:* the live app was not driven, so no keystrokes, clicks or scrolling in a real window were tested.
-    Only tests and headless renders back this up.
+  - *Unverified:* the live app was not driven. The real mouse path is untested: the tests call the view's
+    `click-replace!` directly. Tables, pictures and key-value regions are now one replace from the item's head, so
+    a click, the caret and selection around them in a real window need a look before the engine counts as
+    "working". Keystrokes and scrolling in a real window were not tried either; only tests and headless renders
+    back this up.
 - **G5, the mirrors.** The tab's `text%` stops holding a copy: `lang-docx.rkt` (derived locked text),
   `basic-document.rkt`'s and `lang-plain-text.rkt`'s save-as fallback (a target that is not a `text%`),
   `docx-document.rkt`'s text methods read the model, `buffer-caret.rkt`'s `buffer-text` loses its `text%` branch.
