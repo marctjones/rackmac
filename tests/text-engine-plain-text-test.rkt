@@ -427,7 +427,7 @@
 
 (define-runtime-path lang-plain-text-module "../rackmac/lang-plain-text.rkt")
 (define-runtime-path settings-module "../rackmac/settings.rkt")
-(test-case "RACKMAC_TEXT_ENGINE turns the setting's default on, for an engine-on sweep (tools/sweep.rkt --engine)"
+(test-case "the engine is the default for plain text; RACKMAC_TEXT_ENGINE=0 turns it off (tools/sweep.rkt --text%)"
   (define (default-with v)
     (define env (environment-variables-copy (current-environment-variables)))
     (environment-variables-set! env #"RACKMAC_TEXT_ENGINE" (and v (string->bytes/utf-8 v)))
@@ -438,6 +438,6 @@
            (system* (find-executable-path "racket") "-e"
                     (format "(require (file ~s) (file ~s)) (display (setting-ref 'text-engine-plain-text))"
                             (path->string lang-plain-text-module) (path->string settings-module))))))))
-  (check-equal? (default-with #f) "#f")
+  (check-equal? (default-with #f) "#t")
   (check-equal? (default-with "0") "#f")
   (check-equal? (default-with "1") "#t"))

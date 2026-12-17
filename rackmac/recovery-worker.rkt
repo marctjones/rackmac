@@ -9,14 +9,14 @@
 ;;     Opens <path> (creating it if it doesn't exist yet), inserts <text>, waits for the
 ;;     autosave timer to write a snapshot, prints "autosaved <kind>" and blocks -- so the test can
 ;;     send SIGKILL to this very process mid-block, exactly like a real crash. <kind> is "engine"
-;;     for a tab in the new text engine (RACKMAC_TEXT_ENGINE=1 and a plain-text file), else "text".
+;;     for a tab in the new text engine (a plain-text file, the default; RACKMAC_TEXT_ENGINE=0 turns it off), else "text".
 ;;   racket rackmac/recovery-worker.rkt recover
 ;;     Restores every snapshot found under RACKMAC_HOME's recovery/ directory (as the real
 ;;     launch dialog would with every document checked) and prints each restored document's
 ;;     text, framed by markers that survive an embedded newline, after a line naming its kind.
 ;;
 ;; The engine's Language (lang-plain-text.rkt) is loaded, as app.rkt loads it, so with
-;; RACKMAC_TEXT_ENGINE=1 a plain-text file opens in the new engine here too; text goes in and comes
+;; the engine on (the default) a plain-text file opens in the new engine here too; text goes in and comes
 ;; out through the document, never the tab's (empty, locked) text%.
 (require "no-front.rkt")
 ;; `void`d because a script run directly by `racket file.rkt` (unlike a required module)

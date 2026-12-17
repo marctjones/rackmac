@@ -16,8 +16,24 @@ view over the tab's text and its structure field; D5 is split into D5a and D5b (
 **The owner set the order of development on 2026-12-16:** first come the pieces that put Rackmac's own text engine
 in place of `text%` across the code base. Feature work that does not move a reader, a view or a document onto the
 engine comes after it, unless it is a fix for lost text, a crash or a broken build. When a lead chooses the next
-piece, it takes the first unblocked row below. Each piece still runs its own tests with the engine on and off
-(`racket tools/sweep.rkt [--engine]`), and the lead runs both sweeps after each merge.
+piece, it takes the first unblocked row below.
+
+**Switch as soon as it is usable; no trial period, no backwards compatibility (owner, 2026-12-16, later the same
+day).** The owner's words: "switch to the new text engine as soon as we think it is usable so we can fix the bugs as
+we go along and not worry about backwards compatibility... Just switch when we have the MVP... no backwards
+compatibility." So:
+- **No week-long gate.** The owner's week in the engine (#541) no longer gates anything; the owner uses the engine
+  day to day once a kind of file switches, and bugs are filed and fixed as they turn up.
+- **Each kind of file switches when its MVP is merged**, by making the engine its default (the lead's call, said in
+  the merge). Its `text%` path is then deleted soon after, not kept working: no piece spends effort keeping a
+  switched kind working on `text%`, and no setting is kept to go back.
+- **The MVPs:** *plain text*: **switched 2026-12-16** (default on in `lang-plain-text.rkt`; printing and zoom are
+  missing until G1). *Markdown*: F1 (styles, tables in mono), F3 (checkboxes, links) and G3 (Enter continuing lists,
+  Tab in tables, the Format commands) merged; F2 (folds) and the rest follow on the engine. *Code files*: E1.
+  *Tabs the app makes itself* (Compare, templates, Messages): G2. *The CSV grid*: D5b part 2.
+- **Tests:** `racket tools/sweep.rkt` now runs with the engine on (the default); `--text%` runs what is still on
+  `text%`, only while something is. A piece tests the engine path; it does not add tests for a switched kind's
+  `text%` path, and it may delete them.
 
 | Order | Piece | Why it is on the path | Can start |
 |---|---|---|---|
@@ -27,7 +43,7 @@ piece, it takes the first unblocked row below. Each piece still runs its own tes
 | 2 | **#558**: D1's follow-ups (filters that rewrite edits; a refused edit group restores markers) | every edit as a transaction (§2.5 item 2) | after D5a (`api.rkt`) |
 | 3 | ~~**G-map**~~ done 2026-12-16: the map is `docs/TEXT-ENGINE-DESIGN.md` §8 "Wave G map" (48 modules, one row each; 23 more modules call `text%` methods without naming it) | it found the unowned pieces below: G1, G2, G3, F5b, G5 | done |
 | 3 | **G2** _(to file)_: generated tabs and direct sends: `new-buffer!` can make an engine tab; Compare, the Pollen note, Scribble's newline, templates, recovery, Show Definition, projection commands, the annotation panel and `patch.rkt`'s `apply-edits!` go through the seam (`editor.rkt`, `patch.rkt`, `compare.rkt`, `lang-pollen.rkt`, `lang-scribble.rkt`, `templates.rkt`, `recovery.rkt`, `show-definition.rkt`, `projection-commands.rkt`, `annotation-panel.rkt`) | Phase 3 claims a file by path, but 13 callers of `new-buffer!` always make a `text%`; `apply-edits!` writes into an engine tab's empty `text%`. Sonnet for the seam calls, Opus for `new-buffer!` and `recovery.rkt` | the seam calls now; `new-buffer!` after the lead's call on #541 |
-| 3 | **G3** _(to file)_: Markdown's editing commands through the seam (`md-doc.rkt`, `md-links.rkt`, `md-lists.rkt`, `md-tables.rkt`, `md-view.rkt`). Sonnet | F1 to F3 name styles, folds and checkboxes, not these commands; done first, they make F smaller and work on both engines | now; not beside F1 to F3 (`md-view.rkt`) |
+| 3 | **G3** _(to file; now part of Markdown's MVP: engine only, no `text%` parity needed)_: Markdown's editing commands through the seam (`md-doc.rkt`, `md-links.rkt`, `md-lists.rkt`, `md-tables.rkt`, `md-view.rkt`). Sonnet | F1 to F3 name styles, folds and checkboxes, not these commands; done first, they make F smaller and work on both engines | now; not beside F1 to F3 (`md-view.rkt`) |
 | 3 | **E1**: code files on the engine (coloring as `mark` decorations, off the GUI thread) | the largest set of tabs after plain text; with it, Scribble, Pollen and text-first files can follow | now |
 | 3 | **E3**: one-line text fields on the engine's state. **By the Wave G map, already delivered in effect** (`field-model.rkt` is a `rackmac-text` state and `text-field-control%` is what Settings, the pickers and library search use; #536); close it, or narrow it to "the engine's single-line view replaces the field's drawing" | no native `text-field%` is left in the code | closed unless narrowed |
 | 4 | **E2**: splits, two views of one state; the current view replaces the global current buffer | §2.5 item 4; D3's design is merged | now; not beside E4 (`frame.rkt`) |
@@ -43,10 +59,9 @@ the Library index API with Tags as an extension, were started on 2026-12-16 at t
 stopped); the `.docx`, Docling, Pollen and tabular feature issues; the v0.4 to v0.7 issues that touch neither the
 engine nor a reader of it.
 
-**The one gate no session can pass: the owner's week in the engine (#541).** §2.4's longest chain runs through it,
-and Phase 3 is not done until it ends. **Decided (owner, 2026-12-16, Part 3 question 11): Wave F starts now** behind
-Settings → Experimental: F0 now, F1 to F3 after it. Only *making the engine the default for Markdown* waits on the
-week (and on Wave F's own "done when").
+~~**The one gate no session can pass: the owner's week in the engine (#541).**~~ **Removed (owner, 2026-12-16):**
+there is no gate on the owner's use. Wave F runs now (Part 3 question 11), and Markdown switches to the engine by
+default as soon as its MVP (above) is merged; the owner's daily use from then on is how its bugs are found.
 
 ## The short version
 
@@ -587,7 +602,9 @@ Nothing below was guessed in the plan above; where the plan needed an answer it 
    preset's 63 issues were closed as not planned on 2026-10-19 and it was removed from the roadmap, `afc2ee3`;
    `docs/UI-DESIGN.md` §0 and `docs/REPLAN.md` §8 still mention a "v0.8 preset" too). DESIGN.md §1 says surfaces are "drawn by native controls" and describes the core
    as "buffers ... and a redisplay loop". Will the owner edit them, or approve wording a session proposes?
-4. **The owner's week in the new engine (#541)** gates Phase 3's end and all of Wave F. Spell check in engine
+4. ~~**The owner's week in the new engine (#541)** gates Phase 3's end and all of Wave F.~~ **Decided (owner,
+   2026-12-16): no gate.** Switch each kind of file as soon as its MVP exists; fix bugs as they come; no backwards
+   compatibility ("Priority path"). The rest of this item is kept as it was written: Spell check in engine
    tabs is on `main` now, so the week need not be spent without it. When does it start: now, or after the live
    checks of §1.5?
 5. **If the real macOS checker crashes on the worker** in the live check (§1.5): #545 is merged (`ff7e4c6`). Does

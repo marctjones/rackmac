@@ -30,16 +30,18 @@
 (define (register-engine-mode! name) (unless (memq name engine-modes) (set! engine-modes (cons name engine-modes))))
 (define (engine-mode-name? name) (and (memq name engine-modes) #t))
 
-;; RACKMAC_TEXT_ENGINE=1 makes the default on, for a test sweep with the engine on for every test
-;; (tools/sweep.rkt --engine; PLAN-2026-12-13 §1.5). A settings file or a test that sets it wins.
+;; On by default since 2026-12-16 (owner: switch each kind of file to the engine as soon as it is
+;; usable and fix what turns up; no long trial, no keeping text% for compatibility; PLAN-2026-12-13
+;; "Priority path"). RACKMAC_TEXT_ENGINE=0 turns the default off, for a sweep of what is left on
+;; text% (tools/sweep.rkt --text%); a settings file or a test that sets it wins.
 (define (engine-default)
   (define v (getenv "RACKMAC_TEXT_ENGINE"))
-  (and v (not (member v '("" "0"))) #t))
+  (not (and v (member v '("" "0")) #t)))
 
 (define-setting text-engine-plain-text
   #:contract boolean? #:default (engine-default) #:category "Experimental"
   #:label "Open plain text in the new text engine"
-  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view. Experimental: Find, spell check and printing do not work there yet. Applies to files opened after it is turned on.")
+  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view (on by default). Printing and zoom do not work there yet. Applies to files opened after it is changed.")
 
 ;; Which Language opens plain text: this one while the preference is on.
 (set-plain-text-claimer!
