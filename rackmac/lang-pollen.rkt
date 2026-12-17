@@ -36,7 +36,11 @@
 (require racket/class
          "mode.rkt" "command.rkt" "editor.rkt" "highlight.rkt" "owner.rkt"
          "pollen-detect.rkt"
-         (only-in "buffer-api.rkt" set-buffer-text!))
+         (only-in "buffer-api.rkt" set-buffer-text!)
+         (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer)
+         ;; loaded first, so Pollen's engine Language is made as Pollen's is registered, under Pollen's
+         ;; bookkeeping (below), and goes when it goes
+         (only-in "lang-code-engine.rkt"))
 (provide pollen-spans highlight-pollen! pollen-lang-line-rx pollen-file-globs
          refresh-pollen-languages! pollen-languages-registered? pollen-note-text)
 
@@ -104,6 +108,11 @@
 (define (pmd-path? p)
   (and p (regexp-match? #rx"[.]pmd$" (path->string p))))
 
+;; In the engine (E1, lang-code-engine.rkt): the same spans, found on the coloring worker over the whole
+;; text, only what changed restyled. Its engine Language is made and taken away with this one.
+(register-code-colorer! 'pollen-mode
+                        (lambda (path) (whole-text-colorer (lambda (s) (pollen-spans s #:markdown? (pmd-path? path))))))
+
 (define (highlight-pollen! t)
   (apply-highlight-spans!
    t (pollen-spans (send t document-text #:keep-positions? #t) #:markdown? (pmd-path? (send t get-path)))))
@@ -124,7 +133,7 @@
     [(and want? (not registered?))
      (parameterize ([current-extension pollen-ext])
        (register-mode! 'pollen-mode
-                       #:label "Pollen"
+                       #:label "Pollen (old editor)"   ; the engine's is "Pollen" (lang-code-engine.rkt)
                        ;; A child of prog-mode so Toggle Comment and the indent commands apply
                        ;; (they are gated on it), but wrapped like prose.
                        #:parent 'prog-mode

@@ -16,13 +16,13 @@
 (define code-keymap (make-keymap 'code))
 
 (define-mode prog-mode
-  #:label "Code"
+  #:label "Code (old editor)"           ; the engine's Languages are its children's (lang-code-engine.rkt)
   #:doc "Parent of programming modes. No line wrapping."
   #:keymap code-keymap
   #:locals '((wrap-lines . #f) (indent-string . "  ")))
 
 (define-mode racket-mode
-  #:label "Racket"
+  #:label "Racket (old editor)"         ; the engine's is "Racket" (lang-code-engine.rkt, E1)
   #:parent 'prog-mode
   #:files '("*.rkt" "*.rktl" "*.ss")             ; *.scrbl is Scribble's (lang-scribble.rkt)
   #:locals '((comment-start . ";"))

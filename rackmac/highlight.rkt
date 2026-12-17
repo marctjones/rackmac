@@ -3,7 +3,8 @@
 ;; modified flag is restored, so highlighting never shows up as an edit.
 (require racket/class racket/gui/base racket/list racket/string
          syntax-color/racket-lexer "theme.rkt" "doc-text.rkt")
-(provide highlight-racket! highlight-markdown! clear-highlight! apply-highlight-spans!)
+(provide highlight-racket! highlight-markdown! clear-highlight! apply-highlight-spans!
+         racket-token-key)
 
 (define (delta-for key)
   (define d (make-object style-delta%))
@@ -45,6 +46,18 @@
                   "define-mode" "else")])
     (values s #t)))
 
+
+;; The key racket-lexer's token gets: what both editors color (a text% tab here, an engine tab through
+;; the coloring worker: lang-code-engine.rkt's colorer for racket-mode).
+(define (racket-token-key lexeme type)
+  (case type
+    [(comment sexp-comment) 'comment]
+    [(string) 'string]
+    [(constant hash-colon-keyword) 'constant]
+    [(error) 'error]
+    [(symbol) (and (string? lexeme) (hash-ref racket-forms lexeme #f) 'keyword)]
+    [else #f]))
+
 (define (highlight-racket! t)
   (define text (text-source t #:keep-positions? #t))
   (with-styling t
@@ -55,14 +68,7 @@
       (let loop ()
         (define-values (lexeme type paren start end) (racket-lexer in))
         (unless (eof-object? lexeme)
-          (define key
-            (case type
-              [(comment sexp-comment) 'comment]
-              [(string) 'string]
-              [(constant hash-colon-keyword) 'constant]
-              [(error) 'error]
-              [(symbol) (and (hash-ref racket-forms lexeme #f) 'keyword)]
-              [else #f]))
+          (define key (racket-token-key lexeme type))
           (when (and key start end)
             (send t change-style (delta-for key) (sub1 start) (sub1 end)))
           (loop))))))
