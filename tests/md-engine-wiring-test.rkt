@@ -11,7 +11,9 @@
          "../rackmac/md-view-commands.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/library/drop-link.rkt" insert-dropped-link!)
-         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring)
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring call-with-edit-group)
+         (only-in "../rackmac/buffer.rkt" large-file-threshold)
+         (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac/text-engine/md-engine-view.rkt")
 
 (setting-set! 'text-engine-markdown #t #:save? #f)
@@ -66,4 +68,39 @@
   (define b (open-note! "drop.md" "Start\n"))
   (check-true (insert-dropped-link! b other 6))
   (check-equal? (text-of b) "Start\n[Other note.md](Other%20note.md)")
+  (kill-buffer! b))
+
+;; The engine note's text is in the engine's state, not the tab's text%, so "long" is measured there.
+(test-case "a long engine note opens in Source and says why"
+  (define said '())
+  (define (spy s) (set! said (cons s said)))
+  (add-hook! 'echo spy)
+  (define b (parameterize ([large-file-threshold 1000])
+              (open-note! "long.md" (string-append "# Long\n\n" (make-string 3000 #\x) "\n"))))
+  (remove-hook! 'echo spy)
+  (check-eq? (send b get-mode) markdown-engine-mode-name)
+  (check-eq? (engine-markdown-view (engine-markdown-note b)) 'source)
+  (check-true (parameterize ([large-file-threshold 1000]) (markdown-long-note? b)))
+  (check-true (for/or ([s said]) (regexp-match? #rx"long note, so it opens as Markdown source" s))
+              "the message names why it opened in Source")
+  (check-false (markdown-long-note? b) "under the usual threshold it is not long")
+  (kill-buffer! b))
+
+;; The engine refuses a view switch inside an edit group; nothing may then say the view changed.
+(test-case "a view switch the engine refuses leaves the recorded view, the label and the hook alone"
+  (define b (open-note! "refused.md" "# Title\n\nSome words.\n"))
+  (define d (engine-markdown-note b))
+  (define changed 0)
+  (define (count! _b) (set! changed (add1 changed)))
+  (add-hook! 'markdown-view-changed count!)
+  (call-with-edit-group (lambda () (set-markdown-view! b 'source)) b)
+  (check-eq? (engine-markdown-view d) 'formatted "the engine did not switch")
+  (check-eq? (markdown-view b) 'formatted "nor is a switch recorded")
+  (check-equal? (markdown-view-label b) "Formatted")
+  (check-equal? changed 0 "no markdown-view-changed")
+  (set-markdown-view! b 'source)
+  (check-eq? (engine-markdown-view d) 'source "outside a group it switches")
+  (check-eq? (markdown-view b) 'source)
+  (check-equal? changed 1)
+  (remove-hook! 'markdown-view-changed count!)
   (kill-buffer! b))

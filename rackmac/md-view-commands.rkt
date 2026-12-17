@@ -34,7 +34,7 @@
 
 ;; A long note opened in Source (md-view.rkt) says why, after open-file!'s own large-file note.
 (define (explain-long-note b)
-  (when (and (markdown-document? b) (send b large?) (eq? (markdown-view b) 'source))
+  (when (and (markdown-document? b) (markdown-long-note? b) (eq? (markdown-view b) 'source))
     (message "~a is a long note, so it opens as Markdown source. View > Show Markdown Source switches it to the formatted view."
              (send b get-name))))
 (add-hook! 'after-open-file explain-long-note)

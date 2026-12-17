@@ -19,7 +19,7 @@
 (provide markdown-view set-markdown-view! markdown-view-label
          markdown-highlight! markdown-view-enable! markdown-view-disable!
          view-memory-enabled? enable-markdown-view-memory! remember-markdown-view!
-         markdown-engine-view-open!)
+         markdown-engine-view-open! markdown-long-note?)
 
 (define views '(formatted source))
 
@@ -79,6 +79,12 @@
   (send b local-set! 'markdown-view view)
   (apply-view-locals! b view))
 
+;; Is note b long enough to open in Source? An engine note is measured in the engine's state: the
+;; tab's text% holds no copy of its text, so text%'s `large?` would always say no.
+(define (markdown-long-note? b)
+  (define d (engine-markdown-note b))
+  (if d (> (engine-markdown-length d) (large-file-threshold)) (send b large?)))
+
 ;; A Markdown note in the engine, once its document is attached (lang-markdown-engine.rkt's load and
 ;; new-tab): the same choice as markdown-view-enable!, set on the engine's view field. Source there is
 ;; the engine's own decoration set (md-engine-styles.rkt); no text% locals are shadowed.
@@ -87,7 +93,7 @@
   (when d
     (define view
       (cond [(memq (send b local-ref 'markdown-view #f) views) => car]
-            [(> (engine-markdown-length d) (large-file-threshold)) 'source]
+            [(markdown-long-note? b) 'source]
             [(remembered-view b)]
             [else (setting-ref 'markdown-default-view)]))
     (send b local-set! 'markdown-view view)
@@ -113,9 +119,10 @@
   (unless (memq view views) (raise-argument-error 'set-markdown-view! "(or/c 'formatted 'source)" view))
   (define d (engine-markdown-note b))
   (cond
-    [d (unless (eq? view (markdown-view b))
+    ;; The engine refuses a switch inside an edit group (md-engine-view.rkt): then nothing is
+    ;; recorded, so the status segment and View's checkmark keep saying what is drawn.
+    [d (when (and (not (eq? view (markdown-view b))) (set-engine-markdown-view! d view))
          (send b local-set! 'markdown-view view)
-         (set-engine-markdown-view! d view)
          (remember-markdown-view! b)
          (run-hook 'markdown-view-changed b))]
     [else (set-text%-markdown-view! b view)]))
