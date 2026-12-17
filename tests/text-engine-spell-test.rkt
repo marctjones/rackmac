@@ -496,6 +496,29 @@
   (check-false (engine-spell-doc b))
   (close! b))
 
+(for ([w (in-list '("zqxva" "zqxvb" "zqxvc" "zqxvd" "zqxve"))]) (hash-set! bad w #t))   ; own words: earlier Learn tests remove some of the others
+(test-case "a Markdown note in the engine: code spans, code blocks and link targets are not checked, prose is (F4)"
+  (set! counter (add1 counter))
+  (define p (build-path dir (format "note-~a.md" counter)))
+  (define src
+    (string-append "A zqxva sentence with `zqxvb` code.\n\n"
+                   "```\nzqxvc block\n```\n\n"
+                   "See [the zqxvd](zqxvc-file.md) and http://zqxve.example.\n"))
+  (call-with-output-file p (lambda (o) (write-string src o)) #:exists 'truncate)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (cond
+    [(not (engine-document-of b))
+     (void)]                       ; RACKMAC_TEXT_ENGINE=0 (sweep --text%): the tab is a text% one
+    [else
+     (send (engine-document-of b) set-position (string-length src))
+     (settle! b)
+     (check-equal? (flagged b) '("zqxva" "zqxvd") "prose is flagged; code, a code block, a link target, a URL are not")
+     (check-equal? (map (lambda (r) (send (engine-document-of b) document-text (car r) (cdr r)))
+                        (engine-check-document! b))
+                   '("zqxva" "zqxvd") "Check Document Now masks them too")])
+  (close! b))
+
 ;; ---- the real checker, on the worker -----------------------------------------------------------------
 
 (test-case "macOS's NSSpellChecker on the worker: a 280 KB note checked while the GUI thread keeps running (skipped elsewhere)"

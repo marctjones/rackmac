@@ -22,7 +22,7 @@
 ;; whether this is the job's last batch. cancelled: a box, #t to stop at the next chunk.
 ;; done: a semaphore posted once the last batch is posted.
 (struct spell-job (text regions misspellings mask ignored? post! cancelled done))
-(define (make-spell-job text regions #:misspellings misspellings #:mask [mask values]
+(define (make-spell-job text regions #:misspellings misspellings #:mask [mask (lambda (s) s)]
                         #:ignored? [ignored? (lambda (w) #f)] #:post! post!)
   (spell-job text regions misspellings mask ignored? post! (box #f) (make-semaphore 0)))
 
@@ -49,6 +49,10 @@
 ;; Checks the job's regions, a chunk at a time, posting a batch about every batch-ms and the last
 ;; one at the end (also when cancelled or when the checker raises: the job always ends). Runs in
 ;; the calling thread: the worker's, or the GUI thread's for Check Document Now.
+;; mask takes the chunk and the chunk's offset in the text (a one-argument mask ignores it).
+(define (mask-chunk mask s start)
+  (if (procedure-arity-includes? mask 2) (mask s start) (mask s)))
+
 (define (run-spell-check job #:yield? [yield? #t])
   (define t (spell-job-text job))
   (define post! (spell-job-post! job))
@@ -67,7 +71,7 @@
              [c (in-list (chunks t (car r) (cdr r)))])
         (when (unbox (spell-job-cancelled job)) (stop (void)))
         (define s (text-ref-string t (car c) (cdr c)))
-        (for ([m (in-list ((spell-job-misspellings job) ((spell-job-mask job) s)))]
+        (for ([m (in-list ((spell-job-misspellings job) (mask-chunk (spell-job-mask job) s (car c))))]
               #:unless ((spell-job-ignored? job) (substring s (car m) (cdr m))))
           (set! found (cons (cons (+ (car c) (car m)) (+ (car c) (cdr m))) found)))
         (set! done-regions (if (and (pair? done-regions) (= (cdr (car done-regions)) (car c)))
