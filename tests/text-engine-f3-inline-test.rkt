@@ -399,3 +399,37 @@
   (define plain (new text-view% [parent hidden] [doc (make-shared-doc (make-engine-state link-text))] [font font]
                      [fixed-size (cons 700 500)]))
   (check-false (engine-follow-link! plain (pos-of "example.com")) "no Markdown structure"))
+
+;; ---- hover (md-links-test's hover case, on the engine) ---------------------------------------------
+
+(test-case "hovering a link names its target in the status line once; moving off or leaving clears it"
+  (define v (md-view (md-doc link-text)))
+  (define (xy-of pos)
+    (or (for*/first ([y (in-range 0 300 2)] [x (in-range 0 700 2)] #:when (= (send v position-at x y) pos)) (cons x y))
+        (error 'xy-of "no point for ~a" pos)))
+  (define (move! pos)
+    (define xy (xy-of pos))
+    (send v on-event (new mouse-event% [event-type 'motion] [x (car xy)] [y (cdr xy)])))
+  (define said '())
+  (define (spy s) (set! said (cons s said)))
+  (add-hook! 'echo spy)
+  (move! (pos-of "example.com"))
+  (move! (pos-of "example.com"))                      ; the same link: named once
+  (move! (pos-of "Read"))
+  (move! (pos-of "exhibit]"))
+  (send v on-event (new mouse-event% [event-type 'leave]))
+  (remove-hook! 'echo spy)
+  (define hint (if (eq? (system-type) 'macosx) "⌘-click" "Ctrl+click"))
+  (check-equal? (reverse said)
+                (list (format "https://example.com  (~a to open)" hint) ""
+                      (format "docs/exhibit.pdf  (~a to open)" hint) "")
+                "md-links' format; off a link and on leaving, cleared"))
+
+(test-case "the hover handler asks for a hand over a link only while Command is held"
+  (define v (md-view (md-doc link-text)))
+  (define cmd (if (eq? (system-type) 'macosx) 'command 'control))
+  (check-eq? (engine-link-hover v (pos-of "example.com") (list cmd)) 'hand)
+  (check-false (engine-link-hover v (pos-of "example.com") '()) "no modifier: the I-beam")
+  (check-false (engine-link-hover v (pos-of "example.com") '(shift)))
+  (check-false (engine-link-hover v (pos-of "Read") (list cmd)) "not over a link")
+  (check-false (engine-link-hover v #f (list cmd)) "the pointer left"))

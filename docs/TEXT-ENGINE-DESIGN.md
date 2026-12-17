@@ -2444,7 +2444,7 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   `buffer%`'s `link-click-at!` does, so `md-links-open.rkt` opens it: a note in Rackmac, a wiki link by the
   Library's titles, a file in its default app, a URL in the browser, "Can't find …" for a missing one. No
   link there, no tab for the view, or no Markdown structure: `#f`, and the click places the caret.
-  *Tests:* `tests/text-engine-f3-inline-test.rkt` (25 cases, headless, the links through a real tab opened
+  *Tests:* `tests/text-engine-f3-inline-test.rkt` (27 cases, headless, the links through a real tab opened
   with the setting on, `open-externally` parameterized). Ported from `checkbox-test.rkt`: the states, the
   text untouched and out of undo, Right and Left over a box, the key-by-key walk (Right, Shift-Left,
   Option-arrow, every caret and selection set), no Backspace or Delete leaves part of a marker, Backspace
@@ -2453,28 +2453,29 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   the Markdown, typing a task makes a box and breaking the item takes it away, the boxes' colors light and
   dark. From `md-links-test.rkt`: the link under a position, ⌘-click on a web link (caret kept), a plain
   click, a relative `.md` link, a wiki link, a file and a missing file, ⌘-click away from a link.
-  `tests/text-engine-f0-view-test.rkt`'s helper now installs Markdown's provider as a tab does (F1 will need
-  the same once its styles read the structure), and its checkbox specs are `'(checkbox open)` and
+  `tests/text-engine-f0-view-test.rkt`'s helper now installs Markdown's provider as a tab does (F1's styles
+  read it too), and its checkbox specs are `'(checkbox open)` and
   `'(checkbox done)`. Window renders (light and dark) are in the session notes, `f3-images/`.
   *Measured* (a dense variant of the 300 KB note with 3,825 boxes and pictures, on a machine busy with a test
   sweep): a keystroke mid-note costs the same with and without the field, within the noise; the whole-tree
   read when Markdown's provider is installed adds about 25 ms at 300 KB and 150 to 280 ms at 3 MB (12,795
   picture leaves parsed).
+  *After F0b (merged with main at 05bd7b2):* `(register-style-source! 'md-inline 'none #:kinds '(replace
+  widget))`, so the view never sweeps the field for text styles and the layout skips it for marks and line
+  decorations. *Hover:* `set-view-hover-handler!` is set to `engine-link-hover`, which runs the `'echo`
+  message as `buffer%`'s `link-hover-at!` does ("target  (⌘-click to open)", Ctrl+click off the Mac), once
+  per link, "" when the pointer moves off a link or leaves the view, and asks for the hand cursor over a link
+  while Command (Ctrl off the Mac) is held. Command-click is Ctrl off the Mac in F0b's view. The checkbox
+  click returns plain edits, which F0b's click results still take; the draw functions use only
+  `ui/gfx.rkt`, so they run on F0b's PDF and printer surfaces unchanged. Two more tests: the hover message
+  through the view's motion and leave events, and the handler's cursor with and without Command.
   *Not done here, for the core or another piece:*
-  (1) **hover** (the status line naming a link's target, and the pointer over it while Command is held):
-  `view.rkt` has no hover route; asked of F0b as `set-view-hover-handler!` called with `(view pos-or-#f)` on
-  motion and leaving, which F3 would set to run the `'echo` message as `buffer%`'s `link-hover-at!` does.
-  (2) **Mark Done (⇧⌘U)** does nothing on an engine tab (checked: the text is unchanged); the Markdown
-  commands on the engine are Wave G's. (3) The **strike and dimmed text** of a cancelled item are the
-  `task-cancelled` role (F1) and a strike style (F1's `mark-style.rkt` or the core). (4) The Source view and
-  Ctrl+click on Windows: the engine has no Source view yet (F1), and the view's route reads only Command.
-  (5) Optional, core: `make-engine-state … #:kind 'markdown` could start on Markdown's provider, so tools and
-  tests need not switch it and no first frame is drawn before `structure-install.rkt` runs.
-  *When F0b (`claude/blissful-herschel-6da779`) and F3 are both on `main`:* add
-  `(register-style-source! 'md-inline 'none)` after F3's `register-engine-extension!` (the field holds no
-  text-style marks; unregistered, its set changing on every edit makes F0b's view sweep every text-style mark
-  each keystroke). F3's checkbox click returns plain edits, which F0b's click results still take as before;
-  its draw functions use only `ui/gfx.rkt`, so they run on F0b's PDF and printer surfaces unchanged.
+  (1) **Mark Done (⇧⌘U)** does nothing on an engine tab (checked: the text is unchanged); the Markdown
+  commands on the engine are Wave G's. (2) A cancelled item's text is dimmed (F1's `task-cancelled`) but not
+  struck through. (3) The Source view (F1). (4) Optional, core: `make-engine-state … #:kind 'markdown` could
+  start on Markdown's provider, so tools and tests need not switch it and no first frame is drawn before
+  `structure-install.rkt` runs. (5) The arrow cursor over a checkbox (`view.rkt`'s hover comment mentions
+  it); the pointer there is the I-beam.
 
 
 The new capabilities arrive in this order: markers (Phase 0, partly; Phase 1), splits and several cursors (Phase 3), folds

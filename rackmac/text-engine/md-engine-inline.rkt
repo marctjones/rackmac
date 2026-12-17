@@ -33,10 +33,11 @@
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "../md-links.rkt" link-target-at)
          (only-in "../hook.rkt" run-hook)
+         (only-in "../platform.rkt" mac?)
          (only-in "../editor.rkt" all-buffers)
          (only-in "../document-view.rkt" buffer-document))
 (provide md-inline-extension md-inline-field image-size-cache-clear!
-         state-checkboxes state-images engine-link-at engine-follow-link! view-tab)
+         state-checkboxes state-images engine-link-at engine-follow-link! engine-link-hover view-tab)
 
 ;; ---- what the structure holds ----------------------------------------------------------------------
 
@@ -152,6 +153,9 @@
 (define md-inline-extension
   (list md-inline-field (decoration-provider 'md-inline (lambda (s) (inl-set (state-field-ref s md-inline-field))))))
 (register-engine-extension! 'markdown 'md-inline md-inline-extension #:priority 210)
+;; F0b: the field holds no text-style marks, only checkboxes (replace) and pictures (widget), so the
+;; view never sweeps it for styles and the layout skips it when gathering marks and line decorations.
+(register-style-source! 'md-inline 'none #:kinds '(replace widget))
 
 ;; For tests and tools: (list from to state) per checkbox, (list pos dest) per image, in order.
 (define (state-checkboxes s)
@@ -283,3 +287,16 @@
   (and b (begin (run-hook 'follow-link b target) #t)))
 
 (set-view-command-click-handler! engine-follow-link!)
+
+;; Hover (md-links.rkt's link-hover-at! on text%): the status line names the link under the pointer,
+;; once per link, and clears when the pointer leaves it; with Command held (Ctrl off the Mac) the
+;; pointer over a link is a hand.
+(define hovered (make-weak-hasheq))   ; view -> the target last named, or #f
+(define (engine-link-hover view pos mods)
+  (define target (and pos (engine-link-at (shared-doc-state (send view get-doc)) pos)))
+  (unless (equal? target (hash-ref hovered view #f))
+    (hash-set! hovered view target)
+    (run-hook 'echo (if target (format "~a  (~a to open)" target (if (mac?) "⌘-click" "Ctrl+click")) "")))
+  (and target (memq (if (mac?) 'command 'control) mods) 'hand))
+
+(set-view-hover-handler! engine-link-hover)
