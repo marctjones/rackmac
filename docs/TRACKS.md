@@ -1,11 +1,20 @@
 # Parallel tracks: status board
 
-_Updated 2026-12-17 by the lead session. Read "Start here" first; each track's design
+_Updated 2026-12-17 by the wave 3 lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3 planned 2026-12-17 (new lead session; `main` at `55fd3c0`, not pushed):** #584 and G, in
+  PLAN-2026-12-13's "Wave 3: #584 and G" (inventory, entry points, decisions, done commands, briefs). Seven pieces:
+  **#584**, **T1** and **T2** (the 96 test files off the old editor) side by side; then one at a time **G6** (entry
+  points closed, the engine Languages take the old names, the switch and `--text%` go, a tripwire in `buffer%`),
+  **G7** (the old editor's code deleted), **G8** (`buffer%` stops being a `text%`; #592), **G9** (comments, the done
+  check). Found while planning: Docling's `give-back-text!` and the table's `show-as-text!` still put text into the
+  tab's `text%` on live paths (G6 gives them an engine target). **Not started:** this lead session was started by
+  another session while the owner works over Remote Control, and the app refuses its session starts; the owner
+  starts the pieces from the desktop app (or a session they opened) with the briefs in the plan.
 - **Wave 2 (G5) merged 2026-12-17 (lead, owner's yes, `2200191`):** a `.docx` tab keeps no `text%` mirror; its
   document claims `own-text`, so word count, the Library index, extensions and PDF export read the model, and
   `reproject!` runs `'text-changed` itself. Swept: 203 of 204 both ways (`panel-chrome-test`, #540). Left for G: the
