@@ -17,9 +17,9 @@
                   buffer-length buffer-substring)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
-         (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view)
+         (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view md-styles-build-count)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-note engine-markdown-view)
-         (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-marks)
+         (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
          "../rackmac-text/main.rkt")
 
 (setting-set! 'text-engine-plain-text #t #:save? #f)   ; on under --text% too: plain text always splits
@@ -39,7 +39,14 @@
 (define (enabled? name) (command-enabled? (find-command name)))
 (define (text-of b) (buffer-substring 0 (buffer-length b) b))
 (define (history-node d) (history-current (state-history (send d get-state))))
-(define (focus! v) (send v on-focus #t) (pump 2))   ; focus moving into a pane, as the window does it
+;; A pane activated as a click does it: a real button-down through the view's on-event (the middle
+;; button, which places no caret, so each test sets the caret it means). on-focus is checked once below.
+(define (focus! v) (send v on-event (new mouse-event% [event-type 'middle-down] [x 10] [y 10])) (pump 2))
+;; Transactions dispatched on d's shared document from now on (a list, newest first, in a box).
+(define (watch-dispatches d)
+  (define seen (box '()))
+  (doc-watch! (send d get-shared-doc) (lambda (old new tr) (set-box! seen (cons tr (unbox seen)))))
+  seen)
 (define (caret-of v) (send v get-caret))
 (define (selection-of v) (call-with-values (lambda () (send v get-selection)) cons))
 
@@ -60,6 +67,9 @@
   (define-values (b d top bottom) (open-split! "two.txt" "Alpha beta gamma.\nDelta epsilon.\n"))
   (check-equal? (send d get-views) (list top bottom))
   (check-eq? (send d current-view) top "the pane that was there stays the focused one")
+  (send bottom on-focus #t) (pump 2)
+  (check-eq? (send d current-view) bottom "keyboard focus moving into a pane makes it the focused one")
+  (focus! top)
   (check-eq? (current-view) top)
   (check-true (send top active?)) (check-false (send bottom active?))
   (check-equal? (length (send (main-tabs) get-children)) 1 "the tab strip holds one panel")
@@ -230,15 +240,59 @@
   (reload-buffer! b)
   (pump)
   (define d2 (engine-document-of b))
-  (cond
-    [(eq? d2 d) (check-equal? (length (main-panes)) 2 "reloaded in place: still split")
-                (run! 'close-pane)]
-    [else
-     (check-equal? (send d get-views) '() "the old document's panes were released")
-     (check-equal? (length (main-panes)) 1 "the new document shows one pane")
-     (check-eq? (main-document-view) (send d2 current-view))
-     (check-equal? (send (main-tabs) get-children) (list (main-document-view)))])
+  (check-not-eq? d2 d "a reload attaches a new document")
+  (check-equal? (send d get-views) '() "the old document's panes were released")
+  (check-equal? (length (main-panes)) 1 "the new document shows one pane: the split closed with the old one")
+  (check-eq? (main-document-view) (send d2 current-view))
+  (check-equal? (send (main-tabs) get-children) (list (main-document-view)))
+  (check-true (enabled? 'split-view) "and it can split again")
   (check-equal? (text-of b) "After.\n"))
+
+;; ---- an edit group, and hover ------------------------------------------------------------------
+
+(test-case "while an edit group is open the other pane does not take over, and Close Pane waits"
+  (define-values (b d top bottom) (open-split! "group.txt" "one two three\n"))
+  (send d set-position 4)
+  (focus! bottom) (send d set-position 8) (focus! top)
+  (send d begin-edit-sequence)
+  (dynamic-wind
+   void
+   (lambda ()
+  (insert-text "ONE " b)
+  (send bottom on-event (new mouse-event% [event-type 'left-down] [x 10] [y 10]))
+  (send bottom on-event (new mouse-event% [event-type 'left-up] [x 10] [y 10]))
+  (send bottom on-char (new key-event% [key-code #\z]))
+  (check-eq? (send d current-view) top "the switch is refused inside the group")
+  (check-false (send bottom active?))
+  (check-false (enabled? 'close-pane) "Close Pane is dimmed while the group is open")
+  (run! 'close-pane)
+  (check-equal? (length (main-panes)) 2 "and refused when run")
+  (check-false (send d release-one-view! top) "the document refuses to release the active view"))
+   (lambda () (send d end-edit-sequence)))   ; a failed check must not leave the group open
+  (check-equal? (text-of b) "one ONE two three\n" "the refused click and key changed nothing: only the group's edit")
+  (check-equal? (selection-of bottom) '(12 . 12) "the bottom pane's own caret, mapped through the group")
+  (focus! bottom)
+  (check-eq? (send d current-view) bottom "after the group, the switch works")
+  (run! 'close-pane)
+  (check-eq? (send d current-view) top))
+
+(test-case "the pointer over an inactive pane dispatches nothing (a heading's triangle is the active pane's)"
+  (define b (open! "hover.md" "# Heading one\n\nText.\n\n## Heading two\n\nMore.\n"))
+  (define d (engine-markdown-note b))
+  (when d
+    (run! 'split-view)
+    (define-values (top bottom) (apply values (main-panes)))
+    (define seen (watch-dispatches d))
+    (for ([y '(15 20 25 60 90 120)])
+      (send bottom on-event (new mouse-event% [event-type 'motion] [x 120] [y y])))
+    (send bottom on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+    ;; no pump: a hover dispatches at once, and a spell check's result only when the loop yields
+    (check-equal? (unbox seen) '() "no transaction from the inactive pane's hover")
+    (for ([y '(15 20 25 60 90 120)])
+      (send top on-event (new mouse-event% [event-type 'motion] [x 120] [y y])))
+    (check-true (pair? (unbox seen)) "the active pane's hover still shows a heading's triangle")
+    (send top on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops its modifier timer
+    (run! 'close-pane)))
 
 ;; ---- Markdown ----------------------------------------------------------------------------------
 
@@ -275,6 +329,26 @@
        (check-equal? (send v current-text-styles) (state-text-styles (send v get-view-state))
                      "each pane's kept runs are its state's, after an edit and a caret move"))
      (check-eq? (state-md-view (send bottom get-view-state)) 'source)
+     ;; the other pane's view is applied again after every shared change; a change that leaves the
+     ;; parse and the text builds nothing (md-engine-styles.rkt's memo)
+     (define (builds) (md-styles-build-count))
+     (send bottom get-view-state)
+     (define n0 (builds))
+     (send d set-find-marks! '((0 . 2)))                     ; Find's matches: not the text, not the parse
+     (send bottom get-view-state)
+     (check-equal? (builds) n0 "a Find change rebuilt nothing")
+     (send top on-event (new mouse-event% [event-type 'motion] [x 120] [y 15]))   ; the active pane's hover
+     (send top on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+     (send bottom get-view-state)
+     (check-equal? (builds) n0 "nor a heading's hover")
+     (insert-text "x" b)                                      ; an edit: the text changed
+     (send bottom get-view-state)
+     (check-true (> (builds) n0) "an edit builds the other pane's view")
+     (define n1 (builds))
+     (run-hook 'theme-changed)
+     (send d set-find-marks! '())
+     (send bottom get-view-state)
+     (check-true (> (builds) n1) "after a theme change the memo is gone")
      (let ([m (selection-main (editor-state-selection (send bottom get-view-state)))])
        (check-equal? (cons (sel-range-from m) (sel-range-to m)) (selection-of bottom)
                      "the Source pane draws with its own selection (what follows the caret follows its own)"))
@@ -295,13 +369,20 @@
     [else
      (pump 30)
      (define (mark-count) (length (decorations-in (state-code-marks (send d get-state)) 0 (buffer-length b))))
-     (define marks (mark-count))
-     (check-true (> marks 0) "colored")
+     (check-true (> (mark-count) 0) "colored")
      (run! 'split-view)
      (define-values (top bottom) (apply values (main-panes)))
+     ;; a job starts with a request transaction, which puts its token in flight: count those
+     (define started 0)
+     (doc-watch! (send d get-shared-doc)
+                 (lambda (old new tr) (when (and (not (state-code-in-flight old)) (state-code-in-flight new))
+                                        (set! started (add1 started)))))
      (focus! bottom)
+     (send d set-position 13)
+     (insert-text "(define y 2)\n" b)
      (pump 30)
-     (check-equal? (mark-count) marks "the marks were not doubled")
+     (check-equal? started 1 "one edit, one coloring job: the second view started none")
+     (check-false (state-code-in-flight (send d get-state)) "and it finished")
      (check-equal? (send bottom current-text-styles) (send top current-text-styles) "both panes draw the same colors")
      (run! 'close-pane)]))
 
@@ -316,6 +397,7 @@
   (add-hook! 'echo on-echo)
   (run! 'split-view)
   (remove-hook! 'echo on-echo)
-  (check-equal? (length (main-panes)) (if (engine-document-of b) 1 (length (main-panes))) "not split")
-  (when (engine-document-of b)
-    (check-equal? said "A Docling page can't be split.")))
+  (check-true (and (engine-document-of b) #t) "the page is on the engine, where Split could reach it")
+  (check-true (enabled? 'split-view) "offered, so the refusal is the command's")
+  (check-equal? (length (main-panes)) 1 "not split")
+  (check-equal? said "A Docling page can't be split."))

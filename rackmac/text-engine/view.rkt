@@ -487,26 +487,42 @@
     (define derived-of #f) (define derived #f)
     ;; derive: (shared-state own-selection -> state), made once per shared state and selection (a
     ;; decoration that follows the caret, Markdown's inline markup, then follows this pane's).
+    ;; Made lazily, when the view draws or is read, not on each change: since-derived holds the change
+    ;; sets applied since (newest first), so the text-style runs are carried from the last derived
+    ;; state to the next with their composition, as doc-changed! carries an active view's.
     (define derived-sel #f)
+    (define since-derived '())
     (define (view-state)
       (define s (shared-doc-state doc))
       (cond
         [(not (and own-sel derive)) s]
         [(and (eq? derived-of s) (eq? derived-sel own-sel)) derived]
-        [else (set! derived (derive s own-sel)) (set! derived-of s) (set! derived-sel own-sel) derived]))
+        [else
+         (define d0 derived)
+         (define d1 (derive s own-sel))
+         (define cs (reverse since-derived))
+         (set! derived d1) (set! derived-of s) (set! derived-sel own-sel) (set! since-derived '())
+         (when (and d0 (eq? runs-of d0))
+           (keep-runs! d0 d1 (make-transaction d0 #:changes (if (null? cs) '() (changes-compose* (editor-state-length d0) cs)))))
+         d1]))
     (define/public (active?) (not own-sel))
     (define/public (get-view-state) (view-state))   ; the state this view draws (tests)
     ;; The view becomes inactive, keeping sel (a selection) as its own and drawing (derive s sel).
     (define/public (deactivate! sel [derive* #f])
-      (set! own-sel sel) (set! derive derive*) (set! derived-of #f) (set! derived #f)
+      (set! own-sel sel) (set! derive derive*) (set! derived-of #f) (set! derived #f) (set! since-derived '())
       (invalidate!) (unless fixed-size (refresh)))
     ;; The view becomes active: its own selection, which the document puts in the shared state.
     (define/public (activate!)
       (define sel (or own-sel (editor-state-selection (shared-doc-state doc))))
-      (set! own-sel #f) (set! derive #f) (set! derived-of #f) (set! derived #f)
+      (set! own-sel #f) (set! derive #f) (set! derived-of #f) (set! derived #f) (set! since-derived '())
       (invalidate!)
       sel)
-    (define (activate-for-input!) (when (and own-sel on-activate) (on-activate this)))
+    ;; Before an inactive view acts on input: asks the document to make it active. #t when it is
+    ;; active then; #f when the document refused (an edit group open), and the input is dropped,
+    ;; since an inactive view never dispatches.
+    (define (activate-for-input!)
+      (when (and own-sel on-activate) (on-activate this))
+      (not own-sel))
 
     (define top 0)               ; the start of the top row
     (define top-px 0)            ; how much of the top row is scrolled off, 0 <= top-px < line-h
@@ -942,13 +958,10 @@
       ;; keep the top on the same text: map it through the change, then back to its row's start
       (define c (transaction-changes tr))
       (when (and own-sel (not (changes-empty? c))) (set! own-sel (selection-map own-sel c)))
-      ;; the text-style runs follow the state drawn: for an inactive view with derive, from the
-      ;; derived state before to the one after (tr's changes are theirs too)
+      ;; the text-style runs follow the state drawn: for an inactive view with derive, carried when it
+      ;; is next derived (view-state), with the changes gathered here
       (cond
-        [(and own-sel derive)
-         (define d0 (and (eq? derived-of old) derived))
-         (define d1 (view-state))
-         (when d0 (keep-runs! d0 d1 tr))]
+        [(and own-sel derive) (when (and derived (not (changes-empty? c))) (set! since-derived (cons c since-derived)))]
         [else (keep-runs! old new tr)])
       (unless (changes-empty? c)
         (row-index-map! rows-cache c)
@@ -1063,9 +1076,9 @@
 
     (define/override (on-char e)
       ;; a key activates an inactive pane; the wheel only scrolls it
-      (unless (memq (send e get-key-code) '(wheel-up wheel-down wheel-left wheel-right release))
-        (activate-for-input!))
-      (when (handle-key-event! e) (refresh))
+      (when (or (memq (send e get-key-code) '(wheel-up wheel-down wheel-left wheel-right release))
+                (activate-for-input!))
+        (when (handle-key-event! e) (refresh)))
       ;; Shift or Control pressed or released with the pointer still (Cocoa sends those as key
       ;; events; Command it does not: mods-timer polls for it)
       (when (and hover-xy (not (equal? (event-mods e) hover-mods))) (hover! hover-xy (event-mods e))))
@@ -1090,8 +1103,10 @@
     (define hover-xy #f) (define hover-mods '())
     (define (hover! xy mods)
       (set! hover-xy xy) (set! hover-mods mods)
-      (if (and xy decorated? hover-handler) (start-mods-timer!) (stop-mods-timer!))
-      (define c (and decorated? hover-handler
+      ;; an inactive view (a split's other pane) asks no hover handler: a handler may dispatch (a
+      ;; heading's triangle), and an inactive view never does
+      (if (and xy decorated? hover-handler (not own-sel)) (start-mods-timer!) (stop-mods-timer!))
+      (define c (and decorated? hover-handler (not own-sel)
                      (hover-handler this (and xy (position-at (car xy) (cdr xy))) mods)))
       (define-values (gsp gpos) (if xy (gutter-at (car xy) (cdr xy)) (values #f #f)))
       (show-cursor! (cond [(memq c '(hand arrow ibeam)) c] [gsp 'arrow] [else 'ibeam])))
@@ -1198,8 +1213,11 @@
            (set-selection! a b)]
           [else (set-caret! pos)])))
     (define/override (on-event e)
-      (when (send e button-down?) (activate-for-input!))
       (define-values (w h) (get-client-size))
+      (case (and (send e button-down?) (not (activate-for-input!)) 'refused)
+        [(refused) (void)]
+        [else (on-event* e w h)]))
+    (define (on-event* e w h)
       (case (and (context-click-event? e) 'context-click)
         [(context-click)
          (send this focus)

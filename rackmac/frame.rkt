@@ -477,18 +477,21 @@
   (define b (current-buffer))
   (define doc (buffer-document b))
   (define split (hash-ref splits doc #f))
-  (when split
-    (define box (car split))
-    (define closing (send doc current-view))
-    (define keep (for/first ([v (in-list (send box get-children))] #:unless (eq? v closing)) v))
-    (send doc release-one-view! closing)
-    (hash-remove! splits doc)
-    (send keep reparent tabs)
-    (hash-set! views doc (cons b keep))
-    (set! shown-view keep)
-    (send tabs change-children (lambda (cs) (list keep)))
-    (send doc take-focus!)
-    (run-hook 'status-changed)))
+  (cond
+    [(not split) (void)]
+    [(send doc in-edit-group?) (message "A pane can't be closed while an edit is under way.")]
+    [else
+     (define box (car split))
+     (define closing (send doc current-view))
+     (define keep (for/first ([v (in-list (send box get-children))] #:unless (eq? v closing)) v))
+     (send doc release-one-view! closing)
+     (hash-remove! splits doc)
+     (send keep reparent tabs)
+     (hash-set! views doc (cons b keep))
+     (set! shown-view keep)
+     (send tabs change-children (lambda (cs) (list keep)))
+     (send doc take-focus!)
+     (run-hook 'status-changed)]))
 
 (define-command (split-view)
   #:when (lambda () (and (splittable-document?) (not (current-split))))
@@ -499,7 +502,7 @@
   (split-view!))
 
 (define-command (close-pane)
-  #:when (lambda () (and (current-split) #t))
+  #:when (lambda () (and (current-split) (not (send (current-document) in-edit-group?))))
   #:icon "close"
   #:aliases ("unsplit" "remove split")
   #:help "Close the pane you are in and keep the other."
