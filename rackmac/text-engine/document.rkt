@@ -80,7 +80,7 @@
     (super-new)
     ;; tab: the buffer% this document is attached to. state: the editor-state read from the file.
     ;; wrap?: wrap at the prose measure (a note) or not at all (scrolled sideways).
-    ;; kind: 'plain-text, or 'markdown (a decorated view: Phase 4, F0).
+    ;; kind: 'plain-text, 'markdown (a decorated view: Phase 4, F0) or 'code (decorated: its colors; E1).
     (init-field tab state [wrap? #t] [kind 'plain-text])
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
     (define saved-node (history-current (state-history state)))
@@ -197,7 +197,11 @@
     (define/public (word-wrap?) wrap?)
     (define/public (set-word-wrap! on?)
       (set! wrap? (and on? #t))
-      (when view (send view set-wrapping! wrap? #f)))
+      (when view (if (code?) (send view set-wrapping! #f wrap?) (send view set-wrapping! wrap? #f))))
+    ;; Code (E1, kind 'code: lang-code-engine.rkt): the code face, and wrapped at the view's width or
+    ;; not at all (scrolled sideways), never at the prose measure.
+    (define (code?) (eq? kind 'code))
+    (define (view-font) (if (code?) (engine-view-font #:code? #t #:size font-size) (engine-view-font)))
     ;; seam's set-buffer-text!: the document becomes a read-only page holding exactly str. Not an
     ;; edit: no undo step (the history starts again), unmodified, the caret at the start, locked.
     (define/public (set-text! str)
@@ -468,10 +472,10 @@
     ;; ---- document-view<%> ----
     ;; The appearance or the text size changed (zoom runs 'theme-changed): the view takes the font
     ;; at the size now, and draws its next frame whole.
-    (define (retheme!) (when view (send view set-font! (engine-view-font)) (send view appearance-changed!)))
+    (define (retheme!) (when view (send view set-font! (view-font)) (send view appearance-changed!)))
     (define/public (make-view parent)
-      (set! view (new text-view% [parent parent] [doc sd] [font (engine-view-font)]
-                      [prose? wrap?] [wrap? #f] [on-key route-key]
+      (set! view (new text-view% [parent parent] [doc sd] [font (view-font)]
+                      [prose? (and wrap? (not (code?)))] [wrap? (and wrap? (code?))] [on-key route-key]
                       ;; Markdown (Phase 4, F0): styles, checkboxes and image previews are drawn;
                       ;; an image's path is relative to the note's folder
                       [decorated? (not (eq? kind 'plain-text))]
@@ -493,7 +497,7 @@
     (define/public (paint-pages! dc w h #:margin [m 72])
       (call-with-light-ink
        (lambda ()
-         (paint-state-pages! (st) dc #:font (engine-print-font) #:width w #:height h #:margin m
+         (paint-state-pages! (st) dc #:font (engine-print-font #:code? (code?)) #:width w #:height h #:margin m
                              #:decorated? (not (eq? kind 'plain-text))
                              #:resource-dir (let ([p (send tab get-path)]) (and p (path-only p)))))))
     ;; File > Print: the pages are drawn (recorded) first, then the system's print panel shows them.
