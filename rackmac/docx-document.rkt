@@ -106,11 +106,10 @@
         (set! mirroring? #f))
       (run-hook 'status-changed))
     ;; Applies op, `state -> (values state changes)`, a core operation, to the document: one undo step in
-    ;; the core's log. When the document changed, projects it again, refreshes the view, the tab's
-    ;; derived text and the panels, and returns #t; a refusal from the core is said, and changes nothing.
+    ;; the core's log. When the document changed, projects it again, refreshes the view and the panels, and returns #t; a refusal from the core is said, and changes nothing.
     ;; caret: a thunk giving where the caret goes, asked once the new text is known. defer?: the view's
     ;; callbacks run where nothing may wait (atomic mode), so what is not the model or the native view
-    ;; (the tab's mirror, hooks, messages) is queued, in order.
+    ;; (hooks, messages) is queued, in order.
     (define/public (apply-op! op #:caret [caret #f] #:defer? [defer? #f])
       (define (later thunk) (if defer? (queue-callback thunk) (thunk)))
       (define-values (st ch)
@@ -124,7 +123,7 @@
          (reproject! caret later)
          (later note-modified!)
          #t]))
-    ;; Only the lines that differ are derived again, written into the tab's mirror and given to the view
+    ;; Only the lines that differ are derived again and given to the view
     ;; (one Accept on a 4,000-paragraph document touches a few paragraphs, not the page).
     (define (reproject! [caret #f] [later (lambda (t) (t))])
       (define w (project! (edit-state-docx state)))
@@ -133,22 +132,11 @@
       (set! sel-end (min sel-end len))
       (let ([c (and caret (caret))])        ; where the person's caret goes, in the new text
         (when c (set! sel-start (min c len)) (set! sel-end sel-start)))
-      (define piece (if w (substring text (vector-ref w 0) (vector-ref w 2)) text))
-      (later (lambda () (mirror-to-tab! w piece)))
       (when view (send view refill! w) (send view show-selection! sel-start sel-end))
+      ;; The tab holds no text to edit, so nothing else tells the readers of its words (the word count's
+      ;; cache, autosave, the annotations' watchers) that they changed: say so, as the grid does.
+      (later (lambda () (run-hook 'text-changed tab)))
       (later (lambda () (run-hook 'docx-reprojected tab) (run-hook 'annotations-changed tab))))
-    ;; the tab's own text is the document's, derived and locked (lang-docx.rkt): the window's new text
-    (define (mirror-to-tab! w piece)
-      (when (object-method-arity-includes? tab 'call-with-write-access 1)
-        (set! mirroring? #t)
-        (send tab call-with-write-access
-              (lambda ()
-                (cond
-                  [w (define os (vector-ref w 0)) (define oe (vector-ref w 1))
-                     (when (< os oe) (send tab delete os oe))
-                     (when (< 0 (string-length piece)) (send tab insert piece os))]
-                  [else (send tab erase) (send tab insert piece 0)])))
-        (set! mirroring? #f)))
     (define/public (can-undo?) (edit-state-can-undo? state))
     (define/public (can-redo?) (edit-state-can-redo? state))
     ;; Called after a save: what is now on disk is this state.
@@ -156,7 +144,7 @@
     ;; A document restored from a backup is modified though its state is as fresh as the file's: the tab
     ;; says so (recovery.rkt) and lang-docx.rkt tells the document, which keeps saying so until Save.
     (define forced-modified? #f)
-    (define mirroring? #f)             ; the tab's text is being rewritten from the document: not the person's doing
+    (define mirroring? #f)             ; the tab's modified state is being set from the document: not the person's doing
     (define/public (mark-modified-by-tab!) (unless mirroring? (set! forced-modified? #t)))
     ;; Why Save must not write the file, or #f.
     (define/public (save-refusal) ((docx-save-check) this))
@@ -319,6 +307,9 @@
         ((docx-clipboard-writer) t time)
         (run-hook 'text-copied this t)))
 
+    ;; own-text: document-text is the tab's text, and the tab's text% holds no copy (buffer-caret.rkt's
+    ;; buffer-text asks it; G5).
+    (define/public (document-capabilities) '(own-text))
     (define/public (document-text [start 0] [end 'eof] #:keep-positions? [keep? #f])
       (substring text start (if (eq? end 'eof) (string-length text) end)))
     (define/public (file-bytes) (docx->bytes (edit-state-docx state)))

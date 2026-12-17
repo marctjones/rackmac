@@ -14,7 +14,7 @@
 (require rackunit racket/class racket/list racket/string racket/file racket/gui/base
          ffi/unsafe ffi/unsafe/objc
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
-         "../rackmac/docx-document.rkt" "../rackmac/docx-view.rkt" "../rackmac/lang-docx.rkt"
+         "../rackmac/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/status-defaults.rkt" word-count) "../rackmac/docx-view.rkt" "../rackmac/lang-docx.rkt"
          (only-in "../rackmac/docx-lib.rkt" open-docx projection-suggestions)
          "../rackmac-docx/tests/build.rkt")
 
@@ -60,7 +60,8 @@
 (define (consistent?)
   (pump 3)
   (and (equal? (stored) (doc-text))
-       (equal? (send (current-buffer) get-text) (doc-text))))
+       (equal? (buffer-text (current-buffer)) (doc-text))
+       (equal? (send (current-buffer) get-text) "")))
 ;; the patched storage is what a fill from scratch would give
 (define (same-as-full-fill?)
   (define before (look))
@@ -72,7 +73,10 @@
   (define d (doc))
   (check-false (send d typing-refusal))
   (select! 22)                                    ; after "The Company shall pay"
+  (define words-before (word-count b))
   (for ([c '("a" "l" "l" " ")]) (type! c))
+  (pump 3)
+  (check-equal? (word-count b) (add1 words-before) "the word count's cache heard the edit ('text-changed)")
   (check-equal? (substring (doc-text) 0 30) "The Company shall pay all the ")
   (check-true (consistent?) "the storage and the tab hold the document's text")
   (check-equal? (selected) '(26 . 0) "the caret is after what was typed")
