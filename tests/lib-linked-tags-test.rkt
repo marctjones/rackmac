@@ -7,7 +7,8 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path racket/runtime-path
          "../rackmac/library/index.rkt" "../rackmac/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
          "../rackmac/library/sidebar.rkt" "../rackmac/library/folders.rkt"
-         "../rackmac/ui/outline.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt")
+         "../rackmac/ui/outline.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))
@@ -116,7 +117,7 @@
   ;; a new note is written in a buffer and saved: the index's worker indexes it, announces it, and
   ;; the sidebar rebuilds on the announcement, with the Smith note still the open one
   (define fresh (new-buffer! "Fresh.md" #:mode 'markdown-mode))
-  (send fresh insert "# Fresh\n\nLinking to [[Smith matter]] now.\n")
+  (insert-text "# Fresh\n\nLinking to [[Smith matter]] now.\n" fresh)
   (send fresh save-to! (build-path dir "Fresh.md"))
   (set-current-buffer! (open-file! (path-of "Smith Matter.md")))
   (check-true (wait-until (lambda () (member "Fresh: Linking to [[Smith matter]] now." (rows)))))

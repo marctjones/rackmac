@@ -23,7 +23,8 @@
          "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
          mode-display-name mode-chain mode-keymaps mode-local find-highlighter mode-codec
-         mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind)
+         mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind
+         share-user-entries! mode-user-twin)
 
 ;; role: 'major or 'minor. doc-kind: the document kind #:kind named, or #f (mode-document-kind asks the ancestors).
 (struct mode (name role parent keymap files locals on-enable on-disable highlighter doc label first-line
@@ -108,10 +109,23 @@
 (define (mode-user-keymap name)
   (hash-ref! user-keymaps name (lambda () (make-keymap name))))
 
+;; A Language in the new text engine that replaces one on text% (markdown-engine-mode for
+;; markdown-mode) answers to the old one's name in a person's own entries: shortcuts.rkt's and
+;; bind-key!'s (`mode-keymaps` below) and toolbar.rkt's (toolbar.rkt). The person's files were
+;; written before the switch and name the Language they know; the switch must not silently drop
+;; them. Only their own entries: the old Language's built-in keymap, toolbar items, locals and
+;; highlighter are text%'s and stay with it. Goes with text% (Wave G), when the old names do.
+(define user-twins (make-hasheq))      ; engine Language -> the text% Language it replaces
+(define (share-user-entries! name old) (hash-set! user-twins name old))
+(define (mode-user-twin name) (hash-ref user-twins name #f))
+
 (define (mode-keymaps name)
   (append*
    (for/list ([m (in-list (mode-chain name))])
-     (filter values (list (hash-ref user-keymaps (mode-name m) #f) (mode-keymap m))))))
+     (define twin (mode-user-twin (mode-name m)))
+     (filter values (list (hash-ref user-keymaps (mode-name m) #f)
+                          (and twin (hash-ref user-keymaps twin #f))
+                          (mode-keymap m))))))
 
 ;; The value from the most specific mode that sets `var`, even when that value is #f
 ;; (a child of text-mode can turn wrapping off).

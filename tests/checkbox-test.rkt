@@ -13,6 +13,12 @@
          (only-in "../rackmac/markdown-lib.rkt" markup-tokens token-start token-end)
          "../rackmac/ui/tokens.rkt")
 
+;; Markdown on text% (the setting text-engine-markdown off), whatever the default: this tests
+;; text%'s checkbox snips. The engine's checkboxes: tests/text-engine-f3-inline-test.rkt.
+(require (only-in "../rackmac/lang-markdown-engine.rkt")      ; registers the setting
+         (only-in "../rackmac/settings.rkt" [setting-set! pin-setting-set!]))
+(pin-setting-set! 'text-engine-markdown #f #:save? #f)
+
 (define f (make-main-frame))                ; hidden: show is never called
 
 (define source

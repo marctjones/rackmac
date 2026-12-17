@@ -9,7 +9,8 @@
 (require rackunit racket/class racket/list
          "../rackmac/headings.rkt" "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
-         "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt")
+         "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text))   ; a Markdown note on either editor
 
 (define f (make-main-frame))     ; hidden: show is never called
 (define (outline) (send (main-sidebar) get-outline-list))
@@ -32,7 +33,7 @@
 
 (test-case "the Outline still shows a Markdown note's headings"
   (define b (new-buffer! "md" #:mode 'markdown-mode))
-  (send b insert "# Title\n\n## Part\n")
+  (insert-text "# Title\n\n## Part\n" b)
   (set-current-buffer! b)
   (send (main-sidebar) refresh-outline!)
   (check-equal? (labels) '("Title" "Part")))
@@ -64,7 +65,7 @@
 
 (test-case "changing a document's Language refreshes the Outline"
   (define b (new-buffer! "switch" #:mode 'markdown-mode))
-  (send b insert "# Heading\n")
+  (insert-text "# Heading\n" b)
   (set-current-buffer! b)
   (send (main-sidebar) refresh-outline!)
   (check-equal? (labels) '("Heading"))

@@ -6,7 +6,9 @@
 (require rackunit racket/file racket/class racket/path racket/list
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
-         "../rackmac/platform.rkt")
+         "../rackmac/platform.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length)
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, read below
 
 (define dir (make-temporary-file "rackmac-newnote~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -28,7 +30,7 @@
   (run-command 'new-note)
   (define b (current-buffer))
   (check-equal? (send b get-name) "Untitled 1.md")
-  (check-eq? (send b get-mode) 'markdown-mode)
+  (check-eq? (send b get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode))
   (check-true (file-exists? (build-path lib "Untitled 1.md"))))
 
 (test-case "a second New Note picks the next free number"
@@ -68,7 +70,7 @@
   (define lib (fresh-lib!))
   (run-command 'new-note)
   (define b (current-buffer))
-  (send b insert "# My Great Note\n\nSome text.")
+  (insert-text "# My Great Note\n\nSome text." b)
   (parameterize ([confirm-rename-to-heading? (lambda (old new) (check-equal? new "My Great Note.md") #t)])
     (send b save-to! (send b get-path)))
   (check-equal? (send b get-name) "My Great Note.md")
@@ -79,7 +81,7 @@
   (fresh-lib!)
   (run-command 'new-note)
   (define b (current-buffer))
-  (send b insert "# Another Note\n")
+  (insert-text "# Another Note\n" b)
   (parameterize ([confirm-rename-to-heading? (lambda (old new) #f)])
     (send b save-to! (send b get-path)))
   (check-equal? (send b get-name) "Untitled 1.md"))
@@ -88,14 +90,14 @@
   (fresh-lib!)
   (run-command 'new-note)
   (define b (current-buffer))
-  (send b insert "just a paragraph, no heading")
+  (insert-text "just a paragraph, no heading" b)
   (define asked? #f)
   (parameterize ([confirm-rename-to-heading? (lambda (old new) (set! asked? #t) #t)])
     (send b save-to! (send b get-path)))
   (check-false asked?)
   (check-equal? (send b get-name) "Untitled 1.md")
   ;; Even if a heading shows up later, the offer was already used on the first save.
-  (send b insert "\n# Late Heading" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "\n# Late Heading" b)
   (parameterize ([confirm-rename-to-heading? (lambda (old new) (set! asked? #t) #t)])
     (send b save-to! (send b get-path)))
   (check-false asked?)
@@ -120,7 +122,7 @@
   (fresh-lib!)
   (run-command 'new-note)
   (define b (current-buffer))
-  (send b insert "Not a heading\n## Second Try\nmore text")
+  (insert-text "Not a heading\n## Second Try\nmore text" b)
   (check-equal? (first-heading-title b) "Second Try"))
 
 (test-case "a missing first Library folder is skipped: the note goes in the next one that exists (#525)"

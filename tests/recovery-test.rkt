@@ -14,6 +14,7 @@
 
 ;; Edits and reads through the seam: an untitled tab is an engine tab (G2), a note's file tab a text%.
 (require (only-in "../rackmac/lang-plain-text.rkt"))   ; its setting, set by a test below
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, read below
 ;; An engine tab's autosave runs on a worker: wait for it, as recovery-engine-test does.
 (define (autosave-now! b)
   (autosave-buffer! b)
@@ -285,7 +286,7 @@
                           (all-buffers)))
   (check-not-false restored)
   (check-true (send restored is-modified?))
-  (check-eq? (send restored get-mode) 'markdown-mode "Language restored, not just copied from a coincidentally-matching default")
+  (check-eq? (send restored get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode) "Language restored, not just copied from a coincidentally-matching default")
   (check-equal? (send restored get-path) (send b2 get-path) "original path restored")
   (check-equal? (buffer-selection-start restored) 5 "cursor restored"))
 

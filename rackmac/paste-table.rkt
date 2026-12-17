@@ -243,7 +243,7 @@
 
 (define (table-document? b)
   (define chain (map mode-name (mode-chain (send b get-mode))))
-  (or (memq 'markdown-mode chain)
+  (or (memq 'markdown-mode chain) (memq 'markdown-engine-mode chain)
       ;; an untitled plain-text document is a note; the app's are in the engine (G2)
       (and (memq (send b get-mode) '(text-mode plain-text-engine-mode)) (not (send b get-path)) #t)))
 

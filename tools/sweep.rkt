@@ -70,9 +70,18 @@
   (define targets (if (null? files) (all-test-files) (map string->path files)))
   (printf "sweep: ~a files, engine ~a, timeout ~as, logs in ~a\n"
           (length targets) (if text%? "off (text%)" "on") timeout log-dir)
+  ;; A tripwire: the racket executable has twice vanished mid-sweep (2026-12-16 16:57, 2026-12-17
+  ;; 00:01; cause unknown). After each file the sweep checks it is still there, and stops naming the
+  ;; file that just ran when it is not, so the next time says which test did it.
+  (define racket-exe (let ([p (find-executable-path "racket")]) (and p (resolve-path p))))
+  (define (racket-gone?) (and racket-exe (not (file-exists? racket-exe))))
   (define results
     (for/list ([f (in-list targets)])
       (define-values (status secs name) (run-one f))
+      (when (racket-gone?)
+        (eprintf "\nsweep: STOPPED: ~a no longer exists after ~a ran; that test (or something it ran) removed it\n"
+                 racket-exe name)
+        (exit 2))
       (printf "~a ~a ~as\n" (case status [(pass) "ok     "] [(fail) "FAIL   "] [else "TIMEOUT"])
               name (real->decimal-string secs 1))
       (flush-output)

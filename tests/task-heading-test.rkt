@@ -11,7 +11,10 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-heading-state.rkt"
-         "../rackmac/ui/tokens.rkt")
+         "../rackmac/ui/tokens.rkt"
+         (only-in "../rackmac/lang-markdown-engine.rkt")      ; registers text-engine-markdown
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
+         (only-in "../rackmac/document-view.rkt" buffer-document))
 
 ;; Isolated config dir (like settings-test.rkt/settings-dialog-test.rkt): setting-set! below
 ;; never touches the real settings.rktd.
@@ -19,16 +22,32 @@
 
 (define f (make-main-frame))                ; hidden: show is never called
 
+;; A note holding text, in whichever editor Markdown opens in: the cycling, saving and copying
+;; below run through the editor-neutral API and the tab's document (its text% or the engine's).
 (define (note text)
-  (define b (new-buffer! "headings.md" #:mode 'markdown-mode))
+  (define b (new-buffer! "headings.md" #:mode 'markdown-mode #:text text))
+  (set-current-buffer! b)
+  b)
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (pos! b s [e s]) (set-buffer-selection! s e b))
+(define (undo! b) (send (buffer-document b) undo))
+
+;; The coloring is read from text%'s drawing (print-to-dc), so those tests use a note on text%
+;; (no engine test checks the keyword colors yet).
+(define (text%-note text)
+  (define b (new-text%-tab! "headings.md" #:mode 'markdown-mode))
   (send b insert text)
   (set-markdown-view! b 'formatted)
   (send b clear-undos)
   (send b set-modified #f)
-  (send b set-position 0)
-  (set-current-buffer! b)
+  (pos! b 0)
   (new editor-canvas% [parent (new frame% [label "task-heading"] [width 700] [height 500])] [editor b]) ; never shown
   b)
+(define (with-text% thunk)
+  (define was (setting-ref 'text-engine-markdown))
+  (dynamic-wind (lambda () (setting-set! 'text-engine-markdown #f #:save? #f))
+                thunk
+                (lambda () (setting-set! 'text-engine-markdown was #:save? #f))))
 
 ;; Paints `b`'s current styling (whatever the last rehighlight left in place -- this never
 ;; rehighlights itself), the same way ui-harness.rkt's render-document does for a fresh buffer.
@@ -56,9 +75,11 @@
   (for ([app '(light dark)])
     (with-appearance app
       (lambda ()
-        (define bm (render-document
-                    (string-append "# TODO Buy milk\n\n# WAITING Call back\n\n# DONE Ship it\n\n# Plain heading\n")
-                    'markdown-mode #:width 520 #:height 260))
+        (define bm (with-text%      ; render-document draws a text% tab
+                    (lambda ()
+                      (render-document
+                       (string-append "# TODO Buy milk\n\n# WAITING Call back\n\n# DONE Ship it\n\n# Plain heading\n")
+                       'markdown-mode #:width 520 #:height 260))))
         (write-tour-png! (format "heading-state-~a" app) bm)
         (check-true (> (color-count bm (token-hex 'error)) 0) (format "~a: TODO in error" app))
         (check-true (> (color-count bm (token-hex 'warning)) 0) (format "~a: WAITING in warning" app))
@@ -68,31 +89,31 @@
 
 (test-case "Mark Done cycles a heading's keyword forward, then removes it, one undo step each"
   (define b (note "# Buy milk\n\nBody text.\n"))
-  (send b set-position 5)                                    ; inside "Buy milk"
+  (pos! b 5)                                    ; inside "Buy milk"
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "# TODO Buy milk\n\nBody text.\n")
+  (check-equal? (text b) "# TODO Buy milk\n\nBody text.\n")
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "# WAITING Buy milk\n\nBody text.\n")
+  (check-equal? (text b) "# WAITING Buy milk\n\nBody text.\n")
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "# DONE Buy milk\n\nBody text.\n")
+  (check-equal? (text b) "# DONE Buy milk\n\nBody text.\n")
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "# Buy milk\n\nBody text.\n" "DONE -> no keyword, wrapping around")
+  (check-equal? (text b) "# Buy milk\n\nBody text.\n" "DONE -> no keyword, wrapping around")
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "# TODO Buy milk\n\nBody text.\n" "and back to the first word")
-  (for ([i (in-range 5)]) (send b undo))
-  (check-equal? (send b get-text) "# Buy milk\n\nBody text.\n" "five undos, five toggles"))
+  (check-equal? (text b) "# TODO Buy milk\n\nBody text.\n" "and back to the first word")
+  (for ([i (in-range 5)]) (undo! b))
+  (check-equal? (text b) "# Buy milk\n\nBody text.\n" "five undos, five toggles"))
 
 (test-case "Mark Done never touches a non-heading line's Mark Done meaning (the checkbox)"
   (define b (note "- [ ] Call the vendor\n"))
-  (send b set-position 3)
+  (pos! b 3)
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "- [x] Call the vendor\n" "still a checkbox toggle, not a heading cycle"))
+  (check-equal? (text b) "- [x] Call the vendor\n" "still a checkbox toggle, not a heading cycle"))
 
 (test-case "cycling adds the keyword before the heading's own text, not before other markup"
   (define b (note "## **Renewal**\n"))
-  (send b set-position 4)
+  (pos! b 4)
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "## TODO **Renewal**\n"))
+  (check-equal? (text b) "## TODO **Renewal**\n"))
 
 ;; ---- the per-Library keyword-list setting --------------------------------------------------
 
@@ -101,23 +122,23 @@
     (lambda ()
       (check-equal? (heading-state-keyword-list) '("NEXT" "DONE"))
       (define b (note "# Ship it\n"))
-      (send b set-position 3)
+      (pos! b 3)
       (run-command 'mark-done)
-      (check-equal? (send b get-text) "# NEXT Ship it\n" "the old word TODO is no longer offered")
+      (check-equal? (text b) "# NEXT Ship it\n" "the old word TODO is no longer offered")
       (run-command 'mark-done)
-      (check-equal? (send b get-text) "# DONE Ship it\n")
+      (check-equal? (text b) "# DONE Ship it\n")
       (run-command 'mark-done)
-      (check-equal? (send b get-text) "# Ship it\n"))))
+      (check-equal? (text b) "# Ship it\n"))))
 
 (test-case "a word the current list no longer recognizes reads as plain heading text"
   (with-keywords "TODO WAITING DONE"
     (lambda ()
       (define b (note "# TODO Ship it\n"))
       (setting-set! 'heading-state-keywords "NEXT LATER")     ; rehighlights; TODO is no longer a keyword
-      (check-equal? (send b get-text) "# TODO Ship it\n" "the word itself is untouched by the setting change")
-      (send b set-position 3)
+      (check-equal? (text b) "# TODO Ship it\n" "the word itself is untouched by the setting change")
+      (pos! b 3)
       (run-command 'mark-done)
-      (check-equal? (send b get-text) "# NEXT TODO Ship it\n"
+      (check-equal? (text b) "# NEXT TODO Ship it\n"
                     "TODO is ordinary text now; cycling adds the new first word before it, like any other heading")
       (setting-set! 'heading-state-keywords "TODO WAITING DONE"))))
 
@@ -126,15 +147,15 @@
     (lambda ()
       (check-equal? (heading-state-keyword-list) '())
       (define b (note "# Ship it\n"))
-      (send b set-position 3)
+      (pos! b 3)
       (run-command 'mark-done)
-      (check-equal? (send b get-text) "# Ship it\n" "nothing to cycle to"))))
+      (check-equal? (text b) "# Ship it\n" "nothing to cycle to"))))
 
 (test-case "cycling an empty heading inserts the keyword with a separating space"
   (define b (note "#\nBody\n"))
-  (send b set-position 1)
+  (pos! b 1)
   (run-command 'mark-done)
-  (check-equal? (send b get-text) "# TODO\nBody\n"))
+  (check-equal? (text b) "# TODO\nBody\n"))
 
 ;; This is the regression that motivates rehighlighting on the setting-changed hook at all: an
 ;; already-open note is *reparsed* against the new list, not just recolored, so a word that was
@@ -149,7 +170,7 @@
 ;; before rehighlighting, rather than trusting md-heading-state.rkt's own hook to have gone first
 ;; (confirmed by temporarily removing that resync call: this test then fails, 0 pixels of error).
 (test-case "an already-open note is reparsed against the new list immediately, no edit or reopen"
-  (define b (note "# STARTED Ship it\n"))
+  (define b (text%-note "# STARTED Ship it\n"))
   (check-equal? (color-count (render-buffer b) (token-hex 'error)) 0
                 "STARTED is not a keyword under the default list: no color")
   (with-keywords "STARTED TODO"
@@ -166,25 +187,25 @@
 (test-case "round trip: a note with a heading keyword saves byte for byte"
   (define b (note source))
   (define p (make-temporary-file "rackmac-task-heading-~a.md"))
-  (send b save-to! p)
+  (send (buffer-document b) save-to! p)
   (check-equal? (file->bytes p) (string->bytes/utf-8 source))
-  (check-equal? (send b document-text) source "the snip-aware document text every export path reads")
+  (check-equal? (send (buffer-document b) document-text) source "the snip-aware document text every export path reads")
   (delete-file p))
 
 (test-case "cycling the keyword away and undoing it restores the exact source bytes"
   (define b (note source))
-  (send b set-position 10)
+  (pos! b 10)
   (run-command 'mark-done)          ; TODO -> WAITING
   (run-command 'mark-done)          ; WAITING -> DONE
   (run-command 'mark-done)          ; DONE -> none
-  (check-equal? (send b document-text) "# Renew the lease\n\nCall the landlord.\n")
-  (for ([i (in-range 3)]) (send b undo))
-  (check-equal? (send b document-text) source "back to the original word, unchanged"))
+  (check-equal? (send (buffer-document b) document-text) "# Renew the lease\n\nCall the landlord.\n")
+  (for ([i (in-range 3)]) (undo! b))
+  (check-equal? (send (buffer-document b) document-text) source "back to the original word, unchanged"))
 
 (test-case "the keyword is never a snip: it is plain colored text, so copy yields the word too"
   (define saved (send the-clipboard get-clipboard-string 0))
   (define b (note source))
-  (send b set-position 0 (string-length "# TODO Renew the lease"))
+  (pos! b 0 (string-length "# TODO Renew the lease"))
   (run-command 'copy)
   (check-equal? (send the-clipboard get-clipboard-string 0) "# TODO Renew the lease")
   (send the-clipboard set-clipboard-string saved 0))

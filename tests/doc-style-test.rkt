@@ -11,8 +11,10 @@
 (void (putenv "RACKMAC_HOME" (path->string dir)))
 
 (define (size-at b pos) (send (send (send (send b find-snip pos 'after) get-style) get-font) get-point-size))
+;; A text% note: sizes are read from its snips' styles (the engine reads the same sheet:
+;; tests/text-engine-f1-styles-test.rkt).
 (define (note text)
-  (define b (new-buffer! "style" #:mode 'markdown-mode))
+  (define b (new-text%-tab! "style" #:mode 'markdown-mode))
   (send b insert text)
   b)
 (define (docling text)

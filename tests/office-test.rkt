@@ -6,7 +6,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/string
          "../rackmac/office.rkt" "../rackmac/pandoc.rkt" "../rackmac/command.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt")
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-office~a" 'directory))))
 (define dir (make-temporary-file "rackmac-office-docs~a" 'directory))
@@ -44,7 +46,7 @@
 
   (test-case "Export to Word writes the file beside the note and says where"
     (define b (new-buffer! "Exported note.md" #:mode 'markdown-mode))
-    (send b insert note)
+    (insert-text note b)
     (set-current-buffer! b)
     (define said '())
     (add-hook! 'echo (lambda (s) (set! said (cons s said))))
@@ -53,6 +55,10 @@
                    [reveal-after-export void])
       (run-command 'export-word))
     (check-true (file-exists? out))
+    (define-values (ok? err) (import-docx! out (build-path dir "Exported back.md")))
+    (check-true ok? err)
+    (check-regexp-match #rx"# Harbor Street lease" (file->string (build-path dir "Exported back.md"))
+                        "the note's text was exported, not an empty document")
     (check-true (for/or ([s said]) (regexp-match? #rx"Exported to" s))))
 
   (test-case "Import Word Document opens the converted note and never overwrites one"
@@ -63,7 +69,7 @@
       (run-command 'import-word))
     (check-equal? (file->string (build-path dir "Brief.md")) "keep me" "the existing note is untouched")
     (check-true (file-exists? (build-path dir "Brief 2.md")))
-    (check-true (regexp-match? #rx"# Brief" (send (current-buffer) get-text)))))
+    (check-true (regexp-match? #rx"# Brief" (buffer-text (current-buffer))))))
 
 (test-case "the import target never overwrites (pure; no pandoc needed)"
   (define in (build-path dir "Memo.docx"))

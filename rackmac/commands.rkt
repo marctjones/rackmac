@@ -584,9 +584,12 @@ TEMPLATE
     [(text-engine-buffer? b)
      (call-with-edit-group
       (lambda ()
+        ;; the selection goes first, as paste-dispatch.rkt's converters are promised (and text%'s
+        ;; do-paste does): a converter reads the text around the caret, not the text being replaced
         (define-values (s e) (buffer-selection b))
-        (define converted (convert-paste b s))   ; asked first: nothing converts, the selection stays the engine's
-        (cond [converted (replace-range! s e converted b)
+        (when (< s e) (replace-range! s e "" b) (set-buffer-selection! s s b))
+        (define converted (convert-paste b s))
+        (cond [converted (replace-range! s s converted b)
                          (let ([end (+ s (string-length converted))]) (set-buffer-selection! end end b))]
               [else (send (d) paste)]))
       b)]

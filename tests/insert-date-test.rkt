@@ -3,14 +3,23 @@
 ;; undo step, reachable from the Edit menu, the palette and Word's shortcut.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/date "../rackmac/insert-date.rkt" "../rackmac/command.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/keymap.rkt")
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/keymap.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
+                  set-buffer-selection!)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 ;; 2026-09-30 14:05 local time.
 (define fixed (find-seconds 0 5 14 30 9 2026))
+;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
+;; it through rackmac/api; Undo goes to the engine's document when it has one.
 (define (doc text [start 0] [end start])
   (define b (new-buffer! "dates" #:mode 'markdown-mode))
-  (send b insert text) (send b clear-undos) (send b set-position start end)
+  (insert-text text b)
+  (unless (engine-document-of b) (send b clear-undos))
+  (set-buffer-selection! start end b)
   (set-current-buffer! b) b)
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (undo! b) (send (or (engine-document-of b) b) undo))
 
 (test-case "dates are ISO, zero-padded, from the clock"
   (check-equal? (date-string fixed) "2026-09-30")
@@ -20,14 +29,14 @@
 (test-case "Insert Date types today's date at the caret"
   (define b (doc "Call on " 8))
   (parameterize ([current-clock (lambda () fixed)]) (run-command 'insert-date))
-  (check-equal? (send b get-text) "Call on 2026-09-30"))
+  (check-equal? (text b) "Call on 2026-09-30"))
 
 (test-case "it replaces a selection, and one Undo takes it back"
   (define b (doc "Due DATE here" 4 8))
   (parameterize ([current-clock (lambda () fixed)]) (run-command 'insert-date-time))
-  (check-equal? (send b get-text) "Due 2026-09-30 14:05 here")
-  (send b undo)
-  (check-equal? (send b get-text) "Due DATE here"))
+  (check-equal? (text b) "Due 2026-09-30 14:05 here")
+  (undo! b)
+  (check-equal? (text b) "Due DATE here"))
 
 (test-case "reachable: Edit menu, palette words, Word's shortcut"
   (define c (find-command 'insert-date))

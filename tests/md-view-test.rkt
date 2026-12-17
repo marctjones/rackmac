@@ -11,11 +11,16 @@
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt"
-         "../rackmac/library/recents.rkt")
+         "../rackmac/library/recents.rkt"
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, set below
 
 (define home (make-temporary-file "rackmac-mdview~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; settings and recents go here, not to the real ones
 
+;; The old editor's Formatted view (md-style.rkt, styles read back from text% snips). Markdown opens
+;; in the engine by default since 2026-12-16, so this pins it to text% while that view exists; the
+;; engine's Formatted view is tested in text-engine-f1/f2/f3 tests.
+(setting-set! 'text-engine-markdown #f #:save? #f)
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 (define sb (main-status-bar))

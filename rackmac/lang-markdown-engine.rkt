@@ -5,12 +5,17 @@
 ;; view with its decorations drawn: headings in their sizes, the prose at the measure, a task's
 ;; checkbox that a click ticks, an image's preview below its line (text-engine/md-engine-*.rkt).
 ;;
-;; A spike (F0), not Markdown on the engine: the Formatted view's other styles, folds by command,
-;; links, the front-matter summary, Find, spell check and printing are F1 to F4 (PLAN-2026-12-13
-;; §2.3, Wave F). The preference defaults to off whatever RACKMAC_TEXT_ENGINE says, so the sweep with
-;; the engine on (tools/sweep.rkt --engine) still opens Markdown as today. With it off nothing here
-;; is reached: no claimer answers, and Markdown opens in text% as before.
-;;
+;; On by default since 2026-12-16, when F1 (styles), F2 (folds, front matter), F3 (checkboxes, image
+;; previews, links) and G3 (editing commands) were merged: the owner's rule is to switch each kind of
+;; file once it is usable and fix what turns up, with no text% compatibility (PLAN-2026-12-13
+;; "Priority path"). RACKMAC_TEXT_ENGINE=0 turns the default off (tools/sweep.rkt --text%), as for
+;; plain text. Find's highlights and spell check work as in plain text's engine tabs (the engine's
+;; own marks: text-engine/find-marks.rkt, spell-engine.rkt). Spell check skips web addresses there
+;; but not code or a link's file target: check-text-mask gets no Markdown document on the engine
+;; (spell-engine.rkt), so the Markdown runs that spell.rkt's markdown-doc skips are checked. F4.
+;; The [[ note picker (library/wiki-ui.rkt) reads 'text-changed on the engine, which does not run
+;; 'text-edited.
+
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'markdown.
 ;;
@@ -20,6 +25,7 @@
 (require "mode.rkt" "settings.rkt" "lang-plain-text.rkt" "keymap.rkt"
          (only-in "md-doc.rkt" current-md-document)
          (only-in "md-links.rkt" link-target-at)
+         (only-in "md-view.rkt" markdown-engine-view-open!)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine!)
          (only-in "recovery.rkt" register-backup-restorer!)
@@ -30,33 +36,40 @@
 (define markdown-engine-mode-name 'markdown-engine-mode)
 
 (define-setting text-engine-markdown
-  #:contract boolean? #:default #f #:category "Experimental"
-  #:label "Open Markdown notes in the new text engine (preview)"
-  #:doc "Opens Markdown notes in Rackmac's own text engine, with headings in their sizes, checkboxes you can click and image previews. A preview of work in progress: links, folding, Find, spell check and printing do not work there yet, and most of the Formatted view's styles are missing. Applies to notes opened after it is turned on.")
+  #:contract boolean? #:default (engine-default) #:category "Experimental"
+  #:label "Open Markdown notes in the new text engine"
+  #:doc "Opens Markdown notes in Rackmac's own text engine instead of the system's text view (on by default): the Formatted view's styles, folding, checkboxes you can click, image previews and links. Not there yet: spell check also checks code. Applies to notes opened after it is changed.")
 
 (define (claim path mode)
   (and (eq? mode 'markdown-mode) (setting-ref 'text-engine-markdown) markdown-engine-mode-name))
 (set-engine-claimer! claim)
 
 (register-engine-mode! markdown-engine-mode-name)
+;; A person's shortcuts and toolbar entries for markdown-mode, the Language their files knew
+;; before the switch, apply to notes here too (mode.rkt).
+(share-user-entries! markdown-engine-mode-name 'markdown-mode)
 (register-structure-provider! markdown-engine-mode-name markdown-structure-provider)
 
-(define (load! b bs) (engine-load! b bs #:kind 'markdown))
-(define (restore! b text enc eol caret) (engine-restore! b text enc eol caret #:kind 'markdown))
+;; Each way a note's document is made then picks its view (md-view.rkt): the one it had, Source for a
+;; long note, the one remembered for its file, else the setting.
+(define (load! b bs) (engine-load! b bs #:kind 'markdown) (markdown-engine-view-open! b))
+(define (restore! b text enc eol caret)
+  (engine-restore! b text enc eol caret #:kind 'markdown)
+  (markdown-engine-view-open! b))
 (register-backup-restorer! markdown-engine-mode-name restore!
                            #:enabled? (lambda () (setting-ref 'text-engine-markdown)))
 ;; A Markdown tab the app makes (a review saved as a note, a backup with no file) opens where a
 ;; Markdown file opens: the claimer above decides both (the lead's decision of 2026-12-16, G2), so
 ;; these tabs move to the engine when Markdown does. editor.rkt loads this module, and plain text's
 ;; with it, before it makes its first tab.
-(define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown))
+(define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown) (markdown-engine-view-open! b))
 (register-tab-engine! markdown-engine-mode-name markdown-engine-mode-name new-tab!)
 
 (define-mode markdown-engine-mode
-  #:label "Markdown (new engine)"
+  #:label "Markdown"
   #:parent 'text-mode
   #:keymap (make-keymap/pairs 'markdown-engine-mode markdown-key-pairs)
   ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
   #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos))))
   #:codec (codec load! engine-save)
-  #:doc "Markdown notes in Rackmac's own text engine (a preview). Chosen for Markdown files when the setting text-engine-markdown is on.")
+  #:doc "Markdown notes in Rackmac's own text engine. Chosen for Markdown files while the setting text-engine-markdown is on (the default).")

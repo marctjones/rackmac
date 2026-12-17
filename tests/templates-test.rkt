@@ -9,7 +9,8 @@
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/insert-date.rkt" "../rackmac/md-view.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt")
-         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection-start))
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection-start)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
 (define home (make-temporary-file "rackmac-templates~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))
@@ -120,7 +121,7 @@
                  [current-clock (lambda () fixed)])
     (create-note-from-template! (memo-path)))
   (define b (current-buffer))
-  (check-equal? (send b get-text) "# Memo: Roe v. Doe\n\n2026-09-30\n\n")
+  (check-equal? (buffer-text b) "# Memo: Roe v. Doe\n\n2026-09-30\n\n")
   ;; the sanitized title, not the raw one, becomes the file name (new-note.rkt's own rule)
   (check-equal? (send b get-name) "Roe v. Doe.md"))
 
@@ -129,7 +130,7 @@
   (parameterize ([ask-template-title (lambda (name) "T")] [current-clock (lambda () fixed)])
     (create-note-from-template! (memo-path)))
   (define b (current-buffer))
-  (check-equal? (send b get-start-position) (string-length "# Memo: T\n\n2026-09-30\n\n")))
+  (check-equal? (buffer-selection-start b) (string-length "# Memo: T\n\n2026-09-30\n\n")))
 
 (test-case "a note in the engine: the caret lands where {{cursor}} was (G2)"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))

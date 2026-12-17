@@ -212,8 +212,10 @@
 
 (define fm "---\ntitle: My Note\nmatter: Old\n---")
 (define note-source (string-append fm "\n# Heading\n\nBody one.\n\n# Second\n\nMore.\n"))
+;; text%'s fold snips: a text% Markdown tab (the engine's folds keep the text whole by design:
+;; tests/text-engine-f2-folds-test.rkt).
 (define (folded-note)
-  (define b (new-buffer! "fm.md" #:mode 'markdown-mode))
+  (define b (new-text%-tab! "fm.md" #:mode 'markdown-mode))
   (send b insert note-source)
   (set-markdown-view! b 'formatted)
   (send b clear-undos)

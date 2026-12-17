@@ -9,8 +9,12 @@
 (define (style-at b pos) (send (send b find-snip pos 'after) get-style))
 (define (face-at b pos) (send (send (style-at b pos) get-font) get-face))
 (define (size-at b pos) (send (send (style-at b pos) get-font) get-point-size))
+;; Faces are read from text%'s snips, so a note is a text% tab (the engine's faces:
+;; tests/text-engine-f1-styles-test.rkt).
 (define (fresh mode text)
-  (define b (new-buffer! "typo" #:mode mode))
+  (define b (if (eq? mode 'markdown-mode)
+                (new-text%-tab! "typo" #:mode mode)
+                (new-buffer! "typo" #:mode mode)))
   (send b insert text)
   (send b clear-undos)
   (send b set-modified #f)

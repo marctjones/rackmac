@@ -11,7 +11,8 @@
          "../rackmac/panel.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/mode.rkt" "../rackmac/projection.rkt"
          "../rackmac/commands.rkt" "../rackmac/document.rkt"
-         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! buffer-length buffer-substring))
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! buffer-length buffer-substring
+                  set-buffer-selection! buffer-selection-start buffer-selection-end))
 
 (setting-set! 'author-name "Pat Lee")
 (define f (make-main-frame))   ; hidden: show is never called
@@ -44,9 +45,9 @@
   (check-regexp-match #rx"No comments yet" (send (lst) get-empty)))
 
 (test-case "New Comment… needs a selection, then comments on it and selects the new thread"
-  (send memo set-position 4)
+  (set-buffer-selection! 4 4 memo)
   (check-false (enabled? 'new-comment))
-  (send memo set-position 4 9)
+  (set-buffer-selection! 4 9 memo)
   (check-true (enabled? 'new-comment))
   (parameterize ([ask-comment-text (lambda (title) "Is it quick enough?")])
     (run-command 'new-comment))
@@ -59,17 +60,17 @@
   (check-equal? (send (view) note-text) "1 open, 0 resolved or outdated"))
 
 (test-case "a cancelled or empty comment adds nothing"
-  (send memo set-position 10 15)
+  (set-buffer-selection! 10 15 memo)
   (parameterize ([ask-comment-text (lambda (title) #f)]) (run-command 'new-comment))
   (parameterize ([ask-comment-text (lambda (title) "   ")]) (run-command 'new-comment))
   (check-equal? (send (lst) row-count) 1))
 
 (test-case "a thread found or selected in the panel selects its text; the caret selects a thread"
-  (send memo set-position 0)
+  (set-buffer-selection! 0 0 memo)
   (check-true (send (lst) projection-find! "quick enough"))
-  (check-equal? (list (send memo get-start-position) (send memo get-end-position)) '(4 9))
+  (check-equal? (list (buffer-selection-start memo) (buffer-selection-end memo)) '(4 9))
   (send (view) select-key! #f)
-  (send memo set-position 6)
+  (set-buffer-selection! 6 6 memo)
   (run-hook 'status-changed)
   (check-not-false (send (view) selected-row) "the caret in commented text selects its thread"))
 
@@ -96,7 +97,7 @@
   (check-true (send (view) action-enabled? "Accept"))
   (check-true (send (view) action-enabled? "Reject"))
   (send (view) run-action-named! "Accept")
-  (check-equal? (send memo document-text 0 19) "The quick red fox j")
+  (check-equal? (buffer-substring 0 19 memo) "The quick red fox j")
   (check-false (send (view) action-enabled? "Accept"))
   (send (view) select-key! (annotation-id (car (document-annotations memo))))
   (check-false (send (view) action-enabled? "Accept") "a comment is not a suggestion"))

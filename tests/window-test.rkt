@@ -9,6 +9,7 @@
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt"
          "../rackmac/find-highlight.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, read below
 
 ;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
 (define (ed b) (or (text-model-document b) b))
@@ -285,7 +286,7 @@
   (send tabs on-new-request)
   (check-equal? (length (visible-buffers)) 2)
   (check-regexp-match #rx"^Untitled [0-9]+[.]md$" (send (current-buffer) get-name))
-  (check-eq? (send (current-buffer) get-mode) 'markdown-mode))
+  (check-eq? (send (current-buffer) get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode)))
 
 (test-case "dragging tabs reorders the documents (and Go to Tab N follows)"
   (define bs (fresh-tabs '("a" "b" "c")))

@@ -4,14 +4,16 @@
 ;; headings and the same edits in the Source and Formatted views of a text% note and on an engine
 ;; tab, each equal to a fresh parse of the text, with no parse or view check of their own.
 ;;
-;; Markdown does not open in the engine before Wave F, so, as in extension-api-test.rkt, an
-;; extension gives the engine's plain-text Language Markdown's structure provider: the engine tab
-;; then holds the note's Markdown structure field.
+;; Four kinds of tab: a Markdown note on text% in its Source and Formatted views (the setting
+;; text-engine-markdown off while it opens), a Markdown note in the engine (the setting on), and, as
+;; in extension-api-test.rkt, a plain-text engine tab that an extension gives Markdown's structure
+;; provider. The tests turn the setting per tab, so they check every kind whatever the default is.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
          "../rackmac/buffer-api.rkt"
-         (only-in "../rackmac/settings.rkt" setting-set!)
+         (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
+         (only-in "../rackmac/lang-markdown-engine.rkt")   ; registers text-engine-markdown
          (only-in "../rackmac/editor.rkt" open-file! new-buffer! set-current-buffer! kill-buffer! current-buffer)
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/frame.rkt" make-main-frame main-sidebar) "../rackmac/library/sidebar.rkt"
@@ -35,10 +37,25 @@
 (parameterize ([current-extension md-ext])
   (register-structure-provider! 'plain-text-engine-mode markdown-structure-provider))
 
-;; Tabs holding s: 'source and 'formatted are Markdown notes on text% in that view; 'engine is a
-;; plain-text engine tab with Markdown's structure.
+;; Runs thunk with the setting text-engine-markdown at on?, then puts it back.
+(define (with-md-engine on? thunk)
+  (define was (setting-ref 'text-engine-markdown))
+  (dynamic-wind (lambda () (setting-set! 'text-engine-markdown on? #:save? #f))
+                thunk
+                (lambda () (setting-set! 'text-engine-markdown was #:save? #f))))
+
+;; Tabs holding s: 'source and 'formatted are Markdown notes on text% in that view; 'md-engine is a
+;; Markdown note in the engine; 'engine is a plain-text engine tab with Markdown's structure.
 (define (tab s kind)
   (case kind
+    [(md-engine)
+     (set! counter (add1 counter))
+     (define p (build-path dir (format "note-~a.md" counter)))
+     (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
+     (define b (with-md-engine #t (lambda () (open-file! p))))
+     (check-not-false (engine-document-of b) "a Markdown note in the engine")
+     (set-current-buffer! b)
+     b]
     [(engine)
      (set! counter (add1 counter))
      (define p (build-path dir (format "note-~a.txt" counter)))
@@ -50,14 +67,14 @@
      (set-current-buffer! b)
      b]
     [else
-     (define b (new-buffer! "note.md" #:mode 'markdown-mode))
+     (define b (with-md-engine #f (lambda () (new-buffer! "note.md" #:mode 'markdown-mode))))
      (send b insert s)
      (set-markdown-view! b kind)
      (send b clear-undos)
      (send b set-modified #f)
      (set-current-buffer! b)
      b]))
-(define kinds '(source formatted engine))
+(define kinds '(source formatted engine md-engine))
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (undo! b) (send (buffer-document b) undo))
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
@@ -106,7 +123,7 @@
   (kill-buffer! b))
 
 (test-case "the sidebar's Outline follows edits: a Formatted-view restyle, an engine edit, a change of view"
-  (for ([k (in-list '(formatted engine source))])
+  (for ([k (in-list '(formatted engine md-engine source))])
     (define b (tab "# One\n" k))
     (send (main-sidebar) refresh-outline!)
     (check-equal? (sidebar-labels) '("One"))
@@ -166,6 +183,7 @@
   (define rs (results s from to op))
   (check-equal? (cadr rs) (car rs) (format "~a at ~a..~a: Formatted = Source" what from to))
   (check-equal? (caddr rs) (car rs) (format "~a at ~a..~a: engine = Source" what from to))
+  (check-equal? (cadddr rs) (car rs) (format "~a at ~a..~a: Markdown engine = Source" what from to))
   (car rs))
 
 (test-case "Move Section Down and Up: the same text and caret in both views and on the engine, at every caret position"

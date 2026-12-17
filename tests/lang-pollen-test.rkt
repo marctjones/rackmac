@@ -12,7 +12,9 @@
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/pollen-detect.rkt" "../rackmac/scribble-build.rkt"
          "../rackmac/lang-pollen.rkt" "../rackmac/lang-scribble.rkt"
-         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring)
+         (only-in "../rackmac/settings.rkt" setting-ref)
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown
 
 (define dir (make-temporary-file "rackmac-pollen~a" 'directory))
 (define (write-file! name text) (define p (build-path dir name)) (display-to-file text p) p)
@@ -80,7 +82,8 @@
       (check-false (mode-for-path (build-path dir f)) f))
     (check-false (mode-for-path (build-path dir "n.txt") "#lang pollen"))
     (define b (open-file! (write-file! "notes.pmd" "# Title\n\n◊em{hello}\n")))
-    (check-eq? (send b get-mode) 'text-mode)
+    ;; plain text, in the engine when its setting is on (the engines' Languages are loaded above, as app.rkt does)
+    (check-eq? (send b get-mode) (if (setting-ref 'text-engine-plain-text) 'plain-text-engine-mode 'text-mode))
     (kill-buffer! b)))
 
 (test-case "absent: Get Pollen opens a plain note with the exact install command, and installs nothing"
@@ -143,7 +146,7 @@
     (define txt (open-file! (write-file! "src.txt" "#lang pollen\n◊(define x 1)\n")))
     (check-eq? (send txt get-mode) 'pollen-mode)
     (define md (open-file! (write-file! "note.md" "# note\n")))
-    (check-eq? (send md get-mode) 'markdown-mode)
+    (check-eq? (send md get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode))
     (for ([b (list pmd txt md)]) (kill-buffer! b))))
 
 (test-case "present: taking Pollen away again removes the Language"

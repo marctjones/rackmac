@@ -22,6 +22,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
+         (only-in "../rackmac/lang-markdown-engine.rkt")   ; registers the setting text-engine-markdown
          (only-in "../rackmac/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
          (only-in "../rackmac/lang-docling.rkt") ; and Docling's, for the outline of a Docling page
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
@@ -478,7 +479,7 @@
 (define note "# Brief *for* Court\n\nIntro text.\n\n## Facts\n\n- a list item\n  ## not in the outline\n\n> quoted\n\nSetext\n======\n")
 
 (test-case "Markdown on text%: the Formatted view's parse is the structure; the Source view parses again"
-  (define b (new-buffer! "brief.md" #:mode 'markdown-mode))
+  (define b (new-text%-tab! "brief.md" #:mode 'markdown-mode))   ; text%'s views, whatever Markdown opens in
   (send b insert note)
   (set-markdown-view! b 'formatted)
   (send b clear-undos)
@@ -513,7 +514,7 @@
   (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'plain-text-engine-mode markdown-structure-provider)\n"))
   (check-not-false md-ext)
   (define e (tab note 'engine))
-  (define t (new-buffer! "brief.md" #:mode 'markdown-mode))
+  (define t (new-text%-tab! "brief.md" #:mode 'markdown-mode))   ; a Markdown note on text%
   (send t insert note)
   (set-markdown-view! t 'formatted)
   (define se (buffer-structure e))
@@ -529,6 +530,17 @@
   (send t insert "# Top\n\n" 0)
   (check-equal? (outline (buffer-structure e)) (outline (buffer-structure t)))
   (check-equal? (map cadddr (outline (buffer-structure e))) '("Top" "Brief for Court" "Facts" "Setext"))
+  ;; and a Markdown note that opens in the engine (text-engine-markdown on) has the same outline
+  (define was (setting-ref 'text-engine-markdown))
+  (setting-set! 'text-engine-markdown #t #:save? #f)
+  (define m (open-file! (write-file! "brief-engine.md" note)))
+  (setting-set! 'text-engine-markdown was #:save? #f)
+  (check-not-false (engine-document-of m) "a Markdown note in the engine")
+  (check-equal? (structure-provider-name (buffer-structure m)) 'markdown)
+  (check-equal? (tree (buffer-structure m)) (tree se))
+  (type! m 0 "# Top\n\n")
+  (check-equal? (outline (buffer-structure m)) (outline (buffer-structure t)))
+  (close! m)
   (unload-extension! md-ext)
   (check-equal? (structure-provider-name (buffer-structure e)) 'paragraphs "unloaded: back to paragraphs, in the open tab")
   (close! e)

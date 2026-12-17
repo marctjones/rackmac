@@ -6,7 +6,9 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/library/index.rkt" "../rackmac/library/wiki.rkt" "../rackmac/library/wiki-ui.rkt"
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
-         "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links-open.rkt")
+         "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links-open.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
 (define f (make-main-frame))
 (send f reflow-container)
@@ -63,7 +65,7 @@
 (define (open-at-path p) (let ([b (open-file! p)]) (set-current-buffer! b) b))
 (define (note-with text)
   (define b (new-buffer! "t.md" #:mode 'markdown-mode))
-  (send b insert text)
+  (insert-text text b)
   (send b set-path! (build-path dir "t.md"))
   (set-current-buffer! b)
   b)
@@ -71,40 +73,40 @@
 
 (test-case "typing [[ offers the notes; the choice goes between the brackets and closes them"
   (define b (note-with "See [["))
-  (send b set-position (send b last-position))
+  (set-buffer-selection! (buffer-length b) (buffer-length b) b)
   (define offered #f)
   (parameterize ([choose-wiki-completion (lambda (ns) (set! offered (names ns)) (findf (lambda (n) (equal? (index-note-title n) "Engagement letter")) ns))])
-    (offer-wiki-completions! b (send b last-position)))
+    (offer-wiki-completions! b (buffer-length b)))
   (check-equal? (length offered) 4)
-  (check-equal? (send b document-text 0 (send b last-position)) "See [[Engagement letter]]")
-  (check-equal? (send b get-start-position) (send b last-position) "the caret is after the link"))
+  (check-equal? (buffer-text b) "See [[Engagement letter]]")
+  (check-equal? (buffer-selection-start b) (buffer-length b) "the caret is after the link"))
 
 (test-case "a choice before existing ]] does not close them twice; cancelling changes nothing"
   (define b (note-with "See [[]] now"))
-  (send b set-position 6)
+  (set-buffer-selection! 6 6 b)
   (parameterize ([choose-wiki-completion (lambda (ns) (findf (lambda (n) (equal? (index-note-name n) "Memo.md")) ns))])
     (offer-wiki-completions! b 6))
-  (check-equal? (send b document-text 0 (send b last-position)) "See [[Memo]] now")
+  (check-equal? (buffer-text b) "See [[Memo]] now")
   (define c (note-with "x [["))
-  (send c set-position 4)
+  (set-buffer-selection! 4 4 c)
   (parameterize ([choose-wiki-completion (lambda (ns) #f)])
     (offer-wiki-completions! c 4))
-  (check-equal? (send c document-text 0 (send c last-position)) "x [["))
+  (check-equal? (buffer-text c) "x [["))
 
 (test-case "the picker opens only when [ is typed after [; a paste or a moved caret opens nothing"
   (define b (note-with "a"))
   (define asked 0)
   (parameterize ([choose-wiki-completion (lambda (ns) (set! asked (add1 asked)) #f)])
-    (send b insert "[[" 1)                       ; pasted: two characters at once
-    (send b insert "x")
+    (replace-range! 1 1 "[[" b)                  ; pasted: two characters at once
+    (insert-text "x" b)
     (yield 'wait)
     (check-equal? asked 0)
     (define c (note-with "a["))
-    (send c insert "[" 2)                        ; typed
-    (send c set-position 3)
+    (replace-range! 2 2 "[" c)                   ; typed
+    (set-buffer-selection! 3 3 c)
     (let loop ([n 0]) (when (and (zero? asked) (< n 50)) (yield (alarm-evt (+ (current-inexact-milliseconds) 20))) (loop (add1 n))))
     (check-equal? asked 1)
-    (check-equal? (send c document-text 0 (send c last-position)) "a[[" "no choice: the cancel left it")))
+    (check-equal? (buffer-text c) "a[[" "no choice: the cancel left it")))
 
 (test-case "⌘-click on [[Title]] opens the one note; two notes ask; none offers to create"
   (define b (note-with "[[Engagement letter]] [[Budget]] [[Brand New]] [[Plain]]"))
@@ -130,9 +132,9 @@
   (define asked 0)
   (parameterize ([choose-wiki-completion (lambda (ns) (set! asked (add1 asked)) #f)])
     (define b (note-with "use `a["))
-    (send b insert "[")
+    (insert-text "[" b)
     (define c (note-with "```\nx["))
-    (send c insert "[")
+    (insert-text "[" c)
     (yield (alarm-evt (+ (current-inexact-milliseconds) 100)))
     (check-equal? asked 0)))
 
@@ -153,12 +155,12 @@
     (library-index-update-file! idx (path->string (simplify-path (build-path dir (format "Many/Zulu ~a.md" (+ 100 i)))))))
   (check-true (> (length (wiki-completions "" #:index idx)) 250))
   (define b (note-with "x [["))
-  (send b set-position (send b last-position))
+  (set-buffer-selection! (buffer-length b) (buffer-length b) b)
   (define total 0)
   (parameterize ([choose-wiki-completion
                   (lambda (ns) (set! total (length ns)) (findf (lambda (n) (equal? (index-note-title n) "Zulu 349")) ns))])
-    (offer-wiki-completions! b (send b last-position)))
+    (offer-wiki-completions! b (buffer-length b)))
   (check-true (> total 250))
-  (check-equal? (send b document-text 0 (send b last-position)) "x [[Zulu 349]]"))
+  (check-equal? (buffer-text b) "x [[Zulu 349]]"))
 
 (disable-library-index!)

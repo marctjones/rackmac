@@ -273,7 +273,7 @@
       (cond
         [(heading-line-at? doc pos)
          (let ([es (cycle-heading-keyword-edits doc pos)]) (apply-md-edits! b es) es)]
-        [(markdown-document? b) (toggle-task-at! b pos)]  ; text%: the checkbox click's path too (#293)
+        [(eq? (send b get-mode) 'markdown-mode) (toggle-task-at! b pos)]  ; text%: the checkbox click's path too (#293)
         [else                                              ; the engine: a checkbox is a decoration, not a snip
          (let ([es (toggle-task-edits doc pos)]) (apply-md-edits! b es) es)]))
     (define np (map-position edits pos 'after))

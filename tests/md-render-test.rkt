@@ -9,6 +9,12 @@
          "ui-harness.rkt" "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/md-style.rkt"
          "../rackmac/ui/tokens.rkt")
 
+;; Markdown on text% (the setting text-engine-markdown off), whatever the default: this tests
+;; text%'s styles, read from its snips. The engine's: tests/text-engine-f1-styles-test.rkt.
+(require (only-in "../rackmac/lang-markdown-engine.rkt")      ; registers the setting
+         (only-in "../rackmac/settings.rkt" [setting-set! pin-setting-set!]))
+(pin-setting-set! 'text-engine-markdown #f #:save? #f)
+
 (define (note text)
   (define b (new-buffer! "render" #:mode 'markdown-mode))
   (send b insert text)

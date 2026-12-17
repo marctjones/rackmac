@@ -86,14 +86,14 @@
       (define text (and chosen (wiki-insert-text chosen)))      ; one query, for the one note
       (when text
         (define closed? (and (<= (+ at 2) (buffer-length b))
-                             (equal? (send b document-text at (+ at 2)) "]]")))
+                             (equal? (buffer-substring at (+ at 2) b) "]]")))
         (define s (if closed? text (string-append text "]]")))
         (replace-range! at at s b)
         (set-buffer-selection! (+ at (string-length s)) (+ at (string-length s)) b)))))
 
 ;; Is position `s` inside a `code span` on its line, or a fenced block? There `[[` is just text.
 (define (in-code? b s)
-  (define before (send b document-text 0 s))
+  (define before (buffer-substring 0 s b))
   (define line (car (regexp-match #rx"[^\n]*$" before)))
   (or (odd? (length (regexp-match* #rx"`" line)))
       (odd? (length (regexp-match* #px"(?m:^ {0,3}(?:```|~~~))" before)))))
@@ -103,8 +103,25 @@
 (define (on-text-edited b s old-end new-len)
   (when (and (= new-len 1) (= old-end s) (>= s 1)
              (eq? (send b get-mode) 'markdown-mode)
-             (equal? (send b document-text (sub1 s) (add1 s)) "[[")
+             (equal? (buffer-substring (sub1 s) (add1 s) b) "[[")
              (not (in-code? b s)))
     (queue-callback (lambda () (offer-wiki-completions! b (add1 s))) #f)))
 
 (add-hook! 'text-edited on-text-edited)
+
+;; A note in the engine runs 'text-changed after each edit, not 'text-edited (which says where; F4).
+;; The same rule from what it does give: the note grew by exactly one character, and the caret is
+;; just after `[[`. A paste of one `[` counts, as it does in text%.
+(define engine-lengths (make-weak-hasheq))
+(define (on-engine-text-changed b)
+  (when (and (object? b) (eq? (send b get-mode) 'markdown-engine-mode) (text-engine-buffer? b))
+    (define n (buffer-length b))
+    (define before (hash-ref engine-lengths b #f))
+    (hash-set! engine-lengths b n)
+    (define-values (s e) (buffer-selection b))
+    (when (and before (= n (add1 before)) (= s e) (>= s 2)
+               (equal? (buffer-substring (- s 2) s b) "[[")
+               (not (in-code? b (sub1 s))))
+      (queue-callback (lambda () (offer-wiki-completions! b s)) #f))))
+
+(add-hook! 'text-changed on-engine-text-changed)

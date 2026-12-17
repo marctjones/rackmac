@@ -54,7 +54,7 @@
 ;; Two views of one document (md-view.rkt, #269): Formatted, styled from the Markdown parser and
 ;; restyled per edit (md-style.rkt); Markdown Source, the regex coloring on the mono style.
 (define-mode markdown-mode
-  #:label "Markdown"
+  #:label "Markdown (old editor)"
   #:parent 'text-mode
   #:files '("*.md" "*.markdown")
   #:keymap markdown-keymap

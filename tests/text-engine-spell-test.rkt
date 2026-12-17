@@ -18,7 +18,8 @@
          (only-in "../rackmac/commands.rkt")
          (only-in "../rackmac/command.rkt" find-command command-enabled? run-command)
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         (only-in "../rackmac/settings.rkt" setting-set!)
+         (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
+         (only-in "../rackmac/lang-markdown-engine.rkt")   ; registers text-engine-markdown, read below
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
          (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)
@@ -484,9 +485,14 @@
   (set! counter (add1 counter))
   (define p (build-path dir (format "note-~a.md" counter)))
   (call-with-output-file p (lambda (o) (write-string "A wrng note.\n" o)) #:exists 'truncate)
+  ;; Markdown has its own setting (text-engine-markdown, on by default): off here, so this checks only
+  ;; that plain text's setting does not claim a .md
+  (define md-was (setting-ref 'text-engine-markdown))
+  (setting-set! 'text-engine-markdown #f #:save? #f)
   (engine-on! #t)
   (define b (open-file! p))
   (engine-on! #f)
+  (setting-set! 'text-engine-markdown md-was #:save? #f)
   (check-false (engine-spell-doc b))
   (close! b))
 

@@ -332,8 +332,9 @@
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define (open! p) (let ([b (open-file! p)]) (set-current-buffer! b) (pump) b))
 
-(test-case "the preference is off by default, even when the plain-text engine is on for every test"
-  (check-false (setting-ref 'text-engine-markdown)))
+(test-case "the preference is on by default, off when RACKMAC_TEXT_ENGINE=0 (the --text% sweep)"
+  (check-equal? (setting-ref 'text-engine-markdown)
+                (not (member (getenv "RACKMAC_TEXT_ENGINE") '("" "0")))))
 
 (test-case "with the preference off, a Markdown note opens in text% as always"
   (setting-set! 'text-engine-markdown #f #:save? #f)

@@ -8,7 +8,9 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt" (only-in "../rackmac/ui/controls/main.rkt" toolbar-button-control%)
          "../rackmac/md-format.rkt" "../rackmac/md-toolbar.rkt"
-         "../rackmac/office.rkt" "../rackmac/pdf-export.rkt" "../rackmac/pandoc.rkt")
+         "../rackmac/office.rkt" "../rackmac/pdf-export.rkt" "../rackmac/pandoc.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
+                  set-buffer-selection!))
 
 (define (names groups) (map (lambda (g) (map toolbar-item-command g)) groups))
 (define expected-format
@@ -46,12 +48,16 @@
 
 (define f (make-main-frame))
 (define tb (main-toolbar))
+;; A Markdown document opens in the text engine or in text% (Settings' text-engine-markdown), so
+;; the test drives it through rackmac/api.
 (define (doc text mode)
   (define b (new-buffer! "tb-format" #:mode mode))
   (set-current-buffer! b)
-  (send b insert text)
-  (send b set-position 0)
+  (insert-text text b)
+  (sel! b 0)
   b)
+(define (sel! b s [e s]) (set-buffer-selection! s e b))
+(define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (click name) (send (send tb button-for name) command (new control-event% [event-type 'button])))
 (define (enabled? name) (send (send tb button-for name) is-enabled?))
 
@@ -67,9 +73,9 @@
 
 (test-case "clicking Bold runs the command, like a plain toolbar button"
   (define b (doc "hello" 'markdown-mode))
-  (send b set-position 0 5)
+  (sel! b 0 5)
   (click 'toggle-bold)
-  (check-equal? (send b get-text) "**hello**"))
+  (check-equal? (text b) "**hello**"))
 
 (test-case "clicking the Formatted/Source toggle button flips the view"
   (doc "hello" 'markdown-mode)
@@ -90,13 +96,13 @@
   (define menu (send tb popup-for 'heading-menu))
   (check-equal? (labels menu) '("Heading 1    ⌥⌘1" "Heading 2    ⌥⌘2" "Heading 3    ⌥⌘3" "Body Text    ⌥⌘0"))
   (pick menu "Heading 2")
-  (check-equal? (send b get-text) "## hello")
+  (check-equal? (text b) "## hello")
   (pick (send tb popup-for 'heading-menu) "Heading 1")
-  (check-equal? (send b get-text) "# hello")
+  (check-equal? (text b) "# hello")
   (pick (send tb popup-for 'heading-menu) "Heading 3")
-  (check-equal? (send b get-text) "### hello")
+  (check-equal? (text b) "### hello")
   (pick (send tb popup-for 'heading-menu) "Body Text")
-  (check-equal? (send b get-text) "hello"))
+  (check-equal? (text b) "hello"))
 
 (test-case "plain buttons have no popup"
   (doc "hello" 'markdown-mode)

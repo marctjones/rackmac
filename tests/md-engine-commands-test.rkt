@@ -6,8 +6,7 @@
 ;; (md-doc.rkt), so this test drives and reads it only through rackmac/api too: buffer-substring,
 ;; the selection, the engine document's undo, and keys sent to the engine's view.
 ;;
-;; Left out: the Markdown Source view (the engine has one view) and the "outside Markdown" cases
-;; (a Racket tab is text%'s, unchanged by G3). The pure table-model checks stay in md-tables-test.rkt.
+;; Left out: the "outside Markdown" cases (a Racket tab is text%'s, unchanged by G3). The pure table-model checks stay in md-tables-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/string
@@ -507,9 +506,10 @@
     (check-true (command-enabled? (find-command name)) (format "~a" name)))
   (define buttons (map toolbar-item-command (flatten (toolbar-items-for markdown-engine-mode-name))))
   (for ([name '(toggle-bold toggle-italic insert-link heading-menu toggle-bulleted-list
-                toggle-numbered-list toggle-checklist)])
+                toggle-numbered-list toggle-checklist toggle-markdown-view)])
     (check-not-false (memq name buttons) (format "~a" name)))
-  (check-false (memq 'toggle-markdown-view buttons) "the engine has one view"))
+  (check-true (command-enabled? (find-command 'toggle-markdown-view))
+              "the engine has Show Markdown Source too (md-view.rkt's set-markdown-view!)"))
 
 (test-case "format: shortcuts dispatch through the keymaps from the engine's view"
   (parameterize ([current-platform 'mac])
