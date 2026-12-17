@@ -70,7 +70,7 @@
   (with-handlers ([exn:fail? (lambda (e) (list "getting-started" #f (exn-message e)))])
     (run-command 'open-getting-started)
     (define b (current-buffer))
-    (define ok? (string-prefix? (send b document-text) "# Getting Started with Rackmac"))
+    (define ok? (string-prefix? (buffer-text b) "# Getting Started with Rackmac"))
     (list "getting-started" ok? (format "~a" (send b get-path)))))
 
 ;; Every file named on the command line is open.
