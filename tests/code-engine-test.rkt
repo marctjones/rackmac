@@ -289,27 +289,52 @@
                 (if (>= n 5000000) (apply string-append (reverse acc)) (loop (cons one acc) (+ n (string-length one))))))
   (define b (open! "big.rkt" big))
   (check-true (text-engine-buffer? b))
-  ;; type at once, while the worker lexes the whole file: each edit is a transaction, never a lex
-  (define (type-times!)
+  ;; Typed as a person types: a keystroke, then 50 ms of the event loop (the worker runs, its batches
+  ;; are applied). A heartbeat of 2 ms sleeps measures the longest the GUI thread was held, by the
+  ;; edit, by applying a batch, or by the worker's time slice (Racket threads share one OS thread).
+  (define (heartbeat! ms #:until [done? (lambda () #f)])
+    (define end (+ (current-inexact-milliseconds) ms))
+    (let loop ([last (current-inexact-milliseconds)] [worst 0.0])
+      (cond
+        [(or (> last end) (done?)) worst]
+        [else (sleep/yield 0.002)
+              (define now (current-inexact-milliseconds))
+              (loop now (max worst (- now last 2.0)))])))
+  (define (keystroke! i)
+    (define t0 (current-inexact-milliseconds))
+    (replace-range! (+ 200 i) (+ 200 i) "x" b)
+    (- (current-inexact-milliseconds) t0))
+  ;; the first coloring starts once the event loop runs
+  (heartbeat! 5000 #:until (lambda () (code-color-job b)))
+  (check-not-false (code-color-job b) "a coloring job runs")
+  (define t-start (current-inexact-milliseconds))
+  (define during
     (for/list ([i (in-range 40)])
-      (define t0 (current-inexact-milliseconds))
-      (replace-range! (+ 200 i) (+ 200 i) "x" b)
-      (- (current-inexact-milliseconds) t0)))
-  (define during (type-times!))
+      (define edit (keystroke! i))
+      (list edit (heartbeat! 50))))
   (check-false (code-colors-idle? b) "the first coloring is still running while we type")
-  (define t0 (current-inexact-milliseconds))
-  (wait-colored! b 60)
-  (define color-ms (- (current-inexact-milliseconds) t0))
-  (define after (type-times!))
-  (wait-colored! b 60)
+  (heartbeat! 60000 #:until (lambda () (code-colors-idle? b)))
+  (check-true (code-colors-idle? b))
+  (define color-ms (- (current-inexact-milliseconds) t-start))
+  ;; once colored: each keystroke recolors its line; the time from the keystroke to its colors
+  (define after
+    (for/list ([i (in-range 40 80)])
+      (define t0 (current-inexact-milliseconds))
+      (define edit (keystroke! i))
+      (define stall (heartbeat! 5000 #:until (lambda () (code-colors-idle? b))))
+      (define colored (- (current-inexact-milliseconds) t0))
+      (list edit stall colored)))
   (define n (length (code-color-spans b)))
-  (printf "5 MB: ~a colored tokens; whole file colored ~a ms after typing began; per keystroke while coloring: max ~a ms, median ~a ms; once colored: max ~a ms, median ~a ms\n"
-          n (round color-ms) (round (apply max during)) (round (median during)) (round (apply max after)) (round (median after)))
+  (define (col k xs) (map (lambda (x) (list-ref x k)) xs))
+  (printf "5 MB: ~a colored tokens; whole file colored ~a ms after typing began. While coloring: keystroke median ~a ms, max ~a ms; longest GUI stall ~a ms. Once colored: keystroke median ~a ms, max ~a ms; longest GUI stall ~a ms; keystroke to colored median ~a ms, max ~a ms\n"
+          n (round color-ms)
+          (round (median (col 0 during))) (round (apply max (col 0 during))) (round (apply max (col 1 during)))
+          (round (median (col 0 after))) (round (apply max (col 0 after))) (round (apply max (col 1 after)))
+          (round (median (col 2 after))) (round (apply max (col 2 after))))
   (check-true (> n 10000))
-  ;; a lex of this file takes over a second; a keystroke 8 to 22 ms (median, machine under load),
-  ;; mostly mapping 182k marks and the view's runs through the edit
-  (check-true (< (median after) 50) "a keystroke costs a transaction, not a lex")
-  (check-true (< (apply max during) 100))
+  (check-true (< (median (col 0 during)) 20) "a keystroke costs a transaction, not a lex")
+  (check-true (< (median (col 0 after)) 20) "a keystroke costs a transaction, not a lex")
+  (check-true (< (median (col 2 after)) 200) "a keystroke's line is colored again at once, not the file")
   ;; the incremental result still agrees with a fresh lex
   (check-equal? (code-color-spans b) (fresh-racket-spans (text-of b)))
   (kill-buffer! b))

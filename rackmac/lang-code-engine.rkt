@@ -25,8 +25,10 @@
 ;; racket-lexer here, Scribble's and Pollen's scanners in their own modules) and builds the new set of
 ;; marks; its batches come back through queue-callback and are mapped through the edits made meanwhile.
 ;; So typing never waits on a lexer. Unlike text%, which colors nothing above large-file-threshold, the
-;; engine colors files of any size: on a 5 MB Racket file the whole file lexes in about 0.3 s on the
-;; worker, and a keystroke costs a few ms with all its 108k tokens colored (tests/code-engine-test.rkt).
+;; engine colors files of any size. On a 5 MB Racket file (182k colored tokens; tests/code-engine-test.rkt,
+;; 2026-12-17) the whole file is colored about 3.3 s after typing begins, with 40 keystrokes 50 ms apart
+;; meanwhile; once colored, a keystroke costs 12 to 15 ms (median; mostly the view's runs copied past
+;; the edit, layout.rkt) and its line is colored again about 37 ms after it, 20 of them the idle delay.
 (require racket/class racket/gui/base
          syntax-color/racket-lexer
          "mode.rkt" "settings.rkt" "hook.rkt" "lang-plain-text.rkt"
