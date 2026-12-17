@@ -31,6 +31,18 @@ owner, and how the sessions work together._
   merges `main` and applies its `F3-after-F0b.md` patch, then sweeps; F2's follow-up (style source, transaction clicks,
   gutter disclosure) from `main`; then Markdown switches to the engine by default.
   **Owner, 2026-12-16:** the fold triangles beside headings show on hover only; a folded section keeps its "…" chip.
+- **Markdown is on the engine by default (2026-12-17, merged `a43c9e4`; owner: "Wire up, then switch").** F3
+  (`a21c64a`) and F2's follow-up (`04173a7`) merged first. Engine Markdown notes are Markdown notes everywhere: kind
+  `markdown`, Show Markdown Source and its status segment and toolbar button, the Export button, dropped links, table
+  paste, and the `[[` picker (from `'text-changed` until F4). 45 test files now drive notes through `rackmac/api`; tests
+  that read `text%`'s own drawing are pinned to the old editor, each naming its engine test. Bugs found and fixed: paste
+  over a selection, Option+Up/Down (Move Section), `--smoke`. Sweeps: 199/199 engine on and 199/199 `--text%`.
+  **Still missing on the engine:** Find's highlights and spell check (F4). The old editor stays as "Markdown (old
+  editor)" until G. **Next:** F4 (the engine sends `'text-edited` with positions), then E1 (code files).
+- **Cross-platform (2026-12-17):** `tests/platform-lint-test.rkt` and the `linux` CI job are on branch
+  `claude/platform-guard` (pushed, not merged); Linux passes 168/199 (#573). Flaky macOS CI checks: #574.
+- **Racket's `bin/racket` vanished mid-sweep twice** (2026-12-16 16:57, 2026-12-17 00:01; reinstalled with
+  `brew reinstall --cask racket`). `tools/sweep.rkt` now stops and names the test file that ran when it disappears.
 - **Wave C is finished (2026-12-13, the lead after the merges).** #546, #544 and #545 are merged (`42b2fde`,
   `387a4d7`, `ff7e4c6`), closed, and `main` was pushed at `f68751b`; the commits after it are local until the owner
   says to push. **Sweeps**, every `tests/*.rkt` one at a time (`racket tools/sweep.rkt [--engine]`, new;
