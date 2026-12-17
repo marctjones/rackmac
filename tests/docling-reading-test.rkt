@@ -308,7 +308,7 @@
   ;; a point inside the row header "Related party", right of its text: the paper, not the header shade
   (check-true (white-at? (- w0 3) 70) "a row header is not shaded")
   (check-false (white-at? (- w0 3) 4) "a column header is shaded")
-  (check-equal? (send t get-text 0 (send t get-count)) "Item\t\tAmount\tNote\nDividends payable\t\t399,506\ta b\nRelated party\t\t201,286\t")
+  (check-equal? (page-string t 0 (send t get-count)) "Item\t\tAmount\tNote\nDividends payable\t\t399,506\ta b\nRelated party\t\t201,286\t")
   (kill-buffer! b))
 
 ;; ---- captions with their table or picture (#513) ------------------------------------------------------

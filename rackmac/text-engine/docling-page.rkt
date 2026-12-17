@@ -455,7 +455,25 @@
        [(for/or ([e (in-list (transaction-effects tr))]) (effect-of? e page-effect)) (caret-after-heads s tr)]
        [(memq (transaction-annotation tr user-event-annotation #f) '(undo redo)) (caret-after-heads s tr)]
        [(edit-allowed? s tr) (caret-after-heads s tr)]
+       [(spaced s tr) => (lambda (tr2) (caret-after-heads s tr2))]
        [else #f]))))
+
+;; A line break that gets in other than by Enter (an extension's insert, a script) becomes a space, so
+;; no paragraph is left without its head: tr with each line-break character a space (the same length,
+;; so the selection stands), when that edit is allowed; else #f.
+(define (spaced s tr)
+  (define rs (changes-replacements (transaction-changes tr)))
+  (and (for/or ([r (in-list rs)]) (regexp-match? #rx"[\n\r\u2028]" (caddr r)))
+       (let ([tr2 (make-transaction
+                   s #:changes (for/list ([r (in-list rs)])
+                                 (list (car r) (cadr r) (regexp-replace* #rx"[\n\r\u2028]" (caddr r) " ")))
+                   #:selection (transaction-selection tr)
+                   #:effects (transaction-effects tr)
+                   #:annotations (for*/list ([a (in-list (list user-event-annotation add-to-history-annotation time-annotation))]
+                                             [v (in-value (transaction-annotation tr a 'none))]
+                                             #:unless (eq? v 'none))
+                                   (cons a v)))])
+         (and (edit-allowed? s tr2) tr2))))
 
 ;; The caret never rests before a head (a line's first character, U+FFFC): there it goes after the head,
 ;; or, moving left from just after it, to the end of the line above. A selection's ends likewise.

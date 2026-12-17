@@ -31,8 +31,13 @@
 
 (define docling-document%
   (class engine-document%
-    (inherit get-state get-start-position get-end-position insert)
+    (inherit get-state get-start-position get-end-position insert get-tab)
     (super-new [kind 'docling])
+    ;; A backup holds the file: the document's JSON with the edits written in (the tab's codec, as
+    ;; Save makes it, cached until the next edit), never the page's rendering. lang-docling.rkt's
+    ;; restorer reads it back as a page.
+    (define/override (backup-source)
+      (values (string->text (bytes->string/utf-8 (send (get-tab) file-bytes) #\?)) (get-start-position)))
     (define/override (copy [extend? #f] [time 0] . _)
       (define s (get-start-position))
       (define e (get-end-position))

@@ -80,7 +80,7 @@
 
 (test-case "Enter at a break's end splits a text item there, nothing lost"
   (define c (open))
-  (send c set-position (+ (add1 (para-start c 1)) (string-length "First line\n")))
+  (send (pg c) set-position (+ (add1 (para-start c 1)) (string-length "First line\n")))
   (run-command 'docling-enter)
   (check-equal? (take (drop (texts c) 1) 2) '("First line\n" "Second line")
                 "at a break's end the item is split there: nothing lost")

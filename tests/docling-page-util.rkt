@@ -20,7 +20,8 @@
          (only-in "../rackmac/ui/tokens.rkt" token))
 (provide (all-from-out "../rackmac/docling-edit.rkt") pg page-string page-chars page-caret style-at)
 
-(define (pg b) (or (page-document b) (engine-document-of b) (error 'pg "no engine document in ~a" b)))
+;; the tab itself when it holds no engine document (a file that did not parse, shown as text)
+(define (pg b) (or (page-document b) (engine-document-of b) b))
 (define (page-string b [s 0] [e 'eof])
   (if (page-document b) (page-words b s e) (send (pg b) document-text s e)))   ; Show JSON: its text
 (define (page-words b s e)

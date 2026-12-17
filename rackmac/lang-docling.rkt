@@ -12,7 +12,8 @@
 (require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
          "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
          (only-in "text-engine/structure.rkt" structure-heading)
-         (only-in "lang-plain-text.rkt" register-engine-mode!))
+         (only-in "lang-plain-text.rkt" register-engine-mode!)
+         (only-in "recovery.rkt" register-backup-restorer!))
 (provide docling-page-prompt docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -51,6 +52,15 @@
 ;; another engine Language keeps it until the other's codec replaces it, and plain text's 'mode-changed
 ;; hook leaves it alone (lang-plain-text.rkt).
 (register-engine-mode! 'docling-mode)
+;; A backup (recovery.rkt) holds the document's JSON (text-engine/docling-document.rkt's backup-source):
+;; put back, it is read as the page again, with the edits it holds, and unsaved.
+(register-backup-restorer! 'docling-mode
+                           (lambda (b text enc eol caret)
+                             (send b local-set! 'encoding enc)
+                             (send b local-set! 'eol eol)
+                             (docling-load! b (string->bytes/utf-8 text))
+                             (define d (page-document b))
+                             (when d (send d set-modified #t))))
 ;; The paragraph the caret is in.
 (define (caret-para b) (let-values ([(s e) (page-selection b)]) (position-paragraph b s)))
 

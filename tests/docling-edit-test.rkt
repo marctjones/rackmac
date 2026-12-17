@@ -9,6 +9,8 @@
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
          "docling-page-util.rkt" "../rackmac/command.rkt"
+         (only-in "../rackmac/keymap.rkt" lookup-key) (only-in "../rackmac/input.rkt" event->key)
+         (only-in "../rackmac/text-engine/docling-page.rkt" dl-join)
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
          (only-in "../rackmac/docling/sync.rkt" [tree-problems tree-problems*]))
 
@@ -38,8 +40,8 @@
 (test-case "every paragraph of the page starts with an item head, and joins stand between runs"
   (define b (open "unit_test_formatting.docx.json"))
   (for ([p (in-range (last-paragraph b))])
-    (check-not-false (paragraph-head b p) (format "paragraph ~a" p)))
-  (check-false (paragraph-head b (last-paragraph b)) "the empty last paragraph has none")
+    (check-not-false (paragraph-has-head? b p) (format "paragraph ~a" p)))
+  (check-false (paragraph-has-head? b (last-paragraph b)) "the empty last paragraph has none")
   (define inline (para-of b "Normal"))
   (check-equal? (length (paragraph-runs b inline)) 7)
   (check-equal? (page-string b (paragraph-start b inline) (paragraph-end b inline))
@@ -53,7 +55,7 @@
   (send (pg b) set-position ps)
   (check-equal? (page-caret b) (add1 ps) "put after the head")
   (send (pg b) set-position (add1 ps))
-  (send (pg b) move-position 'left)
+  (send (pg b) text-move-caret! 'left #f 'simple)
   (check-equal? (page-caret b) (sub1 ps) "moving left leaves for the end of the line above")
   (send (pg b) set-position 0)
   (check-equal? (page-caret b) 1)
@@ -105,7 +107,7 @@
   (define r (let ([p (build-path dir "reread.json")])
               (copy-file (send b get-path) p #t)
               (open-file! p)))
-  (check-equal? (send r document-text) shown)
+  (check-equal? (page-string r) shown)
   (check-equal? (send r file-bytes) (send b file-bytes)))
 
 (test-case "typing takes the look of the run it is in"
@@ -142,14 +144,15 @@
   (check-false (send b is-modified?))
   (check-equal? (send b file-bytes) (original-bytes "unit_test_formatting.docx.json"))
   (define t (open "2305.03393v1-pg9.json"))
-  (define tp (send t position-paragraph (send t get-snip-position
-                                              (let loop ([s (send t find-first-snip)])
-                                                (if (is-a? s (dynamic-require "../rackmac/docling-table.rkt" 'table-snip%)) s (loop (send s next)))))))
-  (define tt (send t document-text))
-  (send t insert "x" (+ (send t paragraph-start-position tp) 1))
-  (send t delete (+ (send t paragraph-start-position tp) 1) (+ (send t paragraph-start-position tp) 2))
-  (send t insert "x" 0)
-  (check-equal? (send t document-text) tt "tables and page lines are not edited")
+  (define tp (for/first ([p (in-range (last-paragraph t))]
+                         #:when (let ([i (paragraph-info t p)]) (and i (eq? (hd-kind i) 'table))))
+               p))
+  (check-not-false tp "the page has a table")
+  (define tt (page-string t))
+  (send (pg t) insert "x" (+ (paragraph-start t tp) 1))
+  (send (pg t) delete (+ (paragraph-start t tp) 1) (+ (paragraph-start t tp) 2))
+  (send (pg t) insert "x" 0)
+  (check-equal? (page-string t) tt "tables and page lines are not edited")
   (check-equal? (send t file-bytes) (original-bytes "2305.03393v1-pg9.json")))
 
 (test-case "Enter splits the paragraph (docling-structure-test.rkt has the rest), and a pasted line break becomes a space"
@@ -162,15 +165,17 @@
   (check-equal? (single-paragraph-text "one\ntwo\r\nthree\n") "one two three"))
 
 (define (press-return b)
+  ;; as the engine's view routes Return (text-engine/document.rkt's route-key): the tab's keymaps
   (set-current-buffer! b)
-  (send b on-char (new key-event% [key-code #\return])))
+  (define-values (kind name) (lookup-key (send b get-keymaps) (list (event->key (new key-event% [key-code #\return])))))
+  (when (eq? kind 'command) (run-command name)))
 
 (test-case "Return splits the paragraph on a page; in a file that did not parse the command is off, so Return is the usual one"
   (define page (open comments))
-  (define text (send page document-text))
-  (send page set-position (+ (pos-of page first-par) 5))
+  (define text (page-string page))
+  (send (pg page) set-position (+ (pos-of page first-par) 5))
   (press-return page)
-  (check-not-equal? (send page document-text) text)
+  (check-not-equal? (page-string page) text)
   (check-true (command-enabled? (find-command 'docling-enter)))
   (define p (make-temporary-file "broken~a.json" #f dir))
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-string "{\"schema_name\": \"DoclingDocument\", " o)))
@@ -184,7 +189,7 @@
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-string "{\"schema_name\": \"DoclingDocument\", " o)))
   (define b (open-file! p))
   (check-eq? (send b get-mode) 'docling-mode)
-  (send (pg b) insert "}\n" (page-length b))
+  (send b insert "}\n" (send b last-position))
   (check-equal? (page-string b) "{\"schema_name\": \"DoclingDocument\", }\n"))
 
 ;; ---- the rest of the Language follows the edits -------------------------------------------
@@ -200,10 +205,10 @@
   (parameterize ([recovery-decide! (lambda (snaps) (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))])
     (recover-on-launch!))
   (define r (findf (lambda (x) (and (eq? (send x get-mode) 'docling-mode) (send x is-modified?)
-                                    (string-contains? (send x document-text) "(edited) This is the first")))
+                                    (string-contains? (page-string x) "(edited) This is the first")))
                    (all-buffers)))
   (check-not-false r)
-  (check-true (string-contains? (send r document-text) "(edited) This is the first"))
+  (check-true (string-contains? (page-string r) "(edited) This is the first"))
   (check-equal? (send r file-bytes) bytes)
   (delete-snapshot! id))
 
@@ -246,11 +251,11 @@
 
 ;; ---- runs: what dl-format will build on ---------------------------------------------------
 
-(test-case "a join snip inserted into a paragraph splits it into runs: saved as an inline group, undone to the file"
+(test-case "a join inserted into a paragraph splits it into runs: saved as an inline group, undone to the file"
   (define b (open comments))
   (define at (+ (pos-of b first-par) (string-length "This is the first ")))
   (define (bold-run) (run "" #t #f #f #f 'baseline #f #f))
-  (send (pg b) insert (new docling-join% [run (bold-run)]) at)
+  (page-edit! b (list (list at at " ")) #:units (list (list at (add1 at) (dl-join (bold-run)))))
   (check-true (string-contains? (page-string b) "first  paragraph") "the join reads as a space")
   (check-equal? (length (paragraph-runs b (para-of b "This is the first"))) 2)
   (define d (saved b))
@@ -277,10 +282,8 @@
   ;; take away every join and the text after the first run: one run, "Normal"
   (define first-end (vector-ref (car parts) 2))
   (define para-end (paragraph-end b (para-of b "Normal")))
-  ;; joins cannot be deleted by typing, so the page is rebuilt by hand
-  (send b call-with-write-access
-        (lambda ()
-          (call-rendering (lambda () (send (pg b) delete first-end para-end)))))
+  ;; joins cannot be deleted by typing, so the page is changed as the view's own commands change it
+  (page-edit! b (list (list first-end para-end "")))
   (check-equal? (length (paragraph-runs b (para-of b "Normal"))) 1)
   (define d (saved b))
   (define merged (findf (lambda (x) (equal? (map run-text (block-runs x)) '("Normal"))) (docling-blocks d)))
@@ -293,6 +296,6 @@
   (send (pg b) insert " split\nhere" (+ (pos-of b first-par) 4))
   (check-equal? (last-paragraph b) before "no new paragraph")
   (check-true (string-contains? (page-string b) "This split here is the first"))
-  (for ([p (in-range (last-paragraph b))]) (check-not-false (paragraph-head b p)))
+  (for ([p (in-range (last-paragraph b))]) (check-not-false (paragraph-has-head? b p)))
   (check-equal? (jref (docling-item (saved b) "#/texts/1") "text")
                 "This split here is the first paragraph that has a comment attached to it."))
