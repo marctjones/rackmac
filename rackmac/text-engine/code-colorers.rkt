@@ -78,8 +78,6 @@
       (for/first ([d (in-list (decorations-in old (max 0 (sub1 p)) (add1 p)))]
                   #:when (and (< (decoration-from d) p) (if at? (>= (decoration-to d) p) (> (decoration-to d) p))))
         d))
-    ;; whether a token holds a line break (it may end right after one: a symbol's escaped line break)
-    (define (crosses-line? s e) (< (text-offset->line t s) (text-offset->line t (min e len))))
     (define t0 (current-inexact-milliseconds))
     ;; One pass per run of regions that lexing joins: from the first region's restart to a stop past
     ;; every region it has entered. pending: the regions not reached yet, sorted.
@@ -89,16 +87,35 @@
           (let loop ([p (line-start-of (car (car pending)))])
             (define d (and (> p 0) (old-over p #:at? #t)))
             (if d (loop (line-start-of (decoration-from d))) p)))
-        (define in (open-input-string (text-ref-string t restart len)))
+        ;; Per token, the questions below read this string, never the rope: a rope's line lookup
+        ;; scans a chunk, and four of them per token made a 5 MB file take ten times as long.
+        (define str (text-ref-string t restart len))
+        (define in (open-input-string str))
         (port-count-lines! in)
+        ;; whether a token holds a line break (it may end right after one: a symbol's escaped line
+        ;; break); costs the token's length
+        (define (crosses-line? s e)
+          (for/or ([i (in-range (- s restart) (- (min e len) restart))]) (char=? (string-ref str i) #\newline)))
+        ;; the start of the line after the one holding p (p >= restart), or len; asked once per token
+        ;; for the same p until lexing moves on, so the last answer is kept
+        (define last-p -1)
+        (define last-nls len)
+        (define (next-line-start* p)
+          (unless (= p last-p)
+            (set! last-p p)
+            (set! last-nls (let find ([i (- p restart)])
+                             (cond [(>= i (string-length str)) len]
+                                   [(char=? (string-ref str i) #\newline) (+ restart i 1)]
+                                   [else (find (add1 i))]))))
+          last-nls)
         ;; to: the end of the last region entered; nc: the next line start where lexing may stop
         (define (enter pending to)
-          (if (and (pair? pending) (< (car (car pending)) (if (>= to len) len (next-line-start to))))
+          (if (and (pair? pending) (< (car (car pending)) (if (>= to len) len (next-line-start* to))))
               (enter (cdr pending) (max to (cdr (car pending))))
               (values pending to)))
         (let loop ([pending pending] [to restart] [batch-from restart] [spans '()] [n 0])
           (define-values (pending* to*) (enter pending to))
-          (define nc0 (if (>= to* len) len (next-line-start to*)))
+          (define nc0 (if (>= to* len) len (next-line-start* to*)))
           (define-values (lexeme type paren start end) (lexer in))
           (cond
             [(eof-object? lexeme) (emit! batch-from len (reverse spans))]
