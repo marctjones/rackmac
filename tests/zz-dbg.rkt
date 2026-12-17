@@ -1,0 +1,15 @@
+#lang racket/base
+(require "no-front.rkt")
+(require racket/class racket/file racket/runtime-path "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/lang-docling.rkt" "docling-page-util.rkt"
+         (only-in "../rackmac/text-engine/layout.rkt" lay-wrap))
+(define dir (make-temporary-file "dbg~a" 'directory))
+(void (putenv "RACKMAC_HOME" (path->string dir)))
+(setting-set! 'docling-show-labels #t)
+(define-runtime-path fx "data/docling/2305.03393v1-pg9.json")
+(define p (build-path dir "u.json")) (copy-file fx p)
+(define b (open-file! p))
+(define tp (for/first ([p (in-range (last-paragraph b))] #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'table)))) p))
+(for ([w '(900 600 360)])
+  (define v (page-view b w))
+  (define sg (replace-seg-at b (add1 (paragraph-start b tp)) w))
+  (printf "w=~a inset=~a wrap=~a x=~a segw=~a\n" w (send v get-x-inset) (lay-wrap (send v current-layout)) (seg-x sg) (seg-w sg)))

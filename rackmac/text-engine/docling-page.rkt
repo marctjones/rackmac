@@ -268,16 +268,21 @@
      (define above (if prev (space-lines (space-role (dl-head-info prev)) (space-role i)) 0))
      (define depth (hd-depth i))
      (define align (case kind [(picture) 'center] [else 'left]))
+     ;; a float (a picture, a table) right after the head: one replace from the head through it, with
+     ;; the float's spec, since layout joins replaced ranges that touch and keeps the first one's spec
+     (define float-at-head? (and float (= (decoration-from float) (add1 ls))))
      (append
-      (list (decoration-replace ls (add1 ls)
-                                (if (eq? kind 'divider)
-                                    ;; a page break (§11.3): a thin rule up to the page number at the right
-                                    (vector 'dl-rule (text-ref-string t (add1 ls) le) first-ts)
-                                    (vector 'dl-head glyph first-ts))))
+      (if float-at-head?
+          '()
+          (list (decoration-replace ls (add1 ls)
+                                    (if (eq? kind 'divider)
+                                        ;; a page break (§11.3): a thin rule up to the page number at the right
+                                        (vector 'dl-rule (text-ref-string t (add1 ls) le) first-ts)
+                                        (vector 'dl-head glyph first-ts)))))
       text-marks
       (for/list ([d (in-list us)] #:when (dl-break? (decoration-spec d)))
         (decoration-replace (decoration-from d) (decoration-to d) (vector 'dl-break (dl-break-ch (decoration-spec d)) first-ts)))
-      (if float (list (decoration-replace (decoration-from float) (decoration-to float) (dl-float-spec (decoration-spec float)))) '())
+      (if float (list (decoration-replace (if float-at-head? ls (decoration-from float)) (decoration-to float) (dl-float-spec (decoration-spec float)))) '())
       (if (or (> above 0) name)
           (list (decoration-line ls (line-style above (and name (if marked? (string-append "● " name) name)) (and marked? 'warning))))
           '())

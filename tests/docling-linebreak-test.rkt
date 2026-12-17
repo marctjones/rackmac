@@ -4,7 +4,8 @@
 ;; the page, the break is one position that reads as the character, the file comes back byte for byte,
 ;; and the breaks can be added (Shift-Enter; Enter in a code block), deleted, split and joined across.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base
+(require (only-in "../rackmac/text-engine/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
+         rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "docling-page-util.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
@@ -43,11 +44,10 @@
   (check-equal? (last-paragraph b) 4 "four items, then the empty last paragraph")
   (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
   (check-equal? (texts b) '("import sys\nprint(sys.argv)\n\nx = 1" "First line\nSecond line" "plain" "Windows\r\nends"))
-  (define breaks (for/sum ([pos (in-range (add1 (para-start b 0)) (paragraph-end b 0))])
-                   (if (docling-break? (send b find-snip (add1 pos) 'before)) 1 0)))
-  (check-equal? breaks 3 "the code block's three line breaks are break snips"))
+  (define breaks (for/sum ([d (in-list (page-units-on b 0))]) (if (dl-break? (decoration-spec d)) 1 0)))
+  (check-equal? breaks 3 "the code block's three line breaks are break units"))
 
-(test-case "the break is a snip of one position that reads as the character"
+(test-case "the break is one position that reads as the character"
   (define b (open))
   (define start (para-start b 1))
   (define text (page-string b (add1 start) (paragraph-end b 1)))

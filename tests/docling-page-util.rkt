@@ -54,3 +54,32 @@
   (new look% [size (* (send (engine-view-font) get-size) (if ts (text-style-size ts) 1.0))]
        [bold? (and ts (text-style-bold? ts))] [italic? (and ts (text-style-italic? ts))]
        [underline? under?] [color (and ts (text-style-color ts))]))
+
+;; ---- the page as the engine's view lays it out ----------------------------------------------------
+;;   (page-view b [w])      a headless view of the page (never shown), w px wide; one per (tab, width)
+;;   (x-of-pos b pos [w])   the x where the character at pos starts, in that view
+;;   (replace-seg-at b pos [w])  the replace box (a table, a picture, a head) drawn for pos: a seg
+(require (only-in "../rackmac/text-engine/view.rkt" text-view%)
+         (only-in "../rackmac/text-engine/layout.rkt" row-containing row-x-of row-segs seg-kind seg-from seg-to seg-x seg-w seg-font lay-wrap))
+(provide page-view x-of-pos replace-seg-at seg-x seg-w replace-seg-spec page-wrap-width)
+;; the width the page's text wraps at in that view
+(define (page-wrap-width b [w 900]) (lay-wrap (send (page-view b w) current-layout)))
+;; a replace box is laid out as a 'fold seg whose font field holds its spec (layout.rkt)
+(define (replace-seg-spec s) (seg-font s))
+(define hidden-frame #f)
+(define views (make-weak-hasheq))
+(define (page-view b [w 900])
+  (unless hidden-frame (set! hidden-frame (new (dynamic-require 'racket/gui/base 'frame%) [label "page-view"])))
+  (define per (hash-ref! views b make-hash))
+  (hash-ref! per w (lambda ()
+                     (new text-view% [parent hidden-frame] [doc (send (pg b) get-shared-doc)] [font (engine-view-font)]
+                          [decorated? #t] [fixed-size (cons w 2000)]))))
+(define (x-of-pos b pos [w 900])
+  (define v (page-view b w))
+  (define L (send v current-layout))
+  (+ (send v get-x-inset) (row-x-of L (row-containing L pos) pos)))
+(define (replace-seg-at b pos [w 900])
+  (define L (send (page-view b w) current-layout))
+  (for/first ([s (in-list (row-segs (row-containing L pos)))]
+              #:when (and (eq? (seg-kind s) 'fold) (<= (seg-from s) pos) (< pos (seg-to s))))
+    s))
