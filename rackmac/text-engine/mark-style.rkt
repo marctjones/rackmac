@@ -8,7 +8,8 @@
 ;;   'match      Find's match: a `match` wash under the text; the view draws the current match (the
 ;;               one the selection is exactly on) with the `match-current` wash and an outline.
 ;;   'spelling   a misspelling: a wavy underline in `error` (rust ink), as spell.rkt draws on text%.
-;;   a mark-style, made with make-mark-style: a background wash, an underline, or both, each named
+;;   a mark-style, made with make-mark-style: a background wash, an underline (or a line through
+;;               the text, 'strike: Markdown's ~~), or both, each named
 ;;               by a ui/tokens.rkt role (so it follows light and dark).
 ;;   an immutable hasheq with 'kind 'extension (rackmac/api's extension decorations, #544): any of
 ;;               'background (a role), 'underline ('line or 'wavy) and 'color (the underline's role,
@@ -19,11 +20,11 @@
          (contract-out
           [make-mark-style (->* ()
                                 (#:background (or/c #f symbol?)
-                                 #:underline (or/c #f 'straight 'wavy)
+                                 #:underline (or/c #f 'straight 'wavy 'strike)
                                  #:underline-color symbol?)
                                 mark-style?)]))
 
-;; background: a token role or #f; underline: #f, 'straight or 'wavy; underline-color: a role.
+;; background: a token role or #f; underline: #f, 'straight, 'wavy or 'strike; underline-color: a role.
 ;; Transparent, so two equal styles are equal? (the view compares rows' specs to redraw only the
 ;; rows that changed).
 (struct mark-style (background underline underline-color) #:transparent)
@@ -56,12 +57,12 @@
     [(eq? spec 'spelling) spelling-style]
     [(and (mark-style? spec)
           (or (not (mark-style-background spec)) (known-style-role? (mark-style-background spec)))
-          (memq (mark-style-underline spec) '(#f straight wavy))
+          (memq (mark-style-underline spec) '(#f straight wavy strike))
           (known-style-role? (mark-style-underline-color spec)))
      spec]
     [(and (hash? spec) (immutable? spec) (eq? (hash-ref spec 'kind #f) 'extension))
      (define u (hash-ref spec 'underline #f))
      (spec->mark-style (mark-style (hash-ref spec 'background #f)
-                                   (case u [(line straight) 'straight] [(wavy) 'wavy] [(#f) #f] [else 'bad])
+                                   (case u [(line straight) 'straight] [(wavy) 'wavy] [(strike) 'strike] [(#f) #f] [else 'bad])
                                    (hash-ref spec 'color 'accent)))]
     [else match-style]))

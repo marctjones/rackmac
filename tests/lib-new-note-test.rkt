@@ -140,4 +140,4 @@
   (check-false (directory-exists? gone))
   (check-equal? (length (all-buffers)) before)
   (check-false (regexp-match? #rx"open-output-file"
-                              (send (messages-buffer) document-text 0 (send (messages-buffer) last-position)))))
+                              (buffer-string (messages-buffer)))))

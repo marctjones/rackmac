@@ -24,7 +24,9 @@
 (require racket/list racket/string racket/unsafe/ops "model.rkt")
 (provide (struct-out dialect) (struct-out unclosed-quote)
          csv-dialect tsv-dialect dialect-tag dialect-for-extension sniff-dialect
-         read-delimited write-delimited table->delimited-text delimited-source)
+         read-delimited write-delimited table->delimited-text delimited-source
+         ;; the quoting rules, for the CSV grid that edits the text itself (table-codec.rkt; D5b)
+         needs-quotes? quote-text numeric? sniff-style)
 
 ;; delimiter and quote are characters; style is how fields are quoted: 'minimal (only where the content
 ;; needs it), 'all, 'text (everything but numbers) or 'mixed (no rule; an edited cell keeps its old way).

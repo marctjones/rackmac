@@ -11,7 +11,10 @@
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
          "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/selection-tools.rkt"
-         (only-in "../rackmac/ui/status-bar.rkt" seg-view-name))
+         (only-in "../rackmac/ui/status-bar.rkt" seg-view-name)
+         "../rackmac/settings.rkt" (only-in "../rackmac/lang-plain-text.rkt")
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection buffer-substring
+                  buffer-line-start buffer-line-count))
 
 (define f (make-main-frame))   ; hidden: show is never called
 
@@ -39,6 +42,26 @@
   (define b (show-definition! (srcloc (path->string init) 3 0 22 30)))   ; 1-based: "(" is the 22nd character
   (check-false (send b read-only-reason))
   (check-regexp-match #rx"^[(]define-command [(]mine[)]" (selected b)))
+
+(test-case "a file in the engine: the definition selected, or the caret at its line (G2)"
+  (setting-set! 'text-engine-plain-text #t #:save? #f)
+  (define p (build-path (config-dir) "defs.txt"))
+  (make-directory* (config-dir))
+  (display-to-file "first line\nsecond (form here)\nthird\n" p #:exists 'replace)
+  (define b (show-definition! (srcloc (path->string p) 2 7 19 11)))   ; 1-based: "(" is the 19th character
+  (check-true (text-engine-buffer? b))
+  (define-values (s e) (buffer-selection b))
+  (check-equal? (buffer-substring s e b) "(form here)")
+  (kill-buffer! b)
+  (define b2 (show-definition! (srcloc (path->string p) 3 0 #f #f)))
+  (define-values (s2 e2) (buffer-selection b2))
+  (check-equal? (list s2 e2) '(30 30) "the start of line 3")
+  (kill-buffer! b2)
+  (define b3 (show-definition! (srcloc (path->string p) 99 0 #f #f)))
+  (define-values (s3 e3) (buffer-selection b3))
+  (check-equal? s3 (buffer-line-start (buffer-line-count b3) b3) "a line past the end: the last line")
+  (kill-buffer! b3)
+  (setting-set! 'text-engine-plain-text #f #:save? #f))
 
 (test-case "not on disk: says where, opens nothing, never raises"
   (define seen '())

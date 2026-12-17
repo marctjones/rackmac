@@ -12,7 +12,7 @@
 (define (segment) (findf (lambda (s) (eq? (status-segment-name s) 'read-only)) (status-segments)))
 (define (shown) ((status-segment-thunk (segment))))
 (define (hint) ((status-segment-hint (segment))))
-(define (activity) (send (messages-buffer) get-text))
+(define (activity) (buffer-string (messages-buffer)))
 
 (define dir (make-temporary-file "rackmac-read-only~a" 'directory))
 

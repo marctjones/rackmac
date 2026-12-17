@@ -16,7 +16,7 @@
 ;; touched lines; when those lines now hold other decorations than before (a heading made, a box
 ;; ticked), also a filter of the set (O(n) in its decorations: a few thousand in a large note,
 ;; about 2 ms at 2,000; F0's measurement, TEXT-ENGINE-DESIGN §8 Phase 4, F0).
-(require racket/list "../text-lib.rkt")
+(require racket/list "../text-lib.rkt" (only-in "view-kinds.rkt" register-style-source!))
 (provide line-decoration-extension touched-lines)
 
 ;; The lines a change set touched, in the new text: a list of (cons from to), each from a line's
@@ -56,6 +56,8 @@
     d))
 
 (define (line-decoration-extension name scan)
+  ;; its marks change only on the lines an edit touched: the view restyles only those (F0b)
+  (register-style-source! name 'lines)
   (define field
     (state-field name
                  #:init (lambda (s) (scan-all scan (editor-state-text s)))

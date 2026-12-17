@@ -9,7 +9,13 @@
 (require rackunit racket/class racket/list racket/string
          "../rackmac/annotations.rkt" "../rackmac/document.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
-         "../rackmac/insert-date.rkt")
+         "../rackmac/insert-date.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length)
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+
+;; The text a test edits: a tab's engine document (plain-text tabs the app makes are engine tabs, G2),
+;; else the tab itself (the test Languages below have no engine).
+(define (ed b) (or (text-model-document b) b))
 
 (setting-set! 'author-name "Pat Lee")
 (define clock 1790000000)               ; a fixed moment, so times are known
@@ -17,7 +23,8 @@
 
 (define (doc-with text)
   (define b (new-buffer! "Memo" #:mode 'text-mode #:shown? #f))
-  (send b insert text 0)
+  (unless (text-engine-buffer? b) (error 'doc-with "expected an engine tab (G2)"))
+  (send (ed b) insert text 0)
   b)
 
 ;; The range of a's stored version, and its text.
@@ -47,54 +54,54 @@
 (test-case "typing around a comment carries it; typing at either edge stays outside"
   (define b (doc-with "The quick brown fox."))
   (define a (new-comment! b 4 9 "c"))
-  (send b insert "Oh, " 0)                       ; before
+  (send (ed b) insert "Oh, " 0)                       ; before
   (check-equal? (quote-of b a) "quick")
   (check-false (stale? b a))
-  (send b insert "very " (car (range-of b a)))   ; at the start edge
+  (send (ed b) insert "very " (car (range-of b a)))   ; at the start edge
   (check-equal? (quote-of b a) "quick")
-  (send b insert "!" (cdr (range-of b a)))       ; at the end edge
+  (send (ed b) insert "!" (cdr (range-of b a)))       ; at the end edge
   (check-equal? (quote-of b a) "quick")
-  (send b insert "u" (add1 (car (range-of b a)))) ; inside
+  (send (ed b) insert "u" (add1 (car (range-of b a)))) ; inside
   (check-equal? (quote-of b a) "quuick")
   (check-equal? (state-of b a) 'open))
 
 (test-case "a comment is outdated only when its whole range is deleted"
   (define b (doc-with "The quick brown fox."))
   (define a (new-comment! b 4 9 "c"))
-  (send b delete 4 6)                             ; part of it
+  (send (ed b) delete 4 6)                             ; part of it
   (check-equal? (quote-of b a) "ick")
   (check-equal? (state-of b a) 'open)
-  (send b delete 2 9)                             ; the rest, and more
+  (send (ed b) delete 2 9)                             ; the rest, and more
   (check-equal? (state-of b a) 'outdated)
   (check-false (stale? b a)))
 
 (test-case "a suggestion is outdated when any edit touches its range, not when edits are beside it"
   (define b (doc-with "The quick brown fox."))
   (define s (new-suggestion! b 10 15 "red" "a warmer color"))
-  (send b insert "Oh, " 0)
-  (send b insert "!" (cdr (range-of b s)))
+  (send (ed b) insert "Oh, " 0)
+  (send (ed b) insert "!" (cdr (range-of b s)))
   (check-equal? (state-of b s) 'open "edits beside it leave it open")
   (check-equal? (quote-of b s) "brown")
-  (send b insert "x" (add1 (car (range-of b s))))
+  (send (ed b) insert "x" (add1 (car (range-of b s))))
   (check-equal? (state-of b s) 'outdated)
   (check-false (can-accept? b s)))
 
 (test-case "property: random edits outside a comment never move it off its words or leave it stale"
   (define rng (vector->pseudo-random-generator (vector 1 2 3 4 5 6)))   ; seed (1 2 3 4 5 6)
   (define b (doc-with "alpha beta gamma ZEBRA delta epsilon zeta eta theta"))
-  (define start (car (regexp-match-positions #rx"ZEBRA" (send b document-text))))
+  (define start (car (regexp-match-positions #rx"ZEBRA" (send (ed b) document-text))))
   (define a (new-comment! b (car start) (cdr start) "the animal"))
   (for ([step (in-range 400)])
     (define-values (s e) (let ([r (range-of b a)]) (values (car r) (cdr r))))
-    (define n (send b last-position))
+    (define n (buffer-length b))
     (define outside   ; a position not strictly inside the comment
       (let ([p (random (add1 n) rng)]) (if (< s p e) (if (zero? (random 2 rng)) s e) p)))
     (cond
-      [(or (zero? (random 3 rng)) (< n 20)) (send b insert (string (integer->char (+ 97 (random 26 rng)))) outside)]
+      [(or (zero? (random 3 rng)) (< n 20)) (send (ed b) insert (string (integer->char (+ 97 (random 26 rng)))) outside)]
       ;; deletions go away from the comment: backward from a position at or before it, forward
       ;; from one at or after it
-      [(<= outside s) (send b delete (max 0 (- outside 1 (random 3 rng))) outside)]
-      [else (send b delete outside (min n (+ outside 1 (random 3 rng))))])
+      [(<= outside s) (send (ed b) delete (max 0 (- outside 1 (random 3 rng))) outside)]
+      [else (send (ed b) delete outside (min n (+ outside 1 (random 3 rng))))])
     (check-equal? (quote-of b a) "ZEBRA" (format "step ~a" step))
     (check-false (stale? b a) (format "step ~a" step))
     (check-equal? (state-of b a) 'open)))
@@ -117,19 +124,19 @@
   (define s (new-suggestion! b 10 15 "red"))
   (check-true (can-accept? b s))
   (accept-suggestion! b s)
-  (check-equal? (send b document-text) "The quick red fox.")
+  (check-equal? (send (ed b) document-text) "The quick red fox.")
   (check-equal? (state-of b s) 'resolved)
   (check-equal? (quote-of b s) "red" "a resolved suggestion sits on the text it put in")
   (check-false (can-accept? b s))
   (check-exn exn:fail:user? (lambda () (accept-suggestion! b s)))
-  (send b undo)
-  (check-equal? (send b document-text) "The quick brown fox."))
+  (send (ed b) undo)
+  (check-equal? (send (ed b) document-text) "The quick brown fox."))
 
 (test-case "rejecting a suggestion leaves the text and resolves it"
   (define b (doc-with "The quick brown fox."))
   (define s (new-suggestion! b 10 15 "red"))
   (reject-suggestion! b s)
-  (check-equal? (send b document-text) "The quick brown fox.")
+  (check-equal? (send (ed b) document-text) "The quick brown fox.")
   (check-equal? (state-of b s) 'resolved))
 
 (test-case "the annotation at the caret: open ones only, the narrowest"
@@ -145,9 +152,9 @@
 (test-case "reveal selects the anchored text"
   (define b (doc-with "one two three"))
   (define a (new-comment! b 4 7 "c"))
-  (send b set-position 0)
+  (send (ed b) set-position 0)
   (reveal-annotation! b a)
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(4 7)))
+  (check-equal? (list (send (ed b) get-start-position) (send (ed b) get-end-position)) '(4 7)))
 
 ;; ---- providers ------------------------------------------------------------------------------
 
@@ -163,7 +170,7 @@
 
 (test-case "a Language's provider is found through its chain; a reason makes annotations read-only"
   (define b (new-buffer! "Docx" #:mode 'annot-child-mode #:shown? #f))
-  (send b insert "Contract text." 0)
+  (send (ed b) insert "Contract text." 0)
   (check-eq? (annotation-provider-for b) session-annotations "no provider yet: the session store")
   (define p (read-only-provider "Comments in this format are read-only for now."))
   (register-annotation-provider! 'annot-parent-mode p)
@@ -191,7 +198,7 @@
                                   #:text "From the file"))
   (session-store-set! store b (list loaded))
   (check-equal? (map annotation-id ((annotation-provider-list store) b)) '("n1"))
-  (send b insert "A " 0)
+  (send (ed b) insert "A " 0)
   (define carried (car ((annotation-provider-list store) b)))
   (check-equal? (anchor-locator (annotation-anchor carried)) '(2 . 8))
   (check-false (anchor-stale? (annotation-anchor carried))))
@@ -201,7 +208,7 @@
   (define b (doc-with "Model-owned."))
   (define loc '(("p3" . 4) . ("p4" . 0)))
   (session-store-set! store b (list (make-annotation #:id "m1" #:anchor (make-anchor b loc) #:author "Ann" #:text "x")))
-  (send b insert "x" 0)
+  (send (ed b) insert "x" 0)
   (check-equal? (anchor-locator (annotation-anchor (car ((annotation-provider-list store) b)))) loc)
   (check-false (offset-range? loc)))
 
@@ -276,7 +283,7 @@
 (test-case "capabilities: a format that stores only comments refuses replies and resolving"
   (register-annotation-provider! 'annot-caps-mode (limited-provider '(add edit delete)))
   (define b (new-buffer! "Docling" #:mode 'annot-caps-mode #:shown? #f))
-  (send b insert "Item text." 0)
+  (send (ed b) insert "Item text." 0)
   (check-true (annotation-capable? b 'add))
   (check-false (annotation-capable? b 'reply))
   (define a (new-comment! b 0 4 "A note"))
@@ -289,11 +296,11 @@
   (define b (doc-with "one two three four"))
   (define wide (new-comment! b 0 13 "wide"))
   (define narrow (new-comment! b 4 7 "narrow"))
-  (send b set-position 5)
+  (send (ed b) set-position 5)
   (check-equal? (annotation-ids-at-selection b) (list (annotation-id narrow) (annotation-id wide)))
-  (send b set-position 1 9)
+  (send (ed b) set-position 1 9)
   (check-equal? (annotation-ids-at-selection b) (list (annotation-id wide)))
-  (send b set-position 16)
+  (send (ed b) set-position 16)
   (check-equal? (annotation-ids-at-selection b) '())
   (register-mode! 'annot-ids-mode #:parent 'text-mode #:label "Own selection")
   (register-annotation-provider! 'annot-ids-mode (limited-provider annotation-capabilities #:ids (lambda (d) '("w:3"))))
@@ -305,9 +312,9 @@
   (define b (doc-with "Rendered once."))
   (define (fresh) (list (make-annotation #:id "c" #:anchor (make-anchor b (cons 0 8)) #:text "x")))
   (session-store-set! store b (fresh))
-  (define text (send b document-text))
-  (send b delete 0 (send b last-position))       ; the whole text% replaced, as a re-render does
-  (send b insert text 0)
+  (define text (send (ed b) document-text))
+  (send (ed b) delete 0 (buffer-length b))       ; the whole text% replaced, as a re-render does
+  (send (ed b) insert text 0)
   (check-equal? (annotation-state (car ((annotation-provider-list store) b))) 'outdated)
   (define runs 0)
   (define (count! d) (set! runs (add1 runs)))

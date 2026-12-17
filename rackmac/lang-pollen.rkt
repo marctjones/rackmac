@@ -35,7 +35,8 @@
 ;; rackmac/lang-scribble.rkt, and is a pure function so it is tested without a window.
 (require racket/class
          "mode.rkt" "command.rkt" "editor.rkt" "highlight.rkt" "owner.rkt"
-         "pollen-detect.rkt")
+         "pollen-detect.rkt"
+         (only-in "buffer-api.rkt" set-buffer-text!))
 (provide pollen-spans highlight-pollen! pollen-lang-line-rx pollen-file-globs
          refresh-pollen-languages! pollen-languages-registered? pollen-note-text)
 
@@ -164,12 +165,7 @@
 (define (show-note! name text)
   (define b (or (for/first ([x (all-buffers)] #:when (equal? (send x get-name) name)) x)
                 (new-buffer! name)))
-  (send b lock #f)
-  (send b erase)
-  (send b insert text)
-  (send b set-position 0)
-  (send b set-modified #f)
-  (send b lock #t)
+  (set-buffer-text! text b)                 ; a read-only page, unmodified, the caret at the start
   (send b set-shown! #t)
   (set-current-buffer! b))
 

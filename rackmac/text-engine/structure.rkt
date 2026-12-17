@@ -248,12 +248,20 @@
   (define old-doc (md-tree-doc old-tree))
   (define old-s (md:document-text old-doc))
   (define reps (changes-replacements cs))
-  ;; the new string from the old one and the replacements: a copy, much cheaper than reading the rope
+  ;; the new string from the old one and the replacements: one copy into a string made at its
+  ;; size, much cheaper than reading the rope (F1: half the cost of building it with substring and
+  ;; string-append, which copy everything twice)
   (define new-s
-    (let loop ([rs reps] [at 0] [acc '()])
-      (if (null? rs)
-          (apply string-append (reverse (cons (substring old-s at) acc)))
-          (loop (cdr rs) (cadr (car rs)) (list* (caddr (car rs)) (substring old-s at (car (car rs))) acc)))))
+    (let ([new-s (make-string (text-length new-text))])
+      (let loop ([rs reps] [at 0] [to 0])
+        (cond
+          [(null? rs) (string-copy! new-s to old-s at) new-s]
+          [else
+           (define r (car rs))
+           (string-copy! new-s to old-s at (car r))
+           (define to* (+ to (- (car r) at)))
+           (string-copy! new-s to* (caddr r))
+           (loop (cdr rs) (cadr r) (+ to* (string-length (caddr r))))]))))
   (define e (md:covering-edit (for/list ([r (in-list reps)]) (md:edit (car r) (cadr r) (caddr r))) new-s))
   (define-values (doc rep) (md:reparse old-doc old-s new-s e memo))
   (values (md-tree doc (md-outline-after (md-tree-outline old-tree) doc rep cs (md:edit-start e) (md:edit-end e)))

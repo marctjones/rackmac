@@ -13,6 +13,7 @@
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
@@ -37,7 +38,9 @@
 (define (start!) (close-all!))
 (define (note!) (show! (new-buffer! "note.md" #:mode 'markdown-mode)))
 (define (note-source!) (define b (note!)) (set-markdown-view! b 'source) b)
-(define (text!) (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
+;; text% until G1 lets the engine's tabs zoom and print (commands.rkt's text%-document? gates): the
+;; table below is the product's, and a plain-text tab the app makes is in the engine (G2)
+(define (text!) (show! (new-text%-tab! "plain.txt" #:mode 'text-mode)))
 (define (code!) (show! (new-buffer! "code.rkt" #:mode 'racket-mode)))
 (define (scribble!) (show! (new-buffer! "doc.scrbl" #:mode 'scribble-mode)))
 (define (docling!) (show! (open-file! (copy-fixture docling-fixtures "docx_comments.docx.json"))))
@@ -110,6 +113,7 @@
     (toggle-word-wrap ,text-documents)
     (toggle-markdown-view (note note-source))
     (collapse-section (note note-source)) (expand-section (note note-source))   ; Markdown notes only
+    (collapse-all-sections ()) (expand-all-sections ())   ; a note in the new engine only (F2): none of these kinds
     (toggle-comments ,documents)
     (set-language ,text-documents)
     (run-selection (code)) (run-document (code))        ; not Scribble (its own Preview), not the text-first files
@@ -177,7 +181,7 @@
   (check-equal? (shape 'read-only) '(#f #f)))
 
 (test-case "Cut and Copy need a selection; Cut also needs a document that can change"
-  (define (with-selection! b) (send b insert "some words") (send b set-position 0 4) b)
+  (define (with-selection! b) (insert-text "some words" b) (set-buffer-selection! 0 4 b) b)
   (close-all!)
   (check-false (lit? 'cut)) (check-false (lit? 'copy))
   (for ([k '(note note-source text code scribble text-first)])
@@ -242,7 +246,7 @@
                 (append (take edit-document-items 6) '("Go to Line…") (drop edit-document-items 6)
                         (remove "Go to Line…" edit-code-only)))
   (check-equal? (cdr (assoc "View" (cadr g)))
-                '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Set Language…"))
+                '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "Set Language…"))
   (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Word Count"))
   (check-equal? (cdr (assoc "Help" (cadr g))) '()))
 
@@ -254,18 +258,19 @@
     (check-equal? (cdr (assoc "Edit" (cadr g)))
                   edit-code-only
                   (format "~a: the Edit dimmed list" k))
-    (check-equal? (cdr (assoc "View" (cadr g))) '())
+    ;; Collapse All and Expand All Sections fold only a note in the new engine (F2)
+    (check-equal? (cdr (assoc "View" (cadr g))) '("Collapse All Sections" "Expand All Sections"))
     (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document"))))
 
 (test-case "golden: plain text and code"
   (define text (golden/stable 'text))
   (check-equal? (car text) fixed)
-  (check-equal? (cdr (assoc "View" (cadr text))) '("Show Markdown Source" "Collapse Section" "Expand Section"))
+  (check-equal? (cdr (assoc "View" (cadr text))) '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections"))
   (check-equal? (cdr (assoc "Tools" (cadr text))) '("Run Selection" "Run Document"))
   (define code (golden/stable 'code))
   (check-equal? (car code) fixed)
   (check-equal? (cdr (assoc "Edit" (cadr code))) '())
-  (check-equal? (cdr (assoc "View" (cadr code))) '("Show Markdown Source" "Collapse Section" "Expand Section"))
+  (check-equal? (cdr (assoc "View" (cadr code))) '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections"))
   (check-equal? (cdr (assoc "Tools" (cadr code))) '()))
 
 (test-case "golden: Scribble runs through its Preview, so Run Selection and Run Document are dimmed"

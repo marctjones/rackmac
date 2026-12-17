@@ -1,10 +1,11 @@
 #lang racket/base
 ;; The grid of a table document (docs/TABULAR-MODE-DESIGN.md §4, §5.1-5.3, tab-grid): a view-based
 ;; NSTableView in an NSScrollView in a panel%, hosted the way docs/spikes/table-grid.rkt (checks B1-B5)
-;; and rackmac/docx-view.rkt do. The grid is a view of the model, never its owner: it asks the
-;; table-document% for the text of the cells on screen, and every change goes back to the document as an
-;; operation (table/ops.rkt), so the native table is swappable and everything but the drawing is tested
-;; without it (tests/table-document-test.rkt).
+;; and rackmac/docx-view.rkt do. The grid owns nothing: it asks the table-document% for the text of the
+;; cells on screen (read from the tab's text and its CSV structure, D5b), and every change goes back to the
+;; document, which makes it one edit of that text; the document calls `refresh!` after any change to the
+;; text, the grid's own or an Undo. So the native table is swappable and everything but the drawing is
+;; tested without it (tests/table-document-test.rkt).
 ;;
 ;; What it does: rows and columns named A, B, C like a spreadsheet's, a row-number gutter, header rows in
 ;; a medium weight, banded rows; a rectangular selection with an active cell (drawn over the table by a

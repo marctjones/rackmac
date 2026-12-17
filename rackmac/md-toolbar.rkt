@@ -16,17 +16,21 @@
 (define-command (heading-menu)
   #:title "Heading" #:aliases ("heading menu" "heading styles" "apply heading")
   #:help "Choose a heading level or body text for the current paragraph."
-  #:when markdown-document?
+  #:when markdown-text?
   (message "Format > Heading 1, Heading 2, Heading 3 or Body Text; or the toolbar's Heading button."))
 
-(add-toolbar-item! 'toggle-bold #:group 'format #:mode 'markdown-mode #:edits? #t #:label "B")
-(add-toolbar-item! 'toggle-italic #:group 'format #:mode 'markdown-mode #:edits? #t #:label "I")
-(add-toolbar-item! 'insert-link #:group 'format #:mode 'markdown-mode #:edits? #t)
-(add-toolbar-item! 'heading-menu #:group 'format #:mode 'markdown-mode #:edits? #t
-                    #:items '(heading-1 heading-2 heading-3 body-text) #:label "H▾")
-(add-toolbar-item! 'toggle-bulleted-list #:group 'format #:mode 'markdown-mode #:edits? #t #:label "•")
-(add-toolbar-item! 'toggle-numbered-list #:group 'format #:mode 'markdown-mode #:edits? #t #:label "1.")
-(add-toolbar-item! 'toggle-checklist #:group 'format #:mode 'markdown-mode #:edits? #t)
+;; The formatting buttons, for a note in text% and in the text engine alike (G3: the commands read
+;; the note through rackmac/api). Export and the view toggle are text%'s alone for now: the engine
+;; has one view, and exporting from it is G1's.
+(for ([mode (in-list '(markdown-mode markdown-engine-mode))])
+  (add-toolbar-item! 'toggle-bold #:group 'format #:mode mode #:edits? #t #:label "B")
+  (add-toolbar-item! 'toggle-italic #:group 'format #:mode mode #:edits? #t #:label "I")
+  (add-toolbar-item! 'insert-link #:group 'format #:mode mode #:edits? #t)
+  (add-toolbar-item! 'heading-menu #:group 'format #:mode mode #:edits? #t
+                     #:items '(heading-1 heading-2 heading-3 body-text) #:label "H▾")
+  (add-toolbar-item! 'toggle-bulleted-list #:group 'format #:mode mode #:edits? #t #:label "•")
+  (add-toolbar-item! 'toggle-numbered-list #:group 'format #:mode mode #:edits? #t #:label "1.")
+  (add-toolbar-item! 'toggle-checklist #:group 'format #:mode mode #:edits? #t))
 ;; The Export button's backing command, as heading-menu is for the Heading button: the
 ;; commands it groups are in the File menu already.
 (define-command (export-menu)

@@ -60,18 +60,18 @@
                "(define-command (lt-once) #:keys (\"Ctrl-F6 Ctrl-F6\") (void))\n"
                "(add-hook! 'lt-fire (lambda () (message \"fired\")))\n")
   (reload!) (reload!) (reload!)
-  (define before (length (regexp-match* #rx"fired" (send (messages-buffer) get-text))))
+  (define before (length (regexp-match* #rx"fired" (buffer-string (messages-buffer)))))
   (run-hook 'lt-fire)
-  (check-equal? (- (length (regexp-match* #rx"fired" (send (messages-buffer) get-text))) before) 1
+  (check-equal? (- (length (regexp-match* #rx"fired" (buffer-string (messages-buffer)))) before) 1
                 "the hook fires once after three reloads")
   (check-equal? (key-kind "Ctrl-F6") 'prefix)
   (clean!) (reload!)
   (check-false (find-command 'lt-once) "command removed")
   (check-equal? (key-kind "Ctrl-F6 Ctrl-F6") 'none "chord removed")
   (check-equal? (key-kind "Ctrl-F6") 'none "emptied prefix is not left behind")
-  (let ([n (length (regexp-match* #rx"fired" (send (messages-buffer) get-text)))])
+  (let ([n (length (regexp-match* #rx"fired" (buffer-string (messages-buffer))))])
     (run-hook 'lt-fire)
-    (check-equal? (length (regexp-match* #rx"fired" (send (messages-buffer) get-text))) n "hook removed")))
+    (check-equal? (length (regexp-match* #rx"fired" (buffer-string (messages-buffer)))) n "hook removed")))
 
 (test-case "overriding a command is undone on unload, restoring the original"
   (clean!)
@@ -140,7 +140,7 @@
   (write-init! "#lang rackmac\n(extension-info #:name \"Lister\" #:doc \"listed\")\n(define-command (lt-l) (void))\n")
   (reload!)
   (run-command 'list-extensions)
-  (define text (send (current-buffer) get-text))
+  (define text (buffer-string (current-buffer)))   ; a page the app wrote: an engine tab (G2)
   (check-regexp-match #rx"Lister" text)
   (check-regexp-match #rx"1 command" text)
   (check-regexp-match #rx"listed" text))
@@ -155,7 +155,7 @@
   (define b (new-buffer! "scratch-for-template"))
   (set-current-buffer! b)
   (run-command 'insert-date)
-  (check-true (> (send b last-position) 0) "Insert Date inserted something"))
+  (check-true (> (string-length (buffer-string b)) 0) "Insert Date inserted something"))
 
 (test-case "the new metadata keywords work from #lang rackmac"
   (clean!)

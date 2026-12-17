@@ -6,7 +6,8 @@
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/external-change.rkt"
-         (only-in "../rackmac/ui/controls/main.rkt" focus-order))
+         (only-in "../rackmac/ui/controls/main.rkt" focus-order)
+         (only-in "../rackmac/buffer-api.rkt" replace-range!))   ; engine or text%, as the file opens (G2)
 
 (define dir (make-temporary-file "rackmac-banner~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
@@ -37,35 +38,35 @@
   (rewrite! p "calmer words")
   (run-hook 'window-activated)
   (check-false (shown?))
-  (check-equal? (send b document-text) "calmer words"))
+  (check-equal? (buffer-string b) "calmer words"))
 
 (test-case "a dirty document shows the banner with Reload, Keep Mine and Compare…"
   (define-values (p b) (open-fresh! "mine"))
-  (send b insert "!" 4)
+  (replace-range! 4 4 "!" b)
   (rewrite! p "theirs, and longer")
   (run-hook 'window-activated)
   (check-true (shown?))
   (check-equal? (send banner current-labels) '("Reload" "Keep Mine" "Compare…"))
   (check-regexp-match #rx"changed by another program" (send banner current-text))
-  (check-equal? (send b document-text) "mine!" "nothing happens until a button is pressed")
+  (check-equal? (buffer-string b) "mine!" "nothing happens until a button is pressed")
   (check-equal? (focus-order banner) '() "its buttons take no focus: a click leaves it in the document")
   (send banner do-action! 'keep-mine)
   (check-false (shown?))
-  (check-equal? (send b document-text) "mine!"))
+  (check-equal? (buffer-string b) "mine!"))
 
 (test-case "Reload on the banner takes the file's text and the banner goes away"
   (define-values (p b) (open-fresh! "mine"))
-  (send b insert "!" 4)
+  (replace-range! 4 4 "!" b)
   (rewrite! p "theirs, and longer")
   (run-hook 'window-activated)
   (check-true (shown?))
   (send banner do-action! 'reload)
   (check-false (shown?))
-  (check-equal? (send b document-text) "theirs, and longer"))
+  (check-equal? (buffer-string b) "theirs, and longer"))
 
 (test-case "the banner follows the tab: it shows only for the document that has a question"
   (define-values (p1 b1) (open-fresh! "one"))
-  (send b1 insert "!" 3)
+  (replace-range! 3 3 "!" b1)
   (rewrite! p1 "one changed")
   (run-hook 'window-activated)
   (check-true (shown?))

@@ -11,13 +11,21 @@ owner, and how the sessions work together._
   so an existing index rebuilds once), F0 (`949642a`), S4 #561 (`06a7073`). On `06a7073`: 191 of 191 files with the
   engine off and on. Started next: F1, F2, F3 (TEXT-ENGINE-DESIGN §8 "Phase 4, F0" briefs). Compile `rackmac/ext/*.rkt`
   and `rackmac/text-engine/*.rkt` too (CI's line lacks them; a stale `ext/matters.rkt` failed a sweep).
+- **Proposed 2026-12-16, not started: Focus** (`docs/FOCUS-NOTES-DESIGN.md`): park and resume interrupted work,
+  tiny first steps, paste-to-capture, no notifications or overdue counts, optional local-model drafts (§7). Waits
+  behind the priority path; owner's questions in its §9; the research behind it in `docs/research/FOCUS-EVIDENCE.md`.
 - **Priority path (owner, 2026-12-16): the text engine first.** Development now goes first to the pieces that put
   Rackmac's own text engine in place of `text%` across the code base; the order is the table "Priority path" at the top
   of `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md` (now: S4 #561 and D5a #560 side by side, then D5b part 2 and #558;
   the `text%` classification, E1, E3; then E2). Other feature work waits unless it fixes lost text, a crash or the build.
-  Decided by the owner: Wave F starts now behind the Experimental setting (plan Part 3 question 11): F0 started
-  2026-12-16, F1 to F3 after it; only making the engine the default for Markdown waits on the week (#541). Also 2026-12-16: Markdown tables are one mono block in the Formatted view (`f53743d`);
+  **No gate, no backwards compatibility (owner, 2026-12-16):** each kind of file switches to the engine as soon as
+  its MVP is merged, and its `text%` path is deleted soon after; bugs are fixed as they come. Plain text switched
+  2026-12-16 (default on); Markdown switches when F1, F3 and G3 are merged. The plan's "Priority path" has the rules.
+  Also 2026-12-16: Markdown tables are one mono block in the Formatted view (`f53743d`);
   `main` pushed at `b6c7e2e`; H2 and H3 (the Library index API, Tags as an extension) running in their own session.
+- **Merge order (2026-12-16):** core view (G1, F0b) merges first; then F3 merges `main` into its branch and applies its
+  `F3-after-F0b.md` patch (hover, cursor, and `(register-style-source! 'md-inline 'none)`) before its sweeps. F1 registers its
+  style source by run-time lookup (`db9e06d`), so it merges in either order.
 - **Wave C is finished (2026-12-13, the lead after the merges).** #546, #544 and #545 are merged (`42b2fde`,
   `387a4d7`, `ff7e4c6`), closed, and `main` was pushed at `f68751b`; the commits after it are local until the owner
   says to push. **Sweeps**, every `tests/*.rkt` one at a time (`racket tools/sweep.rkt [--engine]`, new;

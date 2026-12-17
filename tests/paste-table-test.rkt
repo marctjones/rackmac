@@ -10,16 +10,19 @@
 (require rackunit racket/class racket/gui/base racket/string racket/file
          "../rackmac/paste-table.rkt" "../rackmac/paste-dispatch.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac-markdown/main.rkt")
+         "../rackmac-markdown/main.rkt"
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-paste-table~a" 'directory))))
 
 (define (doc text [pos (string-length text)] #:mode [mode 'markdown-mode])
   (define b (new-buffer! "paste-table" #:mode mode))
-  (send b insert text) (send b clear-undos) (send b set-position pos)
+  (cond
+    [(text-model-document b) => (lambda (d) (send d insert text) (send d set-position pos))]   ; an engine tab (G2)
+    [else (send b insert text) (send b clear-undos) (send b set-position pos)])
   (set-current-buffer! b)
   b)
-(define (txt b) (send b get-text))
+(define (txt b) (buffer-string b))
 
 ;; Pastes into `b` with `plain` as the clipboard's text and `html` (or nothing) as its HTML.
 (define (paste! b plain #:html [html #f])

@@ -37,7 +37,7 @@
 (define hidden (new frame% [label "f0"]))
 (define font (engine-view-font))
 ;; A Markdown state as a tab has it: structure-install.rkt switches a new tab to Markdown's provider,
-;; which F3's checkboxes and pictures read (F1's styles too, once they read the structure).
+;; which F3's checkboxes and pictures read (F1's styles read it too).
 (define (md-state str)
   (define s0 (make-engine-state str #:kind 'markdown))
   (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider)))
@@ -213,7 +213,7 @@
   (define lh (lay-line-h L))
   (check-true (> (h-of 0) (h-of 2) (h-of 6) lh) (format "h1 > h2 > h3 > body: ~a ~a ~a ~a" (h-of 0) (h-of 2) (h-of 6) lh))
   (check-equal? (h-of 4) lh "a body row keeps the plain height")
-  (define title-seg (for/first ([s (row-segs (first rows))] #:when (= (seg-from s) 2)) s))
+  (define title-seg (for/first ([s (row-segs (first rows))] #:when (<= (seg-from s) 2 (sub1 (seg-to s)))) s))
   (check-= (send (seg-font title-seg) get-size) (* (heading-size-of 1) (send font get-size)) 0.01)
   (check-eq? (send (seg-font title-seg) get-weight) 'bold)
   (check-eq? (seg-color title-seg) 'heading)
@@ -276,12 +276,15 @@
 (test-case "a section fold hides the section, the caret steps over it, and it survives an edit inside it"
   (define str "# A\nfirst\n\n## B\nsecond\n\n# C\nlast")
   (define d (md-doc str))
+  ;; F2: sections come from the structure field, on Markdown's provider (structure-install.rkt
+  ;; switches an opened tab to it), and end before the newline that precedes the next heading
+  (doc-dispatch! d (structure-provider-transaction (shared-doc-state d) markdown-structure-provider))
   (define v (md-view d))
   (define r (section-range (shared-doc-state d) 0))
-  (check-equal? r (cons 3 (string-length "# A\nfirst\n\n## B\nsecond")) "to the end of the section, its blank lines kept")
+  (check-equal? r (cons 3 (string-length "# A\nfirst\n\n## B\nsecond\n")) "to the newline before the next heading")
   (doc-dispatch! d (fold-section-transaction (shared-doc-state d) 0))
   (define rows (rows-from (send v current-layout) 0 10))
-  (check-equal? (length rows) 4 "# A …, the blank line, # C, last")
+  (check-equal? (length rows) 3 "# A …, # C, last")
   (send v set-caret! 3) (send v handle-key! 'right)
   (check-equal? (send v get-caret) (cdr r) "Right steps over the fold")
   ;; an edit inside the hidden text (as a command or an extension makes it): the fold stays

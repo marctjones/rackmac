@@ -159,7 +159,10 @@
   (check-equal? (buffer-text b) "locked")
   (check-false (send b is-modified?))
   (check-false (send d can-do-edit-operation? 'paste))
-  (check-true (send d can-do-edit-operation? 'copy))
+  (check-false (send d can-do-edit-operation? 'copy) "nothing selected: nothing to copy")
+  (send d set-position 0 3)
+  (check-true (send d can-do-edit-operation? 'copy) "read-only, yet the selection can be copied")
+  (check-false (send d can-do-edit-operation? 'cut))
   (kill-buffer! b))
 
 (test-case "Save As under a name another Language claims puts the text into text%, losing nothing"
@@ -185,7 +188,7 @@
   (define d (doc-of b))
   (send d set-position 4)
   (type! d " text")
-  (send b set-mode! 'text-mode)
+  (send b set-mode! 'racket-mode)                 ; Plain Text itself keeps the tab in the engine (G2)
   (check-equal? (send b get-text) "kept text")
   (check-true (send b is-modified?) "still unsaved")
   (send b set-modified #f)
@@ -427,7 +430,7 @@
 
 (define-runtime-path lang-plain-text-module "../rackmac/lang-plain-text.rkt")
 (define-runtime-path settings-module "../rackmac/settings.rkt")
-(test-case "RACKMAC_TEXT_ENGINE turns the setting's default on, for an engine-on sweep (tools/sweep.rkt --engine)"
+(test-case "the engine is the default for plain text; RACKMAC_TEXT_ENGINE=0 turns it off (tools/sweep.rkt --text%)"
   (define (default-with v)
     (define env (environment-variables-copy (current-environment-variables)))
     (environment-variables-set! env #"RACKMAC_TEXT_ENGINE" (and v (string->bytes/utf-8 v)))
@@ -438,6 +441,6 @@
            (system* (find-executable-path "racket") "-e"
                     (format "(require (file ~s) (file ~s)) (display (setting-ref 'text-engine-plain-text))"
                             (path->string lang-plain-text-module) (path->string settings-module))))))))
-  (check-equal? (default-with #f) "#f")
+  (check-equal? (default-with #f) "#t")
   (check-equal? (default-with "0") "#f")
   (check-equal? (default-with "1") "#t"))

@@ -11,7 +11,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
-         (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
+         (only-in "../rackmac/editor.rkt" current-document reload-buffer! new-text%-tab!)
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/commands.rkt"
@@ -251,7 +251,7 @@
 (test-case "on a text% tab a set is drawn: its wash and its underline"
   (with-appearance 'light
     (lambda ()
-      (define b (new-buffer! "ext-marks-paint"))
+      (define b (new-text%-tab! "ext-marks-paint"))
       (send b insert "cat cat cat")
       (send b set-modified #f)
       (new editor-canvas% [parent (new frame% [label "ext-marks"])] [editor b])   ; never shown

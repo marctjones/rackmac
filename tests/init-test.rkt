@@ -51,4 +51,4 @@
   (add-hook! 'echo (lambda (s) (set! echoed s)))
   (load-init!)
   (check-false echoed "nothing in the status bar")
-  (check-regexp-match #rx"No customization files yet. \"Customize with Code\"" (send (messages-buffer) get-text)))
+  (check-regexp-match #rx"No customization files yet. \"Customize with Code\"" (buffer-string (messages-buffer))))

@@ -40,8 +40,9 @@
    (lambda (w) (set! learned (cons w learned)) (hash-remove! bad w))))
 (current-spell-checker fake)
 
+;; spell checking on text% (Markdown's, until its MVP); an engine tab's is tests/text-engine-spell-test.rkt (G2)
 (define (doc text [mode 'text-mode] [name "spell"])
-  (define b (new-buffer! name #:mode mode))
+  (define b (new-text%-tab! name #:mode mode))
   (send b insert text)
   (send b clear-undos)
   (send b set-modified #f)

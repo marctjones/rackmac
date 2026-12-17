@@ -35,7 +35,7 @@
   (check-equal? (setting-ref 'scope-test-width #:language 'text-mode) 72)
   (check-equal? (setting-ref 'scope-test-width #:language 'racket-mode) 72 "a value that fails the contract is not used")
   (check-false (setting-ref 'scope-test-global #:language 'markdown-mode))
-  (define log (send (messages-buffer) get-text))
+  (define log (buffer-string (messages-buffer)))
   (check-regexp-match #rx"line 5: scope-test-global is a global setting; it cannot be set for one Language" log)
   (check-regexp-match #rx"line 6: scope-test-width for racket-mode: \"wide\" does not satisfy its contract" log))
 

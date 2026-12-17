@@ -7,7 +7,11 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt"
-         "../rackmac/find-highlight.rkt")
+         "../rackmac/find-highlight.rkt"
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+
+;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
+(define (ed b) (or (text-model-document b) b))
 
 ;; #276: the "+" button and New Document's toolbar/menu slot now make a note, which needs a
 ;; Library folder to put it in.
@@ -19,11 +23,13 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define canvas (main-canvas))
 
-(define (doc text [pos 0])
-  (define b (new-buffer! "w"))
+;; A document the app makes (an engine tab, G2); #:text% for the tests of the text% canvas itself
+;; (the engine's view takes its own keys).
+(define (doc text [pos 0] #:text% [text%? #f])
+  (define b (if text%? (new-text%-tab! "w") (new-buffer! "w")))
   (set-current-buffer! b)
-  (send b insert text)
-  (send b set-position pos)
+  (send (ed b) insert text)
+  (send (ed b) set-position pos)
   b)
 
 (define (press code #:mod [mod? #f] #:shift [shift? #f] #:other-shift [os #f])
@@ -37,12 +43,12 @@
   (check-eq? (send canvas get-editor) b))
 
 (test-case "typing through the canvas inserts text"
-  (define b (doc ""))
+  (define b (doc "" #:text% #t))
   (press #\h) (press #\i)
-  (check-equal? (send b get-text) "hi"))
+  (check-equal? (buffer-string b) "hi"))
 
 (test-case "a shortcut through the canvas runs its command (Mod+Shift+D duplicates the line)"
-  (define b (doc "line"))
+  (define b (doc "line" #:text% #t))
   (send b set-mode! 'racket-mode)             ; Duplicate Line is for code documents (its #:when)
   (define ran #f)
   (define (spy n) (set! ran n))
@@ -51,17 +57,17 @@
   (press #\D #:mod #t #:shift #t #:other-shift #\d)
   (remove-hook! 'before-command spy)
   (check-eq? ran 'duplicate-line)
-  (check-equal? (send b get-text) "line\nline"))
+  (check-equal? (buffer-string b) "line\nline"))
 
 (test-case "Mod+Z through the canvas undoes"
-  (define b (doc ""))
+  (define b (doc "" #:text% #t))
   (press #\a) (press #\b)
   (press #\z #:mod #t)
-  (check-true (< (string-length (send b get-text)) 2)))
+  (check-true (< (string-length (buffer-string b)) 2)))
 
 ;; ---- find and replace ------------------------------------------------------------
 
-(define (sel b) (cons (send b get-start-position) (send b get-end-position)))
+(define (sel b) (cons (send (ed b) get-start-position) (send (ed b) get-end-position)))
 
 (test-case "find: next, wrap around, previous"
   (define b (doc "cat dog cat dog"))
@@ -81,7 +87,7 @@
   (find! 'forward)
   (check-equal? (sel b) '(4 . 7))
   (set-find-options! "dog")
-  (send b set-position 0)
+  (send (ed b) set-position 0)
   (find! 'forward #:from-start? #t)
   (check-equal? (sel b) '(0 . 3) "case-insensitive by default"))
 
@@ -95,18 +101,18 @@
   (define b (doc "a-a-a"))
   (set-find-options! "a" #:replace "aa")
   (replace-all!)
-  (check-equal? (send b get-text) "aa-aa-aa" "no infinite loop when the replacement contains the query")
-  (send b undo)
-  (check-equal? (send b get-text) "a-a-a" "one undo step"))
+  (check-equal? (buffer-string b) "aa-aa-aa" "no infinite loop when the replacement contains the query")
+  (send (ed b) undo)
+  (check-equal? (buffer-string b) "a-a-a" "one undo step"))
 
 (test-case "replace current: only when the selection is a match"
   (define b (doc "one two one"))
   (set-find-options! "one" #:replace "1")
-  (send b set-position 4 7)                  ; "two" selected: not a match, just moves to the next
+  (send (ed b) set-position 4 7)                  ; "two" selected: not a match, just moves to the next
   (replace-current!)
-  (check-equal? (send b get-text) "one two one")
+  (check-equal? (buffer-string b) "one two one")
   (replace-current!)                         ; now "one" at 8 is selected: replaced
-  (check-equal? (send b get-text) "one two 1"))
+  (check-equal? (buffer-string b) "one two 1"))
 
 ;; ---- find row: count, Advanced, whole word, regex, in-selection, Esc (docs/UI-DESIGN.md 7.4) --
 
@@ -161,13 +167,13 @@
   (define b (doc "John Smith, Jane Doe"))
   (set-find-options! "(\\w+) (\\w+)" #:replace "\\2 \\1" #:regex? #t)
   (replace-all!)
-  (check-equal? (send b get-text) "Smith John, Doe Jane")
-  (send b undo)
-  (check-equal? (send b get-text) "John Smith, Jane Doe"))
+  (check-equal? (buffer-string b) "Smith John, Doe Jane")
+  (send (ed b) undo)
+  (check-equal? (buffer-string b) "John Smith, Jane Doe"))
 
 (test-case "find bar: In selection restricts matches to the selection at open time"
   (define b (doc "cat cat cat cat"))
-  (send b set-position 4 7)                  ; the second "cat" only
+  (send (ed b) set-position 4 7)                  ; the second "cat" only
   (show-find-bar!)
   (set-find-options! "cat" #:in-selection? #t)
   (check-equal? (send (fb) count-text) "1 match")
@@ -188,11 +194,11 @@
 
 (test-case "find bar: In selection survives Replace All shrinking the buffer past the old bounds"
   (define b (doc "aaa"))
-  (send b set-position 0 3)                  ; the whole (and only) buffer is selected
+  (send (ed b) set-position 0 3)                  ; the whole (and only) buffer is selected
   (show-find-bar!)
   (set-find-options! "a" #:replace "" #:in-selection? #t)
   (replace-all!)                             ; used to crash: substring past the now-empty buffer
-  (check-equal? (send b get-text) "")
+  (check-equal? (buffer-string b) "")
   (check-equal? (send (fb) count-text) "No matches")
   (hide-find-bar!))
 
@@ -202,10 +208,10 @@
   (define b (doc "cat dog cat dog cat"))
   (show-find-bar!)
   (set-find-options! "cat")
-  (check-equal? (find-highlight-ranges b) '((0 . 3) (8 . 11) (16 . 19))
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3) (8 . 11) (16 . 19))
                 "all three, before any Next/Previous")
   (find! 'forward)
-  (check-equal? (find-highlight-ranges b) '((0 . 3) (8 . 11) (16 . 19))
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3) (8 . 11) (16 . 19))
                 "stepping narrows the selection, not the highlight set")
   (hide-find-bar!))
 
@@ -213,37 +219,37 @@
   (define b (doc "cat cat"))
   (show-find-bar!)
   (set-find-options! "cat")
-  (check-equal? (find-highlight-ranges b) '((0 . 3) (4 . 7)))
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3) (4 . 7)))
   (set-find-options! "")
-  (check-equal? (find-highlight-ranges b) '() "no query, nothing to highlight")
+  (check-equal? (find-highlight-ranges (ed b)) '() "no query, nothing to highlight")
   (hide-find-bar!))
 
 (test-case "find bar: No matches clears the highlights too"
   (define b (doc "cat cat"))
   (show-find-bar!)
   (set-find-options! "cat")
-  (check-equal? (find-highlight-ranges b) '((0 . 3) (4 . 7)))
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3) (4 . 7)))
   (set-find-options! "zzz")
-  (check-equal? (find-highlight-ranges b) '())
+  (check-equal? (find-highlight-ranges (ed b)) '())
   (hide-find-bar!))
 
 (test-case "find bar: closing it (Esc, or hide-find-bar!) clears the highlights"
   (define b (doc "cat cat"))
   (show-find-bar!)
   (set-find-options! "cat")
-  (check-equal? (find-highlight-ranges b) '((0 . 3) (4 . 7)))
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3) (4 . 7)))
   (hide-find-bar!)
-  (check-equal? (find-highlight-ranges b) '() "closed: nothing stays painted"))
+  (check-equal? (find-highlight-ranges (ed b)) '() "closed: nothing stays painted"))
 
 (test-case "find bar: switching to another document drops the previous one's highlights"
   (define a (doc "cat cat"))
   (show-find-bar!)
   (set-find-options! "cat")
-  (check-equal? (find-highlight-ranges a) '((0 . 3) (4 . 7)))
+  (check-equal? (find-highlight-ranges (ed a)) '((0 . 3) (4 . 7)))
   (define b (doc "cat"))                       ; a new current buffer; the bar itself never saw this
   (set-find-options! "cat")                    ; the bar's next recompute now targets b
-  (check-equal? (find-highlight-ranges a) '() "a's stale wash is dropped, not left painted forever")
-  (check-equal? (find-highlight-ranges b) '((0 . 3)))
+  (check-equal? (find-highlight-ranges (ed a)) '() "a's stale wash is dropped, not left painted forever")
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3)))
   (hide-find-bar!))
 
 (test-case "find bar: editing the document while it's open refreshes the highlights and count"
@@ -251,8 +257,8 @@
   (show-find-bar!)
   (set-find-options! "cat")
   (check-equal? (send (fb) count-text) "2 matches")
-  (send b insert " cat" (send b last-position))   ; "cat cat" -> "cat cat cat", not through the bar
-  (check-equal? (find-highlight-ranges b) '((0 . 3) (4 . 7) (8 . 11)) "ranges recomputed, not shifted")
+  (send (ed b) insert " cat" (string-length (buffer-string b)))   ; "cat cat" -> "cat cat cat", not through the bar
+  (check-equal? (find-highlight-ranges (ed b)) '((0 . 3) (4 . 7) (8 . 11)) "ranges recomputed, not shifted")
   (check-equal? (send (fb) count-text) "3 matches")
   (hide-find-bar!))
 
@@ -291,7 +297,7 @@
 
 (test-case "closing a modified document from its tab asks first"
   (define bs (fresh-tabs '("keep" "other")))
-  (send (car bs) insert "unsaved")
+  (send (ed (car bs)) insert "unsaved")
   (parameterize ([confirm-save-changes (lambda (b) 'cancel)])
     (send tabs on-close-request 0))
   (check-equal? (length (visible-buffers)) 2 "Cancel keeps it open")
@@ -303,8 +309,8 @@
   ;; The window is never shown, so it is laid out only when asked. With the find row's native
   ;; controls, something in the earlier tests laid it out; with Rackmac's own (TEXT-ENGINE-DESIGN
   ;; §8, the chrome, step 2) the canvas is still 13 px wide here, so lay it out first.
-  (send f reflow-container)
-  (define b (doc "(define x 1)"))
+  (define b (doc "(define x 1)" #:text% #t))
+  (send f reflow-container)                   ; after: the canvas is back where an engine tab's view was
   (send b set-mode! 'racket-mode)
   (check-equal? (send canvas horizontal-inset) 16)
   (check-equal? (send canvas vertical-inset) 12)
@@ -315,7 +321,7 @@
   (check-equal? (send canvas vertical-inset) prose-inset-y))
 
 (test-case "prose wraps at a readable measure, code does not wrap"
-  (define b (doc "some prose"))
+  (define b (doc "some prose" #:text% #t))
   (send b set-mode! 'text-mode)
   (define w (send b measure-width))
   (check-true (and (real? w) (> w 200)) "80 columns of the editor font")

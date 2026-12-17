@@ -46,7 +46,7 @@
 ;; The memo is mutable and unsynchronized: one rule, touched on one thread. Forcing a leaf's
 ;; inline tree (`block-inlines`) writes to the table too, so that counts as touching it.
 (require racket/list racket/promise
-         "ast.rkt" "blocks.rkt" "inlines.rkt")
+         "ast.rkt" "blocks.rkt" "inlines.rkt" "lines.rkt")
 (provide make-parser parser? parser-extensions parser-document
          parser-parse! parser-reparse!
          make-parse-memo parse-memo? parse-memo-extensions
@@ -159,12 +159,17 @@
           (hash-set! table key r)
           r]
          [else hit])]))
-  (define doc (parse-blocks text #:extensions (parse-memo-extensions m) #:inline-parser memo-inline-parser
-                           #:heading-keywords (parse-memo-heading-keywords m)
-                           #:date-keywords (parse-memo-date-keywords m)))
   (define docs (parse-memo-docs m))
-  (define refdefs (refmap->refdefs (document-refmap doc)))
   (define known-old-refdefs (and old (hash-ref docs old #f)))
+  ;; an edit to a document this memo made: only the blocks around it are parsed again, when that
+  ;; can be shown to give the whole parse's document (window-parse, below)
+  (define win (and old e known-old-refdefs (window-parse m old text e memo-inline-parser)))
+  (define doc (if win
+                  (vector-ref win 0)
+                  (parse-blocks text #:extensions (parse-memo-extensions m) #:inline-parser memo-inline-parser
+                                #:heading-keywords (parse-memo-heading-keywords m)
+                                #:date-keywords (parse-memo-date-keywords m))))
+  (define refdefs (if win known-old-refdefs (refmap->refdefs (document-refmap doc))))
   (define old-refdefs (and old (or known-old-refdefs (refmap->refdefs (document-refmap old)))))
   (define refmap-changed? (not (and old (equal? refdefs old-refdefs))))
   (define same-table? (equal? refdefs (parse-memo-refdefs m)))
@@ -172,7 +177,10 @@
   (define report
     (and e
          (if old
-             (let-values ([(report matched) (diff-documents old doc e refmap-changed?)])
+             (let-values ([(report matched)
+                           (if win
+                               (diff-documents old doc e #f (vector-ref win 1) (vector-ref win 2))
+                               (diff-documents old doc e refmap-changed?))])
                ;; an old leaf's tree is reusable when it was built under this memo's configuration
                ;; and the same refdefs
                (when (and known-old-refdefs (not refmap-changed?))
@@ -236,7 +244,10 @@
   (define len (string-length (document-text doc)))
   (change-report (if (> len 0) (list (cons 0 len)) '()) (document-children doc) (leaf-blocks doc) #t #t))
 
-(define (diff-documents old new e refmap-changed?)
+;; okids, nkids: the children to compare, the documents' own by default; the windowed reparse
+;; passes the window's (the blocks outside it are the old ones, shared or shifted).
+(define (diff-documents old new e refmap-changed?
+                        [okids (document-children old)] [nkids (document-children new)])
   (define es (edit-start e)) (define ee (edit-end e))
   (define inserted (string-length (edit-text e)))
   (define delta (- inserted (- ee es)))
@@ -432,7 +443,7 @@
       (when (< o0 o1) (add-range! (clamp-start (token-start (vector-ref ov o0)))
                                   (clamp-end (token-end (vector-ref ov (sub1 o1))))))))
 
-  (diff-children! (document-children old) (document-children new))
+  (diff-children! okids nkids)
   (add-range! es (+ es inserted))
   (define merged (merge-ranges ranges))
   (define changed-blocks (reverse changed))
@@ -463,3 +474,175 @@
       [(and (pair? acc) (<= (car (car rs)) (cdr (car acc))))
        (loop (cdr rs) (cons (cons (car (car acc)) (max (cdr (car acc)) (cdr (car rs)))) (cdr acc)))]
       [else (loop (cdr rs) (cons (car rs) acc))])))
+
+;; ---------------------------------------------------------------------------------------------
+;; The windowed reparse (TEXT-ENGINE-DESIGN §8, Phase 4, F1)
+;; ---------------------------------------------------------------------------------------------
+;;
+;; The block pass is a function of the lines before each line: a line is processed from the open
+;; blocks the lines above it left. So the lines before the edit, unchanged, are processed as
+;; before, and the whole parse's document differs from the old one only from the top-level block
+;; the edit reaches on, up to the first top-level block after it that starts from the same open
+;; blocks as before. The window is the top-level blocks the edit touches with `margin` more on
+;; each side; its lines are parsed alone (parse-blocks-window) and accepted when
+;;   - its first block is the old first block, unmoved: the line it starts on opens it as before,
+;;     from nothing open (a top-level block's first line closed everything above it);
+;;   - its last block is the old last block, shifted by the edit's size: the blocks open after it
+;;     are the old ones, so the old next block, unchanged, starts where it did (shifted), and
+;;     every block after is the old one shifted. A window reaching the text's end needs no check.
+;;   - it holds the same reference definitions before and after (they are global: the refmap),
+;;     and it does not start on a paragraph just under one (a paragraph split from definitions
+;;     does not start a line of its own);
+;;   - the text does not start with an unclosed `---` (front matter on): a line anywhere below
+;;     that closes it makes the top front matter.
+;; Otherwise the margin grows (1, 3, 9) and then the whole text is parsed. The window never
+;; starts at the first block (front matter is read only from the text's start). The document is
+;; then the old blocks before the window (shared), the window's, and the old blocks after it
+;; with every position shifted; its line index the same three parts. The property test
+;; (tests/window-test.rkt) checks it `equal?` to the whole parse after random edits.
+;;
+;; Returns #f, or (vector document old-window-children new-window-children).
+(define (window-parse m old text e ip)
+  (define ov (list->vector (document-children old)))
+  (define n (vector-length ov))
+  (define es (edit-start e)) (define ee (edit-end e))
+  (define delta (- (string-length (edit-text e)) (- ee es)))
+  (define len (string-length text))
+  (define starts (document-line-index old))
+  (define (line-start-of pos) ; the start of the old (and new: it is before the edit) line holding pos
+    (let loop ([lo 0] [hi (sub1 (vector-length starts))])
+      (if (>= lo hi)
+          (vector-ref starts lo)
+          (let ([mid (add1 (quotient (+ lo hi) 2))])
+            (if (<= (vector-ref starts mid) pos) (loop mid hi) (loop lo (sub1 mid)))))))
+  ;; a: the first block the edit reaches (its end at or after es); b: the last (its start at or
+  ;; before ee). With the edit between two blocks, b = a - 1.
+  (define a (let loop ([i 0]) (if (and (< i n) (< (block-end (vector-ref ov i)) es)) (loop (add1 i)) i)))
+  (define b (let loop ([i (sub1 n)]) (if (and (>= i 0) (> (block-start (vector-ref ov i)) ee)) (loop (sub1 i)) i)))
+  (let try ([margin 1])
+    (define k0 (- a margin))
+    (define k1 (+ b margin))
+    (define to-end? (>= k1 (sub1 n)))
+    (cond
+      [(or (> margin 9) (< k0 1)) #f]
+      ;; an unclosed `---` at the top is front matter as soon as a line below closes it
+      [(and (extension-set-front-matter (parse-memo-extensions m))
+            (not (front-matter? (vector-ref ov 0)))
+            (>= len 3) (string=? (substring text 0 3) "---"))
+       #f]
+      [else
+       (define from (line-start-of (block-start (vector-ref ov k0))))
+       (define old-to (if to-end? (string-length (document-text old)) (line-start-of (block-start (vector-ref ov (add1 k1))))))
+       (define to (+ old-to delta))
+       (define old-kids (for/list ([i (in-range k0 (if to-end? n (add1 k1)))]) (vector-ref ov i)))
+       (cond
+         ;; the window's ends must be lines of their own, and no definition may be in it
+         [(or (<= from (block-end (vector-ref ov (sub1 k0))))
+              (and (not to-end?) (>= (block-end (vector-ref ov k1)) old-to))
+              ;; a paragraph just under a definition shares its source paragraph
+              (and (link-ref-def? (vector-ref ov (sub1 k0)))
+                   (< (for/sum ([c (in-string text (block-end (vector-ref ov (sub1 k0))) from)]) (if (eqv? c #\newline) 1 0)) 2)))
+          (try (* 3 margin))]
+         [else
+          ;; the window's definitions must be the old ones, in order: then the refmap holds what
+          ;; it held (the copy, which finalization extends only with a label it lacks), and only
+          ;; its nodes move
+          (define old-defs (refdefs-in old-kids))
+          (define refmap (hash-copy (document-refmap old)))
+          (define-values (kids lines)
+            (parse-blocks-window text from to refmap
+                                 #:extensions (parse-memo-extensions m) #:inline-parser ip
+                                 #:heading-keywords (parse-memo-heading-keywords m)
+                                 #:date-keywords (parse-memo-date-keywords m)))
+          (cond
+            [(not (and (pair? kids)
+                       (equal? (map def-key old-defs) (map def-key (refdefs-in kids)))
+                       (= (hash-count refmap) (hash-count (document-refmap old)))
+                       (same-block? (vector-ref ov k0) (car kids) 0)
+                       (or to-end? (same-block? (vector-ref ov k1) (last kids) delta))))
+             (try (* 3 margin))]
+            [else
+             (define suffix (if to-end? '() (for/list ([i (in-range (add1 k1) n)]) (shift-block (vector-ref ov i) delta))))
+             (define children (append (for/list ([i (in-range k0)]) (vector-ref ov i)) kids suffix))
+             (define last-line (last lines))
+             (define line-idx
+               (list->vector
+                (append (for/list ([x (in-vector starts)] #:break (>= x from)) x)
+                        (map line-record-start lines)
+                        (if to-end?
+                            (if (> (line-record-end last-line) (line-record-content-end last-line))
+                                (list (line-record-end last-line))
+                                '())
+                            (for/list ([x (in-vector starts)] #:when (>= x old-to)) (+ x delta))))))
+             ;; the refmap holds each definition's node: those after the window move with it
+             (define old-refmap (document-refmap old))
+             ;; by position: a refmap's node may be an equal copy of the one in the children
+             (define moved (for/hasheqv ([o (in-list old-defs)] [n (in-list (refdefs-in kids))]) (values (block-start o) n)))
+             (define refmap*
+               (if (for/and ([v (in-hash-values old-refmap)]) (< (block-start (caddr v)) from))
+                   old-refmap
+                   (for/hash ([(label v) (in-hash old-refmap)])
+                     (define node (caddr v))
+                     (values label (cond
+                                     [(< (block-start node) from) v]
+                                     [(hash-ref moved (block-start node) #f) => (lambda (n) (list (car v) (cadr v) n))]
+                                     [else (list (car v) (cadr v) (shift-block node delta))])))))
+             (vector (document 0 len '() text children (if (eq? refmap* old-refmap) old-refmap (hash-copy refmap*))
+                             line-idx (document-extensions old))
+                     old-kids kids)])])])))
+
+;; The reference definitions in blocks bs, in document order.
+(define (refdefs-in bs)
+  (reverse
+   (let loop ([bs bs] [acc '()])
+     (for/fold ([acc acc]) ([b (in-list bs)])
+       (if (link-ref-def? b) (cons b acc) (loop (block-kids b) acc))))))
+(define (def-key d) (list (link-ref-def-label d) (link-ref-def-dest d) (link-ref-def-title d)))
+
+;; o, shifted by d, is n: every field equal, positions moved by d; leaves compared by their
+;; content and segments (the inline trees follow from those, as in diff-documents).
+(define (same-block? o n d)
+  (same-tree? (shift-block o d) n))
+(define (same-tree? x y)
+  (cond
+    [(inline-cell? x)
+     (and (inline-cell? y) (string=? (inline-cell-content x) (inline-cell-content y))
+          (equal? (inline-cell-segments x) (inline-cell-segments y)))]
+    [(and (pair? x) (pair? y)) (and (same-tree? (car x) (car y)) (same-tree? (cdr x) (cdr y)))]
+    [(and (struct? x) (struct? y))
+     (define vx (struct->vector x)) (define vy (struct->vector y))
+     (and (= (vector-length vx) (vector-length vy))
+          (for/and ([a (in-vector vx)] [b (in-vector vy)]) (same-tree? a b)))]
+    [else (equal? x y)]))
+
+;; b with every position moved by d. A leaf keeps its content and its content-relative inline
+;; tree (forced or not); its absolute tree is relocated through the moved segments when asked.
+(define (shift-block b d)
+  (define s (+ d (block-start b))) (define e (+ d (block-end b)))
+  (define tk (for/list ([t (in-list (block-tokens b))]) (token (token-role t) (+ d (token-start t)) (+ d (token-end t)))))
+  (define (segs gs) (for/list ([g (in-list gs)])
+                      (segment (segment-content-start g) (segment-content-length g)
+                               (+ d (segment-source-start g)) (segment-source-length g))))
+  (define (cell c gs) (let ([rel (inline-cell-relative c)])
+                        (inline-cell (inline-cell-content c) gs rel (delay (relocate-inlines (force rel) gs)))))
+  (define (lns ls) (for/list ([l (in-list ls)]) (list (+ d (car l)) (+ d (cadr l)) (caddr l))))
+  (define (kids ks) (for/list ([k (in-list ks)]) (shift-block k d)))
+  (cond
+    [(paragraph? b) (let ([gs (segs (paragraph-segments b))]) (paragraph s e tk gs (cell (paragraph-inlines b) gs)))]
+    [(heading? b)
+     (let ([gs (segs (heading-segments b))])
+       (heading s e tk (heading-level b) (heading-setext? b) (heading-keyword b) gs (cell (heading-inlines b) gs)))]
+    [(table-cell? b) (let ([gs (segs (table-cell-segments b))]) (table-cell s e tk gs (cell (table-cell-inlines b) gs)))]
+    [(thematic-break? b) (thematic-break s e tk)]
+    [(code-block? b) (code-block s e tk (code-block-fenced? b) (code-block-fence-char b) (code-block-info b)
+                                 (lns (code-block-lines b)))]
+    [(html-block? b) (html-block s e tk (html-block-kind b) (lns (html-block-lines b)))]
+    [(block-quote? b) (block-quote s e tk (kids (block-quote-children b)))]
+    [(list-block? b) (list-block s e tk (list-block-ordered? b) (list-block-start-number b) (list-block-delimiter b)
+                                 (list-block-tight? b) (kids (list-block-children b)))]
+    [(list-item? b) (list-item s e tk (+ d (list-item-marker-end b)) (list-item-content-indent b) (list-item-task b)
+                               (kids (list-item-children b)))]
+    [(link-ref-def? b) (link-ref-def s e tk (link-ref-def-label b) (link-ref-def-dest b) (link-ref-def-title b))]
+    [(table? b) (table s e tk (table-alignments b) (kids (table-head b)) (map kids (table-rows b)))]
+    [(front-matter? b) (front-matter s e tk (front-matter-fields b))]
+    [else (error 'shift-block "unexpected block ~a" b)]))

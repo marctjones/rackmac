@@ -5,9 +5,9 @@
 ;; text, selection and undo. The line tools first (Sort Lines, Change Case, Insert Date), then the
 ;; Edit menu's text commands (Select Line, Newline and Indent, Insert Indent, deleting and moving by
 ;; word and line), Word Wrap, and the code editor's line commands, which a plain-text file does not
-;; enable in either engine but whose bodies run the same. What stays gated is checked too: zoom,
-;; printing and spell check ask for a text%; Find's highlights, on an engine tab, go into its state
-;; (tests/text-engine-find-marks-test.rkt draws them).
+;; enable in either engine but whose bodies run the same. Zoom, printing and spell check are enabled
+;; on both; Find's highlights, on an engine tab, go into its state (tests/text-engine-find-marks-test.rkt
+;; draws them).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/date racket/gui/base
@@ -21,7 +21,7 @@
          (only-in "../rackmac/command.rkt" run-command find-command command-enabled? command-checked?)
          (only-in "../rackmac/insert-date.rkt" current-clock date-string)
          (only-in "../rackmac/find-highlight.rkt" set-find-highlights! find-highlight-ranges)
-         (only-in "../rackmac/document-kind.rkt" text-document? text%-document? line-tools-document?)
+         (only-in "../rackmac/document-kind.rkt" text-document? zoomable-document? line-tools-document?)
          "../rackmac/selection-tools.rkt" (only-in "../rackmac/spell.rkt")
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          (only-in "../rackmac/pdf-export.rkt" ask-pdf-path)
@@ -65,7 +65,7 @@
   (check-true (text-buffer? b))
   (check-true (text-document?))
   (check-true (line-tools-document?))
-  (check-equal? (text%-document?) (eq? engine 'text%) "what still needs a text% asks for one")
+  (check-true (zoomable-document?) "both engines zoom (G1)")
   (close! b))
 
 ;; ---- the line tools ----------------------------------------------------------------------------
@@ -269,14 +269,13 @@
 
 ;; ---- what stays gated ------------------------------------------------------------------------
 
-(both "zoom and printing ask for a text%; spell check and Find's highlights go into an engine tab's state" (engine)
+(both "zoom, printing, spell check and Find's highlights work on both (zoom and print: text-engine-print-zoom-test.rkt)" (engine)
   (define b (tab "find me, find me" engine))
-  (check-equal? (enabled? 'zoom-in) (eq? engine 'text%) "the engine's view does not zoom yet")
-  (check-equal? (enabled? 'zoom-reset) (eq? engine 'text%))
+  (check-true (enabled? 'zoom-in) "both zoom (G1)")
+  (check-true (enabled? 'zoom-reset))
   (check-true (enabled? 'print-document))
   (check-true (enabled? 'check-document-now) "spell check works on both (an engine tab's on a worker: tests/text-engine-spell-test.rkt)")
   (when (eq? engine 'engine)
-    (run-command 'print-document)                 ; the document's own print-document!: a message
     (define d (current-document))
     (set-find-highlights! d '((0 . 4) (9 . 13)))   ; what the find bar does for a `text` document
     (check-equal? (find-highlight-ranges d) '((0 . 4) (9 . 13))

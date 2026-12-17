@@ -26,8 +26,13 @@
 ;;   text    it is edited as text by position: the buffer functions in rackmac/api (buffer-api.rkt)
 ;;           and the features built on them apply to it. buffer% says so, and so does the new
 ;;           engine's document (text-model<%>, below); features that still send text% methods to the
-;;           tab (Find's highlights, spell check, zoom, printing) ask document-kind.rkt's
-;;           text%-document?, which the new engine's document is not.
+;;           tab (Find's highlights, spell check) ask document-kind.rkt's text%-document?, which the
+;;           new engine's document is not.
+;;   zoom    it draws its text at the app's text size (theme.rkt's font-size), so View > Zoom
+;;           applies: buffer% and the new engine's document (document-kind.rkt's zoomable-document?).
+;;   print   it prints itself with print-document!: buffer% and the new engine's document.
+;;   own-text  its document-text is the tab's text, and the tab's text% holds no copy: buffer-caret.rkt's
+;;           buffer-text (word count, readers of an open file) asks it. The CSV grid (D5b).
 (define (document-supports? doc capability)
   (and (object? doc)
        (object-method-arity-includes? doc 'document-capabilities 0)

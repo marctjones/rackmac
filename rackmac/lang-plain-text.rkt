@@ -18,7 +18,7 @@
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save engine-restore!
+(provide plain-text-engine-mode-name engine-load! engine-save engine-restore! engine-new-tab!
          register-engine-mode! engine-mode-name?)
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
@@ -30,16 +30,18 @@
 (define (register-engine-mode! name) (unless (memq name engine-modes) (set! engine-modes (cons name engine-modes))))
 (define (engine-mode-name? name) (and (memq name engine-modes) #t))
 
-;; RACKMAC_TEXT_ENGINE=1 makes the default on, for a test sweep with the engine on for every test
-;; (tools/sweep.rkt --engine; PLAN-2026-12-13 §1.5). A settings file or a test that sets it wins.
+;; On by default since 2026-12-16 (owner: switch each kind of file to the engine as soon as it is
+;; usable and fix what turns up; no long trial, no keeping text% for compatibility; PLAN-2026-12-13
+;; "Priority path"). RACKMAC_TEXT_ENGINE=0 turns the default off, for a sweep of what is left on
+;; text% (tools/sweep.rkt --text%); a settings file or a test that sets it wins.
 (define (engine-default)
   (define v (getenv "RACKMAC_TEXT_ENGINE"))
-  (and v (not (member v '("" "0"))) #t))
+  (not (and v (member v '("" "0")) #t)))
 
 (define-setting text-engine-plain-text
   #:contract boolean? #:default (engine-default) #:category "Experimental"
   #:label "Open plain text in the new text engine"
-  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view. Experimental: Find, spell check and printing do not work there yet. Applies to files opened after it is turned on.")
+  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view (on by default). Printing and zoom do not work there yet. Applies to files opened after it is changed.")
 
 ;; Which Language opens plain text: this one while the preference is on.
 (set-plain-text-claimer!
@@ -92,6 +94,14 @@
       (send d file-bytes)
       (encode-text (send b document-text) (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n"))))
 
+;; A tab the app makes (editor.rkt's new-buffer!: Compare, notes, Messages, a backup with no file):
+;; born holding text, unmodified, the caret at the start, saved as UTF-8 with \n line endings. For
+;; every such tab, whatever the setting above says (G2: generated tabs have no text% fallback).
+(define (engine-new-tab! b text #:kind [kind 'plain-text])
+  (attach-state! b (make-engine-state text #:kind kind) 'utf-8 "\n" #f kind))
+(register-tab-engine! 'text-mode plain-text-engine-mode-name engine-new-tab!)
+(register-tab-engine! plain-text-engine-mode-name plain-text-engine-mode-name engine-new-tab!)
+
 ;; ---- the tab ------------------------------------------------------------------------------------
 
 ;; After a save the file on disk is what the document holds.
@@ -109,7 +119,12 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define d (engine-document-of b))
-             (when (and d (not (engine-mode-name? (send b get-mode))))
+             (cond
+               ;; Plain Text chosen for a plain-text tab in the engine: it stays there, Plain Text in
+               ;; the engine (G2; plain text has no text% to go back to)
+               [(and d (eq? (send b get-mode) 'text-mode) (eq? (get-field kind d) 'plain-text))
+                (send b set-mode! plain-text-engine-mode-name)]
+               [(and d (not (engine-mode-name? (send b get-mode))))
                (define text (send d document-text))
                (define sel (send d text-selection))
                (define modified? (send d is-modified?))
@@ -122,14 +137,15 @@
                        (send b end-edit-sequence)))
                (unless (send b read-only-reason) (send b lock #f))
                (send b clear-undos)
+               (send b rehighlight!)                 ; the new Language colored the empty text% first
                (send b set-position (car sel) (cdr sel))
                (send b set-modified modified?)
-               (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
+               (run-hook 'buffers-changed)])))      ; frame.rkt shows the canvas in the view's place
 
 ;; ---- the Language -------------------------------------------------------------------------------
 
 (define-mode plain-text-engine-mode
-  #:label "Plain Text (new engine)"
+  #:label "Plain Text"
   #:parent 'text-mode
   #:codec (codec engine-load! engine-save)
   #:doc "Plain text in Rackmac's own text engine (experimental). Chosen for plain-text files when the setting text-engine-plain-text is on.")

@@ -201,8 +201,7 @@
     (delete-snapshot! (snapshot-id s))))
 
 (test-case "a plain buffer is unaffected: no refusal, Save writes its text"
-  (define b (new-buffer! "note"))
-  (send b insert "plain")
+  (define b (new-buffer! "note" #:text "plain"))   ; an engine tab (G2)
   (define p (build-path docs "note.txt"))
   (send b set-path! p)
   (check-true (with-dialogs 'cancel #f (save-buffer! b)))

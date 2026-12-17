@@ -2,9 +2,11 @@
 ;; The house sweep: every tests/*.rkt file one at a time, each under an alarm, the way the lead
 ;; session checks `main` before a push (docs/DEVELOPMENT.md, Tests; PLAN-2026-12-13 §1.5).
 ;;
-;;   racket tools/sweep.rkt [--engine] [--timeout SECS] [--log DIR] [FILE ...]
+;;   racket tools/sweep.rkt [--engine | --text%] [--timeout SECS] [--log DIR] [FILE ...]
 ;;
-;; --engine sets RACKMAC_TEXT_ENGINE=1 for every file, so plain text opens in the new text engine
+;; Plain text opens in the new text engine by default since 2026-12-16, so a plain run is the engine
+;; run; --text% sets RACKMAC_TEXT_ENGINE=0 for what is still on text% until Wave G removes it, and
+;; --engine (kept for old commands) sets RACKMAC_TEXT_ENGINE=1 for every file, so plain text opens in the new text engine
 ;; unless a test or a settings file says otherwise (rackmac/lang-plain-text.rkt). Files run one at a
 ;; time, so the two Scribble files never overlap (their worker check scans the whole machine).
 ;; Each file's output goes to DIR/<name>.log; a summary line per file and a final tally are printed.
@@ -15,13 +17,17 @@
 (define-runtime-path tests-dir "../tests")
 
 (define engine? #f)
+(define text%? #f)
 (define timeout 240)
 (define log-dir (build-path (find-system-path 'temp-dir) "rackmac-sweep"))
 
 (define files
   (command-line
    #:once-each
-   [("--engine") "Run with RACKMAC_TEXT_ENGINE=1" (set! engine? #t)]
+   #:once-any
+   [("--engine") "Run with RACKMAC_TEXT_ENGINE=1 (the default now)" (set! engine? #t)]
+   [("--text%") "Run with RACKMAC_TEXT_ENGINE=0: plain text in text%" (set! text%? #t)]
+   #:once-each
    [("--timeout") secs "Seconds per file (default 240)" (set! timeout (string->number secs))]
    [("--log") dir "Folder for each file's output" (set! log-dir (string->path dir))]
    #:args fs fs))
@@ -39,6 +45,7 @@
   (define env (environment-variables-copy (current-environment-variables)))
   (environment-variables-set! env #"RACKMAC_NO_FRONT" #"1")
   (when engine? (environment-variables-set! env #"RACKMAC_TEXT_ENGINE" #"1"))
+  (when text%? (environment-variables-set! env #"RACKMAC_TEXT_ENGINE" #"0"))
   (define raco (find-executable-path "raco"))
   (define start (current-inexact-milliseconds))
   (define-values (proc out in err)
@@ -62,7 +69,7 @@
   (make-directory* log-dir)
   (define targets (if (null? files) (all-test-files) (map string->path files)))
   (printf "sweep: ~a files, engine ~a, timeout ~as, logs in ~a\n"
-          (length targets) (if engine? "on" "off") timeout log-dir)
+          (length targets) (if text%? "off (text%)" "on") timeout log-dir)
   (define results
     (for/list ([f (in-list targets)])
       (define-values (status secs name) (run-one f))

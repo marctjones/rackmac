@@ -16,7 +16,9 @@
 ;; so it is tested without a window; the GUI half is the Language record and one command.
 (require racket/class
          syntax-color/scribble-lexer
-         "mode.rkt" "keymap.rkt" "command.rkt" "editor.rkt" "highlight.rkt")
+         "mode.rkt" "keymap.rkt" "command.rkt" "editor.rkt" "highlight.rkt"
+         (only-in "buffer-api.rkt" buffer-selection buffer-length buffer-substring replace-range!
+                  set-buffer-selection!))
 (provide scribble-spans scribble-newline-indent highlight-scribble! scribble-lang-line-rx)
 
 ;; ---- coloring ------------------------------------------------------------------------------
@@ -126,12 +128,11 @@
   #:help "Start a new line, indented one level inside an open @ form."
   #:when (lambda () (eq? (send (current-buffer) get-mode) 'scribble-mode))
   (define b (current-buffer))
-  (define s (send b get-start-position))
-  (define text (send b document-text #:keep-positions? #t))
-  (define indent (scribble-newline-indent text s (send b local-ref 'indent-string "  ")))
-  (send b begin-edit-sequence)
-  (send b insert (string-append "\n" indent) s (send b get-end-position))
-  (send b end-edit-sequence))
+  (define-values (s e) (buffer-selection b))
+  (define text (buffer-substring 0 (buffer-length b) b))
+  (define new (string-append "\n" (scribble-newline-indent text s (send b local-ref 'indent-string "  "))))
+  (when (replace-range! s e new b)                ; one undo step, in either engine
+    (set-buffer-selection! (+ s (string-length new)) (+ s (string-length new)) b)))
 
 (define scribble-keymap (make-keymap/pairs 'scribble-mode (list (cons "Enter" 'scribble-newline))))
 

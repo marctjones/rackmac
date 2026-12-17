@@ -11,7 +11,8 @@
          (only-in "buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
                   move-caret! goto-line! set-buffer-text! buffer-word-wrap? set-buffer-word-wrap! buffer-line-text
                   buffer-selected-lines buffer-selection set-buffer-selection! buffer-length buffer-line-count
-                  buffer-line-start buffer-line-end buffer-position->line buffer-substring)
+                  buffer-line-start buffer-line-end buffer-position->line buffer-substring text-engine-buffer?)
+         (only-in "paste-dispatch.rkt" convert-paste)
          "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
@@ -431,7 +432,7 @@
   #:help "Print the document."
   #:when document-open?
   #:title "Print…" #:menu "File" #:menu-order 28 #:keys ("Mod-p")   ; last of the group, as in every macOS File menu
-  (if (text%-document?) (send (t) print #t #t 'standard (ui-parent)) (send (d) print-document!)))
+  (send (d) print-document!))   ; each kind prints itself: text%'s print, the engine's pages, the .docx view's
 
 (define init-template #<<TEMPLATE
 #lang rackmac
@@ -576,7 +577,20 @@ TEMPLATE
   #:aliases ("paste clipboard")
   #:help "Insert the clipboard contents at the cursor."
   #:title "Paste" #:menu "Edit" #:menu-order 22 #:keys ("Mod-v")
-  (send (d) paste))
+  (define b (current-buffer))
+  (cond
+    ;; an engine tab: the paste converters (a spreadsheet range to a Markdown table, paste-dispatch.rkt)
+    ;; are asked here, as buffer%'s do-paste asks them for a text% (G2); one undo step either way
+    [(text-engine-buffer? b)
+     (call-with-edit-group
+      (lambda ()
+        (define-values (s e) (buffer-selection b))
+        (define converted (convert-paste b s))   ; asked first: nothing converts, the selection stays the engine's
+        (cond [converted (replace-range! s e converted b)
+                         (let ([end (+ s (string-length converted))]) (set-buffer-selection! end end b))]
+              [else (send (d) paste)]))
+      b)]
+    [else (send (d) paste)]))
 (define-command (select-all)
   #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
   #:icon "select-all"
@@ -915,21 +929,21 @@ TEMPLATE
   (run-hook 'theme-changed))
 
 (define-command (zoom-in)
-  #:when text%-document?   ; the new engine's view does not zoom yet (§8, Phase 3)
+  #:when zoomable-document?
   #:icon "zoom-in"
   #:aliases ("bigger text" "increase font size")
   #:help "Make the text bigger."
   #:title "Zoom In" #:menu "View" #:menu-order 10 #:keys ("Mod-=" "Mod-Shift-=")
   (set-font-size! (add1 font-size)) (run-hook 'theme-changed))
 (define-command (zoom-out)
-  #:when text%-document?   ; the new engine's view does not zoom yet (§8, Phase 3)
+  #:when zoomable-document?
   #:icon "zoom-out"
   #:aliases ("smaller text" "decrease font size")
   #:help "Make the text smaller."
   #:title "Zoom Out" #:menu "View" #:menu-order 11 #:keys ("Mod--")
   (set-font-size! (sub1 font-size)) (run-hook 'theme-changed))
 (define-command (zoom-reset)
-  #:when text%-document?   ; the new engine's view does not zoom yet (§8, Phase 3)
+  #:when zoomable-document?
   #:icon "zoom-reset"
   #:aliases ("reset zoom" "default font size")
   #:help "Return the text to its normal size."

@@ -19,7 +19,10 @@
 ;; apply-md-edits!, so each is one undo step, and skips the edit entirely when the text would not
 ;; actually change (Tab in an already-aligned table just moves the caret, like Sort Lines leaves
 ;; an already-sorted selection's undo history alone, rackmac/selection-tools.rkt).
-(require racket/class racket/list
+;;
+;; It reads and edits the note through rackmac/api (md-doc.rkt), so a table works the same in a
+;; note in text% and in the text engine (G3).
+(require racket/list "buffer-api.rkt"
          "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-table-model.rkt"
          "md-lists.rkt"                  ; registers the fallbacks table-tab/-shift-tab/-enter run by name
          "../rackmac-markdown/main.rkt")
@@ -29,10 +32,10 @@
 ;; The table at the buffer's caret, or #f. Both the fallback-by-name commands (Tab/Shift-Tab/
 ;; Enter) and the #:when guards below use this same query.
 (define (caret-table b)
-  (and (markdown-document? b)
-       (table-at-caret (current-md-document b) (send b get-start-position))))
+  (and (markdown-text? b)
+       (table-at-caret (current-md-document b) (buffer-selection-start b))))
 
-(define (table-context? [b (current-buffer)]) (and (markdown-editable?) (caret-table b) #t))
+(define (table-context? [b (current-buffer)]) (and (markdown-text-editable?) (caret-table b) #t))
 
 ;; Replaces table `t`'s whole span in `b` with `header`/`rows` (under `aligns`) freshly rendered,
 ;; as one undo step -- skipped when nothing would change -- then selects `target-row`/
@@ -45,7 +48,7 @@
     (apply-md-edits! b (list (edit b-start b-end new-text))))
   (define span (if (eq? target-row 'header) (list-ref header-spans target-col)
                     (list-ref (list-ref row-spans target-row) target-col)))
-  (send b set-position (+ b-start (car span)) (+ b-start (cdr span))))
+  (set-buffer-selection! (+ b-start (car span)) (+ b-start (cdr span)) b))
 
 ;; Runs `proc` (header rows aligns row col -> (values new-header new-rows new-aligns target-row
 ;; target-col)) on the table at the caret and applies its result; #f, doing nothing, outside one.
@@ -68,7 +71,7 @@
 (define-command (table-tab)
   #:title "Next Table Cell" #:aliases ("next table cell" "table tab")
   #:help "Move to the table's next cell, realigning its columns; Tab in the last cell of the last row starts a new one."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (unless (act-on-table!
            (lambda (header rows aligns row col)
              (define ncols (length header)) (define R (length rows))
@@ -79,7 +82,7 @@
 (define-command (table-shift-tab)
   #:title "Previous Table Cell" #:aliases ("previous table cell" "table shift tab")
   #:help "Move to the table's previous cell, realigning its columns."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (unless (act-on-table!
            (lambda (header rows aligns row col)
              (define ncols (length header)) (define R (length rows))
@@ -90,7 +93,7 @@
 (define-command (table-enter)
   #:title "New Table Row" #:aliases ("new table row" "table enter")
   #:help "Add a new table row below the current one; on an already-blank last row, removes it instead."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (unless (act-on-table!
            (lambda (header rows aligns row col)
              (define ncols (length header))

@@ -52,7 +52,7 @@
          csv-tree? csv-tree-delimiter csv-tree-unclosed csv-tree-length
          csv-record-count csv-record-start csv-record-end csv-record-terminator-length csv-record-next
          csv-record-field-count csv-field-range csv-record-index-at csv-field-index-at
-         csv-field-value csv-field-quoted?
+         csv-field-value csv-token-value csv-field-quoted?
          csv-node? csv-node-kind csv-node-from csv-node-to
          delimited-structure-provider csv-structure-provider tsv-structure-provider
          table-structure-provider table-structure-provider-for-extension
@@ -177,8 +177,9 @@
 (define (csv-field-quoted? t from to) (and (< from to) (char=? (text-char-ref t from) qc)))
 
 ;; The value the grid shows for the raw field text in [from, to) of t: delimited.rkt's `token->text`.
-(define (csv-field-value t from to)
-  (define tok (text-ref-string t from to))
+(define (csv-field-value t from to) (csv-token-value (text-ref-string t from to)))
+;; The same for a field's raw text as a string (the grid decodes a field it spliced, table-document.rkt).
+(define (csv-token-value tok)
   (define n (string-length tok))
   (define raw
     (cond
