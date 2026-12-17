@@ -9,7 +9,9 @@
          "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
-         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length insert-text set-buffer-selection!)
+         (only-in "../rackmac/settings.rkt" setting-ref)
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown
 
 ;; ---- pure layout ------------------------------------------------------------------------
 
@@ -162,7 +164,7 @@
   (check-false (seg-text 'encoding) "UTF-8 is the ordinary case: hidden")
   (check-false (seg-text 'eol))
   (check-equal? (seg-text 'words) "2 words")
-  (check-equal? (seg-text 'language) "Markdown")
+  (check-equal? (seg-text 'language) (if (setting-ref 'text-engine-markdown) "Markdown" "Markdown (old editor)"))
   (doc "(x)" 'racket-mode)
   (check-equal? (seg-text 'line-col) "Ln 1, Col 1")
   (check-equal? (seg-text 'encoding) "UTF-8")
@@ -358,10 +360,10 @@
 (test-case "Word Count reports the document, or the selection when there is one"
   (define b (new-buffer! "wc.md" #:mode 'markdown-mode))
   (set-current-buffer! b)
-  (send b insert "one two three\nfour five")
-  (send b set-position 0)
+  (insert-text "one two three\nfour five" b)
+  (set-buffer-selection! 0 0 b)
   (check-equal? (word-count-text b) "5 words, 23 characters, 2 lines")
-  (send b set-position 0 3)
+  (set-buffer-selection! 0 3 b)
   (check-equal? (word-count-text b) "Selection: 1 word, 3 characters, 1 line")
   (define echoed #f)
   (define (spy s) (set! echoed s))

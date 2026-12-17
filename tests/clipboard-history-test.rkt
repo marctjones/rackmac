@@ -9,7 +9,9 @@
 (require rackunit racket/file racket/class racket/gui/base
          "../rackmac/clipboard-history.rkt" "../rackmac/settings.rkt" "../rackmac/hook.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
-         "../rackmac/editor.rkt")
+         "../rackmac/editor.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
+                  set-buffer-selection!))
 
 ;; setting-set! persists to disk (#271); point it at a throwaway config dir, as
 ;; tests/settings-test.rkt and tests/recents-test.rkt do.
@@ -115,35 +117,39 @@
 (define saved (send the-clipboard get-clipboard-string 0))
 (enable-clipboard-history!)
 
+;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
+;; it through rackmac/api.
 (define (note text)
   (define b (new-buffer! "clip.md" #:mode 'markdown-mode))
-  (send b insert text)
+  (insert-text text b)
   (set-current-buffer! b)
   b)
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (sel! b s [e s]) (set-buffer-selection! s e b))
 
 (test-case "Copy through the real command records the copied text"
   (clear-clipboard-history!)
   (define b (note "Copy this line"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'copy)
   (check-equal? (map clip-entry-text (clipboard-history-entries)) (list "Copy this line"))
-  (check-equal? (send b get-text) "Copy this line" "copy changes nothing, as before"))
+  (check-equal? (text b) "Copy this line" "copy changes nothing, as before"))
 
 (test-case "Cut through the real command records the cut text and still removes it"
   (clear-clipboard-history!)
   (define b (note "Cut this line"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'cut)
   (check-equal? (map clip-entry-text (clipboard-history-entries)) (list "Cut this line"))
-  (check-equal? (send b get-text) "" "cut still removes the selection, as before"))
+  (check-equal? (text b) "" "cut still removes the selection, as before"))
 
 (test-case "several documents' copies and cuts all land in the one shared history, newest first"
   (clear-clipboard-history!)
   (define b1 (note "from document one"))
-  (send b1 set-position 0 (send b1 last-position))
+  (sel! b1 0 (buffer-length b1))
   (run-command 'copy)
   (define b2 (note "from document two"))
-  (send b2 set-position 0 (send b2 last-position))
+  (sel! b2 0 (buffer-length b2))
   (run-command 'cut)
   (check-equal? (map clip-entry-text (clipboard-history-entries))
                 (list "from document two" "from document one")))
@@ -151,7 +157,7 @@
 (test-case "a Copy with nothing selected records nothing (matches the clipboard being untouched)"
   (clear-clipboard-history!)
   (define b (note "unselected text"))
-  (send b set-position 0)                        ; empty selection: buffer.rkt's copy is a no-op
+  (sel! b 0)                        ; empty selection: buffer.rkt's copy is a no-op
   (run-command 'copy)
   (check-equal? (clipboard-history-count) 0))
 

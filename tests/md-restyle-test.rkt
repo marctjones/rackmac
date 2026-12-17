@@ -8,6 +8,12 @@
          (only-in "../rackmac-markdown/main.rkt" document-text block-at block-start block-end)
          "../rackmac-markdown/tests/notes-gen.rkt")
 
+;; Markdown on text% (the setting text-engine-markdown off), whatever the default: this tests
+;; md-style.rkt's region restyle of a text%. The engine's style field kept through edits: tests/text-engine-f1-styles-test.rkt.
+(require (only-in "../rackmac/lang-markdown-engine.rkt")      ; registers the setting
+         (only-in "../rackmac/settings.rkt" [setting-set! pin-setting-set!]))
+(pin-setting-set! 'text-engine-markdown #f #:save? #f)
+
 (define (note text [name "restyle"])
   (define b (new-buffer! name #:mode 'markdown-mode))
   (send b insert text)

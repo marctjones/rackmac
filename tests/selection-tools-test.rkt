@@ -5,20 +5,31 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/string racket/file
          "../rackmac/selection-tools.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
-         "../rackmac/settings.rkt")
+         "../rackmac/settings.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
+                  set-buffer-selection! buffer-selection)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 ;; setting-set! persists to settings.rktd (settings.rkt); redirect it to a scratch dir first,
 ;; the same idiom appearance-test.rkt and settings-test.rkt use, so this never touches a real
 ;; ~/.config/rackmac on whoever runs the suite.
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-selection-tools~a" 'directory))))
 
+
+;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
+;; it through rackmac/api; undo and the modified flag go to the engine's document when it has one.
+(define (ed b) (or (engine-document-of b) b))
 (define (doc text [start 0] [end start])
   (define b (new-buffer! "sel-tools" #:mode 'markdown-mode))
-  (send b insert text) (send b clear-undos) (send b set-position start end)
+  (insert-text text b)
+  (unless (engine-document-of b) (send b clear-undos))
+  (set-buffer-selection! start end b)
   (set-current-buffer! b)
   b)
-(define (txt b) (send b get-text))
-(define (sel b) (cons (send b get-start-position) (send b get-end-position)))
+(define (txt b) (buffer-substring 0 (buffer-length b) b))
+(define (sel! b s [e s]) (set-buffer-selection! s e b))
+(define (sel b) (let-values ([(s e) (buffer-selection b)]) (cons s e)))
+(define (undo! b) (send (ed b) undo))
 
 ;; ---- Change Case (#125) -------------------------------------------------------------------
 
@@ -27,7 +38,7 @@
   (run-command 'change-case-upper)
   (check-equal? (txt b) "HELLO WORLD")
   (check-equal? (sel b) '(0 . 11))
-  (send b undo)
+  (undo! b)
   (check-equal? (txt b) "Hello World" "one undo step"))
 
 (test-case "lowercase"
@@ -75,29 +86,29 @@
 
 (test-case "Sort Lines sorts the selected lines alphabetically; one undo step"
   (define b (doc "banana\napple\ncherry"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'sort-lines)
   (check-equal? (txt b) "apple\nbanana\ncherry")
-  (send b undo)
+  (undo! b)
   (check-equal? (txt b) "banana\napple\ncherry" "one undo step"))
 
 (test-case "an already-sorted selection is left alone (no spurious undo step)"
   (define b (doc "apple\nbanana\ncherry"))
-  (send b set-position 0 (send b last-position))
-  (send b set-modified #f)
+  (sel! b 0 (buffer-length b))
+  (send (ed b) set-modified #f)
   (run-command 'sort-lines)
   (check-equal? (txt b) "apple\nbanana\ncherry")
-  (check-false (send b is-modified?) "no edit when the selection is already sorted"))
+  (check-false (send (ed b) is-modified?) "no edit when the selection is already sorted"))
 
 (test-case "a single line, or no selection, has nothing to sort"
   (define b (doc "only one line"))
-  (send b set-position 3 3)
+  (sel! b 3 3)
   (run-command 'sort-lines)
   (check-equal? (txt b) "only one line"))
 
 (test-case "sorting is case-insensitive, like Word's Sort"
   (define b (doc "Zebra\napple\nMango"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'sort-lines)
   (check-equal? (txt b) "apple\nMango\nZebra"))
 
@@ -126,16 +137,16 @@
 
 (test-case "Swap Lines swaps the current line with the next; aliased transpose-*; one undo step"
   (define b (doc "one\ntwo\nthree"))
-  (send b set-position 0 0)
+  (sel! b 0 0)
   (run-command 'swap-lines)
   (check-equal? (txt b) "two\none\nthree")
   (check-not-false (member "transpose lines" (command-aliases (find-command 'swap-lines))))
-  (send b undo)
+  (undo! b)
   (check-equal? (txt b) "one\ntwo\nthree" "one undo step"))
 
 (test-case "Swap Lines at the last line swaps with the line above instead"
   (define b (doc "one\ntwo\nthree"))
-  (send b set-position (send b last-position) (send b last-position))
+  (sel! b (buffer-length b) (buffer-length b))
   (run-command 'swap-lines)
   (check-equal? (txt b) "one\nthree\ntwo"))
 
@@ -150,7 +161,7 @@
   (define w1 (make-string 30 #\a)) (define w2 (make-string 30 #\b)) (define w3 (make-string 30 #\c))
   (define para (string-append w1 " " w2 " " w3))
   (define b (doc para))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'wrap-to-width)
   (check-equal? (txt b) (string-append w1 " " w2 "\n" w3))
   (check-equal? (sel b) (cons 0 (string-length para)) "the wrapped paragraph stays selected")
@@ -159,7 +170,7 @@
 (test-case "Wrap to Width does not merge a heading or list item into an adjacent paragraph"
   (setting-set! 'wrap-width 8)
   (define b (doc "# Heading\nAlpha Beta Gamma\n- one\n- two"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'wrap-to-width)
   (check-equal? (txt b) "# Heading\nAlpha\nBeta\nGamma\n- one\n- two"
                 "the heading and the list items are left exactly as they were")
@@ -168,7 +179,7 @@
 (test-case "Wrap to Width does not merge a setext heading underline into the paragraph below"
   (setting-set! 'wrap-width 8)
   (define b (doc "Title\n-----\nAlpha Beta Gamma"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'wrap-to-width)
   (check-equal? (txt b) "Title\n-----\nAlpha\nBeta\nGamma"
                 "\"-----\" is a structural line, not a short word to join with \"Title\"")
@@ -194,11 +205,11 @@
   (define original (string-append para1 "\n\n" para2))
   (define expected (string-append w1 " " w2 "\n" w3 "\n\n" w4 " " w5 "\n" w6))
   (define b (doc original))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'wrap-to-width)
   (check-equal? (txt b) expected)
   (check-equal? (sel b) (cons 0 (string-length expected)) "both wrapped paragraphs stay selected")
-  (send b undo)
+  (undo! b)
   (check-equal? (txt b) original "one undo step restores both paragraphs"))
 
 (test-case "Wrap to Width: no selection wraps only the paragraph under the caret"
@@ -216,16 +227,16 @@
 
 (test-case "Wrap to Width: a paragraph already within the width is left alone (no spurious undo step)"
   (define b (doc "short line"))
-  (send b set-position 0 (send b last-position))
-  (send b set-modified #f)
+  (sel! b 0 (buffer-length b))
+  (send (ed b) set-modified #f)
   (run-command 'wrap-to-width)
   (check-equal? (txt b) "short line")
-  (check-false (send b is-modified?)))
+  (check-false (send (ed b) is-modified?)))
 
 (test-case "the width comes from the wrap-width setting"
   (setting-set! 'wrap-width 5)
   (define b (doc "aa bb cc"))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'wrap-to-width)
   (check-equal? (txt b) "aa bb\ncc")
   (check-equal? (sel b) '(0 . 8))
@@ -235,10 +246,10 @@
 
 (test-case "Trim Trailing Whitespace removes trailing whitespace from each selected line; one undo step"
   (define b (doc "one  \ntwo\t\nthree "))
-  (send b set-position 0 (send b last-position))
+  (sel! b 0 (buffer-length b))
   (run-command 'trim-trailing-whitespace)
   (check-equal? (txt b) "one\ntwo\nthree")
-  (send b undo)
+  (undo! b)
   (check-equal? (txt b) "one  \ntwo\t\nthree " "one undo step"))
 
 (test-case "nothing selected trims the whole document"
@@ -248,11 +259,11 @@
 
 (test-case "lines with no trailing whitespace are a no-op"
   (define b (doc "clean\nlines"))
-  (send b set-position 0 (send b last-position))
-  (send b set-modified #f)
+  (sel! b 0 (buffer-length b))
+  (send (ed b) set-modified #f)
   (run-command 'trim-trailing-whitespace)
   (check-equal? (txt b) "clean\nlines")
-  (check-false (send b is-modified?)))
+  (check-false (send (ed b) is-modified?)))
 
 ;; ---- reachable from the Edit menu, real help text, real aliases -----------------------------
 

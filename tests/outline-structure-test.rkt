@@ -5,23 +5,39 @@
 ;; elsewhere, the same way md-lists.rkt's Enter/Tab/Shift-Tab fall through outside a list item.
 ;; Driven through the real registry and real (hidden) keymaps, plus direct unit tests of
 ;; md-outline.rkt's pure sibling/subtree model.
+;; Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt) and the tab's document
+;; (its text%, or the text engine's document), so this runs on whichever editor Markdown opens in.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/class racket/gui/base
+(require "isolated-home.rkt")
+(require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/outline-structure.rkt" "../rackmac/md-outline.rkt"
-         "../rackmac-markdown/main.rkt")
+         "../rackmac-markdown/main.rkt"
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
+                  insert-text text-engine-buffer?)
+         (only-in "../rackmac/document-view.rkt" buffer-document))
 
 (define f (make-main-frame))
+(define dir (make-temporary-file "outline-structure-~a" 'directory))
+(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
 
+;; A note holding `text`, opened from a file as a person opens one: unmodified, nothing to undo.
+(define counter 0)
 (define (note text)
-  (define b (new-buffer! "outline.md" #:mode 'markdown-mode))
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
+  (set! counter (add1 counter))
+  (define p (build-path dir (format "outline-~a.md" counter)))
+  (call-with-output-file p (lambda (o) (write-string text o)) #:exists 'truncate)
+  (define b (open-file! p))
   (set-current-buffer! b)
+  (pump)
   b)
-(define (text b) (send b get-text))
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (doc b) (buffer-document b))          ; the tab's text%, or its engine document
+(define (pos! b s [e s]) (set-buffer-selection! s e b))
+(define (undo! b) (send (doc b) undo))
+(define (can-undo? b) (send (doc b) can-do-edit-operation? 'undo))
+(define (modified? b) (send (doc b) is-modified?))
 
 ;; ---- md-outline.rkt: the pure heading model (no buffer, no GUI) -------------------------------
 
@@ -45,55 +61,55 @@
 
 (test-case "Demote increases a heading's level; Promote decreases it; each is one undo step"
   (define b (note "# Title\nbody"))
-  (send b set-position 3)                  ; inside "Title"
+  (pos! b 3)                  ; inside "Title"
   (run-command 'demote-heading)
   (check-equal? (text b) "## Title\nbody")
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) "# Title\nbody")
-  (check-false (send b can-do-edit-operation? 'undo) "one edit, one undo step")
+  (check-false (can-undo? b) "one edit, one undo step")
   (run-command 'demote-heading)
   (run-command 'promote-heading)
   (check-equal? (text b) "# Title\nbody"))
 
 (test-case "Demote on a setext heading (multiple edits: an insert and an underline removal) is one undo step"
   (define b (note "Title\n-----\nbody"))    ; a setext H2
-  (send b set-position 2)
+  (pos! b 2)
   (run-command 'demote-heading)             ; H2 -> H3: setext has no level 3, so it becomes ATX
   (check-equal? (text b) "### Title\nbody")
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) "Title\n-----\nbody" "one undo step reverts both the insert and the removed underline")
-  (check-false (send b can-do-edit-operation? 'undo)))
+  (check-false (can-undo? b)))
 
 (test-case "Promote at H1 is a no-op (nothing higher than a level 1 heading)"
   (define b (note "# Title"))
   (run-command 'promote-heading)
   (check-equal? (text b) "# Title")
-  (check-false (send b is-modified?) "no edit at all -- not even an undo step"))
+  (check-false (modified? b) "no edit at all -- not even an undo step"))
 
 (test-case "Demote at H6 is a no-op (nothing lower than a level 6 heading)"
   (define b (note "###### Title"))
   (run-command 'demote-heading)
   (check-equal? (text b) "###### Title")
-  (check-false (send b is-modified?)))
+  (check-false (modified? b)))
 
 (test-case "a selection spanning several headings demotes/promotes every one, as one undo step"
   (define b (note "## A\n### B\ntext"))
-  (send b set-position 0 (send b last-position))
+  (pos! b 0 (buffer-length b))
   (run-command 'demote-heading)
   (check-equal? (text b) "### A\n#### B\ntext")
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) "## A\n### B\ntext" "one undo step for both headings")
-  (check-false (send b can-do-edit-operation? 'undo) "one edit list, one undo step"))
+  (check-false (can-undo? b) "one edit list, one undo step"))
 
 (test-case "a selection spanning headings clamps only the ones already at the boundary"
   (define b (note "# A\n###### B\ntext"))
-  (send b set-position 0 (send b last-position))
+  (pos! b 0 (buffer-length b))
   (run-command 'demote-heading)
   (check-equal? (text b) "## A\n###### B\ntext" "A demotes; B (already H6) is left alone"))
 
 (test-case "Promote/Demote off a heading line fall through to Outdent/Indent Lines"
   (define b (note "  plain"))
-  (send b set-position 2)
+  (pos! b 2)
   (run-command 'promote-heading)
   (check-equal? (text b) "plain")
   (run-command 'demote-heading)
@@ -101,9 +117,9 @@
 
 (test-case "outside Markdown, Promote/Demote fall through unchanged"
   (define b (new-buffer! "t.rkt" #:mode 'racket-mode))
-  (send b insert "  (+ 1 2)")
+  (insert-text "  (+ 1 2)" b)
   (set-current-buffer! b)
-  (send b set-position 2)
+  (pos! b 2)
   (run-command 'promote-heading)
   (check-equal? (text b) "(+ 1 2)"))
 
@@ -111,58 +127,58 @@
 
 (test-case "Move Section Down moves a heading, with its subtree, past the next sibling"
   (define b (note "# A\n## A1\ntext\n# B\nmore\n"))
-  (send b set-position 2)                  ; on "# A"'s own line
+  (pos! b 2)                  ; on "# A"'s own line
   (run-command 'move-section-down)
   (check-equal? (text b) "# B\nmore\n# A\n## A1\ntext\n" "the child heading A1 moved as part of A")
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) "# A\n## A1\ntext\n# B\nmore\n" "one undo step")
-  (check-false (send b can-do-edit-operation? 'undo) "one edit, one undo step"))
+  (check-false (can-undo? b) "one edit, one undo step"))
 
 (test-case "Move Section Up moves a heading, with its subtree, past the previous sibling, as one undo step"
   (define b (note "# A\ntext\n# B\n## B1\nmore\n"))
-  (send b set-position (+ (string-length "# A\ntext\n") 2))    ; on "# B"'s own line
+  (pos! b (+ (string-length "# A\ntext\n") 2))    ; on "# B"'s own line
   (run-command 'move-section-up)
   (check-equal? (text b) "# B\n## B1\nmore\n# A\ntext\n" "the child heading B1 moved as part of B")
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) "# A\ntext\n# B\n## B1\nmore\n")
-  (check-false (send b can-do-edit-operation? 'undo) "one edit, one undo step"))
+  (check-false (can-undo? b) "one edit, one undo step"))
 
 (test-case "Move Section Down gives the moved-in section its own line when the document had no final newline"
   (define b (note "# A\ntext\n# B\nmore"))                     ; no trailing newline
-  (send b set-position 2)                                     ; on "# A"'s own line
+  (pos! b 2)                                     ; on "# A"'s own line
   (run-command 'move-section-down)
   (check-equal? (text b) "# B\nmore\n# A\ntext\n" "B does not run into A's text"))
 
 (test-case "Move Section Up gives the moved-in section its own line when the document had no final newline"
   (define b (note "# A\ntext\n# B\nmore"))                     ; no trailing newline
-  (send b set-position (+ (string-length "# A\ntext\n") 2))    ; on "# B"'s own line
+  (pos! b (+ (string-length "# A\ntext\n") 2))    ; on "# B"'s own line
   (run-command 'move-section-up)
   (check-equal? (text b) "# B\nmore\n# A\ntext\n" "B does not run into A's text"))
 
 (test-case "Move Section Up at the top of the document is a no-op"
   (define b (note "# A\ntext\n# B\nmore\n"))
-  (send b set-position 1)
+  (pos! b 1)
   (run-command 'move-section-up)
   (check-equal? (text b) "# A\ntext\n# B\nmore\n")
-  (check-false (send b is-modified?)))
+  (check-false (modified? b)))
 
 (test-case "Move Section Down at the bottom of the document is a no-op"
   (define b (note "# A\ntext\n# B\nmore\n"))
-  (send b set-position (+ (string-length "# A\ntext\n") 1))
+  (pos! b (+ (string-length "# A\ntext\n") 1))
   (run-command 'move-section-down)
   (check-equal? (text b) "# A\ntext\n# B\nmore\n")
-  (check-false (send b is-modified?)))
+  (check-false (modified? b)))
 
 (test-case "Move Section Up on a section's first child is a no-op (no sibling in its own section)"
   (define b (note "# A\n## A1\n# B\n## B1\nend\n"))
-  (send b set-position (+ (string-length "# A\n## A1\n# B\n") 1))    ; on "## B1"
+  (pos! b (+ (string-length "# A\n## A1\n# B\n") 1))    ; on "## B1"
   (run-command 'move-section-up)
   (check-equal? (text b) "# A\n## A1\n# B\n## B1\nend\n")
-  (check-false (send b is-modified?)))
+  (check-false (modified? b)))
 
 (test-case "Move Section Up/Down off a heading line fall through to Move Line"
   (define b (note "one\ntwo\nthree"))
-  (send b set-position 5)                  ; inside "two"; no headings anywhere
+  (pos! b 5)                  ; inside "two"; no headings anywhere
   (run-command 'move-section-down)
   (check-equal? (text b) "one\nthree\ntwo")
   (run-command 'move-section-up)
@@ -170,9 +186,9 @@
 
 (test-case "outside Markdown, Move Section falls through unchanged"
   (define b (new-buffer! "t2.rkt" #:mode 'racket-mode))
-  (send b insert "one\ntwo")
+  (insert-text "one\ntwo" b)
   (set-current-buffer! b)
-  (send b set-position 1)
+  (pos! b 1)
   (run-command 'move-section-down)
   (check-equal? (text b) "two\none"))
 
@@ -180,16 +196,22 @@
 
 (define (kev code #:cmd [cmd #f] #:alt [alt #f])
   (new key-event% [key-code code] [meta-down cmd] [alt-down alt]))
+;; A key as a person presses it: to the engine's view (which hands shortcuts to the tab's keymaps
+;; once the key's callback returns, so pump), or to the text% tab itself.
+(define (key! b ev)
+  (if (text-engine-buffer? b)
+      (begin (send (send (doc b) current-view) on-char ev) (pump))
+      (send b on-char ev)))
 
 (test-case "⌘[/⌘] and ⌥↑/⌥↓ dispatch through markdown-mode's own keymap, ahead of the global one"
   (parameterize ([current-platform 'mac])
     (define b (note "## Title\ntext"))
-    (send b set-position 3)
-    (send b on-char (kev #\] #:cmd #t))
+    (pos! b 3)
+    (key! b (kev #\] #:cmd #t))
     (check-equal? (text b) "### Title\ntext" "⌘] demotes")
-    (send b on-char (kev #\[ #:cmd #t))
+    (key! b (kev #\[ #:cmd #t))
     (check-equal? (text b) "## Title\ntext" "⌘[ promotes")
     (define b2 (note "# A\ntext\n# B\nmore\n"))
-    (send b2 set-position 2)
-    (send b2 on-char (kev 'down #:alt #t))
+    (pos! b2 2)
+    (key! b2 (kev 'down #:alt #t))
     (check-equal? (text b2) "# B\nmore\n# A\ntext\n" "⌥↓ moves the section down")))

@@ -14,6 +14,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
+         (only-in "../rackmac/settings.rkt" setting-ref)
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
@@ -90,9 +91,12 @@
 (define line-tool-documents '(note note-source text code scribble text-first))   ; editable, not Docling
 (define code-documents '(code scribble text-first))
 (define on-disk '(docling docling-json docx text-first))     ; the fixtures that have a file (so a path)
+;; A Markdown note is in the new engine while its setting is on (the default; off in the --text% sweep).
+(define engine-notes (if (setting-ref 'text-engine-markdown) '(note note-source) '()))
 
 ;; command -> the kinds it is lit in. Commands lit in every kind, the start screen included, are
 ;; `always-on`; those that depend on the machine rather than the tab are `environment`.
+
 (define varying
   `((close-tab ,documents) (save-as ,documents) (print-document ,documents)
     (reload-from-disk ,on-disk)
@@ -113,7 +117,7 @@
     (toggle-word-wrap ,text-documents)
     (toggle-markdown-view (note note-source))
     (collapse-section (note note-source)) (expand-section (note note-source))   ; Markdown notes only
-    (collapse-all-sections ()) (expand-all-sections ())   ; a note in the new engine only (F2): none of these kinds
+    (collapse-all-sections ,engine-notes) (expand-all-sections ,engine-notes)   ; a note in the new engine only (F2)
     (toggle-comments ,documents)
     (set-language ,text-documents)
     (run-selection (code)) (run-document (code))        ; not Scribble (its own Preview), not the text-first files
@@ -259,7 +263,8 @@
                   edit-code-only
                   (format "~a: the Edit dimmed list" k))
     ;; Collapse All and Expand All Sections fold only a note in the new engine (F2)
-    (check-equal? (cdr (assoc "View" (cadr g))) '("Collapse All Sections" "Expand All Sections"))
+    (check-equal? (cdr (assoc "View" (cadr g)))
+                  (if (null? engine-notes) '("Collapse All Sections" "Expand All Sections") '()))
     (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document"))))
 
 (test-case "golden: plain text and code"

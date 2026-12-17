@@ -9,16 +9,27 @@
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/md-tables.rkt"
          "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt" "../rackmac/table/markdown.rkt"
          (only-in "../rackmac/md-table-model.rkt" sort-by-column insert-row-below delete-column insert-column-right
-                  delete-row column-ascending?))
+                  delete-row column-ascending?)
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
+                  set-buffer-selection!)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define f (make-main-frame))
-(define (note text)
-  (define b (new-buffer! "t.md" #:mode 'markdown-mode))
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
+
+;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
+;; it through rackmac/api; undo and the modified flag go to the engine's document when it has one.
+(define (ed b) (or (engine-document-of b) b))
+(define (clear-undos! b) (unless (engine-document-of b) (send b clear-undos)))
+(define (note text #:name [name "t.md"])
+  (define b (new-buffer! name #:mode 'markdown-mode))
+  (insert-text text b)
+  (clear-undos! b)
+  (send (ed b) set-modified #f)
   (set-current-buffer! b)
   b)
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (sel! b s [e s]) (set-buffer-selection! s e b))
+(define (undo! b) (send (ed b) undo))
 
 ;; ---- reading and writing text --------------------------------------------------------------------
 
@@ -92,9 +103,9 @@
 
 (test-case "in a note, Sort Table by Column puts PRIV-9 before PRIV-10, in one undo step"
   (define b (note sort-note))
-  (send b set-position 3)
+  (sel! b 3)
   (run-command 'table-sort-column)
-  (check-equal? (send b get-text)
+  (check-equal? (text b)
                 "| Matter  | Status |\n| ------- | ------ |\n| priv-2  | c      |\n| PRIV-9  | b      |\n| PRIV-10 | a      |\n")
-  (send b undo)
-  (check-equal? (send b get-text) sort-note))
+  (undo! b)
+  (check-equal? (text b) sort-note))

@@ -11,23 +11,39 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/md-lists.rkt" "../rackmac/md-tables.rkt" "../rackmac/md-table-model.rkt"
-         "../rackmac-markdown/main.rkt")
+         "../rackmac-markdown/main.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
+                  set-buffer-selection!)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define f (make-main-frame))
 
-(define (note text)
-  (define b (new-buffer! "table.md" #:mode 'markdown-mode))
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
+(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+
+;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
+;; it through rackmac/api; undo, the modified flag and keys go to the engine's document and view
+;; when it has one.
+(define (ed b) (or (engine-document-of b) b))
+(define (clear-undos! b) (unless (engine-document-of b) (send b clear-undos)))
+(define (note text #:name [name "table.md"])
+  (define b (new-buffer! name #:mode 'markdown-mode))
+  (insert-text text b)
+  (clear-undos! b)
+  (send (ed b) set-modified #f)
   (set-current-buffer! b)
   b)
-(define (text b) (send b get-text))
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (sel! b s [e s]) (set-buffer-selection! s e b))
+(define (undo! b) (send (ed b) undo))
+;; An engine note takes keys in its view, which runs the command after the key's callback returns.
+(define (key! b ev)
+  (cond [(engine-document-of b) => (lambda (d) (send (send d current-view) on-char ev) (pump))]
+        [else (send b on-char ev)]))
 (define (sel b) (selection-string b))
 
 ;; The position of `needle`'s first occurrence in `b`'s text (a plain, non-regexp search).
 (define (pos-of b needle)
-  (define m (regexp-match-positions (regexp-quote needle) (send b get-text)))
+  (define m (regexp-match-positions (regexp-quote needle) (text b)))
   (caar m))
 
 ;; A small fixture: two columns, the second right-aligned, deliberately unaligned as typed, and
@@ -43,18 +59,18 @@
 
 (test-case "Tab realigns the table's columns and selects the next cell"
   (define b (note fixture))
-  (send b set-position 3)                  ; inside "Name"
+  (sel! b 3)                  ; inside "Name"
   (run-command 'table-tab)
   (check-equal? (text b) aligned)
   (check-equal? (sel b) "Age" "the next cell (Age) is selected, Word/Excel-style"))
 
 (test-case "Tab in an already-aligned table only moves the caret (no spurious undo step)"
   (define b (note aligned))
-  (send b set-position 3)
-  (send b set-modified #f)
+  (sel! b 3)
+  (send (ed b) set-modified #f)
   (run-command 'table-tab)
   (check-equal? (text b) aligned)
-  (check-false (send b is-modified?) "realigning an already-aligned table is a no-op edit"))
+  (check-false (send (ed b) is-modified?) "realigning an already-aligned table is a no-op edit"))
 
 (test-case "Aligning is idempotent: re-parsing and re-rendering reproduces the same text"
   (define doc (parse-document aligned-table #:extensions all-extensions))
@@ -73,21 +89,21 @@
 
 (test-case "Shift-Tab moves to the previous cell"
   (define b (note aligned))
-  (send b set-position (add1 (pos-of b "Bob")))
+  (sel! b (add1 (pos-of b "Bob")))
   (run-command 'table-shift-tab)
   (check-equal? (sel b) "Age" "back into the header's last cell")
   (check-equal? (text b) aligned))
 
 (test-case "Shift-Tab at the very first cell stays put"
   (define b (note aligned))
-  (send b set-position 3)                  ; inside "Name", the first cell
+  (sel! b 3)                  ; inside "Name", the first cell
   (run-command 'table-shift-tab)
   (check-equal? (sel b) "Name")
   (check-equal? (text b) aligned))
 
 (test-case "Tab in the last cell of the last row starts a new row (Word/Excel convention)"
   (define b (note aligned))
-  (send b set-position (sub1 (send b last-position)))  ; inside "42", the very last cell
+  (sel! b (sub1 (buffer-length b)))  ; inside "42", the very last cell
   (run-command 'table-tab)
   (check-equal? (text b)
                 (string-append "| Name      | Age |\n| --------- | --: |\n| Bob       |   5 |"
@@ -96,7 +112,7 @@
 
 (test-case "Enter adds a new row below the current one"
   (define b (note aligned))
-  (send b set-position 3)                  ; header
+  (sel! b 3)                  ; header
   (run-command 'table-enter)
   (check-equal? (text b)
                 (string-append "| Name      | Age |\n| --------- | --: |\n|           |     |"
@@ -105,21 +121,21 @@
 
 (test-case "Enter on an already-blank last row removes it instead of piling up another"
   (define b (note aligned))
-  (send b set-position (pos-of b "Alexandra"))
+  (sel! b (pos-of b "Alexandra"))
   (run-command 'table-enter)                     ; adds a blank row after Alexandra, now the last one
-  (send b set-position (sub1 (send b last-position)))  ; still inside the table, on that blank row
+  (sel! b (sub1 (buffer-length b)))  ; still inside the table, on that blank row
   (run-command 'table-enter)                     ; blank last row -> removed, not duplicated
   (check-equal? (text b) aligned))
 
 (test-case "Insert Row Above / Below"
   (define b (note aligned))
-  (send b set-position (pos-of b "Bob"))
+  (sel! b (pos-of b "Bob"))
   (run-command 'table-insert-row-above)
   (check-equal? (text b)
                 (string-append "| Name      | Age |\n| --------- | --: |\n|           |     |"
                                "\n| Bob       |   5 |\n| Alexandra |  42 |\n"))
   (define b2 (note aligned))
-  (send b2 set-position (pos-of b2 "Bob"))
+  (sel! b2 (pos-of b2 "Bob"))
   (run-command 'table-insert-row-below)
   (check-equal? (text b2)
                 (string-append "| Name      | Age |\n| --------- | --: |\n| Bob       |   5 |"
@@ -127,31 +143,31 @@
 
 (test-case "Delete Row removes the current data row; the header and alignment row are untouched"
   (define b (note aligned))
-  (send b set-position (pos-of b "Bob"))
+  (sel! b (pos-of b "Bob"))
   (run-command 'table-delete-row)
   (check-equal? (text b) "| Name      | Age |\n| --------- | --: |\n| Alexandra |  42 |\n"))
 
 (test-case "Delete Row on the header is a no-op; deleting every row leaves header+delimiter"
   (define b (note aligned))
-  (send b set-position 3)                  ; header
-  (send b set-modified #f)
+  (sel! b 3)                  ; header
+  (send (ed b) set-modified #f)
   (run-command 'table-delete-row)
-  (check-false (send b is-modified?) "no row to delete from the header")
-  (send b set-position (pos-of b "Bob"))
+  (check-false (send (ed b) is-modified?) "no row to delete from the header")
+  (sel! b (pos-of b "Bob"))
   (run-command 'table-delete-row)
-  (send b set-position (pos-of b "Alexandra"))
+  (sel! b (pos-of b "Alexandra"))
   (run-command 'table-delete-row)
   (check-equal? (text b) "| Name | Age |\n| ---- | --: |\n"))
 
 (test-case "Insert Column Left / Right widens every row, including the alignment row"
   (define b (note aligned))
-  (send b set-position (pos-of b "Name"))
+  (sel! b (pos-of b "Name"))
   (run-command 'table-insert-column-left)
   (check-equal? (text b)
                 (string-append "|     | Name      | Age |\n| --- | --------- | --: |"
                                "\n|     | Bob       |   5 |\n|     | Alexandra |  42 |\n"))
   (define b2 (note aligned))
-  (send b2 set-position (pos-of b2 "Name"))
+  (sel! b2 (pos-of b2 "Name"))
   (run-command 'table-insert-column-right)
   (check-equal? (text b2)
                 (string-append "| Name      |     | Age |\n| --------- | --- | --: |"
@@ -159,22 +175,22 @@
 
 (test-case "Delete Column removes the current column; a table's last column can't be deleted"
   (define b (note aligned))
-  (send b set-position (pos-of b "Age"))
+  (sel! b (pos-of b "Age"))
   (run-command 'table-delete-column)
   (check-equal? (text b) "| Name      |\n| --------- |\n| Bob       |\n| Alexandra |\n")
-  (send b set-modified #f)
+  (send (ed b) set-modified #f)
   (run-command 'table-delete-column)
-  (check-false (send b is-modified?) "the table's only remaining column stays"))
+  (check-false (send (ed b) is-modified?) "the table's only remaining column stays"))
 
 (test-case "Each structural command is one undo step"
   (define b (note aligned))
-  (send b set-position (pos-of b "Bob"))
+  (sel! b (pos-of b "Bob"))
   (run-command 'table-insert-row-above)
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) aligned "one undo step for Insert Row")
-  (send b set-position (pos-of b "Age"))
+  (sel! b (pos-of b "Age"))
   (run-command 'table-delete-column)
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) aligned "one undo step for Delete Column"))
 
 ;; ---- #415: Sort Table by Column -----------------------------------------------------------------
@@ -183,7 +199,7 @@
 
 (test-case "Sort Table by Column sorts ascending, case-insensitively and stably"
   (define b (note sort-fixture))
-  (send b set-position (pos-of b "Name"))   ; caret in the header names the column
+  (sel! b (pos-of b "Name"))   ; caret in the header names the column
   (run-command 'table-sort-column)
   ;; the header and alignment row never move; the data rows are alphabetized, and "Ann" before
   ;; "ann" (both compare equal case-insensitively) keeps its original relative order -- stable
@@ -193,7 +209,7 @@
 
 (test-case "Sorting the same column again reverses the order"
   (define b (note sort-fixture))
-  (send b set-position (pos-of b "Name"))
+  (sel! b (pos-of b "Name"))
   (run-command 'table-sort-column)
   (run-command 'table-sort-column)
   (check-equal? (text b)
@@ -202,17 +218,17 @@
 
 (test-case "Sort Table by Column works from any row's cell in that column, not just the top"
   (define b (note sort-fixture))
-  (send b set-position (pos-of b "Zed"))    ; caret on the LAST data row's column
+  (sel! b (pos-of b "Zed"))    ; caret on the LAST data row's column
   (run-command 'table-sort-column)
   (check-equal? (text b)
                 "| Name | Score |\n| ---- | ----- |\n| Ann  | 3     |\n| ann  | 1     |\n| bob  | 2     |\n| Zed  | 3     |\n"))
 
 (test-case "Sort Table by Column is one undo step"
   (define b (note sort-fixture))
-  (send b clear-undos)
-  (send b set-position (pos-of b "Name"))
+  (clear-undos! b)
+  (sel! b (pos-of b "Name"))
   (run-command 'table-sort-column)
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) sort-fixture "one undo step"))
 
 ;; ---- edge cases: ragged/malformed tables, any column count/alignment ----------------------------
@@ -221,7 +237,7 @@
 
 (test-case "A ragged row (fewer cells than the header) degrades gracefully -- no crash, padded"
   (define b (note ragged))
-  (send b set-position (pos-of b "x"))
+  (sel! b (pos-of b "x"))
   (run-command 'table-tab)                  ; realign: must not crash on the short row
   (check-true (string-contains? (text b) "| x   |     |     |")))
 
@@ -230,21 +246,21 @@
                table-delete-row table-insert-column-left table-insert-column-right
                table-delete-column table-sort-column)])
     (define b (note ragged))
-    (send b set-position (pos-of b "x"))
+    (sel! b (pos-of b "x"))
     (run-command cmd)))
 
 (test-case "A one-column table"
   (define b (note "| Only |\n|---|\n| a |\n| b |\n"))
-  (send b set-position (pos-of b "a"))
+  (sel! b (pos-of b "a"))
   (run-command 'table-tab)
   (check-equal? (text b) "| Only |\n| ---- |\n| a    |\n| b    |\n")
-  (send b set-modified #f)
+  (send (ed b) set-modified #f)
   (run-command 'table-delete-column)
-  (check-false (send b is-modified?)))
+  (check-false (send (ed b) is-modified?)))
 
 (test-case "A table with every alignment kind (none/left/center/right)"
   (define b (note "|A|B|C|D|\n|---|:---|:---:|---:|\n|1|2|3|4|\n"))
-  (send b set-position 1)
+  (sel! b 1)
   (run-command 'table-tab)
   (check-equal? (text b) "| A   | B   |  C  |   D |\n| --- | :-- | :-: | --: |\n| 1   | 2   |  3  |   4 |\n"))
 
@@ -252,20 +268,20 @@
 
 (test-case "Outside a table, Tab/Shift-Tab/Enter still behave like plain list/editor commands"
   (define b (note "- one\n- two"))
-  (send b set-position 5)
+  (sel! b 5)
   (run-command 'table-enter)
   (check-equal? (text b) "- one\n- \n- two" "table-enter falls through to markdown-enter (list Enter)")
-  (send b set-position 8)
+  (sel! b 8)
   (run-command 'table-tab)
   (check-equal? (text b) "- one\n  - \n- two" "table-tab falls through to markdown-indent")
   (define b2 (note "plain"))
-  (send b2 set-position 0)
+  (sel! b2 0)
   (run-command 'table-tab)
   (check-equal? (text b2) "  plain" "table-tab falls through to plain Tab outside Markdown too"))
 
 (test-case "Insert/Delete Row/Column and Sort are disabled outside a table"
   (define b (note "plain text, no table here"))
-  (send b set-position 3)
+  (sel! b 3)
   (for ([name '(table-insert-row-above table-insert-row-below table-delete-row
                 table-insert-column-left table-insert-column-right table-delete-column
                 table-sort-column)])
@@ -273,7 +289,7 @@
 
 (test-case "Insert Row is enabled with the caret inside a pipe table"
   (define b (note fixture))
-  (send b set-position 3)
+  (sel! b 3)
   (check-true (command-enabled? (find-command 'table-insert-row-above))))
 
 ;; ---- nested tables, undo of Tab, and key dispatch through the real keymap -----------------------
@@ -283,7 +299,7 @@
     (define doc (parse-document src #:extensions all-extensions))
     (check-false (table-at-caret doc 4) src))
   (define b (note "> | a | b |\n> |---|---|\n> | 1 | 2 |"))
-  (send b set-position 4)
+  (sel! b 4)
   (check-false (command-enabled? (find-command 'table-sort-column)))
   (define before (text b))
   (run-command 'table-tab)                   ; falls through to the plain Tab behavior
@@ -292,9 +308,9 @@
 
 (test-case "Tab realigning an unaligned table is one undo step"
   (define b (note fixture))
-  (send b set-position 3)
+  (sel! b 3)
   (run-command 'table-tab)
-  (send b undo)
+  (undo! b)
   (check-equal? (text b) fixture))
 
 (define (kev code #:shift [shift #f])
@@ -303,11 +319,11 @@
 (test-case "Tab, Shift-Tab and Enter dispatch through markdown-mode's own keymap into the table"
   (parameterize ([current-platform 'mac])
     (define b (note fixture))
-    (send b set-position 3)
-    (send b on-char (kev #\tab))
+    (sel! b 3)
+    (key! b (kev #\tab))
     (check-equal? (text b) aligned)
     (check-equal? (sel b) "Age")
-    (send b on-char (kev #\tab #:shift #t))
+    (key! b (kev #\tab #:shift #t))
     (check-equal? (sel b) "Name")
-    (send b on-char (kev #\return))
+    (key! b (kev #\return))
     (check-true (string-contains? (text b) "|           |     |\n| Bob") "Enter added a row below the header")))

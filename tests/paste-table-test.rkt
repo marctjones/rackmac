@@ -11,18 +11,24 @@
          "../rackmac/paste-table.rkt" "../rackmac/paste-dispatch.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac-markdown/main.rkt"
-         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document)
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length set-buffer-selection!
+                  buffer-selection-start))
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-paste-table~a" 'directory))))
 
 (define (doc text [pos (string-length text)] #:mode [mode 'markdown-mode])
   (define b (new-buffer! "paste-table" #:mode mode))
-  (cond
-    [(text-model-document b) => (lambda (d) (send d insert text) (send d set-position pos))]   ; an engine tab (G2)
-    [else (send b insert text) (send b clear-undos) (send b set-position pos)])
+  (insert-text text b)
+  (unless (text-model-document b) (send b clear-undos))   ; an engine tab (G2) keeps its own history
+  (sel! b pos)
   (set-current-buffer! b)
   b)
 (define (txt b) (buffer-string b))
+;; A note opens in the text engine or in text% (Settings' text-engine-markdown): the selection
+;; through rackmac/api, Undo to the engine's document when it has one.
+(define (sel! b s [e s]) (set-buffer-selection! s e b))
+(define (undo! b) (send (or (text-model-document b) b) undo))
 
 ;; Pastes into `b` with `plain` as the clipboard's text and `html` (or nothing) as its HTML.
 (define (paste! b plain #:html [html #f])
@@ -110,16 +116,16 @@ HTML
   (define b (doc "Intro\n" 6))
   (paste! b excel-plain #:html excel-html)
   (check-true (string-prefix? (txt b) "Intro\n\n| Matter | Hours |"))
-  (check-equal? (send b get-start-position) (string-length (txt b)))
-  (send b undo)
+  (check-equal? (buffer-selection-start b) (string-length (txt b)))
+  (undo! b)
   (check-equal? (txt b) "Intro\n" "one undo step"))
 
 (test-case "a paste over a selection replaces it with the table, still one undo step"
   (define b (doc "Before\nreplace me\nAfter"))
-  (send b set-position 7 17)
+  (sel! b 7 17)
   (paste! b "a\tb\nc\td")
   (check-equal? (txt b) "Before\n\n| a | b |\n| --- | --- |\n| c | d |\n\nAfter")
-  (send b undo)
+  (undo! b)
   (check-equal? (txt b) "Before\nreplace me\nAfter"))
 
 (test-case "a table pasted mid-line is set off by blank lines, so no text joins it"
@@ -207,7 +213,7 @@ HTML
 
 (test-case "tabbed text copied inside Rackmac pastes back as it was"
   (define src (doc "a\tb\nc\td" 0))
-  (send src set-position 0 (send src last-position))
+  (sel! src 0 (buffer-length src))
   (run-command 'copy)
   (define dst (doc ""))
   (parameterize ([current-pasteboard-reader (lambda (type) #f)])

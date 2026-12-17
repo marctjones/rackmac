@@ -6,7 +6,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/list racket/path racket/class
          "../rackmac/library/recents.rkt" "../rackmac/platform.rkt"
-         "../rackmac/editor.rkt" "../rackmac/hook.rkt")
+         "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!))
 
 (define dir (make-temporary-file "rackmac-recents~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -104,11 +105,12 @@
   (define b (open-file! p))
   (set-current-buffer! b)
   (check-equal? (map recent-entry-path (recent-entries)) (list (normalized p)))
-  (send b insert " world")
-  (send b set-position 3)
+  (set-buffer-selection! 5 5 b)
+  (insert-text " world" b)
+  (set-buffer-selection! 3 3 b)
   (send b save-to! p)
   (check-equal? (recent-entry-cursor (find-recent (normalized p))) 3)
-  (send b set-position 7)
+  (set-buffer-selection! 7 7 b)
   (kill-buffer! b)
   (check-equal? (recent-entry-cursor (find-recent (normalized p))) 7)
   (check-equal? (map recent-entry-path (recent-entries)) (list (normalized p)) "still just the one entry"))
@@ -119,7 +121,7 @@
   (display-to-file "hello world" p #:exists 'truncate)
   (define b1 (open-file! p))
   (set-current-buffer! b1)
-  (send b1 set-position 5)
+  (set-buffer-selection! 5 5 b1)
   (kill-buffer! b1)
   (check-equal? (recent-entry-cursor (find-recent (normalized p))) 5)
   (define b2 (open-file! p))                     ; a fresh buffer% (the old one is gone); its

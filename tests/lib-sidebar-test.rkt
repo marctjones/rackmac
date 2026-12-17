@@ -11,6 +11,7 @@
          "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/sidebar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/settings.rkt" "../rackmac/store.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text)
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/ui/start-screen.rkt" sv-item-kind))
 
@@ -205,7 +206,7 @@
 
 (test-case "an open document with unsaved changes gets \"•\" in both sections"
   (define b (current-buffer))
-  (send b insert "more\n")
+  (insert-text "more\n" b)
   (check-not-false (member "• Agenda.md" (labels (folders))))
   (check-not-false (member "• Agenda.md" (labels (recent))))
   (run-command 'save)

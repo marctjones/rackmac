@@ -4,7 +4,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/path racket/list
          "../rackmac/external-change.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/recovery.rkt")
+         "../rackmac/recovery.rkt"
+         (only-in "../rackmac/buffer-api.rkt" replace-range! set-buffer-selection! buffer-selection-start)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
 (define dir (make-temporary-file "rackmac-extchange~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
@@ -22,29 +24,29 @@
 (define (rewrite! p text)
   (display-to-file text p #:exists 'truncate)
   (file-or-directory-modify-seconds p (+ (current-seconds) (* 5 n))))
-(define (text-of b) (send b document-text))
+(define (text-of b) (buffer-text b))   ; the tab's text on either editor
 
 (test-case "an untouched file is unchanged, and so is one we saved ourselves"
   (define-values (p b) (fresh! "one"))
   (check-equal? (check-buffer! b) 'unchanged)
-  (send b insert "!" 3)
+  (replace-range! 3 3 "!" b)
   (send b save-to! p)
   (check-equal? (check-buffer! b) 'unchanged "our own save restamps"))
 
 (test-case "a changed file reloads by itself when the document is clean, keeping the cursor"
   (define-values (p b) (fresh! "hello world"))
-  (send b set-position 5)
+  (set-buffer-selection! 5 5 b)
   (rewrite! p "hello brave world")
   (check-equal? (check-buffer! b) 'reloaded)
   (check-equal? (text-of b) "hello brave world")
   (check-false (send b is-modified?))
-  (check-equal? (send b get-start-position) 5)
+  (check-equal? (buffer-selection-start b) 5)
   (check-false (buffer-pending b))
   (check-equal? (check-buffer! b) 'unchanged "restamped after the reload"))
 
 (test-case "a changed file with unsaved edits changes nothing and raises a banner"
   (define-values (p b) (fresh! "alpha"))
-  (send b insert " mine" 5)
+  (replace-range! 5 5 " mine" b)
   (rewrite! p "alpha theirs")
   (check-equal? (check-buffer! b) 'changed)
   (check-equal? (text-of b) "alpha mine" "edits untouched")
@@ -57,7 +59,7 @@
 
 (test-case "Reload from the banner backs the edits up first, then takes the file's text"
   (define-values (p b) (fresh! "alpha"))
-  (send b insert " mine" 5)
+  (replace-range! 5 5 " mine" b)
   (rewrite! p "alpha theirs")
   (check-equal? (check-buffer! b) 'changed)
   (check-true (reload-from-disk! b))
@@ -70,7 +72,7 @@
 
 (test-case "Keep Mine keeps the edits and does not ask again until the file changes once more"
   (define-values (p b) (fresh! "alpha"))
-  (send b insert " mine" 5)
+  (replace-range! 5 5 " mine" b)
   (rewrite! p "alpha theirs")
   (check-equal? (check-buffer! b) 'changed)
   (keep-mine! b)
@@ -121,13 +123,13 @@
   (define q (build-path notes "renamed-edited.md"))
   (rename-file-or-directory p q)
   (check-equal? (check-buffer! b) 'renamed)
-  (send b insert "x" 0)
+  (replace-range! 0 0 "x" b)
   (follow-rename! b)
   (check-true (send b is-modified?)))
 
 (test-case "a dirty document is never overwritten by a window coming to the front"
   (define-values (p b) (fresh! "keepme"))
-  (send b insert "!" 6)
+  (replace-range! 6 6 "!" b)
   (rewrite! p "other")
   (run-hook 'window-activated)
   (check-equal? (text-of b) "keepme!")

@@ -11,6 +11,12 @@
          "../rackmac/md-style.rkt" "../rackmac/md-fold.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt"
          "../rackmac/doc-text.rkt")
 
+;; Markdown on text% (the setting text-engine-markdown off), whatever the default: this tests
+;; text%'s fold snips. The engine's section folds: tests/text-engine-f2-folds-test.rkt.
+(require (only-in "../rackmac/lang-markdown-engine.rkt")      ; registers the setting
+         (only-in "../rackmac/settings.rkt" [setting-set! pin-setting-set!]))
+(pin-setting-set! 'text-engine-markdown #f #:save? #f)
+
 (define f (make-main-frame))
 
 (define source

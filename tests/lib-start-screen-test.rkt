@@ -8,7 +8,9 @@
          "../rackmac/library/start-screen.rkt" "../rackmac/library/recents.rkt"
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
-         "../rackmac/ui/start-screen.rkt" "../rackmac/ui/tokens.rkt" "ui-harness.rkt")
+         "../rackmac/ui/start-screen.rkt" "../rackmac/ui/tokens.rkt" "ui-harness.rkt"
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text)
+         (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define dir (make-temporary-file "rackmac-startview~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -128,15 +130,15 @@
   (run-command 'open-getting-started)
   (define b (current-buffer))
   (check-regexp-match #rx"Getting started" (send b get-name))
-  (check-regexp-match #rx"- \\[ \\]" (send b get-text))
+  (check-regexp-match #rx"- \\[ \\]" (buffer-text b))
   (define p (send b get-path))
   (check-true (file-exists? p))
   ;; opening it again reuses the same file rather than overwriting it
-  (send b insert "edited")
+  (insert-text "edited" b)
   (send b save-to! p)
   (kill-buffer! b)
   (run-command 'open-getting-started)
-  (check-regexp-match #rx"edited" (send (current-buffer) get-text)))
+  (check-regexp-match #rx"edited" (buffer-text (current-buffer))))
 
 ;; ---- setting: skip the screen -------------------------------------------------------------
 

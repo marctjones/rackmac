@@ -7,7 +7,9 @@
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links.rkt"
-         "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt")
+         "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt"
+         (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!))
 
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
@@ -63,18 +65,28 @@
   (check-false (at "and")))
 
 ;; ---- through the note, the mouse and the hook -----------------------------------------------
+;; The cases that send mouse events to the tab (#:text% #t) are pinned to text%: they drive
+;; buffer%'s own mouse handling, which an engine note does not use (its view takes the mouse);
+;; tests/text-engine-f3-inline-test.rkt checks ⌘-click, a plain click and hover on the engine's view.
+;; link-click-at! (the position-based ⌘-click) runs on either editor.
+(define (note-tab name #:text% [text%? #f])
+  (define was (setting-ref 'text-engine-markdown))
+  (when text%? (setting-set! 'text-engine-markdown #f #:save? #f))
+  (define b (new-buffer! name #:mode 'markdown-mode))
+  (setting-set! 'text-engine-markdown was #:save? #f)
+  b)
 
 (define opened '())
 (define (record! t) (set! opened (cons t opened)))
 
 (define text "Read [the brief](docs/the%20brief.md) and <https://example.com> today.\n")
 (define (pos-of s) (+ 1 (caar (regexp-match-positions (regexp-quote s) text))))
-(define (note #:view [view 'formatted])
-  (define b (new-buffer! "minutes.md" #:mode 'markdown-mode))
-  (send b insert text)
+(define (note #:view [view 'formatted] #:text% [text%? #f])
+  (define b (note-tab "minutes.md" #:text% text%?))
+  (insert-text text b)
   (send b set-path! note-path)
   (set-markdown-view! b view)
-  (send b set-position 0)
+  (set-buffer-selection! 0 0 b)
   (set-current-buffer! b)
   (send f reflow-container)
   b)
@@ -91,7 +103,7 @@
 
 (test-case "⌘-click on a web link opens it in the browser; the caret stays put"
   (set! opened '())
-  (define b (note))
+  (define b (note #:text% #t))
   (parameterize ([open-externally record!])
     (send b on-event (mouse 'left-down (pos-of "example.com") #:command? #t)))
   (check-equal? opened '("https://example.com"))
@@ -99,7 +111,7 @@
 
 (test-case "a plain click places the caret and opens nothing"
   (set! opened '())
-  (define b (note))
+  (define b (note #:text% #t))
   (define p (pos-of "example.com"))
   (parameterize ([open-externally record!])
     (send b on-event (mouse 'left-down p))
@@ -111,7 +123,8 @@
   (define b (note))
   (check-true (send b link-click-at! (pos-of "the brief")))
   (check-equal? (send (current-buffer) get-path) (simplify-path brief))
-  (check-equal? (send (current-buffer) get-mode) 'markdown-mode))
+  (check-equal? (send (current-buffer) get-mode)       ; a note opened from a link opens as any note does
+                (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode)))
 
 (test-case "⌘-click away from a link does nothing special"
   (define b (note))
@@ -127,8 +140,8 @@
 
 (test-case "another file opens in its default app; a missing one says so"
   (set! opened '())
-  (define b (new-buffer! "files.md" #:mode 'markdown-mode))
-  (send b insert "[exhibit](docs/exhibit.pdf) and [gone](docs/gone.pdf)\n")
+  (define b (note-tab "files.md"))
+  (insert-text "[exhibit](docs/exhibit.pdf) and [gone](docs/gone.pdf)\n" b)
   (send b set-path! note-path)
   (define said '())
   (define (spy s) (set! said (cons s said)))
@@ -141,7 +154,7 @@
   (check-true (for/or ([s said]) (regexp-match? #rx"^Can't find .*gone[.]pdf" s))))
 
 (test-case "hovering a link names its target in the status message; leaving clears it"
-  (define b (note))
+  (define b (note #:text% #t))
   (define said '())
   (define (spy s) (set! said (cons s said)))
   (add-hook! 'echo spy)

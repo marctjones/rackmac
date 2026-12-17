@@ -7,7 +7,8 @@
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path racket/string
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt")
+         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
+         (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-length))
 
 (define-runtime-path matters-file "../rackmac/ext/matters.rkt")
 
@@ -106,10 +107,10 @@
   ;; the panel counts the open note as the tab says, before it is saved
   (check-equal? (map (lambda (r) (car (row-cells r))) ((view-rows (panel-view (find-panel 'matters)))))
                 '("Acme: merger" "Roe v. Doe" "Roe v. Smith"))
-  (send b undo)
+  (run-command 'undo)                                          ; b is the current tab
   (check-equal? (buffer-string b) "---\ntitle: One\nmatter: Roe v. Doe\n---\n# Deposition outline\ntext\n" "one undo undoes it")
-  (send b redo)
-  (send b undo))
+  (run-command 'redo)
+  (run-command 'undo))
 
 (test-case "Set Matter adds the field to a front matter without it, or a front matter to a note without one"
   (define p (note! "plain.md" "---\ntitle: X\n---\nbody\n"))
@@ -124,7 +125,7 @@
   (define b2 (open-note q))
   (answer-with "Roe v. Doe" (lambda () (run-command 'set-matter)))
   (check-equal? (buffer-string b2) "---\nmatter: Roe v. Doe\n---\n# Heading\ntext\n")
-  (send b2 undo)
+  (run-command 'undo)                                          ; b2 is the current tab
   (check-equal? (buffer-string b2) "# Heading\ntext\n")
   (answer-with #f (lambda () (run-command 'set-matter)))       ; cancelled: nothing changes
   (check-equal? (buffer-string b2) "# Heading\ntext\n"))
@@ -139,7 +140,7 @@
   (check-true (file-exists? (send b get-path)))
   (check-equal? (path-only (send b get-path)) (path-only (simplify-path (build-path lib "x"))))
   (check-equal? (buffer-string b) "---\nmatter: Roe v. Doe\n---\n\n")
-  (check-equal? (send b get-start-position) (send b last-position) "the caret waits at the end")
+  (check-equal? (buffer-selection-start b) (buffer-length b) "the caret waits at the end")
   (send b save-to! (send b get-path))                          ; saved, it joins the panel's Roe v. Doe
   (check-equal? (length (hash-ref ((ext-ref 'scan-matters)) "Roe v. Doe")) 3))
 

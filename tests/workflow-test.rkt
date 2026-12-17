@@ -28,7 +28,9 @@
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt" "../rackmac/md-tables.rkt"
          "../rackmac/record-actions.rkt" "../rackmac/paste-table.rkt"
-         "../rackmac/ui/palette.rkt" "../rackmac/ui/outline.rkt")
+         "../rackmac/ui/palette.rkt" "../rackmac/ui/outline.rkt"
+         (only-in "../rackmac/buffer-api.rkt" buffer-length)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text buffer-selection-or-false text-model-document))
 
 ;; ---- the app, as app.rkt builds it (minus the threads: watcher, index, spell) -------------
 
@@ -50,6 +52,26 @@
 
 ;; ---- input, the way the OS delivers it to the canvas --------------------------------------
 
+;; Where keys and the mouse go: a note in the new engine has its own view; a text% tab and the start
+;; screen, the editor canvas. Either is sent the key directly, as the canvas always was here.
+;; The engine's view runs a key's command after the key's callback returns (queue-callback, as the
+;; grid and the .docx view do), so the event loop is drained after such a key, as a person's next
+;; keystroke comes after it. A typed character is inserted at once: no drain, so a burst of typing
+;; stays one burst (the engine joins typing within 500 ms into one undo step).
+(define (engine-view)
+  (and (not (start-screen-shown?))
+       (let ([d (text-model-document (current-buffer))])
+         (and d (send d current-view)))))
+(define (drain!) (let loop () (when (yield) (loop))))
+(define (deliver-key! e)
+  (define v (engine-view))
+  (define code (send e get-key-code))
+  (cond [v (send v on-char e)
+           (unless (and (char? code) (not (memv code '(#\return #\tab)))
+                        (not (or (send e get-meta-down) (send e get-control-down) (send e get-alt-down))))
+             (drain!))]
+        [else (send canvas on-char e)]))
+
 ;; One key, as racket/gui's Cocoa backend reports it: Command is meta-down, Option alt-down;
 ;; with Shift the key code is the shifted character and other-shift-key-code the plain one.
 (define (press code #:cmd [cmd? #f] #:shift [shift? #f] #:alt [alt? #f] #:ctrl [ctrl? #f]
@@ -61,7 +83,7 @@
                  [meta-down (and cmd? (mac?))]
                  [control-down (or ctrl? (and cmd? (not (mac?))))]))
   (when (and shift? (char? code) (not (eqv? shown code))) (send e set-other-shift-key-code code))
-  (send canvas on-char e))
+  (deliver-key! e))
 
 ;; Typing: letters, punctuation, Return for a newline, Shift held for capitals.
 (define (type! s)
@@ -71,13 +93,24 @@
           [else (press c)])))
 
 ;; A mouse event at the canvas pixel over document position `pos` (a little below the line top).
+;; The engine's view maps only pixels to positions, so its pixel is found by asking it.
 (define (xy-of b pos)
-  (define x (box 0.0)) (define y (box 0.0))
-  (send b position-location pos x y #t)
-  (define-values (dx dy) (send b editor-location-to-dc-location (unbox x) (unbox y)))
-  (values (inexact->exact (round dx)) (inexact->exact (round (+ dy 3)))))
+  (define v (engine-view))
+  (cond
+    [v (define xy (for*/first ([y (in-range 0 400 2)] [x (in-range 0 1200)]
+                               #:when (eqv? (send v position-at x y) pos))
+                    (cons (+ x 1) y)))
+       (unless xy (error 'xy-of "no pixel of the engine's view is over position ~a" pos))
+       (values (car xy) (cdr xy))]
+    [else
+     (define x (box 0.0)) (define y (box 0.0))
+     (send b position-location pos x y #t)
+     (define-values (dx dy) (send b editor-location-to-dc-location (unbox x) (unbox y)))
+     (values (inexact->exact (round dx)) (inexact->exact (round (+ dy 3))))]))
 (define (mouse! type x y #:left [left? #f] #:time [t 0])
-  (send canvas on-event (new mouse-event% [event-type type] [x x] [y y] [left-down left?] [time-stamp t])))
+  (define v (engine-view))
+  (send (or v canvas) on-event (new mouse-event% [event-type type] [x x] [y y] [left-down left?] [time-stamp t]))
+  (when v (drain!)))
 (define (drag-select! b from to)
   (define-values (x1 y1) (xy-of b from))
   (define-values (x2 y2) (xy-of b to))
@@ -120,10 +153,10 @@
 
 ;; ---- state helpers -------------------------------------------------------------------------
 
-(define (text [b (current-buffer)]) (send b document-text))
+(define (text [b (current-buffer)]) (buffer-text b))
 (define (close-all!) (for ([b (all-buffers)] #:unless (messages-buffer? b)) (kill-buffer! b)))
 (define (names) (map (lambda (b) (send b get-name)) (visible-buffers)))
-(define (sel [b (current-buffer)]) (cons (send b get-start-position) (send b get-end-position)))
+(define (sel [b (current-buffer)]) (buffer-selection-or-false b))
 
 ;; Which commands ran while `thunk` ran, in order (the before-command hook: a key that is
 ;; swallowed or unbound runs nothing, so this is how "the shortcut reached its command" is told).
@@ -189,7 +222,7 @@
      (dialog-key! d #\return)))
   (check-equal? (send (current-buffer) get-path) saved)
   (check-equal? (text) "# Client Meeting\n\n- first point\n- second **point**" "text intact after the round trip")
-  (check-eq? (send (current-buffer) get-mode) 'markdown-mode))
+  (check-eq? (send (current-buffer) get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode)))
 
 ;; ---- 2. the command palette by shortcut ----------------------------------------------------
 
@@ -213,7 +246,7 @@
           (dialog-key! d 'down) (dialog-key! d 'up)          ; back on the first row
           (dialog-key! d #\return))))))
   (check-equal? ran '(command-palette select-all))
-  (check-equal? (sel b) (cons 0 (send b last-position)) "Select All ran on the document")
+  (check-equal? (sel b) (cons 0 (buffer-length b)) "Select All ran on the document")
   (define item (findf (lambda (it) (eq? (caddr it) 'select-all)) (palette-items)))
   (check-equal? (cadr item) (if (mac?) "⌘A" "Ctrl+A") "the palette's Shortcut column shows the binding"))
 
@@ -228,6 +261,9 @@
   (type! "Notes typed and never saved")
   (define t0 (current-inexact-milliseconds))
   (check-true (wait-until (lambda () (buffer-recovery-id b))) "the autosave timer wrote a snapshot")
+  ;; the engine's view runs the event loop between keys (see deliver-key!), so a backup may be
+  ;; written mid-burst; the one after the last key must follow
+  (wait-until (lambda () (equal? (map snapshot-text (list-snapshots)) '("Notes typed and never saved"))))
   (printf "autosave after a keystroke burst: ~a ms (interval 200 ms)\n"
           (inexact->exact (round (- (current-inexact-milliseconds) t0))))
   (check-equal? (length (list-snapshots)) 1)
@@ -467,7 +503,7 @@
   (define e (new key-event% [key-code code] [shift-down shift?] [alt-down alt?] [meta-down (and cmd? (mac?))]
                  [control-down (and cmd? (not (mac?)))]))
   (when other (send e set-other-shift-key-code other) (send e set-other-altgr-key-code other))
-  (send canvas on-char e))
+  (deliver-key! e))
 
 (test-case "real macOS key events (from the live keylog): ⇧⌘Z, ⇧⌘P and ⌥⌘S reach their commands"
   (when (mac?)
@@ -486,8 +522,9 @@
     (check-equal? (commands-run (lambda () (run-dialog (lambda () (os-key #\p #:cmd #t #:shift #t #:other #\u0010))
                                                       (lambda (d) (dialog-key! d 'escape)))))
                   '(command-palette) "⇧⌘P as logged")
-    (check-equal? (commands-run (lambda () (os-key (quote left) #:alt #t #:shift #t #:other #\u001C))) '(word-left)
-                  "⌥⇧← as logged extends the selection")
+    (define moved (commands-run (lambda () (os-key (quote left) #:alt #t #:shift #t #:other #\u001C))))
+    (unless (engine-view)                         ; the engine's view moves by word itself, no command
+      (check-equal? moved '(word-left) "⌥⇧← as logged extends the selection"))
     (check-equal? (sel b) '(0 . 2))))
 
 ;; Without Command the other codes are ordinary characters (a real Shift+Tab carries #\tab in

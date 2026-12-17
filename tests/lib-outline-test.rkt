@@ -4,14 +4,17 @@
 ;; and the sidebar section (rackmac/library/sidebar.rkt, rackmac/library/outline.rkt) -- it
 ;; updates live from md-restyle-region (the `document-restyled` hook), a click or Enter jumps
 ;; the caret, its selection follows the caret's section, and it is keyboard reachable like
-;; Recent and Folders.
+;; Recent and Folders. Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt), so
+;; this runs on whichever editor Markdown opens in.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list
          "ui-harness.rkt"
          "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"
          "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt")
+         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length
+                  buffer-selection-start buffer-selection-end set-buffer-selection!))
 
 ;; Tags (a built-in extension's sidebar section since G3) sits between Folders and the Outline.
 (void (load-builtin-extensions!))
@@ -105,9 +108,7 @@
 
 (define (note text)
   (define b (new-buffer! "outline-note" #:mode 'markdown-mode))
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
+  (insert-text text b)
   b)
 
 (test-case "the Outline shows the current document's headings, indented, in order"
@@ -132,9 +133,9 @@
   ;; an edit inside an already-open document restyles just the touched region
   ;; (md-style.rkt's region restyle), which fires 'document-restyled -- the Outline listens
   ;; for it directly (rackmac/library/sidebar.rkt), not through refresh-outline! called by hand.
-  (send b insert "\n\n## Added While Typing\n" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "\n\n## Added While Typing\n" b)
   (check-equal? (labels) '("Only" "Added While Typing"))
-  (send b insert "!" 4)   ; "# Only" -> "# On!ly": the label changes, no heading added or removed
+  (replace-range! 4 4 "!" b)   ; "# Only" -> "# On!ly": the label changes, no heading added or removed
   (check-equal? (labels) '("On!ly" "Added While Typing")))
 
 (test-case "an edit in another buffer never touches the Outline"
@@ -142,7 +143,7 @@
   (set-current-buffer! b)
   (send (panel) refresh-outline!)
   (define other (new-buffer! "other" #:mode 'markdown-mode))
-  (send other insert "# Not Shown\n")
+  (insert-text "# Not Shown\n" other)
   (check-equal? (labels) '("Shown")))
 
 (test-case "a click on a row jumps the caret to that heading and scrolls it into view"
@@ -152,8 +153,8 @@
   (define row (row-for "Target"))
   (check-not-false row)
   (send (outline) click-row! row)
-  (check-equal? (send b get-start-position) (doc-heading-start (outline-row-data row)))
-  (check-equal? (send b get-end-position) (doc-heading-start (outline-row-data row))))
+  (check-equal? (buffer-selection-start b) (doc-heading-start (outline-row-data row)))
+  (check-equal? (buffer-selection-end b) (doc-heading-start (outline-row-data row))))
 
 (test-case "keyboard reachable: Tab from Folders reaches the Outline; arrows move; Enter jumps"
   (define b (note "# Title\n\n## Alpha\n\n## Beta\n"))
@@ -175,17 +176,17 @@
   (check-equal? (outline-row-label (send (outline) get-selected)) "Title")
   ;; Return, dispatched through the panel as Folders' Return is (#273's on-subwindow-char)
   (send p on-subwindow-char (outline) (new key-event% [key-code #\return]))
-  (check-equal? (send b get-start-position) (doc-heading-start (outline-row-data (row-for "Title")))))
+  (check-equal? (buffer-selection-start b) (doc-heading-start (outline-row-data (row-for "Title")))))
 
 (test-case "the Outline's selection follows the caret's section"
   (define b (note "# Title\n\nIntro.\n\n## Alpha\n\nAlpha body.\n\n## Beta\n\nBeta body.\n"))
   (set-current-buffer! b)
   (send (panel) refresh-outline!)
   (define beta-start (doc-heading-start (outline-row-data (row-for "Beta"))))
-  (send b set-position beta-start)
+  (set-buffer-selection! beta-start beta-start b)
   (run-hook 'status-changed)
   (check-equal? (outline-row-label (send (outline) get-selected)) "Beta")
-  (send b set-position 0)
+  (set-buffer-selection! 0 0 b)
   (run-hook 'status-changed)
   (check-equal? (outline-row-label (send (outline) get-selected)) "Title" "back at the top, the first section again"))
 
@@ -200,12 +201,12 @@
 
 (test-case "outline-panel-view shows the document's headings, and selecting one jumps there"
   (define b (new-buffer! "outline-view" #:mode 'markdown-mode))
-  (send b insert "# Intro\n\nText.\n\n## Terms\n" 0)
+  (insert-text "# Intro\n\nText.\n\n## Terms\n" b)
   (run-hook 'document-restyled b)
   (define v (outline-panel-view #:document (lambda () b)))
   (check-equal? (view-lines v) '("Intro" "  Terms"))
   (check-equal? (view-refresh-on v) '(headings-changed current-buffer-changed))
   (define terms (car (row-children (car ((view-rows v))))))
   ((view-on-select v) terms)
-  (check-equal? (send b get-start-position) (doc-heading-start (row-data terms)))
+  (check-equal? (buffer-selection-start b) (doc-heading-start (row-data terms)))
   (check-equal? ((view-rows (outline-panel-view #:document (lambda () #f)))) '()))

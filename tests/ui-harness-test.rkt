@@ -5,7 +5,19 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/status-bar.rkt"
-         "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt")
+         "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt"
+         (only-in "../rackmac/editor.rkt" new-buffer! kill-buffer!)
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+
+;; A note as the window draws it: in the new engine, its view's frame (a note there has no text% to
+;; print); on text%, the editor printing itself (ui-harness.rkt's render-document).
+(define (render-note text #:scale scale)
+  (define b (new-buffer! "harness" #:mode 'markdown-mode #:text text))
+  (define d (text-model-document b))
+  (cond
+    [d (define v (send d make-view (new frame% [label "harness"])))   ; never shown
+       (send v render-frame 640 240 scale)]
+    [else (kill-buffer! b) (render-document text 'markdown-mode #:scale scale)]))
 
 (define (name-of what app scale) (format "~a-~a-~ax" what app (inexact->exact scale)))
 
@@ -33,8 +45,7 @@
   (for* ([app appearances] [scale scales])
     (with-appearance app
       (lambda ()
-        (define bm (render-document "# Call notes\n\nThe tenant accepts the schedule in Exhibit B.\n"
-                                    'markdown-mode #:scale scale))
+        (define bm (render-note "# Call notes\n\nThe tenant accepts the schedule in Exhibit B.\n" #:scale scale))
         (write-tour-png! (name-of "note" app scale) bm)
         (check-equal? (dominant-color bm) (token-hex 'surface app) (name-of "note ground" app scale))
         (check-true (>= (ink-contrast bm (token-hex 'surface app)) 4.5) (name-of "note text" app scale))))))
