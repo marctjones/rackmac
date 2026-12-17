@@ -10,9 +10,8 @@
 ;; file once it is usable and fix what turns up, with no text% compatibility (PLAN-2026-12-13
 ;; "Priority path"). RACKMAC_TEXT_ENGINE=0 turns the default off (tools/sweep.rkt --text%), as for
 ;; plain text. Find's highlights and spell check work as in plain text's engine tabs (the engine's
-;; own marks: text-engine/find-marks.rkt, spell-engine.rkt). Spell check skips web addresses there
-;; but not code or a link's file target: check-text-mask gets no Markdown document on the engine
-;; (spell-engine.rkt), so the Markdown runs that spell.rkt's markdown-doc skips are checked. F4.
+;; own marks: text-engine/find-marks.rkt, spell-engine.rkt). Spell check skips web addresses, code
+;; and link targets there (spell-engine.rkt gives check-text-mask the note's parse from the structure field).
 ;; The [[ note picker (library/wiki-ui.rkt) reads 'text-changed on the engine, which does not run
 ;; 'text-edited.
 
@@ -38,7 +37,7 @@
 (define-setting text-engine-markdown
   #:contract boolean? #:default (engine-default) #:category "Experimental"
   #:label "Open Markdown notes in the new text engine"
-  #:doc "Opens Markdown notes in Rackmac's own text engine instead of the system's text view (on by default): the Formatted view's styles, folding, checkboxes you can click, image previews and links. Not there yet: spell check also checks code. Applies to notes opened after it is changed.")
+  #:doc "Opens Markdown notes in Rackmac's own text engine instead of the system's text view (on by default): the Formatted view's styles, folding, checkboxes you can click, image previews and links. Applies to notes opened after it is changed.")
 
 (define (claim path mode)
   (and (eq? mode 'markdown-mode) (setting-ref 'text-engine-markdown) markdown-engine-mode-name))

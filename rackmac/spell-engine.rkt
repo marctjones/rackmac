@@ -28,7 +28,8 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          "text-engine/spell-marks.rkt" "text-engine/spell-worker.rkt"
-         "text-lib.rkt")
+         "text-lib.rkt" "md-doc.rkt"
+         (only-in "../rackmac-markdown/main.rkt" document-text))
 (provide engine-spell-doc engine-spell-checkable? engine-misspellings engine-misspelling-at-selection
          engine-range-text engine-replace-misspelling! engine-drop-word! engine-ignore-word!
          engine-check-document! engine-spell-reset-all! engine-spell-request! engine-spell-idle?
@@ -72,12 +73,21 @@
         (and (not (hash-ref jobs d #f)) (not (state-spell-in-flight s)) (null? (state-spell-dirty s))))))
 (define (engine-spell-held b) (let ([d (engine-spell-doc b)]) (if d (state-spell-held (state-of d)) '())))
 
-(define (make-job d text regions post!)
+;; The note's Markdown document for snapshot text snap (so code, link targets and the like are masked,
+;; as spell.rkt's markdown-doc does on text%), or #f for any other Language. Taken on the GUI thread,
+;; from the structure field, which the transaction keeps in step with the text; a parse whose text is
+;; not the snapshot's length is not used.
+(define (markdown-doc-for b snap)
+  (and (eq? (send b get-mode) (quote markdown-engine-mode))
+       (let ([doc (current-md-document b)])
+         (and (= (string-length (document-text doc)) (text-length snap)) doc))))
+
+(define (make-job d text regions post! [doc #f])
   (define checker (current-spell-checker))
   (define ignored (hash-ref ignored-words d (hash)))
   (make-spell-job text regions
                   #:misspellings (spell-checker-misspellings checker)
-                  #:mask (lambda (s) (check-text-mask s 0 #f))
+                  #:mask (lambda (s start) (check-text-mask s start doc))
                   #:ignored? (lambda (w) (hash-ref ignored w #f))
                   #:post! post!))
 
@@ -105,7 +115,8 @@
           (make-job d snap regions
                     (lambda (rs found final?)   ; on the worker's thread
                       (parameterize ([current-eventspace es])
-                        (queue-callback (lambda () (deliver! d token snap rs found final?)))))))
+                        (queue-callback (lambda () (deliver! d token snap rs found final?)))))
+                    (markdown-doc-for b snap)))
         (hash-set! jobs d job)
         (submit-spell-job! job)])]))
 
@@ -234,7 +245,8 @@
      (define s1 (dispatch! d (spell-request-transaction s token regions)))
      (define batches '())
      (run-spell-check (make-job d (editor-state-text s1) regions
-                                (lambda (rs found final?) (set! batches (cons (list rs found final?) batches))))
+                                (lambda (rs found final?) (set! batches (cons (list rs found final?) batches)))
+                                (markdown-doc-for b (editor-state-text s1)))
                       #:yield? #f)
      (for ([bt (in-list (reverse batches))])
        (dispatch! d (spell-result-transaction (state-of d) token (first bt) (second bt)
