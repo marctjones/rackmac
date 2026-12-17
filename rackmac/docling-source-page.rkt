@@ -64,7 +64,7 @@
 ;; The info for the paragraph the caret is in on the page of buffer `b`, or #f.
 (define (source-page-info-at b)
   (define d (docling-document-of b))
-  (define i (and d (paragraph-info b (send b position-paragraph (send b get-start-position)))))
+  (define i (and d (let-values ([(s e) (page-selection b)]) (paragraph-info b (position-paragraph b s)))))
   (define blk (and i (hd-block i)))
   (and blk
        (let* ([ref (block-ref blk)]

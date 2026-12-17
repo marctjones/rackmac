@@ -3,15 +3,16 @@
 ;; says `"schema_name": "DoclingDocument"` opens as "Docling Document", shown as the page it
 ;; describes (docling-view.rkt) and saved as the JSON it is, through its codec (DESIGN.md §1,
 ;; Shared foundations item 2).
-;; The page is edited in place (docling-edit.rkt): typing, deleting and pasting inside a paragraph's
-;; text, saved into the JSON by docs/DOCLING-MODE-DESIGN.md §3's rules. Show Block Labels and Show Page Headers and Footers apply to every
+;; The page is edited in place (docling-edit.rkt), in the text engine (F5+F5b): typing, deleting and
+;; pasting inside a paragraph's text, saved into the JSON by docs/DOCLING-MODE-DESIGN.md §3's rules. Show Block Labels and Show Page Headers and Footers apply to every
 ;; open Docling document; they are in the command palette, not the menus, and their settings are in
 ;; Settings. The paragraph commands (Paragraph Type, Move, layers, lists, Source Page) are in a "Paragraph"
 ;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
 (require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
          "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
-         (only-in "text-engine/structure.rkt" structure-heading))
+         (only-in "text-engine/structure.rkt" structure-heading)
+         (only-in "lang-plain-text.rkt" register-engine-mode!))
 (provide docling-page-prompt docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -34,12 +35,10 @@
   #:label "Docling Document"
   #:parent 'text-mode
   #:keymap docling-keymap
-  #:locals `((edit-guard . ,docling-edit-allowed?) (restyle-edit . ,docling-restyle-edit!)
-             (inline-format . ,docling-inline-format)
+  #:locals `((inline-format . ,docling-inline-format)
              (outline . ,docling-outline))   ; rackmac/api's buffer-outline (#560): the page's headings
   #:sniff docling-sniff-rx
   #:codec (codec docling-load! docling-save)
-  #:highlighter docling-highlight!
   #:on-enable docling-view-enable!
   #:on-disable docling-view-disable!
   #:doc "A Docling document (JSON), shown as the page it describes: its labels, lists, tables, pictures and comments, exactly as the file says. Text is edited in place; only what Docling can say is written back.")
@@ -47,7 +46,13 @@
 ;; Whether a document is a Docling document shown as its page (a .json set to this Language that
 ;; is not one shows as text). docling/model.rkt's `docling-document?` asks the same of a parsed file.
 (define (docling-shown? [b (current-buffer)])
-  (and (eq? (send b get-mode) 'docling-mode) (docling-document-of b) #t))
+  (and (eq? (send b get-mode) 'docling-mode) (docling-document-of b) (page-document b) #t))
+;; The page is an engine document (text-engine/docling-document.rkt): a tab that leaves this Language for
+;; another engine Language keeps it until the other's codec replaces it, and plain text's 'mode-changed
+;; hook leaves it alone (lang-plain-text.rkt).
+(register-engine-mode! 'docling-mode)
+;; The paragraph the caret is in.
+(define (caret-para b) (let-values ([(s e) (page-selection b)]) (position-paragraph b s)))
 
 ;; Enter splits the paragraph at the caret into two items of the same label (docling/structure.rkt).
 ;; (A page that did not parse is plain text: the command is not enabled there, so the key is the
@@ -178,7 +183,7 @@
   (cond [(null? marks) (message "Check Conversion found nothing to look at.")]
         [else (docling-goto-mark! b 1 #:first? #t)
               (message "Check Conversion: ~a ~a. ~a" (length marks) (if (= 1 (length marks)) "mark" "marks")
-                       (mark-note (docling-paragraph-mark b (send b position-paragraph (send b get-start-position)))))]))
+                       (mark-note (docling-paragraph-mark b (caret-para b))))]))
 (define (marks-shown?) (and (docling-shown?) (pair? (docling-marks (current-buffer)))))
 (define (go-mark! dir)
   (define b (current-buffer))
@@ -198,7 +203,7 @@
   (go-mark! -1))
 (define (on-mark?)
   (and (docling-editable-shown?)
-       (let ([b (current-buffer)]) (docling-paragraph-mark b (send b position-paragraph (send b get-start-position))))
+       (let ([b (current-buffer)]) (docling-paragraph-mark b (caret-para b)))
        #t))
 (define-command (docling-fix-mark)
   #:title "Fix This" #:menu "Paragraph" #:menu-order 73 #:aliases ("fix conversion mark" "fix this" "accept fix")
