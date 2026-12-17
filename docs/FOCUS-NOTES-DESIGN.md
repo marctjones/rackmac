@@ -7,6 +7,13 @@ designed elsewhere: Today (#297) and Meeting Notes in [PROFESSIONAL-TOOLS-DESIGN
 Matters (`ext/matters.rkt`), Tags (`ext/tags.rkt`), the Library index, and the Assistant's local Ollama provider
 ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md) §11). "Focus" is a working name; the owner picks the real one._
 
+_Revised 2026-12-16 with the independent review in
+[research/FOCUS-FABLE-REVIEW.md](research/FOCUS-FABLE-REVIEW.md), whose design changes (D1–D11) and ideas (N1–N18)
+are cited here by those labels, and with [research/FOCUS-DESIGN-REVIEW.md](research/FOCUS-DESIGN-REVIEW.md). The main
+changes: cues are one plain line in the centre instead of quiet lines at the edge; the first version is small and
+needs no model; the tool keeps a private record so it can learn what helps; the tool holds the "when" of a plan;
+avoided items that someone is waiting on are handed back instead of set down._
+
 _Priority: under the owner's priority path of 2026-12-16 (text engine first, TRACKS.md "Start here"), this waits.
 Pieces that are pure logic (the parked store, the capture parser) can be written as a built-in extension, like
 `ext/matters.rkt`, when the owner says to start._
@@ -20,7 +27,8 @@ Pieces that are pure logic (the parked store, the capture parser) can be written
 - **Nothing accuses.** No red, no "overdue", no counts of what is left, no streaks. Old items go quiet instead
   of piling up.
 - **Park and resume** is the center: one keystroke (or none) saves where you were and what you meant to do next;
-  coming back opens the exact spot with that line beside it.
+  coming back opens the exact spot with that line beside it. Every document keeps a **place mark** at the last
+  edit (§3.5), and when an interruption taken in Rackmac ends, one line names what was parked (§3.6).
 - **One next step, not a list.** The mode opens on a single next step; lists are one action away. Capture
   everything, show one thing.
 - **Start small:** every task can carry a tiny first step, and starting a task opens the work itself. A task being
@@ -28,14 +36,19 @@ Pieces that are pure logic (the parked store, the capture parser) can be written
 - **Later:** one key jots a stray thought or worry without leaving the task.
 - **A daily card the tool assembles** stands in for the daily review that ADHD therapy teaches; skipping it costs
   nothing.
-- **Four kinds, sorted by what brings each back** (§5.1): Do, Waiting (a check-back point), When (an event, not
-  a date, where possible) and Agenda (opening that person's 1:1 note). Admin, Dreaded and hard deadline are marks
-  any of them can carry. None is asked for at capture.
+- **The tool holds the "when"** (§5.1): an item can wait for a moment the tool can see (opening a note, the next
+  1:1, finishing what is under way, tomorrow morning) and is shown then, in the centre. Kinds and marks are
+  optional and never asked for at capture.
+- **Coming back opens the work** (§3.7): the window returns to the parked place, with a pinned line saying what the
+  person was doing and the last edits highlighted.
 - **Capture by pasting:** a Webex message, an email or a meeting-note line becomes a task with its source text
   kept, without any integration.
 - **Work only.** No personal or health data, ever; no mood or energy tracking in this version.
-- **A local model helps later, optionally** (§7): it drafts the "next I was going to" line, pulls action items
-  out of meeting notes, and suggests first steps. Everything works without it.
+- **Most of the help needs no model** (§8). A local model helps later, optionally (§7): it asks three short
+  questions before a blank page, pulls action items out of meeting notes, and suggests one next step at a time.
+  Everything works without it.
+- **Small first, then learn** (§8, R14). The first version is park and resume, capture with a first step, and one
+  next step. Two private counts, shown only when asked for, say whether it is used before anything else is added.
 
 ## 1. Who and what for
 
@@ -59,12 +72,12 @@ These are rules, not preferences: a later change that breaks one needs the owner
 
 | # | Rule | Why |
 |---|---|---|
-| R1 | No notifications, pop-ups, badges, sounds or bouncing Dock icon from this mode. | Each one is "one more thing to track". |
+| R1 | No notifications, pop-ups, badges, sounds or bouncing Dock icon from this mode. One line drawn in the window, in answer to the person's own act, is not a notification (owner, 2026-12-16; the guards are in §3.6). | Each one is "one more thing to track". |
 | R2 | No red, no "overdue", no count of open items anywhere in this mode. A past date reads "still open". | A counted backlog makes starting harder. |
-| R3 | At most three parked items shown; the rest fold under "+N more", the one count this mode shows. | Out of sight is forgotten; a full wall is avoided. |
+| R3 | At most three parked items in the shelf; the rest fold under "+N more", the one count this mode shows. The shelf is a list to open, not the cue: cues follow R15. | Out of sight is forgotten; a full wall is avoided. |
 | R4 | Nothing is required at capture: no project, tag, date or priority. | Deciding at capture time is where systems stop being used. |
-| R5 | Items untouched for 21 days (a setting) move to **Set down**: searchable, restorable with one click, never shown as a list unless opened. A task with a real deadline (`due` date) never sets itself down. | Old items go quiet instead of piling up; legal deadlines must not vanish. |
-| R6 | The app's own words are plain and neutral: no praise, no scolding, no exclamation marks, and no "be kind to yourself" copy either. | Shame drives withdrawal; many people also distrust self-compassion messages (§10). |
+| R5 | Items untouched for 21 days (a setting) move to **Set down**: searchable, restorable with one click, never shown as a list unless opened. A task with a real deadline (`due` date) never sets itself down, nor does an item whose "when" (§5.1) has not come. **An item someone else is waiting on is handed back instead** (§4.5). | Old items go quiet instead of piling up; legal deadlines must not vanish. Silent expiry of a commitment to someone makes avoidance free, and the relief keeps avoidance going (D4). |
+| R6 | The app's own words are plain and neutral: no praise, no scolding, no exclamation marks, and no "be kind to yourself" copy either. | Shame drives withdrawal. Self-compassion helps in depression, but reassurance voiced by an app is unwelcome to many (§10). |
 | R7 | Everything lives in plain Markdown files in the Library. | Starting over or switching tools never loses history. |
 | R8 | Work data only. No mood, energy or health fields. | Work files on a work machine are company records. |
 | R9 | Every model feature is a suggestion the person accepts; the mode works fully with no model. | §7. |
@@ -72,6 +85,12 @@ These are rules, not preferences: a later change that breaks one needs the owner
 | R11 | No streaks, in any form, ever. | Pointing out a broken streak reduced persistence (§10). |
 | R12 | The mode's home is one next step. Lists (inbox, Parked, I owe, Waiting on) are one deliberate action away, never the default. | Capture everything (ADHD practice) but do not make anxious or depressed users face an unbounded list ([profile analysis](research/FOCUS-PROFILE-ANALYSIS.md) §3). |
 | R13 | No manufactured urgency, no "hardest first" default, no timer cycles. | Urgency aggravates anxiety; graded starts are the depression and anxiety practice; Pomodoro evidence is mixed (profile analysis §4). |
+| R14 | **A private record.** Two counts are kept on the machine: the share of parked items resumed within a day, and the share of first steps started. They appear only in a view the person opens on purpose (the one exception to R2) and record acts, never mood. Features are turned on one at a time; one that does not move a count goes. | Without a record the design cannot learn whether anything helps (D8, N10). |
+| R15 | **A cue is one thing, in the centre, hard to miss.** Never several at once, never only at the edge. It stays until one deliberate key, sits where the cursor is, and never appears while the person is typing. | In the one study that varied it, children with ADHD matched others with one central cue and did worse with an edge cue or several to watch; adults with ADHD rated ambient cues "too subtle to notice" (D1; single studies, weak). |
+| R16 | **The order is a rule the person can read and change.** Default: oldest parked first. The app does not judge importance. (§3.6's line is the exception by nature: it names what was parked when that interruption began.) | A fixed order is still a ranking, so it is stated. "Most recent first" starves older items, which then set themselves down (D7). |
+
+**Deadlines:** Focus is not the system of record for hard deadlines (D3). It can show a `due` date, but the date
+must also live wherever the owner's practice keeps deadlines (§9 Q8).
 
 **Conflict to settle:** PROFESSIONAL-TOOLS-DESIGN plans the Today view (#297) with an "overdue" section. Under R2
 either Today's heading becomes "Still open" for everyone, or Focus has its own view and Today stays as designed.
@@ -85,7 +104,8 @@ Recommended: change Today, since the softer wording costs nothing for other peop
 
 1. Saves the document and records a **breadcrumb**: file, cursor position, scroll position, time.
 2. Shows a one-line field under the document: _Next I was going to…_ Type a few words and press Return, or press
-   Return or Escape to skip. The field never blocks; clicking elsewhere keeps an empty breadcrumb.
+   Return or Escape to skip. The field never blocks; clicking elsewhere keeps an empty breadcrumb. With the model
+   on, M1 fills the field when Park is pressed, from the last edits; nothing runs in the background for it (D11).
 3. Puts the item at the top of the **Parked** shelf.
 
 ### 3.2 Parking automatically
@@ -101,8 +121,19 @@ when a document **edited in the last few minutes** is left without being closed,
   loses focus and the first two triggers never fire.
 
 The breadcrumb records what the person was looking at (file, position, the paragraph's opening words, the last
-few edits), since concrete, chronological cues of recent activity were the ones that helped. The shelf shows it in a quieter style ("Parked
-automatically"). Saving, closing or ticking the task clears it. Nothing is shown at the moment of leaving.
+few edits), since concrete, chronological cues of recent activity were the ones that helped, and people rarely
+prepare for an interruption by themselves (§10). The shelf shows it in a quieter style ("Parked automatically").
+Nothing is shown at the moment of leaving.
+
+**Rules, so the shelf does not fill with things that were never interrupted (D5):**
+
+- **One automatic breadcrumb per document.** Leaving the same document again replaces it; it is never added twice.
+- **Saving does not clear it.** People save by habit when interrupted, and Park itself saves. It clears when the
+  person parks something else on purpose, ticks the task, or closes the document after a stretch with no edits.
+- **A switch between tabs makes none** unless the person stays away from the document for some minutes (a
+  setting). Reading without typing for three minutes still counts as idle; the one-per-document rule keeps that
+  from multiplying.
+- Short glances away need no breadcrumb at all: the place mark (§3.5) covers them.
 
 ### 3.3 The Parked shelf
 
@@ -116,11 +147,11 @@ Parked
   +4 more
 ```
 
-- Clicking a row reopens the document at the breadcrumb, with the _next_ line shown in a quiet bar above the text
-  until the first keystroke.
-- When the window comes forward after more than an hour away, the most recent parked item appears as one quiet line
-  at the top of the window ("Parked: Vendor indemnity memo, check the cap in §7.2"). It is not a notification: it
-  is drawn in the window, makes no sound, and goes away on its own when the person starts typing anywhere.
+- Clicking a row reopens the document at the breadcrumb, as in §3.7.
+- When the window comes forward after time away and no ending of §3.6 was seen, Rackmac opens the parked document
+  at the place (§3.7). Where §3.6's line shows, that line comes first.
+- The shelf is in the sidebar, at the edge, and holds up to three: it is where parked items are looked up, not the
+  cue that brings them back (R15).
 - A row's menu: **Resume**, **Unpark** (done with it), **Set down**.
 
 ### 3.4 Storage
@@ -137,6 +168,81 @@ if the Markdown engine prefers.) A line number goes stale as soon as text is add
 also keeps a short quote of the text at the cursor; resume finds that text first (or a text-engine anchor, once the
 engine offers one) and falls back to the line number.
 
+### 3.5 The place mark
+
+Parking covers leaving for minutes or hours. The place mark covers looking away for seconds.
+
+- Every document keeps a faint mark in the margin beside the last place edited.
+- When a document gets the focus back (from another tab, another app, or after the idle time of §3.2), the last
+  sentence touched is tinted for a few seconds, then the tint fades. Nothing else appears.
+- There is no threshold, no shelf row and no breadcrumb. The mark moves with each edit and needs no command.
+- It is kept with the document's view state, not in `Focus/parked.md`.
+
+Why: in a large lab study, an interruption of under five seconds was enough to double or triple errors of place on
+the first step back, with little or no slowing; people returned without hesitating, one step off (§10). The mark
+answers "where was I?" without the person having to ask. The step from that lab task to prose is this design's own
+inference.
+
+Needs: the text engine's edit history and a margin decoration.
+
+### 3.6 "Before that:" when an interruption ends
+
+When an interruption that was taken in Rackmac ends and something is parked, one line appears in the middle of the
+window:
+
+```
+Before that: Vendor indemnity memo — "check the cap in §7.2"
+```
+
+**The endings Rackmac can see**, with no integration:
+
+- a meeting note is closed or left;
+- a Later jot (§4.1) is finished;
+- a pasted message has been filed as a task (§5);
+- the window comes forward after some minutes away (a setting). This last one is the weakest, and it is the only
+  one that covers an interruption on the other machine. Switching between apps for a moment is not an ending.
+
+**What the line does.** Return goes to the parked place, as Resume does. Escape, or simply typing, dismisses it,
+and the typing goes to the document as usual. The line never takes a keystroke meant for the text.
+
+**Guards.** The owner's ruling that this is not a notification (R1) depends on them:
+
+- one line, naming one item (the most recently parked), with its next step (R10);
+- once per ending, and not again for that ending after it is dismissed;
+- never while the person is typing, and never while Rackmac is in the background;
+- no sound, badge or Dock change;
+- only when something is parked;
+- a setting turns it off.
+
+**Why here, and not at the moment of leaving.** §3.2 shows nothing when work is left, so as not to crowd out the
+person's own last thought. The studies of interruption put the larger effects at the other end. In one experiment
+(24 students), the plain words "End of interruption" raised the share who went back to the interrupted task from
+52% to 90%; in another, a reminder shown at the start added nothing beyond a short pause. People also rated
+prompts held to a task boundary as less frustrating, and an item raised for them at a good moment cost less than
+one they had to decide to check (§10). All of these are students in short lab tasks, so this is a bet to be
+measured, not a finding about this person.
+
+**Why in the middle.** In the one experiment that varied it (children with ADHD), a single cue in the centre of the
+screen was acted on as well as by controls; a cue at the edge, or several to watch for, was not (§10). The shelf
+(§3.3) is at the edge and holds three, so it stays a place to look things up, not the cue itself.
+
+### 3.7 Coming back: open in place
+
+When the person returns to parked work, by Resume, a shelf row, §3.6's line, or the window coming forward after
+time away, three things happen and nothing else:
+
+- **Open in place (N4).** Rackmac is already in the parked document, at the place. No home card and no Start button
+  stand between the person and the work: doing nothing means continuing, and leaving takes a key. The rule is always
+  the same and is stated in Settings, so it never surprises. A setting turns it off; then the window opens where it
+  was left.
+- **The last edits, highlighted (N1).** The last few sentences edited are tinted in the document and listed in order
+  in a small panel beside it, from the text engine's edit history. This is the concrete, chronological cue of recent
+  activity that helped people resume (§10). It needs no model; M5's three-line recap becomes an optional extra.
+- **The intent line, pinned (N2).** One line stays at the top of the document: the _next_ line from the breadcrumb,
+  or the task's first step, in the person's words. It does not go away when typing starts. It changes only when the
+  person edits it or ticks the step. It answers "what was I doing?" at a glance after a drift. It is untested: the
+  cueing trials behind it used tones, after brain injury (§10).
+
 ## 4. Starting
 
 - **First step.** A task line may carry a first step after `→`:
@@ -145,18 +251,19 @@ engine offers one) and falls back to the line number.
 - **Starting means opening.** A task that links to a document (`[[DPA redline]]` or a path) opens it with **Start**;
   a task with no link opens the note it lives in, at the task line.
 - **Just one** (a command and a view): one task and its first step, full width, nothing else. **Another** shows a
-  different one; **Start** opens it; Escape returns. The choice is simple and visible: the most recently parked
-  item first, then the most recently captured, never "most important". The app does not rank the person's work.
+  different one; **Start** opens it; Escape returns. The order is R16's rule (default: oldest parked first, then
+  oldest captured), shown in Settings, never "most important".
 - **Done log.** Ticking a box, unparking, or the command **Log Done…** (a free line, for unplanned work: "talked
   Priya through the escalation") appends to `Focus/done/2026-12-16.md`. The log is never compared with anything.
   It exists so that "attended 4 meetings, cleared 2 urgent Webex threads" is on record for the person, on any day.
   It is shown during the workday and at its end, never pushed in the evening: a small study found that writing a
-  list of completed tasks at bedtime slowed falling asleep compared with writing a to-do list (§10).
-- **Clean slate, offered only after a bad stretch.** When the person comes back after several days with no
-  activity in Rackmac, or on a Monday or the first of a month, one quiet line offers **Start Clean**: every open
-  item moves to Set down (deadlines excepted, R5), one click restores it all. It is never offered to someone in
-  the middle of a productive run, and never announced ahead ("a fresh start is coming Monday"), since resets
-  demotivated people who were doing well and an upcoming fresh start invited slacking now (§10).
+  list of completed tasks at bedtime slowed falling asleep compared with writing a to-do list (§10). That is one
+  night of healthy students, so it changes nothing else, but the done log is not assumed to be kind either.
+- **Clean slate, on return or on request.** **Start Clean** is offered only when the person comes back after
+  several days with no activity in Rackmac, which the app can observe without judging the person, and is always
+  available as a command (D6). Every open item moves to Set down (deadlines and handed-back items excepted, R5); one
+  click restores it all. It is never announced ahead ("a fresh start is coming Monday"), since an upcoming fresh
+  start invited slacking now (§10). The app does not decide that someone is "in a productive run".
 
 ### 4.1 Later: a jot for stray thoughts and worries
 
@@ -182,18 +289,69 @@ thing first", and the app never marks anything dreaded on its own.
 
 ### 4.3 The daily card
 
-The first time the window comes forward each day, the top of the window shows one card, assembled by the tool from
-what already exists, no input asked:
+The first time the window comes forward each day, one card appears in the centre of the window, where the cursor
+is (R15), assembled by the tool from what already exists, no input asked:
 
 ```
-  Parked:   Vendor indemnity memo — check the cap in §7.2
-  Later:    2 jots from yesterday
   Next:     DPA redline → open Sam's email and read his first comment
+  Parked:   Vendor indemnity memo — check the cap in §7.2
+  Later:    jots from yesterday
 ```
 
-There is no greeting. Any keystroke or click elsewhere dismisses it; it does not come back that day; missing it entirely costs nothing.
-It stands in for the daily planner review that adult ADHD therapy treats as core, without being a ritual to keep.
-No counts beyond the Later number, which links to the jots.
+There is no greeting and no number. The card stays until one deliberate key (Return opens the Next item, Escape
+closes it); typing into the document does not dismiss it by accident, and it never takes a keystroke meant for the
+text. It does not come back by itself that day, and **Show Today's Card** in the View menu brings it back, so nobody
+has to wonder whether they missed it (D1). It stands in for the daily planner review that adult ADHD therapy treats
+as core, without being a ritual to keep. Items whose "when" (§5.1) is "first thing tomorrow" appear here.
+
+### 4.4 Two levels for "a little" (N17)
+
+When a task is started, the intent line (§3.7) can hold two levels in the person's words: a **baseline** ("open it
+and write the heading") and an **expected** result ("first section drafted"). Reaching the baseline counts as done
+at that level, and nothing is recorded as missed. The second level is optional and one line; if it grew into a
+planning form it would become the extra task this design avoids.
+
+Why: in the one adult ADHD trial of goal management, the part people kept up was small self-set goals with outcome
+levels written down in advance, so a partial result was a named level and not a failure (§10). That shows uptake,
+not benefit, and the tool never proposes a lower level from how the day seems.
+
+### 4.5 Hand it back instead of setting it down (N7)
+
+An item that someone else is waiting on (it came from their pasted message, or carries `@name` as the asker) does
+not set itself down after 21 days (R5). It comes back **once**, on the daily card, with a drafted line the person
+can copy into a reply: a hand-back ("I can't get to this before the 15th; can someone else take it?"), a later date,
+or a request for someone to take it over. Sending it closes the item. With no integrations the person copies the
+line into Webex or email by hand; Focus sends nothing. Without a model the line comes from a fixed template.
+
+Why: a tool that silently drops a commitment gives the relief that keeps avoidance going (behavioural activation's
+account), and leaves the other person waiting. One small act that ends the commitment honestly is the
+alternative (D4).
+
+### 4.6 "What was asked", beside the draft (N6)
+
+When a task came from a pasted message, the asks in it are listed beside the draft as short quotes from that
+message. Before sending, the person ticks them. The tool never says whether the draft is good, and there is no
+"check again": it runs once, so it cannot become a reassurance loop. This covers the last step, finishing and
+sending, which is costly when others will judge the result and which the rest of the design did not touch (D9).
+Without a model the person marks the asks by selecting text; with one, M3's extraction picks them (§7.2, N11).
+
+### 4.7 A sheet for a five-minute check-in (N18)
+
+On command, the tool makes one short page from its own records: what was parked, what was resumed, what was handed
+back, and any two-level goals with the level reached. The person takes it to a conversation with whoever they choose
+(a coach, a clinician, a colleague). It lists acts, never postponements or mood; it is made only when asked; nothing
+leaves the machine unless the person copies it.
+
+Why: in the adult ADHD trial, a five-minute call every two weeks was the part with the best uptake, and in the
+procrastination trials people slipped back more without a person involved (§10). Software cannot be that person;
+it can make the conversation cheap to prepare for.
+
+### 4.8 Time from the person's own history (N9, later)
+
+While a task's document is in front, the tool can record minutes spent. When a similar task (same tag or kind of
+document) starts, it shows a range: "redlines took 20–45 minutes". People underestimate how long their own tasks
+take, and recalling similar past tasks reduces the error (§10). It is off by default, stored with the notes, and
+waits until R14's record shows the first version in use.
 
 ## 5. Capture without integrations
 
@@ -201,33 +359,60 @@ No counts beyond the Later number, which links to the jots.
   ~80 characters) becomes the title; the whole text is kept below it as a quote, with a `source:` of `webex`,
   `email` or `paste` (chosen from a small menu that remembers the last choice). Later integrations write the same
   shape, so nothing about the inbox changes when they arrive.
-- **Attach a next step later, lightly.** Capture asks for nothing, but the relief from a nagging unfinished task
-  came from making a specific plan, not from writing the task down (§10). So the inbox offers, when the person
-  opens it (never as a prompt), a one-line "first step?" field beside each item without one; M4 can draft it.
+- **The inbox is a plain file the other machine can add to (N8).** Webex runs on the Windows laptop and Rackmac on
+  the Mac, so a pasted Webex message cannot reach Rackmac's clipboard. `Focus/inbox.md` is ordinary Markdown: if it
+  sits in a folder both machines see, any editor on the laptop can append a line, and the Library's file watcher
+  picks it up. No Rackmac on Windows and no integration are needed. Where that folder may live is the owner's
+  question (§9 Q9).
+- **Attach a next step and a "when" later, lightly.** Capture asks for nothing, but the relief from a nagging
+  unfinished task came only from a plan that said how, when and where, not from writing the task down (§10). So the
+  inbox offers, when the person opens it (never as a prompt), a one-line "first step?" field and a "when?" choice
+  (§5.1) beside each item without them; M4 can draft the step.
 - **Quick Capture** (a global shortcut when Rackmac is running; **verify** that `racket/gui` can register one without a new dependency, else a Dock-menu item and an in-app shortcut): one line, Return, gone. Goes to the inbox.
 - **Meeting notes.** The Meeting Notes template already planned (PROFESSIONAL-TOOLS-DESIGN, `meeting-notes`) is
   the place notes are taken. Any `- [ ]` line in a meeting note is a task where it stands; nothing is copied. A line
   `- [ ] @Sam send revised DPA` is something owed to the person and goes to **Waiting on** rather than their own list.
+- **The meeting note carries the cue (N3).** Meetings are attended even on the lightest days, so the meeting note is
+  the one place the design can count on being opened (D2). A new meeting note starts with at most one line,
+  "After this meeting: …", holding the oldest parked item or its next step. Leaving the meeting note is one of
+  §3.6's endings, and with the model on, the person's own action items from that meeting are offered once (M3).
 - **I owe / Waiting on.** Two filtered views over all open boxes: without an `@name` (I owe) and with one (Waiting
-  on). Each 1:1 note can show "Waiting on Sam" for the report it belongs to. Both are opened on request only and
+  on); an Agenda line (`for @Lee:`, §5.1) belongs to neither. Each 1:1 note can show "Waiting on Sam" for the report it belongs to. Both are opened on request only and
   never appear on the home view or the daily card, so they cannot become something to check over and over (R12).
   Check-back points for Waiting items are in §5.1.
 
 ### 5.1 Kinds of item: sorted by what brings each one back
 
 Ordinary task apps sort items by **type** (task, project, someday). This mode sorts them by **what will bring
-each one back** to the person. The reason is the strongest finding in the prospective memory research for adult
-ADHD: remembering to act **when a time comes** is reliably impaired, while remembering to act **when something
-happens** ("when I open Lee's 1:1 note") is much less so (§10). So every kind below except Do is defined by a
-trigger, and an event is preferred to a date wherever one exists. No study has tested task categories directly;
-the kinds are an inference from that research, and "waiting for" and "someday" lists come from the Getting Things
-Done tradition, which has no trials.
+each one back** to the person, and **the tool, not the person, holds that trigger** (N16).
+
+This is a bet, not a finding. The lab evidence on remembering intentions in adult ADHD is weak in both directions:
+one study of 50 adults found remembering at a time impaired and remembering at an event spared; the largest study
+(367 adults) found neither impaired; and two studies found normal lab scores alongside large everyday problems
+(§10). What the evidence does support is narrower: a plan held only in the person's head did nothing in one careful
+experiment, a plan that said when and where was the one that quieted an unfinished task, and a cue works when it is
+shown, single and central, not when it waits to be noticed. So the trigger is kept by the tool and the cue is
+shown when it fires (R15). "Waiting for" and "someday" lists come from the Getting Things Done tradition, which has
+no trials.
+
+**The moments the tool can see (N16).** With no integrations, a trigger is one of:
+
+- when I next open a named note (for example Lee's 1:1 note);
+- at the start of my next meeting note with a named person;
+- when I tick or park what I am on now (saving does not count);
+- first thing tomorrow (the daily card, §4.3);
+- a date, as the fallback.
+
+"A document arriving" or "the budget being approved" cannot be seen until it is pasted in or written down; such an
+item uses a date and the person's own words. "After lunch" becomes "first return after 12:30". With the model on,
+typed words ("after the call with Lee") are turned into one of these choices, never into a new kind of trigger
+(M20, N11).
 
 | Kind | Example | What brings it back | Where it shows |
 |---|---|---|---|
 | **Do** (the default) | Reply to Sam on the audit clause | Being the next step | The home view (R12), Just one, the inbox |
-| **Waiting** | Sam to send the revised DPA | A check-back point: an event where possible (Sam's reply pasted in closes it, M11), a date otherwise | Nowhere until its check-back comes; then once, quietly, on the daily card with a ready next step ("Ask Sam where the DPA is", M19 can draft it) |
-| **When** (can't be done yet) | Once the Q2 budget is approved, start the vendor RFP | An event first: a document arriving, a matter opened, a name or phrase appearing in a paste. A date only as a fallback | Out of sight until its trigger; then on the daily card, with its first step |
+| **Waiting** | Sam to send the revised DPA | A check-back: the next 1:1 with Sam for a team member, a date for an outside party. A pasted reply from Sam **suggests** closing it (M11) | Nowhere until its check-back comes; then once, on the daily card, with a ready next step ("Ask Sam where the DPA is") |
+| **When** (can't be done yet) | Once the Q2 budget is approved, start the vendor RFP | One of the observable moments above; otherwise a date | Out of sight until its trigger; then as one central line (§3.6's form) or on the daily card, with its first step |
 | **Agenda** | Raise the hiring plan with Lee | Opening that person's 1:1 or meeting note | At the top of that note, as unticked boxes; ticked there, done |
 
 **Stored as plain text**, so the kinds are readable and editable by hand (**verify** the exact markers against the
@@ -260,9 +445,9 @@ Markdown engine and `ext/tags.rkt`):
 
 | Attribute | Stored as | What it changes |
 |---|---|---|
-| **Admin** (versus substantive) | `#admin` | Scheduling, forms, filing and approvals. On a low-capacity day Just one may offer "three admin items, about ten minutes each" (§6). On an ordinary day the home view prefers substantive work, so admin does not crowd it out. Admin items are kept apart on purpose: they are the work people do instead of the dreaded work, and batching them is common practice, but neither point has trial evidence. |
+| **Admin** (versus substantive) | `#admin` | Scheduling, forms, filing and approvals. On a low-capacity day Just one may offer "three admin items, about ten minutes each" (§6). On an ordinary day the mark changes nothing in R16's order. Admin items are kept apart on purpose: they are the work people do instead of the dreaded work, and batching them is common practice, but neither point has trial evidence. A run of easy items is a floor for a light day, not a habit: in hospital data, choosing easier cases under load looked productive and was not (§10). |
 | **Dreaded** | `#dreaded` | §4.2: only the first step shows, with an optional ten minutes. |
-| **Hard deadline** | `due 2027-01-15` | A real date, usually a legal one. It never sets itself down (R5), stays visible on the daily card from a week before (a setting), and is the only thing in this mode shown with a date. Still no red and no "overdue" (R2). |
+| **Hard deadline** | `due 2027-01-15` | A real date, usually a legal one. It never sets itself down (R5) and stays visible on the daily card from a week before (a setting). Still no red and no "overdue" (R2). Focus is not the system of record for it (§2, D3). |
 
 **Waiting on the team versus outside parties.** The person manages a team, and the two follow-ups work differently:
 a report's item comes back in that report's 1:1 note (Agenda's trigger), while an outside counterparty's needs a
@@ -275,8 +460,10 @@ On those days the person still checks Webex for anything urgent and goes to meet
 
 - Opening the meeting note before a meeting is one click from the Library or the switcher. Boxes written there are
   real work and land in the done log when ticked.
-- **Just one** offers the smallest parked item. Ignoring it is fine and leaves no trace. If there is no parked
-  item, it may offer a short run of admin items instead (§5.1), since those need the least starting.
+- **A light-day key (N13).** The person can say, with one key, that today is a light day. Just one then offers the
+  oldest parked item with only its baseline level (§4.4), or a short run of admin items (§5.1). The setting lasts
+  the day and is not stored. The app never infers a light day from activity or writing (§7.1).
+- Ignoring any offer is fine and leaves no trace.
 - Nothing accumulates against the person: R2 and R5 mean the next morning looks the same as it would have.
 - The app cannot do more than that, and should not try: no prompts asking why, no check-ins.
 
@@ -296,17 +483,25 @@ the legal substance of a matter as if it were authoritative, or acting on anythi
 
 | # | Feature | Model input → output | When it runs | Without a model |
 |---|---|---|---|---|
-| M1 | **Draft the _next_ line** when parking | the last ~2,000 characters edited and the cursor's paragraph → one line under 15 words | in the background while the person types, every few minutes of editing, so it is ready the instant Park is pressed; a stale draft is dropped | the field is empty |
+| M1 | **Draft the _next_ line** when parking | the last few edits (from the edit history) and the cursor's paragraph → one line under 15 words | when Park is pressed; the field fills in about a second later. Nothing runs in the background for it (D11) | the field is empty; the highlighted edits (§3.7) already say where the person was |
 | M2 | **Pasted message → task** | the pasted text → title, who asked, the ask in one line, any date mentioned (as written, never inferred) | on paste, ~1–2 s; the task is created at once with the plain title and the fields fill in when ready | first line as title |
 | M3 | **Action items from a meeting note** | the note → candidate lines such as "I'll send…" or "Sam to check…" not yet written as boxes | on command **Find Action Items**, or when the note is closed | nothing |
 | M4 | **Suggest a first step, then the next one** | the task and its linked document's title and first paragraph → three tiny physical steps; when one is done, what the person just wrote → the next step only | on command, from the task's menu or Just one; the next step when a step is ticked | the person writes it |
-| M5 | **Where was I?** | a parked document's recent edits and its _next_ line → three lines | when resuming something parked more than a day ago | the _next_ line alone |
+| M5 | **Where was I?** | a parked document's recent edits and its _next_ line → three lines | optional, when resuming something parked more than a day ago | the highlighted edits and the pinned intent line (§3.7), which do most of this with no model |
 | M6 | **Find by meaning** | embeddings of Library paragraphs → "the thing about the data transfer clause" finds it | index built in the background on idle; search on demand | the Library's word search |
 | M7 | **Done log in words** | the day's ticked boxes, parks and edits → three or four plain lines | on command only | the raw list |
 | M8 | **Reconcile duplicates** (§7.2.1) | open tasks → embeddings propose look-alike pairs; the model judges each pair against a strict sameness rule | in the background after capture; shown only when the inbox is opened | duplicates stay; nothing is lost |
-| M9 | **Prepare the workspace** (§7.2.2) | the task, its source quote and matter → a named note in the matter folder with the source quoted and a heading skeleton | when Start is pressed, and in the background for the most likely next task | Start opens an empty note named after the task |
+| M9 | **Prepare the workspace** (§7.2.3) | the task, its source quote and matter → a named note in the matter folder with the source quoted and a heading skeleton | when Start is pressed, and in the background for the most likely next task | Start opens an empty note named after the task |
+| M21 | **Three questions instead of a blank page** (§7.2.2, N5) | the task's source message → three short questions about the work ("Which of his two changes do you accept?") | when Start opens a task that has a source message | the prepared note's headings alone |
 
-M1, M2 and M3 address the two named problems directly; build them first. Each suggestion shows in a quiet style,
+The order of value changed with the reviews: most of the help for the two named problems now needs no model
+(§3.5–§3.7, §4.4–§4.6). Of the model features, M21, M4 (one next step at a time) and M3 come first, because they
+change a hard act into an easier one; M2 next.
+
+**Small models select; they do not write (N11).** For every extraction feature (M2, M3, M10, M11, §4.6), the model's
+output is a list of character spans in the source. Code checks that each span exists in the text and discards
+anything else. The model can then pick the wrong sentence, but it cannot invent a name or a date. Dates are worked
+out by code from the span, never by the model. Each suggestion shows in a quiet style,
 and accepting it is one keypress. Wording rule R6 applies to the model's output: the prompt forbids praise, urgency
 and judgment, and a tiny post-filter drops lines containing words such as "overdue", "urgent", "should have" from the model's
 own framing (M1, M4, M5, M7) only. Text taken from the source in M2 and M3 is never filtered: a Webex message that
@@ -335,10 +530,23 @@ asks "is this already on your list?" at capture. It makes duplicates harmless in
   the merge is one undo step and can be split again from the task's menu.
 - **Repeated capture is a signal, not a score:** when the same task has been captured three or more times, the inbox
   offers, once, "This keeps coming up. Want a first step?", leading to Dreaded's flow (§4.2). No count is shown.
-- **Model size:** the 2026-12-16 check (§7.5) found the 4 B model not good enough for this judgment; M8 uses the
-  on-demand model (Qwen3.5-9B or gpt-oss-20b), and ships only after the evaluation set reaches the bar in §7.5.
+- **Model size:** the 2026-12-16 check (§7.5) found neither the 4 B nor the 9 B model good enough for this
+  judgment, and a published comparison found small models far behind large ones at deciding whether two records are
+  the same thing (§10). So merge suggestions are shelved: only the "already captured" hint ships, and it needs the
+  embeddings alone. Merges return only with a model that passes the bar in §7.5.
 
-#### 7.2.2 Preparing the workspace
+#### 7.2.2 Three questions instead of a blank page (N5)
+
+For a task with a source message, the model asks three short questions drawn from that message ("Which of his two
+changes do you accept?", "Is the cap in §7.2 the issue, or the carve-out?"). The person answers in fragments; the
+answers become the headings and first lines of the prepared note (§7.2.3). Answering is easier than composing, and
+the person's words, not the model's, become the draft. In a study of 253 writers, help with planning cost the least
+sense of ownership and AI-written drafts the most (§10); felt control is what carried ownership. A wrong question
+costs a second to skip, so this is safe work for a small model in a way that drafting text is not. The questions are
+about the work only, never about the person. It replaces M18 (the first sentence) and L6 (think it through). Needs
+its own invented evaluation set: no benchmark covers it.
+
+#### 7.2.3 Preparing the workspace
 
 Breaking a task into a list of steps is itself a task, and a full breakdown becomes one more list. What lowers the
 cost of starting most is having the place to work already set up. So **Start** (§4) on a task does the setup:
@@ -348,7 +556,7 @@ cost of starting most is having the place to work already set up. So **Start** (
 - quotes the source (the pasted Webex message or email, M2) at the top, with who asked and when;
 - adds a **skeleton of headings** drafted from the source text only (for a reply: "Their change", "Our position",
   "Proposed language"); never legal substance, which is where small models invent;
-- puts the cursor on the first blank line, with the first step shown in the quiet bar above.
+- puts the cursor on the first blank line, with the first step in the pinned intent line (§3.7).
 
 M9 runs in the background for the task most likely to be started next (the top of Just one), so Start is instant.
 The prepared note is not written to disk until Start is pressed, so unused preparations leave nothing behind.
@@ -468,7 +676,7 @@ Three tiers:
 | M15 | **Sort Later jots** | Suggests, per jot: a task, a question for someone, or a thought with no action. The person decides; the label is never shown as a judgment. | Anxiety therapy separates worries one can act on from those one cannot |
 | M16 | **1:1 agendas** | Finds mentions of a team member across notes, untagged ones included, and offers them for the next 1:1 note. | Managers lose "I meant to raise that" |
 | M17 | **Dates as written** | "Before Thursday" → a suggested calendar date counted from the capture date; ambiguous phrases are flagged, never guessed; the words are kept. | Time blindness, without invented dates |
-| M18 | **The first sentence** | In a prepared workspace (M9), one opening sentence from the headings and the quoted source, for the person to rewrite. Editing costs less than starting. | Behavioural activation's smaller first step, applied to the blank page |
+| M18 | ~~The first sentence~~ | Replaced by M21 (§7.2.2): questions keep the draft in the person's words; an AI-written sentence costs the most sense of ownership (§10). | — |
 | M19 | **Holding reply** | One keypress drafts "Got it, I'll come back to you by Friday" in the person's register; the date becomes an I owe item. | Turns an open worry into a dated commitment; closes the loop for the other person |
 | M20 | **Suggest a kind** | From the wording, suggests Waiting ("Sam will send…"), When ("once the budget is approved…"), Agenda ("raise with Lee") or the admin mark ("schedule", "submit the form"), with the trigger filled in. One key accepts; ignoring it leaves a Do item. | Sorting by trigger without a decision at capture (R4, §5.1) |
 
@@ -487,11 +695,22 @@ which anxiety treatment tries to reduce. If the owner wants one later, it runs o
 | # | Feature | What it does |
 |---|---|---|
 | L1 | **What is blocking this?** | Reads a matter folder and answers who is waiting on whom and what blocks progress, citing the notes it used. |
-| L2 | **Legal drafting** | First drafts of a memo or a response to counsel, comparisons of clause versions, issue-spotting in a redline. Always a draft for the lawyer's review, with its sources cited; never presented as authority. |
+| L2 | ~~Legal drafting~~ | Not part of Focus (D10): drafting memos is a different product with different risks, and it sits badly with "does not try to organize everything". It stays with the Assistant design. |
 | L3 | **Plan a project** | Turns "prepare the Q2 privacy program update" into steps, dependencies and owners. Focus still shows only the first step (R12); the plan is a note the person can open. |
 | L4 | **Briefings** | Before a meeting, one page from every prior note on that matter; for a matter dormant for months, "where this stands". |
 | L5 | **The week for the role** | Drafts the team status update from the week's notes, and drafts delegation messages for items the person chooses to hand off. The model never chooses whom to delegate to. |
-| L6 | **Think it through** | When stuck ("I don't know where to start"), asks a few good questions instead of producing a list, then offers a first step. |
+| L6 | **Questions across the matter** | The large-model form of M21 (§7.2.2): better questions that draw on every note in the matter, then a first step. Replaces "think it through", which was a chat (§7.1). |
+
+#### Using a large model without work notes (N12)
+
+A large model is most useful to this design today without ever seeing a work note. While Focus is being built, it:
+
+- writes the invented messages, meeting notes and task lists for the evaluation sets (§7.5);
+- grades the small model's answers on those sets;
+- drafts and refines the small model's prompts, and the note skeletons for each kind of task (a reply to a redline,
+  a status update, a memo).
+
+That makes the small model's help better before any of it reaches the person.
 
 #### Boundaries for every tier
 
@@ -505,21 +724,21 @@ which anxiety treatment tries to reduce. If the owner wants one later, it runs o
 
 | Phase | What | Needs |
 |---|---|---|
-| F-0 | Rules R1–R9 written into the Today design; Today's "overdue" decision (§2) | owner |
-| F-1 | Park (manual and automatic), Parked shelf, resume at breadcrumb, `Focus/parked.md` | sidebar section host; the text engine for cursor and scroll positions |
-| F-2 | Paste as Task, Quick Capture, inbox, first step `→`, Start | Library index (G3) |
-| F-3 | One-next-step home (R12), Just one, Later, Dreaded, daily card, done log, Set down (R5), I owe / Waiting on, the four kinds with their triggers and the admin and deadline marks (§5.1) | Today (#297), Meeting Notes |
-| F-4 | M1 and M2 over the Assistant's Ollama provider | ASSISTANT-DESIGN §11.2 built |
-| F-5 | M3, M4, M5 | F-4 |
+| F-0 | Rules R1–R16 written into the Today design; Today's "overdue" decision (§2); answers to §9 Q1, Q7 and Q9, which decide where cues and capture can work | owner |
+| F-1 | **The small first version, no model.** Park and resume: the place mark (§3.5), Park (manual and automatic, §3.1–§3.2), coming back with open in place, highlighted edits and the pinned intent line (§3.7), the "Before that:" line (§3.6), `Focus/parked.md`. Capture with a first step: Paste as Task, the plain-file inbox (N8), first step `→`, Start opening a prepared note. One next step: Just one in R16's order. The private record (R14). | sidebar section host; the text engine for cursor and scroll positions, edit history and a margin decoration; Library index (G3) |
+| F-2 | **Two to four weeks of use**, with R14's counts read weekly by the owner. Each later feature is turned on one at a time and kept only if it moves a count or answers a failure seen in use. | owner |
+| F-3 | As the trial shows need: Later, the daily card (§4.3), the meeting-note cue (N3), the "when" triggers (§5.1, N16), two levels (§4.4), hand-back (§4.5), "what was asked" (§4.6), the light-day key (§6), done log, Set down (R5), I owe / Waiting on, Dreaded, the check-in sheet (§4.7); then time from history (§4.8) | Today (#297), Meeting Notes |
+| F-4 | M21 three questions, M4 one next step, M3 action items (with span selection, N11), over the Assistant's Ollama provider; the evaluation sets written and graded with a large model on invented data (§7.6, N12) | ASSISTANT-DESIGN §11.2 built |
+| F-5 | M1, M2, M5 | F-4 |
 | F-6 | M6 find by meaning; M7 | F-4; an embedding store beside the Library index |
-| F-7 | Tier 1 helps M10–M20, each after its evaluation set passes | F-4 |
-| F-8 | Tier 3 features L1–L6 | ASSISTANT-DESIGN's hosted provider and privacy gate built; the owner's confirmation of employer policy |
+| F-7 | Tier 1 helps M10–M20 (M18 replaced by M21), each after its evaluation set passes | F-4 |
+| F-8 | Tier 3 features L1 and L3–L6 (L2 left to the Assistant design) | ASSISTANT-DESIGN's hosted provider and privacy gate built; the owner's confirmation of employer policy |
 | later | Webex, email and calendar as capture sources writing the same task shape | owner's word |
 
 ## 9. Questions for the owner
 
-1. **Is Rackmac open all day,** visible or one click away? The shelf and the "Parked:" line work only where the
-   person looks.
+1. **Is Rackmac open all day,** visible or one click away? Every cue in this design works only where the person
+   looks; the meeting note (N3) is the one place it can count on. This blocks F-1.
 2. **Where are meeting notes taken today** (Word, OneNote, paper)? Would they be taken in Rackmac?
 3. **What usually interrupts:** a Webex ping, a person, or a meeting starting? Webex lives on the Windows machine,
    so §3.2 adds an idle trigger; is three minutes without a keystroke a good default?
@@ -529,7 +748,11 @@ which anxiety treatment tries to reduce. If the owner wants one later, it runs o
    Chinese-origin models (Qwen) acceptable, or should the default be Gemma 4? Which ThinkPad processor (Intel, AMD,
    or Snapdragon)?
 7. **Which machine runs Rackmac at work,** the Mac, the ThinkPad, or both? If both, parked items and the inbox
-   need to be in a folder both can see (the Library already lives in plain files).
+   need to be in a folder both can see (the Library already lives in plain files). This blocks F-1.
+8. **Where are hard deadlines kept** today? Focus is not their system of record (§2, D3).
+9. **Where may a folder shared by both machines live,** for the plain-file inbox (§5, N8)?
+10. **Is the centred line acceptable in practice?** The owner ruled that it is not a notification (R1); the trial
+    (F-2) should check how it feels after a week, and the setting that turns it off should be easy to find.
 
 ## 10. What the research says
 
@@ -545,24 +768,33 @@ depression or anxiety. A verdict means "consistent with what is known", not "pro
 | Idea | Verdict | Main sources | What changed in this design |
 |---|---|---|---|
 | Park and resume (§3) | Supported | Altmann & Trafton 2002; Trafton et al. 2003; Altmann, Trafton & Hambrick 2014; a 2021 meta-analysis of 33 experiments (*Applied Ergonomics*); DeLine & Parnin 2010; the Ovsiankina effect confirmed by Ghibellini & Meier 2025 | automatic cues of recent activity, and an idle trigger (§3.2) |
-| Showing parked items where the person looks, not as alerts | Supported in principle; no direct comparison with pop-ups | Gilbert 2015, 2022; prospective-memory studies in adult ADHD (event cues much less impaired than time-based ones) | none |
-| No notifications (R1) | Supported for the tool's own alerts | Stothart et al. 2015; Kushlev, Proulx & Dunn 2016; Mark, Gudith & Klocke 2008; Fitz et al. 2019 | if Rackmac ever advises on other apps, checking about three times a day beat both hourly batching and none (Fitz 2019) |
+| The place mark (§3.5) | One large lab study; students; a sequence task, not prose | Altmann, Trafton & Hambrick 2014 (n = 300: interruptions of 2.8 s and 4.4 s doubled and tripled errors of place on the first step back, with little or no slowing) | added (§3.5) |
+| One line when an interruption ends (§3.6) | Single lab studies; students; none in ADHD, depression or anxiety | Dodhia & Dismukes 2009 (an end marker: 52% to 90% resumed, n = 24; a reminder at the start added nothing beyond a pause, n = 88); Iqbal & Bailey 2010 (prompts held to a boundary: about 20% less frustration, n = 16); Katidioti et al. 2016 (an item raised at a good moment cost about a second less than one the person chose to check); Costanzo et al. 2021 (children with ADHD: one central cue as good as controls, an edge cue or four cues worse) | added (§3.6); R1 says a line answering the person's own act is not a notification |
+| Showing cues where the person looks, not as alerts | Untested: no trial of quiet or always-visible cues exists in any group. Trials of memory aids (brain injury, MS) are of **pushed** prompts, which work there. One study varied cue position: one central cue worked for children with ADHD, an edge cue or several did not | Wilson et al. 2001; Jamieson et al. 2014; Costanzo et al. 2021; Chen et al. 2026 (preprint, adults with ADHD rated ambient cues 2 of 5) | R15: one central cue; the shelf is not the cue; the centred line of §3.6 (D1) |
+| No notifications (R1) | Rests on the person's stated preference. The cited studies show communication alerts cost attention; none compares pushed with quiet reminders for remembering to act | Stothart et al. 2015; Kushlev, Proulx & Dunn 2016; Mark, Gudith & Klocke 2008; Fitz et al. 2019 | R1 keeps the rule and records the owner's ruling on the centred line |
 | Reminders kept where work happens | Supported as a principle | Gilbert et al. 2022; Hamatani et al. 2024 (organisational strategies among the most active parts of adult ADHD therapy); Safren et al. 2010; Solanto et al. 2010; Cochrane (Lopez et al. 2018: modest, short-term) | none |
 | No shame cues (R2, R11) | Supported, indirectly | Kim et al. 2011; Leach & Cidam 2015; Silverman & Barasch 2023 on broken streaks | R10, R11 |
 | Neutral tone (R6) | Supported, modestly | Sirois 2014; Wohl, Pychyl & Bennett 2010; Breines & Chen 2012; Chwyl et al. 2021 | R6 forbids "be kind to yourself" copy too |
 | Small steps on low-capacity days (§6) | Supported for therapist-guided behavioural activation, not apps | Richards et al. 2016 (COBRA, *Lancet*); Ekers et al. 2014 | none |
 | Tiny first step (§4) | Mixed | Bandura & Schunk 1981; Netzer Turgeman & Pollak 2023 | none |
-| If-then plans | Mixed: supported generally and in children with ADHD; untested alone in adults with ADHD | Gollwitzer & Sheeran 2006; Gawrilow; Fuermaier et al. 2013 (adults with ADHD weakest at forming plans) | M4 drafts the plan for the person to accept |
+| If-then plans | Mixed. A plan that said how, when and where quieted an unfinished task; a plan held by the person alone did nothing in a careful later test; if-then plans seem to work for one-off acts more than habits | Gollwitzer & Sheeran 2006; Masicampo & Baumeister 2011; Gustavson & Miyake 2017; Fuermaier et al. 2013 | the tool holds the "when" (§5.1, N16) |
 | Done log (§4) | Mixed | Amabile & Kramer 2011; Mongrain & Anselmo-Matthews 2012; Scullin et al. 2018 | shown in the workday, not at bedtime |
-| Clean slate | Mixed | Dai, Milkman & Riis 2014; Beshears et al. 2021 | offered only after a bad stretch, never announced, reversible (§4) |
+| Clean slate | Mixed | Dai, Milkman & Riis 2014; Beshears et al. 2021 | offered on return after days away or on request, never announced, reversible (§4) |
 | Capture relieves worry (§5) | Mixed | Masicampo & Baumeister 2011 (no replication found); the Zeigarnik effect failed in Ghibellini & Meier 2025 | a light "first step?" later (§5) |
 | One low-friction inbox | No direct evidence | — | none; plausible from the above |
-| Old items set themselves down (R5) | No direct evidence | — | deadlines exempt (R5) |
-| Kinds sorted by trigger, events preferred to dates (§5.1) | Supported in principle; no study of task categories | Adult ADHD prospective memory: time-based impaired in every study, event-based much less (the 2014 adult study as cited in a 2018 *ADHD Attention Deficit and Hyperactivity Disorders* article); Gilbert 2022 on offloading intentions; Dodhia & Dismukes 2009 | Waiting, When and Agenda defined by their triggers |
+| Old items set themselves down (R5) | No direct evidence; behavioural activation theory warns that relief from avoidance keeps it going | — | deadlines exempt; items someone waits on are handed back (§4.5, D4) |
+| Kinds sorted by trigger (§5.1) | Mixed: the lab split between remembering at a time and at an event rests on one study of 50 adults; the largest study (367) found neither impaired; lab scores miss the everyday problem | Altgassen et al. 2014; Jylkkä et al. 2023; Hanssen et al. 2023; Gilbert 2022; Dodhia & Dismukes 2009 | kept as a bet; the tool holds the trigger and shows the cue (N16) |
 | Separate "waiting for" and "someday" lists | No evidence either way (Getting Things Done tradition, no trials) | — | Waiting kept, with a check-back; someday folded into Set down |
 | Admin kept apart from substantive work, and batched | No direct evidence | — | a mark, not a kind; used on low-capacity days |
 | Waiting on the team versus outside parties | The design's own inference | — | team items return in the 1:1 note |
 | Digital tools for adult ADHD | Low-quality evidence; no trial of a task app found | Schofield et al. 2026 scoping review | none |
+| Two levels written in advance (§4.4) | Uptake, not benefit: in the one adult ADHD trial of goal management, the main outcome did not beat usual care; small self-set goals with levels had the best uptake | Hanssen et al. 2023 | N17 |
+| A person in the loop (§4.7) | Weak: the short fortnightly call had the best uptake; unguided self-help users slipped back in one trial | Hanssen et al. 2023; Rozental et al. 2018 | N18, on request only |
+| Questions instead of drafts (§7.2.2) | Single studies: ownership is lost least with planning help, most with AI-written drafts; felt control carries ownership. No study tests drafts against blank pages for starting | Gero et al. 2026; Draxler et al. 2024 | M21 replaces M18 and L6 |
+| Time estimates from one's own history (§4.8) | Replicated in general samples; not studied in ADHD | Buehler, Griffin & Ross 1994 | N9, later |
+
+The full reading of these sources, with sample sizes and what was read in full, is in
+[research/FOCUS-FABLE-REVIEW.md](research/FOCUS-FABLE-REVIEW.md) §1–§2.
 
 The popular claim that refocusing after an interruption takes 23 minutes misreads Gloria Mark's work: it was the
 average time before people *returned* to an interrupted task, usually after doing others in between.
