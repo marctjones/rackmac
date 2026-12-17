@@ -259,7 +259,7 @@
 (test-case "the status bar names the Language"
   (with-pollen #t
     (define b (fresh! "◊h1{x}\n"))
-    (check-not-false (member "Pollen" (for*/list ([seg (in-list (status-segments))]
+    (check-not-false (member (mode-display-name (send b get-mode)) (for*/list ([seg (in-list (status-segments))]
                                                   [t (in-value ((status-segment-thunk seg)))]
                                                   #:when (string? t))
                                         t)))

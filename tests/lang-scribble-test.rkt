@@ -70,7 +70,7 @@
   (check-equal? (mode-display-name 'scribble-mode) "Scribble (old editor)")
   (check-regexp-match #rx"@" (mode-doc (find-mode 'scribble-mode)))
   (define b (fresh! "@title{x}\n"))
-  (check-not-false (member "Scribble" (status-texts))))
+  (check-not-false (member (mode-display-name (send b get-mode)) (status-texts)) "Scribble, on either editor"))
 
 ;; ---- coloring -----------------------------------------------------------------------------
 
