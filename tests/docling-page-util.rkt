@@ -61,7 +61,7 @@
 ;;   (replace-seg-at b pos [w])  the replace box (a table, a picture, a head) drawn for pos: a seg
 (require (only-in "../rackmac/text-engine/view.rkt" text-view%)
          (only-in "../rackmac/text-engine/layout.rkt" row-containing row-x-of row-segs seg-kind seg-from seg-to seg-x seg-w seg-font lay-wrap))
-(provide page-view x-of-pos replace-seg-at seg-x seg-w replace-seg-spec page-wrap-width)
+(provide page-view x-of-pos replace-seg-at seg-x seg-w seg-from seg-to replace-seg-spec page-wrap-width)
 ;; the width the page's text wraps at in that view
 (define (page-wrap-width b [w 900]) (lay-wrap (send (page-view b w) current-layout)))
 ;; a replace box is laid out as a 'fold seg whose font field holds its spec (layout.rkt)
@@ -83,3 +83,21 @@
   (for/first ([s (in-list (row-segs (row-containing L pos)))]
               #:when (and (eq? (seg-kind s) 'fold) (<= (seg-from s) pos) (< pos (seg-to s))))
     s))
+
+;; ---- rows: where the view puts the page's lines ----------------------------------------------------
+;;   (page-rows b [w])          every row, top to bottom: (vector row y), y its top in px
+;;   (row-at b pos [w])         the (vector row y) of the row pos is on
+;;   (text-top b pos [w])       the top of the text band of pos's row (below the space above it)
+;;   (text-bottom b pos [w])    its bottom
+;;   (row-starts b [w])         each row's first position: the page's line breaks
+(require (only-in "../rackmac/text-engine/layout.rkt" rows-from row-start row-next row-h row-text-h row-above row-lines))
+(provide page-rows row-at text-top text-bottom row-starts row-start row-h row-text-h row-above row-lines)
+(define (page-rows b [w 900])
+  (define L (send (page-view b w) current-layout))
+  (let loop ([rs (rows-from L 0 1000000)] [y 0] [acc '()])
+    (if (null? rs) (reverse acc) (loop (cdr rs) (+ y (row-h (car rs))) (cons (vector (car rs) y) acc)))))
+(define (row-at b pos [w 900])
+  (for/last ([v (in-list (page-rows b w))] #:when (<= (row-start (vector-ref v 0)) pos)) v))
+(define (text-top b pos [w 900]) (let ([v (row-at b pos w)]) (+ (vector-ref v 1) (row-above (vector-ref v 0)))))
+(define (text-bottom b pos [w 900]) (let ([v (row-at b pos w)]) (+ (text-top b pos w) (row-text-h (vector-ref v 0)))))
+(define (row-starts b [w 900]) (for/list ([v (in-list (page-rows b w))]) (row-start (vector-ref v 0))))

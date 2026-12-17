@@ -19,7 +19,7 @@
          (only-in "../docling-table.rkt" table-box draw-table!)
          (only-in "../docling-picture.rkt" picture-source max-picture-width)
          (only-in "../hook.rkt" run-hook)
-         (only-in "../editor.rkt" current-buffer))
+         (only-in "../editor.rkt" current-buffer) (only-in "document.rkt" engine-document-of))
 (provide picture-box kv-lines)
 
 (define (font-of ctx ts)
@@ -139,11 +139,15 @@
              (when (pair? (cdr parts))
                (define-values (lw lh ld la) (text-extent g (car parts) f))
                (draw-text! g (cadr parts) (+ x 8) (+ y 8 lh) f (token 'accent)))]))
- ;; a PDF's picture with no image: its source page (lang-docling.rkt answers the hook)
+ ;; a PDF's picture with no image: the caret on it, then its source page (lang-docling.rkt answers the
+ ;; hook, which follows the caret)
  #:click (lambda (spec from to s)
            (when (vector-ref spec 6)
              (define b (current-buffer))
-             (when b (run-hook 'docling-show-source-page b)))
+             (define d (and b (engine-document-of b)))
+             (when d
+               (send d set-position from)
+               (run-hook 'docling-show-source-page b)))
            #f))
 
 ;; ---- key-value regions ---------------------------------------------------------------------------------
@@ -189,6 +193,11 @@
             (draw-text! g (car l) (+ x kv-pad (caddr l)) (+ y kv-pad (* k lh)) (if (cadr l) b f) (token (cadddr l)))))
  ;; a click opens or closes the list: the unit's spec changes (no text, no undo step)
  #:click (lambda (spec from to s)
+           ;; [from, to) may start at the item's head (one replace with it): toggle the float's own unit
+           (define u (for/first ([u (in-list (state-units-list s))]
+                                 #:when (and (dl-float? (caddr u)) (<= from (car u)) (<= (cadr u) to)
+                                             (eq? (vector-ref (dl-float-spec (caddr u)) 0) 'dl-kv)))
+                       u))
            (define open (vector-copy spec))
            (vector-set! open 4 (not (vector-ref spec 4)))
-           (list (effect page-effect (list 'add (list (list from to (dl-float (vector->immutable-vector open)))))))))
+           (and u (list (effect page-effect (list 'add (list (list (car u) (cadr u) (dl-float (vector->immutable-vector open))))))))))
