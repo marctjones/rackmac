@@ -106,7 +106,11 @@
     (define pending #f)
     (define group-changes '())
     (define flushing? #f)
-    (define flushed-tr #f)             ; the transaction the group's end committed (after the filters)
+    ;; while a group's end is dispatched: its edits (as group-changes, oldest first), their composition,
+    ;; and whether it committed (on-change ran)
+    (define flush-applied '())
+    (define flush-cs #f)
+    (define flush-committed? #f)
     ;; Procedures called with each change set applied to the text, in order: each edit of a group
     ;; as it is made (not the group's one transaction), each other transaction as it commits. The
     ;; seam's markers map through these (buffer-api.rkt), so they move exactly as on text%.
@@ -305,7 +309,7 @@
 
     ;; ---- after every change ----
     (define (on-change old new tr)
-      (when flushing? (set! flushed-tr tr))
+      (when flushing? (group-committed! tr))
       (when (and (transaction-doc-changed? tr) (not flushing?)) (tell-changes! (transaction-changes tr)))
       (when (transaction-doc-changed? tr)
         ;; typing joined to the step that was saved changes the text but not the step: the saved
@@ -318,6 +322,17 @@
         (run-hook 'text-changed tab))
       (run-hook 'status-changed))
     (doc-watch! sd on-change)
+    ;; The group's end committed tr. The changes watchers heard of each of its edits as it was made; if
+    ;; a filter rewrote it, they are told the edits' inverses, then what was committed. Here, before
+    ;; 'text-changed runs, since the comment anchors are carried on it (annotations.rkt).
+    (define (group-committed! tr)
+      (set! flush-committed? #t)
+      (define done (transaction-changes tr))
+      (unless (equal? done flush-cs)
+        (untell-group!)
+        (unless (changes-empty? done) (tell-changes! done))))
+    (define (untell-group!)
+      (for ([a (in-list (reverse flush-applied))]) (tell-changes! (changes-invert (car a) (cdr a)))))
     (define (edit-allowed?)
       (define why (edit-refusal))
       (when why (message "~a" why))
@@ -379,7 +394,7 @@
             (set-field-effect f v)))
         (set! group-fields '())
         (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext) (null? fields))
-          (set! flushing? #t) (set! flushed-tr #f)
+          (set! flushing? #t) (set! flush-applied applied) (set! flush-cs cs) (set! flush-committed? #f)
           (define echoes echo-count)
           (define new
             (dynamic-wind void
@@ -390,12 +405,9 @@
                                                                                   fields)
                                                                 #:annotations (list (cons user-event-annotation 'input)))))
                           (lambda () (set! flushing? #f))))
-          (define done (and new flushed-tr (transaction-changes flushed-tr)))
-          (set! flushed-tr #f)
-          (unless (and done (equal? done cs))
-            (when (pair? applied)
-              (for ([a (in-list (reverse applied))]) (tell-changes! (changes-invert (car a) (cdr a)))))
-            (when (and done (not (changes-empty? done))) (tell-changes! done)))
+          ;; refused: nothing changed, so the watchers are told each edit's inverse
+          (unless flush-committed? (untell-group!))
+          (set! flush-applied '()) (set! flush-cs #f)
           ;; refused: say so, unless what refused it already said why (the guard, an extension's filter)
           (unless new
             (cond

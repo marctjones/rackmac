@@ -168,6 +168,10 @@
 (test-case "a filter rewrites an edit: the text, the caret and the markers follow the rewrite"
   (define b (tab "say it here"))
   (define m (make-marker 7 b))                        ; before "here"
+  (define c (new-comment! b 7 11 "Where?"))            ; on "here"
+  (define (c-range)
+    (define-values (s e) (annotation-range (find-annotation b (annotation-id c))))
+    (cons s e))
   (set-buffer-selection! 3 3 b)
   (add-transaction-filter! 'test-dashes dashes)
   (dynamic-wind
@@ -182,7 +186,8 @@
       (lambda ()
         (call-with-edit-group (lambda () (replace-range! 0 0 "--" b) (replace-range! 2 2 "a " b)) b)
         (check-equal? (text b) "—a say — it here")
-        (check-equal? (marker-position m) 12 "a group's rewrite: the edits taken back, then the rewrite told")))
+        (check-equal? (marker-position m) 12 "a group's rewrite: the edits taken back, then the rewrite told")
+        (check-equal? (c-range) '(12 . 16) "the comment's anchor too, at once: no edit after the group")))
      (send (buffer-document b) undo)
      (check-equal? (text b) "say — it here" "one undo step"))
    (lambda () (remove-transaction-filter! 'test-dashes)))
