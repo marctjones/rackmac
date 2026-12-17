@@ -19,9 +19,9 @@
   #:when markdown-text?
   (message "Format > Heading 1, Heading 2, Heading 3 or Body Text; or the toolbar's Heading button."))
 
-;; The formatting buttons, for a note in text% and in the text engine alike (G3: the commands read
-;; the note through rackmac/api). Export and the view toggle are text%'s alone for now: the engine
-;; has one view, and exporting from it is G1's.
+;; The formatting buttons, Export and the view toggle, for a note in text% and in the text engine
+;; alike: the commands read the note through rackmac/api (G3), PDF export draws an engine tab's own
+;; state (G1), and the view toggle switches the engine's view field (md-view.rkt).
 (for ([mode (in-list '(markdown-mode markdown-engine-mode))])
   (add-toolbar-item! 'toggle-bold #:group 'format #:mode mode #:edits? #t #:label "B")
   (add-toolbar-item! 'toggle-italic #:group 'format #:mode mode #:edits? #t #:label "I")
@@ -39,6 +39,7 @@
   #:when markdown-document?
   (message "File > Export to Word… or Export as PDF…; or the toolbar's Export button."))
 
-(add-toolbar-item! 'export-menu #:group 'format #:mode 'markdown-mode
-                    #:items '(export-word export-pdf) #:label "⇪▾")
-(add-toolbar-item! 'toggle-markdown-view #:group 'format #:mode 'markdown-mode)
+(for ([mode (in-list '(markdown-mode markdown-engine-mode))])
+  (add-toolbar-item! 'export-menu #:group 'format #:mode mode
+                     #:items '(export-word export-pdf) #:label "⇪▾")
+  (add-toolbar-item! 'toggle-markdown-view #:group 'format #:mode mode))

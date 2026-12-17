@@ -6,10 +6,11 @@
 (require racket/class "command.rkt" "editor.rkt" "hook.rkt" "md-view.rkt" "document-kind.rkt")
 (provide markdown-document? markdown-editable? markdown-text? markdown-text-editable?)
 
-;; markdown-document? is the mode alone (hooks ask it of buffers that are not showing); the menus ask
+;; markdown-document? is the mode alone, on either editor (hooks ask it of buffers that are not
+;; showing; md-view.rkt's set-markdown-view! switches text% or the engine); the menus ask
 ;; markdown-note? (a note is on screen) and markdown-editable? (and can be changed): document-kind.rkt.
 ;; These three are the text% note's: its two views, its folds and its snips.
-(define (markdown-document? [b (current-buffer)]) (eq? (send b get-mode) 'markdown-mode))
+(define (markdown-document? [b (current-buffer)]) (and (memq (send b get-mode) '(markdown-mode markdown-engine-mode)) #t))
 (define (markdown-editable?) (and (markdown-note?) (editable-document?)))
 
 ;; markdown-text? is a note on either engine: Markdown in text%, or lang-markdown-engine.rkt's

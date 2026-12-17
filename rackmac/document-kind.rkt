@@ -44,7 +44,9 @@
 (define (in-chain? sym [b (current-buffer)])
   (and (memq sym (map mode-name (mode-chain (mode-of b)))) #t))
 
-(define (markdown-note? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'markdown-mode)))
+;; A Markdown note on either editor: text%'s markdown-mode, or the engine's (lang-markdown-engine.rkt).
+(define (markdown-note? [b (current-buffer)])
+  (and (document-open?) (memq (mode-of b) '(markdown-mode markdown-engine-mode)) #t))
 (define (docx-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docx-mode)))
 (define (table-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'table-mode)))
 (define (docling-page? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docling-mode)))

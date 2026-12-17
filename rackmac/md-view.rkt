@@ -13,10 +13,13 @@
 ;; No editor.rkt here: modes.rkt requires this module, and editor.rkt requires modes.rkt. The
 ;; command, the status segment and the per-document memory's hooks are in md-view-commands.rkt.
 (require racket/class
-         "md-style.rkt" "highlight.rkt" "hook.rkt" "settings.rkt" "library/recents.rkt")
+         "md-style.rkt" "highlight.rkt" "hook.rkt" "settings.rkt" "library/recents.rkt"
+         ;; a note in the engine: its view is a field of its state (md-engine-styles.rkt)
+         "text-engine/md-engine-view.rkt" (only-in "buffer.rkt" large-file-threshold))
 (provide markdown-view set-markdown-view! markdown-view-label
          markdown-highlight! markdown-view-enable! markdown-view-disable!
-         view-memory-enabled? enable-markdown-view-memory! remember-markdown-view!)
+         view-memory-enabled? enable-markdown-view-memory! remember-markdown-view!
+         markdown-engine-view-open!)
 
 (define views '(formatted source))
 
@@ -48,9 +51,9 @@
 
 (define (markdown-view b) (send b local-ref 'markdown-view 'formatted))
 
-;; What the status segment shows: #f for documents that are not Markdown.
+;; What the status segment shows: #f for documents that are not Markdown (text% or the engine).
 (define (markdown-view-label b)
-  (and (eq? (send b get-mode) 'markdown-mode)
+  (and (memq (send b get-mode) '(markdown-mode markdown-engine-mode))
        (if (eq? (markdown-view b) 'source) "Markdown" "Formatted")))
 
 (define shadowed '(document-style restyle-edit restyle-flush center-measure))
@@ -76,6 +79,20 @@
   (send b local-set! 'markdown-view view)
   (apply-view-locals! b view))
 
+;; A Markdown note in the engine, once its document is attached (lang-markdown-engine.rkt's load and
+;; new-tab): the same choice as markdown-view-enable!, set on the engine's view field. Source there is
+;; the engine's own decoration set (md-engine-styles.rkt); no text% locals are shadowed.
+(define (markdown-engine-view-open! b)
+  (define d (engine-markdown-note b))
+  (when d
+    (define view
+      (cond [(memq (send b local-ref 'markdown-view #f) views) => car]
+            [(> (engine-markdown-length d) (large-file-threshold)) 'source]
+            [(remembered-view b)]
+            [else (setting-ref 'markdown-default-view)]))
+    (send b local-set! 'markdown-view view)
+    (set-engine-markdown-view! d view)))
+
 ;; markdown-mode's #:on-disable: another Language takes over.
 (define (markdown-view-disable! b)
   (apply-view-locals! b 'formatted)
@@ -94,6 +111,16 @@
 ;; view is asking for it to be drawn.
 (define (set-markdown-view! b view)
   (unless (memq view views) (raise-argument-error 'set-markdown-view! "(or/c 'formatted 'source)" view))
+  (define d (engine-markdown-note b))
+  (cond
+    [d (unless (eq? view (markdown-view b))
+         (send b local-set! 'markdown-view view)
+         (set-engine-markdown-view! d view)
+         (remember-markdown-view! b)
+         (run-hook 'markdown-view-changed b))]
+    [else (set-text%-markdown-view! b view)]))
+
+(define (set-text%-markdown-view! b view)
   (unless (eq? view (markdown-view b))
     (define s (send b get-start-position))
     (define e (send b get-end-position))
