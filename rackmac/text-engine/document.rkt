@@ -539,8 +539,21 @@
     (define (deactivate-view! v s)
       (define mode (view-mode-of s))
       (hash-set! view-modes v mode)
-      (send v deactivate! (editor-state-selection s)
-            (and mode (lambda (s2) (if (eq? (view-mode-of s2) mode) s2 (apply-transaction s2 (md-view-transaction s2 mode)))))))
+      (send v deactivate! (editor-state-selection s) (and mode (markdown-deriver mode))))
+    ;; What an inactive Markdown pane draws, for a shared state s and its own selection sel: s in its
+    ;; own view (Formatted or Source), with sel, so what follows the caret (the inline markup shown
+    ;; around it) follows its own. The view is applied again only when s changed more than what
+    ;; follows the selection (the text, or a decoration set other than the inline one): a caret
+    ;; moved in the active pane costs the inline field's update, not a restyle of the note.
+    (define (markdown-deriver mode)
+      (define base-of #f) (define base #f)
+      (define (sets s) (for/list ([p (in-list (state-decorations s))] #:unless (eq? (car p) 'md-inline)) (cdr p)))
+      (lambda (s sel)
+        (unless (and base-of (eq? (editor-state-text s) (editor-state-text base-of))
+                     (andmap eq? (sets s) (sets base-of)))
+          (set! base (if (eq? (view-mode-of s) mode) s (apply-transaction s (md-view-transaction s mode))))
+          (set! base-of s))
+        (apply-transaction base (make-transaction base #:selection sel))))
     ;; Draws the text on dc a page at a time (view.rkt's paint-state-pages!), each page w by h with
     ;; margin m on every side, in the print font and dark ink, as this document's view would show it:
     ;; Markdown's styles, checkboxes and pictures too. The number of pages. For Print and Export as PDF.
