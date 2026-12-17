@@ -13,10 +13,16 @@
 ;;
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'markdown.
-(require "mode.rkt" "settings.rkt" "lang-plain-text.rkt"
+;;
+;; Markdown's editing commands (Enter and Tab in lists and tables, the Format menu and toolbar,
+;; Promote/Demote and Move Section) read and edit the note through rackmac/api, so they run here as
+;; in text% (G3): this Language binds the keys markdown-mode binds, and names the same `link-at`.
+(require "mode.rkt" "settings.rkt" "lang-plain-text.rkt" "keymap.rkt"
+         (only-in "md-doc.rkt" current-md-document)
+         (only-in "md-links.rkt" link-target-at)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "recovery.rkt" register-backup-restorer!)
-         (only-in "modes.rkt")                            ; text-mode and markdown-mode are defined there
+         (only-in "modes.rkt" markdown-key-pairs)         ; text-mode and markdown-mode are defined there
          (only-in "text-engine/structure.rkt" register-structure-provider! markdown-structure-provider))
 (provide markdown-engine-mode-name)
 
@@ -42,5 +48,8 @@
 (define-mode markdown-engine-mode
   #:label "Markdown (new engine)"
   #:parent 'text-mode
+  #:keymap (make-keymap/pairs 'markdown-engine-mode markdown-key-pairs)
+  ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
+  #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos))))
   #:codec (codec load! engine-save)
   #:doc "Markdown notes in Rackmac's own text engine (a preview). Chosen for Markdown files when the setting text-engine-markdown is on.")

@@ -4,8 +4,10 @@
 ;; Mark Done. Office shortcuts; toggle semantics on the selection or the word at the caret,
 ;; computed by rackmac-markdown/edits.rkt and applied as one undo step (md-doc.rkt). They work
 ;; the same in the Formatted and Markdown Source views (md-doc.rkt's `current-md-document`), and
-;; only apply to prose documents (`#:when markdown-editable?`), which is also what shows the
-;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!).
+;; only apply to prose documents (`#:when markdown-text-editable?`), which is also what shows the
+;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!). They read and edit
+;; the note through rackmac/api (md-doc.rkt), so they work the same on a note in text% and in the
+;; text engine (G3; markdown-text-editable?).
 (require racket/class "buffer-api.rkt"
          racket/string
          "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-checkbox.rkt" "document-kind.rkt" "frame.rkt"
@@ -18,7 +20,7 @@
 ;; 'strong 'emph 'strike or 'link; Bold, Italic, Strikethrough and Insert Link run it there.
 (define (inline-formatter [b (current-buffer)]) (send b local-ref 'inline-format #f))
 (define (has-formatting? [b (current-buffer)])
-  (and (document-open?) (or (markdown-document? b) (inline-formatter b)) #t))
+  (and (document-open?) (or (markdown-text? b) (inline-formatter b)) #t))
 (define (formattable? [b (current-buffer)]) (and (has-formatting? b) (editable-document?)))
 ;; The Format menu belongs to documents that have formatting: it stays on the bar, dimmed, while one of
 ;; them is read-only, and is off it for plain text, code, a .docx and the start screen (UI-DESIGN §2.10).
@@ -28,7 +30,7 @@
   (define b (current-buffer))
   (cond
     [(inline-formatter b) => (lambda (f) (f b kind))]
-    [(markdown-document? b)
+    [(markdown-text? b)
     (define-values (s e) (selection-range b))
     (define-values (edits ns ne) (toggle-emphasis-edits (current-md-document b) s e kind))
     (apply-md-edits! b edits)
@@ -52,7 +54,7 @@
   #:title "Inline Code" #:menu "Format" #:menu-order 12 #:keys ("Shift-Mod-c")
   #:aliases ("inline code" "code span" "code formatting")
   #:help "Format the selection, or the word at the cursor, as inline code."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (toggle-emphasis! 'code))
 
 (define-command (toggle-strikethrough)
@@ -102,14 +104,14 @@
   #:when formattable?
   (define b (current-buffer))
   (when (inline-formatter b) ((inline-formatter b) b 'link))
-  (when (and (markdown-document? b) (not (inline-formatter b)))
+  (when (and (markdown-text? b) (not (inline-formatter b)))
     (define-values (s e) (selection-range b))
     (define l (link-around (current-md-document b) s e))
     (cond
       [l (define r (link-edit-range l))
          (set-buffer-selection! (car r) (cdr r) b)]
       [else
-       (define label (send b document-text s e))
+       (define label (buffer-substring s e b))
        (apply-md-edits! b (list (edit s e (string-append "[" label "](" ")"))))
        (define caret (+ s (string-length label) 3))     ; after "[label](" -- inside the empty URL
        (set-buffer-selection! caret caret b)])))
@@ -150,9 +152,9 @@
   #:title "Insert Horizontal Rule" #:menu "Format" #:menu-order 21
   #:aliases ("horizontal rule" "horizontal line" "divider" "separator line" "thematic break")
   #:help "Insert a horizontal rule (a line across the page) below the current line."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (markdown-text? b)
     (define start (insert-block! b "---"))
     (define caret (+ start 4))              ; the start of the blank line after the rule
     (set-buffer-selection! caret caret b)))
@@ -163,9 +165,9 @@
   #:title "Insert Table" #:menu "Format" #:menu-order 22
   #:aliases ("insert table" "new table" "add table" "table")
   #:help "Insert a two-column table below the current line, with the first heading selected."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (markdown-text? b)
     (define start (insert-block! b table-template))
     (set-buffer-selection! (+ start 2) (+ start 10) b)))   ; "Column 1" selected: typing names it
 
@@ -173,7 +175,7 @@
 
 (define (set-heading! level)
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (markdown-text? b)
     (define-values (s e) (selection-range b))
     (define edits (set-heading-level-edits (current-md-document b) s e level))
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
@@ -184,35 +186,35 @@
   #:title "Heading 1" #:menu "Format" #:menu-order 30 #:keys/mac ("Mod-Alt-1")
   #:aliases ("heading 1" "heading one" "h1")
   #:help "Make the current paragraph a level 1 heading."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (set-heading! 1))
 
 (define-command (heading-2)
   #:title "Heading 2" #:menu "Format" #:menu-order 31 #:keys/mac ("Mod-Alt-2")
   #:aliases ("heading 2" "heading two" "h2")
   #:help "Make the current paragraph a level 2 heading."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (set-heading! 2))
 
 (define-command (heading-3)
   #:title "Heading 3" #:menu "Format" #:menu-order 32 #:keys/mac ("Mod-Alt-3")
   #:aliases ("heading 3" "heading three" "h3")
   #:help "Make the current paragraph a level 3 heading."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (set-heading! 3))
 
 (define-command (body-text)
   #:title "Body Text" #:menu "Format" #:menu-order 33 #:keys/mac ("Mod-Alt-0")
   #:aliases ("body text" "normal text" "paragraph text" "remove heading")
   #:help "Make the current paragraph plain body text."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (set-heading! 0))
 
 ;; ---- lists and quote -------------------------------------------------------------------------
 
 (define (toggle-list! kind)
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (markdown-text? b)
     (define-values (s e) (selection-range b))
     (define edits (toggle-list-edits (current-md-document b) s e kind))
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
@@ -223,30 +225,30 @@
   #:title "Bulleted List" #:menu "Format" #:menu-order 40 #:keys ("Shift-Mod-8")
   #:aliases ("bulleted list" "bullet list" "bullets")
   #:help "Make the selected lines a bulleted list, or plain paragraphs again."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (toggle-list! 'bullet))
 
 (define-command (toggle-numbered-list)
   #:title "Numbered List" #:menu "Format" #:menu-order 41 #:keys ("Shift-Mod-7")
   #:aliases ("numbered list" "ordered list" "numbering")
   #:help "Make the selected lines a numbered list, or plain paragraphs again."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (toggle-list! 'ordered))
 
 (define-command (toggle-checklist)
   #:title "Checklist" #:menu "Format" #:menu-order 42 #:icon "checklist" #:keys ("Shift-Mod-l")
   #:aliases ("checklist" "to-do list" "task list" "checkbox list")
   #:help "Make the selected lines a checklist, or plain paragraphs again."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (toggle-list! 'task))
 
 (define-command (toggle-quote)
   #:title "Quote" #:menu "Format" #:menu-order 43 #:keys ("Shift-Mod-9")
   #:aliases ("quote" "block quote" "blockquote")
   #:help "Quote the selected lines, or remove one level of quoting."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (markdown-text? b)
     (define-values (s e) (selection-range b))
     (define edits (toggle-quote-edits (current-md-document b) s e))
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
@@ -262,15 +264,18 @@
   #:title "Mark Done" #:menu "Format" #:menu-order 50 #:icon "check" #:keys ("Shift-Mod-u")
   #:aliases ("mark done" "toggle checkbox" "check off" "mark complete" "cycle heading state")
   #:help "Toggle the checkbox of the current list item, or cycle the keyword of the current heading."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
-  (when (markdown-document? b)
+  (when (markdown-text? b)
     (define pos (buffer-selection-start b))
     (define doc (current-md-document b))
     (define edits
-      (if (heading-line-at? doc pos)
-          (let ([es (cycle-heading-keyword-edits doc pos)]) (apply-md-edits! b es) es)
-          (toggle-task-at! b pos)))                     ; the checkbox click's path too (#293)
+      (cond
+        [(heading-line-at? doc pos)
+         (let ([es (cycle-heading-keyword-edits doc pos)]) (apply-md-edits! b es) es)]
+        [(markdown-document? b) (toggle-task-at! b pos)]  ; text%: the checkbox click's path too (#293)
+        [else                                              ; the engine: a checkbox is a decoration, not a snip
+         (let ([es (toggle-task-edits doc pos)]) (apply-md-edits! b es) es)]))
     (define np (map-position edits pos 'after))
     (set-buffer-selection! np np b)))
 

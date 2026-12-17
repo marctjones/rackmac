@@ -17,13 +17,11 @@
 ;; section's text is one text-replacement edit. Both are applied through buffer-api.rkt's
 ;; replace-range! inside one call-with-edit-group, one undo step on either engine.
 ;;
-;; The commands run on a tab whose structure is Markdown's. Today that is a Markdown note on text%
-;; (the menus and keys are Markdown's, behind markdown-editable?); an engine tab whose Language has
-;; Markdown's structure provider gets the same results from move-section! and retarget-headings!,
-;; and their gates follow when Markdown opens in the engine (Wave F).
+;; The commands run on a tab whose structure is Markdown's: a Markdown note on text% or in the text
+;; engine (behind markdown-text-editable?; G3), whose Languages bind the same keys.
 (require racket/class "buffer-api.rkt"
          racket/list
-         "command.rkt" "editor.rkt" "md-view-commands.rkt" "md-outline.rkt"
+         "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-outline.rkt"
          "../rackmac-markdown/main.rkt")
 (provide markdown-structure move-section! retarget-headings!)
 
@@ -37,15 +35,6 @@
 (define (structure->outline st)
   (for/list ([h (in-list (structure-outline st))])
     (outline-heading (structure-heading-level h) (structure-heading-from h) (structure-heading-to h))))
-
-;; Applies `edits` (sorted, non-overlapping, offsets into the old text) as one undo step: last
-;; first, so earlier offsets stay valid.
-(define (apply-edits! b edits)
-  (call-with-edit-group
-   (lambda ()
-     (for ([e (in-list (reverse edits))])
-       (replace-range! (edit-start e) (edit-end e) (edit-text e) b)))
-   b))
 
 ;; ---- caret/selection -> heading(s) -------------------------------------------------------------
 
@@ -101,20 +90,20 @@
     [else
      (define-values (s e) (buffer-selection b))
      (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
-     (apply-edits! b edits)
+     (apply-md-edits! b edits)
      (set-buffer-selection! ns (max ns ne) b)]))
 
 (define-command (promote-heading)
   #:title "Promote Heading" #:aliases ("promote heading" "outdent heading" "heading level up")
   #:help "Decrease the heading's level by one, or the editor's normal Outdent Lines elsewhere."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
   (if (markdown-structure b) (retarget-headings! b -1 'outdent-lines) (run-command 'outdent-lines)))
 
 (define-command (demote-heading)
   #:title "Demote Heading" #:aliases ("demote heading" "indent heading" "heading level down")
   #:help "Increase the heading's level by one, or the editor's normal Indent Lines elsewhere."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
   (if (markdown-structure b) (retarget-headings! b 1 'indent-lines) (run-command 'indent-lines)))
 
@@ -150,19 +139,19 @@
        (define after-text (if (regexp-match? #rx"\n$" after-raw) after-raw (string-append after-raw "\n")))
        (define delta (- pos h-start))                  ; caret's offset within h's own text
        (define new-caret (if (eq? dir 'up) (+ region-start delta) (+ region-start (string-length after-text) delta)))
-       (apply-edits! b (list (edit region-start region-end (string-append after-text before-text))))
+       (apply-md-edits! b (list (edit region-start region-end (string-append after-text before-text))))
        (set-buffer-selection! new-caret new-caret b))]))
 
 (define-command (move-section-up)
   #:title "Move Section Up" #:aliases ("move section up" "move heading up")
   #:help "Move this heading and its section above the previous one, or the editor's normal Move Line Up elsewhere."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
   (if (markdown-structure b) (move-section! b 'up 'move-line-up) (run-command 'move-line-up)))
 
 (define-command (move-section-down)
   #:title "Move Section Down" #:aliases ("move section down" "move heading down")
   #:help "Move this heading and its section below the next one, or the editor's normal Move Line Down elsewhere."
-  #:when markdown-editable?
+  #:when markdown-text-editable?
   (define b (current-buffer))
   (if (markdown-structure b) (move-section! b 'down 'move-line-down) (run-command 'move-line-down)))

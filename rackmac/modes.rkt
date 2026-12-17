@@ -2,7 +2,7 @@
 ;; Built-in modes. Every one uses the same public define-mode that user code gets.
 (require "mode.rkt" "keymap.rkt" "highlight.rkt" "md-style.rkt" "md-view.rkt" "md-links.rkt" "md-checkbox.rkt" "ui/layout.rkt"
          "md-strike.rkt")   ; ~~strike~~ through the shared painter (strike.rkt)
-(provide code-keymap)
+(provide code-keymap markdown-key-pairs)
 
 (define-mode text-mode
   #:label "Plain Text"
@@ -40,15 +40,16 @@
 ;; table-enter take "Tab"/"Shift-Tab"/"Enter" here instead of md-lists.rkt's own markdown-indent/
 ;; markdown-outdent/markdown-enter, and fall through BY NAME to those exactly when the caret is
 ;; not inside a pipe table, so list behavior is unchanged.
-(define markdown-keymap
-  (make-keymap/pairs 'markdown-mode
-                     (list (cons "Enter" 'table-enter)
-                           (cons "Tab" 'table-tab)
-                           (cons "Shift-Tab" 'table-shift-tab)
-                           (cons "Mod-[" 'promote-heading)
-                           (cons "Mod-]" 'demote-heading)
-                           (cons "Alt-Up" 'move-section-up)
-                           (cons "Alt-Down" 'move-section-down))))
+;; lang-markdown-engine.rkt binds the same pairs for a note in the text engine (G3).
+(define markdown-key-pairs
+  (list (cons "Enter" 'table-enter)
+        (cons "Tab" 'table-tab)
+        (cons "Shift-Tab" 'table-shift-tab)
+        (cons "Mod-[" 'promote-heading)
+        (cons "Mod-]" 'demote-heading)
+        (cons "Alt-Up" 'move-section-up)
+        (cons "Alt-Down" 'move-section-down)))
+(define markdown-keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs))
 
 ;; Two views of one document (md-view.rkt, #269): Formatted, styled from the Markdown parser and
 ;; restyled per edit (md-style.rkt); Markdown Source, the regex coloring on the mono style.
