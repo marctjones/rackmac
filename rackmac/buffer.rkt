@@ -15,9 +15,11 @@
 (define (set-plain-text-claimer! proc) (set! plain-text-claimer proc))
 ;; The same for a file another Language claims without a codec of its own: (path mode -> mode name
 ;; or #f). Markdown in the engine sets it while its preference is on (lang-markdown-engine.rkt;
-;; TEXT-ENGINE-DESIGN §8, Phase 4, F0).
-(define engine-claimer (lambda (path mode) #f))
-(define (set-engine-claimer! proc) (set! engine-claimer proc))
+;; TEXT-ENGINE-DESIGN §8, Phase 4, F0); the code Languages too (lang-code-engine.rkt, E1). Each engine
+;; Language adds its own; the first that answers wins.
+(define engine-claimers '())
+(define (set-engine-claimer! proc) (unless (memq proc engine-claimers) (set! engine-claimers (append engine-claimers (list proc)))))
+(define (engine-claimer path mode) (for/or ([c (in-list engine-claimers)]) (c path mode)))
 ;; The engine Language that takes a file of Language mode0 at path, or #f: what load-path! asks, and
 ;; what editor.rkt's open-file! asks for a file that does not exist yet.
 (define (claimed-engine-mode path mode0)
