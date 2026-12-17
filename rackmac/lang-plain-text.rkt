@@ -41,7 +41,7 @@
 (define-setting text-engine-plain-text
   #:contract boolean? #:default (engine-default) #:category "Experimental"
   #:label "Open plain text in the new text engine"
-  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view (on by default). Find's highlights and spell check do not work there yet. Applies to files opened after it is changed.")
+  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view (on by default). Applies to files opened after it is changed.")
 
 ;; Which Language opens plain text: this one while the preference is on.
 (set-plain-text-claimer!

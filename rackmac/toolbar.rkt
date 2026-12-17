@@ -105,9 +105,16 @@
 (define (toolbar-items-for mode-name #:document? [document? #t] #:read-only? [read-only? #f])
   (define chain (map mode-name* (mode-chain mode-name)))
   (define (applies? mode) (or (not mode) (memq mode chain)))
+  ;; The person's own entries may name the text% Language an engine one replaces (mode.rkt's
+  ;; share-user-entries!): a button added for markdown-mode shows in an engine note, and one hidden
+  ;; for markdown-mode is hidden there. The built-in items keep to the chain above.
+  (define user-chain (append* (for/list ([n (in-list chain)])
+                                (let ([t (mode-user-twin n)]) (if t (list n t) (list n))))))
+  (define (applies-to-user? mode) (or (not mode) (memq mode user-chain)))
   (define (hidden? command mode)
     (for/or ([h (in-list layout-hidden)])
-      (and (eq? (car h) command) (or (not (cdr h)) (eq? (cdr h) mode)))))
+      (and (eq? (car h) command)
+           (or (not (cdr h)) (eq? (cdr h) mode) (and mode (eq? (cdr h) (mode-user-twin mode)))))))
   (define registered
     (filter (lambda (x) (and (applies? (toolbar-item-mode x))
                              (or document? (not (toolbar-item-document? x)))
@@ -119,7 +126,7 @@
   (define added
     (if document?
         (for/fold ([acc '()] #:result (reverse acc)) ([a (in-list layout-added)])
-          (if (or (not (applies? (cdr a)))
+          (if (or (not (applies-to-user? (cdr a)))
                   (and read-only? (edits-command? (car a)))
                   (memq (car a) (map toolbar-item-command registered))
                   (memq (car a) (map toolbar-item-command acc)))

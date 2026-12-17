@@ -9,7 +9,8 @@
          "../rackmac/toolbar-file.rkt" "../rackmac/toolbar.rkt" "../rackmac/settings/grammar.rkt"
          "../rackmac/toolbar/shape.rkt" "../rackmac/owner.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt"
-         "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt")
+         "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt"
+         "../rackmac/md-toolbar.rkt" (only-in "../rackmac/lang-markdown-engine.rkt"))
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))
 (define (shown-commands [mode 'text-mode] #:document? [document? #t])
@@ -99,3 +100,17 @@
   (parameterize ([ask-toolbar-command (lambda () 'redo)]) (run-command 'add-to-toolbar))
   (check-not-false (memq 'redo (shown-commands)) "adding a hidden button shows it again")
   (check-false (regexp-match? #rx"redo" (file->string (toolbar-file-path)))))
+
+;; A person's toolbar.rkt names markdown-mode for notes; an engine note (markdown-engine-mode) follows
+;; it (mode.rkt's share-user-entries!), while the built-in items keep to their own Language.
+(test-case "entries for markdown-mode apply to an engine note; built-in buttons are not doubled"
+  (define (count c mode) (length (filter (lambda (x) (eq? x c)) (shown-commands mode))))
+  (check-equal? (count 'toggle-bold 'markdown-engine-mode) 1 "the engine's own button, once")
+  (set-toolbar-layout! '((insert-date . markdown-mode)) '((toggle-italic . markdown-mode)))
+  (check-not-false (memq 'insert-date (shown-commands 'markdown-engine-mode)) "added for markdown-mode")
+  (check-false (memq 'toggle-italic (shown-commands 'markdown-engine-mode)) "hidden for markdown-mode")
+  (check-equal? (count 'toggle-bold 'markdown-engine-mode) 1)
+  (check-false (memq 'insert-date (shown-commands 'plain-text-engine-mode)) "not in plain text")
+  (set-toolbar-layout! '((insert-date . markdown-engine-mode)) '())
+  (check-false (memq 'insert-date (shown-commands 'markdown-mode)) "the twin goes one way only")
+  (set-toolbar-layout! '() '()))

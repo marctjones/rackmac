@@ -9,7 +9,8 @@
          "../rackmac/shortcuts-file.rkt" "../rackmac/settings/grammar.rkt" "../rackmac/keymap/shape.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt" "../rackmac/patch.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac-lens/main.rkt"
-         (prefix-in api: "../rackmac/api.rkt"))
+         (prefix-in api: "../rackmac/api.rkt")
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers markdown-engine-mode
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))
 (define (keys s) (parse-key-sequence s))
@@ -183,3 +184,23 @@
                        #:identity identity #:untouched untouched))
   (for ([f (in-list failures)]) (displayln (lens-failure->string f)))
   (check-equal? (map lens-failure-law failures) '()))
+
+;; Markdown notes opened in the engine are markdown-engine-mode; a person's shortcuts, written
+;; before the switch, name markdown-mode (mode.rkt's share-user-entries!). Bound into markdown-mode's
+;; user keymap, as this file's loader and init.rkt's bind-key! #:mode both do (the shortcuts.rkt tab an
+;; earlier case left open would otherwise be read instead of the file).
+(test-case "a shortcut for markdown-mode works in an engine note, and not in plain text"
+  (define (bound-in mode s)
+    (define-values (kind cmd) (lookup-key (mode-keymaps mode) (keys s)))
+    (and (eq? kind 'command) cmd))
+  (check-equal? (mode-user-twin 'markdown-engine-mode) 'markdown-mode)
+  (keymap-bind! (mode-user-keymap 'markdown-mode) "Mod-Shift-F12" 'toggle-bold)
+  (check-equal? (bound-in 'markdown-engine-mode "Mod-Shift-F12") 'toggle-bold)
+  (check-equal? (bound-in 'markdown-mode "Mod-Shift-F12") 'toggle-bold "the old editor's notes too")
+  (check-false (bound-in 'plain-text-engine-mode "Mod-Shift-F12") "only notes")
+  (keymap-bind! (mode-user-keymap 'markdown-engine-mode) "Mod-Shift-F12" 'toggle-italic)
+  (check-equal? (bound-in 'markdown-engine-mode "Mod-Shift-F12") 'toggle-italic
+                "an entry naming the engine's own Language comes first")
+  (keymap-unbind! (mode-user-keymap 'markdown-engine-mode) "Mod-Shift-F12")
+  (keymap-unbind! (mode-user-keymap 'markdown-mode) "Mod-Shift-F12")
+  (check-false (bound-in 'markdown-engine-mode "Mod-Shift-F12")))
