@@ -216,6 +216,39 @@ the full sweeps, one branch at a time (below). A piece's session does not merge,
     a click, the caret and selection around them in a real window need a look before the engine counts as
     "working". Keystrokes and scrolling in a real window were not tried either; only tests and headless renders
     back this up.
+  - *Review fixes* (the lead's review of `824d097`; commits `3441cfd`, `1435129`):
+    1. **Formatting rewrote whitespace** (also on main). `format-runs` in `docling/format.rkt` dropped the
+       character before and after the selected words as the join, whatever it was. A run now splits only at a
+       plain U+0020. Next to a tab, a no-break space or a line break, the formatted part widens to the nearest
+       plain space, so the character stays. Tests: `docling-format-test` (headless) and `docling-linebreak-test`
+       (bold after a soft return, saved).
+    2. **Fix This dropped text past a soft return** (also on main). `docling-map-paragraph!` wrote the `"\n"` a
+       break reads as into the page, past the guard, and the tail lost its head at save. It now maps each span
+       between breaks, so a break's position and unit are never written. Test: `docling-check-test` (a flagged
+       paragraph with a soft return, fixed, saved, one undo). The new tests fail without the fixes.
+    3. **Not this piece's, reachable from Docling:** an edit group skips the transaction filters, and a refused
+       group leaves annotation and marker shifts behind (`text-engine/document.rkt` `apply-tr!`; #558 item 2). An
+       AI patch hunk that touches a join, a head or a table goes through that path on a Docling page.
+    4. **Backspace's join acted on the front tab.** The guard now passes the state and the head's position. The
+       handler joins on the tab whose page that state is, and only when its caret is just after that head, as
+       Backspace leaves it; any other delete of a head (a script's) is only refused. Test: `docling-edit-test`
+       (two tabs; a script delete on the background tab joins nothing; Backspace's edit joins there only).
+    5. `frame.rkt`'s `'measure-changed` listener is removed, and `DOCLING-MODE-DESIGN.md` and `TRACKS.md` say so.
+       `buffer.rkt` and `frame.rkt` still read the `measure-lead` local, which nothing sets now (always 0): E2 or
+       G may drop it.
+    6. **Performance.** The page field keeps a units generation (`state-units-gen`): it moves on a reset, added
+       units or undo/redo to another node, never on typing.
+       - The comment scan (`page-comment-key`) runs only when the generation moves.
+       - The Outline refreshes on a new `'docling-headings-changed` hook, run when the generation moves or the
+         edit at the caret is in a title or heading. Before, it ran on every document's `'text-changed`,
+         Markdown notes included.
+       - What is left: a script's edit of a heading's words away from the caret shows in the Outline at the
+         next structure change.
+    7. **Typing over a selection the guard won't delete** (one crossing a join, a head or a table) now inserts the
+       typed text at the selection's start and leaves the selection's text, as on `text%`, instead of being
+       refused whole. Test: `docling-edit-test`.
+    Results at `1435129`: both sets (84 files) pass with the engine and with `--text%`; the full compile line is
+    clean. The full sweep was not run.
 - **G5, the mirrors.** The tab's `text%` stops holding a copy: `lang-docx.rkt` (derived locked text),
   `basic-document.rkt`'s and `lang-plain-text.rkt`'s save-as fallback (a target that is not a `text%`),
   `docx-document.rkt`'s text methods read the model, `buffer-caret.rkt`'s `buffer-text` loses its `text%` branch.
