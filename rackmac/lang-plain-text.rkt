@@ -145,7 +145,7 @@
 ;; ---- the Language -------------------------------------------------------------------------------
 
 (define-mode plain-text-engine-mode
-  #:label "Plain Text (new engine)"
+  #:label "Plain Text"
   #:parent 'text-mode
   #:codec (codec engine-load! engine-save)
   #:doc "Plain text in Rackmac's own text engine (experimental). Chosen for plain-text files when the setting text-engine-plain-text is on.")

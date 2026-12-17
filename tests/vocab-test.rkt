@@ -164,7 +164,7 @@
 
 (test-case "modes have display labels"
   (check-equal? (mode-display-name 'racket-mode) "Racket")
-  (check-equal? (mode-display-name 'text-mode) "Plain Text")
+  (check-equal? (mode-display-name 'text-mode) "Plain Text (old editor)")
   (check-equal? (mode-display-name 'markdown-mode) "Markdown")
   (check-equal? (mode-display-name 'prog-mode) "Code")
   (check-equal? (mode-display-name 'scribble-mode) "Scribble")

@@ -1538,7 +1538,7 @@ its text in the tab**.
 - **How a file gets there.** A `#:sniff` cannot do it (it runs before `#:files` and would take Markdown and code), so
   `buffer.rkt`'s `load-path!` asks a claimer (`set-plain-text-claimer!`) only when the file resolves to `text-mode`
   and is not binary; `lang-plain-text.rkt` answers with its Language while the setting is on. That Language
-  (`plain-text-engine-mode`, "Plain Text (new engine)", a child of `text-mode`) has a codec: load decodes the bytes as
+  (`plain-text-engine-mode`, "Plain Text"; `text-mode` is now "Plain Text (old editor)", its parent) has a codec: load decodes the bytes as
   any text file is decoded (`fileio.rkt`) into a fresh document, and is safe to run again (a reload, a backup
   restored: `load-path!` lets the old engine document go first); save encodes the state as the file was read.
   **Leaving the Language** (Save As under a name another Language claims, or choosing another Language) puts the

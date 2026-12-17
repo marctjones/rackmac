@@ -5,7 +5,7 @@
 (provide code-keymap markdown-key-pairs)
 
 (define-mode text-mode
-  #:label "Plain Text"
+  #:label "Plain Text (old editor)"
   #:doc "Plain text. Wraps long lines."
   #:locals `((wrap-lines . #t) (indent-string . "  ") (measure . ,prose-measure)
              (document-style . "Prose") (line-spacing . 4)))
