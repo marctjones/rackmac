@@ -438,10 +438,16 @@
                     [blk (in-value (hd-block (dl-head-info (caddr u))))]
                     #:when (and blk (pair? (block-comments blk))))
           (block-comments blk))))
-(define (note-comments! b) (send b local-set! 'docling-comment-key (page-comment-key b)))
+(define (note-comments! b)
+  (send b local-set! 'docling-comment-gen (state-units-gen (page-state b)))
+  (send b local-set! 'docling-comment-key (page-comment-key b)))
+;; Typing moves the units with the text and changes no head (the guard refuses what would): the units'
+;; generation stays, and the scan is skipped (a 10-Q has thousands of units).
 (add-hook! 'text-changed
            (lambda (b)
-             (when (and (docling-document-of b) (page-document b))
+             (when (and (docling-document-of b) (page-document b)
+                        (not (eqv? (state-units-gen (page-state b)) (send b local-ref 'docling-comment-gen #f))))
+               (send b local-set! 'docling-comment-gen (state-units-gen (page-state b)))
                (define k (page-comment-key b))
                (define old (send b local-ref 'docling-comment-key #f))
                (unless (and old (= (car old) (car k)) (= (length (cdr old)) (length (cdr k)))
@@ -614,6 +620,20 @@
         (doc-heading (if (equal? (hd-label i) "title") 1 (min 6 (add1 (or (block-level (hd-block i)) 1))))
                      (add1 ps) pe
                      (string-trim (page-text b (add1 ps) pe))))))
+
+;; When the Outline is made again: the units changed (a command, undo, a rerender: their generation
+;; moved), or an edit at the caret is in a title or heading (typing changes only the caret's paragraph).
+;; Not on a keystroke in body text: a 10-Q has hundreds of paragraphs to scan. An edit by a script
+;; elsewhere in a heading's words shows in the Outline at the next one of these.
+(add-hook! 'text-changed
+           (lambda (b)
+             (when (and (docling-document-of b) (page-document b))
+               (define g (state-units-gen (page-state b)))
+               (when (or (not (eqv? g (send b local-ref 'docling-outline-gen #f)))
+                         (let ([i (paragraph-info b (caret-paragraph b))])
+                           (and i (eq? (hd-kind i) 'text) (member (hd-label i) '("title" "section_header")))))
+                 (send b local-set! 'docling-outline-gen g)
+                 (run-hook 'docling-headings-changed b)))))
 
 ;; ---- Structure ----------------------------------------------------------------------------------
 

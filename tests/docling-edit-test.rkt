@@ -321,3 +321,19 @@
   (check-equal? (last-paragraph front) n "the tab in front still is not touched")
   (kill-buffer! back)
   (kill-buffer! front))
+
+(test-case "typing over a selection that crosses paragraphs: the typed text goes in at its start, the rest stays"
+  (define b (open "unit_test_formatting.docx.json"))
+  (define before (page-string b))
+  (define s (+ 2 (paragraph-start b 0)))            ; "i|talic" (after the head)
+  (define e (+ 2 (paragraph-start b 1)))            ; "bo|ld"
+  (send (pg b) set-position s e)
+  (send (pg b) insert "Z")
+  (define n (last-paragraph b))
+  (check-true (string-contains? (page-string b) "iZtalic") "the Z landed")
+  (check-equal? (string-replace (page-string b) "Z" "" #:all? #f) before "the paragraphs and their words stay")
+  (check-equal? (last-paragraph b) n)
+  (check-equal? (page-caret b) (add1 s) "the caret after it")
+  (send (pg b) undo)
+  (check-equal? (page-string b) before "one undo")
+  (kill-buffer! b))

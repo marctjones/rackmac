@@ -41,7 +41,7 @@
          head-char break-char row-char
          head-glyph marker-text office-name words-of list-indent-lines
          docling-page-field page-effect state-has-page? state-page-units state-page-opts
-         units-on-line state-units-list
+         units-on-line state-units-list state-units-gen
          set-docling-head-delete-handler!)
 
 ;; ---- the units --------------------------------------------------------------------------------------
@@ -293,8 +293,10 @@
 ;; ---- the field --------------------------------------------------------------------------------------
 
 ;; units: the units (marks whose spec is a unit). deco: what the view draws. snaps: history node ->
-;; units. opts: a dlopts.
-(struct pg (units deco snaps opts))
+;; units. opts: a dlopts. gen: a count that changes whenever the units do other than move with the text
+;; (a reset, units added, undo or redo to another node), so a reader that only cares which units there
+;; are (the comments on the heads) can skip a keystroke.
+(struct pg (units deco snaps opts gen))
 
 ;; (list 'reset units opts)   the page rendered again: units, a list of (list from to unit) in the new
 ;;                            text's coordinates; opts a dlopts or #f for the same
@@ -397,7 +399,8 @@
                    mapped
                    (for/fold ([s (decoration-set-filter mapped (lambda (d) (not (in-bounds? d))))]) ([d (in-list found)])
                      (decoration-set-add s d))))]))
-  (pg units deco (if node (hash-set snaps0 node units) snaps0) new-opts))
+  (define gen (if (or reset moved (for/or ([e (in-list effs)]) (eq? (car e) 'add))) (add1 (pg-gen v)) (pg-gen v)))
+  (pg units deco (if node (hash-set snaps0 node units) snaps0) new-opts gen))
 
 ;; Units added: any unit already starting where one is added goes first (a key-value region opened).
 (define (add-units set us)
@@ -411,13 +414,14 @@
   (state-field 'docling-page
                #:init (lambda (s) (pg (decoration-set) (decoration-set)
                                       (let ([n (history-node s)]) (if n (hasheqv n (decoration-set)) (hasheqv)))
-                                      default-opts))
+                                      default-opts 0))
                #:update update))
 
 (define (page-of s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s docling-page-field)))
 (define (state-has-page? s) (and (page-of s) #t))
 (define (state-page-units s) (let ([p (page-of s)]) (if p (pg-units p) (decoration-set))))
 (define (state-page-opts s) (let ([p (page-of s)]) (if p (pg-opts p) default-opts)))
+(define (state-units-gen s) (let ([p (page-of s)]) (and p (pg-gen p))))
 ;; Every unit as (list from to unit), in text order.
 (define (state-units-list s)
   (for/list ([d (in-list (sort (decoration-set->list (state-page-units s)) < #:key decoration-from))])
@@ -462,7 +466,30 @@
        [(memq (transaction-annotation tr user-event-annotation #f) '(undo redo)) (caret-after-heads s tr)]
        [(edit-allowed? s tr) (caret-after-heads s tr)]
        [(spaced s tr) => (lambda (tr2) (caret-after-heads s tr2))]
+       [(insert-only s tr) => (lambda (tr2) (caret-after-heads s tr2))]
        [else #f]))))
+
+;; The annotations of tr, for a transaction that stands in for it.
+(define (annotations-of tr)
+  (for*/list ([a (in-list (list user-event-annotation add-to-history-annotation time-annotation))]
+              [v (in-value (transaction-annotation tr a 'none))]
+              #:unless (eq? v 'none))
+    (cons a v)))
+
+;; Typing over a selection the guard will not delete (it crosses a join, a head, a table): the typed
+;; text goes in at the selection's start and the selection's text stays, as on text%, where the delete
+;; was refused and the insert landed. Only one replacement that inserts something; #f when that insert
+;; is refused too.
+(define (insert-only s tr)
+  (define rs (changes-replacements (transaction-changes tr)))
+  (and (= 1 (length rs))
+       (let* ([r (car rs)] [from (car r)] [str (regexp-replace* #rx"[\n\r\u2028]" (caddr r) " ")])
+         (and (< from (cadr r)) (positive? (string-length str))
+              (let ([tr2 (make-transaction s #:changes (list (list from from str))
+                                           #:selection (selection-cursor (+ from (string-length str)))
+                                           #:effects (transaction-effects tr)
+                                           #:annotations (annotations-of tr))])
+                (and (edit-allowed? s tr2) tr2))))))
 
 ;; A line break that gets in other than by Enter (an extension's insert, a script) becomes a space, so
 ;; no paragraph is left without its head: tr with each line-break character a space (the same length,
@@ -475,10 +502,7 @@
                                  (list (car r) (cadr r) (regexp-replace* #rx"[\n\r\u2028]" (caddr r) " ")))
                    #:selection (transaction-selection tr)
                    #:effects (transaction-effects tr)
-                   #:annotations (for*/list ([a (in-list (list user-event-annotation add-to-history-annotation time-annotation))]
-                                             [v (in-value (transaction-annotation tr a 'none))]
-                                             #:unless (eq? v 'none))
-                                   (cons a v)))])
+                   #:annotations (annotations-of tr))])
          (and (edit-allowed? s tr2) tr2))))
 
 ;; The caret never rests before a head (a line's first character, U+FFFC): there it goes after the head,
