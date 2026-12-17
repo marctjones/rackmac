@@ -29,10 +29,13 @@
 ;; The text of ANY tab, or of its part from start to end: what its document holds, wherever that
 ;; is (the tab's own text%, the new engine's state, or a model's derived text in the tab). The
 ;; readers of a tab's words (word count, a panel reading an open file, Compare, export) read this,
-;; never the tab's text% directly, which holds nothing when the document is in the new engine.
+;; never the tab's text% directly, which holds nothing when the document is in the new engine, or
+;; when a model holds its text itself and keeps no copy in the tab: it says so with the `own-text`
+;; capability (the CSV grid since D5b, table-document.rkt). A model that still mirrors its text into
+;; the tab (a .docx) is read there, until G5 removes those mirrors.
 (define (buffer-text b [start 0] [end 'eof])
   (define d (buffer-document b))
-  (if (is-a? d text-model<%>)
+  (if (or (is-a? d text-model<%>) (document-supports? d 'own-text))
       (send d document-text start end)
       (send b document-text start end)))
 

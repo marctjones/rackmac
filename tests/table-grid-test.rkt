@@ -11,9 +11,11 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/table-document.rkt"
          "../rackmac/table-view.rkt" "../rackmac/lang-table.rkt" "../rackmac/status-defaults.rkt"
-         "../rackmac/status.rkt" "../rackmac/keymap.rkt" "../rackmac/table/model.rkt"
+         "../rackmac/status.rkt" "../rackmac/keymap.rkt"
          (only-in "../rackmac/document-kind.rkt" active-kind table-document?)
-         (only-in "../rackmac/external-change.rkt" reload-from-disk!))
+         (only-in "../rackmac/external-change.rkt" reload-from-disk!)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text)
+         (only-in "../rackmac/status-defaults.rkt" word-count))
 
 (define-cstruct _NSPoint ([x _double] [y _double]))
 (define-cstruct _NSSize ([width _double] [height _double]))
@@ -35,7 +37,7 @@
 (define (key! v code #:chars [chars #f] #:shift [shift #f] #:cmd [cmd #f] #:alt [alt #f])
   (send v handle-key! code (or chars (and (char? code) (string code))) shift cmd #f alt))
 
-(test-case "a .csv opens as a table: the Language, the document, the tab's derived text"
+(test-case "a .csv opens as a table: the Language, the document, the text in the document only"
   (define p (write-file! "matters.csv" csv))
   (define b (open! p))
   (check-eq? (send b get-mode) 'table-mode)
@@ -44,9 +46,23 @@
   (check-eq? (table-document-of b) d)
   (check-eq? (active-kind) 'table)
   (check-false (send b read-only-reason))
-  (check-equal? (send b get-text) (send d document-text) "the tab's text is the projection, derived")
+  (check-equal? (send b get-text) "" "no second copy of the text: the tab's text% is empty")
+  (check-equal? (send d document-text) csv "the document's text is the file's")
   (check-false (send b is-modified?))
   (check-equal? (send b local-ref 'eol #f) "\r\n" "the status bar's line ending is the file's")
+  (kill-buffer! b))
+
+(test-case "what reads a tab's words reads the CSV's text: buffer-text and the word count, after edits too"
+  (define p (write-file! "words.csv" csv))
+  (define b (open! p))
+  (define d (current-document))
+  (check-equal? (buffer-text b) csv "the document's text, not the tab's empty text%")
+  (check-equal? (buffer-text b 0 4) "Name")
+  ;; runs of non-space in the file's text: "Acme,Open,10" is one (the TSV mirror counted cells; see the
+  ;; plan's D5b as-built note)
+  (check-equal? (word-count b) 5)
+  (send d set-cell-text! 1 1 "Open again")
+  (check-equal? (word-count b) 6 "the count follows an edit ('text-changed runs for the tab)")
   (kill-buffer! b))
 
 (test-case "the window shows the native grid with the table's cells, columns A B C and a gutter"
@@ -195,7 +211,10 @@
   (check-equal? (file->string p) "Name,Status,Amount\r\nAcme,Open,10\r\n\"Beta, Inc\",Closed,9\r\nCaroline,Open,100\r\n")
   (check-false (send b is-modified?))
   (check-false (send d is-modified?))
-  (check-equal? (send b get-text) (send d document-text) "the tab's derived text follows the save")
+  (send d undo)
+  (check-true (send b is-modified?) "undoing past the save is a change")
+  (send d redo)
+  (check-false (send b is-modified?) "and redoing back to it is not")
   (kill-buffer! b)
   ;; a file with an unclosed quote is text, editable, with its reason
   (define q (write-file! "bad.csv" "a,b\n1,\"oops\n3,4\n"))

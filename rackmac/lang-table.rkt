@@ -1,24 +1,25 @@
 #lang racket/base
-;; CSV and TSV files as a Language (docs/TABULAR-MODE-DESIGN.md §3.3 and §5, tab-codec and tab-grid), on Track 0's
-;; codec (DESIGN.md §1, Shared foundations item 2): a `.csv`, `.tsv` or `.tab` file opens in a grid, not as text.
-;; The codec's load half reads the bytes into the table model (table-codec.rkt) and attaches a table-document%
-;; to the tab, which then shows the grid (frame.rkt, document-view.rkt, table-view.rkt); its save half writes
-;; the model back, byte for byte where nothing changed.
+;; CSV and TSV files as a Language (docs/TABULAR-MODE-DESIGN.md §3.3 and §5, tab-codec and tab-grid): a `.csv`,
+;; `.tsv` or `.tab` file opens in a grid, not as text. Since D5b (PLAN-2026-12-13 §2.3; TEXT-ENGINE-DESIGN §4.5
+;; and §10, "View over text") the grid is a view over the file's text: the codec's load half decodes the bytes,
+;; keeping every character (table-codec.rkt), and attaches a table-document% holding them in an engine state
+;; whose structure field is the CSV tree (text-engine/csv-structure.rkt); frame.rkt then shows the grid
+;; (table-view.rkt). Its save half writes that text back, so a file saved with no edit is byte for byte the
+;; same and an edit changes only what it touched. The tab's own text% stays empty and locked: there is no
+;; second copy of the text.
 ;;
-;; Three files stay text, each with its reason in the status line: a file with a NUL byte (binary, read-only,
-;; as for every binary file), a file whose quote never closes (editable text, so it can be fixed), and an
-;; Excel workbook named .csv (a zip: read-only, with a sentence). The tab's own text% holds the table's
-;; tab-separated projection as derived, locked text, so what still reads a buffer (word count, the Library's
-;; index) sees the cells' words; nothing edits it.
+;; Four files stay text in the tab's text%, each with its reason: a file with a NUL byte (binary, read-only,
+;; as for every binary file), a file whose quote never closes (editable text, so it can be fixed), an Excel
+;; workbook named .csv (a zip: read-only, with a sentence), and an empty file (nothing to put in a grid).
 ;;
 ;; The Table menu is this Language's: it is on the bar only while a table is the active document, and a
-;; table has no Format menu (md-format.rkt scopes Format to documents with formatting). The commands run
-;; table/ops.rkt operations through the document, one undo step each; the keys are the ones the grid does not
-;; take itself (Alt-Up, Alt-Down move rows, as Move Line and Move Section do).
+;; table has no Format menu (md-format.rkt scopes Format to documents with formatting). Each command is one
+;; edit of the text through the document, one undo step; the keys are the ones the grid does not take
+;; itself (Alt-Up, Alt-Down move rows, as Move Line and Move Section do).
 (require racket/class racket/file racket/list racket/string
          "mode.rkt" "document-view.rkt" "table-document.rkt" "table-view.rkt" "table-codec.rkt"
          "hook.rkt" "command.rkt" "keymap.rkt" "editor.rkt" "status.rkt" "frame.rkt"
-         "fileio.rkt" "table/model.rkt"
+         "fileio.rkt"
          "text-engine/csv-structure.rkt"   ; registers this Language's structure provider (D5b part 1, #557)
          (only-in "document-kind.rkt" table-document?))
 (provide table-keymap table-too-large? table-edit-limit)
@@ -43,26 +44,28 @@
     [(and (>= (bytes-length bs) 4) (equal? (subbytes bs 0 4) #"PK\3\4"))
      (show-as-text! b bs (lambda (b) (send b set-read-only! workbook-sentence)))]
     [else
-     (define l (open-table-bytes bs (send b get-path)))
-     (send b local-set! 'encoding (loaded-enc l))
-     (case (if (and (eq? (loaded-kind l) 'table) (zero? (table-nrows (loaded-table l)))) 'empty (loaded-kind l))
-       [(empty) (show-as-text! b bs (lambda (b) (void)))]      ; nothing to put in a grid: type it as text
-       [(binary) (show-as-text! b bs (lambda (b) (send b set-read-only! (loaded-note l))))]
-       [(unclosed-quote)
-        (show-as-text! b bs (lambda (b) (void)))
-        (send b local-set! 'file-note (loaded-note l))
-        (message "~a" (loaded-note l))]
+     (define-values (text enc note) (decode-table-bytes bs))
+     (send b local-set! 'encoding enc)
+     (cond
+       [(eq? enc 'binary) (show-as-text! b bs (lambda (b) (send b set-read-only! note)))]
+       [(string=? text "") (show-as-text! b bs (lambda (b) (void)))]      ; nothing to put in a grid: type it as text
        [else
-        (define t (loaded-table l))
-        (send b local-set! 'eol (table-meta-ref t 'eol "\n"))
-        (send b local-set! 'file-note (loaded-note l))
-        (define d (new table-document% [tab b] [table t] [enc (loaded-enc l)]))
-        (send b set-read-only! (and (table-too-large? bs)
-                                    "This file is too large to edit in Rackmac. Sort, find and copy still work."))
-        (send b call-with-write-access (lambda () (send b erase)))
-        (attach-document! b d)
-        (send d mirror-to-tab!)
-        (send b lock #t)])]))             ; the tab's text is derived: never typed into, read-only or not
+        (define d (new table-document% [tab b] [text text] [enc enc]
+                       [extension (table-file-extension (send b get-path))]))
+        (cond
+          [(send d unclosed-quote-sentence)
+           => (lambda (why)
+                (show-as-text! b bs (lambda (b) (void)))
+                (send b local-set! 'file-note why)
+                (message "~a" why))]
+          [else
+           (send b local-set! 'eol (send d file-eol))
+           (send b local-set! 'file-note note)
+           (send b set-read-only! (and (table-too-large? bs)
+                                       "This file is too large to edit in Rackmac. Sort, find and copy still work."))
+           (send b call-with-write-access (lambda () (send b erase)))
+           (attach-document! b d)
+           (send b lock #t)])])]))          ; the text is the document's: the tab's text% is never typed into
 
 ;; The file as text in the tab (the line endings kept in the tab's `eol`, as for any text file).
 (define (show-as-text! b bs after)
@@ -94,6 +97,27 @@
            (lambda (b)
              (define d (table-document-of b))
              (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
+;; The tab left this Language (Save As under another name, or another Language chosen) with the grid still
+;; attached: the text goes into the tab's text%, unlocked, with the modified state, and the document goes.
+(add-hook! 'mode-changed
+           (lambda (b)
+             (define d (table-document-of b))
+             (when (and d (not (eq? (send b get-mode) 'table-mode)))
+               (define text (send d document-text))
+               (define modified? (send d is-modified?))
+               (send b local-set! 'eol (send d file-eol))   ; as a text file keeps it: its most common ending
+               (detach-document! b)
+               (send b call-with-write-access
+                     (lambda ()
+                       (send b begin-edit-sequence #f)
+                       (send b erase)
+                       (send b insert (regexp-replace* #rx"\r\n?" text "\n") 0)
+                       (send b end-edit-sequence)))
+               (unless (send b read-only-reason) (send b lock #f))
+               (send b clear-undos)
+               (send b set-position 0)
+               (send b set-modified modified?)
+               (run-hook 'buffers-changed))))
 
 ;; ---- the Table menu -------------------------------------------------------------------------------
 
@@ -180,8 +204,9 @@
 
 (define-mode table-mode
   #:label "Table"
+  #:kind 'table                       ; the menus' kind (D5a, #560), inherited by a child Language
   #:parent 'text-mode
   #:files '("*.csv" "*.tsv" "*.tab")
   #:keymap table-keymap
   #:codec (codec table-load! table-save)
-  #:doc "A CSV or TSV file, shown as a grid of cells. Typing in a cell, Return, Tab and the arrow keys edit and move as in a spreadsheet; Save writes back only the cells you changed, byte for byte.")
+  #:doc "A CSV or TSV file, shown as a grid of cells. Typing in a cell, Return, Tab and the arrow keys edit and move as in a spreadsheet; Save writes back only the cells you changed; everything else keeps its bytes.")
