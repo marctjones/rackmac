@@ -192,8 +192,7 @@
 ;; ---- scoping: prose only ----------------------------------------------------------------------
 
 (test-case "formatting commands are no-ops outside prose documents"
-  (define b (new-buffer! "format.rkt" #:mode 'racket-mode))
-  (send b insert "(+ 1 2)")
+  (define b (new-buffer! "format.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
   (set-current-buffer! b)
   (sel! b 0 (buffer-length b))
   (check-false (command-enabled? (find-command 'toggle-bold)))

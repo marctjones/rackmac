@@ -19,7 +19,7 @@
 (define f (make-main-frame))   ; hidden: show is never called
 
 (define (path-of b) (and (send b get-path) (path->string (send b get-path))))
-(define (selected b) (send b get-text (send b get-start-position) (send b get-end-position)))
+(define (selected b) (define-values (s e) (buffer-selection b)) (buffer-substring s e b))
 
 (test-case "labels: Rackmac's own files, the config folder, and a path from another machine"
   (check-regexp-match #rx"^rackmac/commands[.]rkt, line [0-9]+$" (site-label (definition-site 'command 'save)))

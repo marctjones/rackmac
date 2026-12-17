@@ -7,17 +7,23 @@
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt"
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
-         "../rackmac/lang-scribble.rkt")
+         "../rackmac/lang-scribble.rkt"
+         (only-in "../rackmac/lang-code-engine.rkt")   ; Scribble's engine child (E1)
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
+                  text-engine-buffer?
+                  buffer-selection-start))
 
 (define dir (make-temporary-file "rackmac-scribble~a" 'directory))
 (define (write-file! name text) (define p (build-path dir name)) (display-to-file text p) p)
 
-(define (fresh! text #:mode [m 'scribble-mode] #:sel [sel #f])
-  (define b (new-buffer! "t.scrbl" #:mode m))
+(define (fresh! text #:mode [m 'scribble-mode] #:sel [sel #f])   ; engine or text%: through the seam
+  (define b (new-buffer! "t.scrbl" #:mode m #:text text))
   (set-current-buffer! b)
-  (send b insert text)
-  (if sel (send b set-position (car sel) (cdr sel)) (send b set-position 0))
+  (if sel (set-buffer-selection! (car sel) (cdr sel) b) (set-buffer-selection! 0 0 b))
   b)
+(define (text-of b) (buffer-substring 0 (buffer-length b) b))
+;; the Language or its engine child (E1)
+(define (is? b m) (and (memq m (map mode-name (mode-chain (send b get-mode)))) #t))
 
 ;; The status bar's own text for the current document.
 (define (status-texts)
@@ -45,22 +51,23 @@
 
 (test-case "opening a file picks the Language from its first line"
   (define named (open-file! (write-file! "notes.txt" "#lang scribble/manual\n@title{Hi}\n")))
-  (check-eq? (send named get-mode) 'scribble-mode)
+  (check-true (is? named 'scribble-mode))
   (define ext (open-file! (write-file! "doc.scrbl" "@title{Hi}\n")))
-  (check-eq? (send ext get-mode) 'scribble-mode)
+  (check-true (is? ext 'scribble-mode))
   (define racket (open-file! (write-file! "prog.rkt" "#lang racket/base\n(+ 1 2)\n")))
-  (check-eq? (send racket get-mode) 'racket-mode)
+  (check-true (is? racket 'racket-mode))
   (define plain (open-file! (write-file! "plain.txt" "hello\n")))
-  (check-eq? (send plain get-mode) 'text-mode)
+  (check-true (or (is? plain 'text-mode) (text-engine-buffer? plain)) "Plain Text, either editor")
   (define p (send named get-path))          ; reloading keeps the Language
   (display-to-file "#lang scribble/base\n@section{Two}\n" p #:exists 'truncate)
   (reload-buffer! named)
-  (check-eq? (send named get-mode) 'scribble-mode)
+  (check-true (is? named 'scribble-mode))
   (for ([b (list named ext racket plain)]) (kill-buffer! b)))
 
 (test-case "Scribble is listed for Set Language, and the status bar names it"
   (check-not-false (memq 'scribble-mode (map mode-name (all-modes 'major))))
-  (check-equal? (mode-display-name 'scribble-mode) "Scribble")
+  (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
+  (check-equal? (mode-display-name 'scribble-mode) "Scribble (old editor)")
   (check-regexp-match #rx"@" (mode-doc (find-mode 'scribble-mode)))
   (define b (fresh! "@title{x}\n"))
   (check-not-false (member "Scribble" (status-texts))))
@@ -117,10 +124,10 @@
 (test-case "Toggle Comment writes and removes @; comments"
   (define b (fresh! "@title{A}\n\n  Some text\n" #:sel '(0 . 22)))
   (run-command 'toggle-comment)
-  (check-equal? (send b get-text) "@; @title{A}\n\n@;   Some text\n")
-  (send b set-position 0 (string-length (send b get-text)))
+  (check-equal? (text-of b) "@; @title{A}\n\n@;   Some text\n")
+  (set-buffer-selection! 0 (buffer-length b) b)
   (run-command 'toggle-comment)
-  (check-equal? (send b get-text) "@title{A}\n\n  Some text\n"))
+  (check-equal? (text-of b) "@title{A}\n\n  Some text\n"))
 
 (define (indent text [pos (string-length text)]) (scribble-newline-indent text pos "  "))
 
@@ -154,10 +161,10 @@
   (define-values (kind name) (lookup-key (send b get-keymaps) (parse-key-sequence "Enter")))
   (check-equal? (list kind name) '(command scribble-newline))
   (run-command 'scribble-newline)
-  (check-equal? (send b get-text) "@section{Intro\n  ")
-  (check-equal? (send b get-start-position) (string-length (send b get-text)))
-  (send b undo)
-  (check-equal? (send b get-text) "@section{Intro" "one undo step")
+  (check-equal? (text-of b) "@section{Intro\n  ")
+  (check-equal? (buffer-selection-start b) (buffer-length b))
+  (run-command 'undo)
+  (check-equal? (text-of b) "@section{Intro" "one undo step")
   (define md (new-buffer! "n.md" #:mode 'markdown-mode))
   (define-values (k2 n2) (lookup-key (send md get-keymaps) (parse-key-sequence "Enter")))
   (check-not-equal? n2 'scribble-newline "only in Scribble"))

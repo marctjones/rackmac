@@ -12,7 +12,8 @@
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/pollen-detect.rkt" "../rackmac/scribble-build.rkt"
          "../rackmac/lang-pollen.rkt" "../rackmac/lang-scribble.rkt"
-         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring)
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring
+                  set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
          (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown
 
@@ -32,12 +33,13 @@
      (reset-pollen!) (refresh-pollen-languages!))))
 (define-syntax-rule (with-pollen present? body ...) (call-with-pollen present? (lambda () body ...)))
 
-(define (fresh! text #:sel [sel #f])
-  (define b (new-buffer! "t.pmd" #:mode 'pollen-mode))
+(define (fresh! text #:sel [sel #f])     ; an engine tab or a text% one: through the seam
+  (define b (new-buffer! "t.pmd" #:mode 'pollen-mode #:text text))
   (set-current-buffer! b)
-  (send b insert text)
-  (if sel (send b set-position (car sel) (cdr sel)) (send b set-position 0))
+  (if sel (set-buffer-selection! (car sel) (cdr sel) b) (set-buffer-selection! 0 0 b))
   b)
+(define (text-of b) (buffer-substring 0 (buffer-length b) b))
+(define (pollen? b) (and (memq 'pollen-mode (map mode-name (mode-chain (send b get-mode)))) #t))
 
 (define (listed-languages) (map mode-name (all-modes 'major)))
 
@@ -125,7 +127,8 @@
   (with-pollen #t
     (check-true (pollen-languages-registered?))
     (check-not-false (memq 'pollen-mode (listed-languages)))
-    (check-equal? (mode-display-name 'pollen-mode) "Pollen")
+    (check-equal? (mode-display-name 'pollen-engine-mode) "Pollen")
+    (check-equal? (mode-display-name 'pollen-mode) "Pollen (old editor)")
     (check-regexp-match #rx"◊" (mode-doc (find-mode 'pollen-mode)))
     (for ([f '("a.pmd" "a.pm" "a.p" "a.pp" "a.ptree" "index.html.pm")])
       (check-eq? (mode-for-path (build-path dir f)) 'pollen-mode f))
@@ -142,9 +145,9 @@
 (test-case "present: opening picks the Language, and a note-taker's .md is still Markdown"
   (with-pollen #t
     (define pmd (open-file! (write-file! "page.pmd" "◊h1{Title}\n")))
-    (check-eq? (send pmd get-mode) 'pollen-mode)
+    (check-true (pollen? pmd) "Pollen, or its engine child (E1)")
     (define txt (open-file! (write-file! "src.txt" "#lang pollen\n◊(define x 1)\n")))
-    (check-eq? (send txt get-mode) 'pollen-mode)
+    (check-true (pollen? txt))
     (define md (open-file! (write-file! "note.md" "# note\n")))
     (check-eq? (send md get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode))
     (for ([b (list pmd txt md)]) (kill-buffer! b))))
@@ -231,10 +234,10 @@
   (with-pollen #t
     (define b (fresh! "◊h1{A}\n\n  Some text\n" #:sel '(0 . 18)))
     (run-command 'toggle-comment)
-    (check-equal? (send b get-text) "◊; ◊h1{A}\n\n◊;   Some text\n")
-    (send b set-position 0 (string-length (send b get-text)))
+    (check-equal? (text-of b) "◊; ◊h1{A}\n\n◊;   Some text\n")
+    (set-buffer-selection! 0 (buffer-length b) b)
     (run-command 'toggle-comment)
-    (check-equal? (send b get-text) "◊h1{A}\n\n  Some text\n")
+    (check-equal? (text-of b) "◊h1{A}\n\n  Some text\n")
     (kill-buffer! b)))
 
 ;; A Pollen document is a program of its own kind: Run Selection and Run Document must never
