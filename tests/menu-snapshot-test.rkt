@@ -72,7 +72,7 @@
      "Delete Row" "Delete Column" "Sort Table by Column")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
-     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
@@ -98,7 +98,7 @@
      "Indent Lines" "Outdent Lines")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
-     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
      "Show Activity Log" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")

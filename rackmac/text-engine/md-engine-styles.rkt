@@ -35,13 +35,15 @@
          "line-decorations.rkt"
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "../doc-style.rkt" heading-size document-style-size)
-         (only-in "../md-heading-state.rkt" heading-keyword-style-role))
+         (only-in "../md-heading-state.rkt" heading-keyword-style-role)
+         (only-in "../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
          ;; the fold, for tests against md-style.rkt's text% styles
          (struct-out fx) plain-fx apply-role stack->fx fx->text-style fx->mark-style
          markdown-style-marks
          ;; the view: 'formatted or 'source
-         md-view-effect md-view-transaction state-md-view)
+         md-view-effect md-view-transaction state-md-view
+         md-styles-build-count)   ; how many builds ran (tests of the memo below)
 
 ;; ---- the fold: md-style.rkt's apply-role and stack->fx, without racket/gui ------------------------
 
@@ -228,6 +230,27 @@
          (and (eq? (structure-provider st) markdown-structure-provider) (structure-root st)))))
 
 (define (build doc view t)
+  (define e (and doc (hash-ref build-memo view #f)))
+  (define hit (and e (let ([v (ephemeron-value e)]) (and v (eq? (car v) doc) (eq? (cadr v) t) (caddr v)))))
+  (or hit
+      (let ([v (build* doc view t)])
+        (when doc (hash-set! build-memo view (make-ephemeron doc (list doc t v))))
+        v)))
+;; The last build of each view, for a split's other pane (E2: text-engine/document.rkt's
+;; markdown-deriver, which applies its view to the shared state again after any change). A change
+;; that leaves the parse and the text as they were (spell check's, Find's or an extension's marks, a
+;; heading's hover, the caret) builds nothing: the parse and the text are compared by identity
+;; (eq?), never by value. Everything else build reads is the style sheet (doc-style.rkt's sizes)
+;; and the heading-state keywords (a setting); the colors are roles the view resolves when it draws.
+;; The memo is forgotten when either changes, and on a theme change. One entry per view, held by
+;; an ephemeron on the parse: a closed note's build is not kept alive.
+(define build-memo (make-hasheq))       ; view -> (ephemeron doc (list doc text value))
+(define builds 0)
+(define (md-styles-build-count) builds)
+(for ([h (in-list '(document-styles-changed setting-changed theme-changed))])
+  (add-hook! h (lambda _ (hash-clear! build-memo))))
+(define (build* doc view t)
+  (set! builds (add1 builds))
   (styles (cond
                [(not doc) (decoration-set)]
                [(eq? view 'source) (decoration-set (append (source-base t) (source-span t 0 (text-length t))))]
