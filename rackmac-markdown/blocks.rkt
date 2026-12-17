@@ -6,7 +6,7 @@
 ;; (inlines.rkt) only once the block phase, and so the refmap, is complete (design §1.4).
 (require racket/string racket/list racket/match
          "chars.rkt" "ast.rkt" "lines.rkt" "refs.rkt" "inlines.rkt")
-(provide parse-blocks)
+(provide parse-blocks parse-blocks-window)
 
 ;; ============================================================================================
 ;; Mutable parse tree (converted to immutable ast.rkt structs by `finalize` at the end).
@@ -1004,6 +1004,31 @@
                    [current-block-options (vector extensions hk)])
       (finalize-children source (reverse (mblk-children doc)) refmap)))
   (document 0 (string-length source) '() source (if fm (cons fm children) children) refmap line-idx extensions))
+
+;; The top-level blocks of the lines of [from, to) of `source`, parsed as if they were a document
+;; of their own but with positions in `source` (parser.rkt's incremental reparse: `from` and `to`
+;; are line starts, or `to` the source's end). No front matter: a window never starts at 0. Leaf
+;; cells close over `refmap`, which finalization extends with any reference definition the
+;; window holds (the caller passes a copy and rejects a window that adds one). Returns the
+;; children and the window's line records.
+(define (parse-blocks-window source from to refmap
+                             #:extensions [extensions no-extensions]
+                             #:inline-parser [inline-parser #f]
+                             #:heading-keywords [hk (heading-keywords)]
+                             #:date-keywords [dk (date-keywords)])
+  (define lines (source-lines source from to))
+  (define doc (make-mblk 'document from (list (cons 'ext extensions))))
+  (for ([lr (in-list lines)]) (process-line! doc source lr))
+  (close-all! doc)
+  (touch-path! (list doc) to)
+  (define ip (or inline-parser
+                 (lambda (kind content refmap)
+                   (parse-inlines content refmap (inline-options extensions kind hk dk)))))
+  (define children
+    (parameterize ([current-inline-parser ip]
+                   [current-block-options (vector extensions hk)])
+      (finalize-children source (reverse (mblk-children doc)) refmap)))
+  (values children lines))
 
 ;; --- Front matter (design §2.3) ----------------------------------------------------------------
 
