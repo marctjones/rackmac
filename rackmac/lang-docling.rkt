@@ -242,7 +242,8 @@
   #:when docling-shown?
   (when (docling-shown?) (docling-format! (current-buffer) 'sub)))
 
-(register-headings-provider! 'docling-mode docling-headings)          ; the Outline
+;; the Outline, made again on every change of the page (the engine has no restyle pass to wait for)
+(register-headings-provider! 'docling-mode docling-headings #:refresh-on 'text-changed)
 (register-annotation-provider! 'docling-mode docling-annotation-provider)   ; comments in the shared panel
 
 ;; Show JSON (⌥⌘U, as Show Markdown Source is on a note): the editor holds the document's JSON, read-only.

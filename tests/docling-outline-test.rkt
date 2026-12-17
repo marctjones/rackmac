@@ -64,7 +64,7 @@
   (check-equal? (document-annotations b) '() "no comments on a JSON view")
   (run-command 'toggle-docling-source)
   (check-false (docling-source-view? b))
-  (check-false (send b is-locked?))
+  (check-false (send b read-only-reason) "the page is editable again (its text% stays locked: the engine holds the page)")
   (check-true (string-prefix? (page-string b) "Edited: Document with Comments\n") "the page, with the edit")
   (check-equal? (send b file-bytes) json)
   (check-equal? (length (document-annotations b)) 3 "the comments are back"))

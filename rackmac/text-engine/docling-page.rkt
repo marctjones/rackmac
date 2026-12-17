@@ -33,6 +33,7 @@
          (only-in "md-engine-styles.rkt" plain-fx apply-role fx->text-style fx->mark-style
                   fx fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline)
          "../docling/model.rkt"
+         (only-in "../hook.rkt" add-hook!)
          (only-in "../doc-style.rkt" document-style document-style-size space-before-lines
                   doc-style-size doc-style-italic? doc-style-fg))
 (provide (struct-out hd) (struct-out dl-head) (struct-out dl-join) (struct-out dl-break) (struct-out dl-float)
@@ -167,7 +168,11 @@
   (fx size (fx-bold? f0) italic? (fx-face f0) fg (fx-bg f0) underline))
 
 (define fx-cache (make-hash))
-(define (role-marks from to roles)
+;; the style sheet changed (doc-style.rkt's set-document-style!): roles fold again
+(add-hook! 'document-styles-changed (lambda () (hash-clear! fx-cache)))
+;; mark-from: where a mark style (underline, strike, a wash) starts, when not at `from`: a run's join
+;; (the space before it) takes the run's text style but is not underlined, as Word draws it.
+(define (role-marks from to roles #:mark-from [mark-from from])
   (cond
     [(>= from to) '()]
     [else
@@ -175,7 +180,7 @@
      (define ts (fx->text-style f))
      (define ms (fx->mark-style f))
      (append (if ts (list (decoration-mark from to ts)) '())
-             (if ms (list (decoration-mark from to ms)) '()))]))
+             (if (and ms (< mark-from to)) (list (decoration-mark mark-from to ms)) '()))]))
 (define (roles-text-style roles)
   (fx->text-style (hash-ref! fx-cache roles (lambda () (roles->fx roles)))))
 
@@ -248,12 +253,13 @@
          [(text)
           ;; run by run: the head with the first run, each join with the run it introduces
           (define joins (for/list ([d (in-list us)] #:when (dl-join? (decoration-spec d))) d))
-          (let loop ([start (add1 ls)] [r (hd-run0 i)] [js joins] [acc '()])
+          (let loop ([start (add1 ls)] [r (hd-run0 i)] [js joins] [acc '()] [joined? #f])
             (define end (if (null? js) le (decoration-from (car js))))
-            (define marks (role-marks start end (append roles (if r (run-roles r) '()))))
+            (define marks (role-marks start end (append roles (if r (run-roles r) '()))
+                                      #:mark-from (if joined? (add1 start) start)))
             (if (null? js)
                 (append* (reverse (cons marks acc)))
-                (loop end (dl-join-run (decoration-spec (car js))) (cdr js) (cons marks acc))))]
+                (loop end (dl-join-run (decoration-spec (car js))) (cdr js) (cons marks acc) #t)))]
          [else (role-marks (add1 ls) le roles)]))
      (define first-ts (roles-text-style (append roles (if (and (eq? kind 'text) (hd-run0 i)) (run-roles (hd-run0 i)) '()))))
      (define empty-text? (and (eq? kind 'text) (= le (add1 ls))))
@@ -444,12 +450,35 @@
    'docling-guard
    (lambda (s tr)
      (cond
-       [(not (transaction-doc-changed? tr)) tr]
        [(not (state-has-page? s)) tr]
-       [(for/or ([e (in-list (transaction-effects tr))]) (effect-of? e page-effect)) tr]
-       [(memq (transaction-annotation tr user-event-annotation #f) '(undo redo)) tr]
-       [(edit-allowed? s tr) tr]
+       [(not (transaction-doc-changed? tr)) (caret-after-heads s tr)]
+       [(for/or ([e (in-list (transaction-effects tr))]) (effect-of? e page-effect)) (caret-after-heads s tr)]
+       [(memq (transaction-annotation tr user-event-annotation #f) '(undo redo)) (caret-after-heads s tr)]
+       [(edit-allowed? s tr) (caret-after-heads s tr)]
        [else #f]))))
+
+;; The caret never rests before a head (a line's first character, U+FFFC): there it goes after the head,
+;; or, moving left from just after it, to the end of the line above. A selection's ends likewise.
+(define (caret-after-heads s tr)
+  (define sel (transaction-selection tr))
+  (cond
+    [(not sel) tr]
+    [else
+     (define t (changes-apply (transaction-changes tr) (editor-state-text s)))
+     (define len (text-length t))
+     (define (before-head? p)
+       (and (< p len) (string=? (text-ref-string t p (add1 p)) (string head-char))
+            (= p (text-line->offset t (text-offset->line t p)))))
+     (define old (sel-range-head (selection-main (editor-state-selection s))))
+     (define (fix p) (cond [(not (before-head? p)) p]
+                           [(and (= old (add1 p)) (> p 0) (not (transaction-doc-changed? tr))) (sub1 p)]
+                           [else (add1 p)]))
+     (define rs (for/list ([r (in-list (selection-ranges sel))])
+                  (define a (sel-range-anchor r)) (define h (sel-range-head r))
+                  (if (= a h) (let ([p (fix h)]) (sel-range p p)) (sel-range (if (before-head? a) (add1 a) a) (fix h)))))
+     (if (equal? rs (selection-ranges sel))
+         tr
+         (transaction-with-selection tr (make-selection rs (selection-main-index sel))))]))
 
 ;; ---- registration -------------------------------------------------------------------------------------
 

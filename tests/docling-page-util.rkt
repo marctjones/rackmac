@@ -10,17 +10,20 @@
 ;;   (page-caret b)         the caret's position
 ;;   (style-at b pos)       how the character at pos is drawn, answering what a text% style did:
 ;;                          get-weight, get-style, get-size, get-underlined, get-foreground
-(require racket/class racket/draw "../rackmac/docling-edit.rkt" "../rackmac-text/main.rkt"
+(require racket/class racket/draw "../rackmac/docling-edit.rkt"
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rackmac-text/main.rkt"
          (only-in "../rackmac/text-engine/docling-document.rkt" page-clean-text)
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
          (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)
          (only-in "../rackmac/text-engine/mark-style.rkt" mark-style? mark-style-underline)
-         (only-in "../rackmac/text-engine/document.rkt" engine-view-font)
+         (only-in "../rackmac/text-engine/document.rkt" engine-view-font engine-document-of)
          (only-in "../rackmac/ui/tokens.rkt" token))
 (provide (all-from-out "../rackmac/docling-edit.rkt") pg page-string page-chars page-caret style-at)
 
-(define (pg b) (or (page-document b) (error 'pg "no Docling page in ~a" b)))
+(define (pg b) (or (page-document b) (engine-document-of b) (error 'pg "no engine document in ~a" b)))
 (define (page-string b [s 0] [e 'eof])
+  (if (page-document b) (page-words b s e) (send (pg b) document-text s e)))   ; Show JSON: its text
+(define (page-words b s e)
   (define n (page-length b))
   (define e* (if (eq? e 'eof) n (min e n)))
   (page-clean-text (page-state b) (max 0 (min s e*)) e*))
