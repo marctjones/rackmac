@@ -25,9 +25,10 @@
 ;; lists its capabilities with a `document-capabilities` method; one without that method has none.
 ;;   text    it is edited as text by position: the buffer functions in rackmac/api (buffer-api.rkt)
 ;;           and the features built on them apply to it. buffer% says so, and so does the new
-;;           engine's document (text-model<%>, below); features that still send text% methods to the
-;;           tab (Find's highlights, spell check, zoom, printing) ask document-kind.rkt's
-;;           text%-document?, which the new engine's document is not.
+;;           engine's document (text-model<%>, below).
+;;   zoom    it draws its text at the app's text size (theme.rkt's font-size), so View > Zoom
+;;           applies: buffer% and the new engine's document (document-kind.rkt's zoomable-document?).
+;;   print   it prints itself with print-document!: buffer% and the new engine's document.
 (define (document-supports? doc capability)
   (and (object? doc)
        (object-method-arity-includes? doc 'document-capabilities 0)

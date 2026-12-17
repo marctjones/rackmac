@@ -18,7 +18,8 @@
 ;; Widths come from a per-character cache. racket/draw draws text with `combine?` #f character by
 ;; character, so a string's width is exactly the sum of its characters' widths (checked in
 ;; tests/text-view-spike-test.rkt): the cache is exact for this backend, not an estimate.
-(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt" "view-kinds.rkt")
+(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt" "view-kinds.rkt"
+         (only-in "line-decorations.rkt" touched-lines))
 (provide (struct-out lay) make-lay lay-with-text (struct-out row) (struct-out seg)
          layout-row rows-from row-before row-containing display-line-start
          make-row-index row-index-map!
@@ -28,7 +29,10 @@
          prose-wrap-width
          ;; Phase 4, F0
          state-replaces state-text-styles state-widgets lay-font-metrics seg-ascent
-         lay-replace-spec widget-gap)
+         lay-replace-spec widget-gap
+         ;; F0b
+         text-style-runs-update state-line-decorations line-margins label-font label-width margin-gap
+         row-index-drop!)
 
 ;; ---- folds as rackmac-text decorations --------------------------------------------------------
 
@@ -62,14 +66,35 @@
 
 ;; ---- Phase 4, F0: what a decorated view lays out --------------------------------------------
 
+;; the core's providers that never hold text-style marks (F0b): their sets change after every edit
+;; (mapped), and the view need not restyle anything for that
+;; Find's matches and misspellings are marks only, and folds replaces only (F2's disclosures live in
+;; its own provider): the layout skips them when it gathers the other kinds.
+(for ([n '(find-marks spelling)]) (register-style-source! n 'none #:kinds '(mark)))
+(register-style-source! 'folds 'none #:kinds '(replace))
+(register-style-source! 'extension-marks 'none)
+
+;; Each provider's decorations of one kind ('replace 'widget 'line), as a list, gathered once per
+;; set (sets are immutable, so a set seen before is not walked again), and not at all for a provider
+;; that declared it holds none of that kind (register-style-source!'s #:kinds).
+(define set-kind-parts (make-weak-hasheq))
+(define (decorations-of-kind p kind)
+  (define ks (style-source-kinds (car p)))
+  (if (and ks (not (memq kind ks)))
+      '()
+      (let ([per (hash-ref! set-kind-parts (cdr p) make-hasheq)])
+        (hash-ref! per kind
+                   (lambda () (for/list ([d (in-list (decoration-set->list (cdr p)))]
+                                         #:when (eq? (decoration-kind d) kind))
+                                d))))))
+
 ;; Every provider's replace decorations: (values folds specs). folds: a sorted vector of (cons from
 ;; to), overlaps merged into one unit, as state-folds; specs: an immutable hash from a unit's start
 ;; to the spec it is drawn by. Where replaces overlap or nest, the unit is drawn by the spec of the
 ;; one that starts first (the longer, when two start together): a fold over a checkbox is a fold.
 (define (state-replaces s)
   (define ds (for*/list ([p (in-list (state-decorations s))]
-                         [d (in-list (decoration-set->list (cdr p)))]
-                         #:when (eq? (decoration-kind d) 'replace))
+                         [d (in-list (decorations-of-kind p 'replace))])
                d))
   (define sorted (sort ds (lambda (a b) (or (< (decoration-from a) (decoration-from b))
                                             (and (= (decoration-from a) (decoration-from b))
@@ -86,12 +111,15 @@
 ;; disjoint (vector from to style), where marks overlap their styles merged (text-style-merge,
 ;; outer first: the one that starts first, the longer when two start together).
 (define (state-text-styles s)
-  (define ms (for*/list ([p (in-list (state-decorations s))]
-                         [d (in-list (decoration-set->list (cdr p)))]
-                         #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
-               d))
+  (list->vector
+   (sweep-runs (for*/list ([p (in-list (state-decorations s))]
+                           [d (in-list (decoration-set->list (cdr p)))]
+                           #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
+                 d))))
+;; The runs of marks ms (text-style marks, any order): a sorted list of disjoint (vector from to style).
+(define (sweep-runs ms)
   (cond
-    [(null? ms) (vector)]
+    [(null? ms) '()]
     [else
      (define order (sort ms (lambda (a b) (or (< (decoration-from a) (decoration-from b))
                                               (and (= (decoration-from a) (decoration-from b))
@@ -111,14 +139,145 @@
                   (cons (vector (vector-ref (car runs) 0) hi st) (cdr runs))
                   (cons (vector lo hi st) runs))]))
          (values runs* act rest*)))
-     (list->vector (reverse runs))]))
+     (reverse runs)]))
+
+;; F0b: the runs after transaction tr (old to new), from the runs before it, without sweeping every
+;; mark: the runs map through the edit, and are swept again only where something restyled them:
+;; the lines the edit touched, and where each provider whose set changed says it restyled
+;; (register-style-source!, view-kinds.rkt). Returns (values runs where): where is the list of
+;; (cons from to) swept again, in new's coordinates, or 'all when it swept everything (a provider
+;; that did not say, or providers came or went). Equal to (state-text-styles new) always: a run maps
+;; as a mark does except at an edit's edges, which lie on the touched lines.
+(define (text-style-runs-update runs old new tr)
+  (define c (transaction-changes tr))
+  (define t (editor-state-text new))
+  (define olds (state-decorations old))
+  (define news (state-decorations new))
+  (define touched (if (changes-empty? c) '() (touched-lines c t)))
+  (define windows
+    (and (equal? (map car olds) (map car news))
+         (for/fold ([ws touched]) ([n (in-list news)] [o (in-list olds)])
+           #:break (not ws)
+           (cond
+             [(eq? (cdr n) (cdr o)) ws]
+             [else
+              (define dirty (style-source-dirty (car n)))
+              (cond
+                [(eq? dirty 'none) ws]
+                [(eq? dirty 'lines) (and (not (changes-empty? c)) ws)]   ; already in touched
+                [(procedure? dirty) (let ([r (dirty old new tr)]) (and (list? r) (append r ws)))]
+                [else #f])]))))
+  (cond
+    [(not windows) (values (state-text-styles new) 'all)]
+    [(and (null? windows) (changes-empty? c)) (values runs '())]
+    [else
+     (define ws (merge-spans windows))
+     ;; Every edit lies inside the windows (they hold the touched lines), so a run that ends before
+     ;; the first window starts is where it was, and one that starts after the last window ends
+     ;; (counted in the old text: that end less the change in length) moved by the change in
+     ;; length: those are copied; only the runs between are mapped, cut and swept.
+     (define lo (car (car ws)))
+     (define hi (cdr (last ws)))
+     (define delta (- (editor-state-length new) (editor-state-length old)))
+     (define n (vector-length runs))
+     (define i0 (first-index n (lambda (i) (> (vector-ref (vector-ref runs i) 1) lo))))
+     (define j0 (max i0 (first-index n (lambda (i) (>= (vector-ref (vector-ref runs i) 0) (- hi delta))))))
+     ;; the neighbours on each side join the middle, so runs that now meet are joined as a sweep joins them
+     (define i1 (max 0 (sub1 i0)))
+     (define j1 (min n (add1 j0)))
+     (define (shift r) (vector (+ (vector-ref r 0) delta) (+ (vector-ref r 1) delta) (vector-ref r 2)))
+     (define mapped
+       (for*/list ([i (in-range i1 j1)]
+                   [r (in-value (vector-ref runs i))]
+                   [a (in-value (cond [(< i i0) (vector-ref r 0)] [(>= i j0) (+ (vector-ref r 0) delta)]
+                                      [else (changes-map-pos c (vector-ref r 0) #:side 'after)]))]
+                   [b (in-value (cond [(< i i0) (vector-ref r 1)] [(>= i j0) (+ (vector-ref r 1) delta)]
+                                      [else (changes-map-pos c (vector-ref r 1) #:side 'before)]))]
+                   #:when (< a b))
+         (vector a b (vector-ref r 2))))
+     ;; outside the windows, the mapped runs (cut at the windows' edges); inside each, a sweep of
+     ;; the marks that meet it, cut to it
+     (define outside
+       (for*/list ([r (in-list mapped)] [piece (in-list (cut-out r ws))]) piece))
+     (define inside
+       (for*/list ([w (in-list ws)]
+                   [r (in-list (sweep-runs
+                                (for*/list ([p (in-list news)]
+                                            [d (in-list (decorations-in (cdr p) (car w) (max (cdr w) (add1 (car w)))))]
+                                            #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
+                                  d)))]
+                   [a (in-value (max (car w) (vector-ref r 0)))]
+                   [b (in-value (min (cdr w) (vector-ref r 1)))]
+                   #:when (< a b))
+         (vector a b (vector-ref r 2))))
+     (define middle (join-runs (sort (append outside inside) < #:key (lambda (r) (vector-ref r 0)))))
+     (define out (make-vector (+ i1 (length middle) (- n j1)) #f))
+     (vector-copy! out 0 runs 0 i1)
+     (for ([r (in-list middle)] [k (in-naturals i1)]) (vector-set! out k r))
+     (for ([i (in-range j1 n)] [k (in-naturals (+ i1 (length middle)))]) (vector-set! out k (shift (vector-ref runs i))))
+     (values out ws)]))
+;; The least i in 0..n for which (ok? i) holds, ok? false then true (n when never).
+(define (first-index n ok?)
+  (let loop ([lo 0] [hi n])
+    (if (< lo hi)
+        (let ([mid (quotient (+ lo hi) 2)]) (if (ok? mid) (loop lo mid) (loop (add1 mid) hi)))
+        lo)))
+;; Spans (cons from to), sorted and merged where they meet or overlap.
+(define (merge-spans spans)
+  (let loop ([ss (sort spans < #:key car)] [acc '()])
+    (cond
+      [(null? ss) (reverse acc)]
+      [(and (pair? acc) (<= (car (car ss)) (cdar acc)))
+       (loop (cdr ss) (cons (cons (caar acc) (max (cdar acc) (cdr (car ss)))) (cdr acc)))]
+      [else (loop (cdr ss) (cons (car ss) acc))])))
+;; Run r less the spans ws (sorted, disjoint): its pieces outside them.
+(define (cut-out r ws)
+  (define a (vector-ref r 0)) (define b (vector-ref r 1)) (define st (vector-ref r 2))
+  (let loop ([a a] [ws ws] [acc '()])
+    (cond
+      [(>= a b) (reverse acc)]
+      [(or (null? ws) (>= (car (car ws)) b)) (reverse (cons (vector a b st) acc))]
+      [(<= (cdr (car ws)) a) (loop a (cdr ws) acc)]
+      [else (loop (max a (cdr (car ws))) (cdr ws) (if (< a (car (car ws))) (cons (vector a (car (car ws)) st) acc) acc))])))
+;; Sorted disjoint runs with neighbours of the same style that meet joined, as a sweep makes them.
+(define (join-runs rs)
+  (reverse
+   (for/fold ([acc '()]) ([r (in-list rs)])
+     (if (and (pair? acc) (= (vector-ref (car acc) 1) (vector-ref r 0)) (equal? (vector-ref (car acc) 2) (vector-ref r 2)))
+         (cons (vector (vector-ref (car acc) 0) (vector-ref r 1) (vector-ref r 2)) (cdr acc))
+         (cons r acc)))))
+
+;; F0b: every provider's `line` decorations: a vector of (vector pos spec), sorted by position (stable).
+(define (state-line-decorations s)
+  (define ls (for*/list ([p (in-list (state-decorations s))]
+                         [d (in-list (decorations-of-kind p 'line))])
+               (vector (decoration-from d) (decoration-spec d))))
+  (list->vector (sort ls < #:key (lambda (v) (vector-ref v 0)))))
+
+;; The labels' font: smaller than the text's, plain.
+(define (label-font font) (style-font font (text-style 0.8 #f #f #f #f)))
+(define margin-gap 8)
+;; A label's width in the labels' font lf, measured once per (font, label).
+(define label-widths (make-weak-hasheq))
+(define (label-width str lf)
+  (hash-ref! (hash-ref! label-widths lf make-hash) str (lambda () (text-width (measure-gfx) str lf))))
+;; The left margin the line decorations lines (state-line-decorations) need beside text in font:
+;; (values gutter-w label-w): the gutter column (the widest gutter kind's width; 0 when none) and
+;; the labels' column (the widest label; 0 when none). The view puts the labels left of the gutter,
+;; the gutter just left of the text, margin-gap between them and from the text.
+(define (line-margins lines font)
+  (define lf (label-font font))
+  (for/fold ([gw 0] [lw 0]) ([v (in-vector lines)])
+    (define sp (vector-ref v 1))
+    (define k (gutter-kind-of sp))
+    (values (if k (max gw ((gutter-kind-width k) sp font)) gw)
+            (if (and (line-style? sp) (line-style-label sp)) (max lw (label-width (line-style-label sp) lf)) lw))))
 (define (text-style-spec d) (decoration-spec d))
 
 ;; Every provider's widgets: a vector of (vector pos spec), sorted by position (stable).
 (define (state-widgets s)
   (define ws (for*/list ([p (in-list (state-decorations s))]
-                         [d (in-list (decoration-set->list (cdr p)))]
-                         #:when (eq? (decoration-kind d) 'widget))
+                         [d (in-list (decorations-of-kind p 'widget))])
                (vector (decoration-from d) (decoration-spec d))))
   (list->vector (sort ws < #:key (lambda (v) (vector-ref v 0)))))
 
@@ -132,12 +291,12 @@
 ;; (state-widgets), ctx (passed to the kinds), fw (font -> per-character widths, for fonts other
 ;; than `font`), metrics (font -> (vector height descent ascent)), leading, wsizes (spec -> sizes).
 (struct lay (text folds font wrap visible line-h text-dy fold-w widths g ascii
-                  specs styles widgets ctx fw metrics leading base wsizes))
+                  specs styles widgets ctx fw metrics leading base wsizes lines))
 
 (define (make-lay text folds font #:wrap [wrap #f] #:visible [visible 4000] #:widths [widths (make-hasheqv)]
                   #:leading [leading 1.25]
                   #:specs [specs (hasheqv)] #:styles [styles (vector)] #:widgets [widgets (vector)]
-                  #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)])
+                  #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)] #:lines [lines (vector)])
   (define g (measure-gfx))
   (define-values (w h d a) (text-extent g "Xg" font))
   ;; whole pixels, with leading enough that no row's ink reaches into the next (descenders run
@@ -147,7 +306,7 @@
   (define metrics (make-hasheq))
   (hash-set! metrics font (vector h d (- h d)))
   (define L0 (lay text folds font wrap visible lh text-dy (text-width g " … " font) widths g #f
-                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash)))
+                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash) lines))
   ;; the widths of ASCII characters in a vector, read without a hash lookup
   (struct-copy lay L0 [ascii (for/vector #:length 128 ([i 128]) (char-width L0 (integer->char i)))]))
 
@@ -233,6 +392,27 @@
              (values 0 0)))
        (vector spec w h))]))
 
+;; F0b: the line decorations drawn on the row that starts at start, when it is the first row of a
+;; text line: (values above specs), above the space above it in px (the most any line-style asks,
+;; in line heights), specs the line decorations' specs, in order. (values 0 '()) on any other row.
+(define (lines-at L start)
+  (define v (lay-lines L))
+  (define n (vector-length v))
+  (define t (lay-text L))
+  (cond
+    [(or (zero? n) (not (or (zero? start) (char=? (text-char-ref t (sub1 start)) #\newline)))) (values 0 '())]
+    [else
+     (define end (text-line-end t (text-offset->line t start)))
+     (define i0 (let loop ([lo 0] [hi n])       ; the first at or after start
+                  (if (< lo hi)
+                      (let ([mid (quotient (+ lo hi) 2)])
+                        (if (>= (vector-ref (vector-ref v mid) 0) start) (loop lo mid) (loop (add1 mid) hi)))
+                      lo)))
+     (define specs (for/list ([i (in-range i0 n)] #:break (> (vector-ref (vector-ref v i) 0) end))
+                     (vector-ref (vector-ref v i) 1)))
+     (define above (for/fold ([a 0]) ([sp (in-list specs)] #:when (line-style? sp)) (max a (or (line-style-above sp) 0))))
+     (values (exact-round (* above (lay-line-h L))) specs)]))
+
 ;; ---- folds ------------------------------------------------------------------------------------
 
 ;; The fold that contains pos (from <= pos < to), or else the first that starts after pos, or #f.
@@ -254,7 +434,9 @@
 ;; base, the baseline's offset from the row's top; widgets, a list of (vector spec w h) drawn
 ;; below the text band, top to bottom. A row built only for its next start (build? #f) has no
 ;; segs, and 0 for its sizes.
-(struct row (start next segs hard? h text-h base widgets) #:transparent)
+;; F0b: above, the space above the text band (part of h; the band starts that far down); lines,
+;; the specs of the line decorations drawn on it (lines-at).
+(struct row (start next segs hard? h text-h base widgets above lines) #:transparent)
 (struct seg (kind from to x w font color) #:transparent)
 
 ;; A cursor over the text that fetches it a piece at a time.
@@ -272,9 +454,10 @@
 ;; baseline: the band is the leading times the tallest ascent plus the deepest descent.
 (define (make-row L start next segs hard? build?)
   (cond
-    [(not build?) (row start next segs hard? 0 0 0 '())]
+    [(not build?) (row start next segs hard? 0 0 0 '() 0 '())]
     [else
      (define F (lay-font L))
+     (define-values (above lines) (lines-at L start))
      (define last? (not next))
      (define ws (widgets-in L start (or next (text-length (lay-text L))) last?))
      ;; the fonts on the row: its text segs', and the lay's when it shows no text or a replaced unit
@@ -285,7 +468,7 @@
         eq?))
      (cond
        [(and (null? ws) (andmap (lambda (f) (eq? f F)) fonts))
-        (row start next segs hard? (lay-line-h L) (lay-line-h L) (lay-base L) '())]
+        (row start next segs hard? (+ above (lay-line-h L)) (lay-line-h L) (lay-base L) '() above lines)]
        [else
         (define all fonts)
         (define ms (map (lambda (f) (lay-font-metrics L f)) all))
@@ -294,7 +477,7 @@
         (define band (exact-ceiling (* (lay-leading L) (+ A D))))
         (define base (+ (exact-floor (/ (- band (+ A D)) 2)) A))
         (define wh (for/sum ([w (in-list ws)]) (+ (vector-ref w 2) widget-gap)))
-        (row start next segs hard? (+ band (if (null? ws) 0 (+ wh widget-gap))) band base ws)])]))
+        (row start next segs hard? (+ above band (if (null? ws) 0 (+ wh widget-gap))) band base ws above lines)])]))
 
 ;; The row that starts at pos. build?: #f skips building its segs (only the next start is
 ;; wanted: indexing a long line's rows).
@@ -479,6 +662,15 @@
          (set-line-rows-end! e #f)
          (hash-set! idx dls e)]
         [else (void)]))))
+
+;; Drops from the index every display line that meets from..to (F0b: where text styles changed
+;; with no edit there, so its rows may break elsewhere).
+(define (row-index-drop! idx from to)
+  (for ([kv (in-list (hash->list idx))])
+    (define dls (car kv)) (define e (cdr kv))
+    (define last (vector-ref (line-rows-starts e) (sub1 (line-rows-n e))))
+    (when (and (<= dls to) (or (not (line-rows-end e)) (>= (line-rows-end e) from)) (>= (max last (or (line-rows-end e) last)) from))
+      (hash-remove! idx dls))))
 
 ;; ---- caret geometry ---------------------------------------------------------------------------
 

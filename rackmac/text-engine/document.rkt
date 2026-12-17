@@ -25,10 +25,12 @@
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
          (only-in "../theme.rkt" prose-face mono-face font-size)
+         (only-in "../ui/tokens.rkt" current-appearance set-appearance!)
          (only-in "../input.rkt" event->key)
          (only-in "../keymap.rkt" lookup-key)
          (only-in "../command.rkt" find-command command-enabled? run-command/safe))
-(provide engine-document% engine-document-of make-engine-state engine-view-font)
+(provide engine-document% engine-document-of make-engine-state engine-view-font
+         engine-print-font engine-printer-dc call-with-light-ink)
 
 ;; A state with the extensions registered for plain text (engine-extensions.rkt): undo (typing within
 ;; 500 ms joins a step), folds (the view draws them; none are made yet), Find's matches, spell check's
@@ -45,10 +47,29 @@
                                       (engine-extensions kind #:with '(plain-text)))))
 (set-style-mono-face! mono-face)
 
-;; The font plain text is drawn in: the prose face at the editor's size, or the code face.
-(define (engine-view-font #:code? [code? #f])
-  (make-font #:size (+ font-size 1) #:face (if code? mono-face prose-face)
-             #:family (if code? 'modern 'roman) #:size-in-pixels? #t))
+;; The font plain text is drawn in: the prose face at the editor's size (one point larger, as
+;; "Prose" is), or the code face. Zoom changes the size (theme.rkt's set-font-size!, then
+;; 'theme-changed): one font% per size, so a view asked to take the same font again does nothing.
+(define view-fonts (make-hash))
+(define (engine-view-font #:code? [code? #f] #:size [size (+ font-size 1)])
+  (hash-ref! view-fonts (cons size code?)
+             (lambda () (make-font #:size size #:face (if code? mono-face prose-face)
+                                   #:family (if code? 'modern 'roman) #:size-in-pixels? #t))))
+
+;; Printing (G1): the body at 12 pt, as Export as PDF prints a text% note (pdf-export.rkt's print
+;; size, 11, plus Prose's point), whatever the screen's zoom; on paper a "pixel" is a point.
+(define (engine-print-font #:code? [code? #f]) (engine-view-font #:code? code? #:size 12))
+
+;; Runs thunk with the light appearance's ink (ui/tokens.rkt), then puts the screen's back: what is
+;; printed is dark ink on paper whatever the screen shows. Only the tokens change, nothing is
+;; restyled, and the drawing in thunk must not yield to the event loop (no frame is painted meanwhile).
+(define (call-with-light-ink thunk)
+  (define was current-appearance)
+  (dynamic-wind (lambda () (set-appearance! 'light)) thunk (lambda () (set-appearance! was))))
+
+;; The printer's dc for Print: a parameter so tests record the pages instead (a printer-dc% shows
+;; the print panel at end-doc).
+(define engine-printer-dc (make-parameter (lambda () (new printer-dc%))))
 
 (define (engine-document-of b)
   (define d (buffer-document b))
@@ -88,8 +109,9 @@
     (define/public (get-state) (shared-doc-state sd))
     (define/public (current-view) view)
     ;; text: the seam (buffer-api.rkt) works on it, so the features built on the seam do (§8, Phase 3
-    ;; step 2); those that still need a text% ask document-kind.rkt's text%-document? instead.
-    (define/public (document-capabilities) '(text text-model))
+    ;; step 2).
+    ;; zoom, print: View > Zoom In, Out and Actual Size, and File > Print (G1).
+    (define/public (document-capabilities) '(text text-model zoom print))
     (define (st) (or pending (shared-doc-state sd)))
     (define (txt) (editor-state-text (st)))
     (define (main) (selection-main (editor-state-selection (st))))
@@ -423,7 +445,9 @@
         [else #t]))
 
     ;; ---- document-view<%> ----
-    (define (retheme!) (when view (send view appearance-changed!)))
+    ;; The appearance or the text size changed (zoom runs 'theme-changed): the view takes the font
+    ;; at the size now, and draws its next frame whole.
+    (define (retheme!) (when view (send view set-font! (engine-view-font)) (send view appearance-changed!)))
     (define/public (make-view parent)
       (set! view (new text-view% [parent parent] [doc sd] [font (engine-view-font)]
                       [prose? wrap?] [wrap? #f] [on-key route-key]
@@ -442,7 +466,27 @@
         (remove-hook! 'theme-changed retheme!)
         (send view detach!)
         (set! view #f)))
-    (define/public (print-document!) (message "Printing is not built yet for documents in the new text engine."))
+    ;; Draws the text on dc a page at a time (view.rkt's paint-state-pages!), each page w by h with
+    ;; margin m on every side, in the print font and dark ink, as this document's view would show it:
+    ;; Markdown's styles, checkboxes and pictures too. The number of pages. For Print and Export as PDF.
+    (define/public (paint-pages! dc w h #:margin [m 72])
+      (call-with-light-ink
+       (lambda ()
+         (paint-state-pages! (st) dc #:font (engine-print-font) #:width w #:height h #:margin m
+                             #:decorated? (not (eq? kind 'plain-text))
+                             #:resource-dir (let ([p (send tab get-path)]) (and p (path-only p)))))))
+    ;; File > Print: the pages are drawn (recorded) first, then the system's print panel shows them.
+    ;; The printer's page is its printable area, so a half-inch margin inside it.
+    (define/public (print-document!)
+      ;; at 100%: racket/gui's default page setup scales printing by 0.8 (12 pt would print at 9.6)
+      (define ps (new ps-setup%))
+      (send ps copy-from (current-ps-setup))
+      (send ps set-scaling 1.0 1.0)            ; floats: the Cocoa printer passes them on as doubles
+      (define dc (parameterize ([current-ps-setup ps]) ((engine-printer-dc))))
+      (define-values (w h) (send dc get-size))
+      (send dc start-doc (send tab get-name))
+      (paint-pages! dc w h #:margin 36)
+      (send dc end-doc))
     ;; Its headings (document-view<%>; #560): the outline of the structure its state carries (S2), '()
     ;; for a state without that field.
     (define/public (document-outline)

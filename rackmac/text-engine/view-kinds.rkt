@@ -19,13 +19,37 @@
 ;;   (register-replace-kind! name #:width w #:draw d [#:click c])
 ;;     width  (spec font) -> px          how wide the replaced range is drawn; font: the text's at it
 ;;     draw   (g spec x y w h ctx) -> any  draws it in the box (x y w h): a row's text band
-;;     click  (spec from to state) -> (listof (list from to string)) or #f
-;;            what a click on it does to the text; the view dispatches it as ONE transaction (one
-;;            undo step, user event 'toggle) and the caret does not move. #f: a click places the
-;;            caret before or after it, as on any replaced range.
+;;     click  (spec from to state) -> a click result (below), or #f: a click places the caret
+;;            before or after it, as on any replaced range.
 ;;   (register-widget-kind! name #:size s #:draw d)
 ;;     size   (spec ctx max-w) -> (values w h)   a block below the row that holds its position
 ;;     draw   (g spec x y w h ctx) -> any
+;;
+;; F0b: `line` decorations (rackmac-text's decoration-line: a position, drawn on the line holding
+;; it) are drawn by the view on that line's first row, two ways:
+;;
+;;   a line-style        (line-style above label label-color): space above the row, in body lines
+;;                       (a multiple of the view's line height, so it follows zoom), and a label
+;;                       right-aligned in the left margin, smaller, in label-color (a tokens role,
+;;                       'text-2 when #f). Several on one line: the most space, every label (joined).
+;;   a gutter kind       a spec whose kind is registered with register-gutter-kind!: drawn in the
+;;                       gutter, a column just left of the text (a fold's disclosure triangle)
+;;
+;;   (register-gutter-kind! name #:width w #:draw d [#:click c])
+;;     width  (spec font) -> px              the column is as wide as its widest
+;;     draw   (g spec x y w h ctx) -> any    in the box (x y w h): the column's part of the row's band
+;;     click  (spec pos state) -> a click result, or #f: a click there places the caret as on the text
+;;
+;; A click result, what a replace kind's or a gutter kind's click returns (click-result->transaction):
+;;   #f or '()           not taken
+;;   a list              of edits (list from to string), in the state's coordinates, and effects
+;;                       (rackmac-text `effect`s: an unfold), in any order: ONE transaction. With edits
+;;                       it is one undo step (user event 'toggle) and the selection maps through them;
+;;                       effects alone change no text and are no undo step. The caret does not move.
+;;   a transaction       made by the kind itself on the state it was given: dispatched as it is
+;;
+;; A provider of text-style marks says what its updates restyle (register-style-source!), so the
+;; view keeps the text-style runs by mapping them through each edit and sweeping again only there.
 ;;   ctx: a hash the view passes through (the view's 'resource-dir, for paths relative to the
 ;;   document; 'ink, 'quiet, 'font). Width and size run during layout, outside any paint: they may
 ;;   measure (measure-gfx) and read files (cache what they read), never draw.
@@ -34,12 +58,46 @@
 (require racket/draw racket/class)
 (provide register-replace-kind! register-widget-kind! replace-kind-of widget-kind-of spec-kind
          (struct-out replace-kind) (struct-out widget-kind)
+         ;; F0b
+         (struct-out line-style) register-gutter-kind! gutter-kind-of (struct-out gutter-kind)
+         register-style-source! style-source-dirty style-source-kinds
          (struct-out text-style) text-style-merge style-font set-style-mono-face!)
 
 (struct replace-kind (name width draw click))
 (struct widget-kind (name size draw))
 
+(struct gutter-kind (name width draw click))
+
 (define replace-kinds (make-hasheq))
+(define gutter-kinds (make-hasheq))
+(define (register-gutter-kind! name #:width width #:draw draw #:click [click #f])
+  (hash-set! gutter-kinds name (gutter-kind name width draw click)))
+(define (gutter-kind-of spec) (let ([k (spec-kind spec)]) (and k (hash-ref gutter-kinds k #f))))
+
+;; A line decoration's spec that the view draws itself (above).
+(struct line-style (above label label-color) #:transparent)
+
+;; ---- text-style sources (F0b) -----------------------------------------------------------------
+;; What a decoration provider's update can restyle, by the provider's name, so the view need not
+;; sweep every mark after each edit (layout.rkt's text-style-runs-update):
+;;   'none     it never holds text-style marks (Find's matches, misspellings, folds)
+;;   'lines    only the lines the transaction's edits touched (a line-decorations.rkt field: those
+;;             register themselves)
+;;   a procedure (old-state new-state transaction) -> (listof (cons from to)) in the new state's
+;;             coordinates, or 'all: where it restyled (a provider that reads a change report)
+;; A provider never registered is swept whole whenever its set changes.
+;; #:kinds, if given, lists the decoration kinds the provider ever holds ('mark 'replace 'widget
+;; 'line): the layout then skips its set when it gathers the kinds it lacks (a provider of ~45k
+;; marks is not walked for replaces, widgets and lines on every keystroke).
+(define style-sources (make-hasheq))
+(define source-kinds (make-hasheq))
+(define (register-style-source! name dirty #:kinds [kinds #f])
+  (unless (or (memq dirty '(none lines)) (procedure? dirty))
+    (raise-argument-error 'register-style-source! "(or/c 'none 'lines procedure?)" dirty))
+  (hash-set! style-sources name dirty)
+  (if kinds (hash-set! source-kinds name kinds) (hash-remove! source-kinds name)))
+(define (style-source-dirty name) (hash-ref style-sources name #f))
+(define (style-source-kinds name) (hash-ref source-kinds name #f))
 (define widget-kinds (make-hasheq))
 
 (define (register-replace-kind! name #:width width #:draw draw #:click [click #f])
