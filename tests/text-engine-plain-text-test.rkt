@@ -89,7 +89,9 @@
 
 (test-case "only plain text is taken: Markdown, code and binary files keep their Languages"
   (define md (open! (write-file! "note.md" "# Title\n")))
-  (check-eq? (send md get-mode) 'markdown-mode)
+  (check-eq? (send md get-mode)
+             (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode)
+             "plain text's claimer leaves it; Markdown's own setting decides")
   (kill-buffer! md)
   (define bin (open! (write-file! "data.txt" (bytes 0 1 2 3 255 0))))
   (check-eq? (send bin get-mode) 'text-mode "a binary file opens read-only in text%, as before")

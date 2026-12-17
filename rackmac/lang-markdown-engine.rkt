@@ -5,12 +5,12 @@
 ;; view with its decorations drawn: headings in their sizes, the prose at the measure, a task's
 ;; checkbox that a click ticks, an image's preview below its line (text-engine/md-engine-*.rkt).
 ;;
-;; A spike (F0), not Markdown on the engine: the Formatted view's other styles, folds by command,
-;; links, the front-matter summary, Find, spell check and printing are F1 to F4 (PLAN-2026-12-13
-;; §2.3, Wave F). The preference defaults to off whatever RACKMAC_TEXT_ENGINE says, so the sweep with
-;; the engine on (tools/sweep.rkt --engine) still opens Markdown as today. With it off nothing here
-;; is reached: no claimer answers, and Markdown opens in text% as before.
-;;
+;; On by default since 2026-12-16, when F1 (styles), F2 (folds, front matter), F3 (checkboxes, image
+;; previews, links) and G3 (editing commands) were merged: the owner's rule is to switch each kind of
+;; file once it is usable and fix what turns up, with no text% compatibility (PLAN-2026-12-13
+;; "Priority path"). RACKMAC_TEXT_ENGINE=0 turns the default off (tools/sweep.rkt --text%), as for
+;; plain text. Find's highlights and spell check still send text% methods (F4).
+
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'markdown.
 ;;
@@ -30,9 +30,9 @@
 (define markdown-engine-mode-name 'markdown-engine-mode)
 
 (define-setting text-engine-markdown
-  #:contract boolean? #:default #f #:category "Experimental"
-  #:label "Open Markdown notes in the new text engine (preview)"
-  #:doc "Opens Markdown notes in Rackmac's own text engine, with headings in their sizes, checkboxes you can click and image previews. A preview of work in progress: links, folding, Find, spell check and printing do not work there yet, and most of the Formatted view's styles are missing. Applies to notes opened after it is turned on.")
+  #:contract boolean? #:default (engine-default) #:category "Experimental"
+  #:label "Open Markdown notes in the new text engine"
+  #:doc "Opens Markdown notes in Rackmac's own text engine instead of the system's text view (on by default): the Formatted view's styles, folding, checkboxes you can click, image previews and links. Find's highlights and spell check do not work there yet. Applies to notes opened after it is changed.")
 
 (define (claim path mode)
   (and (eq? mode 'markdown-mode) (setting-ref 'text-engine-markdown) markdown-engine-mode-name))
@@ -53,10 +53,10 @@
 (register-tab-engine! markdown-engine-mode-name markdown-engine-mode-name new-tab!)
 
 (define-mode markdown-engine-mode
-  #:label "Markdown (new engine)"
+  #:label "Markdown"
   #:parent 'text-mode
   #:keymap (make-keymap/pairs 'markdown-engine-mode markdown-key-pairs)
   ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
   #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos))))
   #:codec (codec load! engine-save)
-  #:doc "Markdown notes in Rackmac's own text engine (a preview). Chosen for Markdown files when the setting text-engine-markdown is on.")
+  #:doc "Markdown notes in Rackmac's own text engine. Chosen for Markdown files while the setting text-engine-markdown is on (the default).")
