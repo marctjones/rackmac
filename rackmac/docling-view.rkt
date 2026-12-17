@@ -221,15 +221,24 @@
     (docling-compute-marks! b))
   (and m #t))
 
-;; Each run of paragraph `p` given the text `f` makes of it, as one undo step; joins and runs stay.
+;; Each run of paragraph `p` given the text `f` makes of it, as one undo step; joins, runs and line
+;; breaks stay: `f` sees each span between breaks on its own, so a break's position (and its unit) is
+;; never written over with the "\n" it reads as.
 (define (docling-map-paragraph! b p f)
   (define parts (or (paragraph-runs b p) '()))
+  (define breaks (for/list ([d (in-list (page-units-on b p))] #:when (dl-break? (decoration-spec d))) (decoration-from d)))
+  (define (spans s e)                       ; [s, e) less its breaks
+    (let loop ([from s] [bs (sort (filter (lambda (x) (and (<= s x) (< x e))) breaks) <)] [acc '()])
+      (cond
+        [(null? bs) (reverse (if (< from e) (cons (cons from e) acc) acc))]
+        [else (loop (add1 (car bs)) (cdr bs) (if (< from (car bs)) (cons (cons from (car bs)) acc) acc))])))
   (define edits
     (for*/list ([part (in-list parts)]
-                [old (in-value (page-text b (vector-ref part 1) (vector-ref part 2)))]
+                [sp (in-list (spans (vector-ref part 1) (vector-ref part 2)))]
+                [old (in-value (page-text b (car sp) (cdr sp)))]
                 [new (in-value (f old))]
                 #:unless (string=? old new))
-      (list (vector-ref part 1) (vector-ref part 2) new)))
+      (list (car sp) (cdr sp) new)))
   (unless (null? edits) (page-edit! b edits)))
 
 ;; A formula the converter could not read: its `text` becomes its `orig`, which the reader then corrects.
@@ -935,12 +944,16 @@
              [rs* (append (drop-right rs 1) (list (struct-copy run r [text (string-append (run-text r) " ")])))])
         (list-set es i (struct-copy entry e [block (struct-copy block (entry-block e) [runs rs*])])))))
 ;; Backspace that would delete a head (the engine's view deletes the character before the caret): the
-;; join instead, once the refused edit is done with.
+;; join instead, once the refused edit is done with, on the tab the edit was for (the one whose page
+;; state `s` is, not the tab in front), and only when its caret is just after that head, as Backspace
+;; leaves it. Any other edit over a head (a script's delete) is only refused.
 (set-docling-head-delete-handler!
- (lambda ()
-   (define b (current-buffer))
-   (when (and b (docling-document-of b))
-     (queue-callback (lambda () (docling-merge-back! b)) #f))))
+ (lambda (s head-pos)
+   (define b (for/first ([b (in-list (all-buffers))] #:when (eq? (page-state b) s)) b))
+   (when b
+     (define-values (cs ce) (page-selection b))
+     (when (= cs ce (add1 head-pos))
+       (queue-callback (lambda () (docling-merge-back! b)) #f)))))
 
 ;; Paragraph Type: the paragraph the caret is in gets `label` (and heading `level`).
 (define (docling-set-type! b label level)

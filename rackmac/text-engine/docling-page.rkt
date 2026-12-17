@@ -425,8 +425,9 @@
 
 ;; ---- the guard ----------------------------------------------------------------------------------------
 
-;; Called (with no arguments) when Backspace tries to delete a paragraph's head: the Language joins the
-;; paragraph to the one before instead (docling-view.rkt's merge), after this transaction is refused.
+;; Called with the state the edit was for and the head's position when an edit tries to delete a
+;; paragraph's head (Backspace at its start): the Language joins the paragraph to the one before instead
+;; (docling-view.rkt's merge), after this transaction is refused, on the tab whose page that state is.
 (define head-delete-handler void)
 (define (set-docling-head-delete-handler! f) (set! head-delete-handler f))
 
@@ -447,7 +448,7 @@
                      #:when (and (< (decoration-from d) to) (> (decoration-to d) from)))
              (dl-break? (decoration-spec d)))))
     (when (and (not ok?) head (= from ls) (= to (add1 ls)) (string=? str "") (> l 1))
-      (head-delete-handler))
+      (head-delete-handler s ls))
     ok?))
 
 (define guard

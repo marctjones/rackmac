@@ -173,3 +173,13 @@
     (check-false (for/or ([m (in-list ms)]) (memq (car m) '(heading split))) (format "~s" (take ms (min 3 (length ms)))))))
 (unless samples-dir
   (displayln "docling-check-test: RACKMAC_DOCLING_SAMPLES is not set; the sample checks are skipped."))
+
+(test-case "Fix This keeps a soft return in the paragraph it fixes, and the text past it"
+  (define b (open-text (body-doc (txt "#/body" "text" "Faculdade de Ciˆencias\nPolit´ecnico do Porto"))))
+  (run-command 'docling-check-conversion)
+  (fix-at! b 0)
+  (check-equal? (map (lambda (x) (string-join (map run-text (block-runs x)) " ")) (docling-blocks (saved b)))
+                '("Faculdade de Ciências\nPolitécnico do Porto") "both lines, composed, the break kept")
+  (send (pg b) undo)
+  (check-true (unchanged? b) "one undo")
+  (kill-buffer! b))

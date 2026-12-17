@@ -299,3 +299,25 @@
   (for ([p (in-range (last-paragraph b))]) (check-not-false (paragraph-has-head? b p)))
   (check-equal? (jref (docling-item (saved b) "#/texts/1") "text")
                 "This split here is the first paragraph that has a comment attached to it."))
+
+(test-case "Backspace at a paragraph's start joins it, on the tab the edit was for; a script's delete of a head is only refused"
+  (define front (open "unit_test_formatting.docx.json"))
+  (define back (open "unit_test_formatting.docx.json"))
+  (set-current-buffer! front)
+  (define n (last-paragraph front))
+  (define (settle!) (sleep/yield 0.2))   ; the join runs as a low-priority callback
+  (define s1 (paragraph-start back 1))
+  ;; a delete of the head with the caret elsewhere (a script): refused, nothing joins anywhere
+  (send (pg back) set-position (paragraph-end back 3))
+  (send (pg back) delete s1 (add1 s1))
+  (settle!)
+  (check-equal? (last-paragraph back) n "the background tab keeps its paragraphs")
+  (check-equal? (last-paragraph front) n "the tab in front is not touched")
+  ;; Backspace's edit: the caret just after the head
+  (send (pg back) set-position (add1 s1))
+  (send (pg back) delete s1 (add1 s1))
+  (settle!)
+  (check-equal? (last-paragraph back) (sub1 n) "the background tab's paragraphs 0 and 1 are one")
+  (check-equal? (last-paragraph front) n "the tab in front still is not touched")
+  (kill-buffer! back)
+  (kill-buffer! front))

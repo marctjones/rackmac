@@ -7,7 +7,7 @@
 (require (only-in "../rackmac/text-engine/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
          rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "docling-page-util.rkt" "../rackmac/docling-view.rkt"
+         "docling-page-util.rkt" "../rackmac/docling-view.rkt" "../rackmac/md-format.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-breaks~a" 'directory))
@@ -99,3 +99,15 @@
   (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
   (define start (add1 (para-start b 3)))
   (check-equal? (page-string b start (paragraph-end b 3)) "Windows\r\nends"))
+
+(test-case "bolding the word after a line break keeps the break in the saved text"
+  (define b (open))
+  (define at (+ (para-start b 1) 1 (string-length "First line\nS")))   ; inside "Second"
+  (send (pg b) set-position at)
+  (run-command 'toggle-bold)
+  (define runs (block-runs (list-ref (docling-blocks (saved b)) 1)))
+  (check-equal? (string-join (map run-text runs) " ") "First line\nSecond line" "the break is still there")
+  (check-equal? (map run-bold runs) '(#f #t #f) "the bold part widens to the spaces around the break: \"line\\nSecond\"")
+  (send (pg b) undo)
+  (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)) "one undo")
+  (kill-buffer! b))
