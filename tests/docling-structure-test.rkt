@@ -62,7 +62,7 @@
 (define (sound? b) (null? (tree-problems (saved b))))
 (define (page-lines b)
   (for/list ([p (in-range (last-paragraph b))])
-    (send b get-text (add1 (paragraph-start b p)) (paragraph-end b p))))
+    (page-string b (add1 (paragraph-start b p)) (paragraph-end b p))))
 (define (undo! b) (send (pg b) undo))
 (define (redo! b) (send (pg b) redo))
 (define (children-of d ref) (map (lambda (c) (jref c "$ref")) (jref (docling-item d ref) "children")))
@@ -137,7 +137,7 @@
   (check-equal? (take (drop (texts b) 1) 2) (list first-par ""))
   (check-true (sound? b))
   (define c (open comments))
-  (send c set-position (pos-of c first-par))
+  (send (pg c) set-position (pos-of c first-par))
   (run-command 'docling-enter)
   (check-equal? (take (drop (texts c) 1) 2) (list "" first-par)))
 

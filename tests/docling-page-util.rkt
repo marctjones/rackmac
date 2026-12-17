@@ -8,9 +8,16 @@
 ;;   (page-chars b)         the page one character per position: a head is U+FFFC, a break its
 ;;                          character (the text% view's document-text #:keep-positions? #t)
 ;;   (page-caret b)         the caret's position
-(require racket/class "../rackmac/docling-edit.rkt"
-         (only-in "../rackmac/text-engine/docling-document.rkt" page-clean-text))
-(provide (all-from-out "../rackmac/docling-edit.rkt") pg page-string page-chars page-caret)
+;;   (style-at b pos)       how the character at pos is drawn, answering what a text% style did:
+;;                          get-weight, get-style, get-size, get-underlined, get-foreground
+(require racket/class racket/draw "../rackmac/docling-edit.rkt" "../rackmac-text/main.rkt"
+         (only-in "../rackmac/text-engine/docling-document.rkt" page-clean-text)
+         (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
+         (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)
+         (only-in "../rackmac/text-engine/mark-style.rkt" mark-style? mark-style-underline)
+         (only-in "../rackmac/text-engine/document.rkt" engine-view-font)
+         (only-in "../rackmac/ui/tokens.rkt" token))
+(provide (all-from-out "../rackmac/docling-edit.rkt") pg page-string page-chars page-caret style-at)
 
 (define (pg b) (or (page-document b) (error 'pg "no Docling page in ~a" b)))
 (define (page-string b [s 0] [e 'eof])
@@ -19,3 +26,27 @@
   (page-clean-text (page-state b) (max 0 (min s e*)) e*))
 (define (page-chars b) (page-text b 0 (page-length b)))
 (define (page-caret b) (send (pg b) get-start-position))
+
+(define look%
+  (class object%
+    (init-field size bold? italic? underline? color)
+    (super-new)
+    (define/public (get-weight) (if bold? 'bold 'normal))
+    (define/public (get-style) (if italic? 'italic 'normal))
+    (define/public (get-size) size)
+    (define/public (get-underlined) underline?)
+    (define/public (get-foreground) (token (or color 'text)))))
+
+(define (style-at b pos)
+  (define s (page-state b))
+  (define ts (for/first ([r (in-vector (state-text-styles s))]
+                         #:when (and (<= (vector-ref r 0) pos) (< pos (vector-ref r 1))))
+               (vector-ref r 2)))
+  (define under? (for*/or ([p (in-list (state-decorations s))]
+                           [d (in-list (decoration-set->list (cdr p)))])
+                   (and (eq? (decoration-kind d) 'mark) (mark-style? (decoration-spec d))
+                        (eq? (mark-style-underline (decoration-spec d)) 'straight)
+                        (<= (decoration-from d) pos) (< pos (decoration-to d)))))
+  (new look% [size (* (send (engine-view-font) get-size) (if ts (text-style-size ts) 1.0))]
+       [bold? (and ts (text-style-bold? ts))] [italic? (and ts (text-style-italic? ts))]
+       [underline? under?] [color (and ts (text-style-color ts))]))

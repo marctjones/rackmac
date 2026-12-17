@@ -24,7 +24,6 @@
   (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
 (define (para-of b str) (position-paragraph b (pos-of b str)))
-(define (style-at b pos) (send (send b find-snip pos 'after) get-style))
 (define (run! b cmd s [e s])
   (set-current-buffer! b)
   (send (pg b) set-position s e)
@@ -32,7 +31,7 @@
 (define (page-runs b p)
   (for/list ([part (paragraph-runs b p)])
     (define r (vector-ref part 0))
-    (list (send b get-text (vector-ref part 1) (vector-ref part 2))
+    (list (page-string b (vector-ref part 1) (vector-ref part 2))
           (and r (run-bold r)) (and r (run-italic r)) (and r (run-underline r)) (and r (run-strike r))
           (and r (run-script r)) (and r (run-link r)))))
 

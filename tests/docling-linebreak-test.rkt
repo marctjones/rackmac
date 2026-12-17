@@ -50,7 +50,7 @@
 (test-case "the break is a snip of one position that reads as the character"
   (define b (open))
   (define start (para-start b 1))
-  (define text (send b get-text (add1 start) (paragraph-end b 1)))
+  (define text (page-string b (add1 start) (paragraph-end b 1)))
   (check-equal? text "First line\nSecond line")
   (check-equal? (- (paragraph-end b 1) (add1 start)) (string-length "First line\nSecond line")
                 "as many positions as characters"))
@@ -98,4 +98,4 @@
   (define b (open))
   (check-equal? (send b file-bytes) (string->bytes/utf-8 (doc-json)))
   (define start (add1 (para-start b 3)))
-  (check-equal? (send b get-text start (paragraph-end b 3)) "Windows\r\nends"))
+  (check-equal? (page-string b start (paragraph-end b 3)) "Windows\r\nends"))

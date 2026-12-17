@@ -212,11 +212,8 @@
       [(type) (docling-set-type! b (cadr fix) (caddr fix))]
       [(join)
        ;; a sentence split at a break: joined with the space the break took (Backspace joins without one)
-       (define prev-end (paragraph-end b (sub1 p)))
-       (unless (regexp-match? #px"\\s$" (page-text b (max 0 (sub1 prev-end)) prev-end))
-         (page-edit! b (list (list prev-end prev-end " "))))
        (page-set-selection! b (add1 (paragraph-start b p)))
-       (docling-merge-back! b)]
+       (docling-merge-back! b #:space? #t)]
       [(accents) (docling-map-paragraph! b p fix-accents)]
       [(letter-spacing) (docling-map-paragraph! b p remove-letter-spacing)]
       [(use-orig) (docling-use-original-text! b p)]
@@ -422,14 +419,26 @@
 
 (define (set-annotations! b as) (session-store-set! comment-store b as))
 
-;; Undoing or redoing a structure command brings paragraphs and their heads back: the comments are
-;; anchored again when the paragraphs are not the number they were.
+;; Undoing or redoing a structure command or a comment's change brings paragraphs, their heads and
+;; their comments back: the comments are made again when the paragraphs are not the number they were or
+;; the heads hold other comments (compared by identity: typing keeps every head's comments).
+(define (page-comment-key b)
+  (cons (last-paragraph b)
+        (for*/list ([u (in-list (state-units-list (page-state b)))]
+                    #:when (dl-head? (caddr u))
+                    [blk (in-value (hd-block (dl-head-info (caddr u))))]
+                    #:when (and blk (pair? (block-comments blk))))
+          (block-comments blk))))
+(define (note-comments! b) (send b local-set! 'docling-comment-key (page-comment-key b)))
 (add-hook! 'text-changed
            (lambda (b)
-             (when (and (docling-document-of b) (page-document b)
-                        (not (eqv? (send b local-ref 'docling-paragraphs #f) (last-paragraph b))))
-               (send b local-set! 'docling-paragraphs (last-paragraph b))
-               (set-annotations! b (page-annotations b)))))
+             (when (and (docling-document-of b) (page-document b))
+               (define k (page-comment-key b))
+               (define old (send b local-ref 'docling-comment-key #f))
+               (unless (and old (= (car old) (car k)) (= (length (cdr old)) (length (cdr k)))
+                            (andmap eq? (cdr old) (cdr k)))
+                 (send b local-set! 'docling-comment-key k)
+                 (set-annotations! b (page-annotations b))))))
 
 ;; ---- the page in the tab ----------------------------------------------------------------------
 
@@ -481,7 +490,7 @@
   (when why (send b set-read-only! why))
   (send b local-set! 'docling-render-version (page-version b))
   (when was-modified? (send b set-modified #t))
-  (send b local-set! 'docling-paragraphs (last-paragraph b))
+  (note-comments! b)
   (set-annotations! b (page-annotations b)))
 
 ;; The schema this mode reads: docling-core's CURRENT_VERSION when it was written.
@@ -831,7 +840,7 @@
                     #:following (and (< (- m s) m) (vector-ref newv (- m s)))))
   (page-edit! b (list (list start end text)) #:units (shift-units units start))
   (set-annotations! b (page-annotations b))
-  (send b local-set! 'docling-paragraphs (last-paragraph b)))
+  (note-comments! b))
 
 ;; The index in pairs of the entry that paragraph `p` is, or #f.
 (define (entry-index-of pairs p) (for/first ([x (in-list pairs)] [j (in-naturals)] #:when (= (car x) p)) j))
@@ -852,6 +861,23 @@
       (page-edit! b (list (list s0 e0 (string break-char))) #:units (list (list s0 (add1 s0) (dl-break #\newline)))
                   #:selection (cons (add1 s0) (add1 s0))))))
 
+;; A paragraph's runs (paragraph-runs: (vector run start end), a join between each two) with [s, e)
+;; taken out; a join inside it joins its two runs, the first one's look kept.
+(define (runs-without parts s e)
+  (define kept+ends                     ; newest first: (cons run end-of-run), the join at end-of-run
+    (for/fold ([acc '()]) ([v (in-list parts)])
+      (define r (or (vector-ref v 0) empty-run))
+      (define st (vector-ref v 1))
+      (define t (run-text r))
+      (define a (max 0 (min (- s st) (string-length t))))
+      (define z (max 0 (min (- e st) (string-length t))))
+      (define kept (struct-copy run r [text (string-append (substring t 0 a) (substring t z))]))
+      (if (and (pair? acc) (<= s (cdar acc)) (< (cdar acc) e))      ; the join before it is deleted
+          (cons (cons (struct-copy run (caar acc) [text (string-append (run-text (caar acc)) (run-text kept))])
+                      (vector-ref v 2))
+                (cdr acc))
+          (cons (cons kept (vector-ref v 2)) acc))))
+  (reverse (map car kept+ends)))
 ;; Enter: the paragraph is split at the caret (a selection is deleted first, inside one paragraph); in a code
 ;; block it is a line break in the same item.
 (define (docling-split! b)
@@ -862,24 +888,32 @@
      (define-values (s0 e0) (page-selection b))
      (define p (position-paragraph b s0))
      (when (and (paragraph-runs b p) (= p (position-paragraph b e0)) (> s0 (paragraph-start b p)))
-       (when (< s0 e0) (page-edit! b (list (list s0 e0 "")) #:selection (cons s0 s0)))
        (define loc (run-location b p s0))
        (define pairs (page-entries b))
        (define j (entry-index-of pairs p))
        (when (and loc j)
-         (replace-entries! b (split-entry (docling-document-of b) (map cdr pairs) j (car loc) (cdr loc)))
+         ;; a selection goes from the runs first, in the same edit, so Enter is one undo step
+         (define es (let ([es (map cdr pairs)])
+                      (if (< s0 e0)
+                          (let ([e (list-ref es j)])
+                            (list-set es j (struct-copy entry e [block (struct-copy block (entry-block e)
+                                                                                    [runs (runs-without (paragraph-runs b p) s0 e0)])])))
+                          es)))
+         (replace-entries! b (split-entry (docling-document-of b) es j (car loc) (cdr loc)))
          (define q (car (list-ref (page-entries b) (add1 j))))
          (go-to-paragraph! b q)))]))
 
 ;; Backspace at the start of a paragraph: it joins the one before when their labels allow it;
 ;; otherwise the caret goes to the end of the paragraph before. #t when it did something.
-(define (docling-merge-back! b)
+;; space?: the paragraph before ends with a space first, unless it ends with white space already
+;; (Fix This for a sentence split at a break), in the same undo step.
+(define (docling-merge-back! b #:space? [space? #f])
   (cond
     [(docling-at-paragraph-start? b)
      (define p (caret-paragraph b))
      (define pairs (page-entries b))
      (define j (entry-index-of pairs p))
-     (define es (map cdr pairs))
+     (define es (let ([es (map cdr pairs)]) (if (and space? j (> j 0)) (with-trailing-space es (sub1 j)) es)))
      (cond
        [(and j (mergeable? es j))
         (define-values (merged before) (merge-entry es j))
@@ -891,6 +925,15 @@
         (page-set-selection! b (paragraph-end b (sub1 p)))
         #t])]
     [else #f]))
+;; es with entry i's last run ending in a space (unless it ends in white space or has no runs).
+(define (with-trailing-space es i)
+  (define e (list-ref es i))
+  (define rs (block-runs (entry-block e)))
+  (if (or (null? rs) (regexp-match? #px"\\s$" (run-text (last rs))))
+      es
+      (let* ([r (last rs)]
+             [rs* (append (drop-right rs 1) (list (struct-copy run r [text (string-append (run-text r) " ")])))])
+        (list-set es i (struct-copy entry e [block (struct-copy block (entry-block e) [runs rs*])])))))
 ;; Backspace that would delete a head (the engine's view deletes the character before the caret): the
 ;; join instead, once the refused edit is done with.
 (set-docling-head-delete-handler!

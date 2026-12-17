@@ -84,7 +84,13 @@
 (define (page-edit! b edits #:units [units '()] #:selection [sel #f] #:event [event 'docling])
   (define d (page-document b))
   (define s (send d get-state))
-  (define cs (changes (editor-state-length s) edits))
+  ;; Units alone (a paragraph's type or look changed, its words not) are an edit too: the history
+  ;; records only changed text, so the first unit's character is written over with itself.
+  (define edits* (if (and (null? edits) (pair? units))
+                     (let ([at (car (car units))])
+                       (list (list at (add1 at) (text-ref-string (editor-state-text s) at (add1 at)))))
+                     edits))
+  (define cs (changes (editor-state-length s) edits*))
   (define m (selection-main (editor-state-selection s)))
   (define (mp p) (changes-map-pos cs p #:side 'after))
   (define tr (make-transaction s #:changes cs

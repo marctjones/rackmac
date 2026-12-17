@@ -30,8 +30,6 @@
 (define (original name) (file->string (build-path fixtures name)))
 (define (original-bytes name) (file->bytes (build-path fixtures name)))
 
-(define (style-at b pos)
-  (send (send b find-snip pos 'after) get-style))
 (define (pos-of b str)
   (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))

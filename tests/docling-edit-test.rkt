@@ -29,7 +29,6 @@
   (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
 (define (para-of b str) (position-paragraph b (pos-of b str)))
-(define (style-at b pos) (send (send b find-snip pos 'after) get-style))
 
 (define comments "docx_comments.docx.json")
 (define first-par "This is the first paragraph that has a comment attached to it.")
