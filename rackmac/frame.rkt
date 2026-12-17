@@ -469,6 +469,7 @@
      (define v2 (send doc make-view box))
      (hash-set! splits doc (cons box v2))
      (send tabs change-children (lambda (cs) (list box)))
+     (send doc take-focus!)                   ; reparented, the focused pane keeps the keyboard
      (run-hook 'status-changed)]))
 
 ;; Closes the focused pane (the document's active view); the other stays, with its own caret.

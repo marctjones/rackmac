@@ -16,6 +16,8 @@
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end insert-text
                   buffer-length buffer-substring)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
+         (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-note engine-markdown-view)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-marks)
          "../rackmac-text/main.rkt")
@@ -194,6 +196,50 @@
   (check-equal? (send d get-views) '())
   (check-false (send d current-view)))
 
+;; ---- scrolling -------------------------------------------------------------------------------
+
+(define long-text (apply string-append (for/list ([i 400]) (format "Line ~a of a long note.\n" i))))
+(define (wheel v code) (send v on-char (new key-event% [key-code code])) (pump 2))
+
+(test-case "each pane scrolls on its own; the wheel scrolls the other pane without making it the focused one"
+  (define-values (b d top bottom) (open-split! "long.txt" long-text))
+  (check-eq? (send d current-view) top)
+  (check-true (let-values ([(w h) (send bottom get-client-size)]) (> h 0)) "the panes have a size")
+  (define top0 (send top get-top))
+  (wheel bottom 'wheel-down) (wheel bottom 'wheel-down) (wheel bottom 'wheel-down)
+  (check-eq? (send d current-view) top "the wheel did not move the focus")
+  (check-true (send top active?))
+  (define bottom-top (send bottom get-top))
+  (check-true (> bottom-top 0) "the bottom pane scrolled")
+  (check-equal? (send top get-top) top0 "the top pane did not")
+  ;; an edit above the bottom pane's top keeps it on the same text
+  (define first-line (send d document-text bottom-top (+ bottom-top 10)))
+  (send d set-position 0)
+  (insert-text "A new first line.\n" b)
+  (check-equal? (send d document-text (send bottom get-top) (+ (send bottom get-top) 10)) first-line)
+  ;; the focused pane scrolls without moving the other
+  (wheel top 'wheel-down)
+  (check-true (> (send top get-top) 0))
+  (check-equal? (send d document-text (send bottom get-top) (+ (send bottom get-top) 10)) first-line)
+  (run! 'close-pane))
+
+(test-case "Split leaves the keyboard in the pane that was there; replacing the document closes the split"
+  (define-values (b d top bottom) (open-split! "reload.txt" "Before.\n"))
+  (check-eq? (current-view) top)
+  (display-to-file "After.\n" (send b get-path) #:exists 'replace)
+  (reload-buffer! b)
+  (pump)
+  (define d2 (engine-document-of b))
+  (cond
+    [(eq? d2 d) (check-equal? (length (main-panes)) 2 "reloaded in place: still split")
+                (run! 'close-pane)]
+    [else
+     (check-equal? (send d get-views) '() "the old document's panes were released")
+     (check-equal? (length (main-panes)) 1 "the new document shows one pane")
+     (check-eq? (main-document-view) (send d2 current-view))
+     (check-equal? (send (main-tabs) get-children) (list (main-document-view)))])
+  (check-equal? (text-of b) "After.\n"))
+
 ;; ---- Markdown ----------------------------------------------------------------------------------
 
 (test-case "Markdown: each pane keeps its own Formatted or Source"
@@ -223,6 +269,15 @@
      (send d set-position (buffer-length b))
      (insert-text "More.\n" b)
      (check-equal? (text-of b) "# Title\n\nSome **bold** words.\nMore.\n")
+     (send d set-position 2)                                 ; a caret move in the Formatted pane
+     (insert-text "My " b)
+     (for ([v (list top bottom)])
+       (check-equal? (send v current-text-styles) (state-text-styles (send v get-view-state))
+                     "each pane's kept runs are its state's, after an edit and a caret move"))
+     (check-eq? (state-md-view (send bottom get-view-state)) 'source)
+     (let ([m (selection-main (editor-state-selection (send bottom get-view-state)))])
+       (check-equal? (cons (sel-range-from m) (sel-range-to m)) (selection-of bottom)
+                     "the Source pane draws with its own selection (what follows the caret follows its own)"))
      (focus! bottom)
      (check-eq? (engine-markdown-view d) 'source)
      (check-eq? (markdown-view b) 'source)

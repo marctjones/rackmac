@@ -479,20 +479,24 @@
     ;; Several views may show one shared document. The shared state's selection (and Markdown's
     ;; Formatted or Source) is always the active view's, the one last focused. An inactive view keeps
     ;; its own selection (own-sel), mapped through every change, and draws from (view-state): the
-    ;; shared state, or with derive, the state as derive makes it from the shared one (the pane's own
-    ;; Formatted or Source), made once per shared state. The text, its decorations and fields are the
+    ;; shared state, or with derive, the state as derive makes it from the shared one and its own
+    ;; selection (the pane's own Formatted or Source, and what follows its caret). The text, its decorations and fields are the
     ;; shared state's: nothing else is copied. An inactive view never dispatches: on-activate first.
     (define own-sel #f)
     (define derive #f)
     (define derived-of #f) (define derived #f)
+    ;; derive: (shared-state own-selection -> state), made once per shared state and selection (a
+    ;; decoration that follows the caret, Markdown's inline markup, then follows this pane's).
+    (define derived-sel #f)
     (define (view-state)
       (define s (shared-doc-state doc))
       (cond
         [(not (and own-sel derive)) s]
-        [(eq? derived-of s) derived]
-        [else (set! derived (derive s)) (set! derived-of s) derived]))
+        [(and (eq? derived-of s) (eq? derived-sel own-sel)) derived]
+        [else (set! derived (derive s own-sel)) (set! derived-of s) (set! derived-sel own-sel) derived]))
     (define/public (active?) (not own-sel))
-    ;; The view becomes inactive, keeping sel (a selection) as its own and drawing (derive s) for s.
+    (define/public (get-view-state) (view-state))   ; the state this view draws (tests)
+    ;; The view becomes inactive, keeping sel (a selection) as its own and drawing (derive s sel).
     (define/public (deactivate! sel [derive* #f])
       (set! own-sel sel) (set! derive derive*) (set! derived-of #f) (set! derived #f)
       (invalidate!) (unless fixed-size (refresh)))
@@ -935,10 +939,17 @@
 
     (define/public (doc-changed! old new tr)
       (damage!)
-      (keep-runs! old new tr)
       ;; keep the top on the same text: map it through the change, then back to its row's start
       (define c (transaction-changes tr))
       (when (and own-sel (not (changes-empty? c))) (set! own-sel (selection-map own-sel c)))
+      ;; the text-style runs follow the state drawn: for an inactive view with derive, from the
+      ;; derived state before to the one after (tr's changes are theirs too)
+      (cond
+        [(and own-sel derive)
+         (define d0 (and (eq? derived-of old) derived))
+         (define d1 (view-state))
+         (when d0 (keep-runs! d0 d1 tr))]
+        [else (keep-runs! old new tr)])
       (unless (changes-empty? c)
         (row-index-map! rows-cache c)
         (define mapped (changes-map-pos c top #:side 'before))
@@ -1051,7 +1062,9 @@
         [else (handle-key! code #:extend? shift?)]))
 
     (define/override (on-char e)
-      (activate-for-input!)
+      ;; a key activates an inactive pane; the wheel only scrolls it
+      (unless (memq (send e get-key-code) '(wheel-up wheel-down wheel-left wheel-right release))
+        (activate-for-input!))
       (when (handle-key-event! e) (refresh))
       ;; Shift or Control pressed or released with the pointer still (Cocoa sends those as key
       ;; events; Command it does not: mods-timer polls for it)
