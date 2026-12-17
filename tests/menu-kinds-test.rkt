@@ -131,11 +131,12 @@
 
 ;; Lit or dimmed by something other than the tab: pandoc on this machine, the Library's folders, the
 ;; unsaved tabs, the closed ones, a recording, the number of tabs, the selection, the caret, a docx's
-;; Review state or a Docling page's own commands (the Word/Docling work owns those conditions).
+;; Review state or a Docling page's own commands (the Word/Docling work owns those conditions), or
+;; whether the tab is split (View > Split and Close Pane, E2: tests/split-view-test.rkt).
 (define environment
   '(import-word export-word remove-library-folder save save-all reopen-closed-tab next-tab previous-tab
     cut copy undo redo new-comment start-recording stop-recording show-start-screen get-pollen
-    toggle-docling-labels))
+    toggle-docling-labels split-view close-pane))
 
 (test-case "every File, Edit, View, Tools and Help command is decided: in the table, always on, or environmental"
   (define decided (append (map car varying) always-on environment))
@@ -229,7 +230,7 @@
 (define volatile-labels
   '("Import Word Document…" "Export to Word…" "Remove Folder…" "Save" "Save All" "Reopen Closed Tab"
     "Next Tab" "Previous Tab" "Undo" "Redo" "New Comment…" "Start Recording" "Stop Recording" "Start Screen"
-    "Get Pollen" "Show Structure" "Reload from Disk" "Cut" "Copy" "Paste"))
+    "Get Pollen" "Show Structure" "Reload from Disk" "Cut" "Copy" "Paste" "Split" "Close Pane"))
 (define (golden/stable k)
   (define g (golden k))
   (list (car g)

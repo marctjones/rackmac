@@ -20,6 +20,7 @@
          (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-marks)
          "../rackmac-text/main.rkt")
 
+(setting-set! 'text-engine-plain-text #t #:save? #f)   ; on under --text% too: plain text always splits
 (setting-set! 'text-engine-markdown #t #:save? #f)
 (define f (make-main-frame))                  ; hidden: show is never called
 (send f reflow-container)
