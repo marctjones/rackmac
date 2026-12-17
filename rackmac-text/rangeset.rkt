@@ -11,7 +11,7 @@
 (require "changes.rkt")
 (provide (struct-out ent) rangeset? empty-rangeset rangeset-insert rangeset-insert* rangeset->list
          rangeset-count rangeset-overlapping rangeset-map rangeset-filter rangeset-max-depth
-         list->rangeset)
+         list->rangeset rangeset-remove-starting)
 
 (struct ent (from to value) #:transparent)
 ;; ent is in this node's frame: its real positions add this node's delta and every ancestor's.
@@ -136,6 +136,17 @@
           (walk (rnode-left t) d* (if (>= (ent-to e) from) (cons e right) right))])])))
 
 (define (rangeset-filter s keep?) (list->rangeset (filter keep? (rangeset->list s))))
+
+;; The ranges starting in from..to (to excluded) taken out: (values what is left, those ranges in
+;; order). Two splits and a join, O(log n + k), where rangeset-filter is O(n): a code colorer's batch
+;; replaces the marks of one window of a large file.
+(define (rangeset-remove-starting s from to)
+  (cond
+    [(>= from to) (values s '())]
+    [else
+     (define-values (l rest) (split-le (rangeset-root s) (sub1 from)))
+     (define-values (mid r) (split-le rest (sub1 to)))
+     (values (rangeset (join2 l r)) (rangeset->list (rangeset mid)))]))
 
 ;; Maps every range through c. (mapper e map-pos inside-deletion?) gives the range's new ent, or #f
 ;; to drop it, for each range that meets a replaced range; map-pos is (pos side) -> pos for that

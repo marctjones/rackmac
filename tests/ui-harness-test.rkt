@@ -7,17 +7,22 @@
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/status-bar.rkt"
          "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt"
          (only-in "../rackmac/editor.rkt" new-buffer! kill-buffer!)
-         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document)
+         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle?))
 
-;; A note as the window draws it: in the new engine, its view's frame (a note there has no text% to
-;; print); on text%, the editor printing itself (ui-harness.rkt's render-document).
-(define (render-note text #:scale scale)
-  (define b (new-buffer! "harness" #:mode 'markdown-mode #:text text))
+;; A document as the window draws it: in the new engine, its view's frame (a tab there has no text%
+;; to print), once a code tab's colors, worked out off the GUI thread (E1), have arrived; on text%,
+;; the editor printing itself (ui-harness.rkt's render-document).
+(define (render-tab text mode #:scale scale)
+  (define b (new-buffer! "harness" #:mode mode #:text text))
   (define d (text-model-document b))
   (cond
     [d (define v (send d make-view (new frame% [label "harness"])))   ; never shown
+       (let loop ([n 0])
+         (unless (or (code-colors-idle? b) (> n 4000)) (sleep/yield 0.005) (loop (add1 n))))
        (send v render-frame 640 240 scale)]
-    [else (kill-buffer! b) (render-document text 'markdown-mode #:scale scale)]))
+    [else (kill-buffer! b) (render-document text mode #:scale scale)]))
+(define (render-note text #:scale scale) (render-tab text 'markdown-mode #:scale scale))
 
 (define (name-of what app scale) (format "~a-~a-~ax" what app (inexact->exact scale)))
 
@@ -54,7 +59,7 @@
   (for ([app appearances])
     (with-appearance app
       (lambda ()
-        (define bm (render-document ";; a comment\n(define x \"text\")\n" 'racket-mode #:scale 2.0))
+        (define bm (render-tab ";; a comment\n(define x \"text\")\n" 'racket-mode #:scale 2.0))
         (write-tour-png! (name-of "code" app 2.0) bm)
         (define colors (bitmap-colors bm))
         (check-true (hash-has-key? colors (token-hex 'keyword app)) (format "~a: keyword color drawn" app))

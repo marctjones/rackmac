@@ -6,7 +6,7 @@
 ;; keep one output folder for Scribble and another for slides, or turn refresh on for one file.
 ;; Only the settings live here; the build (#420) and the preview panes read them through
 ;; `publish-setting`. They show in the generated Settings dialog with the labels and help below.
-(require racket/class "settings.rkt")
+(require racket/class "settings.rkt" (only-in "mode.rkt" mode-user-twin))
 (provide publish-setting)
 
 (define-setting publish-output-folder
@@ -34,6 +34,9 @@
   #:doc "Documents in these languages run code when built. Choose whether a file from outside your Library folders may be built at all, after you confirm once.")
 
 ;; The value of a publishing setting for document `b`: this document's own override, else the
-;; one for its Language, else the global value.
+;; one for its Language, else the global value. A Language in the new text engine files its values
+;; under the name of the one it stands for (mode.rkt's share-user-entries!: scribble-engine-mode's
+;; are scribble-mode's), which is the name a person's settings were written with.
 (define (publish-setting name b)
-  (setting-ref name #:document b #:language (send b get-mode)))
+  (define m (send b get-mode))
+  (setting-ref name #:document b #:language (or (mode-user-twin m) m)))

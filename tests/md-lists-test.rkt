@@ -120,8 +120,7 @@
 ;; ---- scoping: prose only ----------------------------------------------------------------------
 
 (test-case "outside Markdown, all three fall through unchanged"
-  (define b (new-buffer! "lists.rkt" #:mode 'racket-mode))
-  (send b insert "(+ 1 2)")
+  (define b (new-buffer! "lists.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
   (set-current-buffer! b)
   (sel! b 0)
   (run-command 'markdown-indent)

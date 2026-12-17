@@ -54,12 +54,12 @@
 ;; choice, claimed-engine-mode (buffer.rkt), with no path; so Markdown's move to the engine with
 ;; Markdown's MVP, and the code Languages' (Scratch Pad, Pollen, Scribble) with E1, with no change
 ;; here (the lead's call, 2026-12-16). An engine mode registers itself, for a tab made in it directly.
-;; lang-markdown-engine.rkt, and through it lang-plain-text.rkt, are loaded on the first tab made, so
+;; lang-engines.rkt (Markdown's, plain text's and the code Languages') is loaded on the first tab made, so
 ;; no process makes a text% by not having loaded them.
 (define tab-engines (make-hasheq))
 (define (register-tab-engine! mode engine-mode attach)
   (hash-set! tab-engines mode (cons engine-mode attach)))
-(define-runtime-module-path-index tab-engines-module "lang-markdown-engine.rkt")
+(define-runtime-module-path-index tab-engines-module "lang-engines.rkt")
 (define tab-engines-loaded? #f)
 ;; The Language a tab new-buffer! makes for mode ends up in: its engine's, or mode itself.
 (define (generated-tab-mode mode) (let ([e (tab-engine-for mode)]) (if e (car e) mode)))

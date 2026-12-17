@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The tabs the app makes (rackmac/editor.rkt's new-buffer!; PLAN-2026-12-13 G2): plain text is an engine
 ;; tab whatever the setting for files says, born with its text unmodified; choosing Plain Text keeps it
-;; in the engine with its undo; a Markdown tab goes where Markdown files go; a code Language, which has
-;; no engine yet, is a text% tab; a new file that does not exist yet goes where a file of its Language
+;; in the engine with its undo; a Markdown tab goes where Markdown files go; a code tab goes where
+;; code files go (E1); a new file that does not exist yet goes where a file of its Language
 ;; would; the Activity log is a locked engine page whose lines are not undo steps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -10,6 +10,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
+         (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? insert-text buffer-length buffer-substring
                   buffer-selection-start replace-range!)
          (only-in "../rackmac/buffer-caret.rkt" text-model-document))
@@ -59,12 +60,22 @@
   (check-equal? (text-of m) "# Hi\n")
   (kill-buffer! m))
 
-(test-case "a code Language has no engine yet: its tab is a text%, holding #:text unmodified"
+(test-case "a code tab goes where code files go (E1), holding #:text unmodified either way"
+  (define was (setting-ref 'text-engine-code))
+  (setting-set! 'text-engine-code #t #:save? #f)
   (define b (new-buffer! "Scratch" #:mode 'racket-mode #:text "(+ 1 2)\n"))
-  (check-false (text-engine-buffer? b))
-  (check-equal? (send b get-text) "(+ 1 2)\n")
+  (check-true (text-engine-buffer? b))
+  (check-equal? (text-of b) "(+ 1 2)\n")
   (check-false (send b is-modified?))
-  (kill-buffer! b))
+  (kill-buffer! b)
+  (setting-set! 'text-engine-code #f #:save? #f)
+  (define t (new-buffer! "Scratch" #:mode 'racket-mode #:text "(+ 1 2)\n"))
+  (setting-set! 'text-engine-code was #:save? #f)
+  (check-false (text-engine-buffer? t))
+  (check-eq? (send t get-mode) 'racket-mode)
+  (check-equal? (send t get-text) "(+ 1 2)\n")
+  (check-false (send t is-modified?))
+  (kill-buffer! t))
 
 (test-case "a new file that does not exist yet goes where a file of its Language would"
   (define dir (make-temporary-file "rackmac-gen~a" 'directory))

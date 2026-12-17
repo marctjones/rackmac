@@ -117,13 +117,13 @@
 (define (model) (send sb current-model))
 (define (seg-text name) (define s (findf (lambda (s) (eq? (seg-view-name s) name)) (model))) (and s (seg-view-text s)))
 (define (doc text [mode 'racket-mode])      ; code: every segment shows (#339)
-  (define b (new-buffer! "sb" #:mode mode #:text text))   ; prose is an engine tab, code a text% one (G2)
+  (define b (new-buffer! "sb" #:mode mode #:text text))   ; an engine tab, prose and code (G2, E1)
   (set-current-buffer! b)
   b)
 
 (test-case "Ln/Col follows the cursor"
   (define b (doc "abc\ndefgh"))
-  (send b set-position 6)
+  (set-buffer-selection! 6 6 b)            ; through the seam: a code tab is on the engine (E1)
   (check-equal? (seg-text 'line-col) "Ln 2, Col 3"))
 
 (test-case "word count is shown for prose Languages, not for code, and selection wins"

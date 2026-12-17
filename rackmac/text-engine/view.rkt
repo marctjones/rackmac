@@ -567,7 +567,7 @@
         ;; Styles kept by mapping (runs-where a list) moved only on the lines an edit touched, which the
         ;; index has dropped already (doc-changed!), and where a provider restyled, dropped here
         (cond
-          [(not (and L-key (= (vector-ref L-key 2) w) (= (vector-ref L-key 5) ww)
+          [(not (and L-key (= (vector-ref L-key 2) w) (eqv? (vector-ref L-key 5) ww)
                      (equal? (car (vector-ref L-key 1)) folds)
                      (or (list? runs-where) (equal? (cdr (vector-ref L-key 1)) styles))))
            (set! rows-cache (make-row-index))]

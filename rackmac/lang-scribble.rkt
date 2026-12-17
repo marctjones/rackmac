@@ -18,7 +18,8 @@
          syntax-color/scribble-lexer
          "mode.rkt" "keymap.rkt" "command.rkt" "editor.rkt" "highlight.rkt"
          (only-in "buffer-api.rkt" buffer-selection buffer-length buffer-substring replace-range!
-                  set-buffer-selection!))
+                  set-buffer-selection!)
+         (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer))
 (provide scribble-spans scribble-newline-indent highlight-scribble! scribble-lang-line-rx)
 
 ;; ---- coloring ------------------------------------------------------------------------------
@@ -55,6 +56,12 @@
 
 (define (highlight-scribble! t)
   (apply-highlight-spans! t (scribble-spans (send t document-text #:keep-positions? #t))))
+
+;; In the engine (E1, lang-code-engine.rkt): the same spans, found on the coloring worker. The
+;; inside lexer carries a mode from the text's start, so the whole text is read each time and only
+;; what changed is restyled (code-colorers.rkt's whole-text-colorer).
+(define scribble-colorer (whole-text-colorer scribble-spans))
+(register-code-colorer! 'scribble-mode (lambda (path) scribble-colorer))
 
 ;; ---- indentation ---------------------------------------------------------------------------
 
@@ -126,7 +133,8 @@
 (define-command (scribble-newline)
   #:title "New Line in Scribble" #:aliases ("scribble newline" "indent inside form")
   #:help "Start a new line, indented one level inside an open @ form."
-  #:when (lambda () (eq? (send (current-buffer) get-mode) 'scribble-mode))
+  ;; scribble-mode or its engine Language, a child of it (lang-code-engine.rkt)
+  #:when (lambda () (and (memq 'scribble-mode (map mode-name (mode-chain (send (current-buffer) get-mode)))) #t))
   (define b (current-buffer))
   (define-values (s e) (buffer-selection b))
   (define text (buffer-substring 0 (buffer-length b) b))
@@ -139,7 +147,7 @@
 ;; A child of prog-mode so Toggle Comment and the indent commands apply (they are gated on it),
 ;; but wrapped like prose, since a Scribble file is mostly sentences.
 (define-mode scribble-mode
-  #:label "Scribble"
+  #:label "Scribble (old editor)"            ; the engine's is "Scribble" (lang-code-engine.rkt)
   #:parent 'prog-mode
   #:files '("*.scrbl")
   #:first-line scribble-lang-line-rx

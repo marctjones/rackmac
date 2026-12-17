@@ -31,7 +31,7 @@
 
 (test-case "opening a path that does not exist yet still picks its Language"
   (define b (open-file! (build-path dir "new-file.rkt")))
-  (check-eq? (send b get-mode) 'racket-mode))
+  (check-not-false (memq 'racket-mode (map mode-name (mode-chain (send b get-mode)))) "Racket, or its engine child (E1)"))
 
 ;; ---- closing tabs ----------------------------------------------------------------
 

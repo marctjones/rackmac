@@ -22,7 +22,8 @@
 (provide (struct-out decoration) decoration-mark decoration-replace decoration-widget decoration-line
          decoration-set? empty-decoration-set decoration-set decoration-set-add decoration-set-map
          decoration-set->list decoration-set-count decorations-in decorations-on-line
-         decoration-set-filter decoration-set-invariant-errors decoration-set-depth)
+         decoration-set-filter decoration-set-remove-starting decoration-set-invariant-errors
+         decoration-set-depth)
 
 (struct decoration (kind from to spec side) #:transparent)
 
@@ -50,6 +51,11 @@
 (define (decoration-set->list s) (map ent->decoration (rangeset->list (decoration-set-rs s))))
 (define (decoration-set-count s) (rangeset-count (decoration-set-rs s)))
 (define (decoration-set-filter s keep?) (make-decoration-set (rangeset-filter (decoration-set-rs s) (lambda (e) (keep? (ent->decoration e))))))
+;; The decorations starting in from..to (to excluded) taken out, in O(log n + k): (values the set
+;; left, those decorations in order).
+(define (decoration-set-remove-starting s from to)
+  (define-values (rs gone) (rangeset-remove-starting (decoration-set-rs s) from to))
+  (values (make-decoration-set rs) (map ent->decoration gone)))
 
 (define (map-decoration e map-pos inside?)
   (define d (ent->decoration e))
