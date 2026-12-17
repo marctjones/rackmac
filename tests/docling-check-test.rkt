@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
+         "../rackmac/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/check.rkt" "../rackmac/docling/sync.rkt"
          "docling-build.rkt" "docling-oracle.rkt")
 
@@ -86,17 +86,17 @@
   (run-command 'docling-check-conversion)
   (check-true (setting-ref 'docling-show-labels) "Structure")
   (check-equal? (length (docling-marks b)) 5)
-  (check-equal? (send b position-paragraph (send b get-start-position)) 0 "the caret on the first mark")
+  (check-equal? (position-paragraph b (page-caret b)) 0 "the caret on the first mark")
   (run-command 'docling-next-mark)
-  (check-equal? (send b position-paragraph (send b get-start-position)) 2)
+  (check-equal? (position-paragraph b (page-caret b)) 2)
   (run-command 'docling-previous-mark)
-  (check-equal? (send b position-paragraph (send b get-start-position)) 0)
+  (check-equal? (position-paragraph b (page-caret b)) 0)
   (check-true (unchanged? b) "checking changes nothing")
   (kill-buffer! b)
   (setting-set! 'docling-show-labels #f))
 
 (define (fix-at! b p)
-  (send b set-position (add1 (send b paragraph-start-position p)))
+  (send (pg b) set-position (add1 (paragraph-start b p)))
   (run-command 'docling-fix-mark))
 
 (test-case "Fix This: a heading, a join, composed accents, closed letter spacing, the formula's original text — each one undo step"
@@ -118,7 +118,7 @@
   (check-equal? (tree-problems (saved b)) '())
   (check-equal? (validate-with-docling-core (list (bytes->string/utf-8 (send b file-bytes)))) '()
                 "docling-core loads the fixed file (when installed)")
-  (for ([_ (in-range 5)]) (send b undo))
+  (for ([_ (in-range 5)]) (send (pg b) undo))
   (check-equal? (send b file-bytes) before "five fixes, five undos")
   (kill-buffer! b)
   (setting-set! 'docling-show-labels #f))
@@ -132,7 +132,7 @@
                                  #:body '("#/texts/0" "#/pictures/0" "#/texts/4")))
   (define b (open-text d))
   (run-command 'docling-check-conversion)
-  (define p (for/first ([p (in-range (send b last-paragraph))] #:when (docling-paragraph-mark b p)) p))
+  (define p (for/first ([p (in-range (last-paragraph b))] #:when (docling-paragraph-mark b p)) p))
   (check-not-false p)
   (fix-at! b p)
   (define s (saved b))
@@ -140,7 +140,7 @@
   (check-equal? (map (lambda (c) (jref c "$ref")) (jref (docling-item s "#/pictures/0") "children")) '("#/texts/1"))
   (check-equal? (tree-problems s) '())
   (check-equal? (validate-with-docling-core (list (bytes->string/utf-8 (send b file-bytes)))) '())
-  (send b undo)
+  (send (pg b) undo)
   (check-true (unchanged? b))
   (kill-buffer! b)
   (setting-set! 'docling-show-labels #f))
@@ -173,3 +173,13 @@
     (check-false (for/or ([m (in-list ms)]) (memq (car m) '(heading split))) (format "~s" (take ms (min 3 (length ms)))))))
 (unless samples-dir
   (displayln "docling-check-test: RACKMAC_DOCLING_SAMPLES is not set; the sample checks are skipped."))
+
+(test-case "Fix This keeps a soft return in the paragraph it fixes, and the text past it"
+  (define b (open-text (body-doc (txt "#/body" "text" "Faculdade de Ciˆencias\nPolit´ecnico do Porto"))))
+  (run-command 'docling-check-conversion)
+  (fix-at! b 0)
+  (check-equal? (map (lambda (x) (string-join (map run-text (block-runs x)) " ")) (docling-blocks (saved b)))
+                '("Faculdade de Ciências\nPolitécnico do Porto") "both lines, composed, the break kept")
+  (send (pg b) undo)
+  (check-true (unchanged? b) "one undo")
+  (kill-buffer! b))

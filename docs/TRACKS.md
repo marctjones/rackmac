@@ -242,7 +242,7 @@ Merged 2026-10-19 (Track 2's Reading view session, on the owner's request, after
 Docling Reading view (DOCLING-MODE-DESIGN §11.10). **Shared files it touched, for their owners:**
 - **Track 3 / shared shell:** `rackmac/buffer.rkt` (`measure-width` adds a `measure-lead` local: pixels of margin
   left of the text, such as a label gutter); `rackmac/frame.rkt` (`fit-measure!` centers the text column without
-  that lead via `ui/layout.rkt` `lead-inset`; a `'measure-changed` hook refits it); `rackmac/ui/layout.rkt`
+  that lead via `ui/layout.rkt` `lead-inset`; a `'measure-changed` hook refitted it until F5+F5b moved the page to the engine and removed the hook); `rackmac/ui/layout.rkt`
   (`lead-inset`); `rackmac/appearance.rkt` (an "Always Use a Light Page" palette command = View ▸ Editor Theme ▸
   Light); `tests/menu-snapshot-test.rkt` (View ▸ Show Structure in both goldens, dimmed outside Docling pages).
 - **Markdown (notes) / the library lane:** `rackmac/md-style.rkt` now takes its heading sizes, code size and named

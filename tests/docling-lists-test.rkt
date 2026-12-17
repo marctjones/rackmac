@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
+         "../rackmac/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
          "../rackmac/docling/markers.rkt" "../rackmac/docling/structure.rkt")
 
@@ -26,7 +26,7 @@
                     (cons (block-marker x) (apply string-append (map run-text (block-runs x))))))
 (define (markers b) (map car (items b)))
 (define (pos-of b str)
-  (define m (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t)))
+  (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
 (define (sound? b) (null? (tree-problems (saved b))))
 
@@ -56,7 +56,7 @@
 (test-case "Enter in a numbered item suggests the next number and renumbers nothing"
   (define b (open odt))
   (check-equal? (markers b) '("1." "2." "" "" "" "" "3." ""))
-  (send b set-position (+ (pos-of b "numbered list 1") 15))          ; the end of the item
+  (send (pg b) set-position (+ (pos-of b "numbered list 1") 15))          ; the end of the item
   (run-command 'docling-enter)
   (check-true (sound? b))
   (check-equal? (map car (take (items b) 4)) '("1." "2." "2." "")
@@ -68,33 +68,33 @@
 
 (test-case "Enter in a bullet gives a bullet"
   (define b (open odt))
-  (send b set-position (+ (pos-of b "bullet list 2.1") 3))
+  (send (pg b) set-position (+ (pos-of b "bullet list 2.1") 3))
   (run-command 'docling-enter)
   (check-equal? (markers b) '("1." "2." "" "" "" "" "" "3." "")))
 
 (test-case "Renumber List rewrites that list only, in one undo step"
   (define b (open odt))
-  (send b set-position (+ (pos-of b "numbered list 1") 15))
+  (send (pg b) set-position (+ (pos-of b "numbered list 1") 15))
   (run-command 'docling-enter)
   (define split-bytes (send b file-bytes))
-  (send b set-position (+ (pos-of b "numbered list 3") 2))
+  (send (pg b) set-position (+ (pos-of b "numbered list 3") 2))
   (check-true (command-enabled? (find-command 'docling-renumber-list)))
   (run-command 'docling-renumber-list)
   (check-equal? (markers b) '("1." "2." "3." "" "" "" "" "4." "")
                 "the list's numbered items count again; the sublists are other lists")
   (check-true (sound? b))
-  (send b undo)
+  (send (pg b) undo)
   (check-equal? (send b file-bytes) split-bytes))
 
 (test-case "Renumber List keeps the number the list starts at, and leaves bullets in the group alone"
   (define b (open resumed))
   (check-equal? (markers b) '("1." "2." "" "" "3."))
-  (send b set-position (+ (pos-of b "Second ordered item") 2))
+  (send (pg b) set-position (+ (pos-of b "Second ordered item") 2))
   (run-command 'docling-renumber-list)
   (check-equal? (markers b) '("1." "2." "" "" "3.") "already counting: the file is as it was")
   (check-equal? (send b file-bytes) (original-bytes resumed))
   ;; start the list at 5 by hand, then renumber
-  (send b set-position (+ (pos-of b "First ordered item") 2))
+  (send (pg b) set-position (+ (pos-of b "First ordered item") 2))
   (run-command 'docling-type-text)
   (run-command 'docling-type-list-item)
   (run-command 'docling-list-numbered)
@@ -103,25 +103,25 @@
 
 (test-case "Renumber List is off outside a list item, and when the caret is on a heading"
   (define b (open odt))
-  (send b set-position (+ (pos-of b "Subtitle") 2))
+  (send (pg b) set-position (+ (pos-of b "Subtitle") 2))
   (check-false (command-enabled? (find-command 'docling-renumber-list))))
 
 (test-case "Make Numbered and Make Bulleted change the one item and nothing else"
   (define b (open odt))
-  (send b set-position (+ (pos-of b "bullet list 2.2.1") 2))
+  (send (pg b) set-position (+ (pos-of b "bullet list 2.2.1") 2))
   (run-command 'docling-list-numbered)
   (check-equal? (markers b) '("1." "2." "" "" "1." "" "3." "")
                 "alone in its list, the first number")
   (define d (saved b))
   (run-command 'docling-list-bulleted)
   (check-equal? (send b file-bytes) (original-bytes odt) "back to a bullet is the original")
-  (send b set-position (+ (pos-of b "bullet list 2.2") 2))
+  (send (pg b) set-position (+ (pos-of b "bullet list 2.2") 2))
   (run-command 'docling-list-numbered)
   (check-equal? (markers b) '("1." "2." "" "1." "" "" "3." "") "numbered like the item before it would be, here the first"))
 
 (test-case "a list item made from a paragraph has no marker until asked, and a numbered one follows its neighbour"
   (define b (open odt))
-  (send b set-position (+ (pos-of b "Contrary to popular belief, Lorem Ipsum is not simply random text. It has") 3))
+  (send (pg b) set-position (+ (pos-of b "Contrary to popular belief, Lorem Ipsum is not simply random text. It has") 3))
   (run-command 'docling-type-list-item)
   (check-true (sound? b))
   (check-equal? (markers b) '("" "1." "2." "" "" "" "" "3." "")

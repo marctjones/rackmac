@@ -12,7 +12,7 @@
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac-lens/main.rkt"
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-edit.rkt" "../rackmac/docling-view.rkt"
+         "docling-page-util.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/sync.rkt" "../rackmac/docling/structure.rkt"
          "../rackmac/settings.rkt" "docling-gen.rkt" "docling-structure-model.rkt")
 
@@ -29,7 +29,7 @@
   (begin0 (f b) (kill-buffer! b) (delete-file p)))
 
 (define (text-paragraphs b)
-  (for/list ([p (in-range (add1 (send b last-paragraph)))]
+  (for/list ([p (in-range (add1 (last-paragraph b)))]
              #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'text))))
     p))
 
@@ -41,22 +41,22 @@
   ;; the model's index is reading order over every block; captions drawn with their table or picture
   ;; are elsewhere on the page, so the paragraph is found through page-entries (reading order)
   (define p (car (list-ref (page-entries b) (cadr e))))
-  (define ps (send b paragraph-start-position p))
+  (define ps (paragraph-start b p))
   (case (car e)
     [(split)
      (define parts (paragraph-runs b p))
-     (send b set-position (+ (vector-ref (list-ref parts (min (caddr e) (sub1 (length parts)))) 1) (cadddr e)))
+     (send (pg b) set-position (+ (vector-ref (list-ref parts (min (caddr e) (sub1 (length parts)))) 1) (cadddr e)))
      (run-command 'docling-enter)]
     [(merge)
-     (send b set-position (add1 ps))
+     (send (pg b) set-position (add1 ps))
      (when (command-enabled? (find-command 'docling-backspace)) (run-command 'docling-backspace))]
-    [(move) (send b set-position (add1 ps)) (run-command (if (< (caddr e) 0) 'docling-move-up 'docling-move-down))]
-    [(relabel) (send b set-position (add1 ps)) (run-command (type-command (caddr e) (cadddr e)))]
+    [(move) (send (pg b) set-position (add1 ps)) (run-command (if (< (caddr e) 0) 'docling-move-up 'docling-move-down))]
+    [(relabel) (send (pg b) set-position (add1 ps)) (run-command (type-command (caddr e) (cadddr e)))]
     [(text) (void)]))
 
 (provide put)
 (define (put s e) (with-page s (lambda (b) (apply-edit! b e) (bytes->string/utf-8 (send b file-bytes)))))
-(define (put-undo s e) (with-page s (lambda (b) (apply-edit! b e) (send b undo) (bytes->string/utf-8 (send b file-bytes)))))
+(define (put-undo s e) (with-page s (lambda (b) (apply-edit! b e) (send (pg b) undo) (bytes->string/utf-8 (send b file-bytes)))))
 
 (define labels '("text" "section_header" "list_item" "title" "code" "caption" "footnote"))
 (define (make-edit rng view)

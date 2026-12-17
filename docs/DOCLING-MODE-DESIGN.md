@@ -987,7 +987,7 @@ rejects; it went unnoticed because docling-core had never been run on saved file
 docling-core 2.102.0 in a virtual environment, first on `PATH`, and `docling-oracle-test` passes (4 tests).
 
 **Shared files touched** (outside Docling's own): `buffer.rkt` (`measure-width` adds the `measure-lead` local),
-`frame.rkt` (`fit-measure!` uses `lead-inset`; a `'measure-changed` hook), `ui/layout.rkt` (`lead-inset`),
+`frame.rkt` (`fit-measure!` uses `lead-inset`; a `'measure-changed` hook, removed with F5+F5b when the page moved to the engine, whose view draws the labels in its own margin), `ui/layout.rkt` (`lead-inset`),
 `md-style.rkt` (heading sizes, code size and named styles from `doc-style.rkt`; caches dropped on
 `'document-styles-changed`), `docx-view.rkt` (page color from `page-paper`; placeholder label color from the
 sheet), `appearance.rkt` (the Always Use a Light Page command), `tests/menu-snapshot-test.rkt` (View ▸ Show

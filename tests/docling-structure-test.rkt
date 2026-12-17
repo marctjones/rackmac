@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
-         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "../rackmac/docling-edit.rkt"
+         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/command.rkt" "../rackmac/annotations.rkt" "../rackmac/input.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
 
@@ -56,15 +56,15 @@
 (define (texts b) (for/list ([x (blocks (saved b))]) (apply string-append (add-between (map run-text (block-runs x)) " "))))
 (define (labels b) (map block-label (blocks (saved b))))
 (define (pos-of b str)
-  (define m (regexp-match-positions (regexp-quote str) (send b document-text #:keep-positions? #t)))
+  (define m (regexp-match-positions (regexp-quote str) (page-chars b)))
   (and m (caar m)))
-(define (para-of b str) (send b position-paragraph (pos-of b str)))
+(define (para-of b str) (position-paragraph b (pos-of b str)))
 (define (sound? b) (null? (tree-problems (saved b))))
 (define (page-lines b)
-  (for/list ([p (in-range (send b last-paragraph))])
-    (send b get-text (add1 (send b paragraph-start-position p)) (send b paragraph-end-position p))))
-(define (undo! b) (send b undo))
-(define (redo! b) (send b redo))
+  (for/list ([p (in-range (last-paragraph b))])
+    (page-string b (add1 (paragraph-start b p)) (paragraph-end b p))))
+(define (undo! b) (send (pg b) undo))
+(define (redo! b) (send (pg b) redo))
 (define (children-of d ref) (map (lambda (c) (jref c "$ref")) (jref (docling-item d ref) "children")))
 
 (define (annotation-provider-list* b) (document-annotations b))
@@ -80,11 +80,11 @@
 (test-case "Enter splits the paragraph in two items of the same label, the new one the next sibling"
   (define b (open comments))
   (define before (page-lines b))
-  (send b set-position (+ (pos-of b first-par) 12))            ; after "This is the "
+  (send (pg b) set-position (+ (pos-of b first-par) 12))            ; after "This is the "
   (run-command 'docling-enter)
   (check-equal? (page-lines b)
                 (append (take before 1) (list "This is the " "first paragraph that has a comment attached to it.") (drop before 2)))
-  (check-equal? (send b get-start-position) (add1 (send b paragraph-start-position (para-of b "first paragraph that has"))))
+  (check-equal? (page-caret b) (add1 (paragraph-start b (para-of b "first paragraph that has"))))
   (define d (saved b))
   (check-true (sound? b))
   (check-equal? (texts b) (list "Document with Comments" "This is the " "first paragraph that has a comment attached to it."
@@ -102,7 +102,7 @@
 (test-case "Enter is one undo step; redo does it again; undo restores the file byte for byte"
   (define b (open comments))
   (define page (page-lines b))
-  (send b set-position (+ (pos-of b first-par) 12))
+  (send (pg b) set-position (+ (pos-of b first-par) 12))
   (run-command 'docling-enter)
   (define split-bytes (send b file-bytes))
   (undo! b)
@@ -113,38 +113,38 @@
 
 (test-case "Backspace at the start of the new paragraph joins it back: the file is the original"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 12))
+  (send (pg b) set-position (+ (pos-of b first-par) 12))
   (run-command 'docling-enter)
   (check-true (command-enabled? (find-command 'docling-backspace)))
   (run-command 'docling-backspace)
   (check-equal? (send b file-bytes) (original-bytes comments))
-  (check-equal? (send b get-start-position) (+ (pos-of b first-par) 12) "the caret is where the two met")
+  (check-equal? (page-caret b) (+ (pos-of b first-par) 12) "the caret is where the two met")
   (undo! b)
   (check-equal? (length (blocks (saved b))) 6 "undo splits it again"))
 
 (test-case "typing, then Enter, then typing: each half keeps its own text"
   (define b (open comments))
-  (send b insert "NEW " (+ (pos-of b first-par)))
-  (send b set-position (+ (pos-of b "first paragraph that has") 5))
+  (send (pg b) insert "NEW " (+ (pos-of b first-par)))
+  (send (pg b) set-position (+ (pos-of b "first paragraph that has") 5))
   (run-command 'docling-enter)
-  (send b insert "X" (send b get-start-position))
+  (send (pg b) insert "X" (page-caret b))
   (check-equal? (take (drop (texts b) 1) 2) '("NEW This is the first" "X paragraph that has a comment attached to it.")))
 
 (test-case "Enter at the end of a paragraph leaves the new one empty; at the start, the first one"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) (string-length first-par)))
+  (send (pg b) set-position (+ (pos-of b first-par) (string-length first-par)))
   (run-command 'docling-enter)
   (check-equal? (take (drop (texts b) 1) 2) (list first-par ""))
   (check-true (sound? b))
   (define c (open comments))
-  (send c set-position (pos-of c first-par))
+  (send (pg c) set-position (pos-of c first-par))
   (run-command 'docling-enter)
   (check-equal? (take (drop (texts c) 1) 2) (list "" first-par)))
 
 (test-case "Enter with a selection replaces it, in the same undo step"
   (define b (open comments))
   (define s (pos-of b "first paragraph"))
-  (send b set-position s (+ s (string-length "first paragraph")))
+  (send (pg b) set-position s (+ s (string-length "first paragraph")))
   (run-command 'docling-enter)
   (check-equal? (take (drop (texts b) 1) 2) '("This is the " " that has a comment attached to it."))
   (undo! b)
@@ -153,7 +153,7 @@
 (test-case "Enter in a formatted paragraph splits its runs; the runs keep their looks"
   (define b (open "unit_test_formatting.docx.json"))
   (define at (+ (pos-of b "bold") 2))
-  (send b set-position at)
+  (send (pg b) set-position at)
   (run-command 'docling-enter)
   (check-true (sound? b))
   (define d (saved b))
@@ -167,7 +167,7 @@
 
 (test-case "Enter in a heading with paragraphs under it: the second half takes them, so the page's order is the tree's"
   (define b (open-nested))
-  (send b set-position (+ (pos-of b "B") 1))                   ; at the end of "B"
+  (send (pg b) set-position (+ (pos-of b "B") 1))                   ; at the end of "B"
   (run-command 'docling-enter)
   (check-true (sound? b))
   (define d (saved b))
@@ -183,7 +183,7 @@
 
 (test-case "Enter in a list item makes a new item of the same list, after it and its sublist"
   (define b (open odt))
-  (send b set-position (+ (pos-of b "numbered list 2") 3))
+  (send (pg b) set-position (+ (pos-of b "numbered list 2") 3))
   (run-command 'docling-enter)
   (check-true (sound? b))
   (define ts (blocks (saved b)))
@@ -198,7 +198,7 @@
 
 (test-case "Backspace at the start of a paragraph joins it to the one before: one item, the text without a break"
   (define b (open comments))
-  (send b set-position (pos-of b "This second paragraph"))
+  (send (pg b) set-position (pos-of b "This second paragraph"))
   (check-true (command-enabled? (find-command 'docling-backspace)))
   (run-command 'docling-backspace)
   (check-equal? (texts b) (list "Document with Comments" (string-append first-par "This second paragraph also has a reviewer annotation.")
@@ -206,28 +206,28 @@
   (check-true (sound? b))
   (define d (saved b))
   (check-equal? (length (jref (jdoc-value d) "texts")) 7 "the item is gone and the later ones renumbered")
-  (check-equal? (send b get-start-position) (+ (pos-of b first-par) (string-length first-par)))
+  (check-equal? (page-caret b) (+ (pos-of b first-par) (string-length first-par)))
   (undo! b)
   (check-equal? (send b file-bytes) (original-bytes comments)))
 
 (test-case "Backspace moves the comments of the item that went to the one it joined"
   (define b (open comments))
   (define annotations-before (length (annotation-provider-list* b)))
-  (send b set-position (pos-of b "This second paragraph"))
+  (send (pg b) set-position (pos-of b "This second paragraph"))
   (run-command 'docling-backspace)
   (check-equal? (length (annotation-provider-list* b)) annotations-before "no comment is lost")
   (check-true (sound? b)))
 
 (test-case "Backspace between a heading and a paragraph only moves the caret"
   (define b (open comments))
-  (send b set-position (pos-of b first-par))
+  (send (pg b) set-position (pos-of b first-par))
   (run-command 'docling-backspace)
   (check-equal? (send b file-bytes) (original-bytes comments))
-  (check-equal? (send b get-start-position) (+ 1 (send b paragraph-start-position 0) (string-length "Document with Comments"))))
+  (check-equal? (page-caret b) (+ 1 (paragraph-start b 0) (string-length "Document with Comments"))))
 
 (test-case "Backspace elsewhere in a paragraph is the usual one"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 4))
+  (send (pg b) set-position (+ (pos-of b first-par) 4))
   (check-false (command-enabled? (find-command 'docling-backspace))))
 
 ;; The key itself, through the dispatcher: mid-paragraph the event is not consumed, so text% deletes
@@ -235,16 +235,16 @@
 (define (backspace) (new key-event% [key-code #\backspace]))
 (test-case "the Backspace key falls through in a paragraph and is the command at its start"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 4))
+  (send (pg b) set-position (+ (pos-of b first-par) 4))
   (check-false (dispatch-key-event b (backspace)) "not consumed: text% handles it")
   (check-equal? (send b file-bytes) (original-bytes comments))
-  (send b set-position (pos-of b "This second paragraph"))
+  (send (pg b) set-position (pos-of b "This second paragraph"))
   (check-true (dispatch-key-event b (backspace)) "consumed: the paragraphs are joined")
   (check-equal? (length (blocks (saved b))) 4))
 
 (test-case "Backspace between two list items joins them; the sublist goes with the first"
   (define b (open odt))
-  (send b set-position (pos-of b "numbered list 3"))
+  (send (pg b) set-position (pos-of b "numbered list 3"))
   (run-command 'docling-backspace)
   (check-true (sound? b))
   (define ts (blocks (saved b)))
@@ -259,20 +259,20 @@
 
 (test-case "Paragraph Type: Heading 2 makes a paragraph a section header of level 2, in one undo step"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 3))
+  (send (pg b) set-position (+ (pos-of b first-par) 3))
   (check-true (command-enabled? (find-command 'docling-type-heading-2)))
   (run-command 'docling-type-heading-2)
   (define d (saved b))
   (check-equal? (jref (docling-item d "#/texts/1") "label") "section_header")
   (check-equal? (level-of (docling-item d "#/texts/1")) 2)
-  (check-equal? (send b get-start-position) (+ (pos-of b first-par) 3) "the caret stays")
+  (check-equal? (page-caret b) (+ (pos-of b first-par) 3) "the caret stays")
   (check-true (command-checked? (find-command 'docling-type-heading-2)))
   (undo! b)
   (check-equal? (send b file-bytes) (original-bytes comments)))
 
 (test-case "Paragraph Type to List Item has no marker and is not numbered; back to Text drops them"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 3))
+  (send (pg b) set-position (+ (pos-of b first-par) 3))
   (run-command 'docling-type-list-item)
   (define it (docling-item (saved b) "#/texts/1"))
   (check-equal? (jref it "label") "list_item")
@@ -293,7 +293,7 @@
 
 (test-case "Paragraph Type on a paragraph of runs keeps the runs"
   (define b (open "unit_test_formatting.docx.json"))
-  (send b set-position (+ (pos-of b "Normal") 2))
+  (send (pg b) set-position (+ (pos-of b "Normal") 2))
   (run-command 'docling-type-heading-1)
   (check-true (sound? b))
   (define ts (blocks (saved b)))
@@ -306,10 +306,10 @@
 
 (test-case "Move Down swaps a paragraph with the next one; Move Up puts it back; each one undo step"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 5))
+  (send (pg b) set-position (+ (pos-of b first-par) 5))
   (run-command 'docling-move-down)
   (check-equal? (take (drop (texts b) 1) 2) '("This second paragraph also has a reviewer annotation." "This is the first paragraph that has a comment attached to it."))
-  (check-equal? (send b get-start-position) (+ (pos-of b first-par) 5) "the caret goes with the paragraph")
+  (check-equal? (page-caret b) (+ (pos-of b first-par) 5) "the caret goes with the paragraph")
   (check-true (sound? b))
   (run-command 'docling-move-up)
   (check-equal? (send b file-bytes) (original-bytes comments) "moving back is the original")
@@ -319,20 +319,20 @@
 
 (test-case "Move Up at the first sibling and Move Down at the last do nothing"
   (define b (open comments))
-  (send b set-position (+ 1 (send b paragraph-start-position 0)))
+  (send (pg b) set-position (+ 1 (paragraph-start b 0)))
   (run-command 'docling-move-up)
   (check-equal? (send b file-bytes) (original-bytes comments))
-  (send b set-position (+ (pos-of b "anonymous") 1))
+  (send (pg b) set-position (+ (pos-of b "anonymous") 1))
   (run-command 'docling-move-down)
   (check-equal? (send b file-bytes) (original-bytes comments)))
 
 (test-case "Move Down on a heading takes the paragraphs nested under it; Move Up takes them back"
   (define b (open-nested))
-  (send b set-position (+ (pos-of b "A") 1))
+  (send (pg b) set-position (+ (pos-of b "A") 1))
   (run-command 'docling-move-down)
   (check-true (sound? b))
   (check-equal? (texts b) '("B" "b1" "b2" "A" "a" "c"))
-  (check-equal? (send b get-start-position) (+ (pos-of b "A") 1) "the caret goes with the heading")
+  (check-equal? (page-caret b) (+ (pos-of b "A") 1) "the caret goes with the heading")
   (run-command 'docling-move-down)
   (check-equal? (texts b) '("B" "b1" "b2" "c" "A" "a"))
   (check-true (sound? b))
@@ -347,20 +347,20 @@
 (test-case "Move Up on a paragraph that is first under its heading does nothing"
   (define b (open-nested))
   (define bytes (send b file-bytes))
-  (send b set-position (+ (pos-of b "a") 1))
+  (send (pg b) set-position (+ (pos-of b "a") 1))
   (run-command 'docling-move-up)
   (check-equal? (send b file-bytes) bytes))
 
 (test-case "Move Down on a list item swaps it with the next item of its list"
   (define b (open lists))
-  (send b set-position (+ (pos-of b "First ordered item") 2))
+  (send (pg b) set-position (+ (pos-of b "First ordered item") 2))
   (run-command 'docling-move-down)
   (check-true (sound? b))
   (check-equal? (take (drop (texts b) 1) 2) '("Second ordered item" "First ordered item")))
 
 (test-case "a new paragraph can be moved, and split again"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 12))
+  (send (pg b) set-position (+ (pos-of b first-par) 12))
   (run-command 'docling-enter)
   (run-command 'docling-move-down)
   (check-true (sound? b))
@@ -373,7 +373,7 @@
 
 (test-case "Move to Furniture sets the layer; Move to Body sets it back (the file is the original again)"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 3))
+  (send (pg b) set-position (+ (pos-of b first-par) 3))
   (run-command 'docling-move-to-furniture)
   (check-equal? (jref (docling-item (saved b) "#/texts/1") "content_layer") "furniture")
   (run-command 'docling-move-to-body)
@@ -385,7 +385,7 @@
   (define b (open comments))
   (define n (length (annotation-provider-list* b)))
   (check-true (> n 0))
-  (send b set-position (+ (pos-of b first-par) 12))
+  (send (pg b) set-position (+ (pos-of b first-par) 12))
   (run-command 'docling-enter)
   (check-equal? (length (annotation-provider-list* b)) n)
   (undo! b)
@@ -396,17 +396,17 @@
 (test-case "the structure commands are off when the document is read-only or not a page"
   (define b (open comments))
   (send b set-read-only! "test")
-  (send b set-position (+ (pos-of b first-par) 12))
-  (define text (send b document-text))
+  (send (pg b) set-position (+ (pos-of b first-par) 12))
+  (define text (page-string b))
   (run-command 'docling-enter)
   (run-command 'docling-move-down)
   (run-command 'docling-type-heading-1)
-  (check-equal? (send b document-text) text)
+  (check-equal? (page-string b) text)
   (send b set-read-only! #f))
 
 (test-case "a split document survives Show JSON and Show Page, and a backup"
   (define b (open comments))
-  (send b set-position (+ (pos-of b first-par) 12))
+  (send (pg b) set-position (+ (pos-of b first-par) 12))
   (run-command 'docling-enter)
   (define bytes (send b file-bytes))
   (run-command 'toggle-docling-source)

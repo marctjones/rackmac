@@ -106,11 +106,19 @@
             (define e (+ s (string-length t)))
             (define x (max ra s))
             (define y (min rb e))
-            (define-values (x2 y2)                  ; the selected part without edge whitespace
+            (define-values (x1 y1)                  ; the selected part without edge whitespace
               (if (< x y)
                   (values (let l ([i x]) (if (and (< i y) (char-whitespace? (string-ref t (- i s)))) (l (add1 i)) i))
                           (let l ([i y]) (if (and (> i x) (char-whitespace? (string-ref t (sub1 (- i s))))) (l (sub1 i)) i)))
                   (values 0 0)))
+            ;; a run splits only at a plain space (U+0020), which becomes the join: where the selected
+            ;; words meet a tab, a no-break space or a line break, the part widens to the nearest plain
+            ;; space (or the run's edge), so that character stays in the text
+            (define-values (x2 y2)
+              (if (< x1 y1)
+                  (values (let l ([i x1]) (if (and (> i s) (not (char=? (string-ref t (sub1 (- i s))) #\space))) (l (sub1 i)) i))
+                          (let l ([i y1]) (if (and (< i e) (not (char=? (string-ref t (- i s)) #\space))) (l (add1 i)) i)))
+                  (values x1 y1)))
             (loop (cdr rs) (add1 e)
                   (append
                    (reverse

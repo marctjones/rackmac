@@ -12,7 +12,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac-lens/main.rkt"
-         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-edit.rkt"
+         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "docling-page-util.rkt"
          "../rackmac/docling-view.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
          "../rackmac/docling/format.rkt"
          "docling-gen.rkt")
@@ -73,24 +73,24 @@
 (define (apply-edit! b e)
   (if (eq? (car e) 'format) (apply-format! b e) (apply-text-edit! b e)))
 (define (apply-format! b e)
-  (define paragraphs (for/list ([p (in-range (add1 (send b last-paragraph)))]
+  (define paragraphs (for/list ([p (in-range (add1 (last-paragraph b)))]
                                 #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'text))))
                        p))
-  (define ps (add1 (send b paragraph-start-position (list-ref paragraphs (cadr e)))))
-  (send b set-position (+ ps (caddr e)) (+ ps (cadddr e)))
+  (define ps (add1 (paragraph-start b (list-ref paragraphs (cadr e)))))
+  (send (pg b) set-position (+ ps (caddr e)) (+ ps (cadddr e)))
   (docling-format! b (list-ref e 4)))
 (define (apply-text-edit! b e)
-  (define paragraphs (for/list ([p (in-range (add1 (send b last-paragraph)))]
+  (define paragraphs (for/list ([p (in-range (add1 (last-paragraph b)))]
                                 #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'text))))
                        p))
   (define part (list-ref (paragraph-runs b (list-ref paragraphs (cadr e))) (caddr e)))
   (define start (vector-ref part 1))
   (case (car e)
-    [(insert) (send b insert (list-ref e 4) (+ start (cadddr e)))]
-    [(delete) (send b delete (+ start (cadddr e)) (+ start (list-ref e 4)))]))
+    [(insert) (send (pg b) insert (list-ref e 4) (+ start (cadddr e)))]
+    [(delete) (send (pg b) delete (+ start (cadddr e)) (+ start (list-ref e 4)))]))
 
 (define (put s e) (with-page s (lambda (b) (apply-edit! b e) (bytes->string/utf-8 (send b file-bytes)))))
-(define (put-undo s e) (with-page s (lambda (b) (apply-edit! b e) (send b undo) (bytes->string/utf-8 (send b file-bytes)))))
+(define (put-undo s e) (with-page s (lambda (b) (apply-edit! b e) (send (pg b) undo) (bytes->string/utf-8 (send b file-bytes)))))
 
 (define (untouched s s2 e)
   (define a (get s))

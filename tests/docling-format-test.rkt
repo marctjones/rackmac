@@ -102,3 +102,14 @@
                          (block-runs b2))
                     (map (lambda (x) (list (run-text x) (run-bold x) (run-italic x) (run-underline x) (run-strike x) (run-script x) (run-link x)))
                          out)))))
+
+(test-case "a run splits only at a plain space: a tab, a no-break space or a line break next to the word stays"
+  (for ([sep (list "\t" " " "\n")])
+    (define text (string-append "Hello" sep "big world"))
+    (define out (toggle-format (list (r text #:ref "t1")) 7 8 'bold))
+    (check-equal? (paragraph-text out) text (format "~s kept" sep))
+    (check-equal? (texts out) (list (string-append "Hello" sep "big") "world") (format "~s: the part widens to the space" sep))
+    (check-equal? (map run-bold out) '(#t #f)))
+  (define out (toggle-format (list (r "say big\tworld" #:ref "t1")) 5 6 'bold))
+  (check-equal? (paragraph-text out) "say big\tworld" "a tab after the word stays too")
+  (check-equal? (texts out) '("say" "big\tworld")))

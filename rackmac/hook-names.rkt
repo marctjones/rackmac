@@ -43,6 +43,7 @@
     ;; how the core's parts talk to each other
     (context-menu-changed () #f "the context menu registry changed")
     (docling-show-source-page (editor) #f "Show Source Page should follow the caret")
+    (docling-headings-changed (editor) #f "a Docling page's headings may have changed: the Outline refreshes")
     (document-restyled (buffer start end) #f "a range of a document was restyled")
     (document-styles-changed () #f "the document styles changed")
     (docx-reprojected (buffer) #f "a .docx tab's text was rebuilt from its model")
@@ -51,7 +52,6 @@
     (focus-editor () #f "the keyboard should go back to the document")
     (keyboard-focus-changed () #f "a list or the document took the keyboard")
     (markdown-view-changed (buffer) #f "a note switched between the Formatted and Source views")
-    (measure-changed (buffer) #f "a document's line measure changed")
     (paint-document (buffer dc left top right bottom dx dy) #f "drawing over a document's text (spelling, find)")
     (paint-document-background (buffer dc left top right bottom dx dy) #f "drawing under a document's text")
     (recording-changed () #f "Record Actions started or stopped")

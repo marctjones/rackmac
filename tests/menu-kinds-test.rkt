@@ -200,7 +200,7 @@
   (check-false (lit? 'cut) "read-only: cut would change it")
   (check-true (lit? 'copy) "read-only: copy is how text leaves a locked file")
   (in-kind! 'docling-json)
-  (send (current-buffer) set-position 0 4)
+  (set-buffer-selection! 0 4 (current-buffer))     ; the JSON is in the tab's engine document, not its text%
   (check-false (lit? 'cut))
   (check-true (lit? 'copy)))
 

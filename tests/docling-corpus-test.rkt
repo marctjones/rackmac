@@ -15,7 +15,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-edit.rkt" "../rackmac/docling-view.rkt"
+         "docling-page-util.rkt" "../rackmac/docling-view.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
          "../rackmac/docling/structure.rkt")
 
@@ -107,15 +107,15 @@
 ;; ---- editor -----------------------------------------------------------------------------------------
 
 (define (text-paragraphs b)
-  (for/list ([p (in-range (add1 (send b last-paragraph)))]
+  (for/list ([p (in-range (add1 (last-paragraph b)))]
              #:when (let ([i (paragraph-info b p)]) (and i (eq? (hd-kind i) 'text))))
     p))
 
 (define command-log (make-parameter #f))   ; a box of what the editor steps did, printed with a failure
 (define (note! what b)
   (when (command-log)
-    (set-box! (command-log) (cons (list what (send b position-paragraph (send b get-start-position))
-                                        (- (send b get-start-position) (send b paragraph-start-position (send b position-paragraph (send b get-start-position)))))
+    (set-box! (command-log) (cons (list what (position-paragraph b (page-caret b))
+                                        (- (page-caret b) (paragraph-start b (position-paragraph b (page-caret b)))))
                                   (unbox (command-log))))))
 (define (editor-step b rng)
   (define ps (text-paragraphs b))
@@ -123,18 +123,18 @@
     [(null? ps) #f]
     [else
      (define p (rng-pick rng ps))
-     (define ps-pos (send b paragraph-start-position p))
+     (define ps-pos (paragraph-start b p))
      (case (random 6 rng)
        [(0 1) (define parts (paragraph-runs b p))
               (define part (rng-pick rng parts))
-              (send b set-position (+ (vector-ref part 1) (random (add1 (- (vector-ref part 2) (vector-ref part 1))) rng)))
+              (send (pg b) set-position (+ (vector-ref part 1) (random (add1 (- (vector-ref part 2) (vector-ref part 1))) rng)))
               (note! 'enter b) (run-command 'docling-enter) 'enter]
-       [(2) (send b set-position (add1 ps-pos))
+       [(2) (send (pg b) set-position (add1 ps-pos))
             (and (command-enabled? (find-command 'docling-backspace)) (begin (note! 'backspace b) (run-command 'docling-backspace) 'backspace))]
-       [(3) (send b set-position (add1 ps-pos)) (let ([c (if (zero? (random 2 rng)) 'docling-move-up 'docling-move-down)]) (note! c b) (run-command c)) 'move]
-       [(4) (send b set-position (add1 ps-pos))
+       [(3) (send (pg b) set-position (add1 ps-pos)) (let ([c (if (zero? (random 2 rng)) 'docling-move-up 'docling-move-down)]) (note! c b) (run-command c)) 'move]
+       [(4) (send (pg b) set-position (add1 ps-pos))
             (let ([c (rng-pick rng '(docling-type-text docling-type-heading-2 docling-type-list-item docling-type-caption docling-type-code))]) (note! c b) (run-command c)) 'type]
-       [else (send b set-position (add1 ps-pos))
+       [else (send (pg b) set-position (add1 ps-pos))
              (and (command-enabled? (find-command 'docling-renumber-list)) (begin (note! 'renumber b) (run-command 'docling-renumber-list) 'renumber))])]))
 
 (define (editor-file p rng)
@@ -161,7 +161,7 @@
        (define after (with-handlers ([exn:fail? (lambda (e) (fail!* "saved page does not parse: ~a ~a" (exn-message e) (for/list ([c (continuation-mark-set->context (exn-continuation-marks e))] [i 6]) (car c))) #f)])
                        (tree-problems (string->jdoc (bytes->string/utf-8 (send b file-bytes))))))
        (when (and after (null? base-problems) (pair? after)) (fail!* "unsound tree after ~a commands: ~a" done (take after (min 3 (length after)))))
-       (for ([_ (in-range (+ done 2))]) (send b undo))
+       (for ([_ (in-range (+ done 2))]) (send (pg b) undo))
        (unless (equal? (send b file-bytes) original) (fail!* "undoing ~a commands did not give the original bytes back" done)))])
   (kill-buffer! b)
   (delete-file copy)
