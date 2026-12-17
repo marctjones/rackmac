@@ -92,9 +92,13 @@ F5b starts when F5 is merged; G5 when F4 is merged (G5's row in the Wave G map);
 Each session starts from `main`, reads this section, its piece's rows in TEXT-ENGINE-DESIGN §8 (the Wave G map
 names every module it moves), and the owner's rules in "Priority path" above: switch each kind as soon as its MVP is
 merged, no `text%` compatibility, no trial gate. Tests go on the engine path; a switched kind's `text%` tests may be
-deleted. Before handing back: compile everything (`raco make -j 8 rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt
-tools/*.rkt tests/*.rkt`; CI's line misses `ext/` and `text-engine/`) and run both sweeps (`racket tools/sweep.rkt`
-and `--text%`), and write an "As built" note in its row of the "Priority path" table.
+deleted. Before handing back: compile everything (`raco make -j 4 rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt
+tools/*.rkt tests/*.rkt`; CI's line misses `ext/` and `text-engine/`), run **only the test files the piece touches or
+that exercise its files**, both ways (`racket tools/sweep.rkt tests/a-test.rkt tests/b-test.rkt`, then the same with
+`--text%`), commit on the piece's branch, and write an "As built" note in its row of the "Priority path" table.
+**A piece never runs the full sweep:** several pieces run at once on one machine, and full sweeps side by side give
+false failures (`scribble-preview-test` scans the machine's `ps`; several tests are timing-sensitive). The lead runs
+the full sweeps, one branch at a time (below). A piece's session does not merge, push or delete branches.
 
 - **E1, code files.** The code face, unwrapped, with horizontal scrolling; syntax coloring as `mark` decorations
   from `highlight.rkt`'s lexers over the changed lines, computed off the GUI thread on a snapshot (as spell check
