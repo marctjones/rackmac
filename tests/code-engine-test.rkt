@@ -20,9 +20,12 @@
          (only-in "../rackmac/settings.rkt" [setting-set! raw-setting-set!])
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks)
-         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans)
-         (only-in "../rackmac-text/main.rkt"))
+         (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks state-code-dirty
+                  code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
+         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans lexer-colorer)
+         (only-in "../rackmac/text-engine/code-worker.rkt" make-code-job run-code-job)
+         (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
+                  editor-state-text))
 
 ;; on by default (engine-default); a `--text%` sweep turns the engine off, and this file tests it on
 (raw-setting-set! 'text-engine-code #t #:save? #f)
@@ -149,6 +152,37 @@
   (check-equal? (text-of b) "(define x 1)\n")
   (kill-buffer! b))
 
+(test-case "Save As keeps a code tab in the engine: the Scratch Pad as a .rkt, then as a Scribble file"
+  (define b (new-buffer! "Scratch Pad" #:mode 'racket-mode #:text "(define z 3)\n"))
+  (set-current-buffer! b)
+  (define p (build-path dir "pad.rkt"))
+  (parameterize ([choose-save-path (lambda (b dir) p)]) (run-command 'save-as))
+  (check-equal? (file->string p) "(define z 3)\n")
+  (check-true (text-engine-buffer? b) "not moved back to the old editor")
+  (check-eq? (send b get-mode) 'racket-engine-mode)
+  (check-false (send b is-modified?))
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) (fresh-racket-spans "(define z 3)\n"))
+  (define q (build-path dir "pad.scrbl"))
+  (parameterize ([choose-save-path (lambda (b dir) q)]) (run-command 'save-as))
+  (check-true (text-engine-buffer? b))
+  (check-eq? (send b get-mode) 'scribble-engine-mode "the file's Language, in the engine")
+  (check-equal? (text-of b) "(define z 3)\n")
+  (kill-buffer! b))
+
+(test-case "choosing an engine code Language for a text% tab moves its text into the engine"
+  (raw-setting-set! 'text-engine-code #f #:save? #f)
+  (define b (new-buffer! "old" #:mode 'racket-mode #:text "(define y 2)\n"))
+  (raw-setting-set! 'text-engine-code #t #:save? #f)
+  (check-false (text-engine-buffer? b))
+  (send b set-mode! 'racket-engine-mode)
+  (check-true (text-engine-buffer? b))
+  (check-equal? (text-of b) "(define y 2)\n")
+  (check-false (send b is-modified?))
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) (fresh-racket-spans "(define y 2)\n"))
+  (kill-buffer! b))
+
 (test-case "the Scratch Pad (a Racket tab the app makes) is the engine's and colored"
   (define b (new-buffer! "Scratch Pad" #:mode 'racket-mode #:text "(define z 3)\n"))
   (check-true (text-engine-buffer? b))
@@ -220,6 +254,31 @@
   (wait-colored! b 10)
   (check-equal? (code-color-spans b) (fresh-racket-spans line))
   (kill-buffer! b))
+
+;; Where a recolor stops, on the colorer alone (no window, no worker thread): one pass over a state's
+;; dirty ranges, returning the new state and the windows its results restyled.
+(define pure-colorer (lexer-colorer racket-lexer racket-token-key))
+(define (recolor s)
+  (define regions (code-dirty->regions (editor-state-text s) (state-code-dirty s)))
+  (define s1 (apply-transaction s (code-request-transaction s 'pure regions)))
+  (define posts '())
+  (run-code-job (make-code-job (editor-state-text s1) regions (state-code-marks s1) pure-colorer
+                               #:post! (lambda (set ws final?) (set! posts (cons (list set ws final?) posts)))))
+  (values (for/fold ([o s1]) ([p (reverse posts)])
+            (apply-transaction o (code-result-transaction o 'pure (car p) (cadr p) #:final? (caddr p))))
+          (append* (map cadr posts))))
+
+(test-case "a recolor stops at the end of the line an edit is on, past indented lines too"
+  ;; racket-lexer gives a line break and the next line's indentation as one blank-space token; that
+  ;; once carried the stop forward a line at a time, to the end of the text
+  (define text (apply string-append (for/list ([i 2000]) (format "(define (f~a x)\n  (let ([y ~a])\n    (+ x y)))\n" i i))))
+  (define-values (s0 _w) (recolor (make-editor-state text #:extensions (list code-colors-extension))))
+  (define at 29780)                           ; the "(" that starts a line: "(define (f625 x)"
+  (define s1 (apply-transaction s0 (make-transaction s0 #:changes (list (list at at "z")))))
+  (define-values (s2 windows) (recolor s1))
+  (check-equal? windows '((29780 . 29798)) "restyled only the edited line")
+  (check-equal? (filter (lambda (sp) (not (eq? (caddr sp) 'plain))) (old-spans (state-code-marks s2)))
+                (fresh-racket-spans (string-append (substring text 0 at) "z" (substring text at)))))
 
 ;; ---- 5 MB: typing does not wait on the lexer -----------------------------------------------------------
 

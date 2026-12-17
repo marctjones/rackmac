@@ -7,7 +7,7 @@
          "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
-         (only-in "document.rkt" document-supports?)
+         (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-mode)
          (only-in "buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
                   move-caret! goto-line! set-buffer-text! buffer-word-wrap? set-buffer-word-wrap! buffer-line-text
                   buffer-selected-lines buffer-selection set-buffer-selection! buffer-length buffer-line-count
@@ -95,9 +95,22 @@
   (define p ((choose-save-path) b dir))
   (and p
        (begin (send b save-to! p)
-              (send b set-mode! (or (mode-for-path p) (send b get-mode)))
+              (send b set-mode! (save-as-mode b p))
               (message "Saved ~a" p)
               #t)))
+
+;; The Language a tab takes on after Save As to p: the one for p's name, as a file of it would open. In
+;; the new engine, a code Language is a child of its text% one (lang-code-engine.rkt), which `mode-for-path`
+;; names: a tab already in that child, or one that the claimers send there, goes to the child, which
+;; brings its document along; any other Language as before (Markdown's engine Language, a sibling, does
+;; not take over a plain-text document on a mode change, so it is not asked here).
+(define (save-as-mode b p)
+  (define cur (send b get-mode))
+  (define m (mode-for-path p))
+  (define (child-of-m? n) (and n (memq m (map mode-name (mode-chain n))) #t))
+  (cond [(not m) cur]
+        [(child-of-m? cur) cur]
+        [else (let ([claimed (claimed-engine-mode p m)]) (if (child-of-m? claimed) claimed m))]))
 
 ;; rd-save (docs/RICH-DOCUMENTS-DESIGN.md §0): a document that owns its state (a .docx) may refuse to write
 ;; its file: read-only, open in Word, or changed on disk since it was read. "Save a Copy" then asks for

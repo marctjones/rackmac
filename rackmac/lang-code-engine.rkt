@@ -103,6 +103,26 @@
              (define d (engine-document-of b))
              (define mode (send b get-mode))
              (cond
+               ;; a text% tab given an engine code Language (Set Language with the setting off, or
+               ;; Save As): its text moves into a code document, as a file of it would open; left in
+               ;; the text%, the Language's own highlighter (a no-op) left it uncolored
+               [(and (not d) (code-engine-mode? mode))
+                (define text (send b get-text))
+                (define sel (cons (send b get-start-position) (send b get-end-position)))
+                (define modified? (send b is-modified?))
+                (define enc (send b local-ref 'encoding 'utf-8))
+                (define eol (send b local-ref 'eol "\n"))
+                (send b call-with-write-access (lambda () (send b erase)))
+                (send b clear-undos)
+                (send b set-modified #f)                 ; the erase is not an edit; the document says
+                (engine-new-tab! b text #:kind 'code)
+                (send b local-set! 'encoding enc)
+                (send b local-set! 'eol eol)
+                (define d2 (engine-document-of b))
+                (send d2 set-position (car sel) (cdr sel))
+                (when modified? (send d2 set-modified #t))
+                (run-hook 'buffers-changed)
+                (colors-changed! b)]
                [(not d) (void)]
                ;; a plain-text (or Markdown) engine tab given a code Language: its document becomes a
                ;; code document, keeping the text, the caret, the file's encoding and the modified state
