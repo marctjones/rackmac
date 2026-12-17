@@ -26,12 +26,20 @@
 ;;   (code-colorer-for chain path)       chain: the tab's Language and its ancestors, most specific first
 ;;   (lexer-colorer lexer classify)      incremental, for a lexer of racket-lexer's shape
 ;;   (whole-text-colorer spans-of)       for a pure (string -> spans) function: the whole text, every time
-(require racket/list "../text-lib.rkt"
+(require racket/list "../text-lib.rkt" (only-in "../owner.rkt" register-undo!)
          (only-in "code-colors.rkt" code-style-key))
-(provide register-code-colorer! code-colorer-for lexer-colorer whole-text-colorer old-spans)
+(provide register-code-colorer! code-colorer-for code-colorer-registered? lexer-colorer whole-text-colorer
+         old-spans)
 
 (define colorers (make-hasheq))      ; mode name -> (path -> colorer)
-(define (register-code-colorer! mode make) (hash-set! colorers mode make))
+;; Under an extension, the registration goes when the extension does (Pollen's, when Pollen goes).
+(define (register-code-colorer! mode make)
+  (define before (hash-ref colorers mode #f))
+  (hash-set! colorers mode make)
+  (register-undo! 'code-colorer
+                  (lambda () (if before (hash-set! colorers mode before) (hash-remove! colorers mode)))))
+;; Whether a Language in chain (names, the Language first) has a colorer, without making one.
+(define (code-colorer-registered? chain) (for/or ([m (in-list chain)]) (hash-has-key? colorers m)))
 (define (code-colorer-for chain path)
   (for/or ([m (in-list chain)])
     (define make (hash-ref colorers m #f))

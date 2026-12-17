@@ -31,7 +31,7 @@
 ;; the edit, layout.rkt) and its line is colored again about 37 ms after it, 20 of them the idle delay.
 (require racket/class racket/gui/base
          syntax-color/racket-lexer
-         "mode.rkt" "settings.rkt" "hook.rkt" "lang-plain-text.rkt"
+         "mode.rkt" "settings.rkt" "hook.rkt" "lang-plain-text.rkt" (only-in "owner.rkt" register-undo!)
          (only-in "highlight.rkt" racket-token-key)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers)
@@ -79,6 +79,9 @@
                   #:doc (format "~a in Rackmac's own text engine: the code face, coloring, and long lines scrolled sideways. Chosen for ~a files while the setting text-engine-code is on (the default)."
                                 label label))
   (register-engine-mode! tn)
+  ;; under an extension (Pollen), these go with it as its Languages do
+  (register-undo! 'code-engine-language
+                  (lambda () (hash-remove! twin-names tn) (hash-remove! twins name) (share-user-entries! tn #f)))
   ;; a person's own entries name the Language they know: per-Language settings (publishing's,
   ;; publish-settings.rkt) and toolbar entries for scribble-mode reach its engine child too
   (share-user-entries! tn name)
@@ -86,9 +89,15 @@
   (register-backup-restorer! tn restore! #:enabled? (lambda () (setting-ref 'text-engine-code))))
 
 
-;; A file (or a generated tab, with no path) of a code Language opens in its engine Language.
+;; A file (or a generated tab, with no path) of a code Language opens in its engine Language, unless
+;; the Language colors through a text% highlighter and has no colorer for the engine (an extension's
+;; own code Language): there it stays colored on text%.
 (set-engine-claimer!
- (lambda (path mode) (and (setting-ref 'text-engine-code) (hash-ref twins mode #f))))
+ (lambda (path mode)
+   (and (setting-ref 'text-engine-code)
+        (let ([chain (map mode-name (mode-chain mode))])
+          (or (code-colorer-registered? chain) (not (find-highlighter mode))))
+        (hash-ref twins mode #f))))
 
 ;; ---- the codec, a backup, a generated tab ------------------------------------------------------------
 
@@ -157,17 +166,22 @@
   (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path)))
 
 (define jobs (make-weak-hasheq))            ; document -> the job in flight
+(define job-tokens (make-weak-hasheq))      ; document -> that job's token
 (define token-counter 0)
 
 ;; The Language's colorer changed (a new document, another Language): forget the marks, color it all.
 (define (colors-changed! b)
   (define d (code-doc b))
-  (when d
-    (define job (hash-ref jobs d #f))
-    (when job (cancel-code-job! job) (hash-remove! jobs d))
-    (unless (send d in-edit-group?)
-      (dispatch! d (code-reset-transaction (state-of d) #:color-all? (and (colorer-of b) #t))))
-    (code-colors-schedule! 1)))
+  (cond
+    [(not d) (void)]
+    ;; inside an edit group the state is pending: all of it waits for the group's end (cancelling the
+    ;; job now, with no reset, left its token in flight and every later request refused)
+    [(send d in-edit-group?) (queue-callback (lambda () (colors-changed! b)) #f)]
+    [else
+     (define job (hash-ref jobs d #f))
+     (when job (cancel-code-job! job) (hash-remove! jobs d))
+     (dispatch! d (code-reset-transaction (state-of d) #:color-all? (and (colorer-of b) #t)))
+     (code-colors-schedule! 1)]))
 
 ;; Starts coloring tab b's dirty lines on the worker, unless a job is in flight, the document is inside
 ;; an edit group (its state is pending), there is no colorer, or nothing is dirty. The job, or #f.
@@ -194,6 +208,7 @@
                                    (parameterize ([current-eventspace es])
                                      (queue-callback (lambda () (deliver! d token set windows final?)))))))
         (hash-set! jobs d job)
+        (hash-set! job-tokens d token)
         (submit-code-job! job)])]))
 
 ;; A batch from the worker, on the GUI thread; inside an edit group it waits for the group's end.
@@ -211,7 +226,9 @@
      (when (and (equal? (state-code-in-flight (state-of d)) token) (or (> n done) final?) (>= n done))
        (hash-set! applied d (cons token n))
        (dispatch! d (code-result-transaction (state-of d) token set (list-tail windows done) #:final? final?)))
-     (when final?
+     ;; only this job's final batch ends it: a stale one (a job cancelled after it posted) must not
+     ;; drop the job that replaced it
+     (when (and final? (equal? (hash-ref job-tokens d #f) token))
        (hash-remove! jobs d)
        (unless (null? (state-code-dirty (state-of d))) (code-colors-schedule!)))]))
 

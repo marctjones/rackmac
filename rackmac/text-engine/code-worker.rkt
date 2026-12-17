@@ -50,7 +50,12 @@
     (set! pending? #t)
     (when (> (- (current-inexact-milliseconds) t0) batch-ms) (flush! #f)))
   (with-handlers ([(lambda (e) (eq? e 'cancelled)) void]
-                  [exn:fail? (lambda (e) (log-error "code coloring: ~a" (exn-message e)))])
+                  [exn:fail? (lambda (e)
+                               (log-error "code coloring: ~a" (exn-message e))
+                               ;; the regions' old marks go rather than stay on text they no longer fit;
+                               ;; their dirty lines are cleared by the final batch, so this is not retried
+                               (with-handlers ([(lambda (e) (eq? e 'cancelled)) void])
+                                 (for ([r (in-list (code-job-regions job))]) (emit! (car r) (cdr r) '()))))])
     ((code-job-colorer job) t (code-job-regions job) (code-job-old job) emit!))
   (unless (unbox (code-job-cancelled job)) (flush! #t))
   (semaphore-post (code-job-done job)))

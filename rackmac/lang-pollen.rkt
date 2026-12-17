@@ -109,9 +109,9 @@
   (and p (regexp-match? #rx"[.]pmd$" (path->string p))))
 
 ;; In the engine (E1, lang-code-engine.rkt): the same spans, found on the coloring worker over the whole
-;; text, only what changed restyled. Its engine Language is made and taken away with this one.
-(register-code-colorer! 'pollen-mode
-                        (lambda (path) (whole-text-colorer (lambda (s) (pollen-spans s #:markdown? (pmd-path? path))))))
+;; text, only what changed restyled. Registered with the Language below, so it goes when the Language
+;; goes, as its engine Language does.
+(define (pollen-colorer path) (whole-text-colorer (lambda (s) (pollen-spans s #:markdown? (pmd-path? path)))))
 
 (define (highlight-pollen! t)
   (apply-highlight-spans!
@@ -141,7 +141,8 @@
                        #:first-line pollen-lang-line-rx
                        #:locals '((wrap-lines . #t) (indent-string . "  ") (comment-start . "◊;") (runs-in-app . #f))
                        #:highlighter highlight-pollen!
-                       #:doc "Pollen source: the ◊ command character and command names are colored, and ◊; comments."))
+                       #:doc "Pollen source: the ◊ command character and command names are colored, and ◊; comments.")
+       (register-code-colorer! 'pollen-mode pollen-colorer))
      (set! registered? #t)]
     [(and (not want?) registered?)
      (unload-extension! pollen-ext)

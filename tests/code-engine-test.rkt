@@ -22,7 +22,9 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
-         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans lexer-colorer)
+         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans lexer-colorer register-code-colorer!
+                  code-colorer-registered?)
+         (only-in "../rackmac/mode.rkt" mode-user-twin)
          (only-in "../rackmac/text-engine/code-worker.rkt" make-code-job run-code-job)
          (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
                   editor-state-text))
@@ -228,7 +230,10 @@
      (check-equal? (code-color-spans b) (old-spans-of (pollen-spans text #:markdown? #t)))
      (kill-buffer! b))
    (lambda () (pollen-candidates (list (lambda () #f))) (reset-pollen!) (refresh-pollen-languages!)))
-  (check-false (find-mode 'pollen-engine-mode) "taken away with Pollen's Language"))
+  (check-false (find-mode 'pollen-engine-mode) "taken away with Pollen's Language")
+  (check-false (code-colorer-registered? '(pollen-mode)) "its colorer too")
+  (check-false (mode-user-twin 'pollen-engine-mode) "and its shared entries")
+  (check-false (code-engine-mode-of 'pollen-mode)))
 
 (test-case "choosing Racket for a plain-text engine tab makes it a colored code document"
   (define b (open! "plain.txt" "(define a 1)\n"))
@@ -279,6 +284,39 @@
   (check-equal? windows '((29780 . 29798)) "restyled only the edited line")
   (check-equal? (filter (lambda (sp) (not (eq? (caddr sp) 'plain))) (old-spans (state-code-marks s2)))
                 (fresh-racket-spans (string-append (substring text 0 at) "z" (substring text at)))))
+
+(test-case "a colorer that raises leaves no marks behind and no job stuck; the next edit colors again"
+  (define fail? #t)
+  (define good (lexer-colorer racket-lexer racket-token-key))
+  (register-mode! 'e1-raising-mode #:parent 'racket-mode)
+  (register-code-colorer! 'e1-raising-mode
+                          (lambda (path) (lambda (t regions old emit!) (if fail? (error "boom") (good t regions old emit!)))))
+  (define b (new-buffer! "r.rkt" #:mode 'e1-raising-mode #:text "(define a 1)\n"))
+  (check-eq? (send b get-mode) 'e1-raising-engine-mode)
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) '() "nothing colored, nothing stale")
+  (set! fail? #f)
+  (replace-range! 0 0 " " b)
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) (fresh-racket-spans " (define a 1)\n") "the line edited is colored")
+  (kill-buffer! b))
+
+(test-case "a code Language colored by its own text% highlighter, with no colorer, stays on text%"
+  (register-mode! 'e1-highlighted-mode #:parent 'prog-mode #:highlighter (lambda (b) (void)))
+  (check-not-false (code-engine-mode-of 'e1-highlighted-mode) "it has an engine Language, for Set Language")
+  (define b (new-buffer! "h" #:mode 'e1-highlighted-mode #:text "x\n"))
+  (check-false (text-engine-buffer? b))
+  (check-eq? (send b get-mode) 'e1-highlighted-mode)
+  (kill-buffer! b))
+
+(test-case "a Language chosen inside an edit group colors once the group ends"
+  (define b (new-buffer! "g.rkt" #:mode 'racket-mode #:text "(define a 1)\n"))
+  (wait-colored! b)
+  (call-with-edit-group (lambda () (replace-range! 0 0 "@title{x}\n" b) (send b set-mode! 'scribble-engine-mode)) b)
+  (wait-colored! b)
+  (check-equal? (code-color-spans b)
+                (old-spans-of (scribble-spans "@title{x}\n(define a 1)\n")))
+  (kill-buffer! b))
 
 ;; ---- 5 MB: typing does not wait on the lexer -----------------------------------------------------------
 
