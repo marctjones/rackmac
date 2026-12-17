@@ -236,7 +236,11 @@
      (define out (make-vector (+ i1 (length middle) (- n j1)) #f))
      (vector-copy! out 0 runs 0 i1)
      (for ([r (in-list middle)] [k (in-naturals i1)]) (vector-set! out k r))
-     (for ([i (in-range j1 n)] [k (in-naturals (+ i1 (length middle)))]) (vector-set! out k (shift (vector-ref runs i))))
+     ;; past the windows: moved by the change in length, or, for a restyle that changed none (a code
+     ;; coloring result), the very same runs, so a result does not allocate a run per run of the text
+     (if (zero? delta)
+         (vector-copy! out (+ i1 (length middle)) runs j1 n)
+         (for ([i (in-range j1 n)] [k (in-naturals (+ i1 (length middle)))]) (vector-set! out k (shift (vector-ref runs i)))))
      (values out ws)]))
 ;; The least i in 0..n for which (ok? i) holds, ok? false then true (n when never).
 (define (first-index n ok?)
