@@ -71,6 +71,10 @@
 ;; the print panel at end-doc).
 (define engine-printer-dc (make-parameter (lambda () (new printer-dc%))))
 
+;; Lines put in the echo area so far: a refused edit group says so only if nothing else did.
+(define echo-count 0)
+(add-hook! 'echo (lambda _ (set! echo-count (add1 echo-count))))
+
 (define (engine-document-of b)
   (define d (buffer-document b))
   (and (is-a? d engine-document%) d))
@@ -92,12 +96,14 @@
     ;; An edit group (begin-edit-sequence ... end-edit-sequence): the edits apply to `pending`, a
     ;; state only this document sees, so what reads the text inside the group sees them; the group's
     ;; end dispatches ONE transaction, from group-start to pending, so it is one history step and
-    ;; the views and watchers hear of it once. group-changes: the change sets applied, newest first.
+    ;; the views and watchers hear of it once. group-changes: the change sets applied, newest first,
+    ;; each as (cons change-set text-it-applied-to), so a refused group can be taken back edit by edit.
     (define group-depth 0)
     (define group-start #f)
     (define pending #f)
     (define group-changes '())
     (define flushing? #f)
+    (define flushed-tr #f)             ; the transaction the group's end committed (after the filters)
     ;; Procedures called with each change set applied to the text, in order: each edit of a group
     ;; as it is made (not the group's one transaction), each other transaction as it commits. The
     ;; seam's markers map through these (buffer-api.rkt), so they move exactly as on text%.
@@ -284,6 +290,7 @@
 
     ;; ---- after every change ----
     (define (on-change old new tr)
+      (when flushing? (set! flushed-tr tr))
       (when (and (transaction-doc-changed? tr) (not flushing?)) (tell-changes! (transaction-changes tr)))
       (when (transaction-doc-changed? tr)
         ;; typing joined to the step that was saved changes the text but not the step: the saved
@@ -320,18 +327,27 @@
         [pending
          (when (and (transaction-doc-changed? tr) (edit-refusal)) (message "~a" (edit-refusal)))
          (unless (and (transaction-doc-changed? tr) (edit-refusal))
+           (define before (editor-state-text pending))
            (set! pending (apply-transaction pending tr))
            (when (transaction-doc-changed? tr)
-             (set! group-changes (cons (transaction-changes tr) group-changes))
+             (set! group-changes (cons (cons (transaction-changes tr) before) group-changes))
              (tell-changes! (transaction-changes tr))))]
         [else (doc-dispatch! sd tr)]))
     ;; The group's end: one transaction from where it started to where its edits left the text and
     ;; the selection. Nothing when the group changed nothing.
+    ;; The changes watchers heard of each edit as it was made (above). If the transaction is refused
+    ;; (the guard, a filter: Docling's page guard, an extension's), nothing changed, so they are told
+    ;; each edit's inverse, newest first, and the markers and anchors go back (#558). Positions are
+    ;; mapped through each change in turn, not through the composition, which merges ranges that
+    ;; touch (rackmac-text/changes.rkt). If a filter rewrote it, they are told the edits' inverses,
+    ;; then the change set that was committed. A position that was inside text an edit of the group
+    ;; removed went to that text's edge and stays there: no change set can put it back.
     (define (end-group-now!)
       (when pending
         (define start group-start)
         (define end pending)
-        (define cs (changes-compose* (editor-state-length start) (reverse group-changes)))
+        (define applied (reverse group-changes))     ; oldest first
+        (define cs (changes-compose* (editor-state-length start) (map car applied)))
         (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
         (define sel (editor-state-selection end))
         ;; matches set inside the group are for its end's text: the transaction sets them again
@@ -340,14 +356,25 @@
         (define ext (and group-ext-marks? (ext-marks-carry end)))   ; extensions' sets made inside it
         (set! group-ext-marks? #f)
         (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext))
-          (set! flushing? #t)
-          (dynamic-wind void
-                        (lambda ()
-                          (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
-                                                              #:effects (append (if marks (list (effect find-marks-effect marks)) '())
-                                                                                (if ext (list ext) '()))
-                                                              #:annotations (list (cons user-event-annotation 'input)))))
-                        (lambda () (set! flushing? #f)))
+          (set! flushing? #t) (set! flushed-tr #f)
+          (define echoes echo-count)
+          (define new
+            (dynamic-wind void
+                          (lambda ()
+                            (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
+                                                                #:effects (append (if marks (list (effect find-marks-effect marks)) '())
+                                                                                  (if ext (list ext) '()))
+                                                                #:annotations (list (cons user-event-annotation 'input)))))
+                          (lambda () (set! flushing? #f))))
+          (define done (and new flushed-tr (transaction-changes flushed-tr)))
+          (set! flushed-tr #f)
+          (unless (and done (equal? done cs))
+            (when (pair? applied)
+              (for ([a (in-list (reverse applied))]) (tell-changes! (changes-invert (car a) (cdr a)))))
+            (when (and done (not (changes-empty? done))) (tell-changes! done)))
+          ;; refused: say so, unless what refused it already said why (the guard, an extension's filter)
+          (when (and (not new) (= echoes echo-count))
+            (message "~a" "The edit was refused, so nothing was changed."))
           (when view (send view refresh)))))
 
     ;; ---- document<%> ----
