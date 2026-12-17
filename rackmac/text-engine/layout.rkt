@@ -415,12 +415,12 @@
     [(not ll) 0]
     [else
      (define hang (line-layout-hang ll))
-     (exact-round
-      (+ (* (or (line-layout-indent ll) 0) (lay-line-h L))
-         (cond [(= pos ls) 0]
-               [(eq? hang 'first) (if (lay-replace-spec L ls) (replace-width L ls (lay-font L)) 0)]
-               [(real? hang) (* hang (lay-line-h L))]
-               [else 0])))]))
+     ;; not rounded: each level of indent is then the same step (1.15 lines is 27.6 px at 24 px)
+     (+ (* (or (line-layout-indent ll) 0) (lay-line-h L))
+        (cond [(= pos ls) 0]
+              [(eq? hang 'first) (if (lay-replace-spec L ls) (replace-width L ls (lay-font L)) 0)]
+              [(real? hang) (* hang (lay-line-h L))]
+              [else 0]))]))
 
 ;; The text style at pos: (values style-or-#f end), end where it stops holding (+inf.0: never).
 (define (style-at L pos)
