@@ -459,8 +459,11 @@
     ;; decorated?: draw every provider's replace decorations by their kind, widgets and text styles
     ;;   (Phase 4, F0); #f draws plain text and folds as before. resource-dir: where paths in the
     ;;   document are relative to (an image preview's), passed to the kinds as ctx's 'resource-dir.
+    ;; on-activate: (view -> any), called when an inactive view (a split's other pane, below) is
+    ;;   clicked, typed in or focused, before it acts: the document makes it the active view.
     (init-field doc [font view-font] [prose? #t] [wrap? #t] [fixed-size #f] [buffered? #t] [blit? #t]
-                [partial-blit? #f] [on-key #f] [focus-callback #f] [decorated? #f] [resource-dir #f])
+                [partial-blit? #f] [on-key #f] [focus-callback #f] [decorated? #f] [resource-dir #f]
+                [on-activate #f])
     (super-new [style '(no-autoclear)])
     (inherit refresh)
     (define (get-client-size)
@@ -471,6 +474,35 @@
     ;; The view stops following the document (its tab closed).
     (define/public (detach!) (set-shared-doc-views! doc (remq this (shared-doc-views doc))))
     (define/public (get-doc) doc)
+
+    ;; ---- splits (E2, TEXT-ENGINE-DESIGN §5.1 point 4): the active view and the others ----
+    ;; Several views may show one shared document. The shared state's selection (and Markdown's
+    ;; Formatted or Source) is always the active view's, the one last focused. An inactive view keeps
+    ;; its own selection (own-sel), mapped through every change, and draws from (view-state): the
+    ;; shared state, or with derive, the state as derive makes it from the shared one (the pane's own
+    ;; Formatted or Source), made once per shared state. The text, its decorations and fields are the
+    ;; shared state's: nothing else is copied. An inactive view never dispatches: on-activate first.
+    (define own-sel #f)
+    (define derive #f)
+    (define derived-of #f) (define derived #f)
+    (define (view-state)
+      (define s (shared-doc-state doc))
+      (cond
+        [(not (and own-sel derive)) s]
+        [(eq? derived-of s) derived]
+        [else (set! derived (derive s)) (set! derived-of s) derived]))
+    (define/public (active?) (not own-sel))
+    ;; The view becomes inactive, keeping sel (a selection) as its own and drawing (derive s) for s.
+    (define/public (deactivate! sel [derive* #f])
+      (set! own-sel sel) (set! derive derive*) (set! derived-of #f) (set! derived #f)
+      (invalidate!) (unless fixed-size (refresh)))
+    ;; The view becomes active: its own selection, which the document puts in the shared state.
+    (define/public (activate!)
+      (define sel (or own-sel (editor-state-selection (shared-doc-state doc))))
+      (set! own-sel #f) (set! derive #f) (set! derived-of #f) (set! derived #f)
+      (invalidate!)
+      sel)
+    (define (activate-for-input!) (when (and own-sel on-activate) (on-activate this)))
 
     (define top 0)               ; the start of the top row
     (define top-px 0)            ; how much of the top row is scrolled off, 0 <= top-px < line-h
@@ -514,7 +546,7 @@
     (define/public (current-layout)
       (if decorated? (current-decorated-layout) (current-plain-layout)))
     (define (current-plain-layout)
-      (define s (shared-doc-state doc))
+      (define s (view-state))
       (define-values (w h) (get-client-size))
       (define t (editor-state-text s))
       ;; the folds by value: the fold field gives a new (equal) set after every transaction
@@ -541,7 +573,7 @@
     ;; row index is dropped when the replaced ranges or the text styles move, since rows start
     ;; where those put them; widgets only make a row taller, which the index does not hold.
     (define (current-decorated-layout)
-      (define s (shared-doc-state doc))
+      (define s (view-state))
       (define-values (w h) (get-client-size))
       (define t (editor-state-text s))
       (define sets (map cdr (state-decorations s)))
@@ -600,7 +632,7 @@
                              (append where (for/list ([wn (in-list runs-where)])
                                              (cons (changes-map-pos c (car wn) #:side 'before)
                                                    (changes-map-pos c (cdr wn) #:side 'after))))))))
-    (define/public (current-text-styles) (current-runs (shared-doc-state doc)))
+    (define/public (current-text-styles) (current-runs (view-state)))
     (define (line-h) (lay-line-h (current-layout)))
     ;; The rows from the top whose tops are above h (the view's height): each row as tall as it is.
     (define/public (visible-rows [h (let-values ([(w h) (get-client-size)]) h)])
@@ -614,7 +646,7 @@
     (define/public (get-top-px) top-px)
     (define/public (paint-times) (reverse paint-ms))
     (define/public (clear-paint-times!) (set! paint-ms '()))
-    (define (main-range) (selection-main (editor-state-selection (shared-doc-state doc))))
+    (define (main-range) (selection-main (or own-sel (editor-state-selection (shared-doc-state doc)))))
     (define (caret) (sel-range-head (main-range)))
     (define/public (get-caret) (caret))
     (define/public (get-selection) (let ([m (main-range)]) (values (sel-range-from m) (sel-range-to m))))
@@ -653,7 +685,7 @@
                         (row-x-of L r c)))
         (values (cons (spec y (row-parts L r) sel cx (mark-spans L r r-end marks sf st) (row-h r) (row-text-h r) (row-ul L r font) (row-above r)) acc)
                 (+ y (row-h r)))))
-    (define (visible-marks* L rows) (visible-marks (shared-doc-state doc) L rows))
+    (define (visible-marks* L rows) (visible-marks (view-state) L rows))
     (define (paint-rows g w specs y0 y1)
       (define ink (token 'text))
       (define quiet (token 'text-2))
@@ -906,6 +938,7 @@
       (keep-runs! old new tr)
       ;; keep the top on the same text: map it through the change, then back to its row's start
       (define c (transaction-changes tr))
+      (when (and own-sel (not (changes-empty? c))) (set! own-sel (selection-map own-sel c)))
       (unless (changes-empty? c)
         (row-index-map! rows-cache c)
         (define mapped (changes-map-pos c top #:side 'before))
@@ -1018,12 +1051,14 @@
         [else (handle-key! code #:extend? shift?)]))
 
     (define/override (on-char e)
+      (activate-for-input!)
       (when (handle-key-event! e) (refresh))
       ;; Shift or Control pressed or released with the pointer still (Cocoa sends those as key
       ;; events; Command it does not: mods-timer polls for it)
       (when (and hover-xy (not (equal? (event-mods e) hover-mods))) (hover! hover-xy (event-mods e))))
 
     (define/override (on-focus on?)
+      (when on? (activate-for-input!))
       (when focus-callback (focus-callback on?)))
 
     ;; ---- the mouse ----
@@ -1150,6 +1185,7 @@
            (set-selection! a b)]
           [else (set-caret! pos)])))
     (define/override (on-event e)
+      (when (send e button-down?) (activate-for-input!))
       (define-values (w h) (get-client-size))
       (case (and (context-click-event? e) 'context-click)
         [(context-click)
