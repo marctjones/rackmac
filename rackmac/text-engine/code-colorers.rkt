@@ -64,7 +64,10 @@
 ;;            line; one that opens a string goes on until the string closes.
 ;; Tokens with no color that hold a line break are kept as 'plain marks, so the old marks show every
 ;; line start a token crosses.
-(define (lexer-colorer lexer classify #:batch-ms [batch-ms 30])
+;; #:window: a pass's first window of text; #:margin: a token ending this near the window's end (short of
+;; the text's) is not trusted. Both are keywords so a test can make the window small.
+(define (lexer-colorer lexer classify #:batch-ms [batch-ms 30] #:window [window-chars 65536]
+                       #:margin [window-margin 256])
   (lambda (t regions old emit!)
     (define len (text-length t))
     (define (line-start-of p) (text-line->offset t (text-offset->line t (max 0 (min p len)))))
@@ -81,15 +84,24 @@
     (define t0 (current-inexact-milliseconds))
     ;; One pass per run of regions that lexing joins: from the first region's restart to a stop past
     ;; every region it has entered. pending: the regions not reached yet, sorted.
-    (let pass ([pending regions])
+    ;; floor: where the last pass stopped. No token crosses it and every region before it was lexed,
+    ;; so a pass never restarts before it: walking back past it over an old mark that ends exactly
+    ;; there (which the restart counts and the stop does not) restarted the same pass for ever.
+    (let pass ([pending regions] [floor 0])
       (unless (null? pending)
         (define restart
-          (let loop ([p (line-start-of (car (car pending)))])
-            (define d (and (> p 0) (old-over p #:at? #t)))
-            (if d (loop (line-start-of (decoration-from d))) p)))
+          (let loop ([p (max floor (line-start-of (car (car pending))))])
+            (define d (and (> p floor) (old-over p #:at? #t)))
+            (if d (loop (max floor (line-start-of (decoration-from d)))) p)))
         ;; Per token, the questions below read this string, never the rope: a rope's line lookup
-        ;; scans a chunk, and four of them per token made a 5 MB file take ten times as long.
-        (define str (text-ref-string t restart len))
+        ;; scans a chunk, and four of them per token made a 5 MB file take ten times as long. The
+        ;; string is a window from restart, not the rest of the text (a pass usually ends a line or two
+        ;; on, and copying to the end cost a 5 MB file a 20 MB string per keystroke): when lexing
+        ;; comes near the window's end, the pass starts again on one four times as long, emitting the
+        ;; same spans again (emit! is idempotent), so the work is at most a third more.
+        (let attempt ([w window-chars])
+        (define wend (min len (+ restart w)))
+        (define str (text-ref-string t restart wend))
         (define in (open-input-string str))
         (port-count-lines! in)
         ;; whether a token holds a line break (it may end right after one: a symbol's escaped line
@@ -100,12 +112,12 @@
         ;; with p moving along a line, so the answer is kept while p stays on the line it was found
         ;; for (scanning from each token's p made an edit at the start of a 1 MB line quadratic)
         (define last-p -1)
-        (define last-nls len)
+        (define last-nls -1)                ; nothing kept yet: no p is below it
         (define (next-line-start* p)
           (unless (and (<= last-p p) (< p last-nls))
             (set! last-p p)
             (set! last-nls (let find ([i (- p restart)])
-                             (cond [(>= i (string-length str)) len]
+                             (cond [(>= i (string-length str)) (if (= wend len) len (next-line-start p))]
                                    [(char=? (string-ref str i) #\newline) (+ restart i 1)]
                                    [else (find (add1 i))]))))
           last-nls)
@@ -119,6 +131,9 @@
           (define nc0 (if (>= to* len) len (next-line-start* to*)))
           (define-values (lexeme type paren start end) (lexer in))
           (cond
+            ;; near the window's end a token may be cut short, or decided by what lies past it
+            [(and (< wend len) (or (eof-object? lexeme) (> (+ restart (sub1 end)) (- wend window-margin))))
+             (attempt (* 4 w))]
             [(eof-object? lexeme) (emit! batch-from len (reverse spans))]
             [else
              (define s (+ restart (sub1 start)))
@@ -135,20 +150,24 @@
                    [else (check (next-line-start nc))])))
              (cond
                [stop (emit! batch-from stop (reverse spans))
-                     (pass pending*)]
+                     (pass pending* stop)]
                [else
                 (define key (and (< s e)
                                  (or (classify lexeme type)
                                      (and (not (eq? type 'white-space)) (crosses-line? s e) 'plain))))
                 (define spans* (if key (cons (list s e key) spans) spans))
-                ;; lexing has reached e: the stop is past it, and past any region it entered
-                (define to** (max to* (if (crosses-line? s e) e s)))
+                ;; lexing has reached e: the stop is past it, and past any region it entered. Not for
+                ;; blank space, which racket-lexer gives as one token from a line break through the
+                ;; next line's indentation: counted, it carried the stop a line further at every line,
+                ;; so every recolor ran to the end of the text. Blank space has no color, and where it
+                ;; ends depends only on the text after it, so a stop inside it is safe.
+                (define to** (max to* (if (and (not (eq? type 'white-space)) (crosses-line? s e)) e s)))
                 (cond
                   [(and (zero? (modulo (add1 n) 256)) (> (- (current-inexact-milliseconds) t0) batch-ms))
                    (emit! batch-from e (reverse spans*))       ; every token so far starts before e
                    (set! t0 (current-inexact-milliseconds))
                    (loop pending* to** e '() (add1 n))]
-                  [else (loop pending* to** batch-from spans* (add1 n))])])]))))))
+                  [else (loop pending* to** batch-from spans* (add1 n))])])])))))))
 
 ;; ---- the whole text, then only what differs -----------------------------------------------------------
 
