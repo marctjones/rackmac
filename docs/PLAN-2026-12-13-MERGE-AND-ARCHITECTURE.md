@@ -132,6 +132,22 @@ the full sweeps, one branch at a time (below). A piece's session does not merge,
 - **F5b, the Docling Edit mode.** `docling-edit.rkt`'s head and source snips become widgets or `replace`
   decorations; `editor-blocks` reads the state; `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt` and
   `annotations.rkt`'s Docling fill follow. After F5.
+- **F5+F5b as built** (branch `claude/f5-docling-reading-2d0ceb`; one piece by the lead's decision of 2026-12-17).
+  *The finding that merged them.* The brief assumed a locked Reading view separate from an Edit mode. The code
+  has neither: the Docling page is one editable `text%` (only a schema newer than the mode reads is read-only).
+  Reading and Structure differ only by the `docling-show-labels` setting (the label gutter, page furniture,
+  text inside pictures), and "Edit mode" is `docling-mode`'s `edit-guard` and `restyle-edit` on that same `text%`.
+  The document's state *is* the `text%`'s snips: a head snip starts every paragraph and carries its block, join
+  snips carry the runs, break snips are line breaks inside an item. Save, Rerender, Show JSON, leaving the
+  Language, comments, Check Conversion, the Outline and Go to Page all read the blocks back out of those snips
+  (`editor-entries`). `docling-view.rkt` also holds the editing commands (format, split, merge, set type, move)
+  and the comment edits, and 16 of the 24 Docling test files drive the `text%` directly. So the Reading view
+  could not move alone: one tab would have had to be both an engine document and a `text%` with snips.
+  *The view decision:* one view, the engine's `text-view%`, no view of its own (as F0 decided). The page's look
+  is decorations: heads, breaks and floats (tables, pictures, key-value regions) as `replace` decorations,
+  run styles as `text-style` and `mark-style` marks, paragraph spacing and the Structure labels as `line-style`s,
+  list indents as the new `line-layout`. What the core lacked was added, additively: `line-layout` (indent,
+  hanging indent, alignment) and a replace kind with `#:size` (a unit drawn as a box of its own height).
 - **G5, the mirrors.** The tab's `text%` stops holding a copy: `lang-docx.rkt` (derived locked text),
   `basic-document.rkt`'s and `lang-plain-text.rkt`'s save-as fallback (a target that is not a `text%`),
   `docx-document.rkt`'s text methods read the model, `buffer-caret.rkt`'s `buffer-text` loses its `text%` branch.
