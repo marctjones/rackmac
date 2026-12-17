@@ -52,8 +52,8 @@ Pieces that are pure logic (the parked store, the capture parser) can be written
 
 ## 1. Who and what for
 
-The owner is a director-level lawyer managing a small team at a large company. Work arrives through **Webex**,
-**email** and **meetings** (meeting notes). The needs, in the owner's words where possible:
+The first user is the owner. Work arrives through **Webex**, **email** and **meetings** (meeting notes). The
+needs, in the owner's words where possible:
 
 1. **Starting tasks** is where things break down most.
 2. **Getting interrupted** mid-task "and not remembering to go back and finish it."
@@ -461,7 +461,7 @@ Markdown engine and `ext/tags.rkt`):
 | **Dreaded** | `#dreaded` | §4.2: only the first step shows, with an optional ten minutes. |
 | **Hard deadline** | `due 2027-01-15` | A real date, usually a legal one. It never sets itself down (R5) and stays visible on the daily card from a week before (a setting). Still no red and no "overdue" (R2). Focus is not the system of record for it (§2, D3). |
 
-**Waiting on the team versus outside parties.** The person manages a team, and the two follow-ups work differently:
+**Waiting on the team versus outside parties.** For someone who manages a team, the two follow-ups work differently:
 a report's item comes back in that report's 1:1 note (Agenda's trigger), while an outside counterparty's needs a
 check-back date. The tool tells them apart from a list of team names (`Focus/team.md`, one name per line, written
 once) and never asks at capture. This split is the design's own inference, not research.

@@ -113,7 +113,7 @@ Apache 2.0 models (Qwen3.5, Qwen4, Gemma 4, gpt-oss) are the cleanest for use at
 - Nemotron 3.5 Decision 8B uses NVIDIA's OpenMDW-1.1; Amazon Ergo uses a custom licence — [BeevR](https://beevr.ai/blog/ai-model-releases-december-2026)
 
 ### Inferences
-- The user's employer is a Fortune-50 tech company: it very likely exceeds 700M MAU (inference), which makes Llama a poor default for work use. Prefer Apache 2.0 or MIT models only.
+- A large employer may exceed the 700M MAU threshold, which makes Llama a poor default for work use. Prefer Apache 2.0 or MIT models only.
 - Separate from model licence: some employers restrict which AI tools may touch confidential/privileged data even when local. The app should present the feature as off by default and let the user confirm with their company's policy.
 
 ### Gaps
