@@ -13,6 +13,9 @@ owner, and how the sessions work together._
   splits untried in the live app; panes in different views restyle the other pane's whole note per edit (~175 ms at
   300 KB); folds shared between panes; no key to switch panes; a marker inside text a refused group deleted stays at
   its edge; `md-engine-styles.rkt`'s `spec-cache` is not cleared on a style-sheet change. Next: G5, then G.
+  **Filed 2026-12-17:** wave 1's open items are issues #577-#592 (live checks #577; Docling #578-#581; code files
+  #582, #583; splits #585-#588; edit groups #589, #590; #591; dead code #592), with notes on #562 (code keystrokes),
+  #563, #540 and #574. **#584 (extension code Languages need an engine colorer) must land before G.**
 - **Wave 1 merged 2026-12-17 (lead, owner's yes):** F4's rest (`3da085c`), F5+F5b the Docling page on the engine
   with its text% page and snips removed (`1b6b030`), E1 code files on the engine (`db288fd`). Swept as one tree
   before merging: 201 of 202 files both ways, the one failure `panel-chrome-test` crashing in racket/gui's menu-bar
