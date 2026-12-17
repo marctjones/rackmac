@@ -508,20 +508,23 @@
         (hash-clear! view-modes)
         (set! view #f)))
     ;; One view goes (a split's pane closed). When it was the active one, another becomes active
-    ;; first, with its own selection.
+    ;; first, with its own selection. Refused (#f) while an edit group is open: the switch waits for
+    ;; none (set-active-view!), and the active view must not be the one released.
     (define/public (release-one-view! v)
-      (when (memq v views)
+      (and (memq v views) (not pending)
+       (let ()
         (when (eq? v view)
           (define others (remq v views))
           (if (pair? others) (set-active-view! (car others)) (set! view #f)))
         (send v detach!)
         (set! views (remq v views))
         (hash-remove! view-modes v)
-        (when (null? views) (remove-hook! 'theme-changed retheme!) (set! view #f))))
+        (when (null? views) (remove-hook! 'theme-changed retheme!) (set! view #f))
+        #t)))
     ;; v becomes the active view (focus moved into it): the view it leaves keeps the state's
     ;; selection and view as its own, and v's own go into the state, in one transaction that
-    ;; changes no text (so no undo step, nothing modified, no 'text-changed). Not inside an edit
-    ;; group, whose state is pending.
+    ;; changes no text (so no undo step, nothing modified, no 'text-changed). Refused inside an edit
+    ;; group, whose state is pending: v stays inactive, and drops the input that asked (view.rkt).
     (define/public (set-active-view! v)
       (when (and (memq v views) (not (eq? v view)) (not pending))
         (define s (shared-doc-state sd))
