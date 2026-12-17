@@ -86,7 +86,7 @@ These are rules, not preferences: a later change that breaks one needs the owner
 | R12 | The mode's home is one next step. Lists (inbox, Parked, I owe, Waiting on) are one deliberate action away, never the default. | Capture everything (ADHD practice) but do not make anxious or depressed users face an unbounded list ([profile analysis](research/FOCUS-PROFILE-ANALYSIS.md) §3). |
 | R13 | No manufactured urgency, no "hardest first" default, no timer cycles. | Urgency aggravates anxiety; graded starts are the depression and anxiety practice; Pomodoro evidence is mixed (profile analysis §4). |
 | R14 | **A private record.** Two counts are kept on the machine: the share of parked items resumed within a day, and the share of first steps started. They appear only in a view the person opens on purpose (the one exception to R2) and record acts, never mood. Features are turned on one at a time; one that does not move a count goes. | Without a record the design cannot learn whether anything helps (D8, N10). |
-| R15 | **A cue is one thing, in the centre, hard to miss.** Never several at once, never only at the edge. It stays until one deliberate key, sits where the cursor is, and never appears while the person is typing. | In the one study that varied it, children with ADHD matched others with one central cue and did worse with an edge cue or several to watch; adults with ADHD rated ambient cues "too subtle to notice" (D1; single studies, weak). |
+| R15 | **A cue is one thing, in the centre, hard to miss.** Never several at once (§3.8 says which comes first), never only at the edge, never while the person is typing. A line that answers the person's own act (§3.6) goes at any key, as its guards require; the daily card (§4.3) stays until one deliberate key. | In the one study that varied it, children with ADHD matched others with one central cue and did worse with an edge cue or several to watch; adults with ADHD rated ambient cues "too subtle to notice" (D1; single studies, weak). |
 | R16 | **The order is a rule the person can read and change.** Default: oldest parked first. The app does not judge importance. (§3.6's line is the exception by nature: it names what was parked when that interruption began.) | A fixed order is still a ranking, so it is stated. "Most recent first" starves older items, which then set themselves down (D7). |
 
 **Deadlines:** Focus is not the system of record for hard deadlines (D3). It can show a `due` date, but the date
@@ -168,7 +168,7 @@ if the Markdown engine prefers.) A line number goes stale as soon as text is add
 also keeps a short quote of the text at the cursor; resume finds that text first (or a text-engine anchor, once the
 engine offers one) and falls back to the line number.
 
-### 3.5 The place mark
+### 3.5 The place mark (N15)
 
 Parking covers leaving for minutes or hours. The place mark covers looking away for seconds.
 
@@ -185,7 +185,7 @@ inference.
 
 Needs: the text engine's edit history and a margin decoration.
 
-### 3.6 "Before that:" when an interruption ends
+### 3.6 "Before that:" when an interruption ends (N14)
 
 When an interruption that was taken in Rackmac ends and something is parked, one line appears in the middle of the
 window:
@@ -243,6 +243,18 @@ time away, three things happen and nothing else:
   person edits it or ticks the step. It answers "what was I doing?" at a glance after a drift. It is untested: the
   cueing trials behind it used tones, after brain injury (§10).
 
+### 3.8 When the window comes forward: one thing, in this order
+
+Several parts of this design react to the window coming forward. Only one shows (R15), chosen in this order:
+
+1. **The first return of the day:** the daily card (§4.3). Its Parked line does the work of §3.6's line, so that
+   line does not also show.
+2. **Otherwise, if an ending of §3.6 was seen** (or the window returns after the set minutes away): the "Before
+   that:" line. Return opens the parked item in place (§3.7); any other key dismisses it.
+3. **Otherwise, after time away with something parked:** open in place (§3.7) directly, with no line.
+
+Switching apps for a moment triggers none of them.
+
 ## 4. Starting
 
 - **First step.** A task line may carry a first step after `→`:
@@ -298,9 +310,9 @@ is (R15), assembled by the tool from what already exists, no input asked:
   Later:    jots from yesterday
 ```
 
-There is no greeting and no number. The card stays until one deliberate key (Return opens the Next item, Escape
-closes it); typing into the document does not dismiss it by accident, and it never takes a keystroke meant for the
-text. It does not come back by itself that day, and **Show Today's Card** in the View menu brings it back, so nobody
+There is no greeting and no number. The card stays until one deliberate key: Return opens the Next item, Escape
+closes it. While it shows, it has the keyboard, so typing does not dismiss it by accident and letters typed then
+are not added to the document. It does not come back by itself that day, and **Show Today's Card** in the View menu brings it back, so nobody
 has to wonder whether they missed it (D1). It stands in for the daily planner review that adult ADHD therapy treats
 as core, without being a ritual to keep. Items whose "when" (§5.1) is "first thing tomorrow" appear here.
 
@@ -531,8 +543,8 @@ asks "is this already on your list?" at capture. It makes duplicates harmless in
 - **Repeated capture is a signal, not a score:** when the same task has been captured three or more times, the inbox
   offers, once, "This keeps coming up. Want a first step?", leading to Dreaded's flow (§4.2). No count is shown.
 - **Model size:** the 2026-12-16 check (§7.5) found neither the 4 B nor the 9 B model good enough for this
-  judgment, and a published comparison found small models far behind large ones at deciding whether two records are
-  the same thing (§10). So merge suggestions are shelved: only the "already captured" hint ships, and it needs the
+  judgment, and no published test of small models on this kind of matching was found. So merge suggestions are
+  shelved: only the "already captured" hint ships, and it needs the
   embeddings alone. Merges return only with a model that passes the bar in §7.5.
 
 #### 7.2.2 Three questions instead of a blank page (N5)
@@ -701,6 +713,15 @@ which anxiety treatment tries to reduce. If the owner wants one later, it runs o
 | L5 | **The week for the role** | Drafts the team status update from the week's notes, and drafts delegation messages for items the person chooses to hand off. The model never chooses whom to delegate to. |
 | L6 | **Questions across the matter** | The large-model form of M21 (§7.2.2): better questions that draw on every note in the matter, then a first step. Replaces "think it through", which was a chat (§7.1). |
 
+The independent review's frontier ideas map onto this table: F1 is L3, F3 is L4, F4 is L2 (left out), F5 is L6, and
+F6 is M9 with earlier passages on the same point. Three are new:
+
+| # | Feature | What it does |
+|---|---|---|
+| L7 | **Commitment sweep** (F2) | Lists promises made and received across the person's notes, each with its quote. Promises only, never a judgment of the person. |
+| L8 | **Coverage check** (F7) | The large-model form of "what was asked" (§4.6): compares a draft with the asks and names gaps. Once per draft, never "check again". |
+| L9 | **Set-down pass** (F8) | When the person opens Set down, one proposed disposition per item (hand back, close, keep) with a reason about the work. |
+
 #### Using a large model without work notes (N12)
 
 A large model is most useful to this design today without ever seeing a work note. While Focus is being built, it:
@@ -732,7 +753,7 @@ That makes the small model's help better before any of it reaches the person.
 | F-5 | M1, M2, M5 | F-4 |
 | F-6 | M6 find by meaning; M7 | F-4; an embedding store beside the Library index |
 | F-7 | Tier 1 helps M10–M20 (M18 replaced by M21), each after its evaluation set passes | F-4 |
-| F-8 | Tier 3 features L1 and L3–L6 (L2 left to the Assistant design) | ASSISTANT-DESIGN's hosted provider and privacy gate built; the owner's confirmation of employer policy |
+| F-8 | Tier 3 features L1, L3–L9 (L2 left to the Assistant design) | ASSISTANT-DESIGN's hosted provider and privacy gate built; the owner's confirmation of employer policy |
 | later | Webex, email and calendar as capture sources writing the same task shape | owner's word |
 
 ## 9. Questions for the owner
@@ -751,8 +772,10 @@ That makes the small model's help better before any of it reaches the person.
    need to be in a folder both can see (the Library already lives in plain files). This blocks F-1.
 8. **Where are hard deadlines kept** today? Focus is not their system of record (§2, D3).
 9. **Where may a folder shared by both machines live,** for the plain-file inbox (§5, N8)?
-10. **Is the centred line acceptable in practice?** The owner ruled that it is not a notification (R1); the trial
-    (F-2) should check how it feels after a week, and the setting that turns it off should be easy to find.
+10. **Are the centred cues acceptable in practice?** The owner ruled that one line answering their own act is not a
+    notification (R1). The daily card (§4.3) goes further: it is centred, appears on the first return of the day
+    rather than after an act, and stays until a key. Is that acceptable too, or should it stay a dismiss-on-typing
+    line? The trial (F-2) should check how both feel after a week.
 
 ## 10. What the research says
 
@@ -792,6 +815,8 @@ depression or anxiety. A verdict means "consistent with what is known", not "pro
 | A person in the loop (§4.7) | Weak: the short fortnightly call had the best uptake; unguided self-help users slipped back in one trial | Hanssen et al. 2023; Rozental et al. 2018 | N18, on request only |
 | Questions instead of drafts (§7.2.2) | Single studies: ownership is lost least with planning help, most with AI-written drafts; felt control carries ownership. No study tests drafts against blank pages for starting | Gero et al. 2026; Draxler et al. 2024 | M21 replaces M18 and L6 |
 | Time estimates from one's own history (§4.8) | Replicated in general samples; not studied in ADHD | Buehler, Griffin & Ross 1994 | N9, later |
+| A run of easy items on light days (§5.1, §6) | Single study, not office work: doctors under load chose easier cases; throughput looked better and performance worse once difficulty was counted | KC, Staats, Kouchaki & Gino 2020 (abstract) | a floor for light days, not a habit |
+| A line that stays in view (§3.7) | Content-free tones or texts improved goal-directed work after brain injury (small samples; a larger trial only per protocol). No trial in ADHD or depression, and none of a silent visible line | Manly et al. 2002; Fish et al. 2007; Gracey et al. 2017 | the pinned intent line, marked untested |
 
 The full reading of these sources, with sample sizes and what was read in full, is in
 [research/FOCUS-FABLE-REVIEW.md](research/FOCUS-FABLE-REVIEW.md) §1–§2.
