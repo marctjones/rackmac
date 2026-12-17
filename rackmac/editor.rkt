@@ -4,7 +4,7 @@
 (require racket/class racket/list racket/string racket/path racket/runtime-path
          "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt"
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
-(provide current-buffer set-current-buffer! current-document all-buffers visible-buffers messages-buffer?
+(provide current-buffer set-current-buffer! current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
          new-buffer! new-text%-tab! register-tab-engine! generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
@@ -116,6 +116,15 @@
 ;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document. That
 ;; is the buffer itself, unless its Language attached a document a model owns (document-view.rkt).
 (define (current-document) (buffer-document (current-buffer)))
+
+;; The focused view (E2, TEXT-ENGINE-DESIGN §5.1): the current document's active view, the one of
+;; its views last clicked, typed in or focused, or #f for a document with no view of its own. The
+;; window shows one tab at a time, so the focused pane is always a view of the current buffer: a
+;; split's two panes are one tab and one document, and what reads "the current buffer" (its text,
+;; and through the seam its selection, which is the active view's) reads the focused pane's.
+(define (current-view)
+  (define d (current-document))
+  (and (object? d) (object-method-arity-includes? d 'current-view 0) (send d current-view)))
 
 (define (set-current-buffer! b)
   (set! current b)

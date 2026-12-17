@@ -18,7 +18,8 @@
          register-start-screen! main-start-panel start-screen-shown? show-start-screen!
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
          register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
-         main-document-view main-change-banner)
+         main-document-view main-change-banner
+         split-view! close-pane! main-panes)
 
 (define frame #f)
 (define (main-frame) frame)
@@ -280,7 +281,7 @@
       (define measure (and ed (send ed auto-wrap) (send ed local-ref 'center-measure #t)
                            (send ed measure-width)))
       (define-values (cw ch) (send this get-client-size))
-      (define x (lead-inset cw measure (if (and measure ed) (send ed local-ref 'measure-lead 0) 0)))
+      (define x (lead-inset cw measure 0))
       (define y (if measure prose-inset-y editor-inset-y))
       (unless (= x (send this horizontal-inset)) (send this horizontal-inset x))
       (unless (= y (send this vertical-inset)) (send this vertical-inset y)))
@@ -400,7 +401,8 @@
   (define doc (buffer-document b))
   (define view (and (is-a? doc document-view<%>) (view-for! b doc)))
   (set! shown-view view)
-  (send tabs change-children (lambda (cs) (list (or view canvas))))
+  (define split (hash-ref splits doc #f))
+  (send tabs change-children (lambda (cs) (list (or (and split (car split)) view canvas))))
   (update-title!)
   (cond [view (send doc take-focus!)]
         [else (send canvas fit-measure!)
@@ -425,10 +427,83 @@
     (unless (and (memq (car b+v) open) (eq? (buffer-document (car b+v)) doc))
       (hash-remove! views doc)
       (define was-shown? (eq? shown-view (cdr b+v)))
-      (send tabs change-children (lambda (cs) (remq (cdr b+v) cs)))
+      (define split (hash-ref splits doc #f))
+      (hash-remove! splits doc)
+      (send tabs change-children (lambda (cs) (remq (cdr b+v) (if split (remq (car split) cs) cs))))
       (send doc release-view!)
       ;; a reloaded tab has a new document: show its view in place of the old one
       (when was-shown? (set! shown-view #f) (show-buffer! (current-buffer))))))
+
+;; ---- splits (E2, TEXT-ENGINE-DESIGN §5.1) --------------------------------------
+;; View > Split shows the current document twice, one pane above the other, in a panel that takes
+;; the view's place; each pane is a view of the same document, with its own caret, selection,
+;; scroll and Formatted or Source (the document keeps which is active: the one last clicked, typed
+;; in or focused, text-engine/document.rkt). View > Close Pane closes the focused pane and leaves
+;; the other. The tab strip shows the document once. Only a document that keeps several views
+;; splits (the engine's); a Docling page is refused, its edit guard and Backspace handler being
+;; made for one view. splits: document -> (cons panel second-view), the first view staying the
+;; one `views` holds until it is closed.
+(define splits (make-hasheq))
+(define (splittable-document? [doc (current-document)])
+  (and (not show-start-screen?) (not (no-document-open?))
+       (object? doc) (object-method-arity-includes? doc 'set-active-view! 1)
+       (object-method-arity-includes? doc 'release-one-view! 1)))
+(define (current-split) (hash-ref splits (current-document) #f))
+;; The views the window shows for the current document, top to bottom: one, or two when split.
+(define (main-panes)
+  (define split (current-split))
+  (cond [split (send (car split) get-children)]
+        [shown-view (list shown-view)]
+        [else '()]))
+
+(define (split-view!)
+  (define b (current-buffer))
+  (define doc (buffer-document b))
+  (cond
+    [(docling-page? b) (message "A Docling page can't be split.")]
+    [(or (not (splittable-document? doc)) (hash-ref splits doc #f) (not shown-view)) (void)]
+    [else
+     (define v1 shown-view)
+     (define box (new vertical-panel% [parent tabs] [spacing 2] [border 0]))
+     (send v1 reparent box)
+     (define v2 (send doc make-view box))
+     (hash-set! splits doc (cons box v2))
+     (send tabs change-children (lambda (cs) (list box)))
+     (run-hook 'status-changed)]))
+
+;; Closes the focused pane (the document's active view); the other stays, with its own caret.
+(define (close-pane!)
+  (define b (current-buffer))
+  (define doc (buffer-document b))
+  (define split (hash-ref splits doc #f))
+  (when split
+    (define box (car split))
+    (define closing (send doc current-view))
+    (define keep (for/first ([v (in-list (send box get-children))] #:unless (eq? v closing)) v))
+    (send doc release-one-view! closing)
+    (hash-remove! splits doc)
+    (send keep reparent tabs)
+    (hash-set! views doc (cons b keep))
+    (set! shown-view keep)
+    (send tabs change-children (lambda (cs) (list keep)))
+    (send doc take-focus!)
+    (run-hook 'status-changed)))
+
+(define-command (split-view)
+  #:when (lambda () (and (splittable-document?) (not (current-split))))
+  #:icon "duplicate"
+  #:aliases ("split window" "split pane" "two panes")
+  #:help "Show this document twice, one pane above the other, each with its own place in it."
+  #:title "Split" #:menu "View" #:menu-order 35
+  (split-view!))
+
+(define-command (close-pane)
+  #:when (lambda () (and (current-split) #t))
+  #:icon "close"
+  #:aliases ("unsplit" "remove split")
+  #:help "Close the pane you are in and keep the other."
+  #:title "Close Pane" #:menu "View" #:menu-order 36
+  (close-pane!))
 
 (define (tab-label b)
   (define note (buffer-disk-note b))   ; "deleted"/"renamed": the file is not where it was (#81)
