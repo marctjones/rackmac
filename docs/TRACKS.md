@@ -1,11 +1,19 @@
 # Parallel tracks: status board
 
-_Updated 2026-12-16 by the lead session. Read "Start here" first; each track's design
+_Updated 2026-12-17 by the lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 1 merged 2026-12-17 (lead, owner's yes):** F4's rest (`3da085c`), F5+F5b the Docling page on the engine
+  with its text% page and snips removed (`1b6b030`), E1 code files on the engine (`db288fd`). Swept as one tree
+  before merging: 201 of 202 files both ways, the one failure `panel-chrome-test` crashing in racket/gui's menu-bar
+  load (#540, depends on the worktree path; 0 of 5 elsewhere); rackmac-text 41 of 41. Open from wave 1, in E1's and
+  F5's As-built notes: live-window clicks unchecked for code tabs and Docling tables/pictures; a keystroke on a
+  colored 5 MB code file peaks near 150 ms (lazy run index, now unblocked); the rope's slow `text-offset->line`;
+  Docling super/subscript on the baseline and no redraw on a style-sheet change. Next: E2 and #558 (wave 1's last
+  two), then G5, then G.
 - **Plan to finish the engine (2026-12-17): `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md`, "Finishing the
   engine".** `main` at `9e4390c` (a long engine note says why it opens in Source; a refused view switch records
   nothing), 199 of 199 test files both ways. Left, in waves: **1** E1 (code files), E2 (splits), #558, F4's rest
