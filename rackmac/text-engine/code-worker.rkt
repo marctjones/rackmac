@@ -40,9 +40,9 @@
     (set! t0 (current-inexact-milliseconds)))
   (define (emit! bf bt spans)
     (when (unbox (code-job-cancelled job)) (raise 'cancelled))
-    (define (starts-here? d) (and (<= bf (decoration-from d)) (< (decoration-from d) bt)))
-    (define old-here (if (< bf bt) (filter starts-here? (decorations-in set bf bt)) '()))
-    (define kept (if (pair? old-here) (decoration-set-filter set (lambda (d) (not (starts-here? d)))) set))
+    ;; the marks starting in the window go: O(log n + k), not a filter of every mark (which held the
+    ;; GUI thread, whose OS thread the worker shares, for a quarter second per batch on 5 MB)
+    (define-values (kept old-here) (decoration-set-remove-starting set bf bt))
     (define marks (filter values (map code-span->mark spans)))
     (set! set (if (null? marks) kept (apply decoration-set-add kept marks)))
     ;; the window the view restyles: the new tokens' text and the old ones', which may end past bt

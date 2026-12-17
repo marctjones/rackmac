@@ -95,6 +95,24 @@
   (check-equal? (decoration-set-invariant-errors set2) '())
   (check-true (<= (decoration-set-depth set2) 20)))
 
+(test-case "removing the decorations that start in a range agrees with a filter, on shifted trees too"
+  (run-property "remove-starting" #:runs 100
+    (lambda (rng run)
+      (define len 200)
+      (define ds (for/list ([k (in-range (random 120 rng))])
+                   (define-values (a b) (random-range rng len))
+                   (if (< a b) (decoration-mark a b k) (decoration-widget a k))))
+      ;; an edit first, so nodes carry shifts the removal must honour
+      (define p (random-pos rng len))
+      (define set (decoration-set-map (decoration-set ds) (changes len (list (list p p "abc")))))
+      (define-values (a b) (random-range rng (+ len 3)))
+      (define-values (left gone) (decoration-set-remove-starting set a b))
+      (define (starts-in? d) (and (<= a (decoration-from d)) (< (decoration-from d) b)))
+      (check-equal? (decoration-set-invariant-errors left) '())
+      (check-equal? (sorted (decoration-set->list left))
+                    (sorted (filter (lambda (d) (not (starts-in? d))) (decoration-set->list set))))
+      (check-equal? (sorted gone) (sorted (filter starts-in? (decoration-set->list set)))))))
+
 ;; Properties: a per-character array of hashes is the oracle for put and remove.
 (define (oracle-put arr from to key value)
   (for/vector ([h (in-vector arr)] [i (in-naturals)]) (if (and (<= from i) (< i to)) (hash-set h key value) h)))
