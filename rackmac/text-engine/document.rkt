@@ -20,7 +20,8 @@
          ;; required here once, so F1 to F3 never edit this list: styles F1, folds F2, inline F3
          "md-engine-styles.rkt" "md-engine-folds.rkt" "md-engine-inline.rkt"
          (only-in "view-kinds.rkt" set-style-mono-face!)
-         (only-in "ext-transactions.rkt")   ; registers extensions' filters, listeners and fields (#547)
+         ;; registers extensions' filters, listeners and fields (#547); a field set inside a group (#558)
+         (only-in "ext-transactions.rkt" ext-field? set-field-effect state-ext-field-value)
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
@@ -71,9 +72,11 @@
 ;; the print panel at end-doc).
 (define engine-printer-dc (make-parameter (lambda () (new printer-dc%))))
 
-;; Lines put in the echo area so far: a refused edit group says so only if nothing else did.
+;; Lines put in the echo area so far, and the last: a refused edit group says so only if nothing else
+;; did, and keeps what was said as its reason (group-refusal).
 (define echo-count 0)
-(add-hook! 'echo (lambda _ (set! echo-count (add1 echo-count))))
+(define last-echo "")
+(add-hook! 'echo (lambda (s) (set! echo-count (add1 echo-count)) (set! last-echo s)))
 
 (define (engine-document-of b)
   (define d (buffer-document b))
@@ -280,13 +283,25 @@
     ;; edit group they apply to the pending state, and the group's one transaction carries the sets'
     ;; end value (end-group-now!). current-state: the state reads see, the pending one in a group.
     (define/public (current-state) (st))
+    ;; An extension's field set inside the group (set-buffer-field-value!, #558) is set on the pending
+    ;; state, so it reads back at once, and the group's transaction sets it to its value at the
+    ;; group's end (later edits in the group may have updated it). A refused group sets nothing.
     (define/public (dispatch-effects! effects)
       (cond
         [pending (set! pending (apply-transaction pending (make-transaction pending #:effects effects)))
-                 (set! group-ext-marks? #t)]
+                 (set! group-ext-marks? #t)
+                 (for ([e (in-list effects)])
+                   (define v (effect-value e))
+                   (when (and (pair? v) (ext-field? (car v)) (not (memq (car v) group-fields)))
+                     (set! group-fields (cons (car v) group-fields))))]
         [else (doc-dispatch! sd (make-transaction (st) #:effects effects))])
       (void))
     (define group-ext-marks? #f)
+    (define group-fields '())          ; extensions' fields set inside the group
+    ;; Whether the last group to end was refused: #f, or why (what the refuser said, or "" when it said nothing).
+    ;; patch.rkt's apply-edits! reads it, so a patch refused at its group's end is not reported made.
+    (define last-refusal #f)
+    (define/public (group-refusal) last-refusal)
 
     ;; ---- after every change ----
     (define (on-change old new tr)
@@ -344,6 +359,7 @@
     ;; removed went to that text's edge and stays there: no change set can put it back.
     (define (end-group-now!)
       (when pending
+        (set! last-refusal #f)
         (define start group-start)
         (define end pending)
         (define applied (reverse group-changes))     ; oldest first
@@ -355,7 +371,14 @@
         (set! group-marks? #f)
         (define ext (and group-ext-marks? (ext-marks-carry end)))   ; extensions' sets made inside it
         (set! group-ext-marks? #f)
-        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext))
+        ;; fields set inside it, at their end values (one unregistered since is left out)
+        (define fields
+          (for*/list ([f (in-list (reverse group-fields))]
+                      [v (in-value (with-handlers ([exn:fail? (lambda (e) e)]) (state-ext-field-value end f)))]
+                      #:unless (exn? v))
+            (set-field-effect f v)))
+        (set! group-fields '())
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext) (null? fields))
           (set! flushing? #t) (set! flushed-tr #f)
           (define echoes echo-count)
           (define new
@@ -363,7 +386,8 @@
                           (lambda ()
                             (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
                                                                 #:effects (append (if marks (list (effect find-marks-effect marks)) '())
-                                                                                  (if ext (list ext) '()))
+                                                                                  (if ext (list ext) '())
+                                                                                  fields)
                                                                 #:annotations (list (cons user-event-annotation 'input)))))
                           (lambda () (set! flushing? #f))))
           (define done (and new flushed-tr (transaction-changes flushed-tr)))
@@ -373,8 +397,12 @@
               (for ([a (in-list (reverse applied))]) (tell-changes! (changes-invert (car a) (cdr a)))))
             (when (and done (not (changes-empty? done))) (tell-changes! done)))
           ;; refused: say so, unless what refused it already said why (the guard, an extension's filter)
-          (when (and (not new) (= echoes echo-count))
-            (message "~a" "The edit was refused, so nothing was changed."))
+          (unless new
+            (cond
+              [(= echoes echo-count)                         ; the refuser said nothing (Docling's guard)
+               (message "~a" "The edit was refused, so nothing was changed.")
+               (set! last-refusal "")]
+              [else (set! last-refusal last-echo)]))
           (when view (send view refresh)))))
 
     ;; ---- document<%> ----

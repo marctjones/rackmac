@@ -10,13 +10,15 @@
 ;; unloading the extension removes it from all of them.
 ;;
 ;;   filters    (state transaction) -> #f or a string to refuse (the string says why, in the status
-;;              bar), anything else to let it through. Pure: no side effects (a filter may run for a
+;;              bar), a transaction made from the same state to rewrite the edit (#558; the next
+;;              filters see the rewrite, and it is what applies), anything else to let it through.
+;;              A transaction made from another state is reported and skipped (the edit goes on as
+;;              it was). Pure: no side effects (a filter may run for a
 ;;              transaction that is then refused by another). They see only the edits a person or a
 ;;              command makes: a transaction that changes the text, not Undo or Redo (refusing those
 ;;              would leave the history out of step), and not one kept out of undo (a page the app
-;;              writes, a file reloaded). They cannot rewrite a transaction yet: the views and the
-;;              markers map through the transaction that was dispatched (view.rkt's doc-dispatch!),
-;;              so a rewritten one would move them wrongly.
+;;              writes, a file reloaded). The views, the markers and the comment anchors map through
+;;              the transaction the filters let through (view.rkt's doc-dispatch!).
 ;;   listeners  (old-state new-state transaction) -> any, after a transaction that changed the text
 ;;              commits, Undo and Redo included; the only place side effects belong.
 ;;   fields     a value in every engine tab's state: #:init (a value, or a procedure of the state) and
@@ -151,7 +153,7 @@
   (cond
     [(or (null? filters) (not (transaction-filterable? tr))) tr]
     [else
-     (let loop ([es filters] [timings '()])
+     (let loop ([es filters] [timings '()] [tr tr])
        (cond
          [(null? es) (check-budget! "filter" timings) tr]
          [else
@@ -165,7 +167,15 @@
              (check-budget! "filter" timings*)
              (when (string? r) (report-extension-problem! 'refused (who-of e) (entry-name e) r))
              #f]
-            [else (loop (cdr es) timings*)])]))]))
+            ;; a rewrite (#558): the next filters see it, and it is what applies
+            [(and (transaction? r) (eq? (transaction-start r) s)) (loop (cdr es) timings* r)]
+            [(transaction? r)
+             (report-extension-problem!
+              'error (who-of e) (entry-name e)
+              (format "~a: its filter ~a gave back a transaction made for another state, so it was skipped (a filter's rewrite must be made from the state it is given)."
+                      (who-of e) (entry-name e)))
+             (loop (cdr es) timings* tr)]
+            [else (loop (cdr es) timings* tr)])]))]))
 
 ;; ---- the one listener -----------------------------------------------------------------------------------
 

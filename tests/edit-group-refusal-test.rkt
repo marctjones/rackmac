@@ -12,6 +12,7 @@
 (require rackunit racket/class racket/file racket/list racket/runtime-path (only-in racket/gui/base sleep/yield)
          (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/frame.rkt" make-main-frame)
+         (only-in "../rackmac/editor.rkt" messages-buffer)
          (only-in "../rackmac/patch.rkt" edit apply-edits!)
          "../rackmac/annotations.rkt" "../rackmac/lang-docling.rkt" "docling-page-util.rkt"
          (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans)
@@ -121,11 +122,13 @@
   (define said
     (echoes-of
      (lambda ()
-       (check-true (apply-edits! d (list (edit (+ s1 5) (+ s1 5) "really ")
-                                         (edit (+ s1 (string-length par1)) (+ s3 4) "")))
-                   "patch.rkt reports it applied: the refusal comes at the group's end"))))
+       (check-false (apply-edits! d (list (edit (+ s1 5) (+ s1 5) "really ")
+                                          (edit (+ s1 (string-length par1)) (+ s3 4) "")))
+                    "patch.rkt reports the refusal at the group's end"))))
   (check-equal? (page-chars b) words "nothing changed")
-  (check-equal? said '("The edit was refused, so nothing was changed.") "the guard says nothing, so the group does")
+  (check-equal? said '("The edit was refused, so nothing was changed."
+                       "The patch was refused, so nothing was changed: the document refused one of its edits.")
+                "the guard says nothing, so the group says it was refused, and the patch says so too")
   (check-equal? (marker-position m) (+ s3 5) "the marker is where it was")
   ;; the comment's anchor: carried through the change sets once an edit is counted, so type once
   (send d insert "x" (+ s3 1) (+ s3 1))
@@ -133,6 +136,107 @@
                 par1 "the comment still quotes its paragraph")
   (check-equal? (marker-position m) (+ s3 6))
   (check-not-false a)
+  (close! b))
+
+;; Docling's guard rewrites typing over a selection it will not delete (across heads) into an insertion
+;; at the selection's start (#558, item 1): what maps positions maps them through the rewrite.
+(test-case "a Docling edit the guard rewrites moves markers and anchors as the rewrite does"
+  (define b (open-named! "rewrite.json" (fixture "docx_comments.docx.json")))
+  (define d (pg b))
+  (define s1 (pos-of b par1))
+  (define s3 (pos-of b par3))
+  (define e1 (+ s1 (string-length par1)))
+  (new-comment! b (add1 s3) (+ s3 1 (string-length par3)) "Third.")
+  (define m (make-marker (+ s3 5) b))
+  (send d insert "Z" e1 (+ s3 4))                     ; across the heads: the guard inserts "Z" at e1 instead
+  (check-equal? (page-string b e1 (add1 e1)) "Z" "the rewrite applied")
+  (check-equal? (marker-position m) (+ s3 6) "the marker moved by the one character put in, not the selection")
+  (send d insert "x" (+ s3 2) (+ s3 2))               ; an edit that is counted carries the anchors
+  (check-equal? (annotation-quote b (findf (lambda (x) (equal? (annotation-text x) "Third.")) (document-annotations b)))
+                (string-append "T" "x" (substring par3 1)))
+  (close! b))
+
+;; ---- plain text: an extension's filter that rewrites (#558, item 1) ----------------------------------
+
+;; Turns every "--" an edit puts in into an em dash.
+(define (dashes s tr)
+  (define rs (transaction-ranges tr))
+  (if (for/or ([r (in-list rs)]) (regexp-match? #rx"--" (caddr r)))
+      (rewrite-transaction s tr (for/list ([r (in-list rs)]) (list (car r) (cadr r) (regexp-replace* #rx"--" (caddr r) "—"))))
+      #t))
+
+(test-case "a filter rewrites an edit: the text, the caret and the markers follow the rewrite"
+  (define b (tab "say it here"))
+  (define m (make-marker 7 b))                        ; before "here"
+  (set-buffer-selection! 3 3 b)
+  (add-transaction-filter! 'test-dashes dashes)
+  (dynamic-wind
+   void
+   (lambda ()
+     (check-true (replace-range! 3 3 " --" b))
+     (check-equal? (text b) "say — it here" "the rewrite is what applied")
+     (check-equal? (marker-position m) 9 "the marker moved by the rewrite's two characters, not the edit's three")
+     (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(5 5) "the caret after the rewritten text")
+     ;; the next filter sees the rewrite: no-bangs lets "—" through; a group is rewritten at its end
+     (with-no-bangs
+      (lambda ()
+        (call-with-edit-group (lambda () (replace-range! 0 0 "--" b) (replace-range! 2 2 "a " b)) b)
+        (check-equal? (text b) "—a say — it here")
+        (check-equal? (marker-position m) 12 "a group's rewrite: the edits taken back, then the rewrite told")))
+     (send (buffer-document b) undo)
+     (check-equal? (text b) "say — it here" "one undo step"))
+   (lambda () (remove-transaction-filter! 'test-dashes)))
+  (close! b))
+
+(test-case "a filter that gives back a transaction for another state is reported by name and skipped"
+  (define b (tab "abc"))
+  (define other (buffer-document (tab "another tab")))
+  (add-transaction-filter! 'test-wrong-state
+                           (lambda (s tr) (rewrite-transaction (send other current-state) tr '((0 0 "?")))))
+  (define said
+    (echoes-of
+     (lambda ()
+       (dynamic-wind void
+                     (lambda () (check-true (replace-range! 3 3 "d" b)))
+                     (lambda () (remove-transaction-filter! 'test-wrong-state))))))
+  (check-equal? (text b) "abcd" "the edit applied as it was")
+  (check-regexp-match #rx"test-wrong-state gave back a transaction made for another state"
+                      (let ([mb (messages-buffer)]) (buffer-substring 0 (buffer-length mb) mb))
+                   "the Activity log names the filter")
+  (check-equal? said '() "not in the status bar: the person did nothing wrong")
+  (close! b))
+
+;; ---- set-buffer-field-value! inside a group (#558, item 3) --------------------------------------------
+
+(define-state-field test-count
+  #:init 0
+  #:update (lambda (v tr s) (if (null? (transaction-ranges tr)) v (+ v (length (transaction-ranges tr))))))
+
+(test-case "a field set inside an edit group reads back at once and is set by the group's transaction"
+  (define b (tab "x"))
+  (check-equal? (buffer-field-value test-count b) 0)
+  (call-with-edit-group
+   (lambda ()
+     (replace-range! 0 0 "a" b)
+     (set-buffer-field-value! test-count 10 b)
+     (check-equal? (buffer-field-value test-count b) 10 "read back inside the group")
+     (replace-range! 0 0 "b" b))                       ; the update counts this edit: 11
+   b)
+  (check-equal? (text b) "bax")
+  (check-equal? (buffer-field-value test-count b) 11
+                "its value at the group's end: set to 10, then the update for the edit after it")
+  (close! b))
+
+(test-case "a field set inside a refused group is not set, and one set alone in a group is"
+  (define b (tab "x"))
+  (with-no-bangs
+   (lambda ()
+     (call-with-edit-group (lambda () (set-buffer-field-value! test-count 5 b) (replace-range! 0 0 "!" b)) b)))
+  (check-equal? (text b) "x")
+  (check-equal? (buffer-field-value test-count b) 0 "the refused group set nothing")
+  (call-with-edit-group (lambda () (set-buffer-field-value! test-count 7 b)) b)
+  (check-equal? (buffer-field-value test-count b) 7 "a group with only the set carries it")
+  (check-false (send (buffer-document b) can-undo?) "no undo step")
   (close! b))
 
 ;; ---- a code tab: its colors -------------------------------------------------------------------------

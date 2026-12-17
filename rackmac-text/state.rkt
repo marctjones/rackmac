@@ -34,7 +34,7 @@
          make-transaction transaction? transaction-start transaction-changes transaction-selection
          transaction-effects transaction-annotation transaction-doc-changed? transaction-new-selection
          transaction-with-selection
-         apply-transaction state-dispatch state-filter
+         apply-transaction state-dispatch state-dispatch/filtered state-filter
          set-property-effect remove-property-effect
          history-extension history-field undo-transaction redo-transaction state-history)
 
@@ -173,13 +173,22 @@
 ;; Filters, then the transaction, then the listeners. The new state, or #f when a filter refused.
 ;; A listener that raises does not undo the commit: the error is logged and the others still run.
 (define (state-dispatch s tr)
+  (define-values (s2 tr*) (state-dispatch/filtered s tr))
+  s2)
+
+;; As state-dispatch, and also the transaction that was applied, as the filters left it (one may
+;; have rewritten it): (values new-state transaction), or (values #f #f) when a filter refused. What
+;; is told of the change (views, watchers) is told this one, not the one asked for.
+(define (state-dispatch/filtered s tr)
   (define tr* (state-filter s tr))
-  (and tr*
-       (let ([s2 (apply-transaction s tr*)])
-         (for ([l (config-listeners (editor-state-config s))])
-           (with-handlers ([exn:fail? (lambda (e) (log-error "rackmac-text: listener ~a: ~a" (transaction-listener-name l) (exn-message e)))])
-             ((transaction-listener-proc l) s s2 tr*)))
-         s2)))
+  (cond
+    [(not tr*) (values #f #f)]
+    [else
+     (define s2 (apply-transaction s tr*))
+     (for ([l (config-listeners (editor-state-config s))])
+       (with-handlers ([exn:fail? (lambda (e) (log-error "rackmac-text: listener ~a: ~a" (transaction-listener-name l) (exn-message e)))])
+         ((transaction-listener-proc l) s s2 tr*)))
+     (values s2 tr*)]))
 
 ;; Each provider's decorations, as (cons name decoration-set), in the order they were given.
 (define (state-decorations s)

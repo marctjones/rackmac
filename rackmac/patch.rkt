@@ -13,13 +13,18 @@
 (require racket/class
          (only-in "markdown-lib.rkt" edit edit? edit-start edit-end edit-text
                   apply-edits map-position normalize-edits))
-(provide edit edit? edit-start edit-end edit-text apply-edits map-position normalize-edits apply-edits!)
+(provide edit edit? edit-start edit-end edit-text apply-edits map-position normalize-edits apply-edits!
+         set-patch-refused-message!)
 
 ;; Last edit first inside one edit sequence, so earlier offsets stay valid and undo takes the whole
 ;; patch back at once (the same as md-doc.rkt's apply-md-edits!, which Markdown's commands use).
 ;; doc: a tab, or a document. A tab whose text is in the new engine holds none in its text%: the patch
 ;; goes to its document, whose edit sequence is one transaction (G2). #t if the patch was applied, #f
-;; if the document refuses edits (read-only, locked), in which case nothing changed.
+;; if the document refuses edits (read-only, locked), in which case nothing changed. In the engine the
+;; transaction may also be refused at the group's end, whole (a filter: Docling's page guard refuses
+;; an edit across a paragraph's head, a join or a table; an extension's filter): then #f too, and the
+;; echo area says the patch was refused and why (#558). Inside an enclosing edit group the patch is
+;; part of that group's one transaction, which has not been filtered yet: #t.
 ;; (Duck-typed: settings.rkt requires this module, so it cannot require buffer.rkt or the seam.)
 (define (apply-edits! doc edits)
   (define d (text-target doc))
@@ -33,7 +38,19 @@
         (for ([e (in-list (reverse edits))])
           (send d insert (edit-text e) (edit-start e) (edit-end e))))
       (lambda () (send d end-edit-sequence)))
-     #t]))
+     (define why (and (object-method-arity-includes? d 'group-refusal 0)
+                      (not (and (object-method-arity-includes? d 'in-edit-group? 0) (send d in-edit-group?)))
+                      (send d group-refusal)))
+     (cond
+       [why (refused-message (format "The patch was refused, so nothing was changed: ~a"
+                                     (if (equal? why "") "the document refused one of its edits." why)))
+            #f]
+       [else #t])]))
+
+;; The echo area's message procedure (editor.rkt's `message`), set by the app; this module cannot
+;; require editor.rkt (settings.rkt requires it). A parameter-free hook: one procedure for every thread.
+(define refused-message (lambda (s) (log-warning "~a" s)))
+(define (set-patch-refused-message! proc) (set! refused-message proc))
 
 ;; The tab's engine document when it has one (document-view.rkt keeps it in the tab's 'document
 ;; local; text-model<%>'s documents have text-replace!), else doc itself.

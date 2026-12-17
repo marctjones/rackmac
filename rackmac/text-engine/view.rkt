@@ -60,20 +60,26 @@
 (define (doc-unwatch! d proc) (set-shared-doc-watchers! d (remq proc (shared-doc-watchers d))))
 
 ;; Applies tr (the guard, the state's filters, then the state, then its listeners) and tells every
-;; view, then every watcher. The new state, or #f when refused. A selection that would end inside
-;; a replaced range is moved to its edge first (outside-replaces), in a second, selection-only
-;; transaction applied before anyone is told: the views and watchers see one change, old to new.
+;; view, then every watcher. The new state, or #f when refused. They are told the transaction the
+;; filters let through, which one may have rewritten (Docling's page guard turns a line break into
+;; a space; an extension's filter may change an edit: #558), so what maps positions through it
+;; (markers, comment anchors) maps them through the edit that was made. A selection that would end
+;; inside a replaced range is moved to its edge first (outside-replaces), in a second,
+;; selection-only transaction applied before anyone is told: the views and watchers see one change,
+;; old to new.
 (define (doc-dispatch! d tr)
   (define old (shared-doc-state d))
+  (define-values (n tr*)
+    (if (or (not (transaction-doc-changed? tr)) ((shared-doc-guard d) tr))
+        (state-dispatch/filtered old tr)
+        (values #f #f)))
   (define new
-    (let ([n (and (or (not (transaction-doc-changed? tr)) ((shared-doc-guard d) tr))
-                  (state-dispatch old tr))])
-      (define sel (and n (outside-replaces old n)))
+    (let ([sel (and n (outside-replaces old n))])
       (if sel (state-dispatch n (make-transaction n #:selection sel)) n)))
   (when new
     (set-shared-doc-state! d new)
-    (for ([v (in-list (shared-doc-views d))]) (send v doc-changed! old new tr))
-    (for ([w (in-list (shared-doc-watchers d))]) (w old new tr)))
+    (for ([v (in-list (shared-doc-views d))]) (send v doc-changed! old new tr*))
+    (for ([w (in-list (shared-doc-watchers d))]) (w old new tr*)))
   new)
 
 ;; The selection of new moved out of any replaced range it ends inside, or #f when it ends in none.

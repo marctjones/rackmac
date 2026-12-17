@@ -30,6 +30,7 @@
 ;; is reported against the extension that passed it, not inside Rackmac.
 (require racket/class racket/contract racket/string
          "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt"
+         (only-in "patch.rkt" set-patch-refused-message!)
          (only-in "text-lib.rkt" changes-map-pos)
          (only-in "owner.rkt" register-undo!)
          "extension-marks.rkt"
@@ -43,7 +44,9 @@
          (only-in "mode.rkt" mode-local)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
-                  user-event-annotation changes-replacements text->string text-length))
+                  user-event-annotation changes-replacements text->string text-length
+                  make-transaction transaction-effects selection-cursor add-to-history-annotation time-annotation
+                  changes changes-new-length selection-main selection-single sel-range-anchor sel-range-head editor-state-selection))
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -98,6 +101,9 @@
   [transaction-ranges (-> transaction? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
   [transaction-user-event (-> transaction? (or/c symbol? #f))]
   [transaction-map-position (->* (transaction? exact-nonnegative-integer?) (#:side (or/c 'before 'after)) exact-nonnegative-integer?)]
+  [rewrite-transaction (->* (editor-state? transaction? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
+                            (#:caret (or/c #f exact-nonnegative-integer?))
+                            transaction?)]
   [add-transaction-filter! (->* (symbol? (-> editor-state? transaction? any/c)) (#:priority real?) void?)]
   [remove-transaction-filter! (-> symbol? void?)]
   [add-transaction-listener! (->* (symbol? (-> editor-state? editor-state? transaction? any)) (#:priority real?) void?)]
@@ -492,8 +498,11 @@
 ;; person why, in the status bar), anything else to let it through. It must be pure: it may run for an
 ;; edit another filter then refuses, and it runs on every keystroke, within a budget (a few ms for all
 ;; the extensions' filters together; one over it is named in Messages). Filters see the edits a person
-;; or a command makes, not Undo or Redo, and not a page the app writes or a file reloaded. They cannot
-;; rewrite an edit yet, only let it through or refuse it. A listener is (old-state new-state
+;; or a command makes, not Undo or Redo, and not a page the app writes or a file reloaded. A filter
+;; may also rewrite the edit (#558): it returns a transaction made from the state it was given,
+;; usually with rewrite-transaction; the filters after it see the rewrite, and it is what applies, so
+;; the selection, markers and comment anchors map through it. A transaction made from another state is
+;; reported in Messages, by the extension's name, and skipped. A listener is (old-state new-state
 ;; transaction) -> any, run after every committed change to the text, Undo and Redo included: the
 ;; only place side effects belong (logging, an index, a sidebar). A filter or listener that raises
 ;; is reported in Messages and skipped; the keystroke is never lost.
@@ -502,7 +511,9 @@
 ;; state) and #:update, (old-value transaction new-state) -> new-value, pure, run for every
 ;; transaction (a selection move too: return old-value when nothing concerns the field). An update
 ;; that raises is reported and the field keeps its value. set-buffer-field-value! sets it outright:
-;; not an edit, no undo step, the document stays unmodified.
+;; not an edit, no undo step, the document stays unmodified. Inside an edit group (call-with-edit-group)
+;; it reads back at once and is set with the group's edits, at its value at the group's end; if the
+;; group is refused, it is not set.
 ;;
 ;; Everything registered while an extension loads is removed when it unloads, from every open tab.
 ;;
@@ -531,6 +542,32 @@
 ;; Where pos in the old text is in the new one; #:side as a marker's.
 (define (transaction-map-position tr pos #:side [side 'before])
   (changes-map-pos (transaction-changes tr) pos #:side side))
+;; A filter's rewrite of tr (#558): the edit s gets instead, as ranges (list from to text) in s's
+;; text, in order and not overlapping. It keeps tr's kind of event, whether it goes in the undo
+;; history, and its effects. The selection maps through the rewrite as text%'s positional insert
+;; maps it (each end at or after an edit moves past its new text, so typing leaves the caret after
+;; what was typed, and a caret elsewhere stays), or is a caret at #:caret, a position in the new text.
+(define (rewrite-transaction s tr ranges #:caret [caret #f])
+  (define len (editor-state-length s))
+  (for/fold ([prev-to 0]) ([r (in-list ranges)])
+    (unless (<= prev-to (car r) (cadr r) len)
+      (raise-arguments-error 'rewrite-transaction "the ranges must be in order, inside the text and not overlapping"
+                             "ranges" ranges "text length" len))
+    (cadr r))
+  (define cs (changes len ranges))
+  (when (and caret (> caret (changes-new-length cs)))
+    (raise-arguments-error 'rewrite-transaction "the caret is past the end of the new text"
+                           "caret" caret "new length" (changes-new-length cs)))
+  (define m (selection-main (editor-state-selection s)))
+  (define (mp p) (changes-map-pos cs p #:side 'after))
+  (make-transaction s #:changes cs
+                    #:selection (if caret (selection-cursor caret) (selection-single (mp (sel-range-anchor m)) (mp (sel-range-head m))))
+                    #:effects (transaction-effects tr)
+                    #:annotations (for*/list ([a (in-list (list user-event-annotation add-to-history-annotation time-annotation))]
+                                              [v (in-value (transaction-annotation tr a none))]
+                                              #:unless (eq? v none))
+                                    (cons a v))))
+(define none (string->uninterned-symbol "none"))
 
 (define (add-transaction-filter! name proc #:priority [priority 0]) (x:register-ext-filter! name proc #:priority priority))
 (define (remove-transaction-filter! name) (x:unregister-ext-filter! name))
@@ -556,12 +593,12 @@
 (define (set-buffer-field-value! f v [b (current-buffer)])
   (define x (engine-target 'set-buffer-field-value! b))
   (x:state-ext-field-value (send x current-state) f)      ; the field is registered and the state has fields
-  ;; an edit group's end dispatches one transaction from where it started, which would not carry it
-  (when (send x in-edit-group?)
-    (raise-arguments-error 'set-buffer-field-value! "cannot set a field inside an edit group (call-with-edit-group); set it after"
-                           "field" (x:ext-field-name f)))
+  ;; inside an edit group it is set on the group's state and the group's transaction carries it (#558)
   (send x dispatch-effects! (list (x:set-field-effect f v)))
   (void))
+
+;; A patch refused at its edit group's end (patch.rkt's apply-edits!, #558) says so in the status bar.
+(set-patch-refused-message! (lambda (s) (message "~a" s)))
 
 ;; Reports go to Messages; a refusal's reason to the status bar too, as a read-only tab's does.
 (x:set-extension-reporter!
