@@ -25,12 +25,10 @@
          "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch!) "engine-extensions.rkt" "structure.rkt"
          "../ui/gfx.rkt" "../ui/tokens.rkt"
          (prefix-in md: "../markdown-lib.rkt")
-         (only-in "../hook.rkt" add-hook!)
-         (only-in "../editor.rkt" all-buffers)
-         (only-in "../document-view.rkt" buffer-document))
+         (only-in "../hook.rkt" add-hook!))
 (provide md-folds-field md-folds-extension
          section-fold-effect front-matter-effect
-         state-section-folds state-front-matter
+         state-section-folds state-front-matter state-section-disclosures
          section-range fold-section-transaction unfold-section-transaction
          collapse-all-transaction expand-all-transaction
          reveal-range-transaction front-matter-transaction
@@ -51,34 +49,36 @@
 ;; The top-level headings (structure-heading level from to text), in order.
 (define (outline-of s) (let ([st (md-structure s)]) (if st (structure-outline st) '())))
 
-;; Where h's subtree ends: the start of the next heading at h's level or above, or the text's end.
-(define (subtree-end outline h len)
-  (let loop ([hs (cdr (memq h outline))])
-    (cond [(null? hs) len]
-          [(<= (structure-heading-level (car hs)) (structure-heading-level h)) (structure-heading-from (car hs))]
-          [else (loop (cdr hs))])))
+;; Every heading of the outline with the range a fold of it hides, in order: a list of
+;; (cons h range), range (cons from to) or #f when the section is empty. One pass from the end:
+;; h's subtree ends where the next heading at h's level or above starts (or at the text's end), and
+;; the fold stops before that heading's newline, as md-fold.rkt's section-fold-range, so the next
+;; heading keeps its own line.
+(define (heading-ranges outline len)
+  (define next (make-vector 7 len))        ; next[l]: where the nearest later heading of level l starts
+  (reverse
+   (for/list ([h (in-list (reverse outline))])
+     (define lv (max 1 (min 6 (structure-heading-level h))))
+     (define sub-end (for/fold ([e len]) ([l (in-range 1 (add1 lv))]) (min e (vector-ref next l))))
+     (vector-set! next lv (structure-heading-from h))
+     (define start (structure-heading-to h))
+     (define end (if (< sub-end len) (sub1 sub-end) sub-end))
+     (cons h (and (< start end) (cons start end))))))
 
-;; The range a fold of h hides, (cons from to), or #f when it is empty: md-fold.rkt's
-;; section-fold-range, so the next heading keeps its own line.
-(define (heading-fold-range outline h len)
-  (define start (structure-heading-to h))
-  (define sub-end (subtree-end outline h len))
-  (define end (if (< sub-end len) (sub1 sub-end) sub-end))
-  (and (< start end) (cons start end)))
-
-;; The deepest heading whose section holds pos (md-fold.rkt's heading-for).
+;; The deepest heading whose section holds pos (md-fold.rkt's heading-for), with its range.
 (define (heading-for outline pos len)
-  (for/last ([h (in-list outline)]
-             #:when (and (<= (structure-heading-from h) pos) (<= pos (subtree-end outline h len))))
-    h))
+  (define hrs (heading-ranges outline len))
+  (for/last ([hr (in-list hrs)]
+             #:when (let ([h (car hr)])
+                      (and (<= (structure-heading-from h) pos)
+                           (<= pos (let ([r (cdr hr)]) (if r (add1 (cdr r)) (structure-heading-to h)))))))
+    hr))
 
 ;; The range a fold of the section pos is in hides, or #f (no heading, an empty section, a state
 ;; without Markdown's structure).
 (define (section-range s pos)
-  (define outline (outline-of s))
-  (define len (editor-state-length s))
-  (define h (heading-for outline pos len))
-  (and h (heading-fold-range outline h len)))
+  (define hr (heading-for (outline-of s) pos (editor-state-length s)))
+  (and hr (cdr hr)))
 
 ;; ---- the field ----------------------------------------------------------------------------------
 
@@ -88,10 +88,33 @@
 (define front-matter-effect (effect-type 'front-matter))
 
 ;; sections: a decoration set of replaces with spec 'section-fold. fm-open?: the person opened the
-;; front matter. fm-closed?: it is drawn closed now. fm: its decoration or #f. set: the provider's
-;; set (sections and fm), kept the same object when nothing changed, so the view does not relayout.
-(struct mdf (sections fm-open? fm-closed? fm set))
-(define empty-mdf (mdf (decoration-set) #f #f #f (decoration-set)))
+;; front matter. fm-closed?: it is drawn closed now. fm: its decoration or #f. disclosures: the
+;; gutter's triangles, a list of (cons heading-from 'open or 'closed). set: the provider's set
+;; (sections, fm and a line decoration per disclosure), kept the same object when nothing changed,
+;; so the view does not relayout.
+(struct mdf (sections fm-open? fm-closed? fm disclosures set))
+(define empty-mdf (mdf (decoration-set) #f #f #f '() (decoration-set)))
+
+;; The disclosures: one per heading whose section is not empty and whose line shows (a heading in a
+;; folded section shares the fold's row, so it has none); 'closed when its section is folded.
+(define (disclosures-of s sections)
+  (define folds (for/list ([d (in-list (decoration-set->list sections))]) (cons (decoration-from d) (decoration-to d))))
+  (define starts (for/hasheqv ([f (in-list folds)]) (values (car f) #t)))
+  ;; the folds are sorted and do not overlap (a fold takes the folds inside it): walk them along
+  (let loop ([hrs (heading-ranges (outline-of s) (editor-state-length s))] [fs folds] [acc '()])
+    (cond
+      [(null? hrs) (reverse acc)]
+      [else
+       (define h (car (car hrs)))
+       (define r (cdr (car hrs)))
+       (define from (structure-heading-from h))
+       (define fs* (let drop ([fs fs]) (if (and (pair? fs) (< (cdr (car fs)) from)) (drop (cdr fs)) fs)))
+       (define hidden? (and (pair? fs*) (< (car (car fs*)) from)))
+       (loop (cdr hrs) fs*
+             (if (and r (not hidden?)) (cons (cons from (if (hash-ref starts (car r) #f) 'closed 'open)) acc) acc))])))
+
+(define (disclosure-lines ds)
+  (for/list ([d (in-list ds)]) (decoration-line (car d) (list 'section-disclosure (cdr d)))))
 
 ;; The front-matter block: (values end fields), or (values #f #f): the first block when it is one
 ;; and starts at 0, with "---" its first line.
@@ -174,9 +197,13 @@
          [fm-closed? (decoration-replace 0 end (list 'front-matter (string-append "▸ " (front-matter-summary fields))))]
          [fm-open? (decoration-replace 0 3 '(front-matter-open))]
          [else #f]))                     ; being typed: plain text, as on text%
-     (if (and (eq? sections (mdf-sections v)) (equal? fm old-fm))
+     ;; the triangles follow the outline and the folds: only an edit or an effect changes them
+     (define ds (if (or changed? (pair? effects)) (disclosures-of s sections) (mdf-disclosures v)))
+     (if (and (eq? sections (mdf-sections v)) (equal? fm old-fm) (equal? ds (mdf-disclosures v)))
          (struct-copy mdf v [fm-open? fm-open?] [fm-closed? fm-closed?])
-         (mdf sections fm-open? fm-closed? fm (if fm (decoration-set-add sections fm) sections)))]))
+         (mdf sections fm-open? fm-closed? fm ds
+              (for/fold ([set (if fm (decoration-set-add sections fm) sections)]) ([l (in-list (disclosure-lines ds))])
+                (decoration-set-add set l))))]))
 
 ;; Whether s's text could hold a front matter: it starts with "---" (cheap, read before the tree).
 (define (front-matter-maybe? s)
@@ -187,6 +214,8 @@
 (define md-folds-extension
   (list md-folds-field (decoration-provider 'md-folds (lambda (s) (mdf-set (state-field-ref s md-folds-field))))))
 (register-engine-extension! 'markdown 'md-folds md-folds-extension #:priority 220)
+;; Its set holds no text styles: the view need not sweep the marks when it changes (view-kinds.rkt).
+(register-style-source! 'md-folds 'none #:kinds '(replace line))
 
 (define (has-field? s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-folds-field) #t))
 
@@ -196,6 +225,9 @@
       (for/list ([d (in-list (decoration-set->list (mdf-sections (state-field-ref s md-folds-field))))])
         (cons (decoration-from d) (decoration-to d)))
       '()))
+;; The gutter's triangles: a list of (cons heading-from 'open or 'closed), in order.
+(define (state-section-disclosures s)
+  (if (has-field? s) (mdf-disclosures (state-field-ref s md-folds-field)) '()))
 ;; The front matter as drawn: (list 'closed end label), (list 'open), or #f.
 (define (state-front-matter s)
   (define fm (and (has-field? s) (mdf-fm (state-field-ref s md-folds-field))))
@@ -208,7 +240,8 @@
 
 ;; Folds the section pos is in; a caret inside it goes to the heading's end, before the fold.
 (define (fold-section-transaction s [pos (sel-range-head (selection-main (editor-state-selection s)))])
-  (define r (and (has-field? s) (section-range s pos)))
+  (fold-range-transaction s (and (has-field? s) (section-range s pos))))
+(define (fold-range-transaction s r)
   (and r
        (let* ([m (selection-main (editor-state-selection s))]
               [inside? (lambda (p) (< (car r) p (add1 (cdr r))))])
@@ -226,9 +259,7 @@
 
 ;; Every heading's section folded (a parent's fold holds its children's), or every section open.
 (define (collapse-all-transaction s)
-  (define outline (outline-of s))
-  (define len (editor-state-length s))
-  (define rs (filter values (for/list ([h (in-list outline)]) (heading-fold-range outline h len))))
+  (define rs (filter values (map cdr (heading-ranges (outline-of s) (editor-state-length s)))))
   (and (has-field? s) (pair? rs)
        (let* ([m (selection-main (editor-state-selection s))]
               ;; the caret goes before the outermost fold it would be inside
@@ -283,24 +314,24 @@
 ;; Find opens a fold a match is in before it selects the match (ui/find-bar.rkt runs this hook).
 (add-hook! 'reveal-range (lambda (d from to) (when (engine-markdown-document? d) (reveal-range! d from to))))
 
-;; ---- clicks --------------------------------------------------------------------------------------
-;; A WORKAROUND until F0b lets a kind's #:click return effects (PLAN-2026-12-13, F0b's row). A kind's click may only return edits to the text (view-kinds.rkt). An unfold changes none, so the
-;; click finds the document whose state is the one clicked (the view's, at the click), dispatches
-;; its own transaction there, and returns an edit that changes nothing: the view then dispatches an
-;; empty change (no undo step) and leaves the caret where this put it.
+;; ---- clicks ------------------------------------------------------------------------------------
+;; A kind's click returns a transaction made on the state it was given (view-kinds.rkt's click
+;; results): the view dispatches it as it is, so the caret goes where it says. None changes the
+;; text: no undo step.
 
-(define (document-of-state s)
-  (for/or ([b (in-list (all-buffers))])
-    (define d (buffer-document b))
-    (and (engine-document? d) (eq? (send d get-state) s) d)))
-
-(define (click-with make)
-  (lambda (spec from to s)
-    (define d (document-of-state s))
-    (define tr (and d (make s from to)))
-    (cond
-      [tr (doc-dispatch! (send d get-shared-doc) tr) (list (list from from ""))]
-      [else #f])))
+;; The gutter's triangle on the line starting at pos: folds or unfolds the heading's section there.
+;; The heading is found by its line, not by heading-for (pos is the row's start, not the heading's).
+(define (disclosure-click spec pos s)
+  (define t (editor-state-text s))
+  (define line (text-offset->line t pos))
+  (define hr (for/first ([hr (in-list (heading-ranges (outline-of s) (editor-state-length s)))]
+                         #:when (= line (text-offset->line t (structure-heading-from (car hr)))))
+               hr))
+  (define r (and hr (cdr hr)))
+  (define fold (and r (for/first ([f (in-list (state-section-folds s))] #:when (= (car f) (car r))) f)))
+  (cond [(not r) #f]
+        [fold (make-transaction s #:effects (list (effect unfold-effect fold)))]
+        [else (fold-range-transaction s r)]))
 
 ;; ---- drawing -------------------------------------------------------------------------------------
 
@@ -319,8 +350,8 @@
           (stroke-rounded-rect! g (token 'stroke) 1 (+ x 4.5) (+ by 0.5) (- bw 1) (- th 1) 4)
           (gfx-set-smoothing! g 'aligned)
           (draw-text! g "…" (+ x 4 pill-pad) by font (token 'text-2)))
- #:click (click-with (lambda (s from to) (make-transaction s #:effects (list (effect unfold-effect (cons from to)))
-                                                            #:selection (selection-cursor from)))))
+ #:click (lambda (spec from to s) (make-transaction s #:effects (list (effect unfold-effect (cons from to)))
+                                                     #:selection (selection-cursor from))))
 
 ;; The front matter, closed ("▸ title · tags") or its open head ("▾ ---"): a plain dim line.
 (define (label-of spec) (if (eq? (car spec) 'front-matter) (cadr spec) "▾ ---"))
@@ -330,6 +361,20 @@
   (draw-text! g (label-of spec) (+ x 2) (+ y (max 0 (/ (- h th) 2))) font (token 'text-2)))
 (define (label-width spec font) (+ (text-width (measure-gfx) (label-of spec) font) 4))
 (register-replace-kind! 'front-matter #:width label-width #:draw draw-label
-                        #:click (click-with (lambda (s from to) (front-matter-transaction s 'open))))
+                        #:click (lambda (spec from to s) (front-matter-transaction s 'open)))
 (register-replace-kind! 'front-matter-open #:width label-width #:draw draw-label
-                        #:click (click-with (lambda (s from to) (front-matter-transaction s 'close))))
+                        #:click (lambda (spec from to s) (front-matter-transaction s 'close)))
+
+;; The gutter's triangle beside a heading whose section is not empty: "▸" in `text-2` when it is
+;; folded, "▾" in the quieter `text-disabled` when it is open. Its click folds or unfolds it.
+(define (disclosure-glyph spec) (if (eq? (cadr spec) 'closed) "▸" "▾"))
+(register-gutter-kind!
+ 'section-disclosure
+ #:width (lambda (spec font) (+ 2 (max (text-width (measure-gfx) "▸" font) (text-width (measure-gfx) "▾" font))))
+ #:draw (lambda (g spec x y w h ctx)
+          (define font (hash-ref ctx 'font))
+          (define str (disclosure-glyph spec))
+          (define-values (tw th td ta) (text-extent g str font))
+          (draw-text! g str (+ x (max 0 (/ (- w tw) 2))) (+ y (max 0 (/ (- h th) 2))) font
+                      (token (if (eq? (cadr spec) 'closed) 'text-2 'text-disabled))))
+ #:click disclosure-click)

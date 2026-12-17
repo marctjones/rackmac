@@ -2335,7 +2335,8 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
   of `layout.rkt`. **Done when** every fold the `text%` view makes is made in the engine and survives the edits
   `tests/fold-test.rkt` and `tests/front-matter-fold-test.rkt` make.
 
-  *F2 as built (2026-12-16, branch `claude/priceless-cray-a21b6d`, not merged).* **The field.** Section folds and
+  *F2 as built (2026-12-16, branch `claude/priceless-cray-a21b6d`, merged in 05bd7b2; the follow-up on F0b's core,
+  branch `claude/f2-followup`, is at the end of this note).* **The field.** Section folds and
   the front matter live in one field of `md-engine-folds.rkt`, `'md-folds` at priority 220 for kind `'markdown`,
   with its own provider. Not in `layout.rkt`'s fold field, because that field (priority 10) updates before the
   structure field (100) and so cannot see the new outline. Its update maps the folds like any `replace`, applies
@@ -2358,10 +2359,10 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
     typed stays text. The engine checks this on every transaction, so the block also closes when the caret leaves
     it; `text%` checks only after an edit.
 
-  **Clicks.** A kind's `#:click` may only return text edits. So a click finds the document whose state is the
-  clicked one (`all-buffers`, by `eq?`), dispatches its own effect transaction there, and returns the empty edit
-  `(list from from "")`. The view then dispatches an empty change (no undo step) and leaves the caret where the
-  click put it: at the fold's start, or after the block for the front matter, as on `text%`.
+  **Clicks.** Each kind's `#:click` returns a transaction made on the state it was given (F0b's click results),
+  which the view dispatches as it is. The caret goes where it says: at the fold's start, or after the block for the
+  front matter, as on `text%`. No text changes, so there is no undo step. (Before F0b, a click could only return
+  edits, and a workaround found the document by its state; the follow-up removed it.)
 
   **Find.** A `'reveal-range` handler dispatches `unfold-effect` over the match before `find-bar.rkt` selects it,
   so the match is selected as itself, not as the whole fold.
@@ -2398,18 +2399,37 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
     `text%` note.
   - Goldens updated: `menu-snapshot-test.rkt` and `menu-kinds-test.rkt`.
 
-  **Left for F0b** (on its row in the plan):
-  1. *The gutter disclosure.* The view draws nothing in the left margin and sends it no clicks. Once F0b gives the
-     margin a drawn, clickable decoration, the ▸ or ▾ beside a heading that has a section is a kind registered
-     here. Until then, folding is by command, and unfolding by command, a click on the "…" or Find.
-  2. *Effects from a click.* A kind's `#:click` returning effects as well as edits would replace the workaround
-     above, which is marked in the file ("Clicks", `click-with`).
-  3. *Find in an engine tab.* `md-fold.rkt`'s own `'reveal-range` handler calls `find-first-snip` on whatever
-     document it gets, so each Find step in an engine tab logs an error (`run-hook` catches it). It is outside
-     the lead's exception, so it is left; it goes when `md-fold.rkt` does.
+  **Left open.** *Find in an engine tab:* `md-fold.rkt`'s own `'reveal-range` handler calls `find-first-snip` on
+  whatever document it gets, so each Find step in an engine tab logs an error (`run-hook` catches it). It is outside
+  the lead's exception, so it is left; it goes when `md-fold.rkt` does.
 
   Images: `racket tools/window-render.rkt --set text-engine-markdown`, light and dark, show the front-matter
   summary. A copy of `render-window!` with a hook that folds "## Repairs" after opening shows the pill.
+
+  *Follow-up on F0b's core (2026-12-16, branch `claude/f2-followup` from 05bd7b2, not merged).* Only
+  `md-engine-folds.rkt`, its test and this note changed.
+  - **Style source.** `(register-style-source! 'md-folds 'none #:kinds '(replace line))`. The field's set changes
+    on every edit, because the folds are mapped, and an unregistered provider makes the view sweep every text-style
+    mark each time. On 05bd7b2 that made `text-engine-f0b-core-test.rkt`'s "typing in prose keeps the row index"
+    fail; it passes now.
+  - **Clicks** return their own transactions; `click-with`, `document-of-state` and the `editor.rkt` and
+    `document-view.rkt` requires are gone. A click now works on any shared document, open in a tab or not.
+  - **The gutter's triangle.** Each heading whose section is not empty gets a `line` decoration at its start,
+    spec `(section-disclosure open)` or `(section-disclosure closed)`, drawn by the gutter kind
+    `'section-disclosure`: "▾" in `text-disabled` when open, "▸" in `text-2` when folded. A heading inside a folded
+    section gets none, since it shares the fold's row. A click folds or unfolds that heading's section; the heading
+    is found by its line, because the click gives the row's start. A caret inside the section moves before the fold,
+    as with Collapse Section. The triangles live only in the provider's set, not in the folds, so mapping and
+    `state-section-folds` are unchanged. They are recomputed only on an edit or an effect, and a selection that only
+    moves keeps the set itself, so there is no relayout. **New UI:** `text%` had no triangles (folding there was by
+    command), and with no hover route free (F3 owns the one handler) the ▾ is always shown, quietly. The owner may
+    want it shown only on hover, or not at all.
+  - **Sections in one pass:** `heading-ranges` finds every heading's fold range from the end with a per-level
+    table, instead of scanning forward from each heading.
+  - **Tests:** 28 cases, 6 new. The triangles open, closed, absent for an empty section and for a heading inside a
+    fold. A click on the triangle (through a sized view's gutter) folds and unfolds, takes the caret out, and is no
+    undo step. They follow an edit above, Undo, Collapse All, Expand All and a heading edited away. A selection that
+    only moves keeps the set `eq?`, with and without front matter. Clicks on a bare shared document with no tab work.
 - **F3 brief.** Own `rackmac/text-engine/md-engine-inline.rkt`. Checkboxes for every task state `md-checkbox.rkt`
   knows (done, cancelled), read from the structure field's list items; image previews for any image node (not only one
   alone on its line; `text%` has no image preview today, so F0's sizing, the measure and 280 px, is the rule
