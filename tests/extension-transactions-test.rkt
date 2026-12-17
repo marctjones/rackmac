@@ -133,8 +133,10 @@
   (check-equal? (buffer-field-value (example-protected-field) b) '((0 . 1)))
   (check-false (send b is-modified?))
   (check-false (send (doc b) can-undo?))
-  (check-exn #rx"inside an edit group"
-             (lambda () (call-with-edit-group (lambda () (set-buffer-field-value! (example-protected-field) '() b)) b)))
+  ;; inside an edit group it is set with the group (#558; tests/edit-group-refusal-test.rkt has more)
+  (call-with-edit-group (lambda () (set-buffer-field-value! (example-protected-field) '() b)) b)
+  (check-equal? (buffer-field-value (example-protected-field) b) '())
+  (check-false (send b is-modified?))
   (check-exn exn:fail:contract? (lambda () (register-state-field! "not a symbol" #:init 0 #:update (lambda (v tr s) v))))
   (check-exn exn:fail:contract? (lambda () (add-transaction-filter! 'f (lambda (s) #t))) "a filter takes a state and a transaction")
   (close! b))

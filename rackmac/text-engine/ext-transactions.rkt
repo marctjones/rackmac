@@ -10,13 +10,15 @@
 ;; unloading the extension removes it from all of them.
 ;;
 ;;   filters    (state transaction) -> #f or a string to refuse (the string says why, in the status
-;;              bar), anything else to let it through. Pure: no side effects (a filter may run for a
+;;              bar), a transaction made from the same state to rewrite the edit (#558; the next
+;;              filters see the rewrite, and it is what applies), anything else to let it through.
+;;              A transaction made from another state is reported and skipped (the edit goes on as
+;;              it was). Pure: no side effects (a filter may run for a
 ;;              transaction that is then refused by another). They see only the edits a person or a
 ;;              command makes: a transaction that changes the text, not Undo or Redo (refusing those
 ;;              would leave the history out of step), and not one kept out of undo (a page the app
-;;              writes, a file reloaded). They cannot rewrite a transaction yet: the views and the
-;;              markers map through the transaction that was dispatched (view.rkt's doc-dispatch!),
-;;              so a rewritten one would move them wrongly.
+;;              writes, a file reloaded). The views, the markers and the comment anchors map through
+;;              the transaction the filters let through (view.rkt's doc-dispatch!).
 ;;   listeners  (old-state new-state transaction) -> any, after a transaction that changed the text
 ;;              commits, Undo and Redo included; the only place side effects belong.
 ;;   fields     a value in every engine tab's state: #:init (a value, or a procedure of the state) and
@@ -33,6 +35,7 @@
 (provide ext-transactions-extension ext-filter-names ext-listener-names ext-field-names
          register-ext-filter! unregister-ext-filter! register-ext-listener! unregister-ext-listener!
          register-ext-field! ext-field? ext-field-name state-ext-field-value set-field-effect has-ext-fields?
+         set-field-effect-field ext-refusals ext-last-refusal
          transaction-filterable?
          extension-reporter set-extension-reporter! transaction-budget-ms set-transaction-budget-ms!
          report-interval-ms set-report-interval-ms! reset-report-throttle! report-extension-problem!)
@@ -151,7 +154,7 @@
   (cond
     [(or (null? filters) (not (transaction-filterable? tr))) tr]
     [else
-     (let loop ([es filters] [timings '()])
+     (let loop ([es filters] [timings '()] [tr tr])
        (cond
          [(null? es) (check-budget! "filter" timings) tr]
          [else
@@ -163,9 +166,26 @@
           (cond
             [(or (not r) (string? r))
              (check-budget! "filter" timings*)
+             (set! refusals (add1 refusals))
+             (set! last-refusal (and (string? r) r))
              (when (string? r) (report-extension-problem! 'refused (who-of e) (entry-name e) r))
              #f]
-            [else (loop (cdr es) timings*)])]))]))
+            ;; a rewrite (#558): the next filters see it, and it is what applies
+            [(and (transaction? r) (eq? (transaction-start r) s)) (loop (cdr es) timings* r)]
+            [(transaction? r)
+             (report-extension-problem!
+              'error (who-of e) (entry-name e)
+              (format "~a: its filter ~a gave back a transaction made for another state, so it was skipped (a filter's rewrite must be made from the state it is given)."
+                      (who-of e) (entry-name e)))
+             (loop (cdr es) timings* tr)]
+            [else (loop (cdr es) timings* tr)])]))]))
+
+;; Refusals so far, and the last one's reason (#f when the filter gave none): text-engine/document.rkt
+;; reads them so a refused edit group can say why (patch.rkt's message), from the filter's own words.
+(define refusals 0)
+(define last-refusal #f)
+(define (ext-refusals) refusals)
+(define (ext-last-refusal) last-refusal)
 
 ;; ---- the one listener -----------------------------------------------------------------------------------
 
@@ -184,6 +204,8 @@
 ;; value: (cons ext-field value), set outright after the field's update.
 (define set-field-type (effect-type 'extension-field-set))
 (define (set-field-effect f v) (effect set-field-type (cons f v)))
+;; The field an effect sets, or #f when it is not a field's set.
+(define (set-field-effect-field e) (and (effect-of? e set-field-type) (car (effect-value e))))
 
 (define (init-value f s)
   (define init (ext-field-init f))

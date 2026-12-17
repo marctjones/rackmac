@@ -60,7 +60,13 @@
   (define s2 (parameterize ([current-logger logged]) (state-dispatch s (make-transaction s #:changes '((11 11 " ok"))))))
   (check-regexp-match #rx"listener boom: a listener failed" (vector-ref (sync r) 1))
   (check-equal? (editor-state-string s2) "SIGNED rest OK")
-  (check-equal? seen '("SIGNED rest OK") "a listener that raises does not stop the others"))
+  (check-equal? seen '("SIGNED rest OK") "a listener that raises does not stop the others")
+  ;; state-dispatch/filtered also gives the transaction that applied: the rewrite, not the one asked for
+  (define-values (s3 tr3) (state-dispatch/filtered s (make-transaction s #:changes '((11 11 " ok")))))
+  (check-equal? (editor-state-string s3) "SIGNED rest OK")
+  (check-equal? (changes-replacements (transaction-changes tr3)) '((11 11 " OK")))
+  (define-values (s4 tr4) (state-dispatch/filtered s (make-transaction s #:changes '((2 3 "x")))))
+  (check-false s4) (check-false tr4))
 
 (test-case "decoration providers read the state"
   (define spelling (state-field 'spelling #:init empty-decoration-set

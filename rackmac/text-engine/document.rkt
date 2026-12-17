@@ -20,7 +20,9 @@
          ;; required here once, so F1 to F3 never edit this list: styles F1, folds F2, inline F3
          "md-engine-styles.rkt" "md-engine-folds.rkt" "md-engine-inline.rkt"
          (only-in "view-kinds.rkt" set-style-mono-face!)
-         (only-in "ext-transactions.rkt")   ; registers extensions' filters, listeners and fields (#547)
+         ;; registers extensions' filters, listeners and fields (#547); a field set inside a group (#558)
+         (only-in "ext-transactions.rkt" set-field-effect set-field-effect-field state-ext-field-value
+                  ext-refusals ext-last-refusal)
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../editor.rkt" message)
@@ -71,6 +73,7 @@
 ;; the print panel at end-doc).
 (define engine-printer-dc (make-parameter (lambda () (new printer-dc%))))
 
+
 (define (engine-document-of b)
   (define d (buffer-document b))
   (and (is-a? d engine-document%) d))
@@ -92,12 +95,21 @@
     ;; An edit group (begin-edit-sequence ... end-edit-sequence): the edits apply to `pending`, a
     ;; state only this document sees, so what reads the text inside the group sees them; the group's
     ;; end dispatches ONE transaction, from group-start to pending, so it is one history step and
-    ;; the views and watchers hear of it once. group-changes: the change sets applied, newest first.
+    ;; the views and watchers hear of it once. group-changes: the change sets applied, newest first,
+    ;; each as (cons change-set text-it-applied-to), so a refused group can be taken back edit by edit.
     (define group-depth 0)
     (define group-start #f)
     (define pending #f)
     (define group-changes '())
-    (define flushing? #f)
+    ;; While a group's end is dispatched: (flush start applied cs committed?): the state it starts
+    ;; from, its edits (as group-changes, oldest first), their composition, and whether it committed.
+    ;; The group's own commit (old is start) takes it and clears it first thing, so a dispatch made by
+    ;; what that commit runs ('text-changed: the find bar sets its marks; a hook makes a group) is
+    ;; that dispatch's own, and a group made there has a flush of its own (#558 review).
+    (struct flush (start applied cs [committed? #:mutable]))
+    (define flushing #f)
+    ;; why the guard refused, during a group's end (edit-allowed?)
+    (define guard-why #f)
     ;; Procedures called with each change set applied to the text, in order: each edit of a group
     ;; as it is made (not the group's one transaction), each other transaction as it commits. The
     ;; seam's markers map through these (buffer-api.rkt), so they move exactly as on text%.
@@ -274,17 +286,33 @@
     ;; edit group they apply to the pending state, and the group's one transaction carries the sets'
     ;; end value (end-group-now!). current-state: the state reads see, the pending one in a group.
     (define/public (current-state) (st))
+    ;; An extension's field set inside the group (set-buffer-field-value!, #558) is set on the pending
+    ;; state, so it reads back at once, and the group's transaction sets it to its value at the
+    ;; group's end (later edits in the group may have updated it). A refused group sets nothing.
     (define/public (dispatch-effects! effects)
       (cond
         [pending (set! pending (apply-transaction pending (make-transaction pending #:effects effects)))
-                 (set! group-ext-marks? #t)]
+                 (set! group-ext-marks? #t)
+                 (for ([e (in-list effects)])
+                   (define f (set-field-effect-field e))
+                   (when (and f (not (memq f group-fields)))
+                     (set! group-fields (cons f group-fields))))]
         [else (doc-dispatch! sd (make-transaction (st) #:effects effects))])
       (void))
     (define group-ext-marks? #f)
+    (define group-fields '())          ; extensions' fields set inside the group
+    ;; Whether the last group to end was refused: #f, or why: the guard's reason, the refusing
+    ;; extension filter's, or "" when the refuser gave none (Docling's page guard).
+    ;; patch.rkt's apply-edits! reads it, so a patch refused at its group's end is not reported made.
+    (define last-refusal #f)
+    (define/public (group-refusal) last-refusal)
 
     ;; ---- after every change ----
     (define (on-change old new tr)
-      (when (and (transaction-doc-changed? tr) (not flushing?)) (tell-changes! (transaction-changes tr)))
+      (define f flushing)
+      (cond
+        [(and f (eq? old (flush-start f))) (set! flushing #f) (group-committed! f tr)]
+        [(transaction-doc-changed? tr) (tell-changes! (transaction-changes tr))])
       (when (transaction-doc-changed? tr)
         ;; typing joined to the step that was saved changes the text but not the step: the saved
         ;; text is then no step of the history, and no undo returns to it
@@ -296,9 +324,20 @@
         (run-hook 'text-changed tab))
       (run-hook 'status-changed))
     (doc-watch! sd on-change)
+    ;; The group's end committed tr. The changes watchers heard of each of its edits as it was made; if
+    ;; a filter rewrote it, they are told the edits' inverses, then what was committed. Here, before
+    ;; 'text-changed runs, since the comment anchors are carried on it (annotations.rkt).
+    (define (group-committed! f tr)
+      (set-flush-committed?! f #t)
+      (define done (transaction-changes tr))
+      (unless (equal? done (flush-cs f))
+        (untell-group! f)
+        (unless (changes-empty? done) (tell-changes! done))))
+    (define (untell-group! f)
+      (for ([a (in-list (reverse (flush-applied f)))]) (tell-changes! (changes-invert (car a) (cdr a)))))
     (define (edit-allowed?)
       (define why (edit-refusal))
-      (when why (message "~a" why))
+      (when why (message "~a" why) (set! guard-why why))
       (not why))
 
     ;; One edit from outside the view (a command, an extension): the text from s to e replaced by
@@ -320,18 +359,28 @@
         [pending
          (when (and (transaction-doc-changed? tr) (edit-refusal)) (message "~a" (edit-refusal)))
          (unless (and (transaction-doc-changed? tr) (edit-refusal))
+           (define before (editor-state-text pending))
            (set! pending (apply-transaction pending tr))
            (when (transaction-doc-changed? tr)
-             (set! group-changes (cons (transaction-changes tr) group-changes))
+             (set! group-changes (cons (cons (transaction-changes tr) before) group-changes))
              (tell-changes! (transaction-changes tr))))]
         [else (doc-dispatch! sd tr)]))
     ;; The group's end: one transaction from where it started to where its edits left the text and
     ;; the selection. Nothing when the group changed nothing.
+    ;; The changes watchers heard of each edit as it was made (above). If the transaction is refused
+    ;; (the guard, a filter: Docling's page guard, an extension's), nothing changed, so they are told
+    ;; each edit's inverse, newest first, and the markers and anchors go back (#558). Positions are
+    ;; mapped through each change in turn, not through the composition, which merges ranges that
+    ;; touch (rackmac-text/changes.rkt). If a filter rewrote it, they are told the edits' inverses,
+    ;; then the change set that was committed. A position that was inside text an edit of the group
+    ;; removed went to that text's edge and stays there: no change set can put it back.
     (define (end-group-now!)
       (when pending
+        (set! last-refusal #f)
         (define start group-start)
         (define end pending)
-        (define cs (changes-compose* (editor-state-length start) (reverse group-changes)))
+        (define applied (reverse group-changes))     ; oldest first
+        (define cs (changes-compose* (editor-state-length start) (map car applied)))
         (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
         (define sel (editor-state-selection end))
         ;; matches set inside the group are for its end's text: the transaction sets them again
@@ -339,15 +388,35 @@
         (set! group-marks? #f)
         (define ext (and group-ext-marks? (ext-marks-carry end)))   ; extensions' sets made inside it
         (set! group-ext-marks? #f)
-        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext))
-          (set! flushing? #t)
-          (dynamic-wind void
-                        (lambda ()
-                          (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
-                                                              #:effects (append (if marks (list (effect find-marks-effect marks)) '())
-                                                                                (if ext (list ext) '()))
-                                                              #:annotations (list (cons user-event-annotation 'input)))))
-                        (lambda () (set! flushing? #f)))
+        ;; fields set inside it, at their end values (one unregistered since is left out)
+        (define fields
+          (for*/list ([f (in-list (reverse group-fields))]
+                      [v (in-value (with-handlers ([exn:fail? (lambda (e) e)]) (state-ext-field-value end f)))]
+                      #:unless (exn? v))
+            (set-field-effect f v)))
+        (set! group-fields '())
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext) (null? fields))
+          (define f (flush start applied cs #f))
+          (define outer flushing)                    ; a group ended by what another group's commit ran
+          (set! flushing f) (set! guard-why #f)
+          (define refusals (ext-refusals))
+          (define new
+            (dynamic-wind void
+                          (lambda ()
+                            (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
+                                                                #:effects (append (if marks (list (effect find-marks-effect marks)) '())
+                                                                                  (if ext (list ext) '())
+                                                                                  fields)
+                                                                #:annotations (list (cons user-event-annotation 'input)))))
+                          (lambda () (set! flushing outer))))
+          ;; refused: nothing changed, so the watchers are told each edit's inverse
+          (unless (flush-committed? f) (untell-group! f))
+          ;; refused: say so, unless the refuser already said why (the guard, an extension's filter)
+          (unless new
+            (define why (or guard-why (and (> (ext-refusals) refusals) (ext-last-refusal))))
+            (unless why (message "~a" "The edit was refused, so nothing was changed."))
+            (set! last-refusal (or why "")))
+          (set! guard-why #f)
           (when view (send view refresh)))))
 
     ;; ---- document<%> ----

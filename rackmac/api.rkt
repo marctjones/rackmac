@@ -58,12 +58,13 @@
          buffer-decorations buffer-decoration-style buffer-decoration-names
          ;; transaction filters, listeners and state fields (buffer-api.rkt; TEXT-ENGINE-DESIGN §4.4, §7;
          ;; #547), on tabs in the text engine only: a filter (state transaction) -> #f or a string
-         ;; refuses an edit and must be pure; a listener (old-state new-state transaction) runs after a
+         ;; refuses an edit, a transaction made from that state (rewrite-transaction) rewrites it
+         ;; (#558), and it must be pure; a listener (old-state new-state transaction) runs after a
          ;; commit and is the only place side effects belong; a field is a value each engine tab's state
          ;; carries, with a pure update. Contracts are in buffer-api.rkt. On a text% tab they do not
          ;; run (said once per tab in Messages) and the per-tab calls raise.
          text-engine-buffer? editor-state? editor-state-length state-substring
-         transaction? transaction-ranges transaction-user-event transaction-map-position
+         transaction? transaction-ranges transaction-user-event transaction-map-position rewrite-transaction
          add-transaction-filter! remove-transaction-filter! add-transaction-listener! remove-transaction-listener!
          state-field? state-field-name register-state-field! define-state-field state-field-value
          buffer-field-value set-buffer-field-value!
