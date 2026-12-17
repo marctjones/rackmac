@@ -10,7 +10,7 @@
 (require rackunit racket/math racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
-         "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/docx-document.rkt"
+         "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          "../rackmac/docx-view.rkt" "../rackmac/docx-banner.rkt" "../rackmac/docx-render.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt" "../rackmac/headings.rkt"
          "../rackmac/library/outline.rkt" (only-in "../rackmac/ui/outline.rkt" empty-outline-row)
@@ -51,7 +51,8 @@
   (check-equal? (send d typing-refusal) docx-typing-refusal "typing is refused, with why")
   (check-false (command-enabled? (find-command 'paste)) "Paste is off")
   (check-false (command-enabled? (find-command 'undo)) "nothing to undo yet")
-  (check-equal? (send b get-text) (send d document-text) "the tab's text is the document's, derived")
+  (check-equal? (buffer-text b) (send d document-text) "buffer-text is the document's text")
+  (check-equal? (send b get-text) "" "the tab's own text% holds no copy")
   (check-regexp-match #rx"^Settlement Term Sheet\n" (send d document-text))
   (check-false (send b is-modified?))
   (check-true (> (word-count b) 20) "word count reads the document's words")
@@ -230,7 +231,7 @@
   (check-false (send v key-down! (key "a" 0 0)) "a plain key stays with the view")
   (check-true (send v key-down! (key "z" 6 (arithmetic-shift 1 20))) "⌘Z is bound: taken")
   (pump)
-  (check-equal? (send d document-text) (send b get-text) "and does nothing, since Undo does not apply")
+  (check-equal? (send d document-text) (buffer-text b) "and does nothing, since Undo does not apply")
   (check-false (send v key-down! (key "y" 16 (arithmetic-shift 1 20))) "an unbound command key stays with the view (⌘J is Justify since #449)")
   (kill-buffer! b))
 

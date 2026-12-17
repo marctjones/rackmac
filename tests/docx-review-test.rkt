@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/string racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
-         "../rackmac/toolbar.rkt" "../rackmac/docx-document.rkt" "../rackmac/docx-view.rkt"
+         "../rackmac/toolbar.rkt" "../rackmac/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) "../rackmac/docx-view.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/docx-review.rkt" "../rackmac/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/annotation-panel.rkt" "../rackmac/headings.rkt"
          "../rackmac/panels.rkt" "../rackmac/panel.rkt" (only-in "../rackmac/ui/panel-view.rkt" panel-list%)
@@ -125,7 +125,8 @@
   (check-equal? (length (docx-changes d)) (sub1 n))
   (check-not-false (change-at d) "the selection moved on to the next change")
   (check-true (send b is-modified?) "the tab is modified, so Save is on")
-  (check-equal? (send b get-text) (send d document-text) "the tab's own text follows")
+  (check-equal? (buffer-text b) (send d document-text) "buffer-text follows the document")
+  (check-equal? (send b get-text) "" "the tab's own text% holds no copy")
   (run! 'undo)
   (check-equal? (send d document-text) before "Undo puts the change back")
   (check-equal? (length (docx-changes d)) n)

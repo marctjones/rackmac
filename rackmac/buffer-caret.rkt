@@ -31,8 +31,7 @@
 ;; readers of a tab's words (word count, a panel reading an open file, Compare, export) read this,
 ;; never the tab's text% directly, which holds nothing when the document is in the new engine, or
 ;; when a model holds its text itself and keeps no copy in the tab: it says so with the `own-text`
-;; capability (the CSV grid since D5b, table-document.rkt). A model that still mirrors its text into
-;; the tab (a .docx) is read there, until G5 removes those mirrors.
+;; capability (the CSV grid since D5b, table-document.rkt). The .docx claims it since G5.
 (define (buffer-text b [start 0] [end 'eof])
   (define d (buffer-document b))
   (if (or (is-a? d text-model<%>) (document-supports? d 'own-text))

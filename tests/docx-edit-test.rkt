@@ -1,9 +1,8 @@
 #lang racket/base
 ;; Typing in a Word document, without the native view (docs/RICH-DOCUMENTS-DESIGN.md §4.2, rd-view-edit,
 ;; #448): docx-document% turns the text system's edit (a range of the document's text becoming a string)
-;; into core operations, projects again only the paragraphs that changed, mirrors them into the tab's text
-;; and puts the caret where it belongs. The law that holds it together: after any sequence of edits,
-;; undos and redos, the incrementally derived lines, text, positions and tab mirror equal those of a
+;; into core operations, projects again only the paragraphs that changed, and puts the caret where it belongs. The law that holds it together: after any sequence of edits,
+;; undos and redos, the incrementally derived lines, text, positions equal those of a
 ;; document projected from scratch from the same model.
 (require "no-front.rkt")
 (require "isolated-home.rkt")
@@ -12,7 +11,7 @@
          (only-in "../rackmac/docx-lib.rkt" open-docx projection-suggestions suggestion-start suggestion-end [accept core-accept])
          "../rackmac-docx/tests/build.rkt")
 
-;; A stand-in for the tab: it keeps the derived text the way the real, locked buffer% does.
+;; A stand-in for the tab: its text stays empty, as the real, locked buffer%'s does (G5: no mirror).
 (define tab%
   (class object%
     (super-new)
@@ -38,7 +37,6 @@
 (define (make body #:parts [parts '()])
   (define t (new tab%))
   (define d (new docx-document% [tab t] [model (open-docx (docx-bytes body #:parts parts))]))
-  (send t insert (send d document-text) 0)
   (values d t))
 
 (define (typing-doc)
@@ -54,7 +52,7 @@
   (define f (fresh d))
   (and (equal? (send d document-text) (send f document-text))
        (equal? (send d get-lines) (send f get-lines))
-       (equal? (send t get-text) (send d document-text))
+       (equal? (send t get-text) "")   ; the tab holds no copy
        (for/and ([pos (in-range 0 (add1 (send d last-position)))])
          (equal? (send d position->locator pos) (send f position->locator pos)))))
 

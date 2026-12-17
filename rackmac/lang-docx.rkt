@@ -10,8 +10,9 @@
 ;; Save work. It is read-only only for a reason that stops Save too: Word has the file open, or it could
 ;; not be read.
 ;;
-;; The tab's own text% gets the document's text as derived, locked text, so what still reads a
-;; buffer (word count, the Library's index) sees the document's words; nothing edits it.
+;; The tab's own text% holds nothing (G5: no mirror of the document's text); the document claims the
+;; `own-text` capability, so what reads a buffer's words (word count, the Library's index) goes through
+;; buffer-caret.rkt's buffer-text to the model. The tab stays locked: nothing is typed into it.
 (require racket/class racket/file racket/list racket/path racket/string "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
@@ -104,15 +105,11 @@
                                (send b set-read-only!
                                      (format "This Word document could not be read: ~a" (exn-message e))))])
     (define d (new docx-document% [tab b] [model (open-docx bs)]))
-    (send b call-with-write-access
-          (lambda ()
-            (send b erase)
-            (send b insert (send d document-text) 0)
-            (send b set-position 0)))
+    (send b call-with-write-access (lambda () (send b erase)))   ; a reload: nothing of the old text stays
     (attach-document! b d)
     (send d set-typing-refusal! (and (not (docx-editing-enabled)) docx-typing-refusal))
     (send b set-read-only! owner-reason)
-    (send b lock #t)))                  ; the tab's own text is derived: never typed into, read-only or not
+    (send b lock #t)))                  ; the tab's own text% is empty: never typed into, read-only or not
 
 ;; What a search index should hold for a .docx: its text with every tracked change accepted, so a
 ;; search finds what the document says and not what was deleted; #f when it cannot be read.
@@ -139,7 +136,7 @@
                (when (and why p (regexp-match? #rx"^Read-only: Word has this document open" why)
                           (not (docx-owner-file-reason p)))
                  (send b set-read-only! #f)
-                 (send b lock #t)             ; the tab's text is derived: never typed into
+                 (send b lock #t)             ; the tab's text% is empty: never typed into
                  (send d refresh-typing!)))))
 ;; A tab marked modified from outside (a restore from a backup, recovery.rkt) makes its document say so too.
 (add-hook! 'buffer-modified-changed
