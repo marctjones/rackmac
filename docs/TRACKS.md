@@ -6,6 +6,13 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Plan to finish the engine (2026-12-17): `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md`, "Finishing the
+  engine".** `main` at `9e4390c` (a long engine note says why it opens in Source; a refused view switch records
+  nothing), 199 of 199 test files both ways. Left, in waves: **1** E1 (code files), E2 (splits), #558, F4's rest
+  (spell check skipping Markdown code), F5 (Docling Reading view), side by side; **2** F5b (Docling Edit) after F5,
+  G5 (mirrors) after F4; **3** G (`text%` removed). Each piece has a brief, the files it owns and a "done when"
+  there; the lead sweeps every branch in a detached worktree of its own before merging. Not started: waits on the
+  owner's go-ahead. Owner question for E1: light code support, or a parser per code Language later?
 - **Merged 2026-12-16 (lead, owner's yes), one at a time, both sweeps after each:** the Wave G map (`a455d70`), D5a
   #560 (`842bcc7`), G3 the Library index API with Tags as `ext/tags.rkt` (`72d58e2`; the index format is now version 2,
   so an existing index rebuilds once), F0 (`949642a`), S4 #561 (`06a7073`). On `06a7073`: 191 of 191 files with the

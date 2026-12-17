@@ -35,6 +35,9 @@ compatibility." So:
   `text%`, only while something is. A piece tests the engine path; it does not add tests for a switched kind's
   `text%` path, and it may delete them.
 
+**2026-12-17:** what is left is planned in "Finishing the engine" below the table (waves, briefs, file ownership,
+how the lead merges); the rows here keep their history.
+
 | Order | Piece | Why it is on the path | Can start |
 |---|---|---|---|
 | 1 | ~~**S4**~~ (#561) **merged 2026-12-16** (`06a7073`): the Outline and Move Section read the structure queries on both engines | done | done |
@@ -53,6 +56,103 @@ compatibility." So:
 | 7 | **G5** _(to file)_: the derived-text mirrors go (`lang-docx.rkt`, `basic-document.rkt`, `lang-plain-text.rkt`'s save-as fallback, `docx-document.rkt`, `buffer-caret.rkt`; Sonnet), then **G** (one engine, `text%` removed; now a list of deletions and 42 reworded comments, Opus) | Wave G map | G5 after G2, D5b part 2 and F4; G after F1 to F5, F5b, G1, G2, G3, G5 |
 
 Chrome steps 6 to 8 run beside, as before, when they share no file with a row above.
+
+## Finishing the engine (plan of 2026-12-17)
+
+**Where it stands.** On `main` at `9e4390c`: plain text (2026-12-16) and Markdown (2026-12-17, `a43c9e4`) open in
+the engine by default; generated tabs, the CSV grid, printing, zoom and PDF export are the engine's. Sweeps on
+`9e4390c`: 199 of 199 test files with the engine on and 199 of 199 with `--text%`. Still on `text%`: code files
+(`prog-mode` and its children: `racket-mode`, `scribble-mode`, Pollen, Scratch Pad), the Docling Reading and Edit
+views, the derived-text mirrors (`.docx` and the save-as fallback), and `text%` itself. 71 modules under `rackmac/`
+still name `text%`, many in comments only (the Wave G map, TEXT-ENGINE-DESIGN §8).
+
+**The pieces left, in waves.** Within a wave the pieces own different files and run side by side, each in its own
+session and worktree from `main`. A piece's session may read any file; it edits only the files its row owns, plus its
+own tests and its row of this table, and asks the lead before touching another row's file.
+
+| Wave | Piece | What | Owns | Model |
+|---|---|---|---|---|
+| 1 | **E1** | Code files on the engine | `highlight.rkt`, `lang-scribble.rkt`, `lang-pollen.rkt`, `prog-mode`'s and `racket-mode`'s `define-mode`s in `modes.rkt`, new `lang-code-engine.rkt` and `text-engine/code-*.rkt` | Opus |
+| 1 | **E2** | Splits: two views of one state; the focused view replaces the global current buffer | `frame.rkt`, `editor.rkt`'s current-buffer, new split code | Opus |
+| 1 | **#558** | D1's follow-ups: filters that rewrite edits, a refused group restores markers, field values in a group | `api.rkt`, `text-engine/document.rkt`, `text-engine/view.rkt`'s `doc-dispatch!` only | Opus |
+| 1 | **F4** (rest) | Spell check skips Markdown code and link targets on the engine; audit the remaining readers | `spell-engine.rkt`, `text-engine/spell-*.rkt` | Sonnet |
+| 1 | **F5** | The Docling Reading view on the engine | `docling-view.rkt`, `docling-table.rkt` | Opus |
+| 2 | **F5b** | The Docling Edit mode on the engine | `docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt` | Opus |
+| 2 | **G5** | The derived-text mirrors go | `lang-docx.rkt`, `basic-document.rkt`, `lang-plain-text.rkt`'s save-as fallback, `docx-document.rkt`, `buffer-caret.rkt` | Sonnet |
+| 3 | **G** | One engine: `text%` removed; the `--text%` sweep goes; 42 comments reworded | everything left | Opus |
+
+**Overlaps to watch.** E1 and E2 run together only if E2 stays out of `text-engine/view.rkt`'s drawing and E1 out of
+`frame.rkt` (§2.3 Wave E). #558 owns `doc-dispatch!` in `view.rkt` and nothing else there; E2 adds a second view
+over one state and may need `document.rkt`'s view list: E2 asks the lead before editing `document.rkt` while #558
+is open, and #558 merges first if both need it. Chrome step 6 (E4, tabs) waits until E2 is merged (`frame.rkt`).
+F5b starts when F5 is merged; G5 when F4 is merged (G5's row in the Wave G map); G when every row above is merged.
+
+### The briefs
+
+Each session starts from `main`, reads this section, its piece's rows in TEXT-ENGINE-DESIGN §8 (the Wave G map
+names every module it moves), and the owner's rules in "Priority path" above: switch each kind as soon as its MVP is
+merged, no `text%` compatibility, no trial gate. Tests go on the engine path; a switched kind's `text%` tests may be
+deleted. Before handing back: compile everything (`raco make -j 8 rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt
+tools/*.rkt tests/*.rkt`; CI's line misses `ext/` and `text-engine/`) and run both sweeps (`racket tools/sweep.rkt`
+and `--text%`), and write an "As built" note in its row of the "Priority path" table.
+
+- **E1, code files.** The code face, unwrapped, with horizontal scrolling; syntax coloring as `mark` decorations
+  from `highlight.rkt`'s lexers over the changed lines, computed off the GUI thread on a snapshot (as spell check
+  does: `spell-engine.rkt`, `text-engine/spell-worker.rkt`); indentation and Toggle Comment through the seam; the
+  gutter, Run and read-only review as today. Generated tabs of the code Languages follow automatically
+  (`claimed-engine-mode`, G2). **Done when** a `.rkt`, a Scribble and a Pollen file open in the engine by default
+  with coloring, gutter, Run and review; typing in a 5 MB code file does not wait on the lexer; both sweeps pass.
+  Open for the owner (plan question 10): light code support, or a real parser per code Language later? Build the
+  light one; leave a seam for a parser.
+- **E2, splits.** View ▸ Split shows one document twice; an edit in one appears in the other; each pane keeps its
+  own caret, selection, scroll and Formatted/Source choice (owner, D3); Undo is one history per document (owner,
+  D3); closing one pane leaves the other. No command reads a "current buffer" that is not the focused view's.
+  Design: TEXT-ENGINE-DESIGN §5.1 (D3, merged). **Done when** those hold on plain text and Markdown, and both
+  sweeps pass.
+- **#558.** Issue #558's three items: (1) `doc-dispatch!` passes the filtered transaction on, and `rackmac/api`'s
+  contract allows a filter to rewrite; (2) a group refused at its end tells watchers the inverse of its composed
+  change set, so markers return (test: a refusing filter leaves a marker where it was); (3) the group's closing
+  transaction carries field values, so `set-buffer-field-value!` works inside a group. **Done when** the issue's
+  tests pass both ways and it is closed by the merge.
+- **F4, the rest.** On the engine, `spell-engine.rkt` masks only web addresses (`check-text-mask` gets `#f` for
+  the document): give it the note's Markdown document from the structure field (`buffer-structure`), so code spans,
+  code blocks and link targets are skipped as on `text%`; then audit the readers §2.3 lists for F4 (outline, word
+  count, Library index, Find, spell check, PDF export, print) and record which already read the state (the Outline
+  by S4, Find and spell by Phase 3, PDF and print by G1; the Library index reads files) and fix any that do not.
+  Then the Markdown setting's description (`lang-markdown-engine.rkt`) drops "spell check also checks code".
+  **Done when** a misspelled word in a code span is not underlined in an engine note; both sweeps pass.
+- **F5, the Docling Reading view.** Today a locked `text%` with a label gutter, paragraph spacing and `table-snip%`
+  (1,403 lines). It moves onto the engine's view with F1's style machinery and F0's widgets (a table as a widget),
+  or gets a view of its own if F0's measurements say so (§8 "Phase 4, F0"). **Done when** a Docling file reads as
+  today in the engine, with its gutter labels and tables; both sweeps pass.
+- **F5b, the Docling Edit mode.** `docling-edit.rkt`'s head and source snips become widgets or `replace`
+  decorations; `editor-blocks` reads the state; `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt` and
+  `annotations.rkt`'s Docling fill follow. After F5.
+- **G5, the mirrors.** The tab's `text%` stops holding a copy: `lang-docx.rkt` (derived locked text),
+  `basic-document.rkt`'s and `lang-plain-text.rkt`'s save-as fallback (a target that is not a `text%`),
+  `docx-document.rkt`'s text methods read the model, `buffer-caret.rkt`'s `buffer-text` loses its `text%` branch.
+  After F4.
+- **G, one engine.** Delete `text%`'s paths (the Wave G map's "G" column), `markdown-mode` and the "(old editor)"
+  Languages, `share-user-entries!` and `mode-user-twin` in `mode.rkt` (shortcuts and toolbar entries naming
+  `markdown-mode` are then rewritten to the engine's name, or the engine Languages take the old names), the
+  `RACKMAC_TEXT_ENGINE` switch and `sweep.rkt --text%`; reword the 42 comments. **Done when** no module names `text%`
+  outside a comment that explains history, and one sweep passes.
+
+### How the lead merges
+
+Learned on 2026-12-16 and 17: a sweep is only evidence for the commit it ran on, when nothing else touched the
+checkout during the run.
+1. A piece's session says it is done; the lead reads its diff against the brief.
+2. The lead sweeps the branch tip, both ways, in a **detached worktree of its own** at that commit (`git worktree
+   add --detach`), never in the piece's worktree (its session may still be editing) and never in the main checkout.
+   It records the commit and `git status` after the run.
+3. With the owner's yes, it merges (a fast-forward when `main` has not moved; otherwise a merge, then a sweep of the
+   merge commit), deletes the branch and the worktree, and updates the piece's row here and `docs/TRACKS.md`.
+4. One merge at a time. A session that needs `main`'s newer work merges `main` into its own branch.
+
+If `bin/racket` vanishes again (it did twice, 2026-12-16 16:57 and 2026-12-17 00:01; `brew reinstall --cask racket`
+restores it), `tools/sweep.rkt` stops and names the test that was running; that sweep is void.
+
 
 **Lower on the order now:** Wave H (the platform's hosts and the professional features as extensions; H2 and H3,
 the Library index API with Tags as an extension, were started on 2026-12-16 at the owner's click and are finished, not
