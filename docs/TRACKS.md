@@ -6,6 +6,13 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 1 finished 2026-12-17 (lead, owner's yes):** #558 (`b56d955`: filters may rewrite edits, a refused edit
+  group puts markers and anchors back, field values inside a group, a refused patch says so) and E2 (`0f69a66`:
+  View > Split and Close Pane, two views of one engine document; Docling pages refuse). Swept as one tree: 203 of 204
+  files both ways (the one failure `panel-chrome-test`, #540), rackmac-text 41 of 41. Open, in their As-built notes:
+  splits untried in the live app; panes in different views restyle the other pane's whole note per edit (~175 ms at
+  300 KB); folds shared between panes; no key to switch panes; a marker inside text a refused group deleted stays at
+  its edge; `md-engine-styles.rkt`'s `spec-cache` is not cleared on a style-sheet change. Next: G5, then G.
 - **Wave 1 merged 2026-12-17 (lead, owner's yes):** F4's rest (`3da085c`), F5+F5b the Docling page on the engine
   with its text% page and snips removed (`1b6b030`), E1 code files on the engine (`db288fd`). Swept as one tree
   before merging: 201 of 202 files both ways, the one failure `panel-chrome-test` crashing in racket/gui's menu-bar
