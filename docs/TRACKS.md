@@ -6,6 +6,11 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 2 (G5) merged 2026-12-17 (lead, owner's yes, `2200191`):** a `.docx` tab keeps no `text%` mirror; its
+  document claims `own-text`, so word count, the Library index, extensions and PDF export read the model, and
+  `reproject!` runs `'text-changed` itself. Swept: 203 of 204 both ways (`panel-chrome-test`, #540). Left for G: the
+  save-as and change-Language fallbacks into a `text%` (`basic-document.rkt`, `lang-plain-text.rkt`), which serve only
+  the old-editor Languages. **Next: #584, then G (`text%` removed), planned from a fresh lead session.**
 - **Wave 1 finished 2026-12-17 (lead, owner's yes):** #558 (`b56d955`: filters may rewrite edits, a refused edit
   group puts markers and anchors back, field values inside a group, a refused patch says so) and E2 (`0f69a66`:
   View > Split and Close Pane, two views of one engine document; Docling pages refuse). Swept as one tree: 203 of 204
