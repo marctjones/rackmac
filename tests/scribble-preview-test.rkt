@@ -8,7 +8,7 @@
          racket/gui/base
          "../rackmac/scribble-preview.rkt" "../rackmac/scribble-build.rkt"
          "../rackmac/library/folders.rkt" "../rackmac/settings.rkt" "../rackmac/editor.rkt"
-         "../rackmac/command.rkt")
+         "../rackmac/command.rkt" (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define home (make-temporary-directory "rackmac-preview-test-~a"))
 (void (putenv "RACKMAC_HOME" (path->string home)))
@@ -154,7 +154,7 @@
 (test-case "unsaved changes: the saved file is built, and the message says so"
   (define b (open-file! (doc! lib "edited.scrbl" good)))
   (set-current-buffer! b)
-  (send b insert "more")
+  (insert-text "more" b)                    ; engine or text%, as the file opens (G2)
   (define mark (string-length (activity)))
   (parameterize ([confirm-run-untrusted-preview never-ask]) (preview-and-wait! b))
   (define log (activity-since mark))
@@ -172,7 +172,7 @@
     (set-current-buffer! b1)
     (define b2 (open-file! (doc! outside "opened-outside.scrbl" good)))
     (set-current-buffer! b2)
-    (send b2 insert " ")
+    (insert-text " " b2)
     (send b2 save-to! (send b2 get-path))
     (for ([i 20]) (yield) (sleep 0.01)))
   (check-equal? spawns 0)

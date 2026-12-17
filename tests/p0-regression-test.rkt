@@ -4,7 +4,8 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
-         "../rackmac/platform.rkt" "../rackmac/fileio.rkt")
+         "../rackmac/platform.rkt" "../rackmac/fileio.rkt"
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))   ; engine or text%, as the file opens (G2)
 
 ;; ---- files through the editor --------------------------------------------------
 
@@ -14,9 +15,9 @@
   (define f (build-path dir "latin.txt"))
   (call-with-output-file f (lambda (o) (write-bytes #"caf\351\r\n" o)))
   (define b (open-file! f))
-  (check-equal? (send b get-text) "café\n")
+  (check-equal? (buffer-string b) "café\n")
   (check-eq? (send b local-ref 'encoding) 'latin-1)
-  (send b insert "!" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "!" b)
   (send b save-to! f)
   (check-equal? (file->bytes f) #"caf\351\r\n!"))
 
@@ -108,9 +109,9 @@
   (define b1 (open-file! f1)) (define b2 (open-file! f2))
   (kill-buffer! b1) (kill-buffer! b2)
   (run-command 'reopen-closed-tab)
-  (check-equal? (send (current-buffer) get-text) "2" "most recent first")
+  (check-equal? (buffer-string) "2" "most recent first")
   (run-command 'reopen-closed-tab)
-  (check-equal? (send (current-buffer) get-text) "1"))
+  (check-equal? (buffer-string) "1"))
 
 (test-case "Go to Tab N and Go to Last Tab"
   (define bs (for/list ([n '("t1" "t2" "t3")]) (new-buffer! n)))

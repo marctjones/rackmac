@@ -5,7 +5,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/path
          "../rackmac/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt"
-         "../rackmac/library/folders.rkt")   ; defines the library-folders setting
+         "../rackmac/library/folders.rkt"   ; defines the library-folders setting
+         ;; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! buffer-selection-start))
 
 (define dir (make-temporary-file "rackmac-session~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
@@ -23,7 +25,7 @@
 
 (define (open-three!)
   (define ba (open-file! a)) (define bb (open-file! b)) (define bc (open-file! c))
-  (send ba set-position 6) (send bb set-position 12) (send bc set-position 3)
+  (set-buffer-selection! 6 6 ba) (set-buffer-selection! 12 12 bb) (set-buffer-selection! 3 3 bc)
   (set-current-buffer! bb)
   (list ba bb bc))
 
@@ -35,7 +37,7 @@
   (check-equal? (names) '())
   (define r (restore-session!))
   (check-equal? (names) '("a.md" "b.md" "c.txt"))
-  (check-equal? (map (lambda (x) (send x get-start-position)) (visible-buffers)) '(6 12 3))
+  (check-equal? (map (lambda (x) (buffer-selection-start x)) (visible-buffers)) '(6 12 3))
   (check-equal? (send (current-buffer) get-name) "b.md")
   (check-equal? (restored-missing r) '())
   (check-false (restored-folders-changed? r)))
@@ -90,12 +92,12 @@
 (test-case "a cursor beyond the end of a shortened file is clamped"
   (close-all!)
   (define ba (open-file! a))
-  (send ba set-position 17)
+  (set-buffer-selection! 17 17 ba)
   (save-session!)
   (close-all!)
   (display-to-file "short" a #:exists 'truncate)
   (restore-session!)
-  (check-equal? (send (current-buffer) get-start-position) 5))
+  (check-equal? (buffer-selection-start (current-buffer)) 5))
 
 (test-case "unsaved new documents are not part of the session"
   (close-all!)
