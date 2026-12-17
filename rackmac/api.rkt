@@ -104,7 +104,7 @@
           [current-buffer (-> any)]
           [set-current-buffer! (-> any/c any)]
           [all-buffers (-> any)]
-          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c) any)]
+          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c #:text string?) any)]
           [open-file! (-> path-string? any)]
           [kill-buffer! (-> any/c any)]
           [message (->* (string?) () #:rest list? any)]

@@ -3,7 +3,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/string
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
-         "../rackmac/buffer.rkt" "../rackmac/hook.rkt")
+         "../rackmac/buffer.rkt" "../rackmac/hook.rkt"
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! buffer-selection-start))   ; engine or text%, as the file opens (G2)
 
 (define dir (make-temporary-file "rm-files~a" 'directory))
 (define (file name content) (define p (build-path dir name)) (display-to-file content p #:exists 'truncate) p)
@@ -14,11 +15,11 @@
   (define p (file "r.txt" "hello world"))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (send b set-position 6)
+  (set-buffer-selection! 6 6 b)
   (display-to-file "hello there, world" p #:exists 'truncate)
   (run-command 'reload-from-disk)
-  (check-equal? (send b get-text) "hello there, world")
-  (check-equal? (send b get-start-position) 6)
+  (check-equal? (buffer-string b) "hello there, world")
+  (check-equal? (buffer-selection-start b) 6)
   (check-false (send b is-modified?))
   (check-regexp-match #rx"Reloaded" last-echo))
 
@@ -26,13 +27,13 @@
   (define p (file "ask.txt" "disk"))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (send b insert "mine ")
+  (insert-text "mine " b)
   (parameterize ([confirm-discard-changes (lambda (b) #f)])      ; the user clicks Cancel
     (run-command 'reload-from-disk))
-  (check-equal? (send b get-text) "mine disk" "kept")
+  (check-equal? (buffer-string b) "mine disk" "kept")
   (parameterize ([confirm-discard-changes (lambda (b) #t)])      ; the user clicks Reload
     (run-command 'reload-from-disk))
-  (check-equal? (send b get-text) "disk"))
+  (check-equal? (buffer-string b) "disk"))
 
 (test-case "Reload from Disk explains when there is nothing to reload"
   (define b (new-buffer! "never saved"))
@@ -45,12 +46,12 @@
   (delete-file p)
   (run-command 'reload-from-disk)
   (check-regexp-match #rx"no longer exists" last-echo)
-  (check-equal? (send g get-text) "x" "text kept"))
+  (check-equal? (buffer-string g) "x" "text kept"))
 
 (test-case "Save All saves every modified document that has a file"
   (define p1 (file "a.txt" "a")) (define p2 (file "b.txt" "b")) (define p3 (file "c.txt" "c"))
   (define b1 (open-file! p1)) (define b2 (open-file! p2)) (define b3 (open-file! p3))
-  (send b1 insert "1") (send b2 insert "2")
+  (insert-text "1" b1) (insert-text "2" b2)
   (for ([b (all-buffers)] #:when (and (send b is-modified?) (not (send b get-path))))
     (send b set-modified #f))                                   ; untitled ones would open a dialog
   (run-command 'save-all)

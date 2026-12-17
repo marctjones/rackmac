@@ -64,7 +64,7 @@
   (check-equal? (bound "Mod-Shift-F9") 'counts "the last of a repeated shortcut counts")
   (check-equal? (length problems) 2 "a line that is not a shortcut, and a repeated one")
   (check-regexp-match #rx"^shortcuts.rkt, line 5: " (first problems))
-  (check-regexp-match #rx"line 5:" (send (messages-buffer) get-text) "problems go to the Activity log")
+  (check-regexp-match #rx"line 5:" (buffer-string (messages-buffer)) "problems go to the Activity log")
   (display-to-file "#lang rackmac/keymap\n(\"Mod-Shift-F10\" insert-date)\n" (shortcuts-file-path) #:exists 'replace)
   (load-shortcuts-file!)
   (check-false (bound "Mod-Shift-F7") "gone from the file, gone from the keys")

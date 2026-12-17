@@ -6,7 +6,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class
-         "../rackmac/patch.rkt" (prefix-in md: "../rackmac/markdown-lib.rkt") "../rackmac/editor.rkt")
+         "../rackmac/patch.rkt" (prefix-in md: "../rackmac/markdown-lib.rkt") "../rackmac/editor.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text text-model-document))
 
 (test-case "an edit is the Markdown library's edit"
   (check-true (md:edit? (edit 0 1 "x")))
@@ -28,10 +30,17 @@
   (check-equal? (map-position es 11 'before) 8)
   (check-equal? (map-position es 11 'after) 9))
 
-(test-case "a patch on a document is one undo step"
-  (define b (new-buffer! "patch" #:shown? #f))
-  (send b insert "hello world" 0)
-  (apply-edits! b (normalize-edits "hello world" (list (edit 0 5 "hi") (edit 6 11 "there"))))
-  (check-equal? (send b document-text) "hi there")
-  (send b undo)
-  (check-equal? (send b document-text) "hello world"))
+(test-case "a patch on a document is one undo step, in the engine's document (G2)"
+  (define b (new-buffer! "patch" #:shown? #f #:text "hello world"))
+  (check-true (text-engine-buffer? b) "a tab the app makes is an engine tab")
+  (check-true (apply-edits! b (normalize-edits "hello world" (list (edit 0 5 "hi") (edit 6 11 "there")))))
+  (check-equal? (buffer-text b) "hi there" "into the document, not the tab's empty text%")
+  (check-true (send b is-modified?))
+  (send (text-model-document b) undo)
+  (check-equal? (buffer-text b) "hello world" "one undo takes the whole patch back"))
+
+(test-case "a document that refuses edits gets none of the patch"
+  (define b (new-buffer! "patch-ro" #:shown? #f #:text "hello world"))
+  (send b set-read-only! "Read-only for the test.")
+  (check-false (apply-edits! b (list (edit 0 5 "hi"))))
+  (check-equal? (buffer-text b) "hello world"))

@@ -10,6 +10,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          (except-in "../rackmac/api.rkt" attach-document! detach-document!)
+         (only-in "../rackmac/editor.rkt" new-text%-tab!)
          (submod "../rackmac/buffer-api.rkt" test-internals)
          (only-in "../rackmac/document.rkt" document-supports?)
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)
@@ -24,8 +25,9 @@
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
 (define f (make-main-frame))
 
+;; the text% half of the seam (code Languages' tabs); the app's own tabs are engine tabs (G2)
 (define (text-tab s #:mode [mode 'text-mode])
-  (define b (new-buffer! "seam.txt" #:mode mode))
+  (define b (new-text%-tab! "seam.txt" #:mode mode))
   (send b insert s)
   (send b clear-undos)
   (send b set-modified #f)

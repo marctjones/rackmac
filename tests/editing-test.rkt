@@ -5,25 +5,30 @@
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/platform.rkt"
-         "../rackmac/mode.rkt" "../rackmac/hook.rkt")
+         "../rackmac/mode.rkt" "../rackmac/hook.rkt"
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring insert-text)
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+
+;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
+(define (ed b) (or (text-model-document b) b))
 
 (define (fresh! text #:mode [m 'text-mode] #:sel [sel #f])
   (define b (new-buffer! "t" #:mode m))
   (set-current-buffer! b)
-  (send b insert text)
-  (if sel (send b set-position (car sel) (cdr sel)) (send b set-position 0))
+  (send (ed b) insert text)
+  (if sel (send (ed b) set-position (car sel) (cdr sel)) (send (ed b) set-position 0))
   b)
-(define (text b) (send b get-text))
-(define (sel b) (cons (send b get-start-position) (send b get-end-position)))
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (sel b) (cons (send (ed b) get-start-position) (send (ed b) get-end-position)))
 
 (test-case "toggle-comment comments, uncomments, respects blank lines"
   (define b (fresh! "a\n\n  b\n" #:mode 'racket-mode #:sel '(0 . 6)))
   (run-command 'toggle-comment)
   (check-equal? (text b) "; a\n\n;   b\n" "comments at the common minimum indent")
-  (send b set-position 0 (string-length (text b)))
+  (send (ed b) set-position 0 (string-length (text b)))
   (run-command 'toggle-comment)
   (check-equal? (text b) "a\n\n  b\n")
-  (send b undo)
+  (send (ed b) undo)
   (check-equal? (text b) "; a\n\n;   b\n" "one undo step per command"))
 
 (test-case "toggle-comment without comment syntax says so"
@@ -50,7 +55,7 @@
   (check-equal? (text b) "a\nb\nb\nc")
   (run-command 'delete-line)
   (check-equal? (text b) "a\nb\nc")
-  (send b set-position 4)
+  (send (ed b) set-position 4)
   (run-command 'delete-line)
   (check-equal? (text b) "a\nb" "deleting the last line removes the newline before it"))
 
@@ -70,7 +75,7 @@
   (check-equal? (sel b) '(5 . 5))
   (parameterize ([extending-selection? #t]) (run-command 'word-right))
   (check-equal? (sel b) '(5 . 9) "Shift keeps the anchor")
-  (send b set-position 9)
+  (send (ed b) set-position 9)
   (run-command 'delete-word-back)
   (check-equal? (text b) "hello  world"))
 
@@ -186,7 +191,7 @@
 (test-case "minor-mode keymaps take priority over the major mode and global map"
   (register-mode! 'ct-minor #:minor? #t)
   (define b (fresh! "x"))
-  (define-command (ct-minor-cmd) (send (current-buffer) insert "M"))
+  (define-command (ct-minor-cmd) (insert-text "M"))
   (keymap-bind! (mode-user-keymap 'ct-minor) "Ctrl-F9" 'ct-minor-cmd)
   (parameterize ([current-platform 'windows])
     (check-true (dispatch-key-event b (wkev 'f9 #:ctrl #t)) "unbound: swallowed on Windows")

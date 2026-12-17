@@ -11,7 +11,8 @@
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/hook.rkt"
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/pollen-detect.rkt" "../rackmac/scribble-build.rkt"
-         "../rackmac/lang-pollen.rkt" "../rackmac/lang-scribble.rkt")
+         "../rackmac/lang-pollen.rkt" "../rackmac/lang-scribble.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))
 
 (define dir (make-temporary-file "rackmac-pollen~a" 'directory))
 (define (write-file! name text) (define p (build-path dir name)) (display-to-file text p) p)
@@ -90,7 +91,8 @@
     (run-command 'get-pollen)
     (define b (current-buffer))
     (check-equal? (send b get-name) "Get Pollen")
-    (define text (send b get-text))
+    (check-true (text-engine-buffer? b) "the note is an engine tab (G2)")
+    (define text (buffer-substring 0 (buffer-length b) b))
     (check-true (string-contains? text "raco pkg install pollen"))
     (check-true (string-contains? text "optional"))
     (check-true (string-contains? text "◊"))
@@ -212,9 +214,9 @@
 
 (test-case "the Language's highlighter colors the editor, and is not an edit"
   (with-pollen #t
-    (define b (new-buffer! "t.pm" #:mode 'text-mode))
-    (send b insert "◊h1{Hello}\nplain words\n")
-    (send b set-modified #f)
+    ;; a plain-text tab the app made is an engine tab (G2); choosing Pollen moves its text into the
+    ;; Language's editor
+    (define b (new-buffer! "t.pm" #:text "◊h1{Hello}\nplain words\n"))
     (send b set-mode! 'pollen-mode)
     (check-not-equal? (color-at b 1) (color-at b 14) "the command name differs from prose")
     (check-false (send b is-modified?))

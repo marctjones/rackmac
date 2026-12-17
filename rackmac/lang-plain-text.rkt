@@ -18,7 +18,7 @@
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save engine-restore!
+(provide plain-text-engine-mode-name engine-load! engine-save engine-restore! engine-new-tab!
          register-engine-mode! engine-mode-name?)
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
@@ -94,6 +94,14 @@
       (send d file-bytes)
       (encode-text (send b document-text) (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n"))))
 
+;; A tab the app makes (editor.rkt's new-buffer!: Compare, notes, Messages, a backup with no file):
+;; born holding text, unmodified, the caret at the start, saved as UTF-8 with \n line endings. For
+;; every such tab, whatever the setting above says (G2: generated tabs have no text% fallback).
+(define (engine-new-tab! b text #:kind [kind 'plain-text])
+  (attach-state! b (make-engine-state text #:kind kind) 'utf-8 "\n" #f kind))
+(register-tab-engine! 'text-mode plain-text-engine-mode-name engine-new-tab!)
+(register-tab-engine! plain-text-engine-mode-name plain-text-engine-mode-name engine-new-tab!)
+
 ;; ---- the tab ------------------------------------------------------------------------------------
 
 ;; After a save the file on disk is what the document holds.
@@ -111,7 +119,12 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define d (engine-document-of b))
-             (when (and d (not (engine-mode-name? (send b get-mode))))
+             (cond
+               ;; Plain Text chosen for a plain-text tab in the engine: it stays there, Plain Text in
+               ;; the engine (G2; plain text has no text% to go back to)
+               [(and d (eq? (send b get-mode) 'text-mode) (eq? (get-field kind d) 'plain-text))
+                (send b set-mode! plain-text-engine-mode-name)]
+               [(and d (not (engine-mode-name? (send b get-mode))))
                (define text (send d document-text))
                (define sel (send d text-selection))
                (define modified? (send d is-modified?))
@@ -124,9 +137,10 @@
                        (send b end-edit-sequence)))
                (unless (send b read-only-reason) (send b lock #f))
                (send b clear-undos)
+               (send b rehighlight!)                 ; the new Language colored the empty text% first
                (send b set-position (car sel) (cdr sel))
                (send b set-modified modified?)
-               (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
+               (run-hook 'buffers-changed)])))      ; frame.rkt shows the canvas in the view's place
 
 ;; ---- the Language -------------------------------------------------------------------------------
 

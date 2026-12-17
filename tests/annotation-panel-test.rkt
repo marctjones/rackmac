@@ -10,7 +10,8 @@
          "../rackmac/annotation-panel.rkt" "../rackmac/annotations.rkt" "../rackmac/panels.rkt"
          "../rackmac/panel.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/mode.rkt" "../rackmac/projection.rkt"
-         "../rackmac/commands.rkt" "../rackmac/document.rkt")
+         "../rackmac/commands.rkt" "../rackmac/document.rkt"
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! buffer-length buffer-substring))
 
 (setting-set! 'author-name "Pat Lee")
 (define f (make-main-frame))   ; hidden: show is never called
@@ -118,12 +119,15 @@
 (test-case "an untitled document's review opens as a new note"
   (define u (new-buffer! "Draft"))
   (set-current-buffer! u)
-  (send u insert "Untitled words." 0)
+  (check-true (text-engine-buffer? u) "an untitled document is an engine tab (G2)")
+  (replace-range! 0 0 "Untitled words." u)
   (new-comment! u 0 9 "A comment")
   (define r (save-review-as-note! u))
   (check-true (is-a? r object%))
   (check-eq? (current-buffer) r)
-  (check-regexp-match #rx"^# Review of Draft" (send r document-text))
+  (check-true (send r is-modified?) "the review is unsaved, so closing it asks")
+  (check-regexp-match #rx"^# Review of Draft" (buffer-substring 0 (buffer-length r) r))
+  (check-regexp-match #rx"Untitled" (buffer-substring 0 (buffer-length r) r) "the quote was read from the engine")
   (set-current-buffer! memo))
 
 (test-case "the panel follows the current document"

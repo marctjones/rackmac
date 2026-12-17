@@ -10,7 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
-         "markdown-lib.rkt")
+         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text))
 (provide smoke-requested? smoke-checks run-smoke!)
 
 (define (smoke-requested?) (and (getenv "RACKMAC_SMOKE") #t))
@@ -44,7 +44,7 @@
 
 ;; Why the file failed: load-extension! logs "<file> failed: <error>", possibly over many lines.
 (define (last-activity)
-  (define text (send (messages-buffer) document-text))
+  (define text (buffer-text (messages-buffer)))   ; Activity is an engine page (G2)
   (define starts (regexp-match-positions* #rx"(?m:^[^\n]* failed: )" text))
   (string-join (string-split (if (null? starts) text (substring text (car (last starts)))) "\n")
                " | "))

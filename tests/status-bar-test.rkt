@@ -8,7 +8,8 @@
          "../rackmac/ui/status-bar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt")
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))
 
 ;; ---- pure layout ------------------------------------------------------------------------
 
@@ -114,11 +115,8 @@
 (define (model) (send sb current-model))
 (define (seg-text name) (define s (findf (lambda (s) (eq? (seg-view-name s) name)) (model))) (and s (seg-view-text s)))
 (define (doc text [mode 'racket-mode])      ; code: every segment shows (#339)
-  (define b (new-buffer! "sb"))
+  (define b (new-buffer! "sb" #:mode mode #:text text))   ; prose is an engine tab, code a text% one (G2)
   (set-current-buffer! b)
-  (send b set-mode! mode)
-  (send b insert text)
-  (send b set-position 0)
   b)
 
 (test-case "Ln/Col follows the cursor"
@@ -287,13 +285,12 @@
 ;; ---- word count: cached, invalidated on edits ----------------------------------------------
 
 (test-case "the word count is cached per buffer and only rescans after an edit"
-  (define b (new-buffer! "wc-cache"))
-  (send b insert "one two three")
+  (define b (new-buffer! "wc-cache" #:text "one two three"))
   (reset-word-count-scans!)
   (check-equal? (word-count b) 3)
   (word-count b) (word-count b)
   (check-equal? (word-count-scans) 1 "later calls hit the cache")
-  (send b insert " four")
+  (replace-range! (buffer-length b) (buffer-length b) " four" b)
   (check-equal? (word-count b) 4)
   (check-equal? (word-count-scans) 2 "an edit invalidates the cache"))
 

@@ -7,7 +7,8 @@
          "../rackmac/toolbar.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
          "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/hook.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt")
+         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt"
+         (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! insert-text))
 
 ;; #276: the toolbar's "New" button is now New Note, which needs a Library folder.
 (define lib-dir (make-temporary-file "rackmac-toolbar-lib~a" 'directory))
@@ -52,11 +53,8 @@
 (define f (make-main-frame))
 (define tb (main-toolbar))
 (define (doc text mode)
-  (define b (new-buffer! "tb"))
+  (define b (new-buffer! "tb" #:mode mode #:text text))   ; prose: an engine tab (G2)
   (set-current-buffer! b)
-  (send b set-mode! mode)
-  (send b insert text)
-  (send b set-position 0)
   b)
 (define (click name) (send (send tb button-for name) command (new control-event% [event-type 'button])))
 (define (enabled? name) (send (send tb button-for name) is-enabled?))
@@ -81,16 +79,15 @@
   (run-hook 'status-changed)
   (check-false (enabled? 'cut))
   (check-false (enabled? 'copy))
-  (send b set-position 0 4)                   ; after-set-position fires status-changed
+  (set-buffer-selection! 0 4 b)               ; a selection change fires status-changed
   (check-true (enabled? 'cut))
   (check-true (enabled? 'copy)))
 
 (test-case "Undo lights up after an edit; Save dims once saved"
   (define b (doc "" 'text-mode))
-  (send b set-modified #f)
   (run-hook 'status-changed)
   (check-false (enabled? 'undo))
-  (send b insert "x")
+  (insert-text "x" b)
   (run-hook 'after-command 'self-insert)
   (check-true (enabled? 'undo))
   (define p (make-temporary-file "tb~a.txt"))

@@ -23,7 +23,10 @@
   (define b (text-first-tab path))
   (cond
     [b (define clean? (not (send b is-modified?)))
-       (apply-edits! b edits)
+       ;; into whichever engine the tab is in (patch.rkt goes to an engine tab's document)
+       (unless (apply-edits! b edits)
+         (error 'text-first-write! "~a is open and cannot be edited: ~a"
+                (send b get-name) (or (send b read-only-reason) "it is locked")))
        (when clean? (send b save-to! (send b get-path)))]
     [else
      (define-values (dir name d?) (split-path (path->complete-path path)))
