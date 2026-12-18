@@ -13,6 +13,8 @@
          (only-in "../rackmac/document.rkt" document-supports?)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)
+         (only-in "../rackmac/text-engine/md-engine-folds.rkt" state-front-matter)
+         (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
          "../rackmac/lang-table.rkt" "../rackmac/lang-docx.rkt")   ; the model-owned tabs below
@@ -101,6 +103,31 @@
   (detach-document! b)
   (check-true (text-buffer? b))
   (check-equal? (buffer-string b) "derived" "the engine text, not the leftover text%"))
+
+;; ---- a folded note ---------------------------------------------------------------------------
+;; What Matters' finding M3 was about: a closed front matter edited through the seam. The engine's
+;; folds keep the text whole, so the seam sees and edits all of it (tests/text-engine-f2-folds-test.rkt
+;; has the other fold cases).
+(define fm-text "---\ntitle: My Note\ntags: [alpha]\n---")
+(define (folded-note! text)
+  (define p (make-temporary-file "seam-fm-~a.md"))
+  (display-to-file text p #:exists 'truncate)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  b)
+(define (fm-of b) (state-front-matter (send (engine-document-of b) get-state)))
+
+(test-case "a closed front matter is read whole through the seam, and reading is not an edit"
+  (define b (folded-note! (string-append fm-text "\n# Heading\n")))
+  (check-equal? (car (fm-of b)) 'closed)
+  (check-equal? (buffer-substring 0 (string-length fm-text) b) fm-text)
+  (check-false (buffer-modified? b)))
+
+(test-case "an edit inside a closed front matter keeps it closed and re-summarises it"
+  (define b (folded-note! (string-append fm-text "\n# Heading\n")))
+  (check-true (replace-range! 18 18 " Two" b))
+  (check-equal? (car (fm-of b)) 'closed "still closed")
+  (check-equal? (caddr (fm-of b)) "▸ My Note Two · alpha" "with the new summary"))
 
 ;; ---- the selection of any tab ----------------------------------------------------------------
 
