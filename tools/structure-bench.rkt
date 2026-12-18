@@ -76,7 +76,7 @@
          2))
 (define parser (md:make-parser #:extensions md:all-extensions))
 (void (md:parser-parse! parser note))
-(printf "parser-reparse! (text% tabs today, middle): ~a ms\n"
+(printf "parser-reparse! (middle of the note): ~a ms\n"
         (real->decimal-string
          (chain-ms (lambda (s2 pos) (unless (= pos 0) (md:parser-reparse! parser s2 (md:edit pos pos "x"))))) 2))
 ;; the field's own share for Markdown: the new string, built from the old one and the edit
