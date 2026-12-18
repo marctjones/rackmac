@@ -5,7 +5,7 @@
 ;; runs no 'text-changed; Undo is one history for the document and lands in the pane it is chosen in;
 ;; closing a pane leaves the other, active, with its own caret; what reads the current buffer reads the
 ;; focused pane's. A code tab's split starts no second colorer job; a Docling page is refused; a tab not on
-;; the engine (--text%) cannot split. Panes are activated as focus and clicks do it (the view's on-focus
+;; the engine cannot split. Panes are activated as focus and clicks do it (the view's on-focus
 ;; and on-event), never by a keystroke to the window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -22,8 +22,6 @@
          (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
          "../rackmac-text/main.rkt")
 
-(setting-set! 'text-engine-plain-text #t #:save? #f)   ; on under --text% too: plain text always splits
-(setting-set! 'text-engine-markdown #t #:save? #f)
 (define f (make-main-frame))                  ; hidden: show is never called
 (send f reflow-container)
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
@@ -299,9 +297,8 @@
 (test-case "Markdown: each pane keeps its own Formatted or Source"
   (define b (open! "note.md" "# Title\n\nSome **bold** words.\n"))
   (define d (engine-markdown-note b))
+  (check-not-false d "the note opens in the engine")
   (cond
-    [(not d)                                   ; --text%: Markdown is not on the engine there
-     (check-false (enabled? 'split-view) "a tab not on the engine cannot split")]
     [else
      (run! 'split-view)
      (define-values (top bottom) (apply values (main-panes)))

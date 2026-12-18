@@ -1,12 +1,11 @@
 #lang racket/base
 ;; Markdown's editing commands on a note in the text engine (G3, docs/TEXT-ENGINE-DESIGN.md §8
 ;; "Wave G map"): what tests/md-lists-test.rkt, md-tables-test.rkt and md-format-test.rkt check on a
-;; text% note, checked on a note that opens in the engine (Settings > Experimental's
-;; text-engine-markdown on). The commands read the note through rackmac/api's structure and seam
+;; earlier editor's tab, checked on a note that opens in the engine. The commands read the note through rackmac/api's structure and seam
 ;; (md-doc.rkt), so this test drives and reads it only through rackmac/api too: buffer-substring,
 ;; the selection, the engine document's undo, and keys sent to the engine's view.
 ;;
-;; Left out: the "outside Markdown" cases (a Racket tab is text%'s, unchanged by G3). The pure table-model checks stay in md-tables-test.rkt.
+;; Left out: the "outside Markdown" cases (a Racket tab is not a note). The pure table-model checks stay in md-tables-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/string
@@ -23,7 +22,6 @@
 (define dir (make-temporary-file "md-engine-~a" 'directory))
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
 
-(setting-set! 'text-engine-markdown #t #:save? #f)
 
 ;; A note holding `text`, opened from a file as a person opens one: in the engine, unmodified,
 ;; with nothing to undo.
@@ -537,4 +535,3 @@
     (run-command 'promote-heading)
     (check-equal? (text b) "# One\n\ntext\n")))
 
-(setting-set! 'text-engine-markdown #f #:save? #f)

@@ -4,8 +4,7 @@
 ;; replaced range is one unit to the caret, the selection, hit-testing and Find; a checkbox's click is
 ;; one undo step; the decorated view's frames made by moving or patching the last one equal frames
 ;; drawn whole. Headless: views of a fixed size in a hidden frame, driven through their methods. Then
-;; the preference: Markdown opens in the engine only with Settings > Experimental's
-;; text-engine-markdown on, and saving writes the text, never what the view draws.
+;; a Markdown note opens in the engine, and saving writes the text, never what the view draws.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
@@ -326,25 +325,13 @@
     (check-not-false (memq 'moved kinds) "some frames were moved")
     (check-true (ormap exact-integer? kinds) "some were patched row by row")))
 
-;; ---- the preference ------------------------------------------------------------------------------
+;; ---- opening ------------------------------------------------------------------------------
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define (open! p) (let ([b (open-file! p)]) (set-current-buffer! b) (pump) b))
 
-(test-case "the preference is on by default, off when RACKMAC_TEXT_ENGINE=0 (the --text% sweep)"
-  (check-equal? (setting-ref 'text-engine-markdown)
-                (not (member (getenv "RACKMAC_TEXT_ENGINE") '("" "0")))))
-
-(test-case "with the preference off, a Markdown note opens in text% as always"
-  (setting-set! 'text-engine-markdown #f #:save? #f)
-  (define b (open! (write-file! "off.md" "# Off\n- [ ] task\n")))
-  (check-eq? (send b get-mode) 'markdown-mode)
-  (check-false (engine-document-of b))
-  (kill-buffer! b))
-
-(test-case "with it on, a note opens in the engine, decorated; saving writes exactly the text"
-  (setting-set! 'text-engine-markdown #t #:save? #f)
+(test-case "a note opens in the engine, decorated; saving writes exactly the text"
   (write-png! "pic.png" 200 100)
   (define bytes0 #"# Title\r\n\r\n- [ ] task\r\n![p](pic.png)\r\ncaf\303\251 \342\200\224 end")
   (define p (write-file! "on.md" bytes0))
@@ -358,5 +345,4 @@
   (send b set-modified #t)
   (check-true (save-buffer! b)) (pump)
   (check-equal? (file->bytes p) bytes0 "the same bytes: line endings and encoding kept, nothing drawn is saved")
-  (kill-buffer! b)
-  (setting-set! 'text-engine-markdown #f #:save? #f))
+  (kill-buffer! b))

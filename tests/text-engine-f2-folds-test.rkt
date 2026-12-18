@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Wave F, piece F2 (docs/TEXT-ENGINE-DESIGN.md §8, "Phase 4, F0", the F2 brief and its "as built"
 ;; note): folds and the front-matter summary for Markdown in the engine, as `replace` decorations
-;; (rackmac/text-engine/md-engine-folds.rkt). What tests/fold-test.rkt and
-;; tests/front-matter-fold-test.rkt check on text%, checked here on a note opened in the engine, through
+;; (rackmac/text-engine/md-engine-folds.rkt). What the fold and front-matter tests (now removed with the earlier editor) checked on a
+;; text view, checked here on a note opened in the engine, through
 ;; the document and its view: a fold hides a section from the structure field's outline, folding is not
 ;; an edit, save and copy see the whole text, the caret never rests inside, Find opens what it lands
 ;; in, a click unfolds; and a fold survives an edit inside it, Undo across it, and a backup restored.
@@ -27,7 +27,6 @@
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
-(setting-set! 'text-engine-markdown #t #:save? #f)
 
 (define counter 0)
 ;; A note in the engine holding text; its buffer and document.
@@ -67,7 +66,7 @@
   (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!))
 
-;; ---- sections (tests/fold-test.rkt) ---------------------------------------------------------------
+;; ---- sections (the fold cases) ---------------------------------------------------------------
 
 (define source
   (string-append "# One\n\nFirst body line.\nSecond body line with needle.\n\n"
@@ -242,7 +241,7 @@
   (check-equal? (fm d) (list 'closed 16 "▸ T"))
   (kill-buffer! b))
 
-;; ---- front matter (tests/front-matter-fold-test.rkt) ----------------------------------------------
+;; ---- front matter (the front-matter cases) ----------------------------------------------
 
 (define fmt "---\ntitle: My Note\ntags: [alpha, beta]\nauthor: Someone Else\n---")
 (define fsource (string-append fmt "\n# Heading\n\nBody with needle.\n"))
@@ -271,7 +270,7 @@
   (define-values (b d) (note fsource))
   (click-at! (view d) 0)
   (check-equal? (fm d) '(open))
-  (check-equal? (caret d) (string-length fmt) "the caret after the block, as on text%")
+  (check-equal? (caret d) (string-length fmt) "the caret after the block")
   (check-false (inside-fold? d 10) "the rest of the block is ordinary text")
   (click-at! (view d) 0)
   (check-equal? (fm d) (list 'closed (string-length fmt) "▸ My Note · alpha, beta"))
@@ -511,7 +510,7 @@
   (send v detach!)
   (kill-buffer! b))
 
-;; ---- the Source view (tests/fold-test.rkt and tests/front-matter-fold-test.rkt, the Source-view cases) ----
+;; ---- the Source view (the Source-view cases) ----
 
 ;; A case kept for an engine gap: it compiles (so a rename is caught) but does not run, and says so.
 (define-syntax-rule (gap-test-case name gap body ...)
@@ -545,4 +544,3 @@
   (check-false (collapse-section! d) "no folds in the Source view")
   (kill-buffer! b))
 
-(setting-set! 'text-engine-markdown #f #:save? #f)

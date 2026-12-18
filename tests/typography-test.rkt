@@ -9,7 +9,7 @@
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
-(setting-set! 'text-engine-markdown #t #:save? #f)
+
 
 ;; A tab's face and size are its engine view's font (the marks' faces: tests/text-engine-f1-styles-test.rkt).
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
@@ -78,7 +78,7 @@
   ;; zoom scales both: tests/text-engine-print-zoom-test.rkt
   (check-= (size-of note) (+ font-size 1) 0))
 
-;; ENGINE GAP, not checked: the old editor gave prose 4 points of extra line spacing and code 1; the engine's
+;; ENGINE GAP, not checked: the earlier editor gave prose 4 points of extra line spacing and code 1; the engine's
 ;; layout has one leading (layout.rkt, 1.25) for every kind. Nothing to test until the owner decides.
 
 (test-case "the measure is centered in wide windows and never squeezes narrow ones"

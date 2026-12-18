@@ -20,9 +20,7 @@
 (define home (make-temporary-file "rackmac-mdview~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; settings and recents go here, not to the real ones
 
-;; Notes open in the engine (the setting is the default; set here so the test does not depend on it). The
-;; engine's Formatted and Source looks are tested in text-engine-f1-styles-test.rkt.
-(setting-set! 'text-engine-markdown #t #:save? #f)
+;; Notes open in the engine. Its Formatted and Source looks are tested in text-engine-f1-styles-test.rkt.
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 (define sb (main-status-bar))
@@ -118,7 +116,7 @@
 ;; ---- what each view looks like --------------------------------------------------------------
 
 ;; The engine's two looks (Source mono, Formatted sized) are tests/text-engine-f1-styles-test.rkt's
-;; "Formatted and Source: two sets". ENGINE GAP, not checked: the old editor's Source view was "not
+;; "Formatted and Source: two sets". ENGINE GAP, not checked: the earlier Source view was "not
 ;; centered" (the canvas inset); the engine view's wrap and centering (view.rkt set-wrapping!) are a
 ;; Language's choice, so a view switch changing the measure has no test yet.
 

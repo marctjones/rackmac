@@ -5,8 +5,8 @@
 ;; the misspellings as `mark` decorations with a wavy underline (text-engine/mark-style.rkt, which
 ;; also gives Find's 'match and an extension's own style); the right-click suggestions replace
 ;; through one transaction. The test that matters most: typing never waits on the checker (a checker
-;; that blocks, or spins, while the GUI thread types). Every test runs a fake checker; text% tabs
-;; keep spell.rkt's own path (tests/spell-test.rkt). In the real, hidden main window; no keystroke
+;; that blocks, or spins, while the GUI thread types). Every test runs a fake checker (what is never
+;; checked, and the setting and menu: tests/spell-test.rkt). In the real, hidden main window; no keystroke
 ;; is sent to it, and the context menu is built, never popped up.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -19,7 +19,7 @@
          (only-in "../rackmac/command.rkt" find-command command-enabled? run-command)
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt")   ; registers text-engine-markdown, read below
+         (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
          (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)
@@ -234,18 +234,15 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "te-spell-~a" 'directory))
 (define counter 0)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
-(define (tab s #:engine? [engine? #t])
+(define (tab s)
   (set! counter (add1 counter))
   (define p (build-path dir (format "spell-~a.txt" counter)))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (engine-on! engine?)
   (define b (open-file! p))
   (set-current-buffer! b)
-  (engine-on! #f)
-  (check-equal? (and (engine-document-of b) #t) engine? "the tab is in the engine asked for")
+  (check-true (and (engine-document-of b) #t) "the tab is in the engine")
   ;; the caret at the end, so no word is held for it (#397) unless a test puts it there
-  (when engine? (send (engine-document-of b) set-position (string-length s)))
+  (send (engine-document-of b) set-position (string-length s))
   b)
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
 (define (text-of b) (send (engine-document-of b) document-text))
@@ -264,7 +261,6 @@
   (define b (tab "The wrng word and a lyne.\n"))
   (define d (engine-document-of b))
   (check-true (engine-spell-checkable? b))
-  (check-false (spell-checkable? b) "spell.rkt's text% path leaves it alone")
   (settle! b)
   (check-equal? (flagged b) '("wrng" "lyne"))
   (check-equal? (send (send d current-view) get-doc) (send d get-shared-doc))
@@ -473,29 +469,6 @@
   (check-equal? (flagged b) '("wrng"))
   (close! b))
 
-(test-case "text% tabs keep spell.rkt's path; the setting for the engine off, nothing changes for them"
-  (define b (tab "A wrng one.\n" #:engine? #f))
-  (check-true (spell-checkable? b))
-  (check-false (engine-spell-doc b))
-  (spell-flush! b)
-  (check-equal? (spell-misspellings b) '((2 . 6)))
-  (close! b))
-
-(test-case "Markdown in the engine's setting stays text% (only plain text is claimed)"
-  (set! counter (add1 counter))
-  (define p (build-path dir (format "note-~a.md" counter)))
-  (call-with-output-file p (lambda (o) (write-string "A wrng note.\n" o)) #:exists 'truncate)
-  ;; Markdown has its own setting (text-engine-markdown, on by default): off here, so this checks only
-  ;; that plain text's setting does not claim a .md
-  (define md-was (setting-ref 'text-engine-markdown))
-  (setting-set! 'text-engine-markdown #f #:save? #f)
-  (engine-on! #t)
-  (define b (open-file! p))
-  (engine-on! #f)
-  (setting-set! 'text-engine-markdown md-was #:save? #f)
-  (check-false (engine-spell-doc b))
-  (close! b))
-
 (for ([w (in-list '("zqxva" "zqxvb" "zqxvc" "zqxvd" "zqxve"))]) (hash-set! bad w #t))   ; own words: earlier Learn tests remove some of the others
 (test-case "a Markdown note in the engine: code spans, code blocks and link targets are not checked, prose is (F4)"
   (set! counter (add1 counter))
@@ -508,8 +481,6 @@
   (define b (open-file! p))
   (set-current-buffer! b)
   (cond
-    [(not (engine-document-of b))
-     (void)]                       ; RACKMAC_TEXT_ENGINE=0 (sweep --text%): the tab is a text% one
     [else
      (send (engine-document-of b) set-position (string-length src))
      (settle! b)

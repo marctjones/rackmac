@@ -12,7 +12,7 @@
 (require rackunit racket/class racket/file racket/list
          "../rackmac/buffer-api.rkt"
          (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt")   ; registers text-engine-markdown
+         (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/editor.rkt" open-file! new-buffer! set-current-buffer! kill-buffer! current-buffer)
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/frame.rkt" make-main-frame main-sidebar) "../rackmac/library/sidebar.rkt"
@@ -43,7 +43,6 @@
      (set! counter (add1 counter))
      (define p (build-path dir (format "note-~a.md" counter)))
      (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-     (setting-set! 'text-engine-markdown #t #:save? #f)
      (define b (open-file! p))
      (check-not-false (engine-document-of b) "a Markdown note in the engine")
      (set-current-buffer! b)
@@ -52,9 +51,7 @@
      (set! counter (add1 counter))
      (define p (build-path dir (format "note-~a.txt" counter)))
      (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-     (setting-set! 'text-engine-plain-text #t #:save? #f)
      (define b (open-file! p))
-     (setting-set! 'text-engine-plain-text #f #:save? #f)
      (check-not-false (engine-document-of b) "an engine tab")
      (set-current-buffer! b)
      b]

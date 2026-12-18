@@ -2,7 +2,7 @@
 ;; Heading keyword states (#294 task-heading-states, docs/REPLAN.md E17.M1): a heading line
 ;; starting with a configured keyword and a space is colored by its state (bold in error/warning/
 ;; success by the word's position in the list) and cycled by Mark Done (⇧⌘U), the heading-level
-;; sibling of the task checkbox (#293, tests/checkbox-test.rkt). Covers keyword recognition and
+;; sibling of the task checkbox (#293). Covers keyword recognition and
 ;; coloring, cycling through states (including an unknown/stale word and an empty configured
 ;; list), the per-Library keyword-list setting, and that save/export round-trips the word intact.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
@@ -12,7 +12,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-heading-state.rkt"
          "../rackmac/ui/tokens.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt")      ; registers text-engine-markdown
+         (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/document.rkt"
@@ -25,8 +25,8 @@
 
 (define f (make-main-frame))                ; hidden: show is never called
 
-;; A note holding text, in whichever editor Markdown opens in: the cycling, saving and copying
-;; below run through the editor-neutral API and the tab's document (its text% or the engine's).
+;; A note holding text, in the engine: the cycling, saving and copying below run through the editor-neutral
+;; API and the tab's document.
 (define (note text)
   (define b (new-buffer! "headings.md" #:mode 'markdown-mode #:text text))
   (set-current-buffer! b)

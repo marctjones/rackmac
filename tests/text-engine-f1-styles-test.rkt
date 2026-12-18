@@ -3,7 +3,7 @@
 ;; Markdown note in the engine, as marks from the structure field.
 ;;
 ;;   - the oracle: every named style of a note (doc-style.rkt's note-style-names) and a table's stacks
-;;     give the font text% gives them (md-style.rkt's markdown-style-for over "Prose"): the same size
+;;     give the font the style sheet gives them (md-style.rkt's markdown-style-for over "Prose"): the same size
 ;;     relative to Prose, weight, slant, face and ink;
 ;;   - the field kept incrementally equals the field built afresh, character by character, after
 ;;     random edits (Formatted and Source);
@@ -41,20 +41,20 @@
 (define (fresh-marks str)
   (markdown-style-marks (md:parse-document str #:extensions md:all-extensions) 0 (string-length str)))
 
-;; ---- the oracle: text%'s named styles ---------------------------------------------------------------
+;; ---- the oracle: the named styles of the style sheet ---------------------------------------------------------------
 
 (define prose (send editor-style-list find-named-style "Prose"))
 (define (font-of roles) (send (markdown-style-for "Prose" roles) get-font))
-(define (check-like-text% roles)
+(define (check-like-sheet roles)
   (define st (markdown-style-for "Prose" roles))
   (define f (send st get-font))
   (define ts (fx->text-style (stack->fx roles)))
   (define size (if ts (text-style-size ts) 1.0))
   (with-check-info (['roles roles])
-    ;; text%'s style deltas round a size down to whole points (15 x 0.93 is drawn at 13); the engine
+    ;; the sheet's style deltas round a size down to whole points (15 x 0.93 is drawn at 13); the engine
     ;; keeps the exact multiple, so it is never smaller and less than a point larger
     (define exact (* size (send (send prose get-font) get-size)))
-    (check-true (<= (send f get-size) exact (+ (send f get-size) 0.999)) (format "size: text% ~a, engine ~a" (send f get-size) exact))
+    (check-true (<= (send f get-size) exact (+ (send f get-size) 0.999)) (format "size: sheet ~a, engine ~a" (send f get-size) exact))
     (check-eq? (eq? (send f get-weight) 'bold) (and ts (text-style-bold? ts) #t) "weight")
     (check-eq? (eq? (send f get-style) 'italic) (and ts (text-style-italic? ts) #t) "slant")
     (check-eq? (eq? (send f get-family) 'modern) (and ts (eq? (text-style-face ts) 'mono)) "face")
@@ -62,14 +62,14 @@
       (define c (send st get-foreground)) (define k (token (text-style-color ts)))
       (check-equal? (list (send c red) (send c green) (send c blue)) (list (send k red) (send k green) (send k blue)) "ink"))))
 
-(test-case "every named style of a note is drawn the size, weight, slant, face and ink text% gives it"
-  (for ([e (in-list note-style-names)]) (check-like-text% (cdr e))))
+(test-case "every named style of a note is drawn the size, weight, slant, face and ink the style sheet gives it"
+  (for ([e (in-list note-style-names)]) (check-like-sheet (cdr e))))
 
-(test-case "nested stacks and a table's stacks fold as on text%: every character in a table is the code size"
+(test-case "nested stacks and a table's stacks fold as in the sheet: every character in a table is the code size"
   (for ([roles (in-list '((strong emph) (link markup) (link link-dest markup) (heading-2 markup) (quote link)
                           (code markup) (table) (table markup) (table code) (table code markup) (table strong)
                           (front-matter) (task-done) (task-cancelled) (tag) (keyword-open)))])
-    (check-like-text% roles))
+    (check-like-sheet roles))
   (for ([roles (in-list '((table) (table markup) (table code markup) (table heading-1)))])
     (check-= (text-style-size (fx->text-style (stack->fx roles))) (document-style-size 'code) 1e-9)
     (check-eq? (text-style-face (fx->text-style (stack->fx roles))) 'mono)))

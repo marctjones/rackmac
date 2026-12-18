@@ -14,7 +14,7 @@
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/settings.rkt" setting-set!))
-(setting-set! 'text-engine-markdown #t #:save? #f)   ; notes open in the engine
+
 
 (define f (make-main-frame))     ; hidden: show is never called
 (define (outline) (send (main-sidebar) get-outline-list))

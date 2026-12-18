@@ -1,16 +1,15 @@
 #lang racket/base
 ;; The seam on the new engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 2; rackmac/buffer-api.rkt):
-;; every buffer function of rackmac/api works on a tab whose text is in the new engine's state
-;; (text-engine/document.rkt) exactly as on a text% tab. Each case runs twice, the same body, on a
-;; plain-text file opened with the `text-engine-plain-text` preference on (the new engine) and off
-;; (text%), and checks the same text, selection, lines, undo steps and marker positions. An edit group
+;; every buffer function of rackmac/api works on a tab whose text is in the engine's state
+;; (text-engine/document.rkt). Each case runs on a plain-text file opened in the engine and checks the text,
+;; selection, lines, undo steps and marker positions. An edit group
 ;; is one transaction and one undo step, and what reads inside it sees its edits; markers map through
 ;; each change, a random sequence against a plain-string model included, and go to the start (or the
 ;; end) when the tab's text is replaced whole by a reload.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
-         (except-in "../rackmac/api.rkt" setting-set! buffer-document) (only-in "../rackmac/settings.rkt" setting-set!)
+         (except-in "../rackmac/api.rkt" buffer-document) 
          (submod "../rackmac/buffer-api.rkt" test-internals)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          "../rackmac/commands.rkt"
@@ -22,18 +21,15 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "te-seam-~a" 'directory))
 (define counter 0)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
 
-;; A tab holding s, opened from a file, in the engine named: 'engine or 'text%.
+;; A tab holding s, opened from a file, in the engine (the second argument is the case's engine name).
 (define (tab s engine)
   (set! counter (add1 counter))
   (define p (build-path dir (format "seam-~a.txt" counter)))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (engine-on! (eq? engine 'engine))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (engine-on! #f)
-  (check-equal? (and (engine-document-of b) #t) (eq? engine 'engine) "the tab is in the engine asked for")
+  (check-true (and (engine-document-of b) #t) "the tab is in the engine")
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (undo! b) (send (buffer-document b) undo))
@@ -42,7 +38,7 @@
 (define (sel b) (call-with-values (lambda () (buffer-selection b)) list))
 
 (define-syntax-rule (both name (b-id engine-id) body ...)
-  (for ([engine-id (in-list '(text% engine))])
+  (for ([engine-id (in-list '(engine))])
     (test-case (format "~a (~a)" name engine-id) body ...)))
 
 ;; ---- reading and changing ----------------------------------------------------------------------
@@ -178,7 +174,7 @@
   (check-equal? (text b) "Help text")
   (kill-buffer! b))
 
-(both "an insertion at a range's edge maps the selection as text% does: the end grows" (b engine)
+(both "an insertion at a range's edge maps the selection: the end grows" (b engine)
   (define b (tab "0123456789" engine))
   (set-buffer-selection! 2 5 b)
   (replace-range! 5 5 "ab" b)
@@ -236,7 +232,7 @@ three" engine))
   (redo! b)
   (check-equal? (marker-position m) 6)
   ;; "XYabcdef": in one group, delete "b" (3..4) and then type "Q" where it was. Mapped as two
-  ;; changes, a marker after "a" with side 'after ends after the Q, as text% puts it (the one
+  ;; changes, a marker after "a" with side 'after ends after the Q (the one
   ;; composed change would not tell, §4.2's correction).
   (check-equal? (marker-position a) 3)
   (call-with-edit-group (lambda () (replace-range! 3 4 "" b) (replace-range! 3 3 "Q" b)) b)
@@ -282,9 +278,7 @@ three" engine))
   (define b (tab "abcdef" engine))
   (define m (make-marker 3 b))
   (define a (make-marker 3 b #:side 'after))
-  (engine-on! (eq? engine 'engine))
   (reload-buffer! b)
-  (engine-on! #f)
   (check-equal? (text b) "abcdef")
   (check-equal? (list (marker-position m) (marker-position a)) '(0 6))
   (replace-range! 0 0 "zz" b)

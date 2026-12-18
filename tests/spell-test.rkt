@@ -38,7 +38,6 @@
    (lambda (w) (hash-ref guesses w '()))
    (lambda (w) (hash-remove! bad w))))
 (current-spell-checker fake)
-(setting-set! 'text-engine-markdown #t #:save? #f)
 (define f (make-main-frame))                ; hidden: show is never called
 
 ;; An engine tab holding text, in the Language named, with its caret at the end (no word is held for it).

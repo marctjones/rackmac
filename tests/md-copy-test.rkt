@@ -14,7 +14,6 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
-(setting-set! 'text-engine-markdown #t #:save? #f)   ; notes open in the engine
 (define f (make-main-frame))                ; hidden: show is never called
 (define saved (send the-clipboard get-clipboard-string 0))
 

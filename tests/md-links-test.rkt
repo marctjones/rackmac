@@ -13,7 +13,6 @@
          (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!))
 
-(setting-set! 'text-engine-markdown #t #:save? #f)   ; notes open in the engine
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 
