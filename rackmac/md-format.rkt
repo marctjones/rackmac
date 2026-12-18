@@ -6,11 +6,11 @@
 ;; the same in the Formatted and Markdown Source views (md-doc.rkt's `current-md-document`), and
 ;; only apply to prose documents (`#:when markdown-text-editable?`), which is also what shows the
 ;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!). They read and edit
-;; the note through rackmac/api (md-doc.rkt), so they work the same on a note in text% and in the
+;; the note through rackmac/api (md-doc.rkt), so they work on a note in the
 ;; text engine (G3; markdown-text-editable?).
 (require racket/class "buffer-api.rkt"
          racket/string
-         "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-checkbox.rkt" "document-kind.rkt" "frame.rkt"
+         "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "document-kind.rkt" "frame.rkt"
          "md-heading-state.rkt" "../rackmac-markdown/main.rkt")
 
 ;; ---- inline: bold, italic, inline code, strikethrough -----------------------------------------
@@ -273,8 +273,7 @@
       (cond
         [(heading-line-at? doc pos)
          (let ([es (cycle-heading-keyword-edits doc pos)]) (apply-md-edits! b es) es)]
-        [(eq? (send b get-mode) 'markdown-mode) (toggle-task-at! b pos)]  ; text%: the checkbox click's path too (#293)
-        [else                                              ; the engine: a checkbox is a decoration, not a snip
+        [else                                              ; a checkbox is a decoration, not a snip
          (let ([es (toggle-task-edits doc pos)]) (apply-md-edits! b es) es)]))
     (define np (map-position edits pos 'after))
     (set-buffer-selection! np np b)))

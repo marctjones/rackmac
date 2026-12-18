@@ -1,14 +1,10 @@
 #lang racket/base
 ;; Links in a Markdown note (#338, docs/UI-DESIGN.md §2.2): which link is under a position, and
-;; where it points. Pure apart from reading the document; md-links-open.rkt does the opening, and
-;; buffer% calls `markdown-link-at` (the markdown-mode local `link-at`) for ⌘-click and hover.
-;;
-;; Formatted view: the parser's current document, so reference links resolve. Source view keeps
-;; no parse, so the one line under the pointer is parsed on its own (inline links, autolinks and
-;; wiki links work; reference links need their definitions and do not).
+;; where it points. Pure; md-links-open.rkt does the opening, and the note's Language (lang-markdown-engine.rkt)
+;; answers ⌘-click and hover with `link-target-at` over the engine's parse.
 (require racket/class racket/string racket/list racket/path net/uri-codec net/url
-         "markdown-lib.rkt" "md-style.rkt")
-(provide markdown-link-at link-target-at resolve-link)
+         "markdown-lib.rkt")
+(provide link-target-at resolve-link)
 
 ;; The target of the link covering `pos` in `doc`, as written: a URL or path for a link or
 ;; autolink, "[[Target]]" for a wiki link; #f when there is none.
@@ -24,19 +20,6 @@
              [(strong? i) (find (strong-children i))]
              [(strike? i) (find (strike-children i))]
              [else #f])))))
-
-;; The markdown-mode local `link-at`: (document position) -> target or #f.
-(define (markdown-link-at b pos)
-  (define doc (and (not (eq? (send b local-ref 'markdown-view 'formatted) 'source))
-                   (markdown-parser-document b)))
-  (cond
-    [(and doc (= (string-length (document-text doc)) (send b last-position)))
-     (link-target-at doc pos)]
-    [else                                          ; Source view: the line alone
-     (define para (send b position-paragraph pos))
-     (define start (send b paragraph-start-position para))
-     (define line (send b document-text start (send b paragraph-end-position para) #:keep-positions? #t))
-     (link-target-at (parse-document line #:extensions all-extensions) (- pos start))]))
 
 ;; Where a target points, for a note at `note-path` (#f when untitled):
 ;;   (values 'url string)        http, https, mailto: the browser or mail app
