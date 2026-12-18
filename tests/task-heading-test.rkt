@@ -188,7 +188,7 @@
 (test-case "round trip: a note with a heading keyword saves byte for byte"
   (define b (note source))
   (define p (make-temporary-file "rackmac-task-heading-~a.md"))
-  (send (buffer-document b) save-to! p)
+  (send b save-to! p)                          ; the tab writes the file (wave 3, K)
   (check-equal? (file->bytes p) (string->bytes/utf-8 source))
   (check-equal? (send (buffer-document b) document-text) source "the snip-aware document text every export path reads")
   (delete-file p))
