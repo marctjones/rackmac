@@ -11,13 +11,14 @@
 ;;     link its underline, which markup in it does not get;
 ;;   - Formatted and Source are two sets over one text, switched by an effect that is not an edit.
 (require "no-front.rkt")
+(require "timing.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/string
          "../rackmac/md-style.rkt" "../rackmac/doc-style.rkt" "../rackmac/theme.rkt"
          (only-in "../rackmac/ui/tokens.rkt" token)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
-         "../rackmac/text-engine/md-engine-styles.rkt"
+         "../rackmac/text-engine/md-engine-styles.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac-markdown/tests/notes-gen.rkt" "../rackmac-markdown/tests/reparse-check.rkt"
          (prefix-in md: "../rackmac/markdown-lib.rkt")
          "../rackmac-text/main.rkt")
@@ -151,3 +152,72 @@
   (define s (md-state "# a\n\nb\n"))
   (define s2 (apply-transaction s (make-transaction s #:changes (list (list 7 7 "c")))))
   (check-equal? (per-char (marks-of s2) 9) (per-char (fresh-marks "# a\n\nbc\n") 9)))
+
+;; ---- restyle locality and speed (what the region-restyle test checked on the earlier editor) -----------
+
+(define big (generate-notes 5000 1))
+;; (from to spec) of every mark, in order
+(define (mark-triples s)
+  (for/list ([d (in-list (marks-of s))] #:when (eq? (decoration-kind d) 'mark))
+    (list (decoration-from d) (decoration-to d) (decoration-spec d))))
+;; A position a few characters into a paragraph, `percent` of the way through the note.
+(define (prose-position str percent)
+  (let loop ([p (quotient (* percent (string-length str)) 100)])
+    (if (and (> p 2) (char=? (string-ref str (- p 1)) #\newline) (char=? (string-ref str (- p 2)) #\newline)
+             (char-alphabetic? (string-ref str (+ p 3))))
+        (+ p 3)
+        (loop (add1 p)))))
+(define (typed s pos) (apply-transaction s (make-transaction s #:changes (list (list pos pos "x")))))
+
+(test-case "a keystroke restyles only the region around it: the marks far away are the old ones, moved by one"
+  (define s (md-state big))
+  (define pos (prose-position big 50))
+  (define m1 (mark-triples s))
+  (define m2 (mark-triples (typed s pos)))
+  (define near 3000)
+  (check-equal? (filter (lambda (m) (< (cadr m) (- pos near))) m2) (filter (lambda (m) (< (cadr m) (- pos near))) m1) "before")
+  (define (shift m) (list (add1 (car m)) (add1 (cadr m)) (caddr m)))
+  (check-equal? (filter (lambda (m) (> (car m) (+ pos near))) m2)
+                (map shift (filter (lambda (m) (> (car m) (+ pos near -1))) m1)) "after, moved by the one character")
+  (check-true (> (length m1) 1000) "a big note has many marks")
+  ;; and the result is still what a fresh build gives
+  (check-equal? (per-char (marks-of (typed s pos)) (add1 (string-length big)))
+                (per-char (marks-of (md-state (string-append (substring big 0 pos) "x" (substring big pos)))) (add1 (string-length big)))))
+
+(test-case "typing in a 5,000-line note costs under 30 ms a keystroke (a generous bound; the earlier editor's was 10 ms)"
+  (define keystrokes 50)
+  (for ([percent (in-list '(5 50 95))])
+    (define pos (prose-position big percent))
+    (define s0 (md-state big))
+    (collect-garbage)
+    (define t0 (current-process-milliseconds))
+    (for/fold ([s s0]) ([i (in-range keystrokes)]) (typed s (+ pos i)))
+    (define per (/ (- (current-process-milliseconds) t0) keystrokes 1.0))
+    (printf "keystroke at ~a% of a 5,000-line note: ~a ms CPU (mean of ~a)\n" percent per keystrokes)
+    (check-true (< per (budget 30)) (format "~a ms per typed character at ~a%" per percent))))
+
+;; ---- list and quote indents (the earlier editor's "quotes and list items are indented; items hang their marker") ----
+
+;; A case kept for an engine gap: it compiles (so a rename is caught) but does not run, and says so.
+(define-syntax-rule (gap-test-case name gap body ...)
+  (begin (void (lambda () body ...))
+         (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
+
+;; ENGINE GAP: md-engine-styles.rkt cannot draw list and quote indents (it needs `line` decorations, F0b): there is
+;; no line-layout for Markdown yet, so a quote and a list item start at the same x as a paragraph.
+(gap-test-case "quotes and list items are indented; items hang their marker"
+               "list and quote indents: no line-layout for Markdown"
+  (define sample "The client agrees.\n\n> Quoted from the hearing.\n\n- first item that is long enough\n  to continue on a lazy line\n- second\n  - nested\n")
+  (define hidden (new frame% [label "indent"]))
+  (define v (new text-view% [parent hidden] [doc (make-shared-doc (md-state sample))] [font (engine-view-font)]
+                 [decorated? #t] [fixed-size (cons 700 500)]))
+  (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
+  ;; the smallest x at which the pointer reads position pos: where its text starts
+  (define (text-x pos)
+    (or (for*/first ([x (in-range 0 700 1)] [y (in-range 0 500 3)] #:when (= (send v position-at x y) pos)) x)
+        (error 'text-x "no point for ~a" pos)))
+  (define plain (text-x (index-of "The client")))
+  (check-= (- (text-x (index-of "> Quoted")) plain) indent-step 0)
+  (check-= (- (text-x (index-of "- first item")) plain) (- indent-step hang-indent) 0 "the item's first line hangs")
+  (check-= (- (text-x (index-of "  to continue")) plain) indent-step 0 "its lazy line aligns with the text")
+  (send v detach!))

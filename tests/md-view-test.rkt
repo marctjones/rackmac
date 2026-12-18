@@ -14,8 +14,11 @@
          "../rackmac/library/recents.rkt" "../rackmac/buffer-api.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
+         (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view)
+         "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
+         (only-in "../rackmac-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))
 
 (define home (make-temporary-file "rackmac-mdview~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; settings and recents go here, not to the real ones
@@ -28,6 +31,13 @@
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define (doc b) (engine-document-of b))
 (define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (heading-scale b text)   ; the size multiple of the "# Long" heading's text, from the engine's marks
+  (define ds (decoration-set->list (cdr (assq 'md-styles (state-decorations (send (doc b) get-state))))))
+  (or (for/last ([d (in-list ds)]
+                 #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))
+                             (<= (decoration-from d) 3) (< 3 (decoration-to d)) (text-style-size (decoration-spec d))))
+        (text-style-size (decoration-spec d)))
+      1.0))
 (define (view-of b) (engine-markdown-view (doc b)))
 
 (define sample "# Minutes\n\nSome **bold** words and `code`.\n\n- first item\n- second item\n")
@@ -116,9 +126,27 @@
 ;; ---- what each view looks like --------------------------------------------------------------
 
 ;; The engine's two looks (Source mono, Formatted sized) are tests/text-engine-f1-styles-test.rkt's
-;; "Formatted and Source: two sets". ENGINE GAP, not checked: the earlier Source view was "not
-;; centered" (the canvas inset); the engine view's wrap and centering (view.rkt set-wrapping!) are a
-;; Language's choice, so a view switch changing the measure has no test yet.
+;; "Formatted and Source: two sets".
+(define-syntax-rule (gap-test-case name gap body ...)
+  (begin (void (lambda () body ...))
+         (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
+
+;; ENGINE GAP: the earlier Source view was "not centered" (Formatted centered at the prose measure, Source at the
+;; normal inset). The engine view centers every decorated view (md-engine-styles.rkt's header): Source text
+;; starts where Formatted text does in a wide window (checked by running the body: it fails).
+(gap-test-case "Source is not centered; Formatted is the page"
+               "the engine view centers Source too"
+  (define b (note "# Minutes\n\nSome words.\n"))
+  (define hidden (new frame% [label "centered"]))
+  (define v (new text-view% [parent hidden] [doc (send (doc b) get-shared-doc)] [font (engine-view-font)]
+                 [decorated? #t] [fixed-size (cons 1400 300)]))
+  (define (text-x pos)
+    (or (for*/first ([x (in-range 0 1400 2)] [y (in-range 0 300 3)] #:when (= (send v position-at x y) pos)) x)
+        (error 'text-x "no point for ~a" pos)))
+  (define formatted-x (text-x 11))
+  (run-command 'toggle-markdown-view)
+  (check-true (< (text-x 11) formatted-x) "Source starts further left")
+  (send v detach!))
 
 (test-case "switching changes no text and is not an edit: modified flag and undo untouched"
   (define b (note))
@@ -226,7 +254,8 @@
   (set-current-buffer! b)
   (parameterize ([large-file-threshold 1000])
     (run-command 'toggle-markdown-view)
-    (check-false (in-source? b) "formatted on request")))
+    (check-false (in-source? b) "formatted on request")
+    (check-true (> (heading-scale b "# Long\n\nx") 1.0) "and its heading is bigger than the body")))
 
 ;; ---- speed ----------------------------------------------------------------------------------
 

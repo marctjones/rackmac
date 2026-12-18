@@ -8,7 +8,9 @@
          "../rackmac/frame.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
+         (only-in "../rackmac/command.rkt" run-command))
 
 
 ;; A tab's face and size are its engine view's font (the marks' faces: tests/text-engine-f1-styles-test.rkt).
@@ -75,11 +77,34 @@
   (define note (fresh plain-text-engine-mode-name "words\n"))
   (define code (fresh racket-engine "(x)\n"))
   (check-= (size-of note) (add1 (size-of code)) 0)
-  ;; zoom scales both: tests/text-engine-print-zoom-test.rkt
   (check-= (size-of note) (+ font-size 1) 0))
 
-;; ENGINE GAP, not checked: the earlier editor gave prose 4 points of extra line spacing and code 1; the engine's
-;; layout has one leading (layout.rkt, 1.25) for every kind. Nothing to test until the owner decides.
+(test-case "zoom scales both: a code tab and a note change size together, by the same steps"
+  (define note (fresh plain-text-engine-mode-name "words\n"))
+  (define code (fresh racket-engine "(x)\n"))
+  (define n0 (size-of note)) (define c0 (size-of code))
+  (set-current-buffer! code)
+  (run-command 'zoom-in) (run-command 'zoom-in)
+  (check-= (size-of code) (+ c0 2) 0 "the code tab, two steps larger")
+  (set-current-buffer! note)
+  (pump)
+  (check-= (size-of note) (+ n0 2) 0 "the note too: zoom is the app's text size")
+  (check-= (- (size-of note) (size-of code)) (- n0 c0) 0 "still one point apart")
+  (run-command 'zoom-reset)
+  (check-= (size-of note) n0 0)
+  (set-current-buffer! code)
+  (pump)
+  (check-= (size-of code) c0 0))
+
+;; ENGINE GAP: the earlier editor gave prose 4 points of extra line spacing and code 1; the engine's layout has one
+;; leading (layout.rkt, 1.25) for every kind, so the two rows are the same height multiple of their fonts.
+(gap-test-case "prose uses extra line spacing; code does not"
+               "one leading for every kind of tab"
+  (define note (fresh plain-text-engine-mode-name "a\nb\n"))
+  (define code (fresh racket-engine "a\nb\n"))
+  (define (row-ratio b)
+    (/ (lay-line-h (send (send (engine-document-of b) current-view) current-layout)) (size-of b)))
+  (check-true (> (row-ratio note) (+ (row-ratio code) 0.05)) "prose rows carry more space per point than code rows"))
 
 (test-case "the measure is centered in wide windows and never squeezes narrow ones"
   (check-equal? (centered-inset 1000 600) 200)

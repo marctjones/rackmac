@@ -98,10 +98,33 @@
   (check-equal? (string-length masked) (string-length "a 😀 b https://x.y c"))
   (check-equal? masked "a   b             c" "emoji (UTF-16 surrogates to the system checker) and URLs blanked"))
 
+(test-case "the Activity log is never checked"
+  (log-message "Loading wrng.rkt failed")
+  (check-false (engine-spell-checkable? (messages-buffer)))
+  (check-equal? (spell-misspellings (messages-buffer)) '()))
+
 (test-case "code Languages are not checked"
   (define b (doc "(define wrng 1) ; wrng\n" (code-engine-mode-of 'racket-mode)))
   (check-false (engine-spell-checkable? b))
   (check-equal? (spell-misspellings b) '()))
+
+(test-case "code Languages are not checked, and the same text is checked once the tab is plain text"
+  (define b (doc "(define wrng 1) ; wrng\n" (code-engine-mode-of 'racket-mode)))
+  (send b set-mode! plain-text-engine-mode-name)
+  (sleep/yield 0.01)
+  (check-equal? (flagged b) '("wrng" "wrng") "the same text as Plain Text is")
+  (send b set-mode! (code-engine-mode-of 'racket-mode))
+  (sleep/yield 0.01)
+  (check-equal? (spell-misspellings b) '() "and the underlines go when it becomes code again"))
+
+(test-case "a word with no guesses says so, disabled"
+  (define b (doc "A meetting.\n"))
+  (settle! b)
+  (send (engine-document-of b) set-position 5)
+  (define menu (build-popup-menu (spell-context-groups b)))
+  (define first-item (car (send menu get-items)))
+  (check-equal? (send first-item get-label) "No Guesses Found")
+  (check-false (send first-item is-enabled?)))
 
 (test-case "Check Spelling While Typing is a checkable command backed by a persisted setting"
   (define c (find-command 'check-spelling-while-typing))
