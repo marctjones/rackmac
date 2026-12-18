@@ -11,7 +11,8 @@
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text
                   buffer-substring)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/view.rkt" text-view%))
 
 (define (names groups) (map (lambda (g) (map context-item-command g)) groups))
 
@@ -169,10 +170,56 @@
 (test-case "a plain left-click is never a context click"
   (check-false (context-click-event? (new mouse-event% [event-type 'left-down]))))
 
-;; Double- and triple-click (RM-069), and the right-click that pops the menu up after its event is
-;; handled, are the engine view's: the plain-text engine test ("the mouse: a click places the caret,
-;; a drag selects, a double click a word") and text-engine-spell-test ("a right-click pops the menu up
+;; ---- double and triple click, the streak (RM-069), and a right-click at a position -----------
+;; The engine view's on-event counts clicks within 400 ms and 4 px; the right-click that pops the
+;; menu up after its event is handled is text-engine-spell-test's ("a right-click pops the menu up
 ;; after its event is handled, never inside it").
+;; The app's own view is never laid out in a hidden window (1x1), so each case draws the tab's
+;; document in a view of fixed size, as the engine's own tests do.
+(define hidden-frame (new frame% [label "ctx"]))
+(define (sized-view b)
+  (new text-view% [parent hidden-frame] [doc (send (engine-document-of b) get-shared-doc)]
+       [prose? #t] [fixed-size (cons 600 300)]))
+(define (mouse! v type x y #:right [right? #f])
+  (send v on-event (new mouse-event% [event-type type] [x x] [y y] [left-down (eq? type 'left-down)])))
+(define (click! v x y) (mouse! v 'left-down x y) (mouse! v 'left-up x y))
+;; the x of the first pixel column at row y that lands on position p
+(define (x-of v p y) (let loop ([x 0]) (if (or (>= (send v position-at x y) p) (> x 3000)) x (loop (add1 x)))))
+
+(test-case "a double click selects the word, a triple click the line"
+  (define b (shown-tab! "ctx-streak" "alpha beta gamma\nsecond line"))
+  (define v (sized-view b))
+  (define x (x-of v 8 20))
+  (click! v x 20) (click! v x 20)
+  (check-equal? (selected-text b) "beta")
+  (click! v x 20)
+  (check-equal? (selected-text b) "alpha beta gamma\n" "the third click of the streak selects the line"))
+
+(test-case "clicks too far apart in time do not chain"
+  (define b (shown-tab! "ctx-slow" "alpha beta gamma"))
+  (define v (sized-view b))
+  (define x (x-of v 8 20))
+  (click! v x 20)
+  (sleep 0.45)
+  (click! v x 20)
+  (check-equal? (selected-text b) "" "the second click, too late, only places the caret"))
+
+(test-case "a click at another position resets the streak"
+  (define b (shown-tab! "ctx-moved" "alpha beta gamma"))
+  (define v (sized-view b))
+  (define x1 (x-of v 8 20))
+  (define x2 (x-of v 14 20))
+  (click! v x1 20)
+  (click! v x2 20)
+  (check-equal? (selected-text b) "" "the click elsewhere is a first click")
+  (click! v x2 20)
+  (check-equal? (selected-text b) "gamma" "and the next one there, a double click"))
+
+(test-case "a right-click at device coordinates selects the word there"
+  (define b (shown-tab! "ctx-right" "alpha beta gamma"))
+  (define v (sized-view b))
+  (mouse! v 'right-down (x-of v 8 20) 20)
+  (check-equal? (selected-text b) "beta"))
 
 ;; ---- the tab context menu's commands (RM-071) ------------------------------------------
 
