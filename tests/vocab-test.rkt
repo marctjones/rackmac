@@ -5,7 +5,7 @@
 ;; Emacs vocabulary does not belong in this file's aliases or expectations: the default
 ;; product's default is checked here and in tests/no-emacs-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/buffer-api.rkt" insert-text))
+(require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
@@ -171,6 +171,12 @@
   (register-mode! 'vocab-fancy-mode)
   (check-equal? (mode-display-name 'vocab-fancy-mode) "Vocab Fancy" "default: strip -mode and title-case")
   (check-equal? (mode-display-name 'never-registered-mode) "Never Registered"))
+
+;; GAP: modes.rkt still labels prog-mode "Code (old editor)"; G6 renames the engine Languages to the old
+;; names and drops the label, so the parent's reads "Code" then.
+(gap-test-case "prog-mode's label is Code"
+  "modes.rkt's prog-mode label still says \"Code (old editor)\" (G6)"
+  (check-equal? (mode-display-name 'prog-mode) "Code"))
 
 (test-case "#:when decides whether a command applies, and a failing predicate counts as enabled"
   (define on? #f)

@@ -64,7 +64,10 @@
   (define d (text-model-document b))
   (define v (send d make-view (new frame% [label "harness"])))   ; never shown
   (let loop ([n 0])
-    (unless (or (code-colors-idle? b) (> n 4000)) (sleep/yield 0.005) (loop (add1 n))))
+    (unless (code-colors-idle? b)
+      ;; a highlighter that never settles is a failure, not a picture of unfinished colours
+      (when (> n 4000) (error 'render-tab "the code colors were not ready after 20 s"))
+      (sleep/yield 0.005) (loop (add1 n))))
   (begin0 (send v render-frame w h scale)
           (kill-buffer! b)))
 
