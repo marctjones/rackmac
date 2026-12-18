@@ -13,10 +13,13 @@ owner, and how the sessions work together._
     BUDGET (`0605aff`), SEAMS (`633e86b`), BUNDLE (`bef5415`) and ARGS (`da34520`, commands declare what they ask
     for; `docs/COMMAND-ARGS-DESIGN.md`). The last four swept together 204 of 204. **R2 = 15, R3 = 58, R4 = 17.**
     ARGS merged without the owner trying the staged palette by hand (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 lists
-    what is not verified). `main` is ahead of `origin/main`; the push waits for the owner.
-  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 step 3):** WRAP; Repeat as a small follow-up; ARGS-SWEEP by R4's
-    list of 17; Focus beside wave 7. None is started. The lead (`local_81b457c7…`) cannot start sessions while the
-    owner is on Remote Control (it is a side session): starts go through `local_df37695d…`.
+    what is not verified). `f3c5ce5` is pushed; later docs commits wait for the owner's yes to push.
+  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 steps 3 and 4):** WRAP (brief in §10, prompt
+    `wave6-wrap-prompt.md` in the notes folder, ready on the owner's word); then Repeat, then CONTEXT (all own
+    `command.rkt`); ARGS-SWEEP in two batches, the 12 outside `commands.rkt` possibly beside WRAP; Focus beside
+    wave 7. None is started. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
+    It is a side session and cannot start sessions while the owner is on Remote Control: starts go through
+    `local_df37695d…`.
   - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms; a checkout
     test for BUNDLE's bundle-only loader path.
   - Owner's open questions: the plan's §6 2, 3, 7 and 8. Nothing merges without the owner's yes.

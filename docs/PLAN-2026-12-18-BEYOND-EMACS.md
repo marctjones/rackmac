@@ -123,7 +123,7 @@ under about 300 changed lines, **M** one full session, **L** one session with a 
 | Piece | What | Owns | Done when | Size, model | Needs |
 |---|---|---|---|---|---|
 | **ARGS** | Commands take declared arguments. `(define-command (go-to-line [n (ask-number "Line")]) ...)`: each argument has a spec saying how to get it when a person runs the command: `ask-text`, `ask-number`, `ask-choice` (with `#:allow-new?`), `ask-file`, `ask-note`, `the-selection`. The palette and pickers fill them, in the palette's own row, never a second dialog. `(run-command 'go-to-line 12)` passes them and asks nothing. Record Actions stores the values, so a replay does not prompt. Tests answer through a parameter (`current-answers`), which closes PLATFORM §9.2 M4. The spec is data, so help and the palette can show "asks for: a line number". A design note first (in TEXT-ENGINE-DESIGN §7 or a short new doc): the spec forms, cancel, and what `#:when` sees | `command.rkt`, `record-actions.rkt`, `picker.rkt`, `ui/palette.rkt`, `api.rkt` (the new exports, with contracts), `ext/matters.rkt` (Set Matter only), `tests/command-args-test.rkt` (new), `tests/command-prompt-lint-test.rkt` (new: R4's count, which no wave 4 piece made) | a nullary command behaves as before (the command tests pass unchanged); the new test runs a two-argument command three ways (palette with answers, `run-command` with values, a replayed recording) with no dialog; `ext/matters.rkt`'s Set Matter drops its own prompt parameter; R4 is printed | L, Opus | MOVE merged (MOVE rewrites `api.rkt`'s require of `code-colorers`); may run beside BUNDLE and BUDGET (no shared file)  **As-built (2026-12-18, ARGS, branch `claude/wave6-args-b8f75e`):** design in `docs/COMMAND-ARGS-DESIGN.md`, approved by the lead with conditions (a)–(h), folded in. `command.rkt` (still pure) holds the `arg-spec` data, the six forms, `current-answers`, `call-with-answers` (fails on answers left over), the checks and the filling; `define-command (name [id spec] …)` binds a positional function, and a nullary one expands as before. `run-command name v …`: given values fill the asked arguments, `the-selection` is read, the rest are asked; asking comes before `before-command`, so a cancel there runs nothing; a cancel is a non-`exn` raise, caught by the outermost `run-command`, which still runs `after-command` when a body had started (condition a). The asker and the selection reader are callbacks `ui/palette.rkt` sets; with neither and no answers, asking raises. `picker.rkt`'s `pick-stages` keeps one dialog and changes the field's label (new `set-label` on `text-field-control%`, its own commit, the lead agreed), the list (made afresh per stage, since columns are fixed when a list is made; the list never holds focus) and the footer; `pick` is one stage and answers from `current-answers`. `ask-file` uses the system Open panel with the palette hidden (condition g); `ask-note` lists the Library's notes (the index is `lazy-require`d: it requires `commands.rkt`, which requires the palette, a load cycle). Steps: `'name`, `(list 'run 'name v …)`, either inside `(list 'extend-selection _)`; `replay-step!` asks nothing; `last-command-run` keeps the same shape. Help and the palette's footer say "Asks for: …". Matters: Set Matter **and New Note for Matter** (they shared the prompt; the lead agreed) declare `(ask-choice "Matter" … #:allow-new? #t)`; `current-matter-prompt`, `ask-matter` and the `racket/gui/base` import are gone; `tests/matters-test.rkt` answers through `call-with-answers`. Outside the row, agreed: `commands.rkt` (the palette body, Explain's "Asks for:" line), `ui/controls/text-field.rkt`, `tests/matters-test.rkt`. **R3 stays 58** (12 new exports, all under contracts; 157 contracted). **R4 = 17** (`tests/command-prompt-lint-test.rkt`): the lint follows same-module top-level definitions, so prompts behind a helper or a prompt parameter count, which the brief's direct-only count (3, also printed) would miss; the design note's §9 says so; Set Matter and New Note for Matter left it. Tests: `tests/command-args-test.rkt` (24 cases: the three ways with no dialog, cancel and nested cancel, checking, values that must read back (at the API and again in core), the selection on replay, step shapes, and six that drive the real staged palette: two arguments in one dialog, opened from a key, the footer's "Asks for", a text stage, a note stage, and a stage outside the dialog then back) and the lint; swept with the 97 other files the brief names (every test that defines or runs a command, the palette, picker, Record Actions, Matters, extension-api, controls and the four lints): **99 of 99 passed** (swept again after the review's additions). Not done: no Repeat, no other conversions (ARGS-SWEEP's list is the lint's), no wraps, no prefix arguments; PLATFORM §9.2 M4 and DESIGN.md §5.1 are not edited (not in the row). |
-| **WRAP** | Redefinition is deep, and wrapping is contained. (1) The function `define-command` binds calls the registry's current body, so a redefined command changes for direct callers too; a direct call still runs no hooks and records nothing, as now. (2) `(wrap-command! 'save (lambda (next . args) ...))` adds a wrap around one named command, with a priority; it is undone when its extension unloads (`owner.rkt`); a wrap that raises is reported and skipped, as hooks are; the command's help and Show Definition list its wraps and where each was written. Nothing else can be wrapped: edits already have filters and listeners, and wrapping arbitrary functions is the part of Emacs's advice that makes it unmaintainable | `command.rkt`, `api.rkt` (one export), `show-definition.rkt`, `tests/command-wrap-test.rkt` (new) | redefining a command in live eval changes what a direct caller runs; a wrap from an extension is gone after unload; a raising wrap leaves the command working; BUDGET names a slow wrap | M, Opus | ARGS merged |
+| **WRAP** | Redefinition is deep, and wrapping is contained. (1) The function `define-command` binds calls the registry's current body, so a redefined command changes for direct callers too; a direct call still runs no hooks and records nothing, as now. (2) `(wrap-command! 'save (lambda (next . args) ...))` adds a wrap around one named command, with a priority; it is undone when its extension unloads (`owner.rkt`); a wrap that raises is reported and skipped, as hooks are; the command's help and Show Definition list its wraps and where each was written. Nothing else can be wrapped: edits already have filters and listeners, and wrapping arbitrary functions is the part of Emacs's advice that makes it unmaintainable | `command.rkt`, `api.rkt` (one export), `show-definition.rkt`, `tests/command-wrap-test.rkt` (new); and in `commands.rkt` only Explain a Command's text, Show Definition of a Command's body and the Extensions list's count line (added by wave 6's lead with §10's brief, since help is built there) | redefining a command in live eval changes what a direct caller runs; a wrap from an extension is gone after unload; a raising wrap leaves the command working; BUDGET names a slow wrap | M, Opus | ARGS merged |
 | **ARGS-SWEEP** | Built-in commands that open a prompt from their body move to argument specs, a few files per session, by the list R4's count gives | the command modules on that list | R4's test count reaches 0 or each survivor is named with a reason | M, Sonnet (may be two sessions) | ARGS merged; not beside wave 7 pieces that own the same files |
 
 ### Wave 7: nothing is privileged (REGIONS → VIEW-API → MD-1; MD-LIB any time; MD-2, MD-3 side by side after)
@@ -368,8 +368,20 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
 2. **Done:** MOVE (`a2b9382`); BUDGET, SEAMS, BUNDLE and ARGS (`da34520`, above).
 3. **Next, after ARGS:** WRAP; Repeat as a small follow-up (§6, question 6); ARGS-SWEEP by R4's list. Focus starts beside
    wave 7 (question 1).
+4. **Wave 6's lead (`local_40a7bd23…`, from 2026-12-18, after `local_81b457c7…` retired).** WRAP's brief is in §10,
+   read against `f3c5ce5`. It settles what the row left open, as the lead's reading for the piece to confirm before
+   code: the trampoline, wraps in their own table, a direct call running the wraps, the raising rules, timing a
+   wrap by its own work, identity by `#:name`, and recording unchanged. Its prompt is `wave6-wrap-prompt.md` in the
+   notes folder. WRAP is ready to start on the owner's word.
+   - **Order from here:** WRAP, then Repeat, then CONTEXT, one after another (all own `command.rkt`).
+   - **ARGS-SWEEP in two batches.** R4's 17 are 5 in `commands.rkt` (`quick-open`, `set-line-endings`, `find`,
+     `goto-line`, `set-language`) and 12 in nine other files (`annotation-panel`, `lang-docling`,
+     `library/folders` ×2, `library/sidebar` ×2, `md-format`, `office`, `saved-searches` ×2, `templates`,
+     `toolbar-file`). WRAP edits three places in `commands.rkt`, so batch 1 (the 12) may run beside WRAP if it
+     needs no `command.rkt` change. Batch 2 (the 5) follows WRAP's merge. Both batches shrink the lint's allow-list;
+     the second to merge resolves those adjacent lines.
 
-## 10. The briefs for wave 5 and ARGS (written 2026-12-18, before R)
+## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`)
 
 **For every piece.** File names and line numbers here are as of `ce131c9`, before U and R (MOVE's re-checked on `bfa17ca`, after both: its seven files, its two callbacks, `api.rkt`'s require and its 13 lint entries are as written). Re-read every file
 named after R merges, and grep, never trust a count below. Start from `main` in your own worktree. Read §1, your row
@@ -509,3 +521,117 @@ Owner's standing rules that touch these pieces:
   - the Record Actions, palette, picker and Matters tests;
   - `extension-api`;
   - CONTRACT-LIST.
+
+- **WRAP (M, Opus; after ARGS, alone in `command.rkt`; written 2026-12-18 by wave 6's lead on `f3c5ce5`).**
+  Redefinition reaches direct callers, and an extension can wrap one named command, reversibly and visibly.
+  - **Read first:**
+    - `command.rkt` as ARGS left it: `define-command`'s expansion, which today defines `name` and registers that
+      same function (grep `(define (name arg ...) body ...)`); `register-command!` and its undo, which restores the
+      old `command` struct whole; `run-command`, `run-command*` and `fill-arguments`.
+    - `docs/COMMAND-ARGS-DESIGN.md` §4 (the order inside `run-command`, cancel as a non-`exn` raise,
+      `inside-command?`) and §6 (what a recording stores).
+    - `hook.rkt`: how a failing function is reported and skipped, and how an extension's function is timed.
+    - `extension-budget.rkt`: `report-extension-problem!`, the 4 ms budget, the throttle. Its header already says
+      WRAP calls it.
+    - `owner.rkt`: `current-extension`, `register-undo!`.
+    - `definition-site.rkt`'s `define-site-alias`, and `api.rkt`'s `bind-key!`, which is exported that way.
+    - `show-definition.rkt`, and in `commands.rkt`: `command-description` (Explain a Command),
+      `show-command-definition`, and the Extensions list's "registered:" line (grep `extension-counts`).
+    - `eval.rkt`'s `eval-string` (live eval) and `load-extension!`, which the test drives.
+  - **The lead's reading, for you to confirm or change before code.** Send the lead a short reply on these eight
+    points, not a design doc, and wait for the answer:
+    1. **Trampoline.** `define-command` defines the body under a fresh name and registers *that*. It binds `name` to
+       a function of the same arguments that runs the registry's current entry for `'name`. When the registry has
+       no entry (its extension unloaded), it runs its own body. Registering `name` itself would call itself forever.
+    2. **Wraps live in their own table**, keyed by command name, never in the `command` struct. So a wrap survives
+       a redefinition and an unload of the redefining extension, and may name a command that is not defined yet:
+       extensions load in no promised order. It applies once the command exists.
+    3. **A direct call runs the wraps too.** A wrap on Save must hold when another command calls `(save)` from its
+       body. That is the hole (1) closes for redefinition. A direct call still runs no hooks and records nothing, and
+       is not recent. `run-command*` and the trampoline call the same composed function, kept up to date when a wrap
+       is added or removed, so the two paths cannot drift.
+    4. **Order.** Higher `#:priority` is outermost. At equal priority, the wrap added last is outermost. A wrap is
+       `(lambda (next . args) …)`: it gets every filled argument, `the-selection`'s included, and may call `next` with
+       other ones, which are not re-checked against the specs, as a direct call's are not. It may also not call `next`
+       at all, which is how a wrap stops a command.
+    5. **A raising wrap**, an `exn:fail` from the wrap's own code, is reported with its extension and command, the
+       way a failing filter is (`report-extension-problem!`, kind `'error`; `report-error!` for a built-in's), and
+       is skipped:
+       - raised before it called `next`: the rest of the chain runs with the original arguments, so the body
+         runs once;
+       - raised after `next` returned: `next`'s result is the result, and the body is not run again;
+       - raised by the body or an inner wrap, inside `next`: it passes through untouched, even if the wrap catches
+         and re-raises it, and the wrap is not blamed. The command fails as it does today;
+       - a cancel (`command-cancelled`, not an `exn`) passes through every wrap. The handlers catch `exn:fail?`
+         only.
+    6. **Budget.** A wrap of an extension is timed by its own work: its time minus the time inside `next`. One over
+       the budget is named through `report-extension-problem!`, kind `'slow`, item `"wrap <command>"`, once per
+       extension, command and interval. A built-in's wrap is not timed. `extension-budget.rkt` needs no change.
+    7. **Identity and live eval.** A wrap is known by its command, its extension and an optional `#:name` symbol.
+       Wrapping again with the same three replaces the old wrap in place. That is how re-evaluating a wrap in live
+       eval, where no extension is loading and `register-undo!` does nothing, replaces it rather than adding a second.
+       With no `#:name` it is known by its procedure (`eq?`), as hooks are. A live-eval wrap stays until Rackmac
+       quits or the same wrap is given again. `api.rkt`'s comment says so. No `unwrap-command!`.
+    8. **Recording** is unchanged. The step stores the asked values as `fill-arguments` gave them, not what a wrap
+       passed to `next`. A replay runs the wraps again. This goes in the As-built note's limits.
+  - **Do:**
+    - The trampoline, in `define-command`'s expansion. A nullary command still expands to a nullary function.
+    - `wrap-command!` in `command.rkt` (still pure): `(wrap-command!* name proc #:priority #:name #:site)`, the
+      table, the composed function per command, `register-undo! 'wrap` removing exactly that wrap, and a reader for
+      help, `(command-wraps name)`, giving each wrap's extension name (or `#f`), priority and site, outermost
+      first.
+    - `api.rkt`: one export, `wrap-command!`, a `define-site-alias` macro over a function under a contract (`bind-key!`'s
+      pattern), so a call records its file and line, and R3 stays 58. A comment shows the shape: `(lambda (next . args)
+      (apply next args))`.
+    - **What a person sees**, in plain words with no "wrap" or "advice" (the owner may reword it):
+      - Explain a Command gains one line per wrap, outermost first: `Changed by Deadlines (ext/deadlines.rkt, line
+        12)`, or `Changed by live code` for one with no extension.
+      - Show Definition of a Command opens the command's own definition, as today. When the command has wraps, the
+        echo line adds "Also changed by Deadlines (ext/deadlines.rkt, line 12); Explain a Command lists every
+        change." It opens no prompt of its own, so R4 stays 17.
+      - The Extensions list's "registered:" line counts wraps as "~a command change(s)", when it has any.
+    - **Before you hand back**, list every command name defined by `define-command` in two modules (on `f3c5ce5`:
+      `quick-open` in `commands.rkt` and `library/folders.rkt`; `insert-date` in `commands.rkt` and
+      `insert-date.rkt`). Grep each name's direct callers. After the trampoline, a direct call runs whichever
+      definition registered last. Say what you found in the As-built note. On `f3c5ce5` neither has a direct caller.
+    - Write `tests/command-wrap-test.rkt` (new), with no GUI where it can:
+      - a command redefined through `eval-string` changes what a direct caller in the test module runs. An
+        extension's redefinition, unloaded, gives the first body back to that caller;
+      - a wrap from a loaded extension runs on `run-command` and on a direct call; after unload it is gone, and a
+        second extension's wrap on the same command stays, in its place;
+      - order by priority, and by the order added at equal priority; a wrap that does not call `next` stops the
+        command; a wrap that changes the arguments;
+      - the four raising cases of point 5;
+      - a wrap added before its command is defined applies once the command is;
+      - re-wrapping with the same `#:name` replaces the wrap;
+      - BUDGET: an extension's wrap that sleeps 50 ms is named once over two runs; a fast wrap around a body that
+        sleeps 50 ms is not named; a built-in's slow wrap is not named;
+      - Explain's lines, Show Definition's echo line, and the Extensions list's count;
+      - the cost: a direct call of a command with no wraps costs under 1 µs more than calling its body, as the
+        median of many rounds (BUDGET's method), never one run;
+      - a command with arguments (ARGS): a wrap sees the filled values, and a recorded step replays through the
+        wrap.
+  - **Not:**
+    - Nothing but commands can be wrapped. No `define-advisable`, no before or after kinds: a wrap is one shape.
+    - No `unwrap-command!` and no Repeat (§6, question 6, comes after you).
+    - No CONTEXT (`current-buffer` stays as it is).
+    - No argument conversions (ARGS-SWEEP's).
+    - No change to `#:when`, hooks or Record Actions' step format.
+    - Outside `commands.rkt`'s three places above, no edits to it: ARGS-SWEEP converts five of its commands next.
+  - **Owns:** `command.rkt`; `api.rkt` (the one export and its comment); `show-definition.rkt`; `commands.rkt`
+    (`command-description`, `show-command-definition`'s body and the Extensions list's line only);
+    `tests/command-wrap-test.rkt` (new).
+  - **Tests:**
+    - the new one;
+    - `tests/command-args-test.rkt` and `tests/command-prompt-lint-test.rkt`;
+    - every test file that defines or runs a command (grep `define-command`, `run-command` and `register-command!`
+      under `tests/`);
+    - `show-definition`, `definition-site`, `extension-api`, `launch-extensions`, `hook-budget`,
+      `extension-transactions`, the Record Actions and palette tests;
+    - the four lints: `layer-lint`, `api-contract-lint`, `textpct-lint`, `platform-lint`.
+  - **Done when:**
+    - the row's four checks pass: live-eval redefinition reaches a direct caller; an extension's wrap is gone after
+      unload; a raising wrap leaves the command working; a slow wrap is named;
+    - every command test passes unchanged;
+    - R2 stays 15, R3 stays 58 and R4 stays 17;
+    - the As-built note in WRAP's row of §4 says what each of the eight points became.
