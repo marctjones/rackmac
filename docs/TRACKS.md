@@ -12,9 +12,11 @@ owner, and how the sessions work together._
   points closed, the engine Languages take the old names, the switch and `--text%` go, a tripwire in `buffer%`),
   **G7** (the old editor's code deleted), **G8** (`buffer%` stops being a `text%`; #592), **G9** (comments, the done
   check). Found while planning: Docling's `give-back-text!` and the table's `show-as-text!` still put text into the
-  tab's `text%` on live paths (G6 gives them an engine target). **Not started:** this lead session was started by
-  another session while the owner works over Remote Control, and the app refuses its session starts; the owner
-  starts the pieces from the desktop app (or a session they opened) with the briefs in the plan.
+  tab's `text%` on live paths (G6 gives them an engine target). **Started 2026-12-17 (owner's yes), from `b884f39`:**
+  #584 (Opus), T1 and T2 (Sonnet), side by side, each in its own worktree; started by the session that started the
+  wave 3 lead (this lead's own starts are refused while the owner is on Remote Control). The lead reviews, sweeps
+  and asks the owner about each merge; each piece leaves `<piece>-handover.md` in the lead's notes folder. Decisions
+  standing: the engine Languages take the old names; done means no `text%` in `rackmac/`, comments included.
 - **Wave 2 (G5) merged 2026-12-17 (lead, owner's yes, `2200191`):** a `.docx` tab keeps no `text%` mirror; its
   document claims `own-text`, so word count, the Library index, extensions and PDF export read the model, and
   `reproject!` runs `'text-changed` itself. Swept: 203 of 204 both ways (`panel-chrome-test`, #540). Left for G: the
