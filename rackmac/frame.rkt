@@ -374,7 +374,13 @@
 (define views (make-hasheq))          ; document -> (cons buffer view)
 (define shown-view #f)
 (define (main-document-view) shown-view)
+;; A view made for another main frame (a second make-main-frame: tests) is released and made again
+;; here: a view's parent is fixed when it is made.
 (define (view-for! b doc)
+  (define had (hash-ref views doc #f))
+  (when (and had (not (eq? (send (cdr had) get-parent) tabs)))
+    (hash-remove! views doc)
+    (send doc release-view!))
   (cdr (or (hash-ref views doc #f)
            (let ([v (cons b (send doc make-view tabs))])
              (hash-set! views doc v)

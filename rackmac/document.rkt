@@ -88,7 +88,11 @@
 
 (struct anchor (document version locator) #:transparent)
 
-(define (make-anchor doc locator) (anchor doc (send doc edit-version) locator))
+;; doc: a document, or a tab, which stands for the document it holds (a tab keeps no edit version;
+;; document-view.rkt's buffer-document, read here by the tab's own local so this module needs no tab)
+(define (make-anchor doc locator)
+  (define d (if (object-method-arity-includes? doc 'edit-version 0) doc (send doc local-ref 'document #f)))
+  (anchor d (send d edit-version) locator))
 
 (define (anchor-stale? a)
   (not (= (anchor-version a) (send (anchor-document a) edit-version))))

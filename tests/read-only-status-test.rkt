@@ -16,12 +16,14 @@
 
 (define dir (make-temporary-file "rackmac-read-only~a" 'directory))
 
-(test-case "a binary file: the indicator shows, its hint is the reason, and opening says it once"
-  (define p (build-path dir "scan.bin"))
-  (call-with-output-file p (lambda (o) (write-bytes (bytes 0 1 2 3 255 254 0 0 7) o)))
+(test-case "a read-only tab: the indicator shows, its hint is the reason, and opening says it once"
+  ;; a binary file opens no tab now (wave 3, K), so a read-only reason is given the tab directly
+  (define p (build-path dir "scan.txt"))
+  (call-with-output-file p (lambda (o) (write-string "A scanned page." o)))
   (define before (activity))
   (define b (open-file! p))
   (set-current-buffer! b)
+  (send b set-read-only! "Shown for review only.")
   (define why (send b read-only-reason))
   (check-true (string? why))
   (check-equal? (shown) "Read-only")
