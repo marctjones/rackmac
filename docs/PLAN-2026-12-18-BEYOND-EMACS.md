@@ -113,15 +113,15 @@ under about 300 changed lines, **M** one full session, **L** one session with a 
 
 | Piece | What | Owns | Done when | Size, model | Needs |
 |---|---|---|---|---|---|
-| **MOVE** | Format code leaves `text-engine/`, by a re-runnable script as R's was: `docling-*.rkt` beside `rackmac/docling/`, `csv-structure.rkt` to `rackmac/table/`, `code-*.rkt` to `rackmac/code/`. The four `md-engine-*.rkt` stay where they are, on LINT's allow-list, and move once, to `ext/`, in wave 7. The three upward requires go: `message` and `all-buffers` reach the engine as callbacks set by the app; `docling-kinds` takes the tab as an argument. No behaviour changes | the moved files, the script in `tools/`, every require line that names them, `tests/text-engine-extensions-test.rkt`, LINT's allow-list | LINT passes with the engine's rows gone from the allow-list but the four `md-engine-*`; `ls rackmac/text-engine` shows engine modules and those four; the tests that name the moved modules pass | M, Sonnet | wave 3 merged; nothing else running in `rackmac/` |
-| **BUNDLE** | The API boundary holds in the app too, and built-in extensions load there. Build `Rackmac.app` (PLATFORM §9.2 M9 never did), check that `ext/matters.rkt` and `ext/tags.rkt` load in it, find what an extension can require inside it, then refuse private core modules by embedded module name where there are no files to compare | `eval.rkt` (the check only), `tests/lang-test.rkt`'s boundary case, a build note | in a built app Matters and Tags are in `loaded-extensions`, and it refuses `(require rackmac/editor)` from an `ext/` file with the same message as a checkout; if a bundle cannot be built in the session, the piece says so and stops at the design | S, Opus | MOVE merged |
-| **BUDGET** | Extension time is attributed everywhere, not only for edits. Filters and listeners are already timed and a slow one named by its extension (`ext-transactions.rkt:30-34`). The same for hook functions now, and for command wraps and view-side callbacks when WRAP and VIEW-API land (each calls the one reporter). No enforcement, no sandbox | `hook.rkt`, `text-engine/ext-transactions.rkt` (the reporter, shared), one new test | a test extension whose `after-save` hook sleeps 50 ms is named once in the log; `run-hook` with no slow function costs under 1 µs more per function (timed in the new test) | S, Sonnet | MOVE merged |
+| **MOVE** | Format code leaves `text-engine/`, by a re-runnable script as R's was: `docling-document`, `docling-kinds` and `docling-page` to `rackmac/` under the same names (beside `docling-view.rkt`), `csv-structure.rkt` to `rackmac/table/csv-structure.rkt`, the three `code-*.rkt` to a new `rackmac/code/` (`colorers.rkt`, `colors.rkt`, `worker.rkt`), which `tools/layers.rkt` adds to the formats layer (its pattern has no `code/` today). The four `md-engine-*.rkt` stay where they are, on LINT's allow-list, and move once, to `ext/`, in wave 7. The three upward requires of `editor.rkt` go: `message` (`document.rkt`) and `all-buffers` (`md-engine-inline.rkt`) reach the engine as callbacks set by the app; `docling-kinds` takes the tab as an argument. No behaviour changes | the moved files, the script in `tools/`, every require line that names them (`api.rkt`'s require of `code-colorers` included), `text-engine/document.rkt` and `md-engine-inline.rkt` (the two callbacks only), `tests/text-engine-extensions-test.rkt`, LINT's allow-list, `tools/layers.rkt` (one pattern) | LINT passes with its 13 MOVE entries gone (R2 36 → 23 as counted before R; the lead re-counts after R); `ls rackmac/text-engine` shows engine modules and the four `md-engine-*`; the tests that name the moved modules pass | M, Sonnet | wave 3 merged, the hide-markup branch included (it edits `document.rkt`); nothing else running in `rackmac/` |
+| **BUNDLE** | The API boundary holds in the app too, and built-in extensions load there. Build `Rackmac.app` with `tools/build-mac-app.rkt --smoke` (it exists, #286; PLATFORM §9.2 M9 says loading inside the bundle was never checked), check that `ext/matters.rkt` and `ext/tags.rkt` load in it, find what an extension can require inside it, then refuse private core modules by embedded module name where there are no files to compare | `eval.rkt` (the check only), `tests/lang-test.rkt`'s boundary case, `tools/build-mac-app.rkt` and `rackmac/smoke.rkt` (the smoke checks only), a build note | in a built app Matters and Tags are in `loaded-extensions`, and it refuses `(require rackmac/editor)` from an `ext/` file with the same message as a checkout; if a bundle cannot be built in the session, the piece says so and stops at the design | S, Opus | MOVE merged |
+| **BUDGET** | Extension time is attributed everywhere, not only for edits. Filters and listeners are already timed and a slow one named by its extension (`ext-transactions.rkt:30-34`). The same for hook functions now (`add-hook!` records the extension that added each one), and for command wraps and view-side callbacks when WRAP and VIEW-API land (each calls the one reporter). The reporter moves to a pure module below both, since `hook.rkt` is pure core and may not require the engine (LINT). No enforcement, no sandbox | `hook.rkt`, `text-engine/ext-transactions.rkt`, the new pure module holding the shared reporter, one new test | a test extension whose `after-save` hook sleeps 50 ms is named once in the log; `run-hook` with no slow function costs under 1 µs more per function (the median of many runs in the new test, so a loaded machine does not fail it) | S, Sonnet | MOVE merged |
 
 ### Wave 6: the command model (ARGS then WRAP, one after the other: both own `command.rkt`)
 
 | Piece | What | Owns | Done when | Size, model | Needs |
 |---|---|---|---|---|---|
-| **ARGS** | Commands take declared arguments. `(define-command (go-to-line [n (ask-number "Line")]) ...)`: each argument has a spec saying how to get it when a person runs the command: `ask-text`, `ask-number`, `ask-choice` (with `#:allow-new?`), `ask-file`, `ask-note`, `the-selection`. The palette and pickers fill them, in the palette's own row, never a second dialog. `(run-command 'go-to-line 12)` passes them and asks nothing. Record Actions stores the values, so a replay does not prompt. Tests answer through a parameter (`current-answers`), which closes PLATFORM §9.2 M4. The spec is data, so help and the palette can show "asks for: a line number". A design note first (in TEXT-ENGINE-DESIGN §7 or a short new doc): the spec forms, cancel, and what `#:when` sees | `command.rkt`, `record-actions.rkt`, `picker.rkt`, `ui/palette.rkt`, `api.rkt` (the new exports, with contracts), `tests/command-args-test.rkt` (new) | a nullary command behaves as before (the command tests pass unchanged); the new test runs a two-argument command three ways (palette with answers, `run-command` with values, a replayed recording) with no dialog; `ext/matters.rkt`'s Set Matter drops its own prompt parameter | L, Opus | wave 5 merged |
+| **ARGS** | Commands take declared arguments. `(define-command (go-to-line [n (ask-number "Line")]) ...)`: each argument has a spec saying how to get it when a person runs the command: `ask-text`, `ask-number`, `ask-choice` (with `#:allow-new?`), `ask-file`, `ask-note`, `the-selection`. The palette and pickers fill them, in the palette's own row, never a second dialog. `(run-command 'go-to-line 12)` passes them and asks nothing. Record Actions stores the values, so a replay does not prompt. Tests answer through a parameter (`current-answers`), which closes PLATFORM §9.2 M4. The spec is data, so help and the palette can show "asks for: a line number". A design note first (in TEXT-ENGINE-DESIGN §7 or a short new doc): the spec forms, cancel, and what `#:when` sees | `command.rkt`, `record-actions.rkt`, `picker.rkt`, `ui/palette.rkt`, `api.rkt` (the new exports, with contracts), `ext/matters.rkt` (Set Matter only), `tests/command-args-test.rkt` (new), `tests/command-prompt-lint-test.rkt` (new: R4's count, which no wave 4 piece made) | a nullary command behaves as before (the command tests pass unchanged); the new test runs a two-argument command three ways (palette with answers, `run-command` with values, a replayed recording) with no dialog; `ext/matters.rkt`'s Set Matter drops its own prompt parameter; R4 is printed | L, Opus | MOVE merged (MOVE rewrites `api.rkt`'s require of `code-colorers`); may run beside BUNDLE and BUDGET (no shared file) |
 | **WRAP** | Redefinition is deep, and wrapping is contained. (1) The function `define-command` binds calls the registry's current body, so a redefined command changes for direct callers too; a direct call still runs no hooks and records nothing, as now. (2) `(wrap-command! 'save (lambda (next . args) ...))` adds a wrap around one named command, with a priority; it is undone when its extension unloads (`owner.rkt`); a wrap that raises is reported and skipped, as hooks are; the command's help and Show Definition list its wraps and where each was written. Nothing else can be wrapped: edits already have filters and listeners, and wrapping arbitrary functions is the part of Emacs's advice that makes it unmaintainable | `command.rkt`, `api.rkt` (one export), `show-definition.rkt`, `tests/command-wrap-test.rkt` (new) | redefining a command in live eval changes what a direct caller runs; a wrap from an extension is gone after unload; a raising wrap leaves the command working; BUDGET names a slow wrap | M, Opus | ARGS merged |
 | **ARGS-SWEEP** | Built-in commands that open a prompt from their body move to argument specs, a few files per session, by the list R4's count gives | the command modules on that list | R4's test count reaches 0 or each survivor is named with a reason | M, Sonnet (may be two sessions) | ARGS merged; not beside wave 7 pieces that own the same files |
 
@@ -130,8 +130,8 @@ under about 300 changed lines, **M** one full session, **L** one session with a 
 | Piece | What | Owns | Done when | Size, model | Needs |
 |---|---|---|---|---|---|
 | **REGIONS** | A range of text can carry behaviour, not only looks. A decoration may name a keymap and actions (click, Command-click, hover, context-menu items). Key lookup becomes: regions at the caret (innermost first), minors, the Language chain, global. The two single-slot handlers in `view.rkt:123-134` become this registry. Proof inside the piece: the list keys lose their six hand-written fall-throughs (`md-lists.rkt`), because the keymap sits on list-item ranges and other text never sees it. A design note first: where the keymap lives (the decoration set's style, not each range), and cost (lookup only at the caret, from the structure field, never a scan) | `buffer.rkt` (`get-keymaps`), `input.rkt`, `text-engine/view.rkt` (the click and hover paths), `buffer-api.rkt` and `api.rkt` (the decoration style's new fields), `md-lists.rkt`, `tests/region-keymap-test.rkt` (new) | Enter, Tab and Shift+Tab behave as today in and out of a list (the existing list tests pass unchanged); the new test binds a key on a range from an extension and sees it only there; two extensions' Command-click handlers both run | L, Opus | wave 5 merged; not beside CURSORS (both own `view.rkt`) |
-| **VIEW-API** | What Markdown's view side uses goes into `rackmac/api`, with contracts and unload: replace kinds, widget kinds, gutter kinds, line styles, style sources, and state extensions for a document kind. **They follow the pattern edits already use** (`ext-transactions.rkt:6-10`): one dispatcher per registry is in every state from the start and consults the registry when it runs, so an extension loaded or unloaded while tabs are open (or after the files given at launch opened) takes effect at once, and a registry change asks the open views to lay out again. Every registration records an `owner.rkt` undo. BACKLOG's table is the list; nothing is exported that the table does not ask for. Drawing is through `ui/gfx.rkt` inside the rectangle the layout gives (owner's question 2) | `api.rkt`, `buffer-api.rkt`, `text-engine/view-kinds.rkt`, `text-engine/engine-extensions.rkt`, `tests/extension-view-api-test.rkt` (new), README's extension guide | an extension in the test registers a replace kind and a widget kind, they draw (checked by pixels, as `52f2d06` did), in a tab that was open before the extension loaded, and after unload that tab shows the text plain; CONTRACT-LIST passes with no new bare names | L, Opus | REGIONS merged |
-| **MD-LIB** | Markdown's pure library is public, so features and firms' extensions share it: one module (`rackmac/markdown-api.rkt`) that re-exports, with contracts, what BACKLOG shows the features take from `md-doc.rkt`, `markdown-lib.rkt`, `md-heading-state.rkt` and `rackmac-markdown/` (the note's parsed document, list and format edits, front matter read and write: PLATFORM §9.2 M2's open half). `eval.rkt`'s public list gains it. Libraries are not features: they stay in core and do not count in R1 | the new module, `eval.rkt` (the public list, one line), its test | `ext/matters.rkt` reads and sets `matter:` through it and drops its own 40-line reader | S, Sonnet | BACKLOG; wave 5 merged |
+| **VIEW-API** | What Markdown's view side uses goes into `rackmac/api`, with contracts and unload: replace kinds, widget kinds, gutter kinds, line styles, style sources, and state extensions for a document kind. **They follow the pattern edits already use** (`ext-transactions.rkt:6-10`): one dispatcher per registry is in every state from the start and consults the registry when it runs, so an extension loaded or unloaded while tabs are open (or after the files given at launch opened) takes effect at once, and a registry change asks the open views to lay out again. Every registration records an `owner.rkt` undo. BACKLOG's table is the list; nothing is exported that the table does not ask for. Drawing is through `ui/gfx.rkt` inside the rectangle the layout gives (owner's question 2). **Also, BACKLOG's gaps 1 and 3 (folded 2026-12-18):** (a) the text vocabulary a view extension needs, which nothing public gives today: making decorations (`decoration-spec`, `-from`, `-to`, a decoration set), state fields, reading a state's text (`editor-state-text`, `text-ref-string`, `text-length`, offset to line and back) and mapping a position through a transaction's changes (`changes-map-pos`). It goes in one new public module, `rackmac/text-api.rkt`, re-exporting `rackmac-text/` through `text-lib.rkt` with contracts, on `eval.rkt`'s public list: MD-LIB's twin for the text model. The list is what BACKLOG's table, re-run after R, shows the Markdown feature modules take from `text-lib.rkt` (before R: 17 identifiers for `md-engine-inline`, 72 across 15 feature modules), and no more. (b) `state-source-view?` leaves `md-engine-styles.rkt` (MD-3's) for the engine core and becomes a public state read, so MD-1 and MD-3's folds read it without requiring MD-3's module. If (a) is more than this piece can carry, the lead splits it into its own S piece before VIEW-API when writing the brief | `api.rkt`, `buffer-api.rkt`, `text-engine/view-kinds.rkt`, `text-engine/engine-extensions.rkt`, `rackmac/text-api.rkt` (new), `md-engine-styles.rkt` (moving `state-source-view?` out only), `eval.rkt` (the public list, one line), `tests/extension-view-api-test.rkt` (new), README's extension guide | an extension in the test registers a replace kind and a widget kind, they draw (checked by pixels, as `52f2d06` did), in a tab that was open before the extension loaded, and after unload that tab shows the text plain; it builds its decorations from `rackmac/text-api.rkt` alone; CONTRACT-LIST passes with no new bare names | L, Opus | REGIONS merged |
+| **MD-LIB** | Markdown's pure library is public, so features and firms' extensions share it: one module (`rackmac/markdown-api.rkt`) that re-exports, with contracts, what BACKLOG shows the features take from `md-doc.rkt`, `markdown-lib.rkt`, `md-heading-state.rkt` and `rackmac-markdown/` (the note's parsed document, list and format edits, front matter read and write: PLATFORM §9.2 M2's open half). `eval.rkt`'s public list gains it. Libraries are not features: they stay in core and do not count in R1. **Also, BACKLOG's gap 2 and its count (folded 2026-12-18):** `md-links.rkt`'s `link-target-at` and `resolve-link`, which no row named and MD-1 cannot leave without, and at least the 36 identifiers `md-engine-inline` takes from `markdown-lib.rkt` (the `block-*`, `inline-*` and `token-*` readers, the predicates, the `*-children` readers); the list comes from BACKLOG re-run after R. Six feature modules require `rackmac-markdown/main.rkt` by its own path (46 identifiers), which `eval.rkt` does not refuse: the brief says whether this module becomes the only door to it | the new module, `md-links.rkt` (only if a function must move to be re-exported), `eval.rkt` (the public list, one line), its test | `ext/matters.rkt` reads and sets `matter:` through it and drops its own 40-line reader; `md-engine-inline`'s uses of `markdown-lib.rkt` and `md-links.rkt` are all on it | S, perhaps M; Sonnet | BACKLOG; wave 5 merged |
 | **MD-1** | The pilot: checkboxes and links become a first-party extension that requires only `rackmac/api` and MD-LIB's module. `text-engine/md-engine-inline.rkt` and `md-links-open.rkt` become `rackmac/ext/markdown-inline.rkt`. Whatever it still cannot do through the API is added to BACKLOG's doc, not worked around | those two modules, the new `ext/` file, their tests | `eval.rkt`'s import check passes for it; the F3 inline tests pass; unloading it in a running app leaves `- [ ]` as text and reloading restores the boxes; R1 falls by two | M, Opus | VIEW-API, MD-LIB, BUNDLE merged |
 | **MD-2** | Lists, formatting commands, tables, the Markdown toolbar and the Language's own registration the same way (`md-lists`, `md-format`, `md-tables`, `md-toolbar`, `md-view-commands`, `document-kind.rkt`'s Markdown uses, `lang-markdown-engine.rkt` under R's name for it) | those modules and their `ext/` files | as MD-1; R1 falls by six | M, Sonnet | MD-1 merged |
 | **MD-3** | Folds, the Formatted styles and the view switch the same way (`md-engine-folds`, `md-engine-styles`, `md-engine-view`, `md-fold`, `md-view`). Styles are the hot path: measure a keystroke in a 300 KB note before and after | those modules and their `ext/` files | as MD-1; R1 for Markdown is 0 (BACKLOG's run: no Markdown feature module outside `ext/`); the keystroke is within 10% of before | L, Opus | MD-1 merged; beside MD-2 (different files) |
@@ -149,6 +149,11 @@ blocked by three gaps no row names.** The lead folds them into the rows before a
    Proposed: VIEW-API makes it a public state read.
 Also, MD-LIB must cover the 36 identifiers `md-engine-inline` takes from `markdown-lib.rkt`, and R1 is 56, not the
 "15 of 33" in §2 (that was the narrower count of modules requiring `editor`, `frame` or `buffer`).
+**Folded (2026-12-18, wave 5's lead):** gaps 1 and 3 are in VIEW-API's row (a public `rackmac/text-api.rkt`, and
+`state-source-view?` as a public state read), gap 2 and the 36 identifiers in MD-LIB's. MD-1's Needs are unchanged:
+VIEW-API and MD-LIB now carry what it lacked. BACKLOG also found the click and hover slots: `md-engine-folds` wraps
+`md-engine-inline`'s hover handler and works only because it requires it first; REGIONS' registry of handlers
+replaces both slots.
 
 ### Wave 8: on the surface, and closing (pieces side by side unless noted)
 
@@ -205,7 +210,16 @@ the rest about two weeks of sessions, not counting the owner's live checks.
   allow-list entries into new violations and R would have to edit wave 4's files. After R, the lead rebases LINT,
   BACKLOG and CONTRACT-LIST on R's names, regenerates their lists, and one sweep covers them. SEL-MODEL needed
   neither and merged at once (`509efde`).
-- Questions 2 to 8 do not touch wave 4 and stay open.
+- **Question 1, the rest: as recommended (2026-12-18, asked by wave 5's lead).** After U, R and G9: waves 5 and 6
+  first, then Focus beside wave 7; the chrome's steps and #577-#592 fit around them. A fix for lost text still comes
+  first.
+- **Question 4: Word's level (2026-12-18).** Command-click adds a caret or a selection, Find's "Select All Matches",
+  Escape returns to one. No ⌘D, no column selection, no add-caret-above keys. CURSORS stays in wave 8 as written.
+- **Question 5: in the palette (2026-12-18).** The palette stays open and its field becomes the prompt
+  ("Go to Line: "), one argument after another; Escape cancels the whole command; no separate dialog. ARGS builds it.
+- **Question 6: yes, after ARGS (2026-12-18).** Repeat (F4, ⌘Y) is a small follow-up once ARGS merges, outside this
+  plan's count. ARGS keeps the last command run and its values so Repeat is nearly free, and builds no Repeat command.
+- Questions 2, 3, 7 and 8 stay open: 2 before VIEW-API's brief, 3 before VERSIONS, 7 before MD-1, 8 before DOCS.
 
 1. **May this plan start, may wave 4 run beside U, R and G9, and where does it rank?** Recommended: yes for wave 4
    (new files and `rackmac-text/`; the lead times the two lint tests around R, §3), and the rest when wave 3 is
@@ -281,7 +295,7 @@ Not checked: R3's and R4's counts one by one (wave 4's tests produce them); whet
 part of SEL-MODEL; whether any session other than those in TRACKS edits `rackmac-text/`; what the
 `md-hide-markup` worktree owns; anything inside `Rackmac.app`; launch time. No test was run for this plan.
 
-## 9. Status and next steps (wave 4's lead, 2026-12-18)
+## 9. Status and next steps (wave 4's lead, then wave 5's, 2026-12-18)
 
 **Wave 4 is built; one piece is merged.** Each branch was reviewed and its check rerun by the lead.
 
@@ -297,12 +311,164 @@ each merge after the first conflicts on the table: keep both sides' rows. LINT's
 reaching `frame` and `picker`, `document.rkt` reaching `theme` and `input`) go to CONTRACTS' or DOCS' list in wave 8,
 or to a new row, when LINT merges.
 
-**Next, in order (the next lead):**
-1. **Before R merges:** fold §4's three BACKLOG gaps into VIEW-API's and MD-LIB's rows; write the briefs for wave 5
-   (MOVE, BUNDLE, BUDGET) and wave 6's ARGS, as PLAN-2026-12-13's "The briefs" do; ask the owner the open part of
-   question 1 (the order against Focus and the chrome), and questions 4 to 6, which ARGS and CURSORS need.
-2. **When R merges:** rebase LINT (and BACKLOG on it) and CONTRACT-LIST on `main`; regenerate the allow-list and the
-   bare list; re-run BACKLOG and commit its doc; one sweep; the owner's yes; merge.
-3. **Then:** MOVE alone (it rewrites requires, as U did), then BUNDLE and BUDGET side by side; ARGS in parallel with
-   wave 5 if its files do not overlap (ARGS owns `command.rkt`, `picker.rkt`, `ui/palette.rkt`).
-Wave 3's U, R and G9 are the wave 3 lead's (TRACKS "Start here"); this plan waits on them and does not run them.
+**Wave 5's lead (from 2026-12-18): done before R.** BACKLOG's three gaps
+are folded into VIEW-API's and MD-LIB's rows (§4, after wave 7's table). The briefs for MOVE, BUNDLE, BUDGET and ARGS
+are §10. The owner answered question 1's rest and questions 4 to 6, all as recommended (§6). Reading the code for
+the briefs corrected four rows. MOVE's targets are now exact; it edits `api.rkt`'s require and adds `code/` to LINT's
+formats pattern; its done-when is "13 MOVE entries gone", since `document.rkt`'s `theme` and `input` entries are
+nobody's. BUNDLE uses the existing `tools/build-mac-app.rkt`. BUDGET's reporter moves to a pure module. ARGS owns
+`ext/matters.rkt` and R4's test, and it needs MOVE merged, because MOVE edits `api.rkt`.
+
+**Next, in order:**
+1. **When R merges** (the wave 3 lead runs U, R and G9, not this plan; watch TRACKS and `git log main`):
+   - Rebase `claude/wave4-lint-e6bf2c` (`8c0d52d`), `claude/wave4-backlog-65dde9` (`5f6352d`, stacked on LINT)
+     and `claude/wave4-contract-list-043758` (`633d9c0`) onto `main`.
+   - Regenerate LINT's allow-list and CONTRACT-LIST's bare list against R's names. Re-run
+     `racket tools/api-backlog.rkt` into `docs/EXTENSION-API-BACKLOG.md`.
+   - One sweep with the log gate, the owner's yes, merge. The four rows conflict as adjacent lines: keep both sides.
+   - LINT's 10 "no piece" entries get a row of their own. They are `.docx` and Docling reaching `frame`, `picker`,
+     the controls, `annotations` and `headings`; `document.rkt` reaching `theme` and `input`; and `index-facts` reaching
+     `headings`.
+   - Re-read §10's briefs against R's names before starting any of them.
+2. **Then, with the owner's yes:** MOVE alone. After it merges, BUNDLE, BUDGET and ARGS side by side, each in its own
+   worktree. The lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge.
+3. **After ARGS:** WRAP; Repeat as a small follow-up (§6, question 6); ARGS-SWEEP by R4's list. Focus starts beside
+   wave 7 (question 1).
+
+## 10. The briefs for wave 5 and ARGS (written 2026-12-18, before R)
+
+**For every piece.** File names and line numbers here are as of `ce131c9`, before U and R. Re-read every file
+named after R merges, and grep, never trust a count below. Start from `main` in your own worktree. Read §1, your row
+in §4, and PLAN-2026-12-13's "The briefs" (its line-90 section and the wave 3 paragraph after its Wave 3 table). Those
+mean:
+- Compile everything first: `raco make -j 4 rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt tools/*.rkt tests/*.rkt`.
+- Run **only** the test files your piece touches or that exercise its files, one way:
+  `racket tools/sweep.rkt --log <a folder of your own> <files>`. A LOG result is a failure. Never run the full sweep.
+- Ask the lead before editing a file outside your row's Owns.
+- Before you hand back, write an As-built note in your row of §4.
+- Leave `<piece>-handover.md` in the lead's notes folder: branch, commits, the tests you ran and their results, what
+  you did not do.
+- Do not merge, push or delete branches.
+Owner's standing rules that touch these pieces:
+- No Emacs names, keys or presets in anything a person sees.
+- Modern macOS, Windows and Office shortcuts.
+- Own controls drawn with `racket/draw`.
+- macOS-only calls only in the modules `tests/platform-lint-test.rkt` lists.
+- Releases stay v0.x.
+
+- **MOVE (M, Sonnet; alone: nothing else running in `rackmac/`).** Format code leaves the engine's directory by
+  a script, with no change in behaviour.
+  - **Read first:**
+    - LINT's `tools/layers.rkt`: `layer-of`, the formats pattern, `engine-format-rx`.
+    - The allow-list in `tests/layer-lint-test.rkt`.
+    - R's renaming script in `tools/`, as the model for yours.
+    - The three upward requires: `text-engine/document.rkt`'s `message` (its three calls), `md-engine-inline.rkt`'s
+      `all-buffers` (one call) and `docling-kinds.rkt`'s `current-buffer`.
+  - **Do:**
+    - Write `tools/move-formats.rkt`. It `git mv`s each file to the target in the row. It rewrites every relative
+      require that names a moved file, across `rackmac/`, `ext/`, `tests/` and `tools/`, `api.rkt` included. It also
+      rewrites the moved files' own requires of their old neighbours (`structure.rkt`, `view-kinds.rkt`,
+      `document.rkt`, `engine-extensions.rkt` …). Running it a second time changes nothing.
+    - Delete the moved files' stale `compiled/` entries.
+    - Add `code/` to the formats pattern in `tools/layers.rkt`. The new places are then formats, which may require
+      the engine.
+    - Make `message` and `all-buffers` callbacks the engine holds, set once by the app (where `editor.rkt` is
+      instantiated). Their defaults must do something sensible with no app: log the message, and an empty list.
+    - Make `docling-kinds` take the tab from its caller.
+    - Delete the 13 MOVE entries from LINT's allow-list. The lint fails on any entry whose violation is gone.
+  - **Not:**
+    - No renames beyond the move.
+    - Do not touch the four `md-engine-*` beyond the one callback.
+    - No clean-ups on the way.
+  - **Done when:** the row's checks pass. Also `racket tools/move-formats.rkt` run again reports nothing to do,
+    and every test file that names a moved module passes. Before R there were about 40 of them: grep for the old
+    file names.
+- **BUNDLE (S, Opus; after MOVE, beside BUDGET and ARGS).** The boundary check works inside `Rackmac.app`.
+  - **Read first:**
+    - `tools/build-mac-app.rkt`'s header: it builds, and with `--smoke` runs the app headless.
+    - `rackmac/smoke.rkt`.
+    - `eval.rkt`'s "restricting what extensions may require", lines 150 to 240. In the bundle, `here` is `#f`, the
+      lists are empty, and every module passes.
+    - PLATFORM §9.2 M9.
+    - The boundary case in `tests/lang-test.rkt`.
+  - **Do:**
+    - Build in the background with `--work` inside your worktree, never in the shared checkout's `dist/`:
+      `racket tools/build-mac-app.rkt --work <worktree>/dist/build --smoke`.
+    - Add smoke checks: Matters and Tags are in `loaded-extensions`, and an `ext/`-style file that requires
+      `rackmac/editor` is refused.
+    - Find how resolved module names look inside the bundle: the names `raco exe` embeds. Make the check compare
+      by those names there, with the same error text as in a checkout. One code path for both is better than two.
+  - **Not:** no signing or notarizing (#20), and no change to what is embedded beyond what the check needs.
+  - **If a bundle cannot be built in the session:** write the design (what the names are, how the check would
+    read them) in the build note, and stop.
+- **BUDGET (S, Sonnet; after MOVE, beside BUNDLE and ARGS).** A slow hook function is named by its extension.
+  - **Read first:**
+    - `hook.rkt` (27 lines).
+    - `ext-transactions.rkt`'s reporting section: the reporter, the budget (4 ms), the report interval and the
+      once-per-interval throttle.
+    - `owner.rkt`'s `current-extension` and `extension-name`.
+    - Where `buffer-api.rkt` sets the reporter to send to the Activity log.
+  - **Do:**
+    - Move the reporter, budget and throttle into a new module headed "Pure (no GUI)" in `rackmac/`.
+      `ext-transactions.rkt` re-exports what its callers use, so no caller changes.
+    - In `add-hook!`, keep `(current-extension)` with each function.
+    - `run-hook` times each function that belongs to an extension and reports one over budget, once per
+      extension, hook and interval. Built-in hook functions are not timed.
+    - Say in the module's header that WRAP and VIEW-API call the same reporter.
+    - Write a new test. A test extension's `after-save` function sleeps 50 ms: it is named once over two saves. For
+      the overhead, time `run-hook` over many cheap functions against a plain loop with the same error handler,
+      take the median of many rounds, and allow under 1 µs a function.
+  - **Not:** no limit is enforced and nothing is stopped; filters and listeners behave as today.
+  - **Tests:** the new one, every test file that calls `run-hook` or `add-hook!`, the `extension-transactions`
+    and `launch-extensions` tests.
+- **ARGS (L, Opus; after MOVE, beside BUNDLE and BUDGET).** Commands take declared arguments. The owner's answers:
+  - Prompts live in the palette's own field ("Go to Line: "), one argument after another, and Escape cancels the
+    whole command (question 5). A command run from a key, a menu or the toolbar opens the palette in that state.
+  - Repeat comes after ARGS (question 6), so keep the last command run and its values. Build no Repeat command.
+
+  **Read first:**
+  - `command.rkt`: `define-command`'s expansion at lines 91 to 131, `run-command` at lines 161 to 170, and the
+    recorder hand-off.
+  - `record-actions.rkt`'s step format. Saved recordings (#123) are `write`n to a settings file, so the old
+    `'name` and `(extend-selection name)` steps must still read.
+  - `picker.rkt` and `ui/palette.rkt`.
+  - `ext/matters.rkt`'s `current-matter-prompt`, which uses `pick`, then the GUI's `get-text-from-user` for a new
+    name.
+  - PLATFORM §9.2 M4.
+  - DESIGN.md §5.1, which promised argument specs.
+
+  **Do:**
+  - **Design note first.** Write a short `docs/COMMAND-ARGS-DESIGN.md` and send it to the lead before the code.
+    It covers:
+    - the spec forms: `ask-text`, `ask-number`, `ask-choice` with `#:allow-new?`, `ask-file`, `ask-note`,
+      `the-selection`;
+    - how cancel unwinds: nothing runs and nothing is recorded;
+    - what `#:when` sees: no arguments, since it runs before any are asked for;
+    - how `(run-command 'name v …)` fills values given and asks for the rest;
+    - the new recording step, `(list 'run name v …)`, `write`-able, where `the-selection` is re-read at replay and
+      not stored;
+    - `current-answers`, the parameter tests answer through.
+  - **Then build it.** `define-command` with arguments binds a function of those arguments, so a direct call
+    `(go-to-line 12)` works, and nullary commands expand as today. Help and the palette show "asks for: a line
+    number" from the spec.
+  - **Exports.** `api.rkt` exports the specs, `run-command` with values, and `current-answers`, under contracts:
+    CONTRACT-LIST must not grow.
+  - **Matters.** Set Matter becomes
+    `(define-command (set-matter [name (ask-choice "Matter" … #:allow-new? #t)]) …)`. It loses
+    `current-matter-prompt` and its `racket/gui/base` import, and its test answers through `current-answers`.
+  - **R4.** Write `tests/command-prompt-lint-test.rkt`. It counts the calls of `pick`, `get-text-from-user`,
+    `get-file` and `get-choices-from-user` that sit inside a `define-command` body, in `rackmac/` and `ext/`. It
+    prints R4 and the list, and allows only today's list, which may only shrink. That list is ARGS-SWEEP's work.
+
+  **Not:**
+  - No Repeat command.
+  - No conversions beyond Set Matter (ARGS-SWEEP's).
+  - No wraps (WRAP's).
+  - No prefix or count arguments (§7).
+
+  **Tests:**
+  - the two new ones;
+  - every test file that defines or runs commands (grep `define-command` and `run-command` under `tests/`);
+  - the Record Actions, palette, picker and Matters tests;
+  - `extension-api`;
+  - CONTRACT-LIST.

@@ -9,9 +9,13 @@ owner, and how the sessions work together._
 - **Beyond Emacs, wave 4 built (2026-12-18, owner's start): `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9.** SEL-MODEL
   merged (`509efde`). LINT (R2 = 36), BACKLOG (R1 = 56, stacked on LINT) and CONTRACT-LIST (R3 = 58) are reviewed on
   their branches and **merge just after R** (the lead's call, §6). Waves 5 to 8 start from the `main` that has R's
-  names; its next lead folds BACKLOG's three MD-1 gaps into the plan and writes wave 5's and ARGS's briefs meanwhile.
-  Before wave 7's briefs, check which `md-engine-*` files the hide-markup session changed. Owner's open questions:
-  its §6; nothing merges without the owner's yes.
+  names. **Wave 5's lead (a side session of `local_df37695d…`) has done the pre-R part:** BACKLOG's three MD-1 gaps
+  are folded into VIEW-API's and MD-LIB's rows, the briefs for MOVE, BUNDLE, BUDGET and ARGS are the plan's §10, and
+  the owner answered question 1's rest and questions 4 to 6, all as recommended. The order after U, R and G9 is waves
+  5 and 6, then Focus beside wave 7 (§6). Next: wave 4's three branches merge after R; then MOVE alone; then BUNDLE,
+  BUDGET and ARGS side by side. MOVE also waits for the hide-markup branch, which edits `document.rkt`. Before wave
+  7's briefs, check which `md-engine-*` files the hide-markup session changed. Owner's open questions: §6's 2, 3, 7
+  and 8; nothing merges without the owner's yes.
 - **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),
   `a80a82c` (undo across Language switches, K's gaps; 195/195; pushed), `6323df6` (Markdown formatting gaps; all three
   swept together 195/195). Running: **Formatted view hides all markup** (`local_aab5594e…`, from `wave3/gaps-all`; the
