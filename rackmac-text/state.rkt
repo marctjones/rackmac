@@ -36,7 +36,8 @@
          transaction-with-selection
          apply-transaction state-dispatch state-dispatch/filtered state-filter
          set-property-effect remove-property-effect
-         history-extension history-field undo-transaction redo-transaction state-history)
+         history-extension history-field undo-transaction redo-transaction state-history
+         history-boundary-transaction)
 
 ;; ---- extensions -----------------------------------------------------------------------------------
 
@@ -244,6 +245,11 @@
   (and h2 (make-transaction s #:changes cs #:selection sel
                             #:effects (list (effect history-move-effect h2))
                             #:annotations (list (cons user-event-annotation event)))))
+
+;; A transaction that changes nothing but ends the step that may still take typing: the next edit is
+;; a step of its own, however soon it comes (the app's Language change: rackmac's set-kind!).
+(define (history-boundary-transaction s)
+  (make-transaction s #:effects (list (effect history-move-effect (state-history s)))))
 
 ;; A transaction that undoes the last step, or #f when there is none.
 (define (undo-transaction s) (move-transaction s history-undo 'undo))

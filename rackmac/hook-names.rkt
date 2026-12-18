@@ -38,6 +38,7 @@
     (annotations-changed (document) #t "a document's comments or suggestions changed")
     (panels-changed () #t "a panel was registered or removed")
     (window-activated () #t "the window came to the front")
+    (main-window-changed () #f "another main window became the current one: frame.rkt's main-* accessors answer for it now")
     (follow-link (buffer target) #t "a link was followed (target: what it points to)")
     (text-copied (document text) #t "text was copied (Clipboard History records it)")
     ;; how the core's parts talk to each other

@@ -61,10 +61,8 @@
   (check-equal? (face-of b) mono-face)
   (check-false (send b is-modified?) "restyling is not an edit"))
 
-;; ENGINE GAP (G6's mode-changed fallbacks): from a code engine Language to plain text, get-mode says plain
-;; text but the tab keeps the code engine document, so the view stays in the mono face.
-(gap-test-case "changing the Language back to plain text sets the prose face again"
-               "a code engine tab switched to plain text keeps its code document and font"
+;; The tab keeps its one engine document, re-pointed to plain text (engine-document%'s set-kind!).
+(test-case "changing the Language back to plain text sets the prose face again"
   (define b (fresh plain-text-engine-mode-name "(define x 1)\n"))
   (send b set-mode! racket-engine)
   (pump)
