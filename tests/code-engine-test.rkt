@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Code files in the text engine (E1, rackmac/lang-code-engine.rkt): a .rkt, a Scribble and a Pollen file
-;; open in the engine by default, in the engine Language that is a child of their text% one; coloring
+;; open in the engine, in the engine Language that is a child of their own; coloring
 ;; comes from the Language's colorer on the worker and, after any edits, equals a fresh coloring of the
 ;; whole text; the code commands (Toggle Comment, Indent, Run, Scribble's Enter) work through rackmac/api;
 ;; a Scratch Pad is the engine's; a read-only code tab refuses edits; and typing in a 5 MB file does not
@@ -17,7 +17,6 @@
          "../rackmac/lang-code-engine.rkt"
          (only-in "../rackmac/highlight.rkt" racket-token-key)
          (only-in "../rackmac/buffer.rkt" claimed-engine-mode large-file-threshold)
-         (only-in "../rackmac/settings.rkt" [setting-set! raw-setting-set!])
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks state-code-dirty
@@ -38,12 +37,8 @@
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path ini-example "../docs/examples/ini-language.rkt")
 
-;; on by default (engine-default); a `--text%` sweep turns the engine off, and this file tests it on
-(raw-setting-set! 'text-engine-code #t #:save? #f)
-(raw-setting-set! 'text-engine-markdown #t #:save? #f)
-(raw-setting-set! 'text-engine-plain-text #t #:save? #f)
-;; This file colors a 600 KB line and a 5 MB file, to measure the engine at sizes text% never colored;
-;; the app leaves files over the threshold uncolored on either editor (tests/files-test.rkt).
+;; This file colors a 600 KB line and a 5 MB file, to measure the engine at large sizes; the app leaves
+;; files over the threshold uncolored (tests/files-test.rkt).
 (large-file-threshold 100000000)
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
@@ -88,11 +83,7 @@
   (check-eq? (claimed-engine-mode (build-path dir "c.rkt") 'racket-mode) 'racket-engine-mode)
   (check-eq? (claimed-engine-mode (build-path dir "d.scrbl") 'scribble-mode) 'scribble-engine-mode)
   (check-eq? (claimed-engine-mode #f 'prog-mode) 'prog-engine-mode)
-  (check-false (claimed-engine-mode (build-path dir "x.docx") 'docx-mode))
-  (raw-setting-set! 'text-engine-code #f #:save? #f)
-  (check-false (claimed-engine-mode (build-path dir "c.rkt") 'racket-mode) "off: code stays on text%")
-  (check-eq? (claimed-engine-mode (build-path dir "n.md") 'markdown-mode) markdown-engine-mode-name)
-  (raw-setting-set! 'text-engine-code #t #:save? #f))
+  (check-false (claimed-engine-mode (build-path dir "x.docx") 'docx-mode)))
 
 (test-case "a .rkt file opens in the engine, a child of racket-mode, colored off the GUI thread"
   (define b (open! "a.rkt" sample))
@@ -101,7 +92,6 @@
   (check-not-false (memq 'racket-mode (chain b)) "a child: every gate on racket-mode and prog-mode applies")
   (check-not-false (memq 'prog-mode (chain b)))
   (check-equal? (mode-display-name 'racket-engine-mode) "Racket")
-  (check-equal? (mode-display-name 'racket-mode) "Racket (old editor)")
   (set-current-buffer! b)
   (check-eq? (active-kind) 'code)
   (check-false (buffer-word-wrap? b) "code is unwrapped, scrolled sideways")
@@ -172,7 +162,7 @@
   (define p (build-path dir "pad.rkt"))
   (parameterize ([choose-save-path (lambda (b dir) p)]) (run-command 'save-as))
   (check-equal? (file->string p) "(define z 3)\n")
-  (check-true (text-engine-buffer? b) "not moved back to the old editor")
+  (check-true (text-engine-buffer? b) "it stays in the engine")
   (check-eq? (send b get-mode) 'racket-engine-mode)
   (check-false (send b is-modified?))
   (wait-colored! b)
@@ -182,19 +172,6 @@
   (check-true (text-engine-buffer? b))
   (check-eq? (send b get-mode) 'scribble-engine-mode "the file's Language, in the engine")
   (check-equal? (text-of b) "(define z 3)\n")
-  (kill-buffer! b))
-
-(test-case "choosing an engine code Language for a text% tab moves its text into the engine"
-  (raw-setting-set! 'text-engine-code #f #:save? #f)
-  (define b (new-buffer! "old" #:mode 'racket-mode #:text "(define y 2)\n"))
-  (raw-setting-set! 'text-engine-code #t #:save? #f)
-  (check-false (text-engine-buffer? b))
-  (send b set-mode! 'racket-engine-mode)
-  (check-true (text-engine-buffer? b))
-  (check-equal? (text-of b) "(define y 2)\n")
-  (check-false (send b is-modified?))
-  (wait-colored! b)
-  (check-equal? (code-color-spans b) (fresh-racket-spans "(define y 2)\n"))
   (kill-buffer! b))
 
 (test-case "the Scratch Pad (a Racket tab the app makes) is the engine's and colored"
@@ -211,7 +188,7 @@
   (check-eq? (send b get-mode) 'scribble-engine-mode)
   (check-not-false (memq 'scribble-mode (chain b)))
   (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
-  (check-true (buffer-word-wrap? b) "Scribble wraps, as on text%")
+  (check-true (buffer-word-wrap? b) "Scribble wraps: it is mostly prose")
   (wait-colored! b)
   (check-equal? (code-color-spans b) (old-spans-of (scribble-spans text)))
   (replace-range! 0 0 "@section{One}\n" b)
@@ -313,11 +290,11 @@
   (check-equal? (code-color-spans b) (fresh-racket-spans " (define a 1)\n") "the line edited is colored")
   (kill-buffer! b))
 
-(test-case "a code Language colored by its own text% highlighter, with no colorer, opens on the engine uncolored"
+(test-case "a code Language colored by its own #:highlighter, with no colorer, opens on the engine uncolored"
   (register-mode! 'e1-highlighted-mode #:parent 'prog-mode #:highlighter (lambda (b) (void)))
   (check-not-false (code-engine-mode-of 'e1-highlighted-mode))
   (define b (new-buffer! "h" #:mode 'e1-highlighted-mode #:text "x\n"))
-  (check-true (text-engine-buffer? b) "never text% (#584)")
+  (check-true (text-engine-buffer? b) "in the engine (#584)")
   (check-eq? (send b get-mode) 'e1-highlighted-engine-mode)
   (wait-colored! b)
   (check-equal? (code-color-spans b) '())
@@ -382,11 +359,11 @@
     (load-extension!
      (write-ext! "highlighter-only.rkt"
                  '(define-mode old-colors-mode #:label "Old Colors" #:parent 'prog-mode #:files '("*.oldc")
-                    #:highlighter (lambda (b) (error "a text% highlighter never runs on the engine"))))))
+                    #:highlighter (lambda (b) (error "a #:highlighter never runs on the engine"))))))
   (define b1 (open! "a.oldc" "(one)\n"))
   (define b2 (open! "b.oldc" "(two)\n"))
   (for ([b (list b1 b2)])
-    (check-true (text-engine-buffer? b) "never text%")
+    (check-true (text-engine-buffer? b) "in the engine")
     (check-eq? (send b get-mode) 'old-colors-engine-mode)
     (wait-colored! b)
     (check-equal? (code-color-spans b) '()))
