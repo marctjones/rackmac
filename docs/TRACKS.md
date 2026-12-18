@@ -6,6 +6,12 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, stage 1 merged (2026-12-17, owner's yes; `main` at `e7d90a2`, not pushed):** T1 (`667d2f6`), #584
+  (`fcd6dac`) and T2 (`e7d90a2`) are in; their sessions are archived, branches and worktrees gone. Also in: generated
+  Markdown tabs are styled from the start (`5ad5e38`, the `'document-attached` hook) and two tests that passed only
+  through that bug (`c8706f6`). The merged tree equals the swept trial tree `24381fd`: 187 of 190 with the log gate,
+  the two corrected tests passing after, and `code-engine-test`'s "still coloring while we type" check failing on a
+  quiet machine (from E1; the lead makes it robust before K needs a quiet sweep). **Next: K0.**
 - **Wave 3, the owner's answers (2026-12-17):** a binary file opens no tab after the cut (a message); history comments
   may keep `text%` (done = no `text%` in code; G9 is the lint test only); a 15-minute live check (#577) before K
   merges; no per-view rework for splits in wave 3. **Done:** the Scratch Pad fix (`662b0e6`: it opened empty), the
