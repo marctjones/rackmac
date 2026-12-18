@@ -40,6 +40,7 @@
          (only-in "live-docs.rkt" each-live-doc!)
          (only-in "../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
+         hidden-spans                                ; the hidden markup's spans (tests, editing)
          ;; the fold, for tests against md-style.rkt's text% styles
          (struct-out fx) plain-fx apply-role stack->fx fx->text-style fx->mark-style
          markdown-style-marks
@@ -164,14 +165,198 @@
   (hash-ref! spec-cache roles
              (lambda () (let ([f (stack->fx roles)]) (cons (fx->text-style f) (fx->mark-style f))))))
 
+;; ---- hidden markup --------------------------------------------------------------------------------
+;; The Formatted view shows the rendered note: no Markdown markup (UI-DESIGN §2.2.1, decided
+;; 2026-12-18). The markup's characters stay in the text, styled with a hidden-style
+;; (view-kinds.rkt): no width, not drawn, the caret never stops strictly inside them. What is
+;; hidden, read from the parse's tokens and nodes, never from a scan of the text of its own:
+;;   inline    the delimiters of emphasis, strong, strikethrough and code spans; a link's or an
+;;             image's `[`, `](dest "title")` or `][label]`, an autolink's `<` `>`; a wiki link's
+;;             `[[`, `]]` and, with an alias, its `Target|`; backslash escapes; a hard break's
+;;             marker; an inline HTML comment
+;;   prefix    an ATX heading's `#`s and the spaces after them (and a closing `#` sequence); a
+;;             quote's `>` and one space; a bullet and the spaces after it (drawn as a bullet by the
+;;             indents' field below); the space after a task's checkbox; an indented code block's
+;;             indent
+;;   lines     (skip: the caret passes over the line) a code fence and its info string, a setext
+;;             underline, a thematic break (drawn as a rule), an HTML comment block, a link
+;;             reference definition
+;; A bullet and a list number are drawn in the margin by the indents' field (line-layout/painted).
+;; Kept visible: an entity (`&amp;`), a tag's `#`,
+;; front matter (folded, md-engine-folds.rkt), and tables (pipes and the delimiter row, in the
+;; table's mono face, as before: no grid layout yet).
+;; A span: (vector from to kind size), kind 'inline, 'prefix, 'line (skip) or 'rule (skip, drawn as
+;; a rule); size: a multiplier of the run's size for 'line (a thin row), else #f.
+(define thin-size 0.45)
+(define skip-kinds '(line rule))
+
+(define (block-kids b)
+  (cond [(md:document? b) (md:document-children b)]
+        [(md:block-quote? b) (md:block-quote-children b)]
+        [(md:list-block? b) (md:list-block-children b)]
+        [(md:list-item? b) (md:list-item-children b)]
+        [else '()]))
+
+;; The hidden spans of doc that meet [from, to), clipped to it, sorted and disjoint.
+(define (hidden-spans doc from to)
+  (define src (md:document-text doc))
+  (define n (string-length src))
+  (define acc '())
+  (define (add! a b kind [size #f])
+    (let ([a (max a from)] [b (min b to)])
+      (when (< a b) (set! acc (cons (vector a b kind size) acc)))))
+  (define (ls p) (let loop ([q p]) (if (and (> q 0) (not (char=? (string-ref src (sub1 q)) #\newline))) (loop (sub1 q)) q)))
+  (define (le p) (let loop ([q p]) (if (and (< q n) (not (char=? (string-ref src q) #\newline))) (loop (add1 q)) q)))
+  (define (spaces-after p) (let loop ([q p]) (if (and (< q n) (memv (string-ref src q) '(#\space #\tab))) (loop (add1 q)) q)))
+  (define (spaces-before p) (let loop ([q p]) (if (and (> q 0) (memv (string-ref src (sub1 q)) '(#\space #\tab))) (loop (sub1 q)) q)))
+  (define (line! p kind [size thin-size]) (add! (ls p) (le p) kind size))
+  (define (lines! a b kind)                 ; every line from the one holding a to the one holding b
+    (let loop ([p (ls a)])
+      (when (and (< p n) (<= p (max a (sub1 b))))
+        (line! p kind)
+        (loop (add1 (le p))))))
+  (define (meets? a b) (and (<= a to) (>= b from)))
+  (define (tok-hide! t)
+    (case (md:token-role t)
+      ;; (and the spaces before a marker: a nested item's indent is the indents' field's to draw)
+      [(heading-marker bullet ordered-marker) (add! (spaces-before (md:token-start t)) (spaces-after (md:token-end t)) 'prefix)]
+      [(quote-marker)
+       (add! (spaces-before (md:token-start t)) (if (and (< (md:token-end t) n) (char=? (string-ref src (md:token-end t)) #\space))
+                                    (add1 (md:token-end t))
+                                    (md:token-end t))
+             'prefix)]
+      [(task-marker)
+       (when (and (< (md:token-end t) n) (char=? (string-ref src (md:token-end t)) #\space))
+         (add! (md:token-end t) (add1 (md:token-end t)) 'prefix))]
+      [(setext-underline fence fence-info refdef-label refdef-dest refdef-title) (line! (md:token-start t) 'line)]
+      [else (void)]))
+  (define (walk-block b)
+    (when (meets? (md:block-start b) (md:block-end b))
+      (cond
+        [(md:heading? b)
+         (define ts (md:block-tokens b))
+         (cond
+           [(md:heading-setext? b) (for-each tok-hide! ts)]
+           [else
+            (define marks (filter (lambda (t) (eq? (md:token-role t) 'heading-marker)) ts))
+            (when (pair? marks)
+              (define m0 (car marks))
+              (add! (md:token-start m0) (spaces-after (md:token-end m0)) 'prefix)
+              (for ([m (in-list (cdr marks))])          ; the closing sequence, and the spaces around it
+                (add! (spaces-before (md:token-start m)) (spaces-after (md:token-end m)) 'inline)))])
+         (walk-inlines (md:block-inlines b))]
+        [(md:paragraph? b) (walk-inlines (md:block-inlines b))]
+        [(md:code-block? b)
+         (for-each tok-hide! (md:block-tokens b))
+         ;; the indent before each content line (an indented block's four spaces, a fenced block's
+         ;; in a list item), from its line's start or its quote markers
+         (for ([l (in-list (md:code-block-lines b))])
+           (define cs (car l))
+           (define a (spaces-before cs))
+           (when (< a cs) (add! a cs 'prefix)))]
+        [(md:thematic-break? b) (add! (ls (md:block-start b)) (le (md:block-start b)) 'rule 1.0)]
+        [(md:html-block? b)
+         (when (regexp-match? #px"^\\s*<!--" src (md:block-start b) (min n (+ 8 (md:block-start b))))
+           (lines! (md:block-start b) (md:block-end b) 'line))]
+        [(md:link-ref-def? b) (lines! (md:block-start b) (md:block-end b) 'line)]
+        [(or (md:table? b) (md:front-matter? b)) (void)]
+        [else
+         (for-each tok-hide! (md:block-tokens b))
+         (for-each walk-block (block-kids b))])))
+  (define (hide-tokens! x) (for ([t (in-list (md:inline-tokens x))]) (add! (md:token-start t) (md:token-end t) 'inline)))
+  (define (walk-inlines xs) (for-each walk-inline xs))
+  (define (walk-inline x)
+    (when (meets? (md:inline-start x) (md:inline-end x))
+      (cond
+        [(or (md:emph? x) (md:strong? x) (md:strike? x))
+         (hide-tokens! x)
+         (walk-inlines (cond [(md:emph? x) (md:emph-children x)] [(md:strong? x) (md:strong-children x)] [else (md:strike-children x)]))]
+        [(md:code-span? x) (hide-tokens! x)]
+        [(or (md:link? x) (md:image? x))
+         (define kids (if (md:link? x) (md:link-children x) (md:image-children x)))
+         (define kind (if (md:link? x) (md:link-kind x) (md:image-kind x)))
+         (cond
+           [(eq? kind 'literal) (void)]
+           [(or (eq? kind 'autolink) (null? kids)) (hide-tokens! x)]
+           [else
+            (add! (md:inline-start x) (md:inline-start (car kids)) 'inline)
+            (add! (md:inline-end (last kids)) (md:inline-end x) 'inline)
+            (walk-inlines kids)])]
+        [(md:wiki-link? x)
+         (define pipe (for/first ([t (in-list (md:inline-tokens x))] #:when (eq? (md:token-role t) 'wiki-pipe)) t))
+         (if pipe
+             (begin (add! (md:inline-start x) (md:token-end pipe) 'inline)
+                    (for ([t (in-list (md:inline-tokens x))] #:when (eq? (md:token-role t) 'wiki-close))
+                      (add! (md:token-start t) (md:token-end t) 'inline)))
+             (hide-tokens! x))]
+        [(md:raw-html? x)
+         (when (regexp-match? #rx"^<!--" src (md:inline-start x) (md:inline-end x))
+           (add! (md:inline-start x) (md:inline-end x) 'inline))]
+        [(md:hard-break? x)
+         ;; the marker: a backslash, or the spaces before the line break
+         (for ([t (in-list (md:inline-tokens x))]) (add! (md:token-start t) (md:token-end t) 'inline))]
+        [(md:text? x)
+         (for ([t (in-list (md:inline-tokens x))] #:when (eq? (md:token-role t) 'escape))
+           (add! (md:token-start t) (md:token-end t) 'inline))]
+        [else (void)])))
+  (for-each walk-block (md:document-children doc))
+  (merge-hidden (sort acc < #:key (lambda (v) (vector-ref v 0)))))
+
+;; Sorted spans made disjoint: where two overlap or meet, a skip line's span wins (the whole line is
+;; one), else they join (the earlier's kind).
+(define (merge-hidden vs)
+  (reverse
+   (for/fold ([out '()]) ([v (in-list vs)])
+     (cond
+       [(and (pair? out) (< (vector-ref v 0) (vector-ref (car out) 1)))
+        (define o (car out))
+        (define skip? (memq (vector-ref v 2) skip-kinds))
+        (cons (vector (vector-ref o 0) (max (vector-ref o 1) (vector-ref v 1))
+                      (if skip? (vector-ref v 2) (vector-ref o 2)) (if skip? (vector-ref v 3) (vector-ref o 3)))
+              (cdr out))]
+       [else (cons v out)]))))
+
+;; The text-style of hidden characters whose run has roles: the run's own size, weight, slant and
+;; face (so a heading's row keeps its height), times the span's size for a thin line.
+(define hidden-cache (make-hash))
+(define (hidden-spec roles kind size)
+  (hash-ref! hidden-cache (list roles kind size)
+             (lambda ()
+               (define f (stack->fx (remq* '(markup) roles)))
+               (hidden-style (* (fx-size f) (or size 1.0)) (fx-bold? f) (fx-italic? f) (fx-face f) #f
+                             (and (memq kind skip-kinds) #t)))))
+
+;; runs cut at the hidden spans' edges: a list of (cons run span-or-#f).
+(define (runs-with-hidden runs spans)
+  (let loop ([rs runs] [sp spans] [acc '()])
+    (cond
+      [(null? rs) (reverse acc)]
+      [else
+       (define r (car rs))
+       (define s (md:run-start r)) (define e (md:run-end r))
+       (define sp* (let skip ([sp sp]) (if (and (pair? sp) (<= (vector-ref (car sp) 1) s)) (skip (cdr sp)) sp)))
+       (define (cut a b) (md:run a b (md:run-roles r) (md:run-node r)))
+       (cond
+         [(or (null? sp*) (<= e (vector-ref (car sp*) 0))) (loop (cdr rs) sp* (cons (cons r #f) acc))]
+         [else
+          (define h (car sp*))
+          (define hs (vector-ref h 0)) (define he (vector-ref h 1))
+          (cond
+            [(< s hs) (loop (list* (cut s hs) (cut hs e) (cdr rs)) sp* acc)]
+            [(> e he) (loop (list* (cut s he) (cut he e) (cdr rs)) sp* acc)]
+            [else (loop (cdr rs) sp* (cons (cons r h) acc))])])])))
+
 ;; The Formatted marks of doc over [from, to): adjacent runs with the same spec are one mark.
 (define (markdown-style-marks doc from to)
   (define runs (with-table-roles (md:style-runs doc #:start from #:end to) (table-spans doc from to)))
   ;; open text mark and open mark-style mark: (vector start end spec) or #f
   (define-values (acc t m)
-    (for/fold ([acc '()] [t #f] [m #f]) ([r (in-list runs)])
+    (for/fold ([acc '()] [t #f] [m #f]) ([rh (in-list (runs-with-hidden runs (hidden-spans doc from to)))])
+      (define r (car rh)) (define h (cdr rh))
       (define roles (resolved-roles r))
-      (define sp (if (null? roles) '(#f . #f) (specs-of roles)))
+      (define sp (cond [h (cons (hidden-spec roles (vector-ref h 2) (vector-ref h 3)) #f)]
+                       [(null? roles) '(#f . #f)]
+                       [else (specs-of roles)]))
       (define s (md:run-start r)) (define e (md:run-end r))
       (define (step acc open spec)
         (cond
@@ -264,7 +449,7 @@
        (dispatch! (make-transaction s))))))
 (add-hook! 'document-styles-changed
            (lambda _
-             (hash-clear! spec-cache) (hash-clear! build-memo)
+             (hash-clear! spec-cache) (hash-clear! hidden-cache) (hash-clear! build-memo)
              (each-open-note! (lambda (s) (make-transaction s #:effects (list (effect md-restyle-effect #t)))))))
 (add-hook! 'setting-changed
            (lambda (name . _)
@@ -404,18 +589,23 @@
         (keyword-apply register '(#:kinds) '((mark)) (list 'md-styles md-styles-dirty))
         (register 'md-styles md-styles-dirty))))
 
-;; ---- list and quote indents --------------------------------------------------------------------
-;; The Formatted view's paragraph margins (UI-DESIGN §2.2, md-style.rkt's indent-step and hang-indent,
-;; as the earlier editor set them with set-paragraph-margins): every line of a block inside quotes and
-;; list items is indented indent-step px per level; the line holding a list item's marker starts
-;; hang-indent px further left, so the marker sits in the margin and the rows it wraps to align with
-;; the text after it. One `line` decoration (view-kinds.rkt's line-layout/px) per such line, at its
-;; start, in a field of their own, declared line-layouts only (view-kinds.rkt's #:kinds), which the
-;; layout looks up a line at a time rather than gathering them all after every edit. Kept as the marks are: mapped through an edit, read again
-;; over the lines of the change report's ranges and blocks (each block's "paragraph layout (margins,
-;; kind, depth, marker)", rackmac-markdown's parser.rkt). Nothing in Markdown Source.
+;; ---- list and quote indents, markers, quote rules, code boxes, rules --------------------------------
+;; The Formatted view's paragraph margins (UI-DESIGN §2.2): every line of a block inside quotes and
+;; list items is indented indent-step px per level. The markup is hidden (above), so what it showed
+;; is drawn (view-kinds.rkt's line-layout/painted): a list item's bullet (•, ◦, ▪ by list level) or
+;; number (as written: `3.`, `2)`) right-aligned in the margin left of its first line, whose text
+;; starts where the rows it wraps to start; a task item's checkbox hangs there instead (indent less
+;; its width, hang its width); a quote's rule left of its lines, one per quote level; a code block's
+;; box (`line-highlight` from its indent to the wrap width, fence lines included: they are thin
+;; rows); a thematic break's rule. One `line` decoration per such line, at its start, in a field of
+;; their own, declared line-layouts only (view-kinds.rkt's #:kinds), which the layout looks up a line
+;; at a time rather than gathering them all after every edit. Kept as the marks are: mapped through
+;; an edit, read again over the lines of the change report's ranges and blocks. Nothing in Source.
 (define indent-step 24)
-(define hang-indent 16)
+(define hang-indent 16)            ; (the old de-emphasized marker's hang; kept for reference)
+(define checkbox-hang 19)          ; md-engine-inline.rkt's box and gap
+(define rule-x 6)                  ; a quote's rule, from the quote's own indent
+(define bullets #("•" "◦" "▪"))
 
 ;; The indents of the lines that start in [from, to], of doc over text t. Blocks are matched by the
 ;; whole lines from the one holding `from` to the one holding `to` (a region may end at a line's start,
@@ -423,31 +613,54 @@
 (define (indent-decorations doc t from to)
   (define line-from (text-line->offset t (text-offset->line t from)))
   (define line-to (text-line-end t (text-offset->line t to)))
+  (define src (md:document-text doc))
   (define (meets? b) (and (<= (md:block-start b) line-to) (>= (md:block-end b) line-from)))
   (define acc '())
-  (define (line! pos indent hang)
-    (when (<= from pos to) (set! acc (cons (decoration-line pos (line-layout/px indent hang 'left)) acc))))
-  ;; a leaf at depth d (quotes and items around it); item: the list item it is the first block of, or #f
-  (define (leaf! b depth item)
-    (when (> depth 0)
+  (define (line! pos spec)
+    (when (<= from pos to) (set! acc (cons (decoration-line pos spec) acc))))
+  ;; a leaf at depth d (quotes and items around it); rules: the quotes' rules' x; item: the list
+  ;; item it is the first block of, or #f, with its marker (a string, 'task or #f)
+  (define (leaf! b depth rules item marker)
+    (define band (and (md:code-block? b) 'line-highlight))
+    (define hr? (md:thematic-break? b))
+    (when (or (> depth 0) band hr?)
       (define left (* indent-step depth))
       (define l0 (text-offset->line t (md:block-start b)))
       (define marker-line (and item (text-offset->line t (md:block-start item))))
-      (for ([l (in-range (max l0 (text-offset->line t from)) (add1 (min (text-offset->line t (md:block-end b)) (text-offset->line t to))))])
-        (if (eqv? l marker-line)
-            (line! (text-line->offset t l) (max 0 (- left hang-indent)) hang-indent)
-            (line! (text-line->offset t l) left 0)))))
-  (let walk ([bs (md:document-children doc)] [depth 0] [item #f])
+      ;; an indented code block's box ends at its last line of code (its span holds the blank lines after)
+      (define l1 (if (and band (not (md:code-block-fenced? b)) (pair? (md:code-block-lines b)))
+                     (text-offset->line t (car (last (md:code-block-lines b))))
+                     (text-offset->line t (md:block-end b))))
+      (for ([l (in-range (max l0 (text-offset->line t from)) (add1 (min l1 (text-offset->line t to))))])
+        (define pos (text-line->offset t l))
+        (define first? (eqv? l marker-line))
+        (line! pos
+               (cond
+                 [(and first? (eq? marker 'task))
+                  (line-layout/painted (max 0 (- left checkbox-hang)) checkbox-hang 'left #f rules band hr?)]
+                 [else (line-layout/painted left 0 'left (and first? marker) rules band hr?)])))))
+  (define (item-marker item level)
+    (cond
+      [(md:list-item-task item) 'task]
+      [else
+       (define t (for/first ([k (in-list (md:block-tokens item))] #:when (memq (md:token-role k) '(bullet ordered-marker))) k))
+       (cond
+         [(not t) #f]
+         [(eq? (md:token-role t) 'bullet) (vector-ref bullets (min 2 level))]
+         [else (substring src (md:token-start t) (md:token-end t))])]))
+  (let walk ([bs (md:document-children doc)] [depth 0] [rules '()] [level 0] [item #f] [marker #f])
     (for ([b (in-list bs)] [i (in-naturals)] #:when (meets? b))
       (define first-of (and (= i 0) item))
       (cond
-        [(md:block-quote? b) (walk (md:block-quote-children b) (add1 depth) #f)]
-        [(md:list-block? b) (walk (md:list-block-children b) depth #f)]
+        [(md:block-quote? b)
+         (walk (md:block-quote-children b) (add1 depth) (append rules (list (+ rule-x (* indent-step depth)))) level #f #f)]
+        [(md:list-block? b) (walk (md:list-block-children b) depth rules level #f #f)]
         [(md:list-item? b)
+         (define m (item-marker b level))
          (if (null? (md:list-item-children b))
-             (leaf! b (add1 depth) b)             ; an empty item: its marker hangs as any item's
-             (walk (md:list-item-children b) (add1 depth) b))]
-        [else (leaf! b depth first-of)])))
+             (leaf! b (add1 depth) rules b m)             ; an empty item: its marker as any item's
+             (walk (md:list-item-children b) (add1 depth) rules (add1 level) b m))]
+        [else (leaf! b depth rules first-of (and first-of marker))])))
   (reverse acc))
 
 (define md-indents-field

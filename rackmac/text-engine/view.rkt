@@ -34,6 +34,7 @@
 ;; so the view never names a command.
 (require racket/class racket/gui/base racket/list racket/file racket/string
          "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
+         "caret-stops.rkt"
          (only-in "spell-marks.rkt" spell-marks-extension)
          (only-in "live-docs.rkt" register-live-doc!)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
@@ -45,6 +46,7 @@
          view-command-click-handler set-view-command-click-handler!
          view-hover-handler set-view-hover-handler!   ; F0b, for F3's links and checkboxes
          view-clipboard-writer view-clipboard-reader word-boundary
+         view-delete-planner set-view-delete-planner!
          prose-line-spacing code-line-spacing
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
          spell-marks-extension)
@@ -80,13 +82,24 @@
         (state-dispatch/filtered old tr)
         (values #f #f)))
   (define new
-    (let ([sel (and n (outside-replaces old n))])
-      (if sel (state-dispatch n (make-transaction n #:selection sel)) n)))
+    (let* ([sel (and n (outside-replaces old n))]
+           [n1 (if sel (state-dispatch n (make-transaction n #:selection sel)) n)]
+           [sel2 (and n1 (outside-hidden n1))])
+      (if sel2 (state-dispatch n1 (make-transaction n1 #:selection sel2)) n1)))
   (when new
     (set-shared-doc-state! d new)
     (for ([v (in-list (shared-doc-views d))]) (send v doc-changed! old new tr*))
     (for ([w (in-list (shared-doc-watchers d))]) (w old new tr*)))
   new)
+
+;; The selection of s with each end that lies strictly inside hidden characters (Markdown's hidden
+;; markup, caret-stops.rkt) moved to its stop, or #f when neither does.
+(define (outside-hidden s)
+  (define m (selection-main (editor-state-selection s)))
+  (define a (sel-range-anchor m)) (define h (sel-range-head m))
+  (define a* (caret-inside-stop s a))
+  (define h* (if (= a h) a* (caret-inside-stop s h)))
+  (and (or a* h*) (selection-single (or a* a) (or h* h))))
 
 ;; The selection of new moved out of any replaced range it ends inside, or #f when it ends in none.
 ;; Each end goes to the edge it was moving toward: a caret moving right (from old's caret) to the
@@ -148,6 +161,17 @@
 (define (context-click-event? e)
   (or (send e button-down? 'right)
       (and (eq? (system-type 'os) 'macosx) (send e button-down? 'left) (send e get-control-down))))
+
+;; Editing where markup is hidden (Markdown's Formatted view): a planner, set by the feature that
+;; hides it (md-engine-edit.rkt), asked before the view deletes or types:
+;;   (planner state op from to str) -> (cons edits caret), or #f to let the view do it as usual
+;;   op   'backward / 'forward   Backspace / Delete of one character at the caret `from` (= to)
+;;        'range                 deleting [from, to) (a selection, a word, to the line's start)
+;;        'insert                typing str over [from, to)
+;;   edits a list of (list from to string) in state's coordinates; caret the caret after them.
+(define delete-planner #f)
+(define (view-delete-planner) delete-planner)
+(define (set-view-delete-planner! f) (set! delete-planner f))
 
 ;; The clipboard, as parameters so tests never touch the system's.
 (define view-clipboard-writer
@@ -219,9 +243,11 @@
 (define (layout-row-parts L r font [gutter-w 0])
   (define plain-dy (lay-text-dy L))
   (append
+   (painted-parts L r font)
    (margin-parts L r font gutter-w)
    (for*/list ([sg (in-list (row-segs r))]
                [p (in-list (cond
+                             [(eq? (seg-kind sg) 'hidden) '()]      ; hidden markup: not drawn
                              [(eq? (seg-kind sg) 'fold)
                               (define sp (seg-font sg))
                               (if (and sp (replace-kind-of sp))
@@ -241,6 +267,29 @@
          (let ([w (car ws)])
            (loop (cdr ws) (+ y (vector-ref w 2) widget-gap)
                  (cons (vector 'widget y (vector-ref w 1) (vector-ref w 2) (vector-ref w 0)) acc)))))))
+;; What a line-layout/painted draws on a row of its line (view-kinds.rkt): (vector 'band x w color)
+;; under the text (drawn first: under-part?), (vector 'vrule x) for each rule, (vector 'hrule x w),
+;; and on the line's first row (vector 'text x marker font 'text dy) for its marker.
+(define (painted-parts L r font)
+  (define-values (ll ls) (line-layout-at L (row-start r)))
+  (cond
+    [(not (line-layout/painted? ll)) '()]
+    [else
+     (define x (row-indent L ll ls ls))
+     (define right (max (+ x 40) (or (lay-wrap L) (+ x 600))))
+     (append
+      (let ([b (line-layout/painted-band ll)]) (if b (list (vector 'band x (- right x) b)) '()))
+      (for/list ([rx (in-list (line-layout/painted-rules ll))]) (vector 'vrule rx))
+      (if (line-layout/painted-hr? ll) (list (vector 'hrule x (- right x))) '())
+      (let ([m (line-layout/painted-marker ll)])
+        (if (and m (= (row-start r) ls))
+            (let* ([mw (text-width (measure-gfx) m font)]
+                   [dy (- (row-base r) (vector-ref (lay-font-metrics L font) 2))])
+              (list (vector 'text (- x mw marker-gap) m font 'text-2 dy)))
+            '())))]))
+(define marker-gap 6)
+(define (under-part? p) (and (vector? p) (eq? (vector-ref p 0) 'band)))
+
 ;; F0b: what a row's line decorations draw in the left margin (x < 0, from the text's left edge):
 ;; (vector 'gutter x w spec) for each gutter kind's spec, in the gutter column just left of the text,
 ;; and (vector 'label x string font color dy) for its line-styles' labels, joined, right-aligned left
@@ -282,6 +331,9 @@
           ((gutter-kind-draw (gutter-kind-of sp)) g sp (+ x (vector-ref p 1)) y (vector-ref p 2) lh (kind-ctx resource-dir font ink quiet))]
          [(label)
           (draw-text! g (vector-ref p 2) (+ x (vector-ref p 1)) (+ y (vector-ref p 5)) (vector-ref p 3) (token (vector-ref p 4)))]
+         [(band) (fill-rect! g (token (vector-ref p 3)) (+ x (vector-ref p 1)) y (vector-ref p 2) lh)]
+         [(vrule) (fill-rect! g (token 'stroke) (+ x (vector-ref p 1)) y 2 lh)]
+         [(hrule) (fill-rect! g (token 'stroke) (+ x (vector-ref p 1)) (+ y (quotient lh 2)) (vector-ref p 2) 1)]
          [(widget)
           (define sp (vector-ref p 4))
           (define k (widget-kind-of sp))
@@ -774,9 +826,11 @@
         (define y (+ (spec-y sp) (spec-above sp)))   ; the text band's top
         (define lh (spec-th sp))
         (define sel (spec-sel sp))
+        (define-values (under over) (partition under-part? (spec-parts sp)))
+        (unless (null? under) (draw-row-parts! g under x0 y lh ink quiet))   ; a code box, under all
         (paint-marks! g (spec-marks sp) x0 y lh)
         (when sel (fill-rect! g (token 'selection) (+ x0 (car sel)) y (- (cdr sel) (car sel)) lh))
-        (draw-row-parts! g (spec-parts sp) x0 y lh ink quiet)
+        (draw-row-parts! g over x0 y lh ink quiet)
         (paint-underlines! g (spec-marks sp) x0 y (spec-ul sp) (spec-th sp))
         (when (spec-caret sp) (fill-rect! g ink (+ x0 (spec-caret sp)) y 2 lh)))
       ;; the top inset stays the ground: rows scroll under it; so does the left one when scrolled
@@ -962,7 +1016,13 @@
     (define/public (insert-string! str #:event [event 'typing])
       (define m (main-range))
       (define from (sel-range-from m))
-      (dispatch! (list (list from (sel-range-to m) str)) (selection-cursor (+ from (string-length str))) #:event event))
+      (or (planned! 'insert from (sel-range-to m) str event)
+          (dispatch! (list (list from (sel-range-to m) str)) (selection-cursor (+ from (string-length str))) #:event event)))
+    ;; The planner's edits (view-delete-planner), dispatched: #f when it has none.
+    (define (planned! op from to str event)
+      (define plan (and delete-planner (delete-planner (shared-doc-state doc) op from to str)))
+      (and plan
+           (begin (dispatch! (car plan) (selection-cursor (cdr plan)) #:event event) #t)))
 
     (define/public (set-caret! pos)
       (set! goal-x #f)
@@ -997,7 +1057,10 @@
     (define/public (delete-selection!)
       (define m (main-range))
       (unless (sel-range-empty? m)
-        (dispatch! (list (list (sel-range-from m) (sel-range-to m) "")) (selection-cursor (sel-range-from m)) #:event 'delete)))
+        (delete-range! (sel-range-from m) (sel-range-to m))))
+    (define (delete-range! from to)
+      (or (planned! 'range from to "" 'delete)
+          (dispatch! (list (list from to "")) (selection-cursor from) #:event 'delete)))
 
     ;; Undo and Redo, through the state's history; #f when there is nothing to undo (or redo).
     (define/public (undo!)
@@ -1034,7 +1097,7 @@
                   (row-before L (row-start r) rows-cache))
               r)))
       (cond
-        [(not (eq? target r0)) (move-to! (row-pos-at L target x) extend?)]
+        [(not (eq? target r0)) (move-to! (caret-stop (view-state) (row-pos-at L target x) dir) extend?)]
         ;; already on the first (or last) row: to the start (or end), as text fields do
         [else (move-to! (if (> dir 0) (text-len) 0) extend?)])
       (set! goal-x x))
@@ -1057,38 +1120,69 @@
       (define (line-start p) (row-start (row-containing L p rows-cache)))
       (define (line-end p) (let ([r (row-containing L p rows-cache)])
                              (if (row-next r) (sub1 (row-next r)) len)))
+      ;; where the caret stops (caret-stops.rkt: hidden markup is passed over, never stopped in)
+      (define s (view-state))
+      (define (stop p dir) (caret-stop s p dir))
+      (define (char-step p dir)
+        (define q (move-char L p dir))
+        ;; a fold goes whole (move-char); otherwise one visible character
+        (if (and (not (= (abs (- q p)) 1)) (not (= q p))) q (visible-step s p dir)))
+      (define (word-step p dir)
+        (let loop ([q p] [n 0])
+          (define r (word-boundary t q dir))
+          (define st (stop r dir))
+          (if (and (= st p) (not (= r q)) (< n 50)) (loop r (add1 n)) st)))
       (unless (vertical? code) (set! goal-x #f))
       (define taken
         (case code
           [(left)
            (cond [(and (selected?) (not extend?) (eq? by 'char)) (set-caret! (sel-range-from m))]
-                 [else (move-to! (case by [(word) (word-boundary t c -1)] [(line) (line-start c)] [else (move-char L c -1)])
+                 [else (move-to! (case by [(word) (word-step c -1)] [(line) (stop (line-start c) 1)] [else (char-step c -1)])
                                  extend?)])
            #t]
           [(right)
            (cond [(and (selected?) (not extend?) (eq? by 'char)) (set-caret! (sel-range-to m))]
-                 [else (move-to! (case by [(word) (word-boundary t c 1)] [(line) (line-end c)] [else (move-char L c 1)])
+                 [else (move-to! (case by [(word) (word-step c 1)] [(line) (stop (line-end c) -1)] [else (char-step c 1)])
                                  extend?)])
            #t]
-          [(up) (if (eq? by 'line) (move-to! 0 extend?) (move-vertical! -1 extend?)) #t]
-          [(down) (if (eq? by 'line) (move-to! len extend?) (move-vertical! 1 extend?)) #t]
+          [(up) (if (eq? by 'line) (move-to! (stop 0 1) extend?) (move-vertical! -1 extend?)) #t]
+          [(down) (if (eq? by 'line) (move-to! (stop len -1) extend?) (move-vertical! 1 extend?)) #t]
           [(prior) (move-vertical! -1 extend? (page-rows)) #t]
           [(next) (move-vertical! 1 extend? (page-rows)) #t]
-          [(home) (move-to! (if (eq? by 'line) 0 (line-start c)) extend?) #t]
-          [(end) (move-to! (if (eq? by 'line) len (line-end c)) extend?) #t]
+          [(home) (move-to! (stop (if (eq? by 'line) 0 (line-start c)) 1) extend?) #t]
+          [(end) (move-to! (stop (if (eq? by 'line) len (line-end c)) -1) extend?) #t]
           [(#\backspace)
            (cond
              [(selected?) (delete-selection!)]
              [(> c 0)
-              (define p (case by [(word) (word-boundary t c -1)] [(line) (line-start c)] [else (move-char L c -1)]))  ; a fold goes whole
-              (dispatch! (list (list (min p c) c "")) (selection-cursor (min p c)) #:event 'delete)])
+              (case by
+                [(word line) (define p (if (eq? by 'word) (word-boundary t c -1) (line-start c)))
+                             (when (< p c) (delete-range! p c))]
+                [else
+                 (define q (move-char L c -1))       ; a fold goes whole
+                 (cond
+                   [(< (- c q) 1) (void)]
+                   [(> (- c q) 1) (dispatch! (list (list q c "")) (selection-cursor q) #:event 'delete)]
+                   [(planned! 'backward c c "" 'delete) (void)]
+                   [else
+                    ;; the visible character before the caret, never a hidden one
+                    (define p (visible-before s c))
+                    (when (>= p 0) (dispatch! (list (list p (add1 p) "")) (selection-cursor p) #:event 'delete))])])])
            #t]
           [(#\rubout #\nul delete)
            (cond
              [(selected?) (delete-selection!)]
              [(< c len)
-              (define p (if (eq? by 'word) (word-boundary t c 1) (move-char L c 1)))
-              (dispatch! (list (list c (max p c) "")) (selection-cursor c) #:event 'delete)])
+              (cond
+                [(eq? by 'word) (define p (word-boundary t c 1)) (when (> p c) (delete-range! c p))]
+                [else
+                 (define q (move-char L c 1))
+                 (cond
+                   [(> (- q c) 1) (dispatch! (list (list c q "")) (selection-cursor c) #:event 'delete)]
+                   [(planned! 'forward c c "" 'delete) (void)]
+                   [else
+                    (define p (visible-after s c))
+                    (when (< p len) (dispatch! (list (list p (add1 p) "")) (selection-cursor c) #:event 'delete))])])])
            #t]
           [(#\return #\newline numpad-enter) (insert-string! "\n") #t]
           [(wheel-up) (scroll-by! (* -3 (line-h))) #t]
@@ -1210,7 +1304,7 @@
                          (for/first ([s (in-list (row-segs r))]
                                      #:when (and (eq? (seg-kind s) 'fold) (<= (seg-x s) rx (+ (seg-x s) (seg-w s)))))
                            s)))
-         (values (row-pos-at L r rx) sg)]))
+         (values (caret-stop (view-state) (row-pos-at L r rx) 1) sg)]))
     ;; A click on a replaced range whose kind takes clicks (a checkbox, a fold's chip): its click
     ;; result (view-kinds.rkt), dispatched as one transaction. #t if it took the click.
     (define/public (click-replace! sg)

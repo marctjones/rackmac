@@ -20,6 +20,7 @@
          ;; Markdown in the engine (Phase 4, F0): kind 'markdown. One file per Wave F piece, each
          ;; required here once, so F1 to F3 never edit this list: styles F1, folds F2, inline F3
          "md-engine-styles.rkt" "md-engine-folds.rkt" "md-engine-inline.rkt"
+         "md-engine-edit.rkt"                ; editing where the Formatted view hides markup
          (only-in "view-kinds.rkt" set-style-mono-face!)
          ;; registers extensions' filters, listeners and fields (#547); a field set inside a group (#558)
          (only-in "ext-transactions.rkt" set-field-effect set-field-effect-field state-ext-field-value
@@ -515,7 +516,12 @@
       (define m (main))
       (unless (sel-range-empty? m)
         (copy extend? time)
-        (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut)))
+        ;; as the view deletes a selection: only what shows (Markdown's hidden markup stays whole)
+        (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'range (sel-range-from m) (sel-range-to m) ""))))
+        (if plan
+            (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                         #:annotations (list (cons user-event-annotation 'cut))))
+            (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut))))
     (define/public (paste . _)
       (define t ((view-clipboard-reader)))
       (when (and (string? t) (not (string=? t "")))
