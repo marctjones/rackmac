@@ -368,7 +368,7 @@ Owner's standing rules that touch these pieces:
 - macOS-only calls only in the modules `tests/platform-lint-test.rkt` lists.
 - Releases stay v0.x.
 
-- **MOVE (M, Sonnet; alone: nothing else running in `rackmac/`).** Format code leaves the engine's directory by
+- **MOVE (M, Sonnet; alone apart from HM2, which shares only `document.rkt`'s require block with it: §4's Needs).** Format code leaves the engine's directory by
   a script, with no change in behaviour.
   - **Read first:**
     - LINT's `tools/layers.rkt`: `layer-of`, the formats pattern, `engine-format-rx`.
