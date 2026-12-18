@@ -19,7 +19,7 @@
 (require racket/class racket/file racket/list racket/string
          "mode.rkt" "document-view.rkt" "table-document.rkt" "table-view.rkt" "table-codec.rkt"
          "hook.rkt" "command.rkt" "keymap.rkt" "editor.rkt" "status.rkt" "frame.rkt"
-         "fileio.rkt"
+         "fileio.rkt" (only-in "lang-plain-text.rkt" engine-new-tab! move-into-engine!)
          "text-engine/csv-structure.rkt"   ; registers this Language's structure provider (D5b part 1, #557)
          (only-in "document-kind.rkt" table-document?))
 (provide table-keymap table-too-large? table-edit-limit)
@@ -63,18 +63,15 @@
            (send b local-set! 'file-note note)
            (send b set-read-only! (and (table-too-large? bs)
                                        "This file is too large to edit in Rackmac. Sort, find and copy still work."))
-           (send b call-with-write-access (lambda () (send b erase)))
-           (attach-document! b d)
-           (send b lock #t)])])]))          ; the text is the document's: the tab's text% is never typed into
+           (attach-document! b d)])])]))
 
-;; The file as text in the tab (the line endings kept in the tab's `eol`, as for any text file).
+;; The file as text in the tab, a plain-text engine document (the line endings kept in the tab's `eol`,
+;; as for any text file). The tab stays in this Language: Save writes the text back (table-save).
 (define (show-as-text! b bs after)
   (define-values (text enc eol note) (decode-file bs))
+  (engine-new-tab! b text)
   (send b local-set! 'encoding enc)
   (send b local-set! 'eol eol)
-  (send b call-with-write-access
-        (lambda () (send b erase) (send b insert text 0) (send b set-position 0)))
-  (send b lock #f)
   (after b))
 
 (define (table-save b)
@@ -85,39 +82,24 @@
      ;; a file shown as text (a quote that never closes, a workbook): the text as it was read, as any text file
      (if (send b read-only-reason)
          (send b local-ref 'table-bytes #"")
-         (encode-text (send b document-text) (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n")))]))
+         (encode-text (send (buffer-document b) document-text)
+                      (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n")))]))
 
 ;; After a save the file on disk is what Rackmac wrote: the document is saved and its table says so.
 (add-hook! 'after-save
            (lambda (b)
              (define d (table-document-of b))
              (when d (send d note-saved!))))
-;; A tab marked modified from outside (a restore from a backup, recovery.rkt) makes its document say so too.
-(add-hook! 'buffer-modified-changed
-           (lambda (b)
-             (define d (table-document-of b))
-             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
 ;; The tab left this Language (Save As under another name, or another Language chosen) with the grid still
-;; attached: the text goes into the tab's text%, unlocked, with the modified state, and the document goes.
+;; attached: the text goes into a document of the new Language, with the modified state (not while a file
+;; is read: its codec replaces the document).
 (add-hook! 'mode-changed
            (lambda (b)
              (define d (table-document-of b))
-             (when (and d (not (eq? (send b get-mode) 'table-mode)))
-               (define text (send d document-text))
-               (define modified? (send d is-modified?))
+             (when (and d (not (eq? (send b get-mode) 'table-mode)) (not (send b loading-file?)))
                (send b local-set! 'eol (send d file-eol))   ; as a text file keeps it: its most common ending
-               (detach-document! b)
-               (send b call-with-write-access
-                     (lambda ()
-                       (send b begin-edit-sequence #f)
-                       (send b erase)
-                       (send b insert (regexp-replace* #rx"\r\n?" text "\n") 0)
-                       (send b end-edit-sequence)))
-               (unless (send b read-only-reason) (send b lock #f))
-               (send b clear-undos)
-               (send b set-position 0)
-               (send b set-modified modified?)
-               (run-hook 'buffers-changed))))
+               (move-into-engine! b (regexp-replace* #rx"\r\n?" (send d document-text) "\n")
+                                  #:modified? (send d is-modified?)))))
 
 ;; ---- the Table menu -------------------------------------------------------------------------------
 

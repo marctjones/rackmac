@@ -44,7 +44,7 @@
 (define (in-chain? sym [b (current-buffer)])
   (and (memq sym (map mode-name (mode-chain (mode-of b)))) #t))
 
-;; A Markdown note on either editor: text%'s markdown-mode, or the engine's (lang-markdown-engine.rkt).
+;; A Markdown note: the engine Language (lang-markdown-engine.rkt), or its old name, markdown-mode.
 (define (markdown-note? [b (current-buffer)])
   (and (document-open?) (memq (mode-of b) '(markdown-mode markdown-engine-mode)) #t))
 (define (docx-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docx-mode)))
@@ -107,7 +107,7 @@
 (define (editable-text-document?) (and (text-document?) (editable-document?)))
 
 ;; View > Zoom In, Out and Actual Size apply: the document draws its text at the app's text size
-;; (document.rkt's `zoom` capability: a text% tab, and the new engine's; G1).
+;; (document.rkt's `zoom` capability: the engine's documents; G1).
 (define (zoomable-document?) (and (document-open?) (document-supports? (current-document) 'zoom)))
 
 ;; Toggle Comment, Duplicate Line, Indent and the other code editor's line commands.

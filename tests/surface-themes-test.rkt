@@ -6,7 +6,7 @@
 ;; really switch when the theme does. The .docx page has its own test (docx-theme-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list
-         "../rackmac/theme.rkt" "../rackmac/md-style.rkt" "../rackmac/doc-style.rkt"
+         "../rackmac/theme.rkt" "../rackmac/text-engine/md-engine-styles.rkt" "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt" "../rackmac/doc-style.rkt"
          "../rackmac/ui/tokens.rkt")
 
 (define (hex-of c) (color->hex c))
@@ -53,8 +53,8 @@
 (test-case "notes: heading, link, quote and code styles are re-derived from the tokens when the theme switches"
   (for ([app '(light dark)])
     (set-theme! app)
-    (define (fg roles) (hex-of (send (markdown-style-for "Prose" roles) get-foreground)))
-    (define (bg roles) (hex-of (send (markdown-style-for "Prose" roles) get-background)))
+    (define (fg roles) (token-hex (text-style-color (fx->text-style (stack->fx roles))) app))
+    (define (bg roles) (token-hex (mark-style-background (fx->mark-style (stack->fx roles))) app))
     (check-equal? (fg '(heading-1)) (token-hex 'heading app) (format "~a heading" app))
     (check-equal? (fg '(link)) (token-hex 'accent app) (format "~a link" app))
     (check-equal? (fg '(quote)) (token-hex 'text-2 app) (format "~a quote" app))

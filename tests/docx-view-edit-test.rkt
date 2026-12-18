@@ -60,8 +60,7 @@
 (define (consistent?)
   (pump 3)
   (and (equal? (stored) (doc-text))
-       (equal? (buffer-text (current-buffer)) (doc-text))
-       (equal? (send (current-buffer) get-text) "")))
+       (equal? (buffer-text (current-buffer)) (doc-text))))   ; the tab holds no text of its own (wave 3, K)
 ;; the patched storage is what a fill from scratch would give
 (define (same-as-full-fill?)
   (define before (look))

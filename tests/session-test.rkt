@@ -63,6 +63,21 @@
   (check-equal? (send (current-buffer) get-name) "c.txt" "front tab was missing: the last one opened")
   (set! b (mk! lib1 "b.md" "bravo bravo bravo")))
 
+;; K2 review, finding 2: open-file! gave back the current tab (here the unnamed placeholder, with no
+;; path) for a file it opened no tab for, and the front-tab search raised on its #f path.
+(test-case "a file that became binary opens no tab, and the rest of the session still comes back"
+  (close-all!)
+  (open-three!)
+  (save-session!)
+  (close-all!)
+  (call-with-output-file a #:exists 'truncate (lambda (o) (write-bytes #"\0\1\2blob" o)))
+  (define r (restore-session!))
+  (check-equal? (names) '("b.md" "c.txt"))
+  (check-equal? (map (lambda (x) (send x get-name)) (restored-opened r)) '("b.md" "c.txt")
+                "only the tabs it made")
+  (check-equal? (send (current-buffer) get-name) "b.md" "the front tab is still the front tab")
+  (set! a (mk! lib1 "a.md" "alpha alpha alpha")))
+
 (test-case "a Library folder that changed does not stop files that still exist from reopening"
   (close-all!)
   (open-three!)

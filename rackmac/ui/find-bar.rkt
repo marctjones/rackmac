@@ -3,11 +3,10 @@
 ;; docs/TEXT-ENGINE-DESIGN.md §8 "The chrome", step 2). Matching, stepping and Replace All are
 ;; delegated to the pure rackmac/search.rkt so this module only wires controls to buffer positions.
 ;; docs/UI-DESIGN.md section 2, section 7.4. It searches the current document (editor.rkt's
-;; current-document), a text% or a document a model owns (a .docx): both give their visible text
-;; with positions and select a match by position. Highlight-all (find-highlight.rkt): a text% paints
-;; the wash in its paint hook; a document of the new engine (text-model<%>) gets the matches as
-;; `mark` decorations in its state, which its view draws (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3,
-;; step 3); a .docx has none.
+;; current-document), a document of the text engine or one a model owns (a .docx): both give their
+;; visible text with positions and select a match by position. Highlight-all (find-highlight.rkt): a
+;; document of the engine (text-model<%>) gets the matches as `mark` decorations in its state, which
+;; its view draws (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 3); a .docx has none.
 ;;
 ;; The keyboard. Only the two fields take focus (the buttons and checkboxes are clicked, as on macOS
 ;; without Full Keyboard Access, so a click never takes the keyboard from the field), and Tab moves
@@ -19,7 +18,7 @@
 ;; the document's keymap, as the Library sidebar does, so Command-F, Command-G and Command-S work
 ;; from the field.
 (require racket/class racket/gui/base
-         "../search.rkt" "../editor.rkt" "../doc-text.rkt" "../find-highlight.rkt" "../hook.rkt"
+         "../search.rkt" "../editor.rkt" "../find-highlight.rkt" "../hook.rkt"
          (only-in "../input.rkt" dispatch-key-event)
          (only-in "../document.rkt" document-supports? text-model<%>)
          "controls/main.rkt" "layout.rkt" "status-bar.rkt")
@@ -207,15 +206,9 @@
     ;; Ranges are positions into the text as it was at the last recompute; an edit to the
     ;; highlighted document (typing in it, not in the find field, while the bar stays open)
     ;; makes them stale, so recompute rather than try to shift them (#109; this also keeps the
-    ;; live count current, which nothing did before). Ignores an edit to any other buffer.
-    (add-hook! 'text-edited
-               (lambda (b s old-end new-len)
-                 (when (and (eq? b highlighted-buffer) (eq? b (current-document)))
-                   (show-live-count! (recompute-matches!)))))
-    ;; The new engine runs no 'text-edited (step 2 of §8's Phase 3: its listeners would be handed an
-    ;; engine tab); its document runs 'text-changed for the tab after each edit is committed, an
-    ;; edit group's once at its end. Between an edit and this, the state maps the marks through the
-    ;; edit; this finds the matches the edit made or broke, and keeps the count right.
+    ;; live count current). The engine's document runs 'text-changed for the tab after each edit is
+    ;; committed, an edit group's once at its end. Between an edit and this, the state maps the marks
+    ;; through the edit; this finds the matches the edit made or broke, and keeps the count right.
     (add-hook! 'text-changed
                (lambda (tab)
                  (define hb highlighted-buffer)
@@ -256,17 +249,20 @@
           [(find-error? result) (show-count! (find-error-message result) 'error)]
           [(zero? (replace-result-count result)) (message "No matches")]
           [else
+           (define before (send b document-text #:keep-positions? #t))
            (send b begin-edit-sequence)
-           ;; the search text is position-aligned (buffer-string); a non-text snip's placeholder
-           ;; (doc-text.rkt) must not be written back as a character
-           (send b insert (remove-object-replacements (replace-result-text result)) offset (+ offset (string-length text)))
+           (send b insert (replace-result-text result) offset (+ offset (string-length text)))
            (send b end-edit-sequence)
            ;; The scoped region just changed length; track its new span so a later search
            ;; (or another Replace All) still covers exactly the replaced text, not whatever
            ;; now happens to sit at the old offsets.
            (when (and (send selection-box get-value) sel-range)
              (set! sel-range (cons offset (+ offset (string-length (replace-result-text result))))))
-           (message "Replaced ~a occurrence~a" (replace-result-count result) (if (= (replace-result-count result) 1) "" "s"))])
+           ;; A document can refuse the edit (a Docling page does not take a replacement across
+           ;; paragraphs): say so, never "Replaced" over text that did not change.
+           (if (string=? before (send b document-text #:keep-positions? #t))
+               (message "Replace All is not available in this document")
+               (message "Replaced ~a occurrence~a" (replace-result-count result) (if (= (replace-result-count result) 1) "" "s")))])
         (show-live-count! (recompute-matches!))))
 
     (define/public (set-options! query replacement case? word? regex? in-selection?)

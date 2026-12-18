@@ -26,6 +26,8 @@
          "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
          (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
          (only-in "text-engine/document.rkt" engine-document-of)
+         (only-in "buffer.rkt" claimed-engine-mode/ancestors)
+         (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
 (provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
@@ -246,7 +248,8 @@
     [else
      (write-snapshot!
       (snapshot id (and p (path->string p)) (send b get-name) (send b get-mode)
-                (send b get-start-position) (current-seconds) (send b backup-contents)
+                (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0))
+                (current-seconds) (send b backup-contents)
                 (and p (file-seconds p)) (getpid) #f))])
   (hash-set! ids b id))
 
@@ -396,20 +399,22 @@
 ;; asks where to put it instead of silently overwriting someone else's changes.
 ;;
 ;; A backup in the payload format (an engine tab's: the text and its encoding apart) comes back as a
-;; state built with the caret (lang-plain-text.rkt's engine-restore!), or, with the engine's setting
-;; now off, as an ordinary plain-text tab holding the text; either way with the encoding and line
-;; endings the backup kept, so a document with no file still saves as its file was.
+;; state built with the caret (lang-plain-text.rkt's engine-restore!), or, when its Language is gone,
+;; as plain text; either way with the encoding and line endings the backup kept, so a document with no
+;; file still saves as its file was.
 ;;
 ;; The Language that wrote such a backup restores it (lang-plain-text.rkt registers the engine's), so
-;; this module does not load it: mode -> (cons enabled? restore), enabled?: () -> whether the Language
-;; is on now, restore: (tab text encoding eol caret) -> any.
-;;
-;; A tab already in the engine (a generated tab: new-buffer! makes every one an engine tab, G2; or a
-;; file the engine's Language opened) takes ANY backup through its Language's restore, whatever the
-;; setting says: its text% is empty and locked, and nothing may be written there.
+;; this module does not load it: mode -> restore, (tab text encoding eol caret) -> any. A tab in the
+;; engine takes ANY backup through its Language's restore.
 (define backup-restorers (make-hasheq))
-(define (register-backup-restorer! mode restore #:enabled? [enabled? (lambda () #t)])
-  (hash-set! backup-restorers mode (cons enabled? restore)))
+(define (register-backup-restorer! mode restore) (hash-set! backup-restorers mode restore))
+;; The restore for a backup of a mode tab: its own Language's, else the one of the engine Language its
+;; nearest claimed ancestor opens as (buffer.rkt's tab-codec asks the same way). So an extension's
+;; child Language on its parent's engine, and a CSV shown as text in the Table Language, come back in
+;; their own Language (K2 review, finding 5).
+(define (restorer-for mode)
+  (or (hash-ref backup-restorers mode #f)
+      (let ([e (claimed-engine-mode/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
 
 (define (restore-snapshot! s)
   (define p (and (snapshot-path s) (string->path (snapshot-path s))))
@@ -417,12 +422,12 @@
   (define why (and p (or (stale-reason s p)
                          (and open (send open is-modified?) "it is already open with other unsaved changes"))))
   (define fmt (snapshot-format s))
-  (define restorer (and fmt (hash-ref backup-restorers (snapshot-mode s) #f)))
-  (define engine? (and restorer ((car restorer))))
-  ;; a backup whose Language is off now (or gone) comes back as plain text
+  (define restorer (and fmt (restorer-for (snapshot-mode s))))
+  (define engine? (and restorer #t))
+  ;; a backup whose Language is gone comes back as plain text
   (define lang (if (and fmt (not engine?)) 'text-mode (snapshot-language s)))
-  (define b (if (and p (not why))
-                (open-file! p)
+  ;; open-file! gives #f for a file Rackmac can't open any more (it became binary): no file, then
+  (define b (or (and p (not why) (open-file! p))
                 (new-buffer! (snapshot-display-name s) #:mode lang)))
   ;; a tab already in lang's Language, or in the engine's Language a generated tab of lang gets
   ;; (plain text -> plain text in the engine), keeps it: setting lang there would take the tab out of
@@ -432,10 +437,10 @@
   (define restore
     (cond
       [(engine-document-of b)
-       (define r (hash-ref backup-restorers (send b get-mode) #f))
+       (define r (restorer-for (send b get-mode)))
        (unless r (error 'restore-snapshot! "no way to restore a backup into a ~a tab" (send b get-mode)))
-       (cdr r)]
-      [engine? (cdr restorer)]
+       r]
+      [engine? restorer]
       [else #f]))
   (cond
     [restore
@@ -448,8 +453,9 @@
      (when fmt
        (send b local-set! 'encoding (car fmt))
        (send b local-set! 'eol (cadr fmt)))
-     (send b restore-backup! (snapshot-text s))  ; through the Language's codec, if it has one
-     (send b set-position (min (snapshot-cursor s) (send b last-position)))])
+     (send b restore-backup! (snapshot-text s))  ; through the Language's codec
+     (define d (text-model-document b))
+     (when d (send d set-position (min (snapshot-cursor s) (send d text-length))))])
   (send b set-modified #t)
   (set-current-buffer! b)
   (if why

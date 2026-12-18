@@ -11,7 +11,7 @@
 ;; require this module instead of re-walking the tree.
 ;;
 ;; Headings are also a Language capability (docs/TEXT-FIRST-SURFACES-DESIGN.md §8; DESIGN.md §1,
-;; who owns the shared files): a Language registers a provider, a function from a document to its
+;; who owns the shared files): a Language registers a provider, a function from a tab (read through buffer-api.rkt) to its
 ;; `doc-heading`s, found through the Language's chain, so a child Language inherits its parent's.
 ;; The Docling mode and Word documents register their own. Each provider names the hook after which
 ;; its headings may have changed (its first argument the document); when it runs, so does
@@ -32,7 +32,7 @@
 
 (define providers (make-hasheq))   ; Language name -> provider (document -> (listof doc-heading))
 
-(define (register-headings-provider! lang provider #:refresh-on [refresh-on 'document-restyled])
+(define (register-headings-provider! lang provider #:refresh-on [refresh-on 'text-changed])
   (unless (symbol? lang) (raise-argument-error 'register-headings-provider! "symbol?" lang))
   (unless (procedure? provider) (raise-argument-error 'register-headings-provider! "procedure?" provider))
   (define old (hash-ref providers lang #f))
@@ -65,31 +65,24 @@
          (and (not (headings-provider-for lang))
               (not (eq? (structure-provider-for lang) paragraph-structure-provider))))))
 
-;; The headings of `doc`'s structure, as doc-headings; '() when it has none. A text% tab too large
-;; to style (buffer.rkt's large?) keeps an empty Outline, as it had before (no parse is made for it).
+;; The headings of `doc`'s structure, as doc-headings; '() when it has none.
 (define (structure-headings doc)
   (cond
     [(not (structure-outlined? doc)) '()]
-    [(and (not (text-engine-buffer? doc)) (send doc large?)) '()]
     [else
      (for/list ([h (in-list (structure-outline (buffer-structure doc)))])
        (doc-heading (structure-heading-level h) (structure-heading-from h) (structure-heading-to h)
                     (structure-heading-text h)))]))
 
-;; When a structure's headings may have changed. A text% tab's Markdown parse is current when the
-;; Formatted view has restyled ('document-restyled; 'text-changed runs before that, and asking then
-;; would parse the whole note again on every keystroke). An engine tab's structure field is updated
-;; with its text, so 'text-changed is enough. The Source view of a text% tab has neither: its Outline
-;; is made when asked (a tab switch, a Language change, a change of view).
-(add-hook! 'document-restyled
-           (lambda (doc . _) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))
+;; When a structure's headings may have changed. An engine tab's structure field is updated with its
+;; text, so 'text-changed is enough; a change of Markdown view (Formatted, Source) asks again.
 (add-hook! 'text-changed
            (lambda (doc) (when (and (text-engine-buffer? doc) (structure-outlined? doc)) (run-hook 'headings-changed doc))))
 (add-hook! 'markdown-view-changed
            (lambda (doc) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))
 
 ;; level: 1-6. start/end: the heading block's span, as offsets into the document text --
-;; the same numbers `send buffer set-position` and `document-restyled` use. text: the heading's
+;; the same numbers the document's selection and the seam's positions use. text: the heading's
 ;; plain text.
 (struct doc-heading (level start end text) #:transparent)
 

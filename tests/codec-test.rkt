@@ -17,12 +17,12 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/string racket/list racket/gui/base
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
-         "../rackmac/document.rkt" "../rackmac/settings.rkt" "../rackmac/strike.rkt"
+         "../rackmac/document.rkt" "../rackmac/settings.rkt"
          "../rackmac/lang-scribble.rkt"
          "engine-test-language.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! register-decoration-set! set-buffer-decorations!)
-         (only-in "../rackmac/buffer-caret.rkt" buffer-text)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/document-view.rkt" buffer-document detach-document!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
          (only-in "../rackmac/lang-engines.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
@@ -45,6 +45,13 @@
   #:sniff (lambda (head) (and (>= (bytes-length head) 4) (equal? (subbytes head 0 4) #"ZIPX")))
   #:codec (codec (lambda (doc bs) (engine-load! doc (string->bytes/utf-8 (format "~a bytes" (bytes-length bs)))))
                  (lambda (doc) #"ZIPX\0\0")))
+
+;; A codec whose load half takes the tab's document off, as the table and .docx codecs do, then fails.
+(define-mode broken-test-mode
+  #:label "Broken (test)"
+  #:sniff #px#"^BROKEN:"
+  #:codec (codec (lambda (doc bs) (detach-document! doc) (error 'broken-test-mode "the load half failed"))
+                 (lambda (doc) #"BROKEN:")))
 
 ;; Claims files by name only, the way the .docx Language claims *.docx.
 (define-mode named-codec-test-mode
@@ -158,10 +165,11 @@
 
 ;; ---- items 3 and 4: document<%>, the edit version, anchors ----------------------------------
 
-(test-case "buffer% is a document<%>"
+(test-case "a tab's document is a document<%> (the tab itself is not one)"
   (define b (new-buffer! "d"))
-  (check-true (is-a? b document<%>))
-  (check-not-exn (lambda () (send b take-focus!)) "no canvas: nothing to focus, no error"))
+  (check-true (is-a? (buffer-document b) document<%>))
+  (check-false (is-a? b document<%>))
+  (check-not-exn (lambda () (send (buffer-document b) take-focus!)) "no canvas: nothing to focus, no error"))
 
 (test-case "every edit bumps the version; an edit since an anchor was made makes it stale"
   (define b (new-buffer! "v"))
@@ -181,10 +189,30 @@
 
 ;; ---- item 7: read-only with a reason, sub/superscript, author-name -----------
 
-(test-case "a binary file opens read-only, and says why"
+;; K2 review, finding 4: load-path! took the old document off before the codec ran, so a codec (or
+;; a Language's #:on-enable) that raised left the tab with no document at all.
+(test-case "a codec that fails leaves the tab its old document and Language, on a reload and a restore"
+  (define p (write-file "kept.txt" #"kept words"))
+  (define b (open-file! p))
+  (define mode (send b get-mode))
+  (write-file "kept.txt" #"BROKEN:new")
+  (check-exn #rx"the load half failed" (lambda () (send b load-path! p)))
+  (check-not-false (buffer-document b) "the tab still has a document")
+  (check-equal? (buffer-text b) "kept words")
+  (check-eq? (send b get-mode) mode "and its Language")
+  (check-false (send b loading-file?))
+  (kill-buffer! b)
+  (define b2 (new-buffer! "restore" #:text "before the restore"))
+  (send b2 set-mode! 'broken-test-mode)
+  (check-exn #rx"the load half failed" (lambda () (send b2 restore-backup! #"BROKEN:x")))
+  (check-not-false (buffer-document b2))
+  (check-equal? (buffer-text b2) "before the restore")
+  (kill-buffer! b2))
+
+(test-case "a binary file is not loaded: the tab says Rackmac can't open it (the owner's answer, wave 3)"
   (define b (new-buffer! "bin"))
-  (send b load-path! (write-file "blob.dat" (bytes 1 2 0 3 4)))
-  (check-true (string? (send b read-only-reason))))
+  (check-exn #rx"can't open" (lambda () (send b load-path! (write-file "blob.dat" (bytes 1 2 0 3 4)))))
+  (check-false (send b get-path) "the tab does not take the file"))
 
 (test-case "read-only with a reason refuses edits; clearing it lets them through"
   (define b (new-buffer! "ro" #:text "fixed"))
@@ -201,13 +229,6 @@
 ;; Markdown's ~~strike~~ reaching the painter, in the formatted view and drawn one segment per line
 ;; when it wraps, is the engine's: text-engine-f1-styles-test ("~~ strikes its text in the text's
 ;; ink, not its tildes") holds the marks, md-engine-commands-test the toggling.
-
-(test-case "sub- and superscript: smaller, against the bottom or top of the line"
-  (define sup (script-delta 'super))
-  (define sub (script-delta 'sub))
-  (check-equal? (send sup get-size-mult) 0.75)
-  (check-equal? (send sup get-alignment-on) 'top)
-  (check-equal? (send sub get-alignment-on) 'bottom))
 
 (test-case "one author-name setting, empty until the person fills it in"
   (check-equal? (setting-ref 'author-name) "")

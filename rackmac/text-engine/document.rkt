@@ -2,13 +2,13 @@
 ;; A plain-text document in the new engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; PLATFORM-DESIGN
 ;; §10.3): document<%> and document-view<%> over a rackmac-text editor-state, shown in the engine's
 ;; own view (view.rkt). The state is the one source of truth: the tab (a buffer%) holds no copy of
-;; the text, only its path, Language, encoding, line endings, read-only reason and modified flag.
+;; the text, only its path, Language, encoding, line endings and read-only reason.
 ;; What reads a tab's text reads it here, through text-model<%> (document.rkt) and buffer-caret.rkt.
 ;;
-;; As table-document% and docx-document% do, this keeps the tab's modified flag in step (Save,
-;; the tab's dot, closing) and hears from the tab when it is marked modified from outside (a
-;; backup restored). Unlike them it runs 'text-changed for the tab after each edit, since no
-;; text% edit does it: the word count, recovery's autosave and the status bar listen there.
+;; As table-document% and docx-document% do, this owns the tab's modified flag (Save, the tab's dot,
+;; closing): the tab asks it, and it tells the tab when the flag may have changed. It also runs
+;; 'text-changed for the tab after each edit: the word count, recovery's autosave and the status bar
+;; listen there.
 ;;
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
@@ -88,7 +88,6 @@
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
     (define saved-node (history-current (state-history state)))
     (define forced-modified? #f)
-    (define mirroring? #f)             ; the tab's flag is being set from here: not the person's doing
     (define version 0)
     ;; view: the active view, the one last focused (current-view); views: every view of this
     ;; document, the active one included (a split shows two: E2, TEXT-ENGINE-DESIGN §5.1).
@@ -500,8 +499,6 @@
     ;; What Save writes: the text, encoded as the file was read (the tab's locals, fileio.rkt).
     (define/public (file-bytes)
       (encode-text (document-text) (send tab local-ref 'encoding 'utf-8) (send tab local-ref 'eol "\n")))
-    (define/public (save-to! p)
-      (call-with-output-file p (lambda (o) (write-bytes (file-bytes) o)) #:exists 'truncate))
 
     (define/public (is-modified?)
       (or forced-modified? (not (eqv? (history-current (state-history (st))) saved-node))))
@@ -510,11 +507,8 @@
     (define/public (note-saved!)
       (set! saved-node (history-current (state-history (st))))
       (set! forced-modified? #f))
-    (define/public (mark-modified-by-tab!) (unless mirroring? (set! forced-modified? #t)))
-    (define (note-modified!)
-      (set! mirroring? #t)
-      (send tab set-modified (is-modified?))
-      (set! mirroring? #f))
+    ;; The document owns the flag; the tab asks it and runs 'buffer-modified-changed when told.
+    (define (note-modified!) (send tab modified-changed!))
     (define/public (edit-version) version)
     (define/public (read-only-reason) (send tab read-only-reason))
     (define/public (typing-refusal) (read-only-reason))

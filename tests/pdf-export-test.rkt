@@ -180,12 +180,8 @@
   (define body (run-with runs "A paragraph"))
   (check-true (and marker1 body (> (list-ref marker1 4) (list-ref body 4)) #t) "the item is indented from the body"))
 
-;; GAP: `new-buffer!` runs `set-mode!` before `new-tab!` attaches the engine document, so the 'mode-changed
-;; hook (structure-install.rkt's install-structure-provider!) finds no document and installs nothing; the
-;; state stays on the paragraph provider and md-styles-field builds nothing. The tab is unstyled on screen
-;; too, until the first edit fires 'buffer-modified-changed. Fix is in rackmac/ (editor.rkt, hook order).
-(gap-test-case "an app-made Markdown tab exports as styled as the same note opened from a file"
-  "editor.rkt new-buffer!: set-mode! fires 'mode-changed before the engine document is attached, so no structure provider is installed and the tab stays unstyled until the first edit"
+;; Was a gap: attach-document! runs 'document-attached, which installs the structure provider (5ad5e38).
+(test-case "an app-made Markdown tab exports as styled as the same note opened from a file"
   (define b (new-engine-buffer! "made.md" #:mode 'markdown-engine-mode #:text (note-of 1)))
   (define out (build-path dir "made.pdf"))
   (export-document-pdf! b out #:paper 'letter)

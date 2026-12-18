@@ -63,10 +63,10 @@
   (define letter (outline-row-data (first (linked-from-rows (path-of "Smith Matter.md") #:index idx))))
   (open-linked! letter)
   (check-equal? (path->string (send (current-buffer) get-path)) (path-of "Letter.md"))
-  (check-equal? (send (current-buffer) get-start-position) (link-ref-pos letter))
-  (check-equal? (send (current-buffer) document-text (link-ref-pos letter) (+ 2 (link-ref-pos letter))) "[[")
+  (check-equal? (send (current-document) get-start-position) (link-ref-pos letter))
+  (check-equal? (send (current-document) document-text (link-ref-pos letter) (+ 2 (link-ref-pos letter))) "[[")
   (open-linked! (mention-ref (path-of "Diary.md") "Smith matter"))
-  (check-equal? (send (current-buffer) get-start-position) (caar (regexp-match-positions #rx"Smith matter" (send (current-buffer) document-text)))))
+  (check-equal? (send (current-document) get-start-position) (caar (regexp-match-positions #rx"Smith matter" (send (current-document) document-text)))))
 
 (test-case "Tags: every tag once, without regard to case, with the notes that carry it; not from code"
   (check-equal? (tag-labels-ci (tag-rows)) '("#billing  2" "#client  1") "#Billing and #billing are one tag")

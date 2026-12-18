@@ -61,7 +61,7 @@
          structure-root structure-node-kind structure-node-range structure-node-children
          structure-at structure-outline
          fresh-structure-tree
-         ;; for rackmac/api on text% tabs (S3, #559): a structure with no state behind it
+         ;; stubs, kept until buffer-api.rkt's cut drops its callers (S3, #559 made them for tabs with no state)
          text-structure markdown-document-structure)
 
 ;; ---- providers ------------------------------------------------------------------------------------
@@ -358,14 +358,10 @@
   (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s structure-field) #t))
 (define (state-structure s) (state-field-ref s structure-field))
 
-;; A structure no state holds (S3, #559: rackmac/api's queries on a text% tab, which has no state):
-;; text t parsed with p, or a document Markdown's parser already made (md-style.rkt's, read through
-;; md-doc.rkt's current-md-document), so the text% side shares the queries and their shapes with the
-;; field. Its memo is used once, by the parse; nothing updates it.
-(define (text-structure p t) (build p t))
-(define (markdown-document-structure doc)
-  (define t (string->text (md:document-text doc)))
-  (structure markdown-structure-provider #f (md-tree doc (md-outline doc)) (full-structure-report (text-length t)) t))
+;; A structure no state holds was the old editor's (rackmac/api's queries on a tab with no state). Every tab
+;; has a state now: these two stay only until buffer-api.rkt's cut drops its callers.
+(define (text-structure p t) (error 'text-structure "a structure needs a text-engine state"))
+(define (markdown-document-structure doc) (error 'markdown-document-structure "a structure needs a text-engine state"))
 
 ;; A fresh parse of text t with p, for tests and checks: the tree the field must hold for t.
 (define (fresh-structure-tree p t) ((provider-parse p) ((provider-make-memo p)) t))

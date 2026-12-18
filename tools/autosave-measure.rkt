@@ -41,7 +41,6 @@
   (define setting-set! (dynamic-require (build-path here 'up 'up "rackmac" "settings.rkt") 'setting-set!))
   (dynamic-require (build-path here 'up 'up "rackmac" "lang-plain-text.rkt") #f)
   (define engine-document-of (dynamic-require (build-path here 'up 'up "rackmac" "text-engine" "document.rkt") 'engine-document-of))
-  (setting-set! 'text-engine-plain-text #t #:save? #f)
   (setting-set! 'autosave-interval 30 #:save? #f)
 
   (define line "Lorem ipsum dolor sit amet, café naïve — 契約書 consectetur adipiscing elit sed do.\n")

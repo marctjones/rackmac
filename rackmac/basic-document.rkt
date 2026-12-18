@@ -19,12 +19,12 @@
 ;; version counts `changed!` calls. The extension calls `changed!` after it changes its model: the
 ;; version goes up, the tab is marked modified, the view shows the new rows, and the status bar hears.
 ;;
-;; The tab's own text% stays empty and locked (there is no copy of the document in it), as a tab in
-;; the new text engine's is.
+;; The tab holds no copy of the document's text.
 (require racket/class racket/gui/base racket/string
          "document.rkt" "document-view.rkt" "panel.rkt" "hook.rkt" (only-in "editor.rkt" message)
          (only-in "ui/panel-view.rkt" panel-view%)
-         (only-in "mode.rkt" mode-codec codec-save) (only-in "fileio.rkt" decode-file))
+         (only-in "mode.rkt" mode-codec codec-save) (only-in "fileio.rkt" decode-file)
+         (only-in "lang-plain-text.rkt" move-into-engine!))
 (provide basic-document% basic-document-of)
 
 (define basic-document%
@@ -36,15 +36,10 @@
     (define version 0)
     (define saved-version 0)
     (define forced-modified? #f)
-    (define mirroring? #f)
     (define view #f)
     ;; The Language whose codec attached this document (the tab is set to it before its load half runs).
     (define language (and (object-method-arity-includes? tab 'get-mode 0) (send tab get-mode)))
     (define/public (document-language) language)
-
-    (when (object-method-arity-includes? tab 'call-with-write-access 1)
-      (send tab call-with-write-access (lambda () (send tab erase)))
-      (send tab lock #t))
 
     ;; ---- what an extension overrides ----
     ;; The view: a panel view description over the model (rows read when the view is made, and after
@@ -95,19 +90,14 @@
     ;; What Save writes: the codec's save half, through the tab (buffer.rkt's file-bytes). A codec's
     ;; save half must therefore not ask the document for file-bytes.
     (define/public (file-bytes) (send tab file-bytes))
-    (define/public (save-to! p)
-      (call-with-output-file p (lambda (o) (write-bytes (file-bytes) o)) #:exists 'truncate))
     (define/public (is-modified?) (or forced-modified? (not (= version saved-version))))
     (define/public (set-modified m)
       (if m (set! forced-modified? #t) (note-saved!))
       (note-modified!))
     (define/public (note-saved!) (set! saved-version version) (set! forced-modified? #f))
-    (define/public (mark-modified-by-tab!) (unless mirroring? (set! forced-modified? #t)))
     (define (note-modified!)
-      (when (object-method-arity-includes? tab 'set-modified 1)
-        (set! mirroring? #t)
-        (send tab set-modified (is-modified?))
-        (set! mirroring? #f))
+      (when (object-method-arity-includes? tab 'modified-changed! 0)   ; the tab runs its hook
+        (send tab modified-changed!))
       (run-hook 'status-changed))
     (define/public (take-focus!) (when view (send view focus)))
     (define/public (edit-version) version)
@@ -144,29 +134,19 @@
 ;; After a save the file on disk is what the document holds.
 (add-hook! 'after-save (lambda (b) (define d (basic-document-of b)) (when d (send d note-saved!))))
 ;; The tab left the Language that attached its document (another Language chosen, Save As under a name
-;; another Language claims): the file as that Language's codec writes it goes into the tab's text%, as
-;; text, with the modified state, and the document goes; so Save then writes that text, not an empty
-;; tab, and nothing is lost. As lang-plain-text.rkt does when a tab leaves the new engine.
+;; another Language claims): the file as that Language's codec writes it goes, as text, into a document
+;; of the new Language (lang-plain-text.rkt's move-into-engine!), with the modified state; so Save then
+;; writes that text and nothing is lost. While a file is read the codec replaces the document instead.
 (add-hook! 'mode-changed
            (lambda (b)
              (define d (basic-document-of b))
              (when (and d (not (eq? (send b get-mode) (send d document-language))))
-               (define c (mode-codec (send d document-language)))
-               (define bs (if c ((codec-save c) b) #""))
-               (define-values (text enc eol note) (decode-file bs))
-               (define modified? (send d is-modified?))
                (send d release-view!)
-               (detach-document! b)
-               (send b local-set! 'encoding enc)
-               (send b local-set! 'eol eol)
-               (send b call-with-write-access
-                     (lambda () (send b erase) (send b insert text 0) (send b set-position 0)))
-               (unless (send b read-only-reason) (send b lock #f))
-               (send b clear-undos)
-               (send b set-modified modified?)
-               (run-hook 'buffers-changed))))       ; frame.rkt shows the canvas in the view's place
-;; A tab marked modified from outside (a backup restored) makes its document say so.
-(add-hook! 'buffer-modified-changed
-           (lambda (b)
-             (define d (basic-document-of b))
-             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
+               (unless (send b loading-file?)
+                 (define c (mode-codec (send d document-language)))
+                 (define bs (if c ((codec-save c) b) #""))
+                 (define-values (text enc eol note) (decode-file bs))
+                 (send b local-set! 'encoding enc)
+                 (send b local-set! 'eol eol)
+                 (move-into-engine! b text #:modified? (send d is-modified?))))))
+

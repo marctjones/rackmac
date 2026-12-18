@@ -49,7 +49,7 @@
   (send (pg b) set-position (page-caret b))
   (check-equal? (page-info-page (source-page-info-at b)) 1)
   (define c (open "docx_comments.docx.json"))
-  (send c set-position 3)
+  (send (pg c) set-position 3)
   (check-false (source-page-info-at c)))
 
 ;; ---- painting ---------------------------------------------------------------------------------------

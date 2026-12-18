@@ -2,7 +2,7 @@
 ;; The Outline (#298 outline-panel; docs/UI-DESIGN.md §2.1, §2.5): heading extraction and
 ;; indentation (rackmac/headings.rkt), the painted depth-indented list (rackmac/ui/outline.rkt),
 ;; and the sidebar section (rackmac/library/sidebar.rkt, rackmac/library/outline.rkt) -- it
-;; updates live from md-restyle-region (the `document-restyled` hook), a click or Enter jumps
+;; updates live as the text changes (the `headings-changed` hook), a click or Enter jumps
 ;; the caret, its selection follows the caret's section, and it is keyboard reachable like
 ;; Recent and Folders. Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt), so
 ;; this runs on whichever editor Markdown opens in.
@@ -125,14 +125,14 @@
   (check-equal? (labels) (list empty-outline-text))
   (check-false (outline-row-selectable? (car (send (outline) all-rows)))))
 
-(test-case "updates live from md-restyle-region: typing a new heading rebuilds the Outline"
+(test-case "updates live: typing a new heading rebuilds the Outline"
   (define b (note "# Only\n"))
   (set-current-buffer! b)
   (send (panel) refresh-outline!)
   (check-equal? (labels) '("Only"))
-  ;; an edit inside an already-open document restyles just the touched region
-  ;; (md-style.rkt's region restyle), which fires 'document-restyled -- the Outline listens
-  ;; for it directly (rackmac/library/sidebar.rkt), not through refresh-outline! called by hand.
+  ;; an edit's 'text-changed relays to 'headings-changed (headings.rkt: the engine's structure field
+  ;; is updated with the text) -- the Outline listens for it directly (rackmac/library/sidebar.rkt),
+  ;; not through refresh-outline! called by hand.
   (replace-range! (buffer-length b) (buffer-length b) "\n\n## Added While Typing\n" b)
   (check-equal? (labels) '("Only" "Added While Typing"))
   (replace-range! 4 4 "!" b)   ; "# Only" -> "# On!ly": the label changes, no heading added or removed
@@ -202,7 +202,6 @@
 (test-case "outline-panel-view shows the document's headings, and selecting one jumps there"
   (define b (new-buffer! "outline-view" #:mode 'markdown-mode))
   (insert-text "# Intro\n\nText.\n\n## Terms\n" b)
-  (run-hook 'document-restyled b)
   (define v (outline-panel-view #:document (lambda () b)))
   (check-equal? (view-lines v) '("Intro" "  Terms"))
   (check-equal? (view-refresh-on v) '(headings-changed current-buffer-changed))

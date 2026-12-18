@@ -11,7 +11,9 @@
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
-         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!))
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
 
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
@@ -68,9 +70,15 @@
 
 ;; ---- through the note, the mouse and the hook -----------------------------------------------
 ;; ⌘-click, a plain click and hover on the engine's view (the mouse goes to the view, not the tab):
-;; tests/text-engine-f3-inline-test.rkt. link-click-at! (the position-based ⌘-click) runs on the tab.
+;; tests/text-engine-f3-inline-test.rkt. link-click-at! below is the position-based ⌘-click on the view.
 (define (note-tab name)
   (new-buffer! name #:mode 'markdown-mode))
+
+;; A Command-click at pos, as the engine's view takes it (md-engine-inline.rkt's engine-follow-link!:
+;; the link there runs 'follow-link with the tab). buffer%'s text% link-click-at! went with K.
+(define (link-click-at! b pos)
+  (set-current-buffer! b)                     ; the frame makes the tab's view
+  (engine-follow-link! (send (engine-document-of b) current-view) pos))
 
 (define opened '())
 (define (record! t) (set! opened (cons t opened)))
@@ -89,21 +97,21 @@
 
 (test-case "⌘-click on a relative .md link opens that note in Rackmac"
   (define b (note))
-  (check-true (send b link-click-at! (pos-of "the brief")))
+  (check-true (link-click-at! b (pos-of "the brief")))
   (check-equal? (send (current-buffer) get-path) (simplify-path brief))
   (check-equal? (send (current-buffer) get-mode)       ; a note opened from a link opens as any note does
                 'markdown-engine-mode))
 
 (test-case "⌘-click away from a link does nothing special"
   (define b (note))
-  (check-false (send b link-click-at! (pos-of "Read")))
-  (check-false (send b link-click-at! (pos-of "today"))))
+  (check-false (link-click-at! b (pos-of "Read")))
+  (check-false (link-click-at! b (pos-of "today"))))
 
 (test-case "links follow in the Markdown Source view too"
   (set! opened '())
   (define b (note #:view 'source))
   (parameterize ([open-externally record!])
-    (check-true (send b link-click-at! (pos-of "example.com"))))
+    (check-true (link-click-at! b (pos-of "example.com"))))
   (check-equal? opened '("https://example.com")))
 
 (test-case "another file opens in its default app; a missing one says so"
@@ -115,12 +123,12 @@
   (define (spy s) (set! said (cons s said)))
   (add-hook! 'echo spy)
   (parameterize ([open-externally record!])
-    (send b link-click-at! 2)
-    (send b link-click-at! 32))
+    (link-click-at! b 2)
+    (link-click-at! b 32))
   (remove-hook! 'echo spy)
   (check-equal? opened (list (simplify-path pdf)))
   (check-true (for/or ([s said]) (regexp-match? #rx"^Can't find .*gone[.]pdf" s))))
 
 (test-case "documents without links ignore ⌘-click"
   (define b (new-buffer! "code.rkt" #:mode (code-engine-mode-of 'racket-mode) #:text "\"https://example.com\""))
-  (check-false (send b link-click-at! 3)))
+  (check-false (link-click-at! b 3)))

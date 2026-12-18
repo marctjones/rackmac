@@ -10,7 +10,7 @@
          "../rackmac/headings.rkt" "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
-         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length replace-range!)
+         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring replace-range!)
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/settings.rkt" setting-set!))
@@ -26,7 +26,7 @@
 ;; A provider that reads lines starting with "== " as level-1 headings: enough to stand for a
 ;; Language whose headings come from somewhere other than the Markdown parse.
 (define (equals-headings b)
-  (define text (send b document-text))
+  (define text (buffer-substring 0 (buffer-length b) b))   ; a provider is given the tab: read it through the seam
   (for/list ([m (in-list (regexp-match-positions* #rx"(?m:^== ([^\n]*))" text #:match-select values))])
     (doc-heading 1 (car (car m)) (cdr (car m)) (substring text (car (cadr m)) (cdr (cadr m))))))
 

@@ -1,9 +1,8 @@
 #lang racket/base
 ;; The buffer functions of rackmac/api (docs/TEXT-ENGINE-DESIGN.md, Phase 0, "the seam";
 ;; docs/PLATFORM-DESIGN.md §9.2, M5): what an extension uses to read and change a document's text,
-;; as functions over positions that never mention the engine underneath: Racket's text% (buffer.rkt),
-;; or the new engine's state (rackmac/text-engine/, §8 Phase 3), which keeps the same contract, so an
-;; extension that uses only these never calls a text% method with `send`.
+;; as functions over positions that never mention the engine underneath (rackmac/text-engine/, §8
+;; Phase 3), so an extension that uses only these never sends a document a method.
 ;;
 ;; Positions are character offsets from 0, aligned with `buffer-string` (a decoration snip counts as
 ;; the source it stands for; doc-text.rkt). Lines are numbered from 1, as people number them. The
@@ -33,14 +32,12 @@
          (only-in "patch.rkt" set-patch-refused-message!)
          (only-in "text-lib.rkt" changes-map-pos)
          (only-in "owner.rkt" register-undo!)
-         "extension-marks.rkt"
+         (only-in "extension-marks.rkt" map-position)     ; for the tests' module below
          (only-in "text-engine/ext-marks.rkt" ext-marks-set-effect ext-marks-clear-effect
                   state-ext-mark-ranges state-ext-mark-names state-ext-mark-style)
          (prefix-in x: "text-engine/ext-transactions.rkt")
          (prefix-in s: "text-engine/structure.rkt")
          (only-in "text-engine/structure-install.rkt" install-structure-provider!)
-         (only-in "md-style.rkt" markdown-parser-document)
-         (only-in "markdown-lib.rkt" parse-document all-extensions [document-text md-document-text])
          (only-in "mode.rkt" mode-local)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
@@ -149,12 +146,10 @@
   [paragraph-structure-provider structure-provider?]
   [markdown-structure-provider structure-provider?]))
 
-;; ---- which buffers, and the two engines ------------------------------------------------------
+;; ---- which buffers ---------------------------------------------------------------------------
 ;; A buffer argument is a tab (a buffer%) or, as `(current-document)` gives it, its document. The
-;; functions below work on a "target": the tab itself when its text is its own text% (buffer.rkt), or
-;; its document when that is text in the new engine (document.rkt's text-model<%>, rackmac/text-engine/),
-;; whose tab holds no copy of the text. The primitives just below are the only places that tell the
-;; two apart; every function after them is written once, over these.
+;; functions below work on a "target": the tab's document when that is text in the engine
+;; (document.rkt's text-model<%>, rackmac/text-engine/). The tab holds no text (wave 3, K).
 
 (define (engine-of b)
   (cond [(is-a? b text-model<%>) b]
@@ -166,19 +161,17 @@
 (define (check-buffer who b)
   (cond
     [(engine-of b) => values]
-    [(text-buffer? b) b]
     [else
      (raise-argument-error who (if (is-a? b buffer%)
                                    "a buffer that is text (this tab's document is owned by a model, not text)"
                                    "a buffer")
                            b)]))
 
-(define (engine? x) (is-a? x text-model<%>))
-(define (len x) (if (engine? x) (send x text-length) (send x last-position)))
-(define (line-count x) (if (engine? x) (send x text-line-count) (add1 (send x last-paragraph))))
-(define (pos->line x pos) (if (engine? x) (send x text-position->line pos) (add1 (send x position-paragraph pos))))
-(define (line-start x line) (if (engine? x) (send x text-line-start line) (send x paragraph-start-position (sub1 line))))
-(define (line-end x line) (if (engine? x) (send x text-line-end line) (send x paragraph-end-position (sub1 line))))
+(define (len x) (send x text-length))
+(define (line-count x) (send x text-line-count))
+(define (pos->line x pos) (send x text-position->line pos))
+(define (line-start x line) (send x text-line-start line))
+(define (line-end x line) (send x text-line-end line))
 
 (define (check-range who x start end)
   (define n (len x))
@@ -203,36 +196,23 @@
 
 ;; Why an edit would be refused, or #f: the document is read-only, its text is locked (derived text,
 ;; a page the app wrote), or its Language's edit guard (a Docling page's item heads) declines it.
-;; text% would drop such an edit without a word, so the caller is told instead.
-(define (edit-refused? x start end str)
-  (if (engine? x)
-      (send x edit-refusal)
-      (or (send x read-only-reason)
-          (send x is-locked?)
-          (and (< start end) (not (send x can-delete? start (- end start))))
-          (and (positive? (string-length str)) (not (send x can-insert? start (string-length str)))))))
+;; The caller is told instead of the edit being dropped without a word.
+(define (edit-refused? x start end str) (send x edit-refusal))
 
 ;; Replaces the text from start to end with str as one undo step. #t if it was made, #f if the
 ;; document refused it (read-only, locked or guarded), in which case nothing changed. The selection
-;; maps through the edit (a caret after the range moves with it), as text%'s positional insert does.
+;; maps through the edit (a caret after the range moves with it).
 (define (replace-range! start end str [b (current-buffer)])
   (define x (check-buffer 'replace-range! b))
   (check-range 'replace-range! x start end)
   (cond
     [(edit-refused? x start end str) #f]
-    [(engine? x)
+    [else
      ;; an extension's transaction filter may refuse it: then the text is not changed. Inside an edit
      ;; group the edits are filtered together at the group's end, so here it counts as made.
      (define v (send x edit-version))
      (and (send x text-replace! start end str)
-          (or (send x in-edit-group?) (and (= start end) (string=? str "")) (> (send x edit-version) v)))]
-    [else
-     (call-with-edit-group
-      (lambda ()
-        (when (< start end) (send x delete start end))
-        (unless (string=? str "") (send x insert str start)))
-      x)
-     #t]))
+          (or (send x in-edit-group?) (and (= start end) (string=? str "")) (> (send x edit-version) v)))]))
 
 ;; Runs thunk; every edit it makes to b is one undo step (in the new engine, one transaction: what
 ;; reads the text inside it sees the edits so far, and the views hear of them once, at the end).
@@ -273,9 +253,7 @@
 ;; move, not an edit.
 (define (move-caret! dir extend? unit [b (current-buffer)])
   (define x (check-buffer 'move-caret! b))
-  (if (engine? x)
-      (send x text-move-caret! dir (and extend? #t) unit)
-      (send x move-position dir (and extend? #t) unit)))
+  (send x text-move-caret! dir (and extend? #t) unit))
 
 ;; ---- lines, numbered from 1 (a line is what ends at a line break, not a wrapped row) -----------
 
@@ -327,32 +305,23 @@
 ;; unmodified, the caret at the start, and the text locked.
 (define (set-buffer-text! str [b (current-buffer)])
   (define x (check-buffer 'set-buffer-text! b))
-  (cond
-    [(engine? x) (send x set-text! str)]
-    [else
-     (send x lock #f)
-     (send x erase)
-     (send x insert str)
-     (send x set-position 0)
-     (send x set-modified #f)
-     (send x lock #t)]))
+  (send x set-text! str))
 
 (define (buffer-word-wrap? [b (current-buffer)])
   (define x (check-buffer 'buffer-word-wrap? b))
-  (and (if (engine? x) (send x word-wrap?) (send x auto-wrap)) #t))
+  (and (send x word-wrap?) #t))
 (define (set-buffer-word-wrap! on? [b (current-buffer)])
   (define x (check-buffer 'set-buffer-word-wrap! b))
-  (if (engine? x) (send x set-word-wrap! (and on? #t)) (send x auto-wrap (and on? #t)))
+  (send x set-word-wrap! (and on? #t))
   (void))
 
 ;; ---- markers ----------------------------------------------------------------------------------
-;; buffer: the tab. doc: the new engine's document the position was last mapped in, or #f for the
-;; tab's own text%. In text%, 'text-edited reports each insertion and deletion (map-position below).
-;; In the new engine, the document tells each change set it applies, an edit group's edits one by
-;; one (text-engine/document.rkt's add-changes-watcher!), and the marker maps with changes-map-pos.
-;; When the tab's text moves to another document (a reload or a backup restored builds a new one;
-;; leaving the engine's Language puts the text into text%), that is a whole-text replacement: the
-;; next read puts the marker at the start, or the end for 'after, as the contract says.
+;; buffer: the tab. doc: the engine document the position was last mapped in. The document tells each
+;; change set it applies, an edit group's edits one by one (text-engine/document.rkt's
+;; add-changes-watcher!), and the marker maps with changes-map-pos. When the tab's text moves to
+;; another document (a reload or a backup restored builds a new one, another Language takes it), that
+;; is a whole-text replacement: the next read puts the marker at the start, or the end for 'after, as
+;; the contract says.
 
 (struct marker ([pos #:mutable] buffer side [doc #:mutable]) #:authentic)
 
@@ -379,8 +348,8 @@
   (define x (check-buffer 'make-marker b))
   (check-range 'make-marker x pos pos)
   (define tab (tab-of x))
-  (define d (and (engine? x) x))
-  (when d (watch! d))
+  (define d x)
+  (watch! d)
   (define m (marker pos tab side d))
   (hash-set! (or (markers-of tab) (let ([t (make-weak-hasheq)]) (hash-set! marker-tables tab t) t)) m #t)
   m)
@@ -396,27 +365,16 @@
      (unless (eq? d (marker-doc m))          ; the text moved to another document: replaced whole
        (set-marker-doc! m d)
        (when d (watch! d))
-       (set-marker-pos! m (if (eq? (marker-side m) 'after) (if d (send d text-length) (send tab last-position)) 0)))
+       (set-marker-pos! m (if (and d (eq? (marker-side m) 'after)) (send d text-length) 0)))
      (marker-pos m)]))
 (define (delete-marker! m)
   (define t (markers-of (marker-buffer m)))
   (when t (hash-remove! t m))
   (set-marker-pos! m #f))
 
-;; map-position (extension-marks.rkt): where a position goes through one insertion or deletion.
-(add-hook! 'text-edited
-           (lambda (b s old-end new-len)
-             (define t (markers-of b))
-             (when t
-               (for ([m (in-list (hash-keys t))])
-                 (define p (marker-pos m))
-                 (when (and p (not (marker-doc m)))
-                   (set-marker-pos! m (map-position p (marker-side m) s old-end new-len)))))))
-
 ;; ---- decorations ------------------------------------------------------------------------------
 ;; In the new engine a set is a `mark` decoration set in the state's extension-marks field
-;; (text-engine/ext-marks.rkt), which the view draws and maps; on a text% it is kept and painted by
-;; extension-marks.rkt. The style is the mark's spec, the same on both.
+;; (text-engine/ext-marks.rkt), which the view draws and maps. The style is the mark's spec.
 
 ;; A style: how a set's ranges are drawn. #:background, a theme color's name ('line-highlight, 'match,
 ;; 'accent...), washes the text's background; #:underline 'line or 'wavy draws a line under it, in
@@ -461,33 +419,29 @@
   (define x (check-buffer 'set-buffer-decorations! b))
   (for ([r (in-list ranges)]) (check-range 'set-buffer-decorations! x (car r) (cdr r)))
   (define st (->style style))
-  (if (engine? x)
-      (send x dispatch-effects! (list (ext-marks-set-effect name ranges st)))
-      (text%-set-marks! x name ranges st)))
+  (send x dispatch-effects! (list (ext-marks-set-effect name ranges st))))
 
 ;; Removes decoration set `name` from b; nothing when b has no such set.
 (define (clear-buffer-decorations! name [b (current-buffer)])
   (define x (check-buffer 'clear-buffer-decorations! b))
-  (if (engine? x)
-      (when (memq name (state-ext-mark-names (send x current-state)))
-        (send x dispatch-effects! (list (ext-marks-clear-effect name))))
-      (text%-clear-marks! x name)))
+  (when (memq name (state-ext-mark-names (send x current-state)))
+    (send x dispatch-effects! (list (ext-marks-clear-effect name)))))
 
 ;; The ranges of set `name` now, mapped through every edit since they were set, sorted; '() when
 ;; there is no such set.
 (define (buffer-decorations name [b (current-buffer)])
   (define x (check-buffer 'buffer-decorations b))
-  (if (engine? x) (state-ext-mark-ranges (send x current-state) name) (text%-mark-ranges x name)))
+  (state-ext-mark-ranges (send x current-state) name))
 
 ;; The style set `name` is drawn in, or #f when there is no such set.
 (define (buffer-decoration-style name [b (current-buffer)])
   (define x (check-buffer 'buffer-decoration-style b))
-  (if (engine? x) (state-ext-mark-style (send x current-state) name) (text%-mark-style x name)))
+  (state-ext-mark-style (send x current-state) name))
 
 ;; The names of the decoration sets b has, sorted.
 (define (buffer-decoration-names [b (current-buffer)])
   (define x (check-buffer 'buffer-decoration-names b))
-  (if (engine? x) (state-ext-mark-names (send x current-state)) (text%-mark-names x)))
+  (state-ext-mark-names (send x current-state)))
 
 (module+ test-internals (provide map-position))
 
@@ -518,14 +472,6 @@
 ;;
 ;; Everything registered while an extension loads is removed when it unloads, from every open tab.
 ;;
-;; Tabs in Racket's text% (the `text-engine-plain-text` setting off, or a Language the engine does not
-;; take) have no states and no transactions: their edits are text%'s, one insertion or deletion at a
-;; time. So filters and listeners do not run there, and the first edit to such a tab while any are
-;; registered is reported in Messages, once per tab, so a refusal is never silently not enforced; the
-;; per-tab calls (buffer-field-value, set-buffer-field-value!) raise an error that says so. What
-;; text% can do: the 'text-edited hook (buffer start old-end new-length) after each edit, for side
-;; effects, on that engine only.
-
 (define (text-engine-buffer? b) (and (engine-of b) #t))
 (define (state-substring s from to)
   (define n (editor-state-length s))
@@ -548,7 +494,7 @@
 ;; history, and its effects as they are: an effect that holds positions (Find's matches, an
 ;; extension's decorations or a field value set in an edit group, all for the text tr would have
 ;; made) is not mapped to the rewrite's text, so a filter that rewrites such an edit should leave
-;; them out or make its own. The selection maps through the rewrite as text%'s positional insert
+;; them out or make its own. The selection maps through the rewrite as a positional insert
 ;; maps it (each end at or after an edit moves past its new text, so typing leaves the caret after
 ;; what was typed, and a caret elsewhere stays), or is a caret at #:caret, a position in the new text.
 (define (rewrite-transaction s tr ranges #:caret [caret #f])
@@ -584,14 +530,7 @@
   (x:register-ext-field! name #:init init #:update update #:priority priority))
 (define (state-field-value s f) (x:state-ext-field-value s f))
 
-(define (engine-target who b)
-  (define x (check-buffer who b))
-  (unless (engine? x)
-    (raise-arguments-error who (string-append "this tab's text is in Racket's text%, which has no editor states: state fields, "
-                                              "transaction filters and listeners work only on tabs in Rackmac's own text engine "
-                                              "(the text-engine-plain-text setting)")
-                           "buffer" b))
-  x)
+(define (engine-target who b) (check-buffer who b))
 (define (buffer-field-value f [b (current-buffer)])
   (x:state-ext-field-value (send (engine-target 'buffer-field-value b) current-state) f))
 (define (set-buffer-field-value! f v [b (current-buffer)])
@@ -609,27 +548,13 @@
  (lambda (kind who item text)
    (if (eq? kind 'refused) (message "~a" text) (log-message "~a" text))))
 
-;; A text% tab edited while filters or listeners are registered: said once per tab.
-(define told-text% (make-weak-hasheq))
-(add-hook! 'text-edited
-           (lambda (b s old-end new-len)
-             (when (and (or (pair? (x:ext-filter-names)) (pair? (x:ext-listener-names)))
-                        (not (hash-ref told-text% b #f))
-                        (not (messages-buffer? b)))
-               (hash-set! told-text% b #t)
-               (x:report-extension-problem!
-                'unsupported "text%" b
-                (format "~a: extensions' transaction filters and listeners (~a) do not run on this tab: its text is in Racket's text%, not Rackmac's own text engine."
-                        (send b get-name)
-                        (string-join (map symbol->string (append (x:ext-filter-names) (x:ext-listener-names))) ", "))))))
-
 ;; ---- a document's structure (docs/TEXT-ENGINE-DESIGN.md §4.5 items 5 and 7, §7; S3, #559) -----------
 ;; The structure of a text is the tree its Language's structure provider gives: Markdown's blocks
 ;; (heading, paragraph, list, list-item, block-quote, code-block, table, table-cell...), or, for a
 ;; Language with none, paragraphs (blank-line blocks: 'document, then 'paragraph). It is read-only:
 ;; the text is the truth, and the structure is always derived from it.
 ;;
-;; buffer-structure gives a tab's structure on either engine, and the queries read it the same way:
+;; buffer-structure gives a tab's structure, and the queries read it:
 ;; - structure-root: the node of the whole text; structure-node-kind (a symbol), -range ((from . to),
 ;;   positions as buffer-substring counts them) and -children (in text order, inside its range).
 ;; - structure-at: the nodes holding a position, the innermost first and the root last. A position at
@@ -644,12 +569,8 @@
 ;;   and to being offsets in that document's document-text.
 ;; Nodes are values of the provider's own; compare them by kind and range, not by equal?.
 ;;
-;; On a tab in the text engine, the structure is the state's structure field: it describes that
-;; state's text exactly, Undo included, and state-structure reads it from any state (a filter's or a
-;; listener's). On a text% tab, which has no states, it is made when asked: Markdown's reuses the
-;; parse the Formatted view keeps (markdown-parser-document) when it matches the text, else parses
-;; the text again (the Source view, a tab never formatted); other Languages parse with their
-;; provider. It is kept until the text or the Language's provider changes.
+;; The structure is the state's structure field: it describes that state's text exactly, Undo included,
+;; and state-structure reads it from any state (a filter's or a listener's).
 ;;
 ;; An extension's Language gets a provider by register-structure-provider! (or define-mode's
 ;; #:structure); it applies to the open tabs at once and goes with the extension when it unloads.
@@ -688,42 +609,18 @@
 (define paragraph-structure-provider s:paragraph-structure-provider)
 (define markdown-structure-provider s:markdown-structure-provider)
 
-;; text% tabs: tab -> (vector provider text structure), the text the structure was made from.
-(define text%-structures (make-weak-hasheq))
-
 (define (buffer-structure [b (current-buffer)])
-  (define x (check-buffer 'buffer-structure b))
-  (cond
-    [(engine? x) (state-structure (send x current-state))]
-    [else
-     (define p (s:structure-provider-for (send x get-mode)))
-     (define str (send x document-text #:keep-positions? #t))
-     (define old (hash-ref text%-structures x #f))
-     (cond
-       [(and old (eq? (vector-ref old 0) p) (string=? (vector-ref old 1) str)) (vector-ref old 2)]
-       [else
-        (define st (if (eq? p s:markdown-structure-provider)
-                       ;; the Formatted view's parse when it matches the text, else a fresh one: the
-                       ;; Source view does not keep md-style.rkt's parse live, so after an edit made
-                       ;; there it is stale, and a note that opened in Source never had one (#f)
-                       (s:markdown-document-structure
-                        (let ([cached (markdown-parser-document x)])
-                          (if (and cached (string=? (md-document-text cached) str))
-                              cached
-                              (parse-document str #:extensions all-extensions))))
-                       (s:text-structure p (string->text str))))
-        (hash-set! text%-structures x (vector p str st))
-        st])]))
+  (state-structure (send (check-buffer 'buffer-structure b) current-state)))
 
 ;; Any tab's headings: a text tab's from its structure, a model's document's from the document itself.
 ;; A Language whose page is drawn from a model the text does not show as headings (Docling's) sets
 ;; the local `outline`, (tab) -> list of structure-heading, which is asked first.
 (define (buffer-outline [b (current-buffer)])
-  (define d (and (is-a? b buffer%) (not (engine-of b)) (not (text-buffer? b)) (buffer-document b)))
+  (define d (and (is-a? b buffer%) (not (engine-of b)) (buffer-document b)))
   (define lang-outline (and (is-a? b buffer%) (send b get-mode) (mode-local (send b get-mode) 'outline #f)))
   (cond
     [lang-outline (lang-outline b)]
-    [(not d) (structure-outline (buffer-structure b))]       ; text, on either engine (or not a buffer: refused there)
+    [(not d) (structure-outline (buffer-structure b))]       ; text (or not a buffer: refused there)
     [(is-a? d document-view<%>)
      (define hs (send d document-outline))
      (unless (and (list? hs) (andmap s:structure-heading? hs))   ; an extension's: say whose fault
@@ -750,8 +647,7 @@
    #:root root #:kind kind #:range range #:children children #:outline outline))
 
 ;; Registers p for Language lang (and its children without one of their own), for the extension
-;; loading now. Open tabs in the engine switch to it now, and back when the extension unloads; a
-;; text% tab reads it at its next query.
+;; loading now. Open tabs switch to it now, and back when the extension unloads.
 (define (register-structure-provider! lang p)
   ;; undos run newest first: this one, older, runs after the registry entry is put back
   (register-undo! 'structure-provider (lambda () (reinstall-structure-providers!)))

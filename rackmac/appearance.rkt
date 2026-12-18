@@ -86,7 +86,6 @@
     [(eq? want (current-theme-name)) #f]
     [else
      (set-theme! want)
-     (for ([b (in-list (all-buffers))]) (send b rehighlight!))
      (run-hook 'theme-changed)
      #t]))
 

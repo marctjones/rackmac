@@ -105,11 +105,9 @@
                                (send b set-read-only!
                                      (format "This Word document could not be read: ~a" (exn-message e))))])
     (define d (new docx-document% [tab b] [model (open-docx bs)]))
-    (send b call-with-write-access (lambda () (send b erase)))   ; a reload: nothing of the old text stays
     (attach-document! b d)
     (send d set-typing-refusal! (and (not (docx-editing-enabled)) docx-typing-refusal))
-    (send b set-read-only! owner-reason)
-    (send b lock #t)))                  ; the tab's own text% is empty: never typed into, read-only or not
+    (send b set-read-only! owner-reason)))
 
 ;; What a search index should hold for a .docx: its text with every tracked change accepted, so a
 ;; search finds what the document says and not what was deleted; #f when it cannot be read.
@@ -136,13 +134,7 @@
                (when (and why p (regexp-match? #rx"^Read-only: Word has this document open" why)
                           (not (docx-owner-file-reason p)))
                  (send b set-read-only! #f)
-                 (send b lock #t)             ; the tab's text% is empty: never typed into
                  (send d refresh-typing!)))))
-;; A tab marked modified from outside (a restore from a backup, recovery.rkt) makes its document say so too.
-(add-hook! 'buffer-modified-changed
-           (lambda (b)
-             (define d (docx-document-of b))
-             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
 
 ;; The Outline (headings are a Language capability, headings.rkt): the paragraphs whose style gives them
 ;; an outline level, as Word's Navigation pane lists them (Heading 1 is level 0 there, 1 here; a Title

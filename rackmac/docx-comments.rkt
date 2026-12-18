@@ -53,7 +53,7 @@
 
 (define (build b d)
   (define proj (send d get-projection))
-  (define (anchor-of start end) (make-anchor b (and start end (cons start end))))
+  (define (anchor-of start end) (make-anchor d (and start end (cons start end))))   ; the document keeps the edit version
   (define acs (projection-comments proj))
   (define replies-of (make-hash))      ; top comment id -> replies, oldest first
   (define (top-of c)                   ; a reply to a reply belongs to its top comment's thread

@@ -20,7 +20,7 @@
 ;; sidebar's index sections (Tags, Linked From) and extension sections have something to show.
 ;; <file>-<theme>-find.png (the chrome, step 2). --set NAME turns a boolean setting on (NAME=VALUE
 ;; sets it to VALUE, read as a Racket datum) for this run only, before any file opens: for instance
-;; --set text-engine-markdown, Markdown in the new text engine (TEXT-ENGINE-DESIGN §8, Phase 4, F0).
+;; --set docling-show-labels, a Docling page with its structure labels.
 ;; --zoom N runs View > Zoom In N times (Zoom Out for a negative N) on each file once it is open, as
 ;; <file>-<theme>-zoomN.png, then Actual Size: the text size a person picks (G1).
 

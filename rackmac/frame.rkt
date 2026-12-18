@@ -1,12 +1,12 @@
 #lang racket/base
-;; The main window: tab bar, editor canvas, find/replace bar and status bar, plus the
-;; menu bar generated from command metadata. Key handling lives in buffer%/input.rkt;
-;; menus deliberately carry no shortcuts of their own, so a key never fires twice.
-;; A tab whose document has a view of its own (document-view.rkt: a .docx) shows that view in
-;; the canvas's place; the view handles its own keys and menus reach it as for any document.
+;; The main window: tab bar, the current document's view, find/replace bar and status bar, plus the
+;; menu bar generated from command metadata. Key handling lives in input.rkt; menus deliberately
+;; carry no shortcuts of their own, so a key never fires twice. Every tab's document has a view of its
+;; own (document-view.rkt), shown in the tab panel; the view handles its own keys and menus reach it
+;; as for any document. A blank canvas stands in only when there is none.
 (require racket/class racket/gui/base racket/list racket/string
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
-         "document-view.rkt" "document-kind.rkt"
+         "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
          "external-change.rkt" "ui/change-banner.rkt"
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
 (provide make-main-frame set-file-drop-handler! show-find-bar! hide-find-bar!
@@ -224,19 +224,9 @@
 (define file-drop-handler #f)
 (define (set-file-drop-handler! f) (set! file-drop-handler f))
 
-;; Where the pointer is over the editor canvas, as a position in its document; #f off the canvas.
-(define (drop-position)
-  (define ed (send canvas get-editor))
-  (define-values (mx my) (get-current-mouse-state*))
-  (and ed mx
-       (let-values ([(cx cy) (send canvas screen->client mx my)]
-                    [(cw ch) (send canvas get-client-size)])
-         (and (<= 0 cx cw) (<= 0 cy ch) (send canvas is-shown?)
-              (let-values ([(ex ey) (send canvas dc-location-to-editor-location cx cy)])
-                (send ed find-position ex ey))))))
-(define (get-current-mouse-state*)
-  (define-values (p mods) (get-current-mouse-state))
-  (if p (values (send p get-x) (send p get-y)) (values #f #f)))
+;; Where the pointer is over the current document, as a position in it; #f. The engine's view does not
+;; answer this yet, so a dropped file opens (a known gap since notes moved to the engine; wave 3, K).
+(define (drop-position) #f)
 
 (define main-frame%
   (class frame%
@@ -257,47 +247,19 @@
       (super on-activate on?)
       (when on? (run-hook 'window-activated)))))
 
-;; RM-056/057/058: right-click (Ctrl-click on macOS) builds a popup-menu% from the context
-;; registry for the editor's current Language, moving the caret and selecting the word
-;; under the pointer first when the click lands outside the current selection. This
-;; intercepts the event itself (no `super`) so text%'s own click handling never collapses
-;; the selection before the check above runs.
-;; How the editor's right-click menu is shown: (canvas menu x y) -> any. Tests replace it, so
-;; nothing pops up in them. A plain variable, as text-engine/view.rkt's context handler is.
+;; How a view's right-click menu is shown: (canvas menu x y) -> any. Tests replace it, so nothing
+;; pops up in them. A plain variable, as text-engine/view.rkt's context handler is.
 (define popper (lambda (canvas menu x y) (send canvas popup-menu menu x y)))
 (define (editor-menu-popper) popper)
 (define (set-editor-menu-popper! f) (set! popper f))
 
-(define context-canvas%
-  (class editor-canvas%
+;; What the tab panel shows when the current document has no view: a blank surface that passes keys to
+;; the keymaps, so the global shortcuts still work (wave 3, K: it was the old editor's canvas).
+(define blank-canvas%
+  (class canvas%
     (super-new)
     (define/override (on-focus on?) (super on-focus on?) (run-hook 'keyboard-focus-changed))
-    ;; Prose documents sit centered at their measure, like a page (docs/UI-DESIGN.md 1.4):
-    ;; the insets grow with the window instead of every paragraph getting margins. Code
-    ;; documents keep the normal insets, and so does a document whose `center-measure` local
-    ;; is #f (the Markdown Source view, md-view.rkt: wrapped at its measure, not centered).
-    (define/public (fit-measure!)
-      (define ed (send this get-editor))
-      (define measure (and ed (send ed auto-wrap) (send ed local-ref 'center-measure #t)
-                           (send ed measure-width)))
-      (define-values (cw ch) (send this get-client-size))
-      (define x (lead-inset cw measure 0))
-      (define y (if measure prose-inset-y editor-inset-y))
-      (unless (= x (send this horizontal-inset)) (send this horizontal-inset x))
-      (unless (= y (send this vertical-inset)) (send this vertical-inset y)))
-    (define/override (on-size w h) (super on-size w h) (fit-measure!))
-    (define/override (on-event ev)
-      (define ed (send this get-editor))
-      (cond
-        [(and ed (context-click-event? ev))
-         (send ed context-click! (send ev get-x) (send ev get-y))
-         ;; Popped up after this event is handled, not inside it: popped up from inside the
-         ;; right-click's own on-event, macOS tracked the menu but never showed it (found live,
-         ;; 2026-12-13, here and on the engine's view).
-         (define-values (x y) (values (send ev get-x) (send ev get-y)))
-         (define menu (build-popup-menu (editor-menu-groups (send ed get-mode) ed)))
-         (queue-callback (lambda () ((editor-menu-popper) this menu x y)) #f)]
-        [else (super on-event ev)]))))
+    (define/override (on-char ev) (dispatch-key-event (current-buffer) ev))))
 
 (define (make-main-frame)
   (set! frame (new main-frame% [label "Rackmac"] [width 1100] [height 760]))
@@ -319,8 +281,7 @@
                                 (define i (send tp get-selection))
                                 (when (and i (< i (length tab-buffers)))
                                   (set-current-buffer! (list-ref tab-buffers i)))))]))
-  (set! canvas (new context-canvas% [parent tabs] [style '(auto-hscroll)]
-                    [horizontal-inset editor-inset-x] [vertical-inset editor-inset-y]))
+  (set! canvas (new blank-canvas% [parent tabs]))
   (set! find-bar (new find-bar% [parent frame] [on-close (lambda () (hide-find-bar!))]))
   (send frame change-children (lambda (cs) (remq find-bar cs)))   ; hidden until Find
   (set! start-panel (if start-screen-builder (start-screen-builder body)
@@ -347,8 +308,8 @@
   (add-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
   (add-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
   (add-hook! 'status-changed (lambda () (send status-bar refresh)))
-  (add-hook! 'mode-changed (lambda (b) (send canvas fit-measure!) (send status-bar refresh)))
-  (add-hook! 'markdown-view-changed (lambda (b) (send canvas fit-measure!) (send status-bar refresh)))   ; #269
+  (add-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
+  (add-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
   (add-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
   ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
   ;; 'text-changed but not 'status-changed; the word count still needs a repaint.
@@ -370,7 +331,6 @@
   (add-hook! 'focus-editor focus-editor!)
   (add-hook! 'theme-changed
              (lambda () (send canvas set-canvas-background (canvas-background))
-                        (send canvas fit-measure!)          ; zoom changes the measure
                         (send canvas refresh)
                         (send status-bar refresh)))
 
@@ -397,7 +357,6 @@
   frame)
 
 (define (show-buffer! b)
-  (send canvas set-editor b)
   (define doc (buffer-document b))
   (define view (and (is-a? doc document-view<%>) (view-for! b doc)))
   (set! shown-view view)
@@ -405,8 +364,7 @@
   (send tabs change-children (lambda (cs) (list (or (and split (car split)) view canvas))))
   (update-title!)
   (cond [view (send doc take-focus!)]
-        [else (send canvas fit-measure!)
-              (send canvas set-canvas-background (canvas-background))
+        [else (send canvas set-canvas-background (canvas-background))
               (send canvas focus)]))
 
 ;; ---- document views -----------------------------------------------------------
@@ -416,7 +374,13 @@
 (define views (make-hasheq))          ; document -> (cons buffer view)
 (define shown-view #f)
 (define (main-document-view) shown-view)
+;; A view made for another main frame (a second make-main-frame: tests) is released and made again
+;; here: a view's parent is fixed when it is made.
 (define (view-for! b doc)
+  (define had (hash-ref views doc #f))
+  (when (and had (not (eq? (send (cdr had) get-parent) tabs)))
+    (hash-remove! views doc)
+    (send doc release-view!))
   (cdr (or (hash-ref views doc #f)
            (let ([v (cons b (send doc make-view tabs))])
              (hash-set! views doc v)
