@@ -11,7 +11,7 @@
 ;; require this module instead of re-walking the tree.
 ;;
 ;; Headings are also a Language capability (docs/TEXT-FIRST-SURFACES-DESIGN.md §8; DESIGN.md §1,
-;; who owns the shared files): a Language registers a provider, a function from a document to its
+;; who owns the shared files): a Language registers a provider, a function from a tab (read through buffer-api.rkt) to its
 ;; `doc-heading`s, found through the Language's chain, so a child Language inherits its parent's.
 ;; The Docling mode and Word documents register their own. Each provider names the hook after which
 ;; its headings may have changed (its first argument the document); when it runs, so does
