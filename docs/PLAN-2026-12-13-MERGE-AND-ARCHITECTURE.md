@@ -502,6 +502,14 @@ one way** (`racket tools/sweep.rkt --log <own dir> <files>`), and a LOG result i
 Also approved and done: the #583 comment (posted); the Scratch Pad fix ahead of K (`662b0e6`, entry point 10 closed:
 `new-buffer!` `#:text`, with `tests/scratch-pad-test.rkt`, which fails without it).
 
+**The owner's answers (2026-12-18, relayed by the beyond-Emacs lead's parent session).**
+5. **The rest of wave 3 runs side by side:** HM2 (hide-markup's review fixes), U, R and G9, each in its own worktree,
+   led by the beyond-Emacs lead (`local_81b457c7…`); the wave 3 lead stands down when the owner confirms it there.
+   Merge order: HM2, U, R (re-runs its script), G9, then the beyond-Emacs plan's wave 4. Briefs: the rows above and
+   `wave3-rest-briefs.md` in the lead's notes folder.
+6. **Text pasted from another app appears exactly as pasted** (HM2's item 5): Markdown-active characters are escaped
+   so a paste never turns into formatting, as in Word; only Rackmac's own copy keeps its Markdown.
+
 ### How the lead merges
 
 Learned on 2026-12-16 and 17: a sweep is only evidence for the commit it ran on, when nothing else touched the
