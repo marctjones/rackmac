@@ -4,7 +4,7 @@
 ;; and lang-table.rkt call it, and the tests do too.
 ;;
 ;; The text is the document. A CSV or TSV tab holds the file's text exactly (line endings as the file has
-;; them), and the structure field's CSV tree (text-engine/csv-structure.rkt) says where each record and field
+;; them), and the structure field's CSV tree (table/csv-structure.rkt) says where each record and field
 ;; is. There is no table model: every grid command is a list of replacements on the text, which the document
 ;; applies as one transaction, so one undo step. So:
 ;;   - a file opened and saved with no edit is byte for byte the same: `decode-table-bytes` keeps every
@@ -22,7 +22,7 @@
 ;; Every edit function returns a list of replacements `(list from to string)`, sorted and not overlapping
 ;; (rackmac-text's `changes` takes them as they are), or '() for no change, or a string: why it was refused.
 (require racket/list racket/string
-         "fileio.rkt" "text-lib.rkt" "text-engine/csv-structure.rkt"
+         "fileio.rkt" "text-lib.rkt" "table/csv-structure.rkt"
          (only-in "table/delimited.rkt" needs-quotes? quote-text numeric? sniff-style)
          (only-in "table/ops.rkt" natural-compare))
 (provide decode-table-bytes table-file-bytes table-file-extension unclosed-quote-note

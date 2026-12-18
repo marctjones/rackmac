@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Replace All on an engine Docling page (the find bar, ui/find-bar.rkt): the page's text holds a head
 ;; (U+FFFC) at the start of every paragraph, which Replace All must leave in place, and the page's guard
-;; (text-engine/docling-page.rkt) decides what an edit may do. The test records what really happens.
+;; (docling-page.rkt) decides what an edit may do. The test records what really happens.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "isolated-home.rkt"

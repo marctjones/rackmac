@@ -9,7 +9,7 @@
 ;; The grid always fits the room it is given (the engine's row, less the paragraph's indent): when
 ;; even the columns' longest words do not fit, the columns shrink further and long words break.
 ;;
-;; In the engine (F5) a table is a replaced unit of the page (text-engine/docling-kinds.rkt): its text
+;; In the engine (F5) a table is a replaced unit of the page (docling-kinds.rkt): its text
 ;; is the cells, tab-separated, a row per line (rows joined by U+2028 in the page, so the block is one
 ;; line), so Find, Copy, Word Count and spell checking see the words, and the caret steps over it whole.
 ;; This module lays the grid out and draws it on a ui/gfx.rkt surface.

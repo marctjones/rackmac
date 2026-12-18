@@ -1,13 +1,13 @@
 #lang racket/base
 ;; A Docling page's engine document (F5+F5b): the engine's document of kind 'docling (its state carries
-;; plain text's extensions and the page field, text-engine/docling-page.rkt), with the clipboard as a
+;; plain text's extensions and the page field, docling-page.rkt), with the clipboard as a
 ;; page wants it. Copy copies the words: a head's placeholder is no text, a line break inside an item
 ;; is "\n" and a table's rows are lines. Paste puts text in as one paragraph's words (Enter splits
 ;; items; the guard refuses a line break typed or pasted into a paragraph).
 (require racket/class racket/string
-         "../text-lib.rkt" "document.rkt" "docling-page.rkt"
-         (only-in "view.rkt" view-clipboard-writer view-clipboard-reader)
-         (only-in "../hook.rkt" run-hook))
+         "text-lib.rkt" "text-engine/document.rkt" "docling-page.rkt"
+         (only-in "text-engine/view.rkt" view-clipboard-writer view-clipboard-reader)
+         (only-in "hook.rkt" run-hook))
 (provide docling-document% page-clean-text)
 
 ;; The words of [from, to) of state s, as Copy gives them.

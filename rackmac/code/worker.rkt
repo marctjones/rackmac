@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The coloring worker (E1): one Racket thread that colors regions of an immutable text (a snapshot's)
-;; with a Language's colorer (code-colorers.rkt) and posts what it finds. It reads the text and the
+;; with a Language's colorer (code/colorers.rkt) and posts what it finds. It reads the text and the
 ;; old marks with no lock: nothing can change a rope or a decoration set. It never touches a state, a
 ;; view or the GUI; `post!` (from the caller, rackmac/lang-code-engine.rkt) carries each batch to the
-;; GUI thread, which maps it forward through the edits made meanwhile (code-colors.rkt).
+;; GUI thread, which maps it forward through the edits made meanwhile (code/colors.rkt).
 ;;
 ;; What it posts is a whole decoration set: the snapshot's marks with every window colored so far
 ;; replaced. Building it (removing the old marks of a window is a rebuild of the set, O(n)) is the
@@ -13,12 +13,12 @@
 ;; A Racket thread is not an OS thread: Racket preempts it, so the GUI thread runs between its steps
 ;; (measured on a 5 MB Racket file: the whole file lexes in about 0.3 s here, and the GUI thread waits
 ;; at most a few ms at a time meanwhile).
-(require racket/list "../text-lib.rkt" "code-colors.rkt")
+(require racket/list "../text-lib.rkt" "colors.rkt")
 (provide (struct-out code-job) make-code-job submit-code-job! cancel-code-job! code-job-done?
          run-code-job)
 
 ;; text: the snapshot's text. regions: sorted (from . to) to color again. old: the snapshot's marks.
-;; colorer: code-colorers.rkt's protocol. post!: (set windows final?) -> any, called on the worker's
+;; colorer: code/colorers.rkt's protocol. post!: (set windows final?) -> any, called on the worker's
 ;; thread. cancelled: a box. done: posted once the last batch is posted.
 (struct code-job (text regions old colorer post! cancelled done))
 (define (make-code-job text regions old colorer #:post! post!)

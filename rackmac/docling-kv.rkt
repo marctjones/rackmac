@@ -5,7 +5,7 @@
 ;; collapsed to one line that says how many keys and values it holds; a click opens or closes it.
 ;; Read-only: §3 has no rule for editing a graph.
 ;;
-;; The page draws it as a replace unit (text-engine/docling-kinds.rkt 'dl-kv) over its text, open or
+;; The page draws it as a replace unit (docling-kinds.rkt 'dl-kv) over its text, open or
 ;; closed: keys and values, a tab between a key and its values, a line per key, so Find, Copy and Word
 ;; Count see every one.
 (require racket/string)

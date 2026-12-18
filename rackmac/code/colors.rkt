@@ -2,7 +2,7 @@
 ;; Syntax coloring for code files in the engine (E1; docs/TEXT-ENGINE-DESIGN.md §8, Wave E): the
 ;; colored tokens as `mark` decorations whose spec is a text-style (view-kinds.rkt: the text's own
 ;; ink, so a decorated view draws them as the text's color), in an editor-state field of documents of
-;; kind 'code. Pure: no GUI, no lexer. The lexing happens on a worker thread (code-worker.rkt) over an
+;; kind 'code. Pure: no GUI, no lexer. The lexing happens on a worker thread (code/worker.rkt) over an
 ;; immutable snapshot of the text, driven from the GUI thread by rackmac/lang-code-engine.rkt; this
 ;; field is where the two meet, as spell-marks.rkt is for spell check:
 ;;
@@ -23,8 +23,8 @@
 ;; The view keeps its text-style runs by mapping them through each edit (layout.rkt's
 ;; text-style-runs-update); this provider tells it where a result restyled (register-style-source!),
 ;; so a result costs a sweep of those windows, not of every mark.
-(require "../text-lib.rkt" "engine-extensions.rkt" "view-kinds.rkt"
-         (only-in "spell-marks.rkt" dirty->regions))
+(require "../text-lib.rkt" "../text-engine/engine-extensions.rkt" "../text-engine/view-kinds.rkt"
+         (only-in "../text-engine/spell-marks.rkt" dirty->regions))
 (provide code-colors-field code-colors-extension
          code-request-transaction code-result-transaction code-reset-transaction
          state-has-code-colors? state-code-marks state-code-dirty state-code-in-flight
@@ -46,7 +46,7 @@
           'heading (text-style 1.0 #t #f #f 'heading)
           'code (text-style 1.0 #f #f #f 'string)
           ;; no ink of its own: a token that is not colored but crosses a line (a |-quoted symbol), kept
-          ;; so the next coloring knows not to start or stop inside it (code-colorers.rkt)
+          ;; so the next coloring knows not to start or stop inside it (code/colorers.rkt)
           'plain (text-style 1.0 #f #f #f #f)))
 (define style-keys (for/hasheq ([(k v) (in-hash key-styles)] #:unless (eq? k 'code)) (values v k)))
 (define (code-key-style key) (hash-ref key-styles key #f))

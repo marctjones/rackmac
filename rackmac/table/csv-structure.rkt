@@ -46,8 +46,8 @@
 ;; count, measured in tests/text-engine-csv-structure-test.rkt). A quote typed at a field's start makes the
 ;; rest of the file one field until it is closed: that rescans to the end, by the rules, not by accident.
 (require racket/fixnum racket/list racket/string
-         "../text-lib.rkt" "structure.rkt"
-         (only-in "../table/delimited.rkt" sniff-dialect dialect-delimiter))
+         "../text-lib.rkt" "../text-engine/structure.rkt"
+         (only-in "delimited.rkt" sniff-dialect dialect-delimiter))
 (provide (struct-out csv-change)
          csv-tree? csv-tree-delimiter csv-tree-unclosed csv-tree-length
          csv-record-count csv-record-start csv-record-end csv-record-terminator-length csv-record-next

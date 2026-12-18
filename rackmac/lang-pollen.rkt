@@ -37,7 +37,7 @@
          "mode.rkt" "command.rkt" "editor.rkt" "owner.rkt"
          "pollen-detect.rkt"
          (only-in "buffer-api.rkt" set-buffer-text!)
-         (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer)
+         (only-in "code/colorers.rkt" register-code-colorer! whole-text-colorer)
          ;; loaded first, so Pollen's engine Language is made as Pollen's is registered, under Pollen's
          ;; bookkeeping (below), and goes when it goes
          (only-in "lang-code-engine.rkt"))

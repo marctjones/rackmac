@@ -1,5 +1,5 @@
 #lang racket/base
-;; The CSV and TSV structure provider (rackmac/text-engine/csv-structure.rkt; D5b part 1, #557). Pure, no
+;; The CSV and TSV structure provider (rackmac/table/csv-structure.rkt; D5b part 1, #557). Pure, no
 ;; window. What it checks:
 ;;   - the edges, by hand: empty text, a trailing terminator, blank lines, CR/CRLF/LF, quotes mid-field,
 ;;     text after a closing quote, an unclosed quote;
@@ -14,7 +14,7 @@
 ;; 3,000 operations per provider by default, from a fixed seed:
 ;;   RACKMAC_CSV_STRUCTURE_OPS=30000 RACKMAC_CSV_STRUCTURE_SEED=7 raco test tests/text-engine-csv-structure-test.rkt
 (require rackunit racket/list racket/string racket/file racket/path racket/runtime-path
-         "../rackmac/text-engine/csv-structure.rkt"
+         "../rackmac/table/csv-structure.rkt"
          "../rackmac/text-engine/structure.rkt"
          "../rackmac/mode.rkt"
          "../rackmac/table/delimited.rkt"

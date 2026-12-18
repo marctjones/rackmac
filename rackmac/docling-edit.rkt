@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What makes a Docling page editable (docs/DOCLING-MODE-DESIGN.md §3, §4), in the text engine (F5+F5b,
 ;; PLAN-2026-12-13 "Finishing the engine"): the page is an engine document whose state holds the
-;; rendering's text and, in its `docling-page` field (text-engine/docling-page.rkt), the units that
+;; rendering's text and, in its `docling-page` field (docling-page.rkt), the units that
 ;; text%'s snips used to be:
 ;;
 ;;  - an **item head** starts every paragraph: one placeholder character carrying the block as it was
@@ -18,7 +18,7 @@
 ;; for the save half (docling/sync.rkt), and the view's styles are derived from the same units, so
 ;; nothing is kept beside them.
 ;;
-;; The guard (text-engine/docling-page.rkt's filter): typing and deleting stay inside the text of a text
+;; The guard (docling-page.rkt's filter): typing and deleting stay inside the text of a text
 ;; paragraph; heads, joins, line breaks and every other kind of paragraph (tables, pictures, page lines)
 ;; cannot be touched except by the page's own edits (`page-edit!`, `page-reset!`), the structure commands.
 ;;
@@ -26,7 +26,7 @@
 ;; text ends with a line break, so its last paragraph is the empty one after it, with no head.
 (require racket/class racket/list racket/string
          "text-lib.rkt" "docling/model.rkt" "docling/structure.rkt" "docling/floats.rkt"
-         "text-engine/docling-page.rkt" "text-engine/docling-kinds.rkt" "text-engine/docling-document.rkt"
+         "docling-page.rkt" "docling-kinds.rkt" "docling-document.rkt"
          (only-in "text-engine/view.rkt" doc-dispatch! shared-doc-state)
          (only-in "text-engine/document.rkt" engine-document-of))
 (provide (struct-out hd) head-glyph marker-text

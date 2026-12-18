@@ -5,7 +5,7 @@
 (require rackunit
          "../rackmac/lang-table.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-for)
-         (only-in "../rackmac/text-engine/csv-structure.rkt" table-structure-provider))
+         (only-in "../rackmac/table/csv-structure.rkt" table-structure-provider))
 
 (test-case "table-mode's structure provider is the CSV/TSV one"
   (check-eq? (structure-provider-for 'table-mode) table-structure-provider))

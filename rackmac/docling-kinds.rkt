@@ -14,12 +14,12 @@
 ;;                                       a key-value region or form as a list, its summary line first;
 ;;                                       a click on it opens or closes the list
 (require racket/class racket/draw racket/list racket/string racket/math racket/vector
-         "../ui/gfx.rkt" "../ui/tokens.rkt" "../text-lib.rkt"
-         "view-kinds.rkt" "docling-page.rkt"
-         (only-in "../docling-table.rkt" table-box draw-table!)
-         (only-in "../docling-picture.rkt" picture-source max-picture-width)
-         (only-in "../hook.rkt" run-hook)
-         (only-in "../editor.rkt" current-buffer) (only-in "document.rkt" engine-document-of))
+         "ui/gfx.rkt" "ui/tokens.rkt" "text-lib.rkt"
+         "text-engine/view-kinds.rkt" "docling-page.rkt"
+         (only-in "docling-table.rkt" table-box draw-table!)
+         (only-in "docling-picture.rkt" picture-source max-picture-width)
+         (only-in "hook.rkt" run-hook)
+         (only-in "editor.rkt" current-buffer) (only-in "text-engine/document.rkt" engine-document-of))
 (provide picture-box kv-lines)
 
 (define (font-of ctx ts)

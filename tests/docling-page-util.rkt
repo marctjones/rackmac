@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the Docling tests use to read and drive a page (F5+F5b): the page is the tab's engine document
-;; (rackmac/text-engine/docling-document.rkt), so the caret, typing, undo and the page's text go to it;
+;; (rackmac/docling-document.rkt), so the caret, typing, undo and the page's text go to it;
 ;; the tab holds none (a file that did not parse is shown as plain text: its text goes through the seam).
 ;;   (pg b)                 the page's engine document (set-position, insert, delete, undo, redo, ...)
 ;;   (page-string b [s e])  the words from s to e, as Copy gives them: a head is no text, a break is its
@@ -12,7 +12,7 @@
 ;;                          get-weight, get-style, get-size, get-underlined, get-foreground
 (require racket/class racket/draw "../rackmac/docling-edit.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rackmac-text/main.rkt"
-         (only-in "../rackmac/text-engine/docling-document.rkt" page-clean-text)
+         (only-in "../rackmac/docling-document.rkt" page-clean-text)
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
          (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)
          (only-in "../rackmac/text-engine/mark-style.rkt" mark-style? mark-style-underline)
