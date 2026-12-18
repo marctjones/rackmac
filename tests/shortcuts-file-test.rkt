@@ -198,7 +198,7 @@
   (check-equal? (mode-user-twin 'markdown-engine-mode) 'markdown-mode)
   (keymap-bind! (mode-user-keymap 'markdown-mode) "Mod-Shift-F12" 'toggle-bold)
   (check-equal? (bound-in 'markdown-engine-mode "Mod-Shift-F12") 'toggle-bold)
-  (check-equal? (bound-in 'markdown-mode "Mod-Shift-F12") 'toggle-bold "the old editor's notes too")
+  (check-equal? (bound-in 'markdown-mode "Mod-Shift-F12") 'toggle-bold "the notes under their old name too")
   (check-false (bound-in 'plain-text-engine-mode "Mod-Shift-F12") "only notes")
   (keymap-bind! (mode-user-keymap 'markdown-engine-mode) "Mod-Shift-F12" 'toggle-italic)
   (check-equal? (bound-in 'markdown-engine-mode "Mod-Shift-F12") 'toggle-italic

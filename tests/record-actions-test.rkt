@@ -3,6 +3,7 @@
 ;; the real dispatch (run-command, the key dispatcher, the palette). The acceptance
 ;; criterion is "survives rebinding": a recording names commands, not the keys pressed.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/hook.rkt"
@@ -11,8 +12,8 @@
 (define (doc text)
   (define b (new-buffer! "record"))
   (set-current-buffer! b)
-  (send b insert text)
-  (send b set-position 0)
+  (insert-text text b)
+  (set-buffer-selection! 0 0 b)
   b)
 
 ;; Runs `thunk` between Start and Stop Recording and returns what was recorded.
@@ -180,4 +181,4 @@
                  (send tf command (new control-event% [event-type 'text-field]))
                  (send d on-subwindow-char tf (new key-event% [key-code #\return])))))))
   (check-equal? steps '(select-all))
-  (check-equal? (send b get-end-position) (send b last-position) "the palette did run it"))
+  (check-equal? (buffer-selection-end b) (buffer-length b) "the palette did run it"))

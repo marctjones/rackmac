@@ -4,6 +4,7 @@
 ;; modal dialog so a regression fails instead of hanging. docs/UI-DESIGN.md §2, §7.3;
 ;; issues #257, #30, #31, #39.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-start buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/editor.rkt" "../rackmac/ui/palette.rkt")
@@ -135,15 +136,15 @@
 (test-case "Enter in the palette runs the highlighted command"
   (define b (new-buffer! "palette-enter-test"))
   (set-current-buffer! b)
-  (send b insert "hello world")
-  (send b set-position 0)
+  (insert-text "hello world" b)
+  (set-buffer-selection! 0 0 b)
   (run-dialog
    (lambda () (run-command 'command-palette))
    (lambda (d)
      (type! d "select all")
      (send d on-subwindow-char (tf-of d) (key #\return))))
-  (check-equal? (send b get-start-position) 0)
-  (check-equal? (send b get-end-position) (send b last-position)))
+  (check-equal? (buffer-selection-start b) 0)
+  (check-equal? (buffer-selection-end b) (buffer-length b)))
 
 ;; ---- existing pick callers still work with the extended picker.rkt ---------
 

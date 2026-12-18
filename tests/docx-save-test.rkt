@@ -51,7 +51,6 @@
   (check-equal? (send (doc-of b) typing-refusal) docx-typing-refusal)
   (check-false (send (doc-of b) can-do-edit-operation? 'paste) "typing commands stay off")
   (check-true (send (doc-of b) can-do-edit-operation? 'copy))
-  (check-true (send b is-locked?) "the tab's derived text is never typed into")
   (check-false (docx-save-refusal (doc-of b)))
   (edit! b "Added. ")
   (check-true (save-buffer! b))

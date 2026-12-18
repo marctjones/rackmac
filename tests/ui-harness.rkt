@@ -6,9 +6,11 @@
 ;; golden images, because font rasterization differs between machines.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require racket/class racket/gui/base racket/list
-         "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt" "../rackmac/editor.rkt")
+         "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt" "../rackmac/editor.rkt"
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document)
+         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle?))
 (provide render-bitmap bitmap-pixel-hex bitmap-colors dominant-color ink-contrast
-         render-document with-appearance appearances scales write-tour-png!)
+         render-tab render-document with-appearance appearances scales write-tour-png!)
 
 (define appearances '(light dark))
 (define scales '(1.0 2.0))
@@ -54,8 +56,26 @@
   (for/fold ([best 1.0]) ([c (in-hash-keys (bitmap-colors bm))])
     (max best (contrast-ratio c bg-hex))))
 
-;; A document of `text` in Language `mode`, drawn by the editor itself (print-to-dc), on the
-;; editor surface. The document needs an editor admin, so an unshown frame hosts it.
+;; A tab of `text` in Language `mode`, as the window draws it: the engine's view, its frame (never
+;; shown) rendered w x h logical pixels at `scale`, once a code tab's colors, worked out off the GUI
+;; thread (E1), have arrived. The tab is closed after.
+(define (render-tab text mode #:width [w 640] #:height [h 240] #:scale [scale 1.0])
+  (define b (new-buffer! "harness" #:mode mode #:text text))
+  (define d (text-model-document b))
+  (define v (send d make-view (new frame% [label "harness"])))   ; never shown
+  (dynamic-wind
+   void
+   (lambda ()
+     (let loop ([n 0])
+       (unless (code-colors-idle? b)
+         ;; a highlighter that never settles is a failure, not a picture of unfinished colours
+         (when (> n 4000) (error 'render-tab "the code colors were not ready after 20 s"))
+         (sleep/yield 0.005) (loop (add1 n))))
+     (send v render-frame w h scale))
+   (lambda () (kill-buffer! b))))
+
+;; The old editor drawing itself (print-to-dc) on a text% tab: what the Markdown tests of the old editor
+;; (checkbox, md-render, task-heading, in T1's row) still call. They move to render-tab, and this goes.
 (define (render-document text mode #:width [w 640] #:height [h 240] #:scale [scale 1.0])
   (define b (new-buffer! "harness" #:mode mode))
   (send b insert text)

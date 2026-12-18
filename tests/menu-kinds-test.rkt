@@ -12,9 +12,9 @@
 ;; kinds. And a golden per kind: the titles on the bar and the dimmed items of the always-present
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "engine-test-language.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
-         (only-in "../rackmac/settings.rkt" setting-ref)
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
@@ -39,9 +39,7 @@
 (define (start!) (close-all!))
 (define (note!) (show! (new-buffer! "note.md" #:mode 'markdown-mode)))
 (define (note-source!) (define b (note!)) (set-markdown-view! b 'source) b)
-;; text% until G1 lets the engine's tabs zoom and print (commands.rkt's text%-document? gates): the
-;; table below is the product's, and a plain-text tab the app makes is in the engine (G2)
-(define (text!) (show! (new-text%-tab! "plain.txt" #:mode 'text-mode)))
+(define (text!) (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
 (define (code!) (show! (new-buffer! "code.rkt" #:mode 'racket-mode)))
 (define (scribble!) (show! (new-buffer! "doc.scrbl" #:mode 'scribble-mode)))
 (define (docling!) (show! (open-file! (copy-fixture docling-fixtures "docx_comments.docx.json"))))
@@ -85,14 +83,14 @@
 (define all-kinds '(start note note-source text code scribble docling docling-json docx text-first read-only))
 (define (except . ks) (filter (lambda (k) (not (memq k ks))) all-kinds))
 (define documents (except 'start))
-(define text-documents (except 'start 'docx))         ; a text% behind the tab: not a .docx
+(define text-documents (except 'start 'docx))         ; text behind the tab: not a .docx
 ;; a .docx takes typing since rd-view-edit (#448), so the rows below add it where typing is what lights them
 (define editable-documents (except 'start 'docling-json 'docx 'read-only))
 (define line-tool-documents '(note note-source text code scribble text-first))   ; editable, not Docling
 (define code-documents '(code scribble text-first))
 (define on-disk '(docling docling-json docx text-first))     ; the fixtures that have a file (so a path)
-;; A Markdown note is in the new engine while its setting is on (the default; off in the --text% sweep).
-(define engine-notes (if (setting-ref 'text-engine-markdown) '(note note-source) '()))
+;; A Markdown note is in the engine.
+(define engine-notes '(note note-source))
 
 ;; command -> the kinds it is lit in. Commands lit in every kind, the start screen included, are
 ;; `always-on`; those that depend on the machine rather than the tab are `environment`.
@@ -197,11 +195,13 @@
     (check-true (lit? 'cut) (format "~a: cut" k))
     (check-true (lit? 'copy) (format "~a: copy" k)))
   (in-kind! 'read-only)
-  (send (current-buffer) call-with-write-access (lambda () (with-selection! (current-buffer))))
+  (send (current-buffer) set-read-only! #f)
+  (with-selection! (current-buffer))
+  (send (current-buffer) set-read-only! "Read-only: this file is locked.")
   (check-false (lit? 'cut) "read-only: cut would change it")
   (check-true (lit? 'copy) "read-only: copy is how text leaves a locked file")
   (in-kind! 'docling-json)
-  (set-buffer-selection! 0 4 (current-buffer))     ; the JSON is in the tab's engine document, not its text%
+  (set-buffer-selection! 0 4 (current-buffer))     ; the JSON is in the tab's engine document
   (check-false (lit? 'cut))
   (check-true (lit? 'copy)))
 
@@ -436,11 +436,15 @@
 (test-case "a registered kind: active-kind, the menus' shape and a menu scoped to it"
   (register-mode! 'brief-kind-mode #:label "Brief" #:parent 'markdown-mode #:kind 'brief)
   (register-mode! 'short-brief-kind-mode #:label "Short Brief" #:parent 'brief-kind-mode)
+  ;; an engine tab of the plain-text kind (not Markdown): enough for the menu checks, which read the
+  ;; Language's kind and not the document's styling
+  (engine-test-language! 'brief-kind-mode)
+  (engine-test-language! 'short-brief-kind-mode)
   (register-menu-scope! "Brief" (lambda () (eq? (active-kind) 'brief)))
   (register-command! 'brief-kind-probe void #:title "Brief Probe" #:menu "Brief" #:menu-order 10
                      #:when (lambda () (eq? (active-kind) 'brief)))
   (close-all!)
-  (define b (show! (new-buffer! "x.brief" #:mode 'brief-kind-mode)))
+  (define b (show! (new-engine-buffer! "x.brief" #:mode 'brief-kind-mode)))
   (check-eq? (registered-kind b) 'brief)
   (check-eq? (active-kind) 'brief "before the built-in list: a child of Markdown, yet not 'markdown")
   (check-false (active-view) "a registered kind has one view, as far as active-view knows")
@@ -448,7 +452,7 @@
   (check-not-false (member "Brief" (top-titles)) "its scoped menu is on the bar")
   (check-true (lit? 'brief-kind-probe))
   (close-all!)
-  (show! (new-buffer! "y.brief" #:mode 'short-brief-kind-mode))
+  (show! (new-engine-buffer! "y.brief" #:mode 'short-brief-kind-mode))
   (check-eq? (active-kind) 'brief "a child Language inherits it")
   (note!)
   (check-eq? (active-kind) 'markdown "the built-in kinds are unchanged")

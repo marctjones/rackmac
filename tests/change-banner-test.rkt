@@ -3,11 +3,12 @@
 ;; for the current document's pending question, its buttons do what they say, and a clean
 ;; document is simply reloaded with no banner at all.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/external-change.rkt"
          (only-in "../rackmac/ui/controls/main.rkt" focus-order)
-         (only-in "../rackmac/buffer-api.rkt" replace-range!))   ; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/buffer-api.rkt" replace-range!))
 
 (define dir (make-temporary-file "rackmac-banner~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))

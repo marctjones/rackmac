@@ -1,11 +1,13 @@
 #lang racket/base
 ;; Regressions for the must-fix items from the code review (Fable, 2026-09-25).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "engine-test-language.rkt")
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          "../rackmac/platform.rkt" "../rackmac/fileio.rkt"
-         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))   ; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length buffer-word-wrap?))
 
 ;; ---- files through the editor --------------------------------------------------
 
@@ -25,7 +27,7 @@
   (define f (build-path dir "blob.bin"))
   (call-with-output-file f (lambda (o) (write-bytes #"\0\1\2abc" o)))
   (define b (open-file! f))
-  (check-true (send b is-locked?))
+  (check-true (string? (send b read-only-reason)))
   (check-exn exn:fail:rackmac-encoding? (lambda () (send b save-to! f)))
   (check-equal? (file->bytes f) #"\0\1\2abc" "file untouched"))
 
@@ -67,9 +69,10 @@
 
 (test-case "a child mode can turn off a setting its parent turned on"
   (register-mode! 'p0-nowrap-mode #:parent 'text-mode #:locals '((wrap-lines . #f)))
+  (engine-test-language! 'p0-nowrap-mode)
   (check-false (mode-local 'p0-nowrap-mode 'wrap-lines #t))
-  (define b (new-buffer! "nowrap" #:mode 'p0-nowrap-mode))
-  (check-false (send b auto-wrap))
+  (define b (new-engine-buffer! "nowrap" #:mode 'p0-nowrap-mode))
+  (check-false (buffer-word-wrap? b))
   (check-true (mode-local 'text-mode 'wrap-lines #f) "the parent is unchanged"))
 
 ;; ---- keymap undo and layering -----------------------------------------------------------

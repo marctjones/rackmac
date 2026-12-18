@@ -132,12 +132,10 @@
   (define b (current-buffer))
   (check-equal? (buffer-selection-start b) (string-length "# Memo: T\n\n2026-09-30\n\n")))
 
-(test-case "a note in the engine: the caret lands where {{cursor}} was (G2)"
+(test-case "the new note is in the engine, with the caret where {{cursor}} was (G2)"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
-  (setting-set! 'text-engine-markdown #t #:save? #f)
   (parameterize ([ask-template-title (lambda (name) "T")] [current-clock (lambda () fixed)])
     (create-note-from-template! (memo-path)))
-  (setting-set! 'text-engine-markdown #f #:save? #f)
   (define b (current-buffer))
   (check-true (text-engine-buffer? b))
   (check-equal? (buffer-selection-start b) (string-length "# Memo: T\n\n2026-09-30\n\n")))
@@ -149,7 +147,7 @@
   (define custom (car (scan-templates)))
   (parameterize ([ask-template-title (lambda (name) "New Case")] [current-clock (lambda () fixed)])
     (create-note-from-template! custom))
-  (check-equal? (send (current-buffer) get-text) "# New Case\n\nMatter: {{matter}}\n"))
+  (check-equal? (buffer-text (current-buffer)) "# New Case\n\nMatter: {{matter}}\n"))
 
 (test-case "a canceled title dialog creates nothing"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))

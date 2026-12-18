@@ -1,9 +1,8 @@
 #lang racket/base
 ;; The tabs the app makes (rackmac/editor.rkt's new-buffer!; PLAN-2026-12-13 G2): plain text is an engine
-;; tab whatever the setting for files says, born with its text unmodified; choosing Plain Text keeps it
-;; in the engine with its undo; a Markdown tab goes where Markdown files go; a code tab goes where
-;; code files go (E1); a new file that does not exist yet goes where a file of its Language
-;; would; the Activity log is a locked engine page whose lines are not undo steps.
+;; tab, born with its text unmodified; choosing Plain Text keeps it
+;; in the engine with its undo; a Markdown tab and a code tab are engine tabs too (E1); a new file that does not exist yet
+;; is one; the Activity log is a locked engine page whose lines are not undo steps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
@@ -16,10 +15,8 @@
          (only-in "../rackmac/buffer-caret.rkt" text-model-document))
 
 (define (text-of b) (buffer-substring 0 (buffer-length b) b))
-(setting-set! 'text-engine-plain-text #f #:save? #f)
-(setting-set! 'text-engine-markdown #f #:save? #f)
 
-(test-case "a plain-text tab the app makes is an engine tab, with the setting for files off"
+(test-case "a plain-text tab the app makes is an engine tab, "
   (define b (new-buffer! "made"))
   (check-true (text-engine-buffer? b))
   (check-eq? (send b get-mode) plain-text-engine-mode-name)
@@ -46,46 +43,24 @@
   (send b set-modified #f)
   (kill-buffer! b))
 
-(test-case "a Markdown tab goes where Markdown files go: text% now, the engine with its setting on"
-  (define b (new-buffer! "note.md" #:mode 'markdown-mode #:text "# Hi\n"))
-  (check-false (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'markdown-mode)
-  (check-equal? (send b get-text) "# Hi\n")
-  (kill-buffer! b)
-  (setting-set! 'text-engine-markdown #t #:save? #f)
-  (define m (new-buffer! "note2.md" #:mode 'markdown-mode #:text "# Hi\n"))
-  (setting-set! 'text-engine-markdown #f #:save? #f)
+(test-case "a Markdown tab is an engine tab, holding #:text unmodified"
+  (define m (new-buffer! "note2.md" #:mode 'markdown-engine-mode #:text "# Hi\n"))
   (check-true (text-engine-buffer? m))
   (check-eq? (send m get-mode) markdown-engine-mode-name)
   (check-equal? (text-of m) "# Hi\n")
+  (check-false (send m is-modified?))
   (kill-buffer! m))
 
-(test-case "a code tab goes where code files go (E1), holding #:text unmodified either way"
-  (define was (setting-ref 'text-engine-code))
-  (setting-set! 'text-engine-code #t #:save? #f)
-  (define b (new-buffer! "Scratch" #:mode 'racket-mode #:text "(+ 1 2)\n"))
+(test-case "a code tab is an engine tab, holding #:text unmodified"
+  (define b (new-buffer! "Scratch" #:mode 'racket-engine-mode #:text "(+ 1 2)\n"))
   (check-true (text-engine-buffer? b))
   (check-equal? (text-of b) "(+ 1 2)\n")
   (check-false (send b is-modified?))
-  (kill-buffer! b)
-  (setting-set! 'text-engine-code #f #:save? #f)
-  (define t (new-buffer! "Scratch" #:mode 'racket-mode #:text "(+ 1 2)\n"))
-  (setting-set! 'text-engine-code was #:save? #f)
-  (check-false (text-engine-buffer? t))
-  (check-eq? (send t get-mode) 'racket-mode)
-  (check-equal? (send t get-text) "(+ 1 2)\n")
-  (check-false (send t is-modified?))
-  (kill-buffer! t))
+  (kill-buffer! b))
 
-(test-case "a new file that does not exist yet goes where a file of its Language would"
+(test-case "a new file that does not exist yet opens as an engine tab"
   (define dir (make-temporary-file "rackmac-gen~a" 'directory))
-  (define p (build-path dir "new.txt"))
-  (define off (open-file! p))
-  (check-false (text-engine-buffer? off) "the setting for files off: as a .txt file opens")
-  (kill-buffer! off)
-  (setting-set! 'text-engine-plain-text #t #:save? #f)
   (define on (open-file! (build-path dir "new2.txt")))
-  (setting-set! 'text-engine-plain-text #f #:save? #f)
   (check-true (text-engine-buffer? on))
   (check-equal? (send on get-path) (build-path dir "new2.txt"))
   (insert-text "x" on)

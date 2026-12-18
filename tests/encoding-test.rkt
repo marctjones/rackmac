@@ -5,7 +5,10 @@
 ;; save-to! wiring, so fixtures are built independently of fileio.rkt's own encoder (Racket's
 ;; built-in string->bytes/utf-8, and integer->integer-bytes for UTF-16LE code units).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/class racket/file "../rackmac/editor.rkt")
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
+(require rackunit racket/class racket/file "../rackmac/editor.rkt"
+         (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
 (define dir (make-temporary-file "rm-encoding~a" 'directory))
 
@@ -18,7 +21,7 @@
   (define original (string->bytes/utf-8 "café naïve €\n"))
   (call-with-output-file f (lambda (o) (write-bytes original o)))
   (define b (open-file! f))
-  (check-equal? (send b get-text) "café naïve €\n")
+  (check-equal? (buffer-text b) "café naïve €\n")
   (check-eq? (send b local-ref 'encoding) 'utf-8)
   (send b save-to! f)
   (check-equal? (file->bytes f) original "byte-identical, still no BOM"))
@@ -28,11 +31,11 @@
   (define original (bytes-append #"\357\273\277" (string->bytes/utf-8 "hello world\n")))
   (call-with-output-file f (lambda (o) (write-bytes original o)))
   (define b (open-file! f))
-  (check-equal? (send b get-text) "hello world\n" "the BOM itself is not part of the text")
+  (check-equal? (buffer-text b) "hello world\n" "the BOM itself is not part of the text")
   (check-eq? (send b local-ref 'encoding) 'utf-8-bom)
   (send b save-to! f)
   (check-equal? (file->bytes f) original "unedited: byte-identical, BOM kept")
-  (send b insert "!" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "!" b)
   (send b save-to! f)
   (check-equal? (file->bytes f)
                 (bytes-append #"\357\273\277" (string->bytes/utf-8 "hello world\n!"))
@@ -43,11 +46,11 @@
   (define original (utf16le-bytes "hello wörld\n"))
   (call-with-output-file f (lambda (o) (write-bytes original o)))
   (define b (open-file! f))
-  (check-equal? (send b get-text) "hello wörld\n")
+  (check-equal? (buffer-text b) "hello wörld\n")
   (check-eq? (send b local-ref 'encoding) 'utf-16le)
   (send b save-to! f)
   (check-equal? (file->bytes f) original "byte-identical, still UTF-16LE with its BOM")
-  (send b insert "!" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "!" b)
   (send b save-to! f)
   (check-equal? (file->bytes f) (utf16le-bytes "hello wörld\n!")
                 "edited: re-encoded as UTF-16LE, not silently switched to UTF-8"))

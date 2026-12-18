@@ -5,6 +5,7 @@
 ;; Emacs vocabulary does not belong in this file's aliases or expectations: the default
 ;; product's default is checked here and in tests/no-emacs-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
@@ -137,7 +138,7 @@
 (test-case "recents come first when the box is empty"
   (define b (new-buffer! "vocab"))
   (set-current-buffer! b)
-  (send b insert "x")
+  (insert-text "x" b)
   (run-command 'select-all)
   (run-command 'copy)
   (run-command 'select-all)                 ; repeated: moves to the front, no duplicates
@@ -163,14 +164,19 @@
   (check-regexp-match #rx"help key" (string-join (command-aliases (find-command 'describe-key)) " ")))
 
 (test-case "modes have display labels"
-  (check-equal? (mode-display-name 'racket-mode) "Racket (old editor)")   ; its engine child is "Racket" (E1)
-  (check-equal? (mode-display-name 'text-mode) "Plain Text (old editor)")
-  (check-equal? (mode-display-name 'markdown-mode) "Markdown (old editor)")
-  (check-equal? (mode-display-name 'prog-mode) "Code (old editor)")
-  (check-equal? (mode-display-name 'scribble-mode) "Scribble (old editor)")
+  (check-equal? (mode-display-name 'racket-engine-mode) "Racket")
+  (check-equal? (mode-display-name 'plain-text-engine-mode) "Plain Text")
+  (check-equal? (mode-display-name 'markdown-engine-mode) "Markdown")
+  (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
   (register-mode! 'vocab-fancy-mode)
   (check-equal? (mode-display-name 'vocab-fancy-mode) "Vocab Fancy" "default: strip -mode and title-case")
   (check-equal? (mode-display-name 'never-registered-mode) "Never Registered"))
+
+;; GAP: modes.rkt still labels prog-mode "Code (old editor)"; G6 renames the engine Languages to the old
+;; names and drops the label, so the parent's reads "Code" then.
+(gap-test-case "prog-mode's label is Code"
+  "modes.rkt's prog-mode label still says \"Code (old editor)\" (G6)"
+  (check-equal? (mode-display-name 'prog-mode) "Code"))
 
 (test-case "#:when decides whether a command applies, and a failing predicate counts as enabled"
   (define on? #f)

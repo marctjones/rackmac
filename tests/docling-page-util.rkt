@@ -1,14 +1,14 @@
 #lang racket/base
 ;; What the Docling tests use to read and drive a page (F5+F5b): the page is the tab's engine document
-;; (rackmac/text-engine/docling-document.rkt), so the caret, typing, undo and the page's text go to it,
-;; not to the tab's text%, which is empty while the page is shown.
+;; (rackmac/text-engine/docling-document.rkt), so the caret, typing, undo and the page's text go to it;
+;; the tab holds none (a file that did not parse is shown as plain text: its text goes through the seam).
 ;;   (pg b)                 the page's engine document (set-position, insert, delete, undo, redo, ...)
 ;;   (page-string b [s e])  the words from s to e, as Copy gives them: a head is no text, a break is its
-;;                          character (the text% view's document-text)
+;;                          character
 ;;   (page-chars b)         the page one character per position: a head is U+FFFC, a break its
-;;                          character (the text% view's document-text #:keep-positions? #t)
+;;                          character
 ;;   (page-caret b)         the caret's position
-;;   (style-at b pos)       how the character at pos is drawn, answering what a text% style did:
+;;   (style-at b pos)       how the character at pos is drawn, as an object that answers:
 ;;                          get-weight, get-style, get-size, get-underlined, get-foreground
 (require racket/class racket/draw "../rackmac/docling-edit.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rackmac-text/main.rkt"
@@ -17,19 +17,20 @@
          (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)
          (only-in "../rackmac/text-engine/mark-style.rkt" mark-style? mark-style-underline)
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font engine-document-of)
-         (only-in "../rackmac/ui/tokens.rkt" token))
+         (only-in "../rackmac/ui/tokens.rkt" token)
+         (only-in "../rackmac/buffer-api.rkt" buffer-substring buffer-length buffer-selection-start))
 (provide (all-from-out "../rackmac/docling-edit.rkt") pg page-string page-chars page-caret style-at)
 
-;; the tab itself when it holds no engine document (a file that did not parse, shown as text)
-(define (pg b) (or (page-document b) (engine-document-of b) b))
+;; the page's document, else the tab's engine document (Show JSON, or a file that did not parse)
+(define (pg b) (or (page-document b) (engine-document-of b)))
 (define (page-string b [s 0] [e 'eof])
-  (if (page-document b) (page-words b s e) (send (pg b) document-text s e)))   ; Show JSON: its text
+  (if (page-document b) (page-words b s e) (buffer-substring s (if (eq? e 'eof) (buffer-length b) e) b)))   ; Show JSON: its text
 (define (page-words b s e)
   (define n (page-length b))
   (define e* (if (eq? e 'eof) n (min e n)))
   (page-clean-text (page-state b) (max 0 (min s e*)) e*))
 (define (page-chars b) (page-text b 0 (page-length b)))
-(define (page-caret b) (send (pg b) get-start-position))
+(define (page-caret b) (if (page-document b) (send (pg b) get-start-position) (buffer-selection-start b)))
 
 (define look%
   (class object%

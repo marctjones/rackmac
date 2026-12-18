@@ -9,7 +9,10 @@
          "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
-         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text))
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text
+                  buffer-substring)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/view.rkt" text-view%))
 
 (define (names groups) (map (lambda (g) (map context-item-command g)) groups))
 
@@ -101,62 +104,58 @@
   (define menu (build-popup-menu (editor-menu-groups (send b get-mode))))
   (check-equal? (take (enabled-map menu) 2) (list #t #t)))
 
-(test-case "a Racket document's menu includes Run Selection and Toggle Comment"
-  (define b (new-text%-tab! "ctx-racket"))
+;; An engine tab shown in the (hidden) main window, and the view that draws it.
+(define main-window (make-main-frame))            ; hidden: show is never called
+(define (shown-tab! name text #:mode [mode 'text-mode])
+  (define b (new-buffer! name #:mode mode #:text text))
   (set-current-buffer! b)
-  (send b set-mode! 'racket-mode)
-  (send b insert "(+ 1 2)")
+  b)
+(define (view-of b) (send (engine-document-of b) current-view))
+(define (selected-text b)
+  (define-values (from to) (buffer-selection b))
+  (buffer-substring from to b))
+
+(test-case "a Racket document's menu includes Run Selection and Toggle Comment"
+  (define b (new-buffer! "ctx-racket" #:mode 'racket-mode #:text "(+ 1 2)"))
+  (set-current-buffer! b)
   (run-hook 'status-changed)
   (define menu (build-popup-menu (editor-menu-groups (send b get-mode))))
   (check-regexp-match #rx"Toggle Comment" (last (labels menu)))
   (check-regexp-match #rx"Run Selection" (list-ref (labels menu) (sub1 (sub1 (length (labels menu)))))))
 
 ;; ---- word selection under a right-click outside the selection (RM-058) ----------------
+;; The engine's view does it (view.rkt's context-click-at!); the popup after the event, and the
+;; word's suggestions, are text-engine-spell-test's.
 
 (test-case "a click outside the selection selects the word under the pointer"
-  (define b (new-text%-tab! "ctx-word"))
-  (send b insert "hello world foo")
-  (send b set-position 0)                          ; no selection
-  (send b context-click-at! 7)                     ; inside "world"
-  (check-equal? (send b get-start-position) 6)
-  (check-equal? (send b get-end-position) 11)
-  (check-equal? (send b get-text 6 11) "world"))
+  (define b (shown-tab! "ctx-word" "hello world foo"))
+  (define v (view-of b))
+  (send v set-caret! 0)                            ; no selection
+  (send v context-click-at! 7)                     ; inside "world"
+  (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(6 11))
+  (check-equal? (selected-text b) "world"))
 
 (test-case "a click right at a word's edge still selects that word"
-  (define b (new-text%-tab! "ctx-word-edge"))
-  (send b insert "hello world foo")
-  (send b context-click-at! 11)                    ; right after "world", before the space
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "world")
-  (send b context-click-at! 15)                    ; end of the document, right after "foo"
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "foo"))
+  (define b (shown-tab! "ctx-word-edge" "hello world foo"))
+  (define v (view-of b))
+  (send v context-click-at! 11)                    ; right after "world", before the space
+  (check-equal? (selected-text b) "world")
+  (send v context-click-at! 15)                    ; end of the document, right after "foo"
+  (check-equal? (selected-text b) "foo"))
 
 (test-case "a click inside the current selection leaves it alone"
-  (define b (new-text%-tab! "ctx-word-keep"))
-  (send b insert "hello world foo")
-  (send b set-position 0 5)                        ; "hello" selected
-  (send b context-click-at! 2)                     ; inside the selection
-  (check-equal? (send b get-start-position) 0)
-  (check-equal? (send b get-end-position) 5))
+  (define b (shown-tab! "ctx-word-keep" "hello world foo"))
+  (define v (view-of b))
+  (send v set-selection! 0 5)                      ; "hello" selected
+  (send v context-click-at! 2)                     ; inside the selection
+  (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(0 5)))
 
 (test-case "a click outside the current selection replaces it with the word under the pointer"
-  (define b (new-text%-tab! "ctx-word-replace"))
-  (send b insert "hello world foo")
-  (send b set-position 0 5)                        ; "hello" selected
-  (send b context-click-at! 13)                    ; outside, inside "foo"
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "foo"))
-
-(test-case "context-click! converts device coordinates the same way (RM-058 through the canvas)"
-  (define f (new frame% [label "ctx"] [width 300] [height 200]))
-  (define b (new-text%-tab! "ctx-device"))
-  (send b insert "hello world foo")
-  (define c (new editor-canvas% [parent f] [editor b]))
-  (send f reflow-container)
-  (define xb (box 0)) (define yb (box 0))
-  (send b position-location 8 xb yb #t)
-  (define-values (dx dy) (send b editor-location-to-dc-location (unbox xb) (unbox yb)))
-  (send b set-position 0)
-  (send b context-click! dx (+ dy 2))
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "world"))
+  (define b (shown-tab! "ctx-word-replace" "hello world foo"))
+  (define v (view-of b))
+  (send v set-selection! 0 5)                      ; "hello" selected
+  (send v context-click-at! 13)                    ; outside, inside "foo"
+  (check-equal? (selected-text b) "foo"))
 
 ;; ---- context-click-event?: right-click, and Ctrl-click on macOS only ------------------
 
@@ -171,78 +170,56 @@
 (test-case "a plain left-click is never a context click"
   (check-false (context-click-event? (new mouse-event% [event-type 'left-down]))))
 
-;; ---- double- and triple-click (RM-069) -------------------------------------------------
+;; ---- double and triple click, the streak (RM-069), and a right-click at a position -----------
+;; The engine view's on-event counts clicks within 400 ms and 4 px; the right-click that pops the
+;; menu up after its event is handled is text-engine-spell-test's ("a right-click pops the menu up
+;; after its event is handled, never inside it").
+;; The app's own view is never laid out in a hidden window (1x1), so each case draws the tab's
+;; document in a view of fixed size, as the engine's own tests do.
+(define hidden-frame (new frame% [label "ctx"]))
+(define (sized-view b)
+  (new text-view% [parent hidden-frame] [doc (send (engine-document-of b) get-shared-doc)]
+       [prose? #t] [fixed-size (cons 600 300)]))
+(define (mouse! v type x y)
+  (send v on-event (new mouse-event% [event-type type] [x x] [y y] [left-down (eq? type 'left-down)])))
+(define (click! v x y) (mouse! v 'left-down x y) (mouse! v 'left-up x y))
+;; the x of the first pixel column at row y that lands on position p
+(define (x-of v p y) (let loop ([x 0]) (if (or (>= (send v position-at x y) p) (> x 3000)) x (loop (add1 x)))))
 
-(test-case "text% has no built-in double/triple-click selection (why buffer.rkt implements it)"
-  (define t (new text%))
-  (send t insert "hello world")
-  (send t on-event (new mouse-event% [event-type 'left-down] [x 40] [y 10] [time-stamp 0]))
-  (send t on-event (new mouse-event% [event-type 'left-up] [x 40] [y 10] [time-stamp 5]))
-  (send t on-event (new mouse-event% [event-type 'left-down] [x 40] [y 10] [time-stamp 20]))
-  (send t on-event (new mouse-event% [event-type 'left-up] [x 40] [y 10] [time-stamp 25]))
-  (check-equal? (send t get-start-position) (send t get-end-position) "plain text%: no word gets selected"))
+(test-case "a double click selects the word, a triple click the line"
+  (define b (shown-tab! "ctx-streak" "alpha beta gamma\nsecond line"))
+  (define v (sized-view b))
+  (define x (x-of v 8 20))
+  (click! v x 20) (click! v x 20)
+  (check-equal? (selected-text b) "beta")
+  (click! v x 20)
+  (check-equal? (selected-text b) "alpha beta gamma\n" "the third click of the streak selects the line"))
 
-(test-case "a second click at the same position selects the word; a third selects the line"
-  (define b (new-text%-tab! "click-word"))
-  (send b insert "hello world foo\nsecond line")
-  (send b click-at! 8 1000)                        ; inside "world"
-  (check-equal? (send b get-start-position) (send b get-end-position) "first click: just a caret")
-  (send b click-at! 8 1050)
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "world" "second click: the word")
-  (send b click-at! 8 1090)
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position))
-                "hello world foo\n" "third click: the whole line"))
+(test-case "clicks too far apart in time do not chain"
+  (define b (shown-tab! "ctx-slow" "alpha beta gamma"))
+  (define v (sized-view b))
+  (define x (x-of v 8 20))
+  (click! v x 20)
+  (sleep 0.45)
+  (click! v x 20)
+  (check-equal? (selected-text b) "" "the second click, too late, only places the caret"))
 
-(test-case "clicks too far apart in time do not chain into a double-click"
-  (define b (new-text%-tab! "click-slow"))
-  (send b insert "hello world")
-  (send b click-at! 8 0)
-  (send b click-at! 8 900)                         ; well past double-click-interval
-  (check-equal? (send b get-start-position) (send b get-end-position)))
+(test-case "a click at another position resets the streak"
+  (define b (shown-tab! "ctx-moved" "alpha beta gamma"))
+  (define v (sized-view b))
+  (define x1 (x-of v 8 20))
+  (define x2 (x-of v 14 20))
+  (click! v x1 20)
+  (click! v x2 20)
+  (check-equal? (selected-text b) "" "the click elsewhere is a first click")
+  (click! v x2 20)
+  (check-equal? (selected-text b) "gamma" "and the next one there, a double click"))
 
-(test-case "clicking a different position resets the streak"
-  (define b (new-text%-tab! "click-move"))
-  (send b insert "hello world")
-  (send b click-at! 2 0)
-  (send b click-at! 8 20)                          ; different position: back to a single click
-  (check-equal? (send b get-start-position) (send b get-end-position)))
-
-(test-case "double-click through the real (hidden) editor canvas selects the word"
-  (define f (make-main-frame))
-  (define canvas (main-canvas))
-  (define b (new-text%-tab! "click-canvas"))
-  (set-current-buffer! b)
-  (send b insert "hello world foo")
-  (send b set-position 0)
-  (define xb (box 0)) (define yb (box 0))
-  (send b position-location 8 xb yb #t)
-  (define-values (dx dy) (send b editor-location-to-dc-location (unbox xb) (unbox yb)))
-  (define (click! t) (send canvas on-event (new mouse-event% [event-type 'left-down] [x dx] [y (+ dy 2)] [time-stamp t]))
-                     (send canvas on-event (new mouse-event% [event-type 'left-up] [x dx] [y (+ dy 2)] [time-stamp (+ t 5)])))
-  (click! 1000)
-  (click! 1040)
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "world"))
-
-(test-case "a right-click on the real (hidden) editor canvas pops the menu up after its event is handled"
-  ;; Popped up from inside the right-click's own on-event, macOS tracked the menu but never showed
-  ;; it (found live 2026-12-13). The popper is replaced, so nothing pops up here.
-  (make-main-frame)
-  (define canvas (main-canvas))
-  (define b (new-text%-tab! "ctx-canvas"))
-  (set-current-buffer! b)
-  (send b insert "hello world foo")
-  (define calls '())
-  (define was (editor-menu-popper))
-  (set-editor-menu-popper! (lambda (c m x y) (set! calls (cons (list c (is-a? m popup-menu%) x y) calls))))
-  (for ([e (list (new mouse-event% [event-type 'right-down] [right-down #t] [x 5] [y 6])
-                 (new mouse-event% [event-type 'right-down] [right-down #t] [control-down #t] [x 5] [y 6]))])
-    (set! calls '())
-    (send canvas on-event e)
-    (check-equal? calls '() "not shown while the click is being handled")
-    ;; Pump events until the queued call runs: up to 2 s, since a loaded machine can be slow.
-    (for ([i 200] #:break (pair? calls)) (sleep/yield 0.01))
-    (check-equal? calls (list (list canvas #t 5 6)) "shown once the event has been handled"))
-  (set-editor-menu-popper! was))
+(test-case "a right-click at device coordinates selects the word there"
+  (define b (shown-tab! "ctx-right" "alpha beta gamma"))
+  (define v (sized-view b))
+  (mouse! v 'right-down (x-of v 8 20) 20)
+  (check-equal? (selected-text b) "beta"))
 
 ;; ---- the tab context menu's commands (RM-071) ------------------------------------------
 

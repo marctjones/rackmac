@@ -4,8 +4,7 @@
 ;; the autosave takes the state's immutable text on the GUI thread and a worker thread writes it, so
 ;; nothing is encoded there; the backup keeps the text and the file's encoding apart, so a Latin-1 file
 ;; holding a character Latin-1 lacks still has one; a backup made stale meanwhile (Save, Don't Save) is
-;; never put in place; restore builds a state with the caret, attached or detached, and with the
-;; engine's setting off comes back as an ordinary tab. Every check reads the backup back from disk.
+;; never put in place; restore builds a state with the caret, attached or detached. Every check reads the backup back from disk.
 ;; The crash itself (a real SIGKILL) is crash-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -23,7 +22,6 @@
   (define p (build-path dir name))
   (call-with-output-file p (lambda (o) (if (bytes? content) (write-bytes content o) (write-string content o))) #:exists 'truncate)
   p)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
 (define (open! p) (let ([b (open-file! p)]) (set-current-buffer! b) (pump) b))
 (define (snapshot-for id) (and id (findf (lambda (s) (equal? (snapshot-id s) id)) (list-snapshots))))
 (define (clear-recovery!) (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s))))
@@ -37,7 +35,6 @@
 (define (temp-files) (filter (lambda (p) (regexp-match? #rx"[.]tmp$" (path->string p)))
                              (if (directory-exists? (recovery-dir)) (directory-list (recovery-dir)) '())))
 
-(engine-on! #t)
 (enable-autosave-recovery!)
 (setting-set! 'autosave-interval 30 #:save? #f)   ; on; the tests call autosave-buffer! themselves
 
@@ -54,7 +51,7 @@
   (define s (snapshot-for (buffer-recovery-id b)))
   (check-not-false s "the GUI thread put the worker's file in place")
   (check-equal? (snapshot-text s) "typed one\n")
-  (check-equal? (snapshot-cursor s) 6 "the state's caret, not the empty text%'s")
+  (check-equal? (snapshot-cursor s) 6 "the state's caret")
   (check-equal? (snapshot-format s) (list 'utf-8 "\n" 10))
   (check-equal? (temp-files) '() "no temporary file is left behind")
   (send b set-modified #f)
@@ -143,26 +140,6 @@
   (check-equal? (buffer-text b2) "rés→umé\n")
   (check-equal? (buffer-selection-or-false b2) '(4 . 4))
   (check-eq? (send b2 local-ref 'encoding) 'latin-1 "Save As will offer the file's encoding")
-  (send b2 set-modified #f)
-  (forget-buffer-snapshot! b2)
-  (kill-buffer! b2))
-
-(test-case "with the engine's setting off, an engine backup comes back as an ordinary tab"
-  (clear-recovery!)
-  (define p (write-file! "off.txt" "kept\n"))
-  (define b (open! p))
-  (send (engine-document-of b) insert "new ")
-  (autosave-buffer! b)
-  (wait-for-autosave! b)
-  (kill-buffer! b)                                  ; still modified: the backup stays
-  (engine-on! #f)
-  (parameterize ([recovery-decide! (lambda (snaps) (map (lambda (s) (cons (snapshot-id s) 'restore)) snaps))])
-    (recover-on-launch!))
-  (engine-on! #t)
-  (define b2 (find-buffer-by-path (simplify-path p)))
-  (check-false (engine-document-of b2) "a text% tab")
-  (check-equal? (send b2 get-text) "new kept\n")
-  (check-equal? (send b2 get-start-position) 4)
   (send b2 set-modified #f)
   (forget-buffer-snapshot! b2)
   (kill-buffer! b2))

@@ -3,6 +3,7 @@
 ;; native button row in the real (hidden) window: buttons run commands, dim from #:when,
 ;; follow the Language, show hover hints, and the row can be hidden.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "engine-test-language.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/toolbar.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
          "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/editor.rkt"
@@ -53,7 +54,7 @@
 (define f (make-main-frame))
 (define tb (main-toolbar))
 (define (doc text mode)
-  (define b (new-buffer! "tb" #:mode mode #:text text))   ; prose: an engine tab (G2)
+  (define b (new-engine-buffer! "tb" #:mode mode #:text text))   ; prose: an engine tab (G2)
   (set-current-buffer! b)
   b)
 (define (click name) (send (send tb button-for name) command (new control-event% [event-type 'button])))
@@ -157,6 +158,7 @@
 
 (test-case "overflow: buttons that do not fit go into More, and the toolbar never widens the window"
   (register-mode! 'tb-wide-mode #:parent 'text-mode)
+  (engine-test-language! 'tb-wide-mode)
   (define extra (for/list ([i (in-range 24)]) (string->symbol (format "tb-wide-~a" i))))
   (for ([n (in-list extra)] [i (in-naturals)])
     (register-command! n void #:title (format "Wide Tool ~a" i))

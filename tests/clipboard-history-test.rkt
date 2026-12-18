@@ -117,8 +117,7 @@
 (define saved (send the-clipboard get-clipboard-string 0))
 (enable-clipboard-history!)
 
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api.
+;; A note opens in the text engine, so the test drives it through rackmac/api.
 (define (note text)
   (define b (new-buffer! "clip.md" #:mode 'markdown-mode))
   (insert-text text b)

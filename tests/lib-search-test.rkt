@@ -3,6 +3,7 @@
 ;; tag:, folder:, due:), results best first with the lines that matched, Enter opening the note at
 ;; the match, ⇧⌘F reachable, and 5,000 notes answered in under 200 ms.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end buffer-substring))
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/date
          "timing.rkt"
          "../rackmac/library/index.rkt" "../rackmac/library/search.rkt" "../rackmac/library/search-ui.rkt"
@@ -72,7 +73,7 @@
   (check-equal? (search-match-line m) 4)
   (open-search-hit! (hit (search-result-path r) (search-match-pos m) (search-match-len m)))
   (define b (current-buffer))
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "zebra" "the selection is the word"))
+  (check-equal? (buffer-substring (buffer-selection-start b) (buffer-selection-end b) b) "zebra" "the selection is the word"))
 
 (test-case "the window: typing searches, Down and Up move, Return chooses, Esc closes"
   (define-values (dlg result tf lb status) (make-search-dialog ""))
@@ -119,7 +120,7 @@
     (run-command 'library-search))
   (define b (current-buffer))
   (check-equal? (path->string (send b get-path)) (path-of "Personal/Garden.md"))
-  (check-equal? (send b get-text (send b get-start-position) (send b get-end-position)) "Tomatoes" "the title row opens at the note's first match")
+  (check-equal? (buffer-substring (buffer-selection-start b) (buffer-selection-end b) b) "Tomatoes" "the title row opens at the note's first match")
   (parameterize ([ask-library-search (lambda (initial) #f)])
     (run-command 'library-search))
   (check-equal? (path->string (send (current-buffer) get-path)) (path-of "Personal/Garden.md") "cancelled: nothing opens"))

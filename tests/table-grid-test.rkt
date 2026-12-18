@@ -7,6 +7,7 @@
 ;; keystroke: keys are handed to the view's own handler, which is what its keyDown: calls.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require ffi/unsafe ffi/unsafe/objc rackunit racket/class racket/gui/base racket/list racket/string racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/table-document.rkt"
@@ -46,7 +47,6 @@
   (check-eq? (table-document-of b) d)
   (check-eq? (active-kind) 'table)
   (check-false (send b read-only-reason))
-  (check-equal? (send b get-text) "" "no second copy of the text: the tab's text% is empty")
   (check-equal? (send d document-text) csv "the document's text is the file's")
   (check-false (send b is-modified?))
   (check-equal? (send b local-ref 'eol #f) "\r\n" "the status bar's line ending is the file's")
@@ -56,7 +56,7 @@
   (define p (write-file! "words.csv" csv))
   (define b (open! p))
   (define d (current-document))
-  (check-equal? (buffer-text b) csv "the document's text, not the tab's empty text%")
+  (check-equal? (buffer-text b) csv "the document's text")
   (check-equal? (buffer-text b 0 4) "Name")
   ;; runs of non-space in the file's text: "Acme,Open,10" is one (the TSV mirror counted cells; see the
   ;; plan's D5b as-built note)
@@ -222,7 +222,7 @@
   (check-false (table-document-of qb))
   (check-false (send qb read-only-reason))
   (check-regexp-match #rx"line 2 never closes" (send qb local-ref 'file-note ""))
-  (check-equal? (send qb get-text) "a,b\n1,\"oops\n3,4\n")
+  (check-equal? (buffer-text qb) "a,b\n1,\"oops\n3,4\n")
   (kill-buffer! qb)
   ;; an Excel workbook named .csv is read-only, with its sentence
   (define x (write-file! "book.csv" #"PK\3\4\0\0xl/workbook.xml"))
@@ -352,7 +352,7 @@
   (check-false (table-document-of b))
   (check-false (send b read-only-reason))
   (check-eq? (active-kind) 'table "still the Table Language")
-  (send b insert "a,b\n1,2\n")
+  (insert-text "a,b\n1,2\n" b)
   (send b save-to! (send b get-path))
   (check-equal? (file->string (send b get-path)) "a,b\n1,2\n")
   (kill-buffer! b))

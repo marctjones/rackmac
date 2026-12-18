@@ -4,7 +4,10 @@
 ;; rows, the detail and note, actions enabled by the selection, the selection kept across a
 ;; refresh, Find, Select All, the default action on Return, and hooks removed on dispose.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-caret.rkt" buffer-text))
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
 (require rackunit racket/class racket/gui/base racket/list racket/string
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          "../rackmac/projection.rkt" "../rackmac/ui/panel-view.rkt")
@@ -261,11 +264,11 @@
   ;; open in a tab with an unsaved edit: the tab is patched, the file waits
   (display-to-file "- [ ] One\n" file #:exists 'truncate)
   (define b (open-file! file))
-  (send b insert "- [ ] Two\n" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "- [ ] Two\n" b)
   (send tv refresh!)
   (send tv select-key! "Two")
   (send tv run-action-named! "Mark Done")
-  (check-equal? (send b document-text) "- [ ] One\n- [x] Two\n")
+  (check-equal? (buffer-text b) "- [ ] One\n- [x] Two\n")
   (check-equal? (file->string file) "- [ ] One\n")
   (kill-buffer! b)
   (send tv dispose!)

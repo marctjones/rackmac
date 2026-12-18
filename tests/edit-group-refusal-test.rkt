@@ -5,12 +5,11 @@
 ;; filter may refuse whole. Then nothing changed, so the watchers are told each edit's inverse and
 ;; every marker and anchor is back where it was. Checked on a plain-text tab with an extension's
 ;; filter, on a Docling page whose guard refuses an AI patch with one hunk across a paragraph's head,
-;; and on a code tab, whose colors must stay as they were. On a text% tab filters do not run and a
-;; group's edits are made one by one, as before.
+;; and on a code tab, whose colors must stay as they were.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path (only-in racket/gui/base sleep/yield)
-         (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
+         "../rackmac/api.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/editor.rkt" messages-buffer)
          (only-in "../rackmac/patch.rkt" edit apply-edits!)
@@ -22,17 +21,15 @@
 (define dir (make-temporary-file "edit-group-refusal-~a" 'directory))
 (define-runtime-path fixtures "data/docling")
 (define counter 0)
-(define (open-named! name s #:engine [engine? #t])
+(define (open-named! name s)
   (define p (build-path dir name))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (setting-set! 'text-engine-plain-text engine? #:save? #f)
-  (setting-set! 'text-engine-code #t #:save? #f)
   (define b (open-file! p))
   (set-current-buffer! b)
   b)
-(define (tab s #:engine [engine? #t])
+(define (tab s)
   (set! counter (add1 counter))
-  (open-named! (format "g-~a.txt" counter) s #:engine engine?))
+  (open-named! (format "g-~a.txt" counter) s))
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
 
@@ -275,18 +272,6 @@
   (wait-colored! b)
   (check-equal? (code-color-spans b) spans "the colors are as they were")
   (check-equal? (marker-position m) 40)
-  (close! b))
-
-;; ---- text%: filters do not run, and a group's edits are made one by one ---------------------------------
-
-(test-case "on a text% tab the group is made, and the markers move with it"
-  (define b (tab "one two" #:engine #f))
-  (check-false (text-engine-buffer? b))
-  (define m (make-marker 4 b))
-  (with-no-bangs
-   (lambda () (call-with-edit-group (lambda () (replace-range! 0 0 "!" b) (replace-range! 3 3 "x" b)) b)))
-  (check-equal? (text b) "!onxe two")
-  (check-equal? (marker-position m) 6)
   (close! b))
 
 ;; ---- dispatches made while a group's end commits (#558 review) ----------------------------------------

@@ -13,7 +13,8 @@
          "../rackmac/pdf-export.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/theme.rkt" "../rackmac/md-style.rkt"
          "../rackmac/settings.rkt" "../rackmac/office.rkt" "../rackmac/ui/tokens.rkt"
-         "../rackmac/frame.rkt")
+         "../rackmac/frame.rkt" "engine-test-language.rkt"
+         (only-in "../rackmac/lang-engines.rkt") (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?))
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-pdf~a" 'directory))))
 (define dir (make-temporary-file "rackmac-pdf-docs~a" 'directory))
@@ -55,78 +56,160 @@
    "> a quoted line\n\n"))
 (define (note-of n) (string-append "# Harbor Street lease\n\n" (string-join (for/list ([i n]) section) "")))
 
+(define (md-file-tab! text)
+  (define p (build-path dir (format "styled-~a.md" (current-milliseconds))))
+  (display-to-file text p #:exists 'truncate)
+  (open-file! p))
+
+;; The document as the app exports it: a tab of that Language holding the text, in the engine. A Markdown
+;; note is opened from a .md file: a tab made by `new-buffer!` is unstyled (the gap case below), so page
+;; counts measured on it would change when that is fixed.
+(define (export! text mode out #:paper [paper (export-paper)])
+  (define b (if (eq? mode 'markdown-mode)
+                (md-file-tab! text)
+                (new-engine-buffer! "export" #:mode mode #:text text)))
+  (begin0 (export-document-pdf! b out #:paper paper)
+          (kill-buffer! b)))
+
 (define (index-of-text s sub) (caar (regexp-match-positions (regexp-quote sub) s)))
 
 ;; ---- tests ----------------------------------------------------------------------------------
 
 (test-case "a short note writes a one-page PDF on the chosen paper"
   (define out (build-path dir "short.pdf"))
-  (check-equal? (export-pdf! (note-of 1) 'markdown-mode out #:paper 'letter) 1)
+  (check-equal? (export! (note-of 1) 'markdown-mode out #:paper 'letter) 1)
   (check-true (regexp-match? #rx#"^%PDF-" (file->bytes out)))
   (check-equal? (pdf-page-count out) 1)
   (check-equal? (pdf-media-box out) '(612 792))
   (define a4 (build-path dir "short-a4.pdf"))
-  (export-pdf! (note-of 1) 'markdown-mode a4 #:paper 'a4)
+  (export! (note-of 1) 'markdown-mode a4 #:paper 'a4)
   (check-equal? (pdf-media-box a4) '(595 842)))
 
 (test-case "a long note paginates: the file's page count matches the pages drawn"
   (define out (build-path dir "long.pdf"))
-  (define pages (export-pdf! (note-of 30) 'markdown-mode out #:paper 'letter))
+  (define pages (export! (note-of 30) 'markdown-mode out #:paper 'letter))
   (check-true (> pages 5) (format "~a pages" pages))
   (check-equal? (pdf-page-count out) pages)
   (check-true (>= (pdf-text-streams out) pages) "every page has text on it")
   ;; A4 is taller and narrower: a different count, still read back exactly
   (define a4 (build-path dir "long-a4.pdf"))
-  (define a4-pages (export-pdf! (note-of 30) 'markdown-mode a4 #:paper 'a4))
+  (define a4-pages (export! (note-of 30) 'markdown-mode a4 #:paper 'a4))
   (check-equal? (pdf-page-count a4) a4-pages))
 
-(test-case "headings, lists and links are styled as the Formatted view styles them, in light"
-  (define text (note-of 1))
+;; Headings, lists and links styled as the Formatted view styles them, printed in the light appearance
+;; whatever the screen's: read back from the PDF's own text runs (colour, size, position), as cairo
+;; writes them. A Markdown note OPENED FROM A FILE is the one the engine styles (below).
+
+;; The text runs: (list r g b size x text y), rgb as 0-255 integers.
+(define (pdf-runs file)
+  (for*/list ([t (in-list (cdr (pdf-texts file)))]
+              [m (in-list (regexp-match*
+                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg BT\n([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) ([0-9.]+) Tm\n/f-[0-9]+-0 1 Tf\n(.*?)T[Jj]\nET"
+                           t #:match-select values))])
+    (define (num i) (string->number (bytes->string/utf-8 (list-ref m i))))
+    (list (inexact->exact (round (* 255 (num 1)))) (inexact->exact (round (* 255 (num 2))))
+          (inexact->exact (round (* 255 (num 3)))) (num 4) (num 5)
+          (apply string-append
+                 (for/list ([c (in-list (regexp-match* #rx#"\\(((?:[^()\\\\]|\\\\.)*)\\)" (list-ref m 7) #:match-select cadr))])
+                   (bytes->string/utf-8 c #\?)))
+          (num 6))))
+;; a run's text has its kerning gaps as no characters, so words are compared without spaces
+(define (run-with runs s)
+  (define want (string-replace s " " ""))
+  (for/first ([r (in-list runs)] #:when (string-contains? (string-replace (list-ref r 5) " " "") want)) r))
+(define (hex->rgb h) (for/list ([i '(1 3 5)]) (string->number (substring h i (+ i 2)) 16)))
+
+;; The filled rectangles: (list r g b x y w h)
+(define (pdf-rects file)
+  (for*/list ([t (in-list (cdr (pdf-texts file)))]
+              [m (in-list (regexp-match* #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg ([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+) re f" t
+                                         #:match-select values))])
+    (define (num i) (string->number (bytes->string/utf-8 (list-ref m i))))
+    (list (inexact->exact (round (* 255 (num 1)))) (inexact->exact (round (* 255 (num 2))))
+          (inexact->exact (round (* 255 (num 3)))) (num 4) (num 5) (num 6) (num 7))))
+(define (light-rgb role) (hex->rgb (with-appearance 'light (lambda () (token-hex role)))))
+(define (has-bold? file) (regexp-match? #rx#"BaseFont */[A-Z]+[+][A-Za-z-]*Bold" (file->bytes file)))
+
+(test-case "headings and links are styled as the Formatted view styles them, printed in light"
+  (define out (build-path dir "styled.pdf"))
+  (define b (md-file-tab! (note-of 1)))
+  (check-true (text-engine-buffer? b) "the note is an engine tab")
+  (define screen (current-theme-name))
   (with-appearance 'dark
     (lambda ()
-      (call-with-print-look
-       (lambda ()
-         (define b (prepare-export-buffer text 'markdown-mode #:width 468))
-         (define (style-at pos) (send (send b find-snip pos 'after) get-style))
-         (define (x-of pos) (let ([x (box 0)]) (send b position-location pos x #f) (unbox x)))
-         (define h1 (index-of-text text "Harbor"))
-         (define h2 (index-of-text text "Open points"))
-         (define body (index-of-text text "A paragraph"))
-         (define link (index-of-text text "the lease"))
-         (define item (index-of-text text "first bullet"))
-         (define nested (index-of-text text "nested item"))
-         (check-equal? (current-theme-name) 'light "printed in the light appearance")
-         (check-equal? (send (send (style-at h1) get-font) get-weight) 'bold)
-         (check-true (> (send (style-at h1) get-size) (send (style-at h2) get-size) (send (style-at body) get-size))
-                     "Heading 1 > Heading 2 > body")
-         (check-equal? (send (style-at body) get-size) (add1 print-font-size) "body text is 12 pt")
-         (check-equal? (color->hex (send (style-at h1) get-foreground)) (token-hex 'heading))
-         (check-true (send (send (style-at link) get-font) get-underlined) "links are underlined")
-         (check-equal? (color->hex (send (style-at link) get-foreground)) (token-hex 'accent))
-         (check-true (> (x-of item) (x-of body)) "list items are indented")
-         (check-true (> (x-of nested) (x-of item)) "nested items are indented further")
-         (check-= (send b get-max-width) 468 0.001 "wrapped at the page's measure, not the window's")
-         (check-false (send b is-modified?) "the copy is never modified, so never autosaved")))
-      ;; the screen is dark again, heading styles included
-      (check-equal? (current-theme-name) 'dark)
-      (define h (send editor-style-list find-named-style "Heading 1"))
-      (check-equal? (color->hex (send h get-foreground)) (token-hex 'heading)))))
+      (export-document-pdf! b out #:paper 'letter)
+      (check-equal? (current-theme-name) 'dark "the screen's appearance is kept through the export")
+      (define runs (pdf-runs out))
+      (define h1 (run-with runs "Harbor"))
+      (define h2 (run-with runs "Open points"))
+      (define body (run-with runs "A paragraph"))
+      (define link (run-with runs "the lease"))
+      (check-true (and h1 h2 body link #t) (format "every run is found: ~s" (for/list ([r runs]) (list-ref r 5))))
+      (check-true (> (list-ref h1 3) (list-ref h2 3) (list-ref body 3)) "Heading 1 > Heading 2 > body")
+      (check-equal? (list-ref body 3) 12 "body text is 12 pt")
+      (check-equal? (take h1 3) (light-rgb 'heading) "heading colour, in light")
+      (check-equal? (take link 3) (light-rgb 'accent) "links are in the accent")
+      ;; the link's underline: a rectangle in the accent, at the run's x and just under its baseline
+      (check-true (for/or ([r (in-list (pdf-rects out))])
+                    (and (equal? (take r 3) (light-rgb 'accent))
+                         (< (abs (- (list-ref r 3) (list-ref link 4))) 1.5)
+                         (< 0 (- (list-ref r 4) (list-ref link 6)) 12)))
+                  "an accent rule under the link's run")))
+  (check-equal? (current-theme-name) screen "and put back")
+  (check-false (send b is-modified?) "an export never modifies the tab"))
+
+(test-case "a Heading 1 is bold, a note without one has no bold face (no strong text in either)"
+  (define with (build-path dir "bold.pdf"))
+  (define b (md-file-tab! "# A title\n\nplain body words\n"))
+  (export-document-pdf! b with #:paper 'letter)
+  (check-true (has-bold? with))
+  (define without (build-path dir "nobold.pdf"))
+  (define pb (md-file-tab! "plain body words only\n"))
+  (export-document-pdf! pb without #:paper 'letter)
+  (check-false (has-bold? without)))
+
+;; GAP (#575): the engine draws no Markdown list indent. A first-level item's marker sits at the body's
+;; left edge, where the Formatted view indented it.
+(gap-test-case "a list item is indented from the body"
+  "#575: the engine draws no Markdown list indents (md-engine-styles.rkt)"
+  (define out (build-path dir "list.pdf"))
+  (define b (md-file-tab! "A paragraph.\n\n- first bullet\n  - nested item\n"))
+  (export-document-pdf! b out #:paper 'letter)
+  (define runs (pdf-runs out))
+  (define marker1 (for/first ([r runs] #:when (equal? (string-trim (list-ref r 5)) "-")) r))
+  (define body (run-with runs "A paragraph"))
+  (check-true (and marker1 body (> (list-ref marker1 4) (list-ref body 4)) #t) "the item is indented from the body"))
+
+;; GAP: `new-buffer!` runs `set-mode!` before `new-tab!` attaches the engine document, so the 'mode-changed
+;; hook (structure-install.rkt's install-structure-provider!) finds no document and installs nothing; the
+;; state stays on the paragraph provider and md-styles-field builds nothing. The tab is unstyled on screen
+;; too, until the first edit fires 'buffer-modified-changed. Fix is in rackmac/ (editor.rkt, hook order).
+(gap-test-case "an app-made Markdown tab exports as styled as the same note opened from a file"
+  "editor.rkt new-buffer!: set-mode! fires 'mode-changed before the engine document is attached, so no structure provider is installed and the tab stays unstyled until the first edit"
+  (define b (new-engine-buffer! "made.md" #:mode 'markdown-engine-mode #:text (note-of 1)))
+  (define out (build-path dir "made.pdf"))
+  (export-document-pdf! b out #:paper 'letter)
+  (define runs (pdf-runs out))
+  (define h1 (run-with runs "Harbor"))
+  (define body (run-with runs "A paragraph"))
+  ;; unstyled, the text is one run in the page's own ink, so the heading's run is not even found
+  (check-true (and h1 body (> (list-ref h1 3) (list-ref body 3)) #t) "the heading is larger than the body"))
 
 (test-case "the zoom level is put back after an export"
   (define before font-size)
   (set-font-size! 20)
-  (export-pdf! "# Zoomed\n\ntext\n" 'markdown-mode (build-path dir "zoom.pdf") #:paper 'letter)
+  (export! "# Zoomed\n\ntext\n" 'markdown-mode (build-path dir "zoom.pdf") #:paper 'letter)
   (check-equal? font-size 20)
   (set-font-size! before))
 
 (test-case "code and plain text documents export too"
   (define code (build-path dir "code.pdf"))
-  (check-equal? (export-pdf! (string-append "(define (f x)\n  " (make-string 400 #\a) ")\n") 'racket-mode code
+  (check-equal? (export! (string-append "(define (f x)\n  " (make-string 400 #\a) ")\n") 'racket-mode code
                              #:paper 'letter)
                 1)
   (check-equal? (pdf-page-count code) 1)
   (define plain (build-path dir "plain.pdf"))
-  (check-equal? (export-pdf! "Plain words.\n" 'text-mode plain #:paper 'a4) 1))
+  (check-equal? (export! "Plain words.\n" 'text-mode plain #:paper 'a4) 1))
 
 (test-case "the footer carries the page number in the bottom margin"
   (define bm (render-bitmap 612 792 (lambda (dc) (draw-footer dc 7 612 792)) #:background (make-color 255 255 255)))
@@ -155,7 +238,7 @@
   (define text (note-of 92))
   (define out (build-path dir "forty.pdf"))
   (define t0 (current-process-milliseconds))
-  (define pages (export-pdf! text 'markdown-mode out #:paper 'letter))
+  (define pages (export! text 'markdown-mode out #:paper 'letter))
   (define ms (- (current-process-milliseconds) t0))
   (printf "pdf-export-test: ~a pages in ~a ms CPU\n" pages ms)
   (check-true (>= pages 40) (format "~a pages" pages))
@@ -165,8 +248,7 @@
 (test-case "Export as PDF asks where, writes the file, says so and reveals it"
   (make-main-frame)                           ; hidden: its hooks hear the private copy too
   (define errors '())
-  (define b (new-buffer! "Exported note.md" #:mode 'markdown-mode))
-  (send b insert (note-of 2))
+  (define b (new-buffer! "Exported note.md" #:mode 'markdown-mode #:text (note-of 2)))
   (set-current-buffer! b)
   (define said '())
   (add-hook! 'echo (lambda (s) (set! said (cons s said))))

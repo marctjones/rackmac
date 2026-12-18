@@ -16,14 +16,12 @@
 
 (define f (make-main-frame))
 
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api; undo and the modified flag go to the engine's document when it has one.
-(define (ed b) (or (engine-document-of b) b))
-(define (clear-undos! b) (unless (engine-document-of b) (send b clear-undos)))
+;; A note opens in the text engine, so the test drives it through rackmac/api; undo and the modified
+;; flag go to its document.
+(define (ed b) (engine-document-of b))
 (define (note text #:name [name "t.md"])
   (define b (new-buffer! name #:mode 'markdown-mode))
   (insert-text text b)
-  (clear-undos! b)
   (send (ed b) set-modified #f)
   (set-current-buffer! b)
   b)

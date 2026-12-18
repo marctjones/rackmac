@@ -8,7 +8,7 @@
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt"
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/lang-scribble.rkt"
-         (only-in "../rackmac/lang-code-engine.rkt")   ; Scribble's engine child (E1)
+         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans)   ; Scribble's engine child (E1)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
                   text-engine-buffer?
                   buffer-selection-start))
@@ -16,7 +16,7 @@
 (define dir (make-temporary-file "rackmac-scribble~a" 'directory))
 (define (write-file! name text) (define p (build-path dir name)) (display-to-file text p) p)
 
-(define (fresh! text #:mode [m 'scribble-mode] #:sel [sel #f])   ; engine or text%: through the seam
+(define (fresh! text #:mode [m 'scribble-mode] #:sel [sel #f])   ; through the seam
   (define b (new-buffer! "t.scrbl" #:mode m #:text text))
   (set-current-buffer! b)
   (if sel (set-buffer-selection! (car sel) (cdr sel) b) (set-buffer-selection! 0 0 b))
@@ -67,7 +67,6 @@
 (test-case "Scribble is listed for Set Language, and the status bar names it"
   (check-not-false (memq 'scribble-mode (map mode-name (all-modes 'major))))
   (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
-  (check-equal? (mode-display-name 'scribble-mode) "Scribble (old editor)")
   (check-regexp-match #rx"@" (mode-doc (find-mode 'scribble-mode)))
   (define b (fresh! "@title{x}\n"))
   (check-not-false (member (mode-display-name (send b get-mode)) (status-texts)) "Scribble, on either editor"))
@@ -106,18 +105,17 @@
     (for ([s (in-list (scribble-spans text))])
       (check-true (<= 0 (car s) (cadr s) (string-length text)) (format "~s ~s" text s)))))
 
-(define (color-at b pos)
-  (define snip (send b find-snip pos 'after))
-  (define c (send (send snip get-style) get-foreground))
-  (list (send c red) (send c green) (send c blue)))
+(define (colored! b)
+  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (sleep/yield 0.005) (loop (add1 n)))))
+(define (key-at b pos)                          ; the engine's color key of the character at pos, or #f
+  (for/first ([s (in-list (code-color-spans b))] #:when (and (<= (car s) pos) (< pos (cadr s)))) (caddr s)))
 
-(test-case "the Language's highlighter colors the editor, and is not an edit"
-;; a plain-text tab the app made is an engine tab (G2); choosing Scribble moves its text into the
-  ;; Language's editor
-  (define b (new-buffer! "t.scrbl" #:text "@title{Hello}\nplain words\n"))
-  (send b set-mode! 'scribble-mode)
-  (check-not-equal? (color-at b 1) (color-at b 15) "@title differs from prose")
-  (check-false (send b is-modified?)))
+(test-case "the Language's colorer colors the engine tab, and is not an edit"
+  (define b (new-buffer! "t.scrbl" #:mode 'scribble-engine-mode #:text "@title{Hello}\nplain words\n"))
+  (colored! b)
+  (check-not-equal? (key-at b 1) (key-at b 15) "@title differs from prose")
+  (check-false (send b is-modified?))
+  (kill-buffer! b))
 
 ;; ---- Toggle Comment and Enter --------------------------------------------------------------
 

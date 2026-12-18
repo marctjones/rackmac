@@ -4,6 +4,7 @@
 ;; its state persisted, keyboard reachability, right-click actions, the empty state, refresh
 ;; on activate and after saves, and bench colors checked headless in both appearances.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path racket/string
          "ui-harness.rkt"
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
@@ -73,8 +74,7 @@
   (check-true (sidebar-shown?))
   (check-eq? (car (send (main-body) get-children)) (panel))
   (check-true (is-a? (folders) bench-list%) "Folders is a painted list on the bench (#331 a)")
-  (check-true (is-a? (recent) bench-list%) "and so is Recent")
-  (check-false (is-a? (folders) editor-canvas%) "painted, not mrlib/hierlist: its selection and arrows are the OS's blue"))
+  (check-true (is-a? (recent) bench-list%) "and so is Recent (painted, not mrlib/hierlist: its selection and arrows are the OS's blue)"))
 
 (test-case "Show Library toggles it, and the hidden state persists"
   (run-command 'toggle-library)

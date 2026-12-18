@@ -10,16 +10,14 @@
 
 ;; 2026-09-30 14:05 local time.
 (define fixed (find-seconds 0 5 14 30 9 2026))
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api; Undo goes to the engine's document when it has one.
+;; A note opens in the text engine, so the test drives it through rackmac/api; Undo goes to its document.
 (define (doc text [start 0] [end start])
   (define b (new-buffer! "dates" #:mode 'markdown-mode))
   (insert-text text b)
-  (unless (engine-document-of b) (send b clear-undos))
   (set-buffer-selection! start end b)
   (set-current-buffer! b) b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
-(define (undo! b) (send (or (engine-document-of b) b) undo))
+(define (undo! b) (send (engine-document-of b) undo))
 
 (test-case "dates are ISO, zero-padded, from the clock"
   (check-equal? (date-string fixed) "2026-09-30")

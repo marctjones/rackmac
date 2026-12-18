@@ -34,7 +34,7 @@
   (define b (new-buffer! "patch" #:shown? #f #:text "hello world"))
   (check-true (text-engine-buffer? b) "a tab the app makes is an engine tab")
   (check-true (apply-edits! b (normalize-edits "hello world" (list (edit 0 5 "hi") (edit 6 11 "there")))))
-  (check-equal? (buffer-text b) "hi there" "into the document, not the tab's empty text%")
+  (check-equal? (buffer-text b) "hi there" "into the document")
   (check-true (send b is-modified?))
   (send (text-model-document b) undo)
   (check-equal? (buffer-text b) "hello world" "one undo takes the whole patch back"))

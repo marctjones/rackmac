@@ -1,16 +1,17 @@
 #lang racket/base
 ;; Editing commands and key dispatch, driven through the real registry with real
-;; text% buffers (no window needed) and synthetic key events.
+;; engine tabs (no window needed) and synthetic key events.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/platform.rkt"
          "../rackmac/mode.rkt" "../rackmac/hook.rkt"
-         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring insert-text)
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring insert-text buffer-word-wrap?)
          (only-in "../rackmac/buffer-caret.rkt" text-model-document))
 
-;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
-(define (ed b) (or (text-model-document b) b))
+;; The text a test edits and reads: the tab's engine document (G2).
+(define (ed b) (text-model-document b))
 
 (define (fresh! text #:mode [m 'text-mode] #:sel [sel #f])
   (define b (new-buffer! "t" #:mode m))
@@ -203,9 +204,9 @@
 
 (test-case "mode change swaps locals and wrapping"
   (define b (fresh! "x" #:mode 'racket-mode))
-  (check-false (send b auto-wrap) "racket-mode does not wrap")
+  (check-false (buffer-word-wrap? b) "racket-mode does not wrap")
   (send b set-mode! 'text-mode)
-  (check-true (send b auto-wrap) "text-mode wraps")
+  (check-true (buffer-word-wrap? b) "text-mode wraps")
   (check-equal? (send b local-ref 'comment-start #f) #f))
 
 (test-case "buffers: file round trip preserves CRLF, mode detection, unique names"

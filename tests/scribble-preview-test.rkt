@@ -4,6 +4,7 @@
 ;; and nothing runs on open or on save (docs/PUBLISHING-DESIGN.md principle 4). The asking
 ;; dialog is a parameter, answered here. No window is created, no browser opened.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
          "../rackmac/scribble-preview.rkt" "../rackmac/scribble-build.rkt"
@@ -154,7 +155,7 @@
 (test-case "unsaved changes: the saved file is built, and the message says so"
   (define b (open-file! (doc! lib "edited.scrbl" good)))
   (set-current-buffer! b)
-  (insert-text "more" b)                    ; engine or text%, as the file opens (G2)
+  (insert-text "more" b)
   (define mark (string-length (activity)))
   (parameterize ([confirm-run-untrusted-preview never-ask]) (preview-and-wait! b))
   (define log (activity-since mark))
