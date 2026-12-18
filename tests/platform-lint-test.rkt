@@ -1,0 +1,99 @@
+#lang racket/base
+;; Rackmac stays cross-platform (owner, 2026-12-17): racket/gui runs on macOS, Linux and Windows, and so must
+;; Rackmac, macOS first. A call that only works on macOS (Objective-C, an AppKit or system framework, a
+;; program under /usr/bin, AppleScript, racket/gui's Cocoa internals) lives only in the modules listed
+;; below. Each of them guards that call, behind (mac?), a #:fail, or an -available? flag, and gives the
+;; feature a portable fallback or turns it off cleanly. Everything else goes through those modules.
+;;
+;; This test reads the source, so it runs on every platform: a new macOS-only call outside the list
+;; fails here the day it is written, not when someone first starts Rackmac on Linux. To add a module,
+;; give the guard and the fallback in its reason. An entry that no longer makes any such call fails
+;; too, so the list stays what it says. Comments are not read: only code counts.
+(require rackunit racket/file racket/list racket/path racket/string racket/runtime-path)
+
+(define-runtime-path root "..")
+
+;; What counts as a macOS-only call, by what the code says.
+(define patterns
+  `(("Objective-C"              #rx"ffi/unsafe/objc")
+    ("a native library"         #rx"\\(ffi-lib ")
+    ("a macOS framework"        #rx"/System/Library/|\\.framework")
+    ("a program by Unix path"   #rx"\"/(usr/)?bin/")
+    ("AppleScript"              #rx"osascript")
+    ("racket/gui's Cocoa code"  #rx"mred/private/wx/cocoa")))
+
+;; The modules allowed to make such calls, relative to the checkout, with the guard and the fallback.
+(define allowed
+  (hash
+   "rackmac/docx-view.rkt"         "NSTextView for editing a Word document; off elsewhere (docx-view-available? is (mac?)). Portable fix: F5b, the Word view on the engine."
+   "rackmac/table-view.rkt"        "NSTableView for the table grid; off elsewhere (table-view-available?). Portable fix: the grid drawn by the engine."
+   "rackmac/spell-mac.rkt"         "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
+   "rackmac/pasteboard.rkt"        "NSPasteboard's rich types; read only under (mac?), else every rich type is absent."
+   "rackmac/appearance.rkt"        "NSApplication's light or dark appearance; set only under (mac?)."
+   "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
+   "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
+   "rackmac/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
+   "rackmac/md-links-open.rkt"     "/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."
+   "rackmac/office.rkt"            "/usr/bin/open -R to reveal an export in Finder; only under (mac?), else nothing is revealed."
+   "rackmac/recovery.rkt"          "/bin/kill or /usr/bin/kill, whichever exists, to check a backup's process is gone; POSIX (macOS and Linux). Windows: platform:windows."
+   "rackmac/library/sidebar.rkt"   "osascript to reveal a folder in Finder; only under (mac?) and when osascript is found."
+   "rackmac/scribble-build.rkt"    "/bin/ps for a build worker's memory; POSIX (macOS and Linux), inside exn:fail? so elsewhere the memory limit is not checked. Windows: platform:windows."))
+
+;; The code on a line: what comes before a ; that is not inside a string.
+(define (code-of line)
+  (let loop ([i 0] [in-string? #f])
+    (cond
+      [(>= i (string-length line)) line]
+      [else
+       (define c (string-ref line i))
+       (cond
+         [(and in-string? (char=? c #\\)) (loop (+ i 2) #t)]
+         [(char=? c #\") (loop (add1 i) (not in-string?))]
+         [(and (not in-string?) (char=? c #\;)) (substring line 0 i)]
+         [else (loop (add1 i) in-string?)])])))
+
+;; Every Racket source of the app and its libraries, not tests, tools, docs or compiled files.
+(define (sources)
+  (define dirs '("rackmac" "rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens"))
+  (sort
+   (append
+    (for*/list ([d (in-list dirs)]
+                [p (in-directory (build-path root d)
+                                 (lambda (dir) (not (member (path->string (file-name-from-path dir))
+                                                            '("compiled" "tests" "bench")))))]
+                #:when (and (file-exists? p) (regexp-match? #rx"[.]rkt$" (path->string p))))
+      p)
+    (list (build-path root "main.rkt")))
+   string<? #:key path->string))
+
+(define (relative p) (path->string (find-relative-path (simple-form-path root) (simple-form-path p))))
+
+;; (list module pattern-name line-number code) for each macOS-only call.
+(define hits
+  (for*/list ([p (in-list (sources))]
+              [(line n) (in-indexed (file->lines p))]
+              [code (in-value (code-of line))]
+              [pat (in-list patterns)]
+              #:when (regexp-match? (cadr pat) code))
+    (list (relative p) (car pat) (add1 n) (string-trim code))))
+
+(test-case "macOS-only calls are made only by the listed platform modules"
+  (define outside (filter (lambda (h) (not (hash-has-key? allowed (car h)))) hits))
+  (unless (null? outside)
+    (fail (string-append
+           "A macOS-only call outside the platform modules. Move it into one of them, behind (mac?) with a "
+           "fallback, or add the module to `allowed` in tests/platform-lint-test.rkt with its guard and fallback:\n"
+           (string-join (for/list ([h (in-list outside)])
+                          (format "  ~a:~a  ~a: ~a" (first h) (third h) (second h) (fourth h)))
+                        "\n")))))
+
+(test-case "every listed platform module still makes such a call (the list stays honest)"
+  (define used (remove-duplicates (map car hits)))
+  (define stale (sort (filter (lambda (m) (not (member m used))) (hash-keys allowed)) string<?))
+  (unless (null? stale)
+    (fail (format "These modules make no macOS-only call any more; take them out of `allowed`: ~a"
+                  (string-join stale ", ")))))
+
+(test-case "the scan reads the app: it finds the sources and the known calls"
+  (check-true (> (length (sources)) 100) "the source walk found the app's modules")
+  (check-not-false (assoc "rackmac/spell-mac.rkt" hits) "a known call is seen"))

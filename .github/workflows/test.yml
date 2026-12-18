@@ -1,4 +1,5 @@
-# Runs the whole test suite on macOS on every push and pull request (#284).
+# Runs the whole test suite on macOS on every push and pull request (#284), and on Linux (GTK, a virtual
+# display) to keep Rackmac cross-platform; the Linux job reports and does not gate yet.
 # Windows is deferred (label platform:windows); add a windows-latest job when that work starts.
 #
 # Shape (was one serial job of 21-24 minutes that finally hit its 30-minute timeout):
@@ -178,6 +179,48 @@ jobs:
           test "$status" = 0 && grep -qx ok "$H/out.txt"
       - name: Bundle size
         run: du -sh dist/Rackmac.app
+
+  # Rackmac stays cross-platform (owner, 2026-12-17): racket/gui runs on GTK here, so the whole app compiles
+  # and every test file runs under a virtual display, as the sweep runs them on a Mac (tools/sweep.rkt,
+  # one file at a time). macOS stays first: this job reports and does not gate yet (it is not in
+  # ci-ok's needs) until the Linux failures it finds are fixed or filed. Then add it to ci-ok.
+  # tests/platform-lint-test.rkt is the guard that gates, on every job: it fails when a macOS-only call
+  # appears outside the listed platform modules.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      # GTK 3 for racket/gui, a virtual X display, fonts for the text, pandoc for Word export.
+      - name: Install GTK, a virtual display, fonts and pandoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgtk-3-0t64 fonts-dejavu fonts-liberation pandoc \
+            || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu fonts-liberation pandoc
+      # Everything, rackmac/ext and the engine included (#569: extensions load by path, so
+      # compiling rackmac/*.rkt alone leaves them stale).
+      - name: Compile
+        run: |
+          raco make -v $COMPILE_GLOBS rackmac/ext/*.rkt rackmac/text-engine/*.rkt rackmac/settings/*.rkt \
+            rackmac/settings/lang/*.rkt rackmac/keymap/*.rkt rackmac/keymap/lang/*.rkt \
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt
+      - name: Library tests
+        run: |
+          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
+      - name: App tests, one file at a time under a virtual display
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" racket tools/sweep.rkt --log sweep-logs
+      - name: Keep the sweep's logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-sweep-logs
+          path: sweep-logs
+          if-no-files-found: ignore
 
   # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
   # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).

@@ -90,6 +90,11 @@ owner, and how the sessions work together._
 - **Proposed 2026-12-16, not started: Focus** (`docs/FOCUS-NOTES-DESIGN.md`): park and resume interrupted work,
   tiny first steps, paste-to-capture, no notifications or overdue counts, optional local-model drafts (§7). Waits
   behind the priority path; owner's questions in its §9; the research behind it in `docs/research/FOCUS-EVIDENCE.md`.
+- **Cross-platform guard (owner, 2026-12-17):** macOS first, but Rackmac stays runnable wherever racket/gui runs. A
+  macOS-only call (Objective-C, a framework, a `/usr/bin` program, AppleScript, racket/gui's Cocoa code) lives only in
+  the modules `tests/platform-lint-test.rkt` lists, each guarded with a fallback; that test fails on any other. CI's
+  `linux` job compiles everything and runs the sweep under `xvfb`; it reports and does not gate until its failures
+  are fixed or filed.
 - **Priority path (owner, 2026-12-16): the text engine first.** Development now goes first to the pieces that put
   Rackmac's own text engine in place of `text%` across the code base; the order is the table "Priority path" at the top
   of `docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md` (now: S4 #561 and D5a #560 side by side, then D5b part 2 and #558;
