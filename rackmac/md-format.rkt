@@ -278,15 +278,12 @@
     (define np (map-position edits pos 'after))
     (set-buffer-selection! np np b)))
 
-;; Rehighlights every open document so already-open notes recolor immediately, the same
-;; 'setting-changed -> rehighlight-all-buffers shape appearance.rkt uses for a theme change.
-;; Calls `sync-heading-keywords!` itself, first, rather than trusting md-heading-state.rkt's own
-;; same-named hook to have already run: hook.rkt's `run-hook` runs same-priority hooks in
-;; most-recently-added-first order, and which of the two 'setting-changed hooks was added last
-;; depends on module load order, so rehighlighting here must not assume the parameter is already
-;; synced -- it makes sure.
+;; The heading keywords are a setting: sync the parameter when it changes. Notes in the engine restyle
+;; themselves on 'setting-changed (md-engine-styles.rkt), so nothing is rehighlighted here. Syncs
+;; first, rather than trusting md-heading-state.rkt's own same-named hook to have run: hook.rkt's
+;; `run-hook` runs same-priority hooks in most-recently-added-first order, which depends on module
+;; load order.
 (add-hook! 'setting-changed
            (lambda (name . _)
              (when (eq? name 'heading-state-keywords)
-               (sync-heading-keywords!)
-               (for ([b (in-list (all-buffers))]) (send b rehighlight!)))))
+               (sync-heading-keywords!))))
