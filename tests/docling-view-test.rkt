@@ -332,4 +332,4 @@
   (check-regexp-match #rx"define-mode docling-mode"
                       (list-ref (file->lines (file-of site)) (sub1 (srcloc-line site)))
                       "the line is the define-mode form")
-  (check-regexp-match #rx"modes[.]rkt$" (file-of (definition-site 'mode 'markdown-mode))))
+  (check-regexp-match #rx"lang-markdown-engine[.]rkt$" (file-of (definition-site 'mode 'markdown-mode))))

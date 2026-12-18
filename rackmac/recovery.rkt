@@ -26,7 +26,7 @@
          "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
          (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
          (only-in "text-engine/document.rkt" engine-document-of)
-         (only-in "buffer.rkt" claimed-engine-mode/ancestors)
+         (only-in "buffer.rkt" claimed-engine-language/ancestors)
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
@@ -199,8 +199,25 @@
            [(7) (append fields (list 'unknown #f #f))]       ; written before file-mtime/owner
            [else #f])))
   (cond
-    [(and all-fields (apply valid-snapshot-fields? p all-fields)) (apply snapshot all-fields)]
+    [(and all-fields (apply valid-snapshot-fields? p all-fields))
+     (apply snapshot (list-set all-fields 3 (renamed-language (list-ref all-fields 3))))]
     [else (quarantine! p "not a valid recovery snapshot") #f]))
+
+;; A backup written before wave 3's rename (R) may name an engine Language by its name then: the old
+;; name with "-engine" before "-mode" (Markdown's, a code Language's), or plain text's, "plain-text" with
+;; it. It is read as the Language's name now, so the tab comes back in its own Language, not Plain Text.
+;; Read-time only: nothing on disk changes. The suffix is built from parts so that
+;; tools/rename-engine-languages.rkt, which renames every such name in the code, leaves this alone.
+(define pre-rename-suffix (string-append "-engine" "-mode"))
+(define (renamed-language m)
+  (define s (symbol->string m))
+  (define n (string-length pre-rename-suffix))
+  (define k (- (string-length s) n))
+  (cond
+    [(not (and (> k 0) (string=? (substring s k) pre-rename-suffix))) m]
+    [(find-mode m) m]                                   ; a Language of that name now (an extension's)
+    [(string=? s (string-append "plain-text" pre-rename-suffix)) 'text-mode]
+    [else (string->symbol (string-append (substring s 0 k) "-mode"))]))
 
 ;; Quarantined files are kept for a while in case someone wants to dig text out of them by
 ;; hand, then removed, so the private store does not grow forever. The age comes from the
@@ -414,7 +431,7 @@
 ;; their own Language (K2 review, finding 5).
 (define (restorer-for mode)
   (or (hash-ref backup-restorers mode #f)
-      (let ([e (claimed-engine-mode/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
+      (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
 
 (define (restore-snapshot! s)
   (define p (and (snapshot-path s) (string->path (snapshot-path s))))

@@ -1,8 +1,10 @@
 #lang racket/base
 ;; Plain text in the text engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; PLATFORM-DESIGN §10.3): a
 ;; file that would open as plain text (no Language claims it, and it is not binary) opens in this
-;; Language, whose codec reads the bytes into a rackmac-text state (text-engine/document.rkt) shown in
-;; the engine's own view. Every tab starts with an empty one (editor.rkt's make-tab!).
+;; Language, text-mode, whose codec reads the bytes into a rackmac-text state (text-engine/document.rkt)
+;; shown in the engine's own view. Every tab starts with an empty one (editor.rkt's make-tab!).
+;; text-mode is the root of the prose Languages: Markdown, Word, tables and Docling are its children
+;; (each of those has a codec of its own), and an extension's child of it holds plain text's document.
 ;;
 ;; This module is also where a tab changes between the engine's Languages (wave 3, K): changing
 ;; Language (Save As under a name another Language claims, or choosing one) re-points the tab's one
@@ -11,29 +13,29 @@
 ;; state to a new document of the new Language's kind (move-into-engine!).
 (require racket/class
          "mode.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
+         (only-in "ui/layout.rkt" prose-measure)
          (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
          (only-in "recovery.rkt" register-backup-restorer!)
-         (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save engine-restore! engine-new-tab!
-         register-engine-mode! engine-mode-name? move-into-engine!)
+(provide text-mode-name engine-load! engine-save engine-restore! engine-new-tab!
+         register-engine-language! engine-mode-name? move-into-engine!)
 
-(define plain-text-engine-mode-name 'plain-text-engine-mode)
+(define text-mode-name 'text-mode)
 
 ;; The Languages whose tabs hold an engine document, each with the kind of document it wants
 ;; (engine-document%'s kind: 'plain-text, 'markdown, 'code, 'docling). A tab set to one of them whose
 ;; document is of another kind gets one of its kind (the 'mode-changed hook below).
 ;; entered: run with the tab after its document was re-pointed to this Language's kind (the hook
 ;; below), as the Language's own new-tab! finishes a document it makes (Markdown's Formatted or Source).
-(define engine-modes (make-hasheq (list (cons plain-text-engine-mode-name 'plain-text))))
+(define engine-modes (make-hasheq (list (cons text-mode-name 'plain-text))))
 (define entered-procs (make-hasheq))
-(define (register-engine-mode! name #:kind [kind 'plain-text] #:entered [entered #f])
+(define (register-engine-language! name #:kind [kind 'plain-text] #:entered [entered #f])
   (hash-set! engine-modes name kind)
   (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name)))
 (define (engine-mode-name? name) (hash-has-key? engine-modes name))
 
 ;; Which Language opens plain text: this one.
-(set-plain-text-claimer! (lambda (path) plain-text-engine-mode-name))
+(set-plain-text-claimer! (lambda (path) text-mode-name))
 
 ;; ---- the codec ----------------------------------------------------------------------------------
 
@@ -61,7 +63,7 @@
      (define c (max 0 (min caret (string-length text))))
      (attach-state! b (make-engine-state text #:caret c #:kind kind) enc eol #f kind)]))
 
-(register-backup-restorer! plain-text-engine-mode-name engine-restore!)
+(register-backup-restorer! text-mode-name engine-restore!)
 
 (define (attach-state! b state enc eol note [kind 'plain-text])
   (send b local-set! 'encoding enc)
@@ -81,8 +83,7 @@
 ;; every such tab (G2).
 (define (engine-new-tab! b text #:kind [kind 'plain-text])
   (attach-state! b (make-engine-state text #:kind kind) 'utf-8 "\n" #f kind))
-(register-tab-engine! 'text-mode plain-text-engine-mode-name engine-new-tab!)
-(register-tab-engine! plain-text-engine-mode-name plain-text-engine-mode-name engine-new-tab!)
+(register-tab-engine! text-mode-name text-mode-name engine-new-tab!)
 
 ;; ---- the tab ------------------------------------------------------------------------------------
 
@@ -145,8 +146,9 @@
 
 ;; ---- the Language -------------------------------------------------------------------------------
 
-(define-mode plain-text-engine-mode
+(define-mode text-mode
   #:label "Plain Text"
-  #:parent 'text-mode
-  #:codec (codec engine-load! engine-save)
-  #:doc "Plain text in Rackmac's own text engine.")
+  #:locals `((wrap-lines . #t) (indent-string . "  ") (measure . ,prose-measure)
+             (document-style . "Prose") (line-spacing . 4))
+  #:codec (text-codec engine-load! engine-save)
+  #:doc "Plain text. Wraps long lines.")

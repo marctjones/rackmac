@@ -331,7 +331,7 @@
 
 (test-case "the note opens in the engine, on Markdown's structure"
   (define-values (b v) (open-note))
-  (check-eq? (send b get-mode) markdown-engine-mode-name)
+  (check-eq? (send b get-mode) markdown-mode-name)
   (check-not-false (engine-link-at (shared-doc-state (send v get-doc)) (pos-of "the brief")))
   (check-eq? (view-tab v) b "the view's tab is found")
   (kill-buffer! b))

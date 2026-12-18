@@ -6,8 +6,8 @@
 (require rackunit racket/class racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/commands.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt"
-         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
-         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
+         (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          (only-in "../rackmac/command.rkt" run-command))
@@ -43,11 +43,11 @@
   (check-equal? (send f get-size) (send small-control-font get-size))
   (check-equal? (send f get-size-in-pixels) (send small-control-font get-size-in-pixels)))
 
-(define racket-engine (code-engine-mode-of 'racket-mode))
+(define racket-engine 'racket-mode)
 
 (test-case "a note is set in the prose face; code in the mono face"
   (check-equal? (face-of (fresh 'markdown-mode "Plain words.\n")) prose-face)
-  (check-equal? (face-of (fresh plain-text-engine-mode-name "Plain words.\n")) prose-face)
+  (check-equal? (face-of (fresh text-mode-name "Plain words.\n")) prose-face)
   (check-equal? (face-of (fresh racket-engine "(define x 1)\n")) mono-face))
 
 (define-syntax-rule (gap-test-case name gap body ...)
@@ -55,7 +55,7 @@
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
 (test-case "changing the Language to a code Language restyles the document without making it an edit"
-  (define b (fresh plain-text-engine-mode-name "(define x 1)\n"))
+  (define b (fresh text-mode-name "(define x 1)\n"))
   (send b set-mode! racket-engine)
   (pump)
   (check-equal? (face-of b) mono-face)
@@ -63,22 +63,22 @@
 
 ;; The tab keeps its one engine document, re-pointed to plain text (engine-document%'s set-kind!).
 (test-case "changing the Language back to plain text sets the prose face again"
-  (define b (fresh plain-text-engine-mode-name "(define x 1)\n"))
+  (define b (fresh text-mode-name "(define x 1)\n"))
   (send b set-mode! racket-engine)
   (pump)
-  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! text-mode-name)
   (pump)
   (check-equal? (face-of b) prose-face)
   (check-false (send b is-modified?)))
 
 (test-case "prose is one point larger than code, and zoom scales both"
-  (define note (fresh plain-text-engine-mode-name "words\n"))
+  (define note (fresh text-mode-name "words\n"))
   (define code (fresh racket-engine "(x)\n"))
   (check-= (size-of note) (add1 (size-of code)) 0)
   (check-= (size-of note) (+ font-size 1) 0))
 
 (test-case "zoom scales both: a code tab and a note change size together, by the same steps"
-  (define note (fresh plain-text-engine-mode-name "words\n"))
+  (define note (fresh text-mode-name "words\n"))
   (define code (fresh racket-engine "(x)\n"))
   (define n0 (size-of note)) (define c0 (size-of code))
   (set-current-buffer! code)
@@ -97,7 +97,7 @@
 ;; Was an engine gap: prose gets 4 px of line spacing and code 1 (view.rkt's prose-line-spacing and
 ;; code-line-spacing, given by text-engine/document.rkt), as the earlier editor's styles had them.
 (test-case "prose uses extra line spacing; code does not"
-  (define note (fresh plain-text-engine-mode-name "a\nb\n"))
+  (define note (fresh text-mode-name "a\nb\n"))
   (define code (fresh racket-engine "a\nb\n"))
   (define (row-ratio b)
     (/ (lay-line-h (send (send (engine-document-of b) current-view) current-layout)) (size-of b)))

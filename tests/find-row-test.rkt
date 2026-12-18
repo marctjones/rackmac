@@ -17,7 +17,7 @@
          "../rackmac/library/folders.rkt"
          "../rackmac/ui/controls/main.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/ui/change-banner.rkt"
          (only-in mred/private/wx mred->wx)
-         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
+         (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define lib-dir (make-temporary-file "rackmac-find-row~a" 'directory))
@@ -32,7 +32,7 @@
 ;; The text a test edits and reads: a plain-text tab's engine document.
 (define (ed b) (engine-document-of b))
 (define (doc text [from 0] [to from])
-  (define b (new-buffer! "f" #:mode plain-text-engine-mode-name #:text text))
+  (define b (new-buffer! "f" #:mode text-mode-name #:text text))
   (set-current-buffer! b)
   (send (ed b) set-position from to)
   b)

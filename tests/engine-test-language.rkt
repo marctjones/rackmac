@@ -11,14 +11,14 @@
 ;; gap-test-case          a case that cannot pass until the engine has the behaviour: it is compiled but
 ;;   not run, and says so when the file runs, naming the gap. When the gap closes, change it to test-case.
 (require (only-in "../rackmac/editor.rkt" register-tab-engine! new-buffer! kill-buffer!)
-         (only-in "../rackmac/lang-plain-text.rkt" engine-new-tab! register-engine-mode!)
+         (only-in "../rackmac/lang-plain-text.rkt" engine-new-tab! register-engine-language!)
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?)
          rackunit (for-syntax racket/base))
 (provide engine-test-language! new-engine-buffer! gap-test-case)
 
 (define (engine-test-language! name)
   (register-tab-engine! name name engine-new-tab!)
-  (register-engine-mode! name))
+  (register-engine-language! name))
 
 (define new-engine-buffer!
   (make-keyword-procedure

@@ -12,7 +12,7 @@
 (require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
          "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
          (only-in "text-engine/structure.rkt" structure-heading)
-         (only-in "lang-plain-text.rkt" register-engine-mode!)
+         (only-in "lang-plain-text.rkt" register-engine-language!)
          (only-in "recovery.rkt" register-backup-restorer!))
 (provide docling-page-prompt docling-open-source-page docling-shown?)
 
@@ -51,7 +51,7 @@
 ;; The page is an engine document (text-engine/docling-document.rkt): a tab that leaves this Language for
 ;; another engine Language keeps it until the other's codec replaces it, and plain text's 'mode-changed
 ;; hook leaves it alone (lang-plain-text.rkt).
-(register-engine-mode! 'docling-mode #:kind 'docling)
+(register-engine-language! 'docling-mode #:kind 'docling)
 ;; A backup (recovery.rkt) holds the document's JSON (text-engine/docling-document.rkt's backup-source):
 ;; put back, it is read as the page again, with the edits it holds, and unsaved.
 (register-backup-restorer! 'docling-mode

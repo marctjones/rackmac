@@ -341,7 +341,7 @@
   (define bytes0 #"# Title\r\n\r\n- [ ] task\r\n![p](pic.png)\r\ncaf\303\251 \342\200\224 end")
   (define p (write-file! "on.md" bytes0))
   (define b (open! p))
-  (check-eq? (send b get-mode) markdown-engine-mode-name)
+  (check-eq? (send b get-mode) markdown-mode-name)
   (define d (engine-document-of b))
   (check-true (is-a? d engine-document%))
   (define v (send d current-view))

@@ -11,7 +11,7 @@
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/md-view.rkt"
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/lang-markdown-engine.rkt")
-         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
@@ -56,7 +56,7 @@
   (define b (note))
   (set-buffer-selection! 0 9 b)
   (run-command 'copy)
-  (define code (new-buffer! "copy.rkt" #:mode (code-engine-mode-of 'racket-mode)))
+  (define code (new-buffer! "copy.rkt" #:mode 'racket-mode))
   (set-current-buffer! code)
   (run-command 'paste)
   (check-equal? (buffer-text code) "Minutes")

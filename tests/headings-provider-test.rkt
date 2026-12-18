@@ -11,7 +11,7 @@
          "../rackmac/ui/outline.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring replace-range!)
-         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
+         (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/settings.rkt" setting-set!))
 
@@ -20,7 +20,7 @@
 (define (outline) (send (main-sidebar) get-outline-list))
 (define (labels) (map outline-row-label (send (outline) all-rows)))
 
-(register-mode! 'outline-parent-mode #:parent plain-text-engine-mode-name #:label "Structured")
+(register-mode! 'outline-parent-mode #:parent text-mode-name #:label "Structured")
 (register-mode! 'outline-child-mode #:parent 'outline-parent-mode #:label "Structured Child")
 
 ;; A provider that reads lines starting with "== " as level-1 headings: enough to stand for a
@@ -32,7 +32,7 @@
 
 (test-case "no Language has a provider until one registers it; Markdown reads its structure"
   (check-false (headings-provider-for 'markdown-mode))
-  (check-false (headings-provider-for plain-text-engine-mode-name))
+  (check-false (headings-provider-for text-mode-name))
   (check-false (headings-provider-for #f)))
 
 (test-case "the Outline still shows a Markdown note's headings"
@@ -72,5 +72,5 @@
   (set-current-buffer! b)
   (send (main-sidebar) refresh-outline!)
   (check-equal? (labels) '("Heading"))
-  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! text-mode-name)
   (check-equal? (labels) (list empty-outline-text) "plain text has no headings provider"))

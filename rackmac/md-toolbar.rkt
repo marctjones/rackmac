@@ -21,7 +21,7 @@
 
 ;; The formatting buttons, Export and the view toggle, for a note in the text engine: the commands read the note through rackmac/api (G3), PDF export draws an engine tab's own
 ;; state (G1), and the view toggle switches the engine's view field (md-view.rkt).
-(for ([mode (in-list '(markdown-mode markdown-engine-mode))])
+(for ([mode (in-list '(markdown-mode))])
   (add-toolbar-item! 'toggle-bold #:group 'format #:mode mode #:edits? #t #:label "B")
   (add-toolbar-item! 'toggle-italic #:group 'format #:mode mode #:edits? #t #:label "I")
   (add-toolbar-item! 'insert-link #:group 'format #:mode mode #:edits? #t)
@@ -38,7 +38,7 @@
   #:when markdown-document?
   (message "File > Export to Word… or Export as PDF…; or the toolbar's Export button."))
 
-(for ([mode (in-list '(markdown-mode markdown-engine-mode))])
+(for ([mode (in-list '(markdown-mode))])
   (add-toolbar-item! 'export-menu #:group 'format #:mode mode
                      #:items '(export-word export-pdf) #:label "⇪▾")
   (add-toolbar-item! 'toggle-markdown-view #:group 'format #:mode mode))

@@ -46,7 +46,7 @@
 
 ;; A Markdown note: the engine Language (lang-markdown-engine.rkt), or its old name, markdown-mode.
 (define (markdown-note? [b (current-buffer)])
-  (and (document-open?) (memq (mode-of b) '(markdown-mode markdown-engine-mode)) #t))
+  (and (document-open?) (memq (mode-of b) '(markdown-mode)) #t))
 (define (docx-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docx-mode)))
 (define (table-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'table-mode)))
 (define (docling-page? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docling-mode)))

@@ -7,7 +7,7 @@
          "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
-         (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-mode)
+         (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-language)
          (only-in "buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
                   move-caret! goto-line! set-buffer-text! buffer-word-wrap? set-buffer-word-wrap! buffer-line-text
                   buffer-selected-lines buffer-selection set-buffer-selection! buffer-length buffer-line-count
@@ -109,7 +109,7 @@
   (define (child-of-m? n) (and n (memq m (map mode-name (mode-chain n))) #t))
   (cond [(not m) cur]
         [(child-of-m? cur) cur]
-        [else (let ([claimed (claimed-engine-mode p m)]) (if (child-of-m? claimed) claimed m))]))
+        [else (let ([claimed (claimed-engine-language p m)]) (if (child-of-m? claimed) claimed m))]))
 
 ;; rd-save (docs/RICH-DOCUMENTS-DESIGN.md §0): a document that owns its state (a .docx) may refuse to write
 ;; its file: read-only, open in Word, or changed on disk since it was read. "Save a Copy" then asks for

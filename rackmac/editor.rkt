@@ -47,7 +47,7 @@
 ;; document requires it): mode -> (cons engine-mode (tab text -> any)), the procedure attaching a
 ;; document holding text, unmodified, the caret at the start. Plain text's tabs are always the
 ;; engine's ('text-mode is registered). Every other Language's tabs go where its files go: the same
-;; choice, claimed-engine-mode (buffer.rkt), with no path; so Markdown's move to the engine with
+;; choice, claimed-engine-language (buffer.rkt), with no path; so Markdown's move to the engine with
 ;; Markdown's MVP, and the code Languages' (Scratch Pad, Pollen, Scribble) with E1, with no change
 ;; here (the lead's call, 2026-12-16). An engine mode registers itself, for a tab made in it directly.
 ;; lang-engines.rkt (Markdown's, plain text's and the code Languages') is loaded on the first tab made, so
@@ -74,7 +74,7 @@
     [else (void)])
   (let loop ([mode mode])
     (or (hash-ref tab-engines mode #f)
-        (let ([claimed (claimed-engine-mode #f mode)])
+        (let ([claimed (claimed-engine-language #f mode)])
           (and claimed
                (or (hash-ref tab-engines claimed #f)
                    (error 'new-buffer! "~a claims ~a's files but registered no way to make its tabs"
@@ -180,7 +180,7 @@
               [else
                ;; a new file still gets its Language, in the engine when a file of it would open there
                (define mode0 (or (mode-for-path p) 'text-mode))
-               (define engine (tab-engine-for (or (claimed-engine-mode p mode0) mode0)))
+               (define engine (tab-engine-for (or (claimed-engine-language p mode0) mode0)))
                (send b set-mode! (car engine))
                ((cdr engine) b "")])
         (send b set-path! p)

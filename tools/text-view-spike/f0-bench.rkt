@@ -8,7 +8,7 @@
 ;; The notes: a page written here (headings of three levels, tasks, prose, a picture), and the 300 KB
 ;; benchmark note (rackmac-markdown/tests/fixtures/notes-300k.md) alone and ten times over (3 MB).
 ;; Each is an engine state of kind 'markdown (text-engine/document.rkt's make-engine-state) with the
-;; structure field on Markdown, as a tab of markdown-engine-mode has it, shown in a decorated
+;; structure field on Markdown, as a tab of markdown-mode has it, shown in a decorated
 ;; text-view% in a 1100 by 800 window that never takes keyboard focus (no-front, unless `front`).
 ;;
 ;;   in-process   one keystroke without a window, in stages: the transaction (every field: undo, the

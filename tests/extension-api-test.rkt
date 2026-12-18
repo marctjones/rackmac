@@ -437,7 +437,7 @@
 (test-case "the outline of one Markdown note: a Markdown tab and a plain-text tab given Markdown's provider agree"
   ;; an extension gives the plain-text Language Markdown's provider, so a plain-text tab holds the
   ;; note's Markdown structure field, as a Markdown note does
-  (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'plain-text-engine-mode markdown-structure-provider)\n"))
+  (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'text-mode markdown-structure-provider)\n"))
   (check-not-false md-ext)
   (define e (tab note))
   (define m (open-file! (write-file! "brief-engine.md" note)))
@@ -493,7 +493,7 @@ EOS
   (for ([b (in-list before)]) (check-equal? (structure-provider-name (buffer-structure b)) 'paragraphs))
   (define ext (load-ext! "lines-structure.rkt" lines-ext-source))
   (check-not-false ext)
-  (check-equal? (structure-provider-name (structure-provider-for 'plain-text-engine-mode)) 'lines "through the parent Language")
+  (check-equal? (structure-provider-name (structure-provider-for 'text-mode)) 'lines "through the parent Language")
   (define after (list (tab "= Title\nbody\n\nmore")))
   (for ([b (in-list (append before after))])
     (define st (buffer-structure b))

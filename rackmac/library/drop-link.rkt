@@ -47,7 +47,7 @@
 ;; The handler: inserts the link into `b` at `pos` when `b` is a Markdown note and the file is not
 ;; an image. Returns #t when it did, #f to let the caller open the file.
 (define (insert-dropped-link! b path pos)
-  (define text (and (memq (send b get-mode) '(markdown-mode markdown-engine-mode)) (not (send b read-only-reason))
+  (define text (and (memq (send b get-mode) '(markdown-mode)) (not (send b read-only-reason))
                     (drop-link-text (send b get-path) path)))
   (and text
        (begin (call-with-edit-group

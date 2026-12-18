@@ -98,7 +98,7 @@
 (test-case "opening: a #lang first line still beats a codec Language that claims the name"
   (define b (new-buffer! "named"))
   (send b load-path! (write-file "manual.upr" #"#lang scribble/manual\n@title{Hi}\n"))
-  (check-eq? (send b get-mode) 'scribble-engine-mode)
+  (check-eq? (send b get-mode) 'scribble-mode)
   (check-equal? (buffer-text b) "#lang scribble/manual\n@title{Hi}\n" "decoded and inserted, not loaded by the codec")
   (define c (new-buffer! "named2"))
   (send c load-path! (write-file "other.upr" #"anything"))
@@ -117,7 +117,7 @@
 (test-case "without a codec the file is the encoded text, as before"
   (define b (new-buffer! "plain"))
   (send b load-path! (write-file "plain.txt" #"caf\351 au lait\r\n"))   ; Latin-1, CRLF
-  (check-eq? (send b get-mode) 'plain-text-engine-mode)
+  (check-eq? (send b get-mode) 'text-mode)
   (check-equal? (buffer-text b) "café au lait\n")
   (check-equal? (send b file-bytes) #"caf\351 au lait\r\n" "the file's own encoding and line endings"))
 

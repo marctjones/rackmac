@@ -12,8 +12,8 @@
          "../rackmac/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt"
          "../rackmac/library/recents.rkt" "../rackmac/buffer-api.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
-         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
+         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
+         (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view)
          "../rackmac/text-engine/view.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
@@ -105,7 +105,7 @@
   (note)
   (define names (map seg-view-name (send sb current-model)))
   (check-equal? (cadr (member 'language names)) 'markdown-view)
-  (set-current-buffer! (new-buffer! "plain" #:mode plain-text-engine-mode-name))
+  (set-current-buffer! (new-buffer! "plain" #:mode text-mode-name))
   (check-false (seg-text 'markdown-view))
   (check-false (command-enabled? (find-command 'toggle-markdown-view)) "#:when Markdown")
   (check-false (command-checked? (find-command 'toggle-markdown-view))))
@@ -209,8 +209,8 @@
 (test-case "changing the Language away and back keeps the view"
   (define b (note))
   (run-command 'toggle-markdown-view)
-  (send b set-mode! plain-text-engine-mode-name)
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! text-mode-name)
+  (send b set-mode! markdown-mode-name)
   (pump)
   (check-true (in-source? b) "Markdown again: back in Source")
   (check-equal? (text b) sample))

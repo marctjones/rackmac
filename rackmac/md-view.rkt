@@ -46,7 +46,7 @@
 
 ;; What the status segment shows: #f for documents that are not Markdown.
 (define (markdown-view-label b)
-  (and (memq (send b get-mode) '(markdown-mode markdown-engine-mode))
+  (and (memq (send b get-mode) '(markdown-mode))
        (if (eq? (markdown-view b) 'source) "Markdown" "Formatted")))
 
 ;; Is note b long enough to open in Source? A note is measured in the engine's state.

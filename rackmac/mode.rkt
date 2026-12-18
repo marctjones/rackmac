@@ -5,10 +5,13 @@
 ;;
 ;; A Language whose file is not its text supplies a codec (DESIGN.md §1, Shared foundations item
 ;; 2): `load` fills the document from the file's bytes, `save` makes the bytes from the document.
-;; Save, Save As and recovery go through it; without one, a document is its decoded text. Such a
+;; Save, Save As and recovery go through it. Such a
 ;; Language is often recognized by `#:sniff`, which sees the file's first bytes before anything
 ;; decodes them, so a zip is not mistaken for a binary file and a Docling JSON file is not
-;; mistaken for any other .json.
+;; mistaken for any other .json. The text engine's Languages (plain text, Markdown, code) read files
+;; that are their text: theirs is a `text-codec`, whose load half decodes the bytes itself, so the file
+;; is checked as text first (a binary file is refused) and `#:first-line` sees its decoded first line.
+;; Every Language inherits its parent's codec: text-mode, the root, holds plain text's.
 ;;
 ;; A Language may name its structure provider (`#:structure`, TEXT-ENGINE-DESIGN §4.5): the tree an
 ;; engine state keeps for its text. Opaque here (mode.rkt is pure and knows no provider);
@@ -21,10 +24,9 @@
 ;; one is `#:minor?` (until #560 that was `#:kind 'major` / `#:kind 'minor`, which now raise).
 (require racket/list racket/string syntax/location (for-syntax racket/base)
          "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
-(provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
-         mode-display-name mode-chain mode-keymaps set-mode-engine-resolver! mode-local mode-codec
-         mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind
-         share-user-entries! mode-user-twin)
+(provide (struct-out mode) (struct-out codec) (struct-out text-codec) define-mode register-mode! find-mode
+         all-modes mode-display-name mode-chain mode-keymaps mode-local mode-codec
+         mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind)
 
 ;; role: 'major or 'minor. doc-kind: the document kind #:kind named, or #f (mode-document-kind asks the ancestors).
 (struct mode (name role parent keymap files locals on-enable on-disable doc label first-line
@@ -33,6 +35,8 @@
 ;; (opening gives it an empty document; restoring a backup, one that holds something);
 ;; save: (document) -> bytes.
 (struct codec (load save))
+;; A codec for a file that is the document's text (the text engine's): see the top of this module.
+(struct text-codec codec ())
 
 ;; How many of a file's first bytes `#:sniff` sees.
 (define sniff-size 4096)
@@ -108,46 +112,13 @@
 (define (mode-user-keymap name)
   (hash-ref! user-keymaps name (lambda () (make-keymap name))))
 
-;; A Language in the new text engine that replaces one on text% (markdown-engine-mode for
-;; markdown-mode) answers to the old one's name in a person's own entries: shortcuts.rkt's and
-;; bind-key!'s (`mode-keymaps` below) and toolbar.rkt's (toolbar.rkt). The person's files were
-;; written before the switch and name the Language they know; the switch must not silently drop
-;; them. Only their own entries: the old Language's built-in keymap, toolbar items, locals and
-;; highlighter are text%'s and stay with it. Goes with text% (Wave G), when the old names do.
-(define user-twins (make-hasheq))      ; engine Language -> the text% Language it replaces
-(define (share-user-entries! name old) (hash-set! user-twins name old))
-(define (mode-user-twin name) (hash-ref user-twins name #f))
-
-;; Which engine Language a tab of a Language opens in, as editor.rkt's tab-engine-for answers (a
-;; registration first, then a claim, then the ancestors'), and which engine Language claims a name
-;; alone (buffer.rkt's claimed-engine-mode): (name -> name or #f) each. lang-engines.rkt sets them,
-;; since this module cannot require those.
-(define engine-of (lambda (name) #f))
-(define claimed-by (lambda (name) #f))
-(define (set-mode-engine-resolver! tab-engine claimed) (set! engine-of tab-engine) (set! claimed-by claimed))
-
-;; A Language with no codec of its own (an extension's child of markdown-mode or of a code Language)
-;; runs on the engine Language its nearest claimed ancestor opens as (buffer.rkt's tab-codec), so it
-;; takes that engine Language's keys too: its keymap and the person's keymap for it, just above the
-;; ancestor it replaces and below the child's own (wave 3, K's gap). A Language with a codec (an engine
-;; Language itself) is as before: text-mode, Markdown's old parent, does not bring plain text's.
+;; The keymaps a document of Language `name` consults, most specific first: for each Language of its
+;; chain, the person's own (bind-key! #:mode, shortcuts.rkt) and then the Language's.
 (define (mode-keymaps name)
-  (define chain (mode-chain name))
-  (define (own m)
-    (define twin (mode-user-twin (mode-name m)))
-    (filter values (list (hash-ref user-keymaps (mode-name m) #f)
-                         (and twin (hash-ref user-keymaps twin #f))
-                         (mode-keymap m))))
-  ;; only a major Language with a claimed ancestor (the old name the engine Language replaces); a
-  ;; minor mode, or a Language outside the claimed trees, borrows nothing
-  (define borrows? (and (pair? chain) (eq? (mode-role (car chain)) 'major) (not (mode-codec (car chain)))))
-  (define at (and borrows? (for/first ([m (in-list chain)] #:when (claimed-by (mode-name m))) m)))
-  (define e (and at (engine-of name)))
-  (define e-mode (and e (not (memq e (map mode-name chain))) (find-mode e)))
-  (remove-duplicates
-   (append* (for/list ([m (in-list chain)])
-              (if (and e-mode (eq? m at)) (append (own e-mode) (own m)) (own m))))
-   eq?))
+  (for*/list ([m (in-list (mode-chain name))]
+              [k (in-list (list (hash-ref user-keymaps (mode-name m) #f) (mode-keymap m)))]
+              #:when k)
+    k))
 
 ;; The value from the most specific mode that sets `var`, even when that value is #f
 ;; (a child of text-mode can turn wrapping off).

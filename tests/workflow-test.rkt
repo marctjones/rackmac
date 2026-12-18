@@ -217,7 +217,7 @@
      (dialog-key! d #\return)))
   (check-equal? (send (current-buffer) get-path) saved)
   (check-equal? (text) "# Client Meeting\n\n- first point\n- second **point**" "text intact after the round trip")
-  (check-eq? (send (current-buffer) get-mode) 'markdown-engine-mode))
+  (check-eq? (send (current-buffer) get-mode) 'markdown-mode))
 
 ;; ---- 2. the command palette by shortcut ----------------------------------------------------
 
