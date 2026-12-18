@@ -187,22 +187,15 @@
   (for ([f (in-list failures)]) (displayln (lens-failure->string f)))
   (check-equal? (map lens-failure-law failures) '()))
 
-;; Markdown notes opened in the engine are markdown-engine-mode; a person's shortcuts, written
-;; before the switch, name markdown-mode (mode.rkt's share-user-entries!). Bound into markdown-mode's
-;; user keymap, as this file's loader and init.rkt's bind-key! #:mode both do (the shortcuts.rkt tab an
+;; A person's shortcuts for notes name markdown-mode, the notes' Language (wave 3, R: no twin under
+;; another name any more). Bound into markdown-mode's user keymap, as this file's loader and init.rkt's bind-key! #:mode both do (the shortcuts.rkt tab an
 ;; earlier case left open would otherwise be read instead of the file).
-(test-case "a shortcut for markdown-mode works in an engine note, and not in plain text"
+(test-case "a shortcut for markdown-mode works in a note, and not in plain text"
   (define (bound-in mode s)
     (define-values (kind cmd) (lookup-key (mode-keymaps mode) (keys s)))
     (and (eq? kind 'command) cmd))
-  (check-equal? (mode-user-twin 'markdown-engine-mode) 'markdown-mode)
   (keymap-bind! (mode-user-keymap 'markdown-mode) "Mod-Shift-F12" 'toggle-bold)
-  (check-equal? (bound-in 'markdown-engine-mode "Mod-Shift-F12") 'toggle-bold)
-  (check-equal? (bound-in 'markdown-mode "Mod-Shift-F12") 'toggle-bold "the notes under their old name too")
-  (check-false (bound-in 'plain-text-engine-mode "Mod-Shift-F12") "only notes")
-  (keymap-bind! (mode-user-keymap 'markdown-engine-mode) "Mod-Shift-F12" 'toggle-italic)
-  (check-equal? (bound-in 'markdown-engine-mode "Mod-Shift-F12") 'toggle-italic
-                "an entry naming the engine's own Language comes first")
-  (keymap-unbind! (mode-user-keymap 'markdown-engine-mode) "Mod-Shift-F12")
+  (check-equal? (bound-in 'markdown-mode "Mod-Shift-F12") 'toggle-bold)
+  (check-false (bound-in 'text-mode "Mod-Shift-F12") "only notes")
   (keymap-unbind! (mode-user-keymap 'markdown-mode) "Mod-Shift-F12")
-  (check-false (bound-in 'markdown-engine-mode "Mod-Shift-F12")))
+  (check-false (bound-in 'markdown-mode "Mod-Shift-F12")))

@@ -5,15 +5,12 @@
 ;; unwrapped and scrolled sideways (or wrapped at the view's width, for Scribble and Pollen, which are
 ;; mostly prose), with its syntax colored by the Language's colorer off the GUI thread.
 ;;
-;; The engine Languages are CHILDREN of the text% ones: racket-engine-mode under racket-mode, and so on.
-;; Each is made here for every code Language as it is registered (an extension's too, and Pollen's, made
-;; and taken away with Pollen), so everything that asks a tab's Language chain keeps working with
-;; nothing renamed: the code keymap (Run, ⌘Return), Toggle Comment and the line commands (gated on
-;; prog-mode), the Run button and menu items (#:mode 'racket-mode), a person's own shortcuts and toolbar
-;; entries for racket-mode, and the locals (comment-start, indent-string, runs-in-app, wrap-lines). What
-;; the child does NOT take from its parent: the label, which is the parent's without " (old editor)". An
-;; extension's code Language colors in the engine by registering a colorer through rackmac/api (#584,
-;; text-engine/code-colorers.rkt); one with no colorer opens here uncolored, and says so.
+;; prog-mode, defined here, is the parent of the code Languages and holds their codec; each of them
+;; (Racket, an extension's, Pollen's, made and taken away with Pollen) is registered here as it is
+;; registered, under its own name: its tabs, its backups, its document's kind (wave 3, R: until then
+;; each had an engine twin under another name). An extension's code Language colors in the engine by
+;; registering a colorer through rackmac/api (#584, text-engine/code-colorers.rkt); one with no colorer
+;; opens here uncolored, and says so.
 ;;
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'code. Toggle Comment, the indent commands and Enter keeping the
@@ -37,60 +34,39 @@
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
          (only-in "recovery.rkt" register-backup-restorer!)
-         (only-in "modes.rkt")                            ; prog-mode and racket-mode are defined there
+         (only-in "modes.rkt" code-keymap)                ; racket-mode is defined there too
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          "text-engine/code-colors.rkt" "text-engine/code-colorers.rkt" "text-engine/code-worker.rkt"
          "text-lib.rkt")
-(provide code-engine-mode-of code-engine-mode? code-colors-idle? code-color-spans code-color-job
+(provide code-engine-mode? code-colors-idle? code-color-spans code-color-job
          code-colors-schedule! code-colors-request!
          code-colors-job-of code-colors-deliver!)           ; tests: a document's job, a batch delivered
 
-;; ---- the engine Languages, one per code Language ------------------------------------------------------
+;; ---- the code Languages ------------------------------------------------------------------------------
 
-(define twins (make-hasheq))          ; a code Language -> its engine Language
-(define twin-names (make-hasheq))     ; an engine Language -> #t
-(define (code-engine-mode-of name) (hash-ref twins name #f))
-(define (code-engine-mode? name) (hash-ref twin-names name #f))
-
-(define (twin-name name)
-  (string->symbol (string-append (regexp-replace #rx"-mode$" (symbol->string name) "") "-engine-mode")))
+(define code-languages (make-hasheq))     ; a code Language, registered here -> #t
+(define (code-engine-mode? name) (hash-ref code-languages name #f))
 (define (code-language? name)
-  (and (not (hash-ref twin-names name #f))
-       (let ([m (find-mode name)]) (and m (eq? (mode-role m) 'major)))
+  (and (let ([m (find-mode name)]) (and m (eq? (mode-role m) 'major)))
        (memq 'prog-mode (map mode-name (mode-chain name)))
        #t))
 
-;; The engine Language for code Language `name`, registered (again) now: under the extension registering
-;; `name`, when there is one (current-extension is still its), so it goes when that Language goes.
-(define (make-twin! name)
-  (define tn (twin-name name))
-  (hash-set! twin-names tn #t)
-  (hash-set! twins name tn)
-  (define label (regexp-replace #rx" [(]old editor[)]$" (mode-display-name name) ""))
-  (register-mode! tn
-                  #:label label
-                  #:parent name
-                  #:codec (codec load! engine-save)
-                  #:doc (format "~a in Rackmac's own text engine: the code face, coloring, and long lines scrolled sideways."
-                                label))
-  (register-engine-mode! tn #:kind 'code)
-  ;; under an extension (Pollen), these go with it as its Languages do
-  (register-undo! 'code-engine-language
-                  (lambda () (hash-remove! twin-names tn) (hash-remove! twins name) (share-user-entries! tn #f)))
-  ;; a person's own entries name the Language they know: per-Language settings (publishing's,
-  ;; publish-settings.rkt) and toolbar entries for scribble-mode reach its engine child too
-  (share-user-entries! tn name)
-  (register-tab-engine! tn tn new-tab!)
-  (register-backup-restorer! tn restore!))
+;; Code Language `name` (again) now: under the extension registering `name`, when there is one
+;; (current-extension is still its), so it is forgotten when that Language goes.
+(define (adopt! name)
+  (hash-set! code-languages name #t)
+  (register-engine-mode! name #:kind 'code)
+  (register-undo! 'code-engine-language (lambda () (hash-remove! code-languages name)))
+  (register-tab-engine! name name new-tab!)
+  (register-backup-restorer! name restore!))
 
-
-;; A file (or a generated tab, with no path) of a code Language opens in its engine Language. One with no
-;; colorer (an extension's that registers none) opens there too, uncolored, and says so once in Messages
-;; (tell-uncolored!, below; #584).
+;; A file (or a generated tab, with no path) of a code Language opens in the engine, in its own Language.
+;; One with no colorer (an extension's that registers none) opens there too, uncolored, and says so once
+;; in Messages (tell-uncolored!, below; #584).
 (set-engine-claimer!
  (lambda (path mode)
-   (hash-ref twins mode #f)))
+   (and (hash-ref code-languages mode #f) mode)))
 
 ;; A code Language with no colorer for the engine: its files open uncolored, said once per Language in
 ;; Messages, when its first document is made. It is the registration that is asked, not colorer-of, which
@@ -263,7 +239,14 @@
 (define racket-colorer (lexer-colorer racket-lexer racket-token-key))
 (register-code-colorer! 'racket-mode (lambda (path) racket-colorer))
 
-;; ---- the engine Languages, made last (they name the codec and the procedures above) ------------------
+;; ---- the Languages, last (they name the codec and the procedures above) -----------------------------
 
-(add-hook! 'mode-registered (lambda (name) (when (code-language? name) (make-twin! name))))
-(for ([m (in-list (all-modes 'major))] #:when (code-language? (mode-name m))) (make-twin! (mode-name m)))
+(define-mode prog-mode
+  #:label "Code"
+  #:doc "Parent of programming modes: the code face, coloring, and long lines scrolled sideways."
+  #:keymap code-keymap
+  #:locals '((wrap-lines . #f) (indent-string . "  "))
+  #:codec (text-codec load! engine-save))
+
+(add-hook! 'mode-registered (lambda (name) (when (code-language? name) (adopt! name))))
+(for ([m (in-list (all-modes 'major))] #:when (code-language? (mode-name m))) (adopt! (mode-name m)))

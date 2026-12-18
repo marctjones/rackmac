@@ -27,7 +27,6 @@
          (only-in "../rackmac/owner.rkt" unload-extension!)
          (only-in "../rackmac/editor.rkt" messages-buffer)
          racket/runtime-path
-         (only-in "../rackmac/mode.rkt" mode-user-twin)
          (only-in "../rackmac/text-engine/code-worker.rkt" make-code-job run-code-job)
          (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
                   editor-state-text))
@@ -221,8 +220,7 @@
    (lambda () (pollen-candidates (list (lambda () #f))) (reset-pollen!) (refresh-pollen-languages!)))
   (check-false (find-mode 'pollen-engine-mode) "taken away with Pollen's Language")
   (check-false (code-colorer-registered? '(pollen-mode)) "its colorer too")
-  (check-false (mode-user-twin 'pollen-engine-mode) "and its shared entries")
-  (check-false (code-engine-mode-of 'pollen-mode)))
+  (check-false (code-engine-mode? 'pollen-mode) "and its registration here"))
 
 (test-case "choosing Racket for a plain-text engine tab makes it a colored code document"
   (define b (open! "plain.txt" "(define a 1)\n"))
@@ -292,7 +290,7 @@
 
 (test-case "a code Language with no colorer opens on the engine uncolored"
   (register-mode! 'e1-highlighted-mode #:parent 'prog-mode)
-  (check-not-false (code-engine-mode-of 'e1-highlighted-mode))
+  (check-true (code-engine-mode? 'e1-highlighted-mode))
   (define b (new-buffer! "h" #:mode 'e1-highlighted-mode #:text "x\n"))
   (check-true (text-engine-buffer? b) "in the engine (#584)")
   (check-eq? (send b get-mode) 'e1-highlighted-engine-mode)
@@ -337,7 +335,7 @@
   (unload-extension! ext)
   (check-false (find-mode 'ini-mode))
   (check-false (code-colorer-registered? '(ini-mode)))
-  (check-false (code-engine-mode-of 'ini-mode) "and its engine Language"))
+  (check-false (code-engine-mode? 'ini-mode) "and its registration here"))
 
 (test-case "an extension's colorer made with whole-text-colorer colors on the engine"
   (define ext

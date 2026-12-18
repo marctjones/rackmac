@@ -101,9 +101,8 @@
   (check-not-false (memq 'redo (shown-commands)) "adding a hidden button shows it again")
   (check-false (regexp-match? #rx"redo" (file->string (toolbar-file-path)))))
 
-;; A person's toolbar.rkt names markdown-mode for notes; an engine note (markdown-engine-mode) follows
-;; it (mode.rkt's share-user-entries!), while the built-in items keep to their own Language.
-(test-case "entries for markdown-mode apply to an engine note; built-in buttons are not doubled"
+;; A person's toolbar.rkt names markdown-mode for notes, the notes' Language (wave 3, R).
+(test-case "entries for markdown-mode apply to a note; built-in buttons are not doubled"
   (define (count c mode) (length (filter (lambda (x) (eq? x c)) (shown-commands mode))))
   (check-equal? (count 'toggle-bold 'markdown-engine-mode) 1 "the engine's own button, once")
   (set-toolbar-layout! '((insert-date . markdown-mode)) '((toggle-italic . markdown-mode)))
@@ -111,6 +110,4 @@
   (check-false (memq 'toggle-italic (shown-commands 'markdown-engine-mode)) "hidden for markdown-mode")
   (check-equal? (count 'toggle-bold 'markdown-engine-mode) 1)
   (check-false (memq 'insert-date (shown-commands 'plain-text-engine-mode)) "not in plain text")
-  (set-toolbar-layout! '((insert-date . markdown-engine-mode)) '())
-  (check-false (memq 'insert-date (shown-commands 'markdown-mode)) "the twin goes one way only")
   (set-toolbar-layout! '() '()))
