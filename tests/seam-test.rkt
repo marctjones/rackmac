@@ -14,7 +14,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         "../rackmac/commands.rkt"
+         "../rackmac/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
          "../rackmac/lang-table.rkt" "../rackmac/lang-docx.rkt")   ; the model-owned tabs below
 
 (define-runtime-path core-dir "../rackmac")
@@ -89,9 +89,18 @@
   (attach-document! b model)
   (check-false (text-buffer? b))
   (check-exn #rx"owned by a model" (lambda () (buffer-length b)))
+  (check-exn #rx"a buffer" (lambda () (buffer-length "not a buffer"))))
+
+;; GAP: detach-document! on an engine tab leaves the tab on its own empty, locked text%, not on the
+;; engine document it had before attach. `(text-buffer? b)` would pass on that leftover text%, so the
+;; case states what must hold and does not run.
+(gap-test-case "detaching a model from an engine tab gives back the tab's engine text"
+  "detach-document! leaves the tab on its empty text%, not its engine document"
+  (define b (text-tab "derived"))
+  (attach-document! b (new (class object% (super-new))))
   (detach-document! b)
   (check-true (text-buffer? b))
-  (check-exn #rx"a buffer" (lambda () (buffer-length "not a buffer"))))
+  (check-equal? (buffer-string b) "derived" "the engine text, not the leftover text%"))
 
 ;; ---- the selection of any tab ----------------------------------------------------------------
 
@@ -106,6 +115,15 @@
   (check-exn exn:fail:contract? (lambda () (buffer-selection-start b)))
   (check-false (buffer-selection-or-false "not a buffer"))
   (check-exn exn:fail:contract? (lambda () (buffer-selection-or-false))))
+
+;; GAP: after detach-document! the engine tab's selection is not given back (the tab is on its own text%).
+(gap-test-case "buffer-selection-or-false after detach gives the engine selection again"
+  "detach-document! leaves the tab on its empty text%, so the (4 . 7) selection is lost"
+  (define b (text-tab "one\ntwo\nthree"))
+  (set-buffer-selection! 4 7 b)
+  (attach-document! b (new (class object% (super-new))))
+  (detach-document! b)
+  (check-equal? (buffer-selection-or-false b) (cons 4 7)))
 
 (test-case "buffer-selection-or-false on a real .docx tab and a real CSV tab: #f"
   (define dir (make-temporary-file "seam-~a" 'directory))
