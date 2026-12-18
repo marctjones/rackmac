@@ -40,6 +40,9 @@ PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md, "Wave 3: #584 and G"; TRACKS.md "Star
   document; that session asked E-c for the fix). K has not reviewed or been swept at `642cf52` by the lead. Check
   that it includes items 2-4 above and the five Library `.md` tests (lib-linked-tags, lib-search, matters, recents,
   external-change).
+- **K's own report after that:** the five Library `.md` tests pass at `642cf52` with no LOG (`buffer-structure` is
+  engine-only on K; every `.md` opens in the Markdown engine Language); items 2-4 are in `e05e580`. Not yet reviewed
+  or swept by the lead. K now reports to `local_369c32a3…`.
 
 ## E-c
 
