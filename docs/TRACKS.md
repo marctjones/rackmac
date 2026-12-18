@@ -6,24 +6,18 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
-- **Where things are (2026-12-18, the beyond-Emacs lead `local_81b457c7…`, which also leads wave 3's rest):**
-  - **Merged into local `main`, not pushed** (`origin/main` is at `e70d2e4`; the owner's "push main when everything's
-    merged" waits for HM2): wave 3's U (`c35d495`), G9 (`50c0d80`) and R (`373aecd`, the engine Languages take the old
-    names), then beyond-Emacs wave 4: LINT (`13b1033`, R2 = 36), BACKLOG (`cfe8751`, R1 = 52) and CONTRACT-LIST
-    (`bfa17ca`, R3 = 58), swept together 198 of 198. Their sessions are archived.
-  - **HM2** (`local_994e7085…`, branch `claude/wave3-hm2-d4e512`): an independent review of `2740790` found display
-    faults in the Formatted view (adjacent bold spans showing `****`, a left-behind code fence, link markup showing
-    after Option-Delete or a paste, pasted web addresses escaped); no lost text, exact undo, sound clipboard. Listed in
-    `HM2-review.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`); HM2 is fixing them. Then a new
-    review and sweep, and the merge on the owner's go ("merge HM2 once the review is clean"). Its merge runs R's
-    script on its branch and adds `text-engine/md-engine-edit.rkt` to the layer lint's list. The owner kept HM2's four
-    paste choices as built; the lead records them as decided at the merge.
-  - **MOVE is running** (wave 5; the owner's "Start MOVE now from the lead's prompt"): session `local_5c656730…`
-    ("Wave 5 · MOVE: format code leaves text-engine/"), Sonnet, in its own worktree from `main` `5a72f34`, prompt
-    `MOVE-prompt.md` in the lead's notes folder. It runs beside HM2 only (MOVE's Needs,
-    `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §4) and reports its tip to the lead. **Next:** after MOVE merges, BUNDLE, BUDGET, ARGS (owner's yes) and SEAMS (new: LINT's 10
-    "no piece" entries) side by side. Briefs: the plan's §10 and `wave3-rest-briefs.md`. This session cannot start
-    sessions while the owner is on Remote Control (it is a side session): starts go through `local_df37695d…`.
+- **Where things are (2026-12-18, the beyond-Emacs lead `local_81b457c7…`, which also led wave 3's rest):**
+  - **Wave 3 is merged, and so are beyond-Emacs wave 4 and wave 5's MOVE**, each with the owner's yes: U (`c35d495`),
+    G9 (`50c0d80`), R (`373aecd`), LINT (`13b1033`, R2), BACKLOG (`cfe8751`, R1 = 52), CONTRACT-LIST (`bfa17ca`,
+    R3 = 58), HM2 (`d0173d4`, the Formatted view hides markup; four independent reviews, `HM2-review*.md` in the
+    lead's notes folder; known limits in its PLAN-2026-12-13 row, for a follow-up) and MOVE (`a2b9382`, format code
+    out of `text-engine/`). The combined `main` swept 200 of 200. R2 = 25. The push is done from `local_df37695d…`
+    (the owner's "push main once the combined sweep is clean").
+  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9, briefs §10):** BUNDLE, BUDGET and ARGS side by side (the
+    owner's yes), each in its own worktree; SEAMS (LINT's 10 "no piece" entries) beside them if the owner says yes.
+    Then WRAP, Repeat, ARGS-SWEEP; Focus beside wave 7. This session cannot start sessions while the owner is on
+    Remote Control (it is a side session): starts go through `local_df37695d…`.
+  - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms.
   - Owner's open questions: the plan's §6 2, 3, 7 and 8. Nothing merges without the owner's yes.
   - The main checkout's compiled files can be stale (other branches built there): compile before running a tool.
 - **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),

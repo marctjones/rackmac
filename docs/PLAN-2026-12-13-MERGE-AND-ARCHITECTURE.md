@@ -510,6 +510,13 @@ Also approved and done: the #583 comment (posted); the Scratch Pad fix ahead of 
    `wave3-rest-briefs.md` in the lead's notes folder.
 6. **Text pasted from another app appears exactly as pasted** (HM2's item 5): Markdown-active characters are escaped
    so a paste never turns into formatting, as in Word; only Rackmac's own copy keeps its Markdown.
+7. **HM2's four paste choices are kept as built** ("Keep all four paste choices as built"): a pasted indent of four
+   columns becomes no-break spaces; dates and web addresses are still recognized (an address pastes as it is);
+   `#` is escaped anywhere in a pasted line; a copy from Source view counts as Rackmac's own. UI-DESIGN §5.3.
+8. **HM2 merges with its known limits listed** (the owner's "yes" to the lead's questions; the lead's own check of
+   the fourth review's last item stood in for a fifth review: "Your review is good enough"). The limits are in
+   HM2's row above; they wait for a follow-up. Merged as `d0173d4` after four independent reviews
+   (`HM2-review.md`, `-2`, `-3` and the fourth, in the lead's notes folder); swept 200 of 200 at `68bac21`.
 
 ### How the lead merges
 
