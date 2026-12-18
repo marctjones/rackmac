@@ -113,9 +113,10 @@ under about 300 changed lines, **M** one full session, **L** one session with a 
 
 | Piece | What | Owns | Done when | Size, model | Needs |
 |---|---|---|---|---|---|
-| **MOVE** | Format code leaves `text-engine/`, by a re-runnable script as R's was: `docling-document`, `docling-kinds` and `docling-page` to `rackmac/` under the same names (beside `docling-view.rkt`), `csv-structure.rkt` to `rackmac/table/csv-structure.rkt`, the three `code-*.rkt` to a new `rackmac/code/` (`colorers.rkt`, `colors.rkt`, `worker.rkt`), which `tools/layers.rkt` adds to the formats layer (its pattern has no `code/` today). The `md-engine-*.rkt` files (four on `main`, five once the hide-markup branch adds `md-engine-edit.rkt`) stay where they are, on LINT's allow-list, and move once, to `ext/`, in wave 7. The three upward requires of `editor.rkt` go: `message` (`document.rkt`) and `all-buffers` (`md-engine-inline.rkt`) reach the engine as callbacks set by the app; `docling-kinds` takes the tab as an argument. No behaviour changes | the moved files, the script in `tools/`, every require line that names them (`api.rkt`'s require of `code-colorers` included), `text-engine/document.rkt` and `md-engine-inline.rkt` (the two callbacks only), `tests/text-engine-extensions-test.rkt`, LINT's allow-list, `tools/layers.rkt` (one pattern) | LINT passes with its 13 MOVE entries gone (R2 36 → 23 as counted before R; the lead re-counts after R); `ls rackmac/text-engine` shows engine modules and the `md-engine-*` files; the tests that name the moved modules pass | M, Sonnet | wave 3 merged, the hide-markup branch included (it edits `document.rkt`); nothing else running in `rackmac/` |
+| **MOVE** | Format code leaves `text-engine/`, by a re-runnable script as R's was: `docling-document`, `docling-kinds` and `docling-page` to `rackmac/` under the same names (beside `docling-view.rkt`), `csv-structure.rkt` to `rackmac/table/csv-structure.rkt`, the three `code-*.rkt` to a new `rackmac/code/` (`colorers.rkt`, `colors.rkt`, `worker.rkt`), which `tools/layers.rkt` adds to the formats layer (its pattern has no `code/` today). The `md-engine-*.rkt` files (four on `main`, five once the hide-markup branch adds `md-engine-edit.rkt`) stay where they are, on LINT's allow-list, and move once, to `ext/`, in wave 7. The three upward requires of `editor.rkt` go: `message` (`document.rkt`) and `all-buffers` (`md-engine-inline.rkt`) reach the engine as callbacks set by the app; `docling-kinds` takes the tab as an argument. No behaviour changes | the moved files, the script in `tools/`, every require line that names them (`api.rkt`'s require of `code-colorers` included), `text-engine/document.rkt` and `md-engine-inline.rkt` (the two callbacks only), `tests/text-engine-extensions-test.rkt`, LINT's allow-list, `tools/layers.rkt` (one pattern) | LINT passes with its 13 MOVE entries gone (R2 36 → 23 as counted before R; the lead re-counts after R); `ls rackmac/text-engine` shows engine modules and the `md-engine-*` files; the tests that name the moved modules pass | M, Sonnet | wave 3's U, R and G9 merged (they are: `373aecd`) and wave 4 merged (`bfa17ca`). HM2, the hide-markup branch, may still be running: it touches `document.rkt` only in its require block and its copy code, and requires none of the modules MOVE moves, so whichever of the two merges second resolves those lines (the lead's reading, 2026-12-18). Nothing else running in `rackmac/` |
 | **BUNDLE** | The API boundary holds in the app too, and built-in extensions load there. Build `Rackmac.app` with `tools/build-mac-app.rkt --smoke` (it exists, #286; PLATFORM §9.2 M9 says loading inside the bundle was never checked), check that `ext/matters.rkt` and `ext/tags.rkt` load in it, find what an extension can require inside it, then refuse private core modules by embedded module name where there are no files to compare | `eval.rkt` (the check only), `tests/lang-test.rkt`'s boundary case, `tools/build-mac-app.rkt` and `rackmac/smoke.rkt` (the smoke checks only), a build note | in a built app Matters and Tags are in `loaded-extensions`, and it refuses `(require rackmac/editor)` from an `ext/` file with the same message as a checkout; if a bundle cannot be built in the session, the piece says so and stops at the design | S, Opus | MOVE merged |
 | **BUDGET** | Extension time is attributed everywhere, not only for edits. Filters and listeners are already timed and a slow one named by its extension (`ext-transactions.rkt:30-34`). The same for hook functions now (`add-hook!` records the extension that added each one), and for command wraps and view-side callbacks when WRAP and VIEW-API land (each calls the one reporter). The reporter moves to a pure module below both, since `hook.rkt` is pure core and may not require the engine (LINT). No enforcement, no sandbox | `hook.rkt`, `text-engine/ext-transactions.rkt`, the new pure module holding the shared reporter, one new test | a test extension whose `after-save` hook sleeps 50 ms is named once in the log; `run-hook` with no slow function costs under 1 µs more per function (the median of many runs in the new test, so a loaded machine does not fail it) | S, Sonnet | MOVE merged |
+| **SEAMS** | LINT's 10 "no piece" entries: a format, the Library's index or the engine reaching up into a window or a feature. What each takes, checked 2026-12-18 on `main` `373aecd`, and the lead's reading of the fix (the piece confirms each before moving code): **menus** — `docx-format` and `docx-review` take only `register-menu-group-scope!` and `register-submenu!` from `frame.rkt`: the two registries move down to the shell beside the command registry, and `frame.rkt` builds the menu bar from them; **`pick`** — `docx-banner` takes it from `picker.rkt`, and `api.rkt` re-exports it; **the controls** — `docx-banner` takes `bar-label-control%`, `button-control%` and `focus-margin` from `ui/controls/main.rkt`, which requires `theme.rkt` (features): they go down with the faces, below; **Comments** — `docx-comments` and `docling-view` take the Comments model from `annotations.rkt` (14 and 13 names). It has no GUI and is a service formats register into: it joins the shell; **headings** — `docling-view` takes `doc-heading`, and `library/index-facts` (pure) takes `document-headings`, `inlines->text` and the `doc-heading` readers, from `headings.rkt`, which also registers hooks: the GUI-free half (a parsed document to its headings) splits into a pure module and the hooks stay; **the engine** — `text-engine/document.rkt` takes `prose-face`, `mono-face`, `font-size` and `set-font-size!` from `theme.rkt` and `event->key` from `input.rkt`: the faces become a value the shell sets, as MOVE does for `message`, and `event->key`, which already only sends to the event, moves below the engine | the modules named, the code that moves, `tools/layers.rkt`'s table, the lint's allow-list | the 10 entries are gone (R2 falls by 10); each move takes whole functions with their tests, and nothing a person sees changes | S, Sonnet | MOVE merged (both edit `document.rkt` and `tools/layers.rkt`); may run beside BUNDLE, BUDGET and ARGS (ARGS edits `picker.rkt`; SEAMS does not) |
 
 ### Wave 6: the command model (ARGS then WRAP, one after the other: both own `command.rkt`)
 
@@ -302,19 +303,20 @@ part of SEL-MODEL; whether any session other than those in TRACKS edits `rackmac
 
 ## 9. Status and next steps (wave 4's lead, then wave 5's, 2026-12-18)
 
-**Wave 4 is built; one piece is merged.** Each branch was reviewed and its check rerun by the lead.
+**Wave 4 is merged** (`bfa17ca`, 2026-12-18). Each branch was reviewed and its check rerun by the lead; the three
+last were rebased onto `main` after U, G9 and R (`373aecd`) and swept together, 198 of 198.
 
 | Piece | Branch, commit | Result | Merge |
 |---|---|---|---|
 | SEL-MODEL | `claude/wave4-sel-model-92cd63`, `4801c72` | `rackmac-text/tests` 51/51; every test file compiles | **merged, `509efde`** |
-| LINT | `claude/wave4-lint-e6bf2c`, `8c0d52d` | 9/9; **R2 = 36** (MOVE 13, MD-1 4, MD-2 1, MD-3 8, no piece 10); adds a `shell` layer (`editor`, `buffer`, `input` …) between engine and formats | just after R |
-| BACKLOG | `claude/wave4-backlog-65dde9`, `5f6352d` (stacked on LINT) | `racket tools/api-backlog.rkt`: **R1 = 56** (Markdown 21, Docling 18, Word 8, Languages 9); 745 private identifiers, 170 of them core | just after R, with LINT |
-| CONTRACT-LIST | `claude/wave4-contract-list-043758`, `633d9c0` | 3/3; **R3 = 58** named + 44 from `racket/class`; `pick`, `bind-key!`, `register-mode!` … are macros over bare functions | just after R |
+| LINT | `claude/wave4-lint-e6bf2c`, `8c0d52d` | 9/9; **R2 = 36** (MOVE 13, MD-1 4, MD-2 1, MD-3 8, no piece 10); adds a `shell` layer (`editor`, `buffer`, `input` …) between engine and formats. Unchanged after U and R | **merged, `13b1033`** |
+| BACKLOG | `claude/wave4-backlog-65dde9`, `5f6352d` (stacked on LINT) | `racket tools/api-backlog.rkt`: **R1 = 52** on `main` after U and R (Markdown 17, Docling 18, Word 8, Languages 9; 56 before U); 745 private identifiers, 170 of them core | **merged, `cfe8751`** |
+| CONTRACT-LIST | `claude/wave4-contract-list-043758`, `633d9c0` | 3/3; **R3 = 58** named + 44 from `racket/class`; `pick`, `bind-key!`, `register-mode!` … are macros over bare functions. Unchanged after U and R | **merged, `bfa17ca`** |
 
-Each branch's As-built note is in its own row of §4 and arrives with its merge. The four rows are adjacent lines, so
-each merge after the first conflicts on the table: keep both sides' rows. LINT's 10 "no piece" entries (`.docx`
-reaching `frame` and `picker`, `document.rkt` reaching `theme` and `input`) go to CONTRACTS' or DOCS' list in wave 8,
-or to a new row, when LINT merges.
+Each branch's As-built note is in its own row of §4. LINT's 10 "no piece" entries are now wave 5's **SEAMS** row (§4):
+what each takes, read from the code on `373aecd`, and the lead's reading of each fix. Hide-markup (HM2) merges after
+wave 4, so its merge adds `text-engine/md-engine-edit.rkt` to LINT's allow-list as a `placement` entry for MD-2 or
+MD-3, and runs R's script on its own branch.
 
 **Wave 5's lead (from 2026-12-18): done before R.** BACKLOG's three gaps
 are folded into VIEW-API's and MD-LIB's rows (§4, after wave 7's table). The briefs for MOVE, BUNDLE, BUDGET and ARGS
@@ -325,7 +327,9 @@ nobody's. BUNDLE uses the existing `tools/build-mac-app.rkt`. BUDGET's reporter 
 `ext/matters.rkt` and R4's test, and it needs MOVE merged, because MOVE edits `api.rkt`.
 
 **Next, in order:**
-1. **When R and the hide-markup branch have both merged** (the wave 3 lead runs U, R, G9 and hide-markup, not this
+1. **Done 2026-12-18** (R merged as `373aecd`; wave 4 as `bfa17ca`, before HM2, whose independent review found
+   display faults it is fixing: `HM2-review.md` in the lead's notes folder). As written then: **when R and the
+   hide-markup branch have both merged** (the wave 3 lead runs U, R, G9 and hide-markup, not this
    plan; watch TRACKS and `git log main`). Hide-markup adds `text-engine/md-engine-edit.rkt`, a new LINT placement
    violation, so wave 4 merges after it, not between them; its allow-list entry is `placement` for MD-2 or MD-3. If
    the wave 3 lead merges hide-markup after wave 4 anyway, that merge adds the entry.
@@ -338,14 +342,14 @@ nobody's. BUNDLE uses the existing `tools/build-mac-app.rkt`. BUDGET's reporter 
      the controls, `annotations` and `headings`; `document.rkt` reaching `theme` and `input`; and `index-facts` reaching
      `headings`.
    - Re-read §10's briefs against R's names before starting any of them.
-2. **Then, with the owner's yes:** MOVE alone. After it merges, BUNDLE, BUDGET and ARGS side by side, each in its own
+2. **Now, with the owner's yes** ("Start MOVE once wave 4 is merged"): MOVE, alone apart from HM2 (MOVE's Needs). After it merges, BUNDLE, BUDGET, ARGS and SEAMS side by side (the owner's yes covers the first three), each in its own
    worktree. The lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge.
 3. **After ARGS:** WRAP; Repeat as a small follow-up (§6, question 6); ARGS-SWEEP by R4's list. Focus starts beside
    wave 7 (question 1).
 
 ## 10. The briefs for wave 5 and ARGS (written 2026-12-18, before R)
 
-**For every piece.** File names and line numbers here are as of `ce131c9`, before U and R. Re-read every file
+**For every piece.** File names and line numbers here are as of `ce131c9`, before U and R (MOVE's re-checked on `bfa17ca`, after both: its seven files, its two callbacks, `api.rkt`'s require and its 13 lint entries are as written). Re-read every file
 named after R merges, and grep, never trust a count below. Start from `main` in your own worktree. Read §1, your row
 in §4, and PLAN-2026-12-13's "The briefs" (its line-90 section and the wave 3 paragraph after its Wave 3 table). Those
 mean:
