@@ -3,7 +3,8 @@
 ;; ties by registration, per document kind, replace by name, and that a plain-text engine state starts
 ;; with exactly the extensions it had before the registry (history, folds, Find, spelling, extension
 ;; decorations), in that order.
-(require rackunit racket/list
+(require rackunit racket/list racket/class
+         (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab set-all-buffers!)
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/text-engine/document.rkt"      ; requires every registering module
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/find-marks.rkt"
@@ -53,3 +54,14 @@
   (check-exn exn:fail:contract? (lambda () (register-engine-extension! "k" 'n 1)))
   (check-exn exn:fail:contract? (lambda () (register-engine-extension! 'k "n" 1)))
   (check-exn exn:fail:contract? (lambda () (register-engine-extension! 'k 'n 1 #:priority 'x))))
+
+;; The engine holds no editor (wave 5, MOVE): `all-buffers` is a callback the app sets (lang-plain-text.rkt).
+;; With no app (this test loads no tabs) the engine sees no tabs, and the app's procedure is taken when set.
+(test-case "the engine's tab list is a callback: empty by default, the app's once set"
+  (define view (new object%))
+  (check-false (view-tab view))
+  (define seen 0)
+  (set-all-buffers! (lambda () (set! seen (add1 seen)) '()))
+  (check-false (view-tab view))
+  (check-equal? seen 1)
+  (set-all-buffers! (lambda () '())))

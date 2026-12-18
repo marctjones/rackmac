@@ -130,6 +130,7 @@
 ;; Run
 
 (define moved-count 0)
+(define stale 0)
 (define rewritten '())
 
 (cond
@@ -153,13 +154,15 @@
      (unless (string=? text text*)
        (call-with-output-file new #:exists 'truncate/replace (lambda (o) (write-string text* o))))
      (set! moved-count (add1 moved-count))
-     (printf "moved ~a -> ~a\n" (car m) (cdr m))
-     ;; 4: the old place's compiled entries
-     (define cdir (build-path (dir-of old) "compiled"))
+     (printf "moved ~a -> ~a\n" (car m) (cdr m)))
+   ;; 4: the old places' compiled entries, whenever the old source is gone (also on a checkout that got
+   ;; the move by a merge, where this run moved nothing)
+   (for ([m (in-list moves)] #:unless (file-exists? (abs (car m))))
+     (define old (abs (car m)))
      (define base (regexp-replace #rx"[.]rkt$" (path->string (file-name-from-path old)) ""))
      (for ([ext '(".zo" ".dep")])
-       (define c (build-path cdir (string-append base "_rkt" ext)))
-       (when (file-exists? c) (delete-file c))))
+       (define c (build-path (dir-of old) "compiled" (string-append base "_rkt" ext)))
+       (when (file-exists? c) (delete-file c) (set! stale (add1 stale)))))
    ;; 3: every other file's requires and prose. A moved file was handled above (its strings now sit
    ;; beside the new place), but its prose still gets the old path spelled out replaced.
    (for ([f (in-list (tracked-rkt-files))])
@@ -172,5 +175,6 @@
        (call-with-output-file f #:exists 'truncate/replace (lambda (o) (write-string result o)))
        (set! rewritten (cons f rewritten))
        (printf "rewrote ~a\n" f)))
+   (unless (zero? stale) (printf "~a stale compiled file(s) removed\n" stale))
    (printf "~a file(s) moved, ~a file(s) rewritten~a\n" moved-count (length rewritten)
-           (if (and (zero? moved-count) (null? rewritten)) " (nothing to do)" ""))])
+           (if (and (zero? moved-count) (null? rewritten) (zero? stale)) " (nothing to do)" ""))])
