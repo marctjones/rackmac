@@ -15,6 +15,11 @@
          "library/index-api.rkt"
          (prefix-in cc: (only-in "code/colorers.rkt" register-code-colorer! lexer-colorer
                                  whole-text-colorer token-type-key)))
+;; An answer a recording can `write` and read back; #f is refused, since an answer of #f means cancel.
+(define arg-value/c (or/c string? symbol? real? #t))
+(define arg-item/c (or/c string? (list/c string? arg-value/c) (list/c string? string? arg-value/c)))
+(define arg-bound/c (or/c #f real? (-> (or/c #f real?))))
+
 (provide (all-from-out racket/class)
          define-command
          define-mode register-mode!
@@ -98,7 +103,28 @@
          ;; caller. The rest of the exports are macros, constructors with many keywords, or values
          ;; whose arguments are checked where they are used.
          (contract-out
-          [run-command (-> symbol? any)]
+          ;; (run-command name v ...): the values fill the arguments the command asks for, in order; the
+          ;; rest are asked (docs/COMMAND-ARGS-DESIGN.md §4)
+          [run-command (->* (symbol?) () #:rest list? any)]
+          ;; argument specs for (define-command (name [id spec] ...) ...): how each argument is asked for
+          ;; when a person runs the command, in the palette's own field. What changes over time
+          ;; (items, bounds, an initial text) may be a thunk, called each time it asks.
+          [ask-text (->* (string?) (#:initial (or/c string? (-> string?)) #:allow-empty? any/c
+                                    #:describe string?) arg-spec?)]
+          [ask-number (->* (string?) (#:min arg-bound/c #:max arg-bound/c #:integer? any/c
+                                      #:initial arg-bound/c #:describe string?) arg-spec?)]
+          [ask-choice (->* (string? (or/c (listof arg-item/c) (-> (listof arg-item/c))))
+                           (#:allow-new? any/c #:describe string?) arg-spec?)]
+          [ask-file (->* (string?) (#:describe string?) arg-spec?)]
+          [ask-note (->* (string?) (#:describe string?) arg-spec?)]
+          [the-selection (-> arg-spec?)]
+          [arg-spec? (-> any/c boolean?)]
+          [arg-spec-prompt (-> arg-spec? string?)]
+          [arg-spec-description (-> arg-spec? string?)]
+          [command-asks-for (-> command? string?)]
+          ;; answers for a test: #f (ask a person) or the answers in order, #f meaning Escape
+          [current-answers (parameter/c (or/c #f list?))]
+          [call-with-answers (-> list? (-> any) any)]
           [find-command (-> symbol? any)]
           [all-commands (-> any)]
           [add-hook! (->* (symbol? procedure?) (#:priority real?) any)]

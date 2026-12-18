@@ -7,10 +7,11 @@
 ;;
 ;; A recording is a list of steps, oldest first. A step is `read`/`write`-able, so #123 can
 ;; store it in a settings file:
-;;   'name                       run the command `name`
-;;   (list 'extend-selection 'name)   run it with Shift held: a motion that extends the selection
-;; To replay one step (#122):
-;;   (parameterize ([extending-selection? (step-extends-selection? s)]) (run-command (step-command s)))
+;;   'name                           run the command `name`
+;;   (list 'run 'name v ...)          run it with the values it asked for (docs/COMMAND-ARGS-DESIGN.md §6):
+;;                                    strings, symbols, numbers, #t; the selection is never stored
+;;   (list 'extend-selection step)    either of those with Shift held: a motion that extends the selection
+;; To replay one step (#122): (replay-step! s). It asks for nothing and re-reads the selection.
 ;;
 ;; What is not recorded, and why:
 ;; - Start and Stop Recording themselves.
@@ -25,12 +26,13 @@
 ;; Other extensions (the Play command of #122) exclude their own commands with
 ;; `exclude-from-recording!`.
 ;;
-;; Limitations: typing is not recorded (a recording is commands only). A command that asks
-;; for something (Go to Line, Set Language, Find) is recorded by name and asks again on
+;; Limitations: typing is not recorded (a recording is commands only). A command that declares
+;; what it asks for (Set Matter) is recorded with its answers; one that still opens a prompt from
+;; its body (Go to Line, Set Language, Find, until ARGS-SWEEP) is recorded by name and asks again on
 ;; replay. Commands an init file or extension runs while recording are recorded like any other.
 (require "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt")
 (provide recording? recording-steps last-recording
-         step-command step-extends-selection?
+         step-command step-values step-extends-selection? replay-step!
          exclude-from-recording! excluded-from-recording?)
 
 (define excluded
@@ -44,8 +46,14 @@
 
 (define (excluded-from-recording? name) (hash-ref excluded name #f))
 
-(define (step-command s) (if (symbol? s) s (cadr s)))
 (define (step-extends-selection? s) (and (pair? s) (eq? (car s) 'extend-selection)))
+(define (step-base s) (if (step-extends-selection? s) (cadr s) s))
+(define (step-command s) (let ([b (step-base s)]) (if (symbol? b) b (cadr b))))
+(define (step-values s) (let ([b (step-base s)]) (if (symbol? b) '() (cddr b))))
+
+(define (replay-step! s)
+  (parameterize ([extending-selection? (step-extends-selection? s)])
+    (apply run-command (step-command s) (step-values s))))
 
 ;; The recording in progress: its steps, newest first. A fresh box per recording, so a step
 ;; that commits after Stop (a command that stopped the recording itself) cannot land in it.
@@ -56,9 +64,10 @@
 (define (recording-steps) (if session (reverse (unbox session)) '()))
 (define (last-recording) last-steps)
 
-(define ((recorder this) name)
+(define ((recorder this) name asked)
   (and (not (excluded-from-recording? name))
-       (let ([step (if (extending-selection?) (list 'extend-selection name) name)])
+       (let* ([base (if (null? asked) name (list* 'run name asked))]
+              [step (if (extending-selection?) (list 'extend-selection base) base)])
          (lambda ()
            (when (eq? session this)
              (set-box! this (cons step (unbox this)))
