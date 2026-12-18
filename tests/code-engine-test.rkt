@@ -444,11 +444,18 @@
   (heartbeat! 5000 #:until (lambda () (code-color-job b)))
   (check-not-false (code-color-job b) "a coloring job runs")
   (define t-start (current-inexact-milliseconds))
-  (define during
+  ;; only keystrokes typed while the first coloring is in flight count as "while coloring": how many
+  ;; there are depends on how fast the machine colors 5 MB, but the first always is (its job was just
+  ;; seen, and a job ends only when its final batch is delivered on this thread, after a yield)
+  ;; (a later job is a keystroke's own line being recolored: not the first coloring)
+  (define first-job (code-color-job b))
+  (define typed
     (for/list ([i (in-range 40)])
+      (define coloring? (eq? (code-color-job b) first-job))
       (define edit (keystroke! i))
-      (list edit (heartbeat! 50))))
-  (check-false (code-colors-idle? b) "the first coloring is still running while we type")
+      (list edit (heartbeat! 50) coloring?)))
+  (define during (filter caddr typed))
+  (check-true (caddr (car typed)) "the first keystroke is typed while the first coloring runs")
   (heartbeat! 60000 #:until (lambda () (code-colors-idle? b)))
   (check-true (code-colors-idle? b))
   (define color-ms (- (current-inexact-milliseconds) t-start))
@@ -462,8 +469,8 @@
       (list edit stall colored)))
   (define n (length (code-color-spans b)))
   (define (col k xs) (map (lambda (x) (list-ref x k)) xs))
-  (printf "5 MB: ~a colored tokens; whole file colored ~a ms after typing began. While coloring: keystroke median ~a ms, max ~a ms; longest GUI stall ~a ms. Once colored: keystroke median ~a ms, max ~a ms; longest GUI stall ~a ms; keystroke to colored median ~a ms, max ~a ms\n"
-          n (round color-ms)
+  (printf "5 MB: ~a colored tokens; whole file colored ~a ms after typing began. While coloring (~a keystrokes): keystroke median ~a ms, max ~a ms; longest GUI stall ~a ms. Once colored: keystroke median ~a ms, max ~a ms; longest GUI stall ~a ms; keystroke to colored median ~a ms, max ~a ms\n"
+          n (round color-ms) (length during)
           (round (median (col 0 during))) (round (apply max (col 0 during))) (round (apply max (col 1 during)))
           (round (median (col 0 after))) (round (apply max (col 0 after))) (round (apply max (col 1 after)))
           (round (median (col 2 after))) (round (apply max (col 2 after))))
