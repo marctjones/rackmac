@@ -166,11 +166,9 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP: an engine note's structure (its parse) is kept in the document's state, so changing
-;; heading-state-keywords recolors the words already recognized but does not reparse an open note: a word added
-;; to the list stays plain until the note is edited or reopened.
-(gap-test-case "an already-open note is reparsed against the new list immediately, no edit or reopen"
-               "an open engine note is not reparsed when heading-state-keywords changes"
+;; Was an engine gap: md-engine-styles.rkt's 'setting-changed hook reparses every open note (view.rkt's
+;; live-shared-docs) with a fresh parse memo, which snapshots the new list.
+(test-case "an already-open note is reparsed against the new list immediately, no edit or reopen"
   (define d (md-doc "# STARTED Ship it\n"))
   (check-equal? (color-count (render-doc d) (token-hex 'error)) 0
                 "STARTED is not a keyword under the default list: no color")

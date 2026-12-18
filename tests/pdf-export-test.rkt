@@ -101,10 +101,11 @@
 ;; writes them. A Markdown note OPENED FROM A FILE is the one the engine styles (below).
 
 ;; The text runs: (list r g b size x text y), rgb as 0-255 integers.
+;; (A page's first run sets its graphics state between its colour and BT: "rg /a0 gs\nBT".)
 (define (pdf-runs file)
   (for*/list ([t (in-list (cdr (pdf-texts file)))]
               [m (in-list (regexp-match*
-                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg BT\n([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) ([0-9.]+) Tm\n/f-[0-9]+-0 1 Tf\n(.*?)T[Jj]\nET"
+                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg(?: /a[0-9]+ gs\n| )BT\n([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) ([0-9.]+) Tm\n/f-[0-9]+-0 1 Tf\n(.*?)T[Jj]\nET"
                            t #:match-select values))])
     (define (num i) (string->number (bytes->string/utf-8 (list-ref m i))))
     (list (inexact->exact (round (* 255 (num 1)))) (inexact->exact (round (* 255 (num 2))))
@@ -168,10 +169,9 @@
   (export-document-pdf! pb without #:paper 'letter)
   (check-false (has-bold? without)))
 
-;; GAP (#575): the engine draws no Markdown list indent. A first-level item's marker sits at the body's
-;; left edge, where the Formatted view indented it.
-(gap-test-case "a list item is indented from the body"
-  "#575: the engine draws no Markdown list indents (md-engine-styles.rkt)"
+;; Was a gap (#575): md-engine-styles.rkt's indents (line-layout/px) are line decorations, which the printed
+;; pages lay out as the view does (view.rkt's paint-state-pages!).
+(test-case "a list item is indented from the body"
   (define out (build-path dir "list.pdf"))
   (define b (md-file-tab! "A paragraph.\n\n- first bullet\n  - nested item\n"))
   (export-document-pdf! b out #:paper 'letter)

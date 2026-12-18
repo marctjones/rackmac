@@ -176,21 +176,81 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP (#575): md-engine-styles.rkt cannot draw list and quote indents (it needs `line` decorations, F0b): there is
-;; no line-layout for Markdown yet, so a quote and a list item start at the same x as a paragraph.
-(gap-test-case "quotes and list items are indented; items hang their marker"
-               "#575: list and quote indents: no line-layout for Markdown"
+;; Was an engine gap (#575): md-engine-styles.rkt's indents field gives each line inside quotes and list items a
+;; line-layout/px (view-kinds.rkt). Where text starts is the view's position-x (a pointer left of a row's text
+;; reads the row's start, so a scan for the first x that reads pos finds 0 on every line).
+(test-case "quotes and list items are indented; items hang their marker"
   (define sample "The client agrees.\n\n> Quoted from the hearing.\n\n- first item that is long enough\n  to continue on a lazy line\n- second\n  - nested\n")
   (define hidden (new frame% [label "indent"]))
   (define v (new text-view% [parent hidden] [doc (make-shared-doc (md-state sample))] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons 700 500)]))
   (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
-  ;; the smallest x at which the pointer reads position pos: where its text starts
-  (define (text-x pos)
-    (or (for*/first ([x (in-range 0 700 1)] [y (in-range 0 500 3)] #:when (= (send v position-at x y) pos)) x)
-        (error 'text-x "no point for ~a" pos)))
+  ;; where pos's character starts
+  (define (text-x pos) (send v position-x pos))
   (define plain (text-x (index-of "The client")))
   (check-= (- (text-x (index-of "> Quoted")) plain) indent-step 0)
   (check-= (- (text-x (index-of "- first item")) plain) (- indent-step hang-indent) 0 "the item's first line hangs")
   (check-= (- (text-x (index-of "  to continue")) plain) indent-step 0 "its lazy line aligns with the text")
+  (send v detach!))
+
+;; The indents are kept as the marks are (mapped, read again over the change report's lines): after edits that
+;; make, unmake and deepen lists and quotes, and type inside them, the field holds what a fresh build gives.
+(define (indents-of s)
+  (sort (for/list ([d (in-list (decoration-set->list (cdr (assq 'md-indents (state-decorations s)))))])
+          (list (decoration-from d) (decoration-spec d)))
+        < #:key car))
+(define (text-of s) (text-ref-string (editor-state-text s) 0 (editor-state-length s)))
+(test-case "list and quote indents after edits are a fresh build's"
+  (define start "Intro.\n\n- one\n- two\n  lazy\n\n> quote\n\n```\ncode\n```\n\nEnd.\n")
+  (define edits   ; (from to insert), applied in turn
+    '((8 8 "x") (0 0 "- ") (24 24 "\n  - deeper") (40 40 ">") (51 51 "- ") (64 64 "\n- three") (0 2 "") (60 61 "")))
+  (for/fold ([s (md-state start)]) ([e (in-list edits)])
+    (define len (editor-state-length s))
+    (define from (min len (car e))) (define to (min len (cadr e)))
+    (define s* (apply-transaction s (make-transaction s #:changes (list (list from to (caddr e))))))
+    (check-equal? (indents-of s*) (indents-of (md-state (text-of s*))) (format "after ~s: ~s" e (text-of s*)))
+    s*)
+  (void))
+(test-case "indents in a big note after typing: a fresh build's"
+  (define s0 (md-state big))
+  (define s (for/fold ([s s0]) ([p (in-list (list (prose-position big 30) (prose-position big 60)))]) (typed s p)))
+  (check-true (> (length (indents-of s0)) 50) "the generated notes have lists and quotes")
+  (check-equal? (indents-of s) (indents-of (md-state (text-of s)))))
+
+;; Random edits (line breaks, list and quote markers, fences, a line's content deleted) on generated notes with a
+;; fenced block in a list: after each, the indents are a fresh build's. Found two holes in the incremental update.
+(test-case "indents after random edits are a fresh build's"
+  (define rng (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator rng]) (random-seed 7))
+  (define (rnd n) (random n rng))
+  (define pieces '("\n" "- " ">" "> " "`" "```" "  " "x" "word " "1. " "\n\n" "    " "- [ ] " "#"))
+  (define start (string-append "- item\n  ```\n  code\n\n  more\n  ```\n- next\n\n> q\n> r\n\n" (generate-notes 60 1)))
+  (for/fold ([s (md-state start)]) ([i (in-range 300)])
+    (define t (editor-state-text s))
+    (define len (editor-state-length s))
+    (define-values (from to ins)
+      (case (rnd 4)
+        [(0 1) (let ([p (rnd (add1 len))]) (values p p (list-ref pieces (rnd (length pieces)))))]
+        [(2) (let* ([p (rnd (add1 len))] [q (min len (+ p (rnd 6)))]) (values p q ""))]
+        [else (let ([l (text-offset->line t (rnd (add1 len)))]) (values (text-line->offset t l) (text-line-end t l) ""))]))
+    (define s* (apply-transaction s (make-transaction s #:changes (list (list from to ins)))))
+    (check-equal? (indents-of s*) (indents-of (md-state (text-of s*))) (format "step ~a: ~s" i (list from to ins)))
+    s*)
+  (void))
+
+;; A blank line inside an indented block (a fenced block in a list item) stands where its neighbours do: the caret,
+;; a selection's band and Up/Down's goal x are read from where its (empty) row starts, its indent.
+(test-case "a blank line in an indented block keeps the indent: the caret and a click stand there"
+  (define sample "Para.\n\n- item\n  ```\n  code\n\n  more\n  ```\n")
+  (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
+  (define v (new text-view% [parent (new frame% [label "blank"])] [doc (make-shared-doc (md-state sample))]
+                 [font (engine-view-font)] [decorated? #t] [fixed-size (cons 700 400)]))
+  (define code (index-of "  code")) (define blank (+ (index-of "code\n") 5)) (define more (index-of "  more"))
+  (check-equal? (substring sample blank (add1 blank)) "\n" "the blank line")
+  (check-= (send v position-x blank) (send v position-x code) 0 "the blank line's caret x is its neighbours' indent")
+  (check-= (send v position-x more) (send v position-x code) 0)
+  ;; Down from the blank line (no goal x yet) keeps that x: it lands where "  more" starts, not left of it
+  (send v set-caret! blank)
+  (send v handle-key! 'down)
+  (check-equal? (send v get-caret) more "down from the blank line")
   (send v detach!))
