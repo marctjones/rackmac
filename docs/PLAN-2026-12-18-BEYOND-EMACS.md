@@ -585,7 +585,10 @@ Owner's standing rules that touch these pieces:
        passed to `next`. A replay runs the wraps again. This goes in the As-built note's limits.
        - **Where wraps run in `run-command*`:** inside the body, under `inside-command?` and, when recording,
          `inside-recorded-command?`. So asking and `before-command` come before any wrap; a wrap's own
-         `run-command` calls are nested ones, not recorded and not recent, as a body's are today; and a cancel a wrap
+         `run-command` calls are nested ones, not recorded, as a body's are today. (Corrected after WRAP's
+         report: a nested call *is* noted as recent today, by `note-recent!` in every `run-command*`, and the outer
+         command still ends as "last run"; a wrap's nested call is treated exactly as a body's, and WRAP changed
+         nothing there); and a cancel a wrap
          raises (or lets through) is a nested cancel, after which the outermost `run-command` still runs
          `after-command`.
   - **Do:**
