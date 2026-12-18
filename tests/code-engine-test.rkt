@@ -336,7 +336,8 @@
   ;; unloading the extension takes its Language and its colorer with it
   (unload-extension! ext)
   (check-false (find-mode 'ini-mode))
-  (check-false (code-colorer-registered? '(ini-mode))))
+  (check-false (code-colorer-registered? '(ini-mode)))
+  (check-false (code-engine-mode-of 'ini-mode) "and its engine Language"))
 
 (test-case "an extension's colorer made with whole-text-colorer colors on the engine"
   (define ext
@@ -354,21 +355,56 @@
   (kill-buffer! b)
   (unload-extension! ext))
 
-(test-case "an extension's code Language with only a #:highlighter opens on the engine uncolored, said once"
+(test-case "an extension's code Languages with only a #:highlighter open on the engine uncolored, each said once"
   (define ext
     (load-extension!
      (write-ext! "highlighter-only.rkt"
                  '(define-mode old-colors-mode #:label "Old Colors" #:parent 'prog-mode #:files '("*.oldc")
+                    #:highlighter (lambda (b) (error "a #:highlighter never runs on the engine")))
+                 '(define-mode older-colors-mode #:label "Older Colors" #:parent 'prog-mode #:files '("*.oldd")
                     #:highlighter (lambda (b) (error "a #:highlighter never runs on the engine"))))))
-  (define b1 (open! "a.oldc" "(one)\n"))
-  (define b2 (open! "b.oldc" "(two)\n"))
-  (for ([b (list b1 b2)])
+  (define tabs (list (open! "a.oldc" "(one)\n") (open! "b.oldc" "(two)\n")
+                     (open! "c.oldd" "(three)\n") (open! "d.oldd" "(four)\n")))
+  (for ([b (in-list tabs)] [mode '(old-colors-engine-mode old-colors-engine-mode
+                                   older-colors-engine-mode older-colors-engine-mode)])
     (check-true (text-engine-buffer? b) "in the engine")
-    (check-eq? (send b get-mode) 'old-colors-engine-mode)
+    (check-eq? (send b get-mode) mode)
     (wait-colored! b)
     (check-equal? (code-color-spans b) '()))
-  (check-equal? (length (messages-with "Old Colors files open without coloring")) 1 "said once, for both files")
-  (for ([b (list b1 b2)]) (kill-buffer! b))
+  ;; once per Language: two Languages, two files each, two lines
+  (check-equal? (length (messages-with "Old Colors files open without coloring")) 1 "said once for Old Colors")
+  (check-equal? (length (messages-with "Older Colors files open without coloring")) 1 "and once for Older Colors")
+  (for ([b (in-list tabs)]) (kill-buffer! b))
+  (unload-extension! ext))
+
+(test-case "an extension's make that raises: its files open uncolored, said once, and other tabs still color"
+  (define ext
+    (load-extension!
+     (write-ext! "broken-make.rkt"
+                 '(define-mode broken-make-mode #:label "Broken Make" #:parent 'prog-mode #:files '("*.brk"))
+                 ;; raises for a tab with no path, as a careless make would, and for a file too
+                 '(register-code-colorer! 'broken-make-mode
+                                          (lambda (path) (string-length (path->string path)) (error "no colorer here"))))))
+  (define b1 (open! "x.brk" "(one)\n"))                ; the open does not fail
+  (define b2 (new-buffer! "untitled" #:mode 'broken-make-mode #:text "(two)\n"))
+  (define r (open! "after.rkt" sample))                ; another Language's tab, opened after
+  (for ([b (list b1 b2)])
+    (check-true (text-engine-buffer? b))
+    (check-eq? (send b get-mode) 'broken-make-engine-mode)
+    (wait-colored! b)
+    (check-equal? (code-color-spans b) '()))
+  (check-equal? (text-of b1) "(one)\n" "the file's text is in the tab")
+  (wait-colored! r)
+  (check-equal? (code-color-spans r) (fresh-racket-spans sample) "the coloring timer goes on for other tabs")
+  ;; an edit asks for the colorer again: still not said twice. (A code tab with no colorer keeps its
+  ;; dirty lines, as a large file's does, so it is never idle: only the other tab is waited for.)
+  (replace-range! 0 0 " " b1)
+  (replace-range! 0 0 " " r)
+  (wait-colored! r)
+  (check-equal? (code-color-spans b1) '())
+  (check-equal? (code-color-spans r) (fresh-racket-spans (string-append " " sample)))
+  (check-equal? (length (messages-with "Broken Make files open without coloring")) 1 "said once")
+  (for ([b (list b1 b2 r)]) (send b set-modified #f) (kill-buffer! b))
   (unload-extension! ext))
 
 (test-case "a Language chosen inside an edit group colors once the group ends"

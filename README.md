@@ -146,9 +146,11 @@ engine colors it with a *colorer* the extension registers for it:
 `register-code-colorer!` takes the Language's name and a function from the file's path (or `#f`) to a
 colorer, and covers the Language's children too. Two functions make a colorer:
 
-- `(lexer-colorer lexer [classify])` for a lexer of `racket-lexer`'s shape: given a port, it reads one token
-  and returns `(values lexeme type paren start end)`, with positions counted from 1 and an `eof` lexeme at
-  the end. Blank space is type `'white-space`. `classify` takes the lexeme and type and gives a color key or
+- `(lexer-colorer lexer [classify])` for a lexer of `racket-lexer`'s shape: it is called with one argument,
+  a port, reads one token and returns five values, `(values lexeme type paren start end)`, with positions
+  counted from 1 and an `eof` lexeme at the end. Blank space is type `'white-space`. A lexer that takes and
+  returns a mode (seven values, as `module-lexer` and a `#lang`'s color lexer do) is not supported: use
+  `whole-text-colorer` for such a Language. `classify` takes the lexeme and type and gives a color key or
   `#f`; left out, `token-type-key` colors by type alone (`racket-lexer`'s types and the keys' own names). The
   lexer must carry nothing from one line to the next, so that lexing from the start of any line gives the
   tokens lexing from the top would. That is how only the lines an edit touched are colored again.
@@ -157,10 +159,12 @@ colorer, and covers the Language's children too. Two functions make a colorer:
   edit, and only what changed is redrawn.
 
 The keys are `'comment`, `'string`, `'constant`, `'keyword`, `'error` and `'heading`, drawn in the theme's
-colors; a span with any other key is not drawn. A colorer runs on a worker thread over a snapshot of the
-text, so typing never waits on it: it must read only what it is given and call nothing of Rackmac's. If
-it raises, the colors stay as they were (the error goes to Racket's log, not the Activity log). The colorer goes when the
-extension unloads.
+colors; any other key is no color. A colorer runs on a worker thread over a snapshot of the text, so
+typing never waits on it: it must read only what it is given and call nothing of Rackmac's. If it raises,
+the lines it was coloring lose their colors until a later edit colors them again; the error goes to
+Racket's log, not the Activity log. If the function given to `register-code-colorer!` raises, the
+Language's files open uncolored and the Activity log says so once. The colorer goes when the extension
+unloads.
 
 A Language that gives only a `#:highlighter` (the old editor's coloring function) opens uncolored, and the
 Activity log says so once. `docs/examples/ini-language.rkt` is a complete example.

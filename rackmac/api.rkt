@@ -147,7 +147,8 @@
           ;; lexer of racket-lexer's shape, (port) -> (values lexeme type paren start end), that keeps no
           ;; state from line to line, and classify (lexeme type) -> a key or #f (token-type-key when left
           ;; out); whole-text-colorer takes (string) -> a list of (start end key). The keys: 'comment
-          ;; 'string 'constant 'keyword 'error 'heading; a span with any other is not drawn.
+          ;; 'string 'constant 'keyword 'error 'heading; any other is no color.
+          ;; A lexer that takes and returns a mode (7 values) is not supported.
           [register-code-colorer! (-> symbol? (procedure-arity-includes/c 1) any)]
           [lexer-colorer (->* ((procedure-arity-includes/c 1)) ((procedure-arity-includes/c 2)) procedure?)]
           [whole-text-colorer (-> (procedure-arity-includes/c 1) procedure?)]

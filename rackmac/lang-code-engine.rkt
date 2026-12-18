@@ -182,7 +182,17 @@
 ;; such a file opens uncolored, with a message (editor.rkt), on either editor.
 (define (colorer-of b)
   (and (not (send b large?))
-       (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path))))
+       (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path)
+                         #:on-error tell-colorer-failed!)))
+
+;; An extension's make (register-code-colorer!) that raised: its files open uncolored, said once per
+;; Language in Messages.
+(define told-failed (make-hasheq))      ; a Language -> #t, once said
+(define (tell-colorer-failed! mode e)
+  (unless (hash-ref told-failed mode #f)
+    (hash-set! told-failed mode #t)
+    (log-message "~a files open without coloring: the colorer its extension registered failed: ~a"
+                 (mode-display-name mode) (if (exn? e) (exn-message e) e))))
 
 (define jobs (make-weak-hasheq))            ; document -> the job in flight
 (define job-tokens (make-weak-hasheq))      ; document -> that job's token
