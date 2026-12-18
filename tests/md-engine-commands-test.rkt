@@ -16,7 +16,8 @@
          "../rackmac/md-lists.rkt" "../rackmac/md-tables.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-toolbar.rkt" "../rackmac/outline-structure.rkt"
          racket/list (only-in "../rackmac/toolbar.rkt" toolbar-items-for toolbar-item-command)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "md-engine-~a" 'directory))
@@ -45,6 +46,8 @@
 (define (modified? b) (send (doc b) is-modified?))
 (define (pos-of b needle) (caar (regexp-match-positions (regexp-quote needle) (text b))))
 (define (end-of b) (buffer-length b))
+;; Insert Link's caret-in-the-URL behaviour is Markdown Source's (Formatted asks for the address: md-format-test)
+(define (source-note text) (define b (note text)) (set-markdown-view! b 'source) b)
 
 ;; Keys go to the engine's view, which hands Return, Tab and the shortcuts to the tab's keymaps; the
 ;; command runs once the key's callback returns (text-engine/document.rkt's route-key), so pump.
@@ -84,6 +87,44 @@
   (sel! b (end-of b))
   (run-command 'markdown-enter)
   (check-equal? (text b) "> - one\n> - "))
+
+;; Formatted hides `## ` and `> `: Enter there works as in a word processor (md-lists.rkt's formatted-enter-edits)
+(test-case "Formatted: Enter at a heading's text start puts an empty paragraph above; in the middle it splits the heading; at its end a paragraph"
+  (define b (note "## Head"))
+  (sel! b 3)
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "\n## Head")
+  (check-equal? (sel b) '(4 . 4) "the caret stays at the heading's text")
+  (define b2 (note "## Heading"))
+  (sel! b2 5)
+  (run-command 'markdown-enter)
+  (check-equal? (text b2) "## He\n## ading")
+  (check-equal? (sel b2) '(9 . 9))
+  (define b3 (note "## Head"))
+  (sel! b3 (end-of b3))
+  (run-command 'markdown-enter)
+  (check-equal? (text b3) "## Head\n" "at the end: a plain new line"))
+
+(test-case "Formatted: Enter in a quote continues it; on an empty quote line it ends the quote; one undo step"
+  (define b (note "> said"))
+  (sel! b (end-of b))
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "> said\n> ")
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "> said\n" "Enter again on the empty quote line ends the quote")
+  (undo! b)
+  (check-equal? (text b) "> said\n> ")
+  (define b2 (note "> > deep"))
+  (sel! b2 (end-of b2))
+  (run-command 'markdown-enter)
+  (check-equal? (text b2) "> > deep\n> > "))
+
+(test-case "Source: Enter after a heading or in a quote is the plain Newline"
+  (define b (note "> said"))
+  (set-markdown-view! b 'source)
+  (sel! b (end-of b))
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "> said\n"))
 
 (test-case "lists: Enter with a selection falls through to plain Newline and Indent"
   (define b (note "- one"))
@@ -376,19 +417,19 @@
   (check-equal? (text b3) "~~oops~~"))
 
 (test-case "format: Insert Link wraps the selection, or makes an empty link, the cursor in the URL"
-  (define b (note "see the docs"))
+  (define b (source-note "see the docs"))
   (sel! b 8 12)
   (run-command 'insert-link)
   (check-equal? (text b) "see the [docs]()")
   (check-equal? (sel b) '(15 . 15))
-  (define b2 (note "x"))
+  (define b2 (source-note "x"))
   (sel! b2 0)
   (run-command 'insert-link)
   (check-equal? (text b2) "[]()x")
   (check-equal? (sel b2) '(3 . 3)))
 
 (test-case "format: Insert Link on a link selects its URL, its empty URL, an autolink's URL, a reference's label"
-  (define b (note "see [the docs](https://example.com/a) now"))
+  (define b (source-note "see [the docs](https://example.com/a) now"))
   (sel! b 7)
   (run-command 'insert-link)
   (check-equal? (text b) "see [the docs](https://example.com/a) now")
@@ -398,18 +439,18 @@
   (sel! b 5 13)                   ; the link's text selected
   (run-command 'insert-link)
   (check-equal? (sel b) '(15 . 36))
-  (define b2 (note "a [x]() b"))
+  (define b2 (source-note "a [x]() b"))
   (sel! b2 3)
   (run-command 'insert-link)
   (check-equal? (sel b2) '(6 . 6))
-  (define b3 (note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
+  (define b3 (source-note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
   (sel! b3 6)
   (run-command 'insert-link)
   (check-equal? (sel b3) '(4 . 17))
   (sel! b3 24)
   (run-command 'insert-link)
   (check-equal? (sel b3) '(29 . 32))
-  (define b4 (note "[a](/u) b"))
+  (define b4 (source-note "[a](/u) b"))
   (sel! b4 8 9)
   (run-command 'insert-link)
   (check-equal? (text b4) "[a](/u) [b]()"))

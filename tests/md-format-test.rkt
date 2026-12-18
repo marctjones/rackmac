@@ -25,6 +25,8 @@
   (set-current-buffer! b)
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
+;; Insert Link's caret-in-the-URL behaviour is Markdown Source's: Formatted hides the URL and asks for the address
+(define (source-note t) (define b (note t)) (set-markdown-view! b 'source) b)
 (define (sel! b s [e s]) (set-buffer-selection! s e b))
 (define (sel b) (let-values ([(s e) (buffer-selection b)]) (cons s e)))
 (define (undo! b) (send (ed b) undo))
@@ -73,21 +75,21 @@
 ;; ---- link ---------------------------------------------------------------------------------
 
 (test-case "Insert Link wraps the selection with the cursor in the URL"
-  (define b (note "see the docs"))
+  (define b (source-note "see the docs"))
   (sel! b 8 12)                   ; "docs"
   (run-command 'insert-link)
   (check-equal? (text b) "see the [docs]()")
   (check-equal? (sel b) '(15 . 15) "caret is inside the empty URL"))
 
 (test-case "Insert Link at a bare caret makes an empty link"
-  (define b (note "x"))
+  (define b (source-note "x"))
   (sel! b 0 0)
   (run-command 'insert-link)
   (check-equal? (text b) "[]()x")
   (check-equal? (sel b) '(3 . 3)))
 
 (test-case "Insert Link on an existing link selects its URL instead of wrapping again (#335)"
-  (define b (note "see [the docs](https://example.com/a) now"))
+  (define b (source-note "see [the docs](https://example.com/a) now"))
   (sel! b 7 7)                    ; caret in "the docs"
   (run-command 'insert-link)
   (check-equal? (text b) "see [the docs](https://example.com/a) now" "no new brackets")
@@ -99,14 +101,14 @@
   (check-equal? (sel b) '(15 . 36)))
 
 (test-case "Insert Link on a link with an empty URL puts the cursor in it"
-  (define b (note "a [x]() b"))
+  (define b (source-note "a [x]() b"))
   (sel! b 3 3)
   (run-command 'insert-link)
   (check-equal? (text b) "a [x]() b")
   (check-equal? (sel b) '(6 . 6)))
 
 (test-case "Insert Link on an autolink or a reference link selects the URL or the label"
-  (define b (note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
+  (define b (source-note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
   (sel! b 6 6)
   (run-command 'insert-link)
   (check-equal? (sel b) '(4 . 17))
@@ -115,10 +117,53 @@
   (check-equal? (sel b) '(29 . 32)))
 
 (test-case "Insert Link just outside a link still makes a new one"
-  (define b (note "[a](/u) b"))
+  (define b (source-note "[a](/u) b"))
   (sel! b 8 9)
   (run-command 'insert-link)
   (check-equal? (text b) "[a](/u) [b]()"))
+
+;; Formatted: the URL is hidden, so Insert Link asks for the address (md-link-prompt); one undo step each
+(define (with-answer answer thunk)
+  (define asked #f)
+  (parameterize ([md-link-prompt (lambda (current) (set! asked current) answer)]) (thunk))
+  asked)
+
+(test-case "Formatted: Insert Link asks for the address and makes the selection a link, the caret after it"
+  (define b (note "see the docs"))
+  (sel! b 8 12)
+  (check-equal? (with-answer "https://x.org" (lambda () (run-command 'insert-link))) "" "nothing offered for a new link")
+  (check-equal? (text b) "see the [docs](https://x.org)")
+  (check-equal? (sel b) '(29 . 29))
+  (run-command 'undo)
+  (check-equal? (text b) "see the docs" "one undo step")
+  (define b2 (note "x"))
+  (sel! b2 0 0)
+  (with-answer "https://y.org" (lambda () (run-command 'insert-link)))
+  (check-equal? (text b2) "[https://y.org](https://y.org)x" "at a bare caret the address is also the text")
+  (define b3 (note "keep"))
+  (sel! b3 0 4)
+  (with-answer #f (lambda () (run-command 'insert-link)))
+  (check-equal? (text b3) "keep" "cancelled: nothing")
+  (with-answer "  " (lambda () (run-command 'insert-link)))
+  (check-equal? (text b3) "keep" "an empty address makes no link"))
+
+(test-case "Formatted: Insert Link on a link offers its address and changes it, or removes the link for an empty one"
+  (define b (note "see [the docs](https://example.com/a) now"))
+  (sel! b 7 7)
+  (check-equal? (with-answer "https://example.com/b" (lambda () (run-command 'insert-link))) "https://example.com/a")
+  (check-equal? (text b) "see [the docs](https://example.com/b) now")
+  (check-equal? (sel b) '(37 . 37) "after the link")
+  (sel! b 7 7)
+  (with-answer "" (lambda () (run-command 'insert-link)))
+  (check-equal? (text b) "see the docs now" "an empty address removes the link, keeping its text")
+  (define b2 (note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
+  (sel! b2 6 6)
+  (check-equal? (with-answer "https://z.org" (lambda () (run-command 'insert-link))) "https://x.org" "an autolink's address")
+  (check-equal? (text b2) "go [https://x.org](https://z.org) or [site][ref]\n\n[ref]: https://y.org")
+  (define b3 (note "a [x]() b"))
+  (sel! b3 3 3)
+  (with-answer "/u" (lambda () (run-command 'insert-link)))
+  (check-equal? (text b3) "a [x](/u) b" "an empty URL filled in"))
 
 ;; ---- headings and body text -----------------------------------------------------------------
 

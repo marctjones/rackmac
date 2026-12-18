@@ -26,6 +26,7 @@
          (only-in "buffer.rkt" large-file-threshold)
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
+         (only-in "text-engine/caret-stops.rkt" hidden-at)
          "text-engine/spell-marks.rkt" "text-engine/spell-worker.rkt"
          "text-lib.rkt" "md-doc.rkt"
          (only-in "../rackmac-markdown/main.rkt" document-text))
@@ -129,9 +130,12 @@
     [else
      (define s (state-of d))
      (define ignored (hash-ref ignored-words d (hash)))
+     ;; the words in markup Formatted hides (a link's address, a wiki link's target) are not prose
+     (define same-text? (eq? (editor-state-text s) snap))
      (define (set-aside? r)
        (define w (text-ref-string snap (car r) (cdr r)))
-       (or (hash-ref ignored w #f) (hash-ref learned-words w #f)))
+       (or (hash-ref ignored w #f) (hash-ref learned-words w #f)
+           (and same-text? (hidden-at s (car r)) #t)))
      (when (equal? (state-spell-in-flight s) token)
        (dispatch! d (spell-result-transaction s token rs (filter (lambda (r) (not (set-aside? r))) found)
                                               #:final? final?)))
@@ -255,8 +259,11 @@
                                 (lambda (rs found final?) (set! batches (cons (list rs found final?) batches)))
                                 (markdown-doc-for b (editor-state-text s1)))
                       #:yield? #f)
+     ;; as while typing: a word in markup Formatted hides is not prose (the text is s1's: nothing
+     ;; ran in between)
+     (define (shown? r) (not (hidden-at s1 (car r))))
      (for ([bt (in-list (reverse batches))])
-       (dispatch! d (spell-result-transaction (state-of d) token (first bt) (second bt)
+       (dispatch! d (spell-result-transaction (state-of d) token (first bt) (filter shown? (second bt))
                                               #:final? (third bt) #:hold? #f)))
      (define found (state-spell-ranges (state-of d)))
      (unless (typing-check?) (dispatch! d (spell-reset-transaction (state-of d))))

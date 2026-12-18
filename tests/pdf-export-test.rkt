@@ -103,17 +103,22 @@
 ;; The text runs: (list r g b size x text y), rgb as 0-255 integers.
 ;; (A page's first run sets its graphics state between its colour and BT: "rg /a0 gs\nBT".)
 (define (pdf-runs file)
+  ;; a BT block in one colour may hold several pieces, each placed by its own Tm (a heading and the
+  ;; next heading, with no markup between them in another colour, are one block)
   (for*/list ([t (in-list (cdr (pdf-texts file)))]
+              [b (in-list (regexp-match*
+                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg(?: /a[0-9]+ gs\n| )BT\n(.*?)\nET"
+                           t #:match-select values))]
               [m (in-list (regexp-match*
-                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg(?: /a[0-9]+ gs\n| )BT\n([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) ([0-9.]+) Tm\n/f-[0-9]+-0 1 Tf\n(.*?)T[Jj]\nET"
-                           t #:match-select values))])
-    (define (num i) (string->number (bytes->string/utf-8 (list-ref m i))))
-    (list (inexact->exact (round (* 255 (num 1)))) (inexact->exact (round (* 255 (num 2))))
-          (inexact->exact (round (* 255 (num 3)))) (num 4) (num 5)
+                           #px#"([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) ([0-9.]+) Tm\n(?:/f-[0-9]+-[0-9]+ 1 Tf\n)?(.*?)T[Jj]"
+                           (list-ref b 4) #:match-select values))])
+    (define (num l i) (string->number (bytes->string/utf-8 (list-ref l i))))
+    (list (inexact->exact (round (* 255 (num b 1)))) (inexact->exact (round (* 255 (num b 2))))
+          (inexact->exact (round (* 255 (num b 3)))) (num m 1) (num m 2)
           (apply string-append
-                 (for/list ([c (in-list (regexp-match* #rx#"\\(((?:[^()\\\\]|\\\\.)*)\\)" (list-ref m 7) #:match-select cadr))])
+                 (for/list ([c (in-list (regexp-match* #rx#"\\(((?:[^()\\\\]|\\\\.)*)\\)" (list-ref m 4) #:match-select cadr))])
                    (bytes->string/utf-8 c #\?)))
-          (num 6))))
+          (num m 3))))
 ;; a run's text has its kerning gaps as no characters, so words are compared without spaces
 (define (run-with runs s)
   (define want (string-replace s " " ""))
@@ -176,9 +181,11 @@
   (define b (md-file-tab! "A paragraph.\n\n- first bullet\n  - nested item\n"))
   (export-document-pdf! b out #:paper 'letter)
   (define runs (pdf-runs out))
-  (define marker1 (for/first ([r runs] #:when (equal? (string-trim (list-ref r 5)) "-")) r))
+  ;; Formatted hides the `- ` and draws a bullet in the margin: the item's text is what is indented
+  (define item (run-with runs "first bullet"))
   (define body (run-with runs "A paragraph"))
-  (check-true (and marker1 body (> (list-ref marker1 4) (list-ref body 4)) #t) "the item is indented from the body"))
+  (check-true (and item body (> (list-ref item 4) (list-ref body 4)) #t) "the item is indented from the body")
+  (check-false (for/or ([r runs]) (equal? (string-trim (list-ref r 5)) "-")) "no `-` is printed"))
 
 ;; Was a gap: attach-document! runs 'document-attached, which installs the structure provider (5ad5e38).
 (test-case "an app-made Markdown tab exports as styled as the same note opened from a file"

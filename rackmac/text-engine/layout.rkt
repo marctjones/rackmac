@@ -33,7 +33,8 @@
          lay-replace-spec widget-gap
          ;; F0b
          text-style-runs-update state-line-decorations state-line-layout-sets line-margins label-font label-width margin-gap
-         row-index-drop!)
+         row-index-drop!
+         line-layout-at row-indent)
 
 ;; ---- folds as rackmac-text decorations --------------------------------------------------------
 
@@ -574,10 +575,16 @@
      (define last? (not next))
      (define ws (widgets-in L start (or next (text-length (lay-text L))) last?))
      ;; the fonts on the row: its text segs', and the lay's when it shows no text or a replaced unit
+     ;; (a row that shows only hidden text, a code fence's, is as tall as that text's font: a thin band)
+     (define texts (for/list ([s (in-list segs)] #:when (eq? (seg-kind s) 'text)) (seg-font s)))
+     (define hiddens (if (null? texts) (for/list ([s (in-list segs)] #:when (eq? (seg-kind s) 'hidden)) (seg-font s)) '()))
      (define fonts
        (remove-duplicates
-        (append (for/list ([s (in-list segs)] #:when (eq? (seg-kind s) 'text)) (seg-font s))
-                (if (for/and ([s (in-list segs)]) (eq? (seg-kind s) 'text)) (if (null? segs) (list F) '()) (list F)))
+        (cond
+          [(for/or ([s (in-list segs)]) (eq? (seg-kind s) 'fold)) (append texts (list F))]
+          [(pair? texts) texts]
+          [(pair? hiddens) hiddens]
+          [else (list F)])
         eq?))
      (cond
        [(and (null? ws) (null? boxes) (andmap (lambda (f) (eq? f F)) fonts))
@@ -610,13 +617,16 @@
   (define-values (ll ls) (line-layout-at L pos))
   (define x0 (row-indent L ll ls pos))
   (define align (and ll (line-layout-align ll)))
+  ;; hid: the text being measured is hidden (view-kinds.rkt's hidden-style): no width, a 'hidden seg
   (let loop ([p pos] [x x0] [segs '()] [seg-start pos] [seg-x x0] [bp #f] [bsegs '()] [fold (fold-at L pos)]
-             [f (if st0 (style-font F st0) F)] [fc (and st0 (text-style-color st0))] [fend fend0])
+             [f (if st0 (style-font F st0) F)] [fc (and st0 (text-style-color st0))] [fend fend0]
+             [hid (hidden-style? st0)])
     (define (width c)
-      (if (eq? f F)
-          (let ([i (char->integer c)]) (if (< i 128) (vector-ref ascii i) (char-width L c)))
-          (char-width L c f)))
-    (define (flush) (if (and build? (> p seg-start)) (cons (seg 'text seg-start p seg-x (- x seg-x) f fc) segs) segs))
+      (cond
+        [hid 0]
+        [(eq? f F) (let ([i (char->integer c)]) (if (< i 128) (vector-ref ascii i) (char-width L c)))]
+        [else (char-width L c f)]))
+    (define (flush) (if (and build? (> p seg-start)) (cons (seg (if hid 'hidden 'text) seg-start p seg-x (- x seg-x) f fc) segs) segs))
     (define (done next hard?) (make-row L pos next (reverse (flush)) hard? build? #:align align))
     (cond
       [(= p len) (done #f #t)]
@@ -629,12 +639,13 @@
           (define q (cdr fold))
           (define x* (+ x fw))
           (define-values (st e) (style-at L q))
-          (loop q x* segs* q x* q segs* (fold-at L q) (if st (style-font F st) F) (and st (text-style-color st)) e)])]
+          (loop q x* segs* q x* q segs* (fold-at L q) (if st (style-font F st) F) (and st (text-style-color st)) e
+                (hidden-style? st))])]
       [(>= p fend)
        ;; a style starts or ends here: the seg so far closes, the next is measured in the new font
        (define-values (st e) (style-at L p))
        (define segs* (flush))
-       (loop p x segs* p x bp bsegs fold (if st (style-font F st) F) (and st (text-style-color st)) e)]
+       (loop p x segs* p x bp bsegs fold (if st (style-font F st) F) (and st (text-style-color st)) e (hidden-style? st))]
       [else
        (define c (ref p))
        (cond
@@ -656,8 +667,8 @@
              ;; but go on measuring the same seg: one seg per run of text, not one per word
              (if (and W (char=? c #\space))
                  (loop p* x* segs seg-start seg-x p*
-                       (if build? (cons (seg 'text seg-start p* seg-x (- x* seg-x) f fc) segs) '()) fold f fc fend)
-                 (loop p* x* segs seg-start seg-x bp bsegs fold f fc fend))])])])))
+                       (if build? (cons (seg (if hid 'hidden 'text) seg-start p* seg-x (- x* seg-x) f fc) segs) '()) fold f fc fend hid)
+                 (loop p* x* segs seg-start seg-x bp bsegs fold f fc fend hid))])])])))
 
 ;; Where an unwrapped row that has reached p ends: after the next line break that no fold hides.
 (define (unwrapped-row-end L p)
@@ -807,6 +818,7 @@
          [(eq? (seg-kind s) 'fold)
           (if (< pos (seg-to s)) (seg-x s) (loop (cdr ss) (+ (seg-x s) (seg-w s))))]
          [(<= pos (seg-from s)) (seg-x s)]
+         [(eq? (seg-kind s) 'hidden) (if (< pos (seg-to s)) (seg-x s) (loop (cdr ss) (seg-x s)))]
          [(< pos (seg-to s))
           (+ (seg-x s) (for/sum ([p (in-range (seg-from s) pos)]) (char-width L (ref p) (seg-font s))))]
          [else (loop (cdr ss) (+ (seg-x s) (seg-w s)))])])))
@@ -822,6 +834,8 @@
       [else
        (define s (car ss))
        (cond
+         [(and (eq? (seg-kind s) 'hidden) (pair? (cdr ss))) (loop (cdr ss))]
+         [(eq? (seg-kind s) 'hidden) (if (< x (seg-x s)) (seg-from s) (min (seg-to s) end-pos))]
          [(>= x (+ (seg-x s) (seg-w s))) (loop (cdr ss))]
          [(eq? (seg-kind s) 'fold) (if (< x (+ (seg-x s) (/ (seg-w s) 2))) (seg-from s) (seg-to s))]
          [else

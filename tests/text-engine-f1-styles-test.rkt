@@ -189,7 +189,8 @@
   (define (text-x pos) (send v position-x pos))
   (define plain (text-x (index-of "The client")))
   (check-= (- (text-x (index-of "> Quoted")) plain) indent-step 0)
-  (check-= (- (text-x (index-of "- first item")) plain) (- indent-step hang-indent) 0 "the item's first line hangs")
+  (check-= (- (text-x (index-of "- first item")) plain) indent-step 0
+           "the item's text starts at the indent: Formatted hides `- ` and draws the bullet in the margin")
   (check-= (- (text-x (index-of "  to continue")) plain) indent-step 0 "its lazy line aligns with the text")
   (send v detach!))
 
@@ -252,5 +253,5 @@
   ;; Down from the blank line (no goal x yet) keeps that x: it lands where "  more" starts, not left of it
   (send v set-caret! blank)
   (send v handle-key! 'down)
-  (check-equal? (send v get-caret) more "down from the blank line")
+  (check-equal? (send v get-caret) (+ more 2) "down from the blank line: the code's text, past its hidden indent")
   (send v detach!))

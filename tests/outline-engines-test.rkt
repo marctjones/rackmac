@@ -24,7 +24,11 @@
          "../rackmac/outline-structure.rkt" "../rackmac/commands.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" buffer-document)
-         (only-in "../rackmac-markdown/main.rkt" parse-document all-extensions))
+         (only-in "../rackmac-markdown/main.rkt" parse-document all-extensions)
+         (prefix-in v: (only-in "../rackmac/text-engine/view.rkt" make-shared-doc doc-dispatch! shared-doc-state))
+         (prefix-in st: (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction))
+         (prefix-in eng: (only-in "../rackmac/text-engine/document.rkt" make-engine-state))
+         (prefix-in tl: "../rackmac-text/main.rkt"))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "outline-engines-~a" 'directory))
@@ -140,7 +144,7 @@
 
 ;; Runs op on a tab of each kind holding s with the caret (or selection) at from..to, and gives
 ;; (text caret-start caret-end) per kind, after checking that one Undo restores s.
-(define (results s from to op)
+(define (results s from to op #:kinds [kinds kinds])
   (for/list ([k (in-list kinds)])
     (define b (tab s k))
     (set-buffer-selection! from to b)
@@ -152,11 +156,23 @@
       (check-equal? (text b) s (format "~a: one Undo restores the note" k)))
     (close! b)
     r))
+;; Source's result as the Formatted view has it: the same text, with an end of the selection that lies
+;; inside hidden markup (a heading's `# `) at its stop (caret-stops.rkt), as the engine puts it.
+(define (formatted r)
+  (define s0 (eng:make-engine-state (car r) #:kind 'markdown))
+  (define d (v:make-shared-doc (tl:apply-transaction s0 (st:structure-provider-transaction s0 markdown-structure-provider))))
+  (v:doc-dispatch! d (tl:make-transaction (v:shared-doc-state d) #:selection (tl:selection-single (cadr r) (caddr r))))
+  (define m (tl:selection-main (tl:editor-state-selection (v:shared-doc-state d))))
+  (list (car r) (min (tl:sel-range-anchor m) (tl:sel-range-head m)) (max (tl:sel-range-anchor m) (tl:sel-range-head m))))
 (define (same-everywhere s from to op what)
   (define rs (results s from to op))
-  (check-equal? (cadr rs) (car rs) (format "~a at ~a..~a: Formatted = Source" what from to))
+  ;; Formatted cannot hold a caret where Source can (inside a heading's `# `, on a setext underline): there it
+  ;; runs from its stop, so it is compared with Source run from that stop
+  (define start (formatted (list s from to)))
+  (define src* (if (equal? (cdr start) (list from to)) (car rs) (car (results s (cadr start) (caddr start) op #:kinds '(source)))))
+  (check-equal? (cadr rs) (formatted src*) (format "~a at ~a..~a: Formatted = Source, at its stops" what from to))
   (check-equal? (caddr rs) (car rs) (format "~a at ~a..~a: engine = Source" what from to))
-  (check-equal? (cadddr rs) (car rs) (format "~a at ~a..~a: Markdown engine = Source" what from to))
+  (check-equal? (cadddr rs) (formatted src*) (format "~a at ~a..~a: Markdown engine = Source, at its stops" what from to))
   (car rs))
 
 (test-case "Move Section Down and Up: the same text and caret in both views and on the engine, at every caret position"

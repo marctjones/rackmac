@@ -13,6 +13,7 @@
          "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length
                   buffer-selection-start buffer-selection-end set-buffer-selection!))
 
@@ -111,6 +112,11 @@
   (insert-text text b)
   b)
 
+;; Where a jump to heading h lands. In Formatted view (a note's default) the `## ` prefix is
+;; hidden, and the caret stops at the first character that shows, as Home does (UI-DESIGN §5.3);
+;; in Source view it is the line's start. The headings here are ATX with one space after the `#`s.
+(define (jump-target h) (+ (doc-heading-start h) (doc-heading-level h) 1))
+
 (test-case "the Outline shows the current document's headings, indented, in order"
   (define b (note "# Title\n\nIntro text.\n\n## First\n\nBody.\n\n## Second\n\n### Nested\n"))
   (set-current-buffer! b)
@@ -153,6 +159,16 @@
   (define row (row-for "Target"))
   (check-not-false row)
   (send (outline) click-row! row)
+  (check-equal? (buffer-selection-start b) (jump-target (outline-row-data row)))
+  (check-equal? (buffer-selection-end b) (jump-target (outline-row-data row))))
+
+(test-case "in Source view a jump lands at the heading line's start, on its `#`"
+  (define b (note "# Title\n\nIntro.\n\n## Target\n\nBody text here.\n"))
+  (set-current-buffer! b)
+  (set-markdown-view! b 'source)
+  (send (panel) refresh-outline!)
+  (define row (row-for "Target"))
+  (send (outline) click-row! row)
   (check-equal? (buffer-selection-start b) (doc-heading-start (outline-row-data row)))
   (check-equal? (buffer-selection-end b) (doc-heading-start (outline-row-data row))))
 
@@ -176,7 +192,7 @@
   (check-equal? (outline-row-label (send (outline) get-selected)) "Title")
   ;; Return, dispatched through the panel as Folders' Return is (#273's on-subwindow-char)
   (send p on-subwindow-char (outline) (new key-event% [key-code #\return]))
-  (check-equal? (buffer-selection-start b) (doc-heading-start (outline-row-data (row-for "Title")))))
+  (check-equal? (buffer-selection-start b) (jump-target (outline-row-data (row-for "Title")))))
 
 (test-case "the Outline's selection follows the caret's section"
   (define b (note "# Title\n\nIntro.\n\n## Alpha\n\nAlpha body.\n\n## Beta\n\nBeta body.\n"))
@@ -207,5 +223,5 @@
   (check-equal? (view-refresh-on v) '(headings-changed current-buffer-changed))
   (define terms (car (row-children (car ((view-rows v))))))
   ((view-on-select v) terms)
-  (check-equal? (buffer-selection-start b) (doc-heading-start (row-data terms)))
+  (check-equal? (buffer-selection-start b) (jump-target (row-data terms)))
   (check-equal? ((view-rows (outline-panel-view #:document (lambda () #f)))) '()))

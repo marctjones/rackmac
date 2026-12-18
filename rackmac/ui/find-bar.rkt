@@ -148,12 +148,27 @@
          (if (> e s) (values (substring full s e) s) (values "" s))]
         [else (values full 0)]))
 
+    ;; Where what shows is not the text (Formatted Markdown hides its markup), the search runs over
+    ;; what shows, and each match is mapped back to the text: (cons string index), or #f.
+    (define (visible-scope)
+      (define b (current-document))
+      (and (object-method-arity-includes? b 'visible-text 2)
+           (let ([len (send b text-length)])
+             (if (and (send selection-box get-value) sel-range)
+                 (send b visible-text (min (car sel-range) len) (min (cdr sel-range) len))
+                 (send b visible-text 0 len)))))
+    (define (map-match idx m)
+      (define a (vector-ref idx (car m)))
+      (cons a (if (> (cdr m) (car m)) (add1 (vector-ref idx (sub1 (cdr m)))) a)))
+
     (define (recompute-matches!)
-      (define-values (text offset) (search-scope))
+      (define vis (visible-scope))
+      (define-values (text offset) (if vis (values (car vis) 0) (search-scope)))
       (define-values (case? word? regex?) (current-options))
       (define result (find-matches text (send find-field get-value) #:case? case? #:word? word? #:regex? regex?))
-      (set! matches (if (find-error? result) result
-                        (for/list ([m (in-list result)]) (cons (+ (car m) offset) (+ (cdr m) offset)))))
+      (set! matches (cond [(find-error? result) result]
+                          [vis (for/list ([m (in-list result)]) (map-match (cdr vis) m))]
+                          [else (for/list ([m (in-list result)]) (cons (+ (car m) offset) (+ (cdr m) offset)))]))
       ;; Highlight-all (#109): every match gets painted, not just the one being stepped to; an
       ;; empty query or no matches (find-matches -> '()) clears it, same as an invalid pattern.
       ;; A different current buffer (a tab switch since the last recompute) drops its own wash
@@ -226,7 +241,11 @@
     (define/public (replace-current!)
       (define b (current-document))
       (define query (send find-field get-value))
-      (define sel (selection-string b))
+      (define vis? (object-method-arity-includes? b 'visible-text 2))
+      (define sel (if vis?
+                      (let ([v (send b visible-text (send b get-start-position) (send b get-end-position))])
+                        (if v (car v) (selection-string b)))
+                      (selection-string b)))
       (define-values (case? word? regex?) (current-options))
       (when (> (string-length query) 0)
         (define pat (compile-find-pattern query #:case? case? #:regex? regex?))
@@ -234,7 +253,9 @@
           (define m (regexp-match-positions pat sel))
           (when (and m (= (caar m) 0) (= (cdar m) (string-length sel)))
             (define repl-text (if regex? (regexp-replace pat sel (send replace-field get-value)) (send replace-field get-value)))
-            (send b insert repl-text (send b get-start-position) (send b get-end-position)))))
+            (if vis?
+                (send b replace-visible! (send b get-start-position) (send b get-end-position) repl-text)
+                (send b insert repl-text (send b get-start-position) (send b get-end-position))))))
       (find! 'forward))
 
     (define/public (replace-all!)
@@ -242,10 +263,26 @@
       (define query (send find-field get-value))
       (define replacement (send replace-field get-value))
       (define-values (case? word? regex?) (current-options))
+      (define vis (visible-scope))
       (define-values (text offset) (search-scope))
       (unless (string=? query "")
-        (define result (replace-all-string text query replacement #:case? case? #:word? word? #:regex? regex?))
+        (define result (replace-all-string (if vis (car vis) text) query replacement #:case? case? #:word? word? #:regex? regex?))
         (cond
+          [(and vis (not (find-error? result)) (positive? (replace-result-count result)))
+           ;; each match replaced as typing over it would (only what shows goes; spans keep their
+           ;; markup), last first so the earlier positions stand; one undo step
+           (define found (find-matches (car vis) query #:case? case? #:word? word? #:regex? regex?))
+           (define pat (and regex? (compile-find-pattern query #:case? case? #:regex? #t)))
+           (define len0 (send b text-length))
+           (send b begin-edit-sequence)
+           (for ([m (in-list (reverse found))])
+             (define r (map-match (cdr vis) m))
+             (define repl (if regex? (regexp-replace pat (substring (car vis) (car m) (cdr m)) replacement) replacement))
+             (send b replace-visible! (car r) (cdr r) repl))
+           (send b end-edit-sequence)
+           (when (and (send selection-box get-value) sel-range)     ; the scope grows or shrinks by the change
+             (set! sel-range (cons (car sel-range) (max (car sel-range) (+ (cdr sel-range) (- (send b text-length) len0))))))
+           (message "Replaced ~a occurrence~a" (length found) (if (= (length found) 1) "" "s"))]
           [(find-error? result) (show-count! (find-error-message result) 'error)]
           [(zero? (replace-result-count result)) (message "No matches")]
           [else

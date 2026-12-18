@@ -197,9 +197,11 @@ HTML
   (check-false (tsv->table-rows "foo\t\nbar\t") "nor are lines that all end in a tab"))
 
 (test-case "tab-indented text copied from another editor pastes as plain text"
+  ;; not a table; and in a Formatted note it shows as pasted (HM2, 2026-12-18): a leading tab would make a
+  ;; Markdown code block, so the indent comes as no-break spaces
   (define b (doc ""))
   (paste! b "\tFirst point\n\tSecond point\n")
-  (check-equal? (txt b) "\tFirst point\n\tSecond point\n"))
+  (check-equal? (txt b) "\u00A0\u00A0\u00A0\u00A0First point\n\u00A0\u00A0\u00A0\u00A0Second point\n"))
 
 (test-case "a single cell or ordinary text pastes exactly as before"
   (define one (doc "x "))

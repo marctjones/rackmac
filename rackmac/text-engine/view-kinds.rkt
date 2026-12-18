@@ -71,11 +71,13 @@
          (struct-out replace-kind) (struct-out widget-kind)
          (struct-out line-layout)                     ; F5
          (struct-out line-layout/px)                  ; Markdown's list and quote indents
+         (struct-out line-layout/painted)             ; and its markers, quote rules, code boxes, rules
          register-page-look! state-page-look
          ;; F0b
          (struct-out line-style) register-gutter-kind! gutter-kind-of (struct-out gutter-kind)
          register-style-source! style-source-dirty style-source-kinds
-         (struct-out text-style) text-style-merge style-font set-style-mono-face!)
+         (struct-out text-style) text-style-merge style-font set-style-mono-face!
+         (struct-out hidden-style))                   ; Markdown's hidden markup
 
 (struct replace-kind (name width draw click size))   ; size: #f, or F5's box (above)
 (struct widget-kind (name size draw))
@@ -95,6 +97,13 @@
 ;; The same in px, not line heights: an indent that keeps its width whatever the line's height
 ;; (Markdown's list and quote indents, UI-DESIGN §2.2's 24 px a level, 16 px hang).
 (struct line-layout/px line-layout () #:transparent)
+;; A line-layout/px that also draws (Markdown's Formatted view, whose markup is hidden): marker, a
+;; string drawn right-aligned just left of the line's first row (a bullet, a list number), or #f;
+;; rules, the x (px from the text's left edge) of a 2 px vertical rule on each of the line's rows
+;; (a quote's); band, a ui/tokens.rkt role filling each row's text band from the indent to the wrap
+;; width under the text (a code block's box), or #f; hr?, a horizontal rule across the row (a
+;; thematic break, whose `---` is hidden).
+(struct line-layout/painted line-layout/px (marker rules band hr?) #:transparent)
 
 ;; ---- the page a decorated view sets a state on ---------------------------------------------------
 ;; 'page (the default): the prose measure, centered, at the view's line spacing. 'source: the same
@@ -149,13 +158,23 @@
 ;; role ('heading, 'text-2) or #f (the text's ink). Where two meet, text-style-merge: sizes multiply,
 ;; the flags or, the inner (later) face and color win, as md-style.rkt's role stack folds.
 (struct text-style (size bold? italic? face color) #:transparent)
+;; A text-style whose characters are not drawn and take no width: Markdown's hidden markup in the
+;; Formatted view (md-engine-styles.rkt). Its font still counts for the height of a row that shows
+;; nothing else (a code fence's row is a thin band, at the style's size). The caret never stops
+;; strictly inside a run of hidden characters (view.rkt's caret stops). skip?: the line is passed
+;; over by the caret as a whole (a code fence, a setext underline, a rule's `---`).
+(struct hidden-style text-style (skip?) #:transparent)
 
 (define (text-style-merge a b)
-  (text-style (* (text-style-size a) (text-style-size b))
-              (or (text-style-bold? a) (text-style-bold? b))
-              (or (text-style-italic? a) (text-style-italic? b))
-              (or (text-style-face b) (text-style-face a))
-              (or (text-style-color b) (text-style-color a))))
+  (define size (* (text-style-size a) (text-style-size b)))
+  (define bold? (or (text-style-bold? a) (text-style-bold? b)))
+  (define italic? (or (text-style-italic? a) (text-style-italic? b)))
+  (define face (or (text-style-face b) (text-style-face a)))
+  (define color (or (text-style-color b) (text-style-color a)))
+  (if (or (hidden-style? a) (hidden-style? b))
+      (hidden-style size bold? italic? face color
+                    (or (and (hidden-style? a) (hidden-style-skip? a)) (and (hidden-style? b) (hidden-style-skip? b))))
+      (text-style size bold? italic? face color)))
 
 ;; The font a style gives over base (the view's font), made once per (base, style).
 (define fonts (make-weak-hasheq))
