@@ -372,8 +372,19 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
    read against `f3c5ce5`. It settles what the row left open, as the lead's reading for the piece to confirm before
    code: the trampoline, wraps in their own table, a direct call running the wraps, the raising rules, timing a
    wrap by its own work, identity by `#:name`, and recording unchanged. Its prompt is `wave6-wrap-prompt.md` in the
-   notes folder. **WRAP is running** (`local_99a8fe0a…`, Opus, from `e6d43d7`, started on the owner's word); it
-   replies on the eight points before code.
+   notes folder. WRAP ran in `local_99a8fe0a…` (Opus, from `e6d43d7`); the lead agreed its reply on the eight
+   points (all confirmed; three gaps settled; `define-module-boundary-contract`, so the caller is blamed).
+   - **WRAP is merged (2026-12-18, `b2bbc69`), with the owner's yes** ("Merge WRAP once the sweep passes"). The lead
+     reviewed `claude/wave6-wrap-1a1bf5` (`3817c20`) and swept it stacked on `main` `64a0f59` (trial `6be2cfb`):
+     **205 of 205** with the log gate; the merged code equals the trial's. **R2 = 15, R3 = 58, R4 = 17.** Its As-built
+     note is in its §4 row; hand-over `WRAP-handover.md`.
+   - **Not verified:** no one has seen Explain's "Changed by" lines, Show Definition's "Also changed by …" message
+     or the Extensions list's "N command change(s)" in the running app (the tests drive a hidden window). The
+     wording is the owner's to change.
+   - **Correction:** the lead's addition to point 8 said a nested call is "not recent". It is recent today
+     (`note-recent!` runs in every `run-command*`); WRAP kept that, and §10 says so.
+   - **Next:** Repeat, then CONTEXT (both own `command.rkt`); ARGS-SWEEP batch 1 beside them (no shared file);
+     batch 2 after WRAP, now possible.
    - **Order from here:** WRAP, then Repeat, then CONTEXT, one after another (all own `command.rkt`).
    - **ARGS-SWEEP in two batches** (the owner said to run batch 1 beside WRAP, 2026-12-18). R4's 17 are 5 in
      `commands.rkt` (`quick-open`, `set-line-endings`, `find`, `goto-line`, `set-language`) and 12 in nine other

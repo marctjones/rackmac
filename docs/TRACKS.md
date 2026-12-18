@@ -6,20 +6,20 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
-- **Where things are (2026-12-18, the beyond-Emacs lead `local_81b457c7…`, which also led wave 3's rest):**
-  - **Wave 3, beyond-Emacs waves 4 and 5, and ARGS are merged**, each with the owner's yes: U (`c35d495`), G9
+- **Where things are (2026-12-18, wave 6's lead `local_40a7bd23…`, after `local_81b457c7…`, which led wave 3's rest and waves 4 and 5):**
+  - **Wave 3, beyond-Emacs waves 4 and 5, ARGS and WRAP are merged**, each with the owner's yes: U (`c35d495`), G9
     (`50c0d80`), R (`373aecd`), LINT (`13b1033`), BACKLOG (`cfe8751`, R1 = 52), CONTRACT-LIST (`bfa17ca`), HM2
     (`d0173d4`, the Formatted view hides markup; known limits in its PLAN-2026-12-13 row), MOVE (`a2b9382`), then
     BUDGET (`0605aff`), SEAMS (`633e86b`), BUNDLE (`bef5415`) and ARGS (`da34520`, commands declare what they ask
     for; `docs/COMMAND-ARGS-DESIGN.md`). The last four swept together 204 of 204. **R2 = 15, R3 = 58, R4 = 17.**
     ARGS merged without the owner trying the staged palette by hand (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 lists
-    what is not verified). `f3c5ce5` is pushed; later docs commits wait for the owner's yes to push.
-  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 steps 3 and 4):** WRAP (brief in §10, prompt
-    `wave6-wrap-prompt.md` in the notes folder, ready on the owner's word); then Repeat, then CONTEXT (all own
+    what is not verified). **WRAP is merged** (`b2bbc69`, 2026-12-18, owner's yes: swept stacked on `main`, 205 of
+    205; redefinition reaches direct callers, and `wrap-command!` changes one named command, listed in help and gone
+    on unload). Not checked by hand in the running app. Pushed with the owner's yes.
+  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 steps 3 and 4):** Repeat, then CONTEXT (all own
     `command.rkt`); ARGS-SWEEP in two batches: batch 1 (10 commands outside `commands.rkt`, brief in §10, prompt
     `wave6-args-sweep-1-prompt.md`) beside WRAP on the owner's word, batch 2 after WRAP; Focus beside
-    wave 7. **WRAP is running** (`local_99a8fe0a…`, Opus, from `e6d43d7`, started 2026-12-18 on the owner's word);
-    the rest are not started. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
+    wave 7. WRAP is merged (above). The rest are not started, unless `local_df37695d…` has started batch 1. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
     It is a side session and cannot start sessions while the owner is on Remote Control: starts go through
     `local_df37695d…`.
   - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms; a checkout
