@@ -7,8 +7,8 @@
 ;; list item, and outside Markdown altogether, they fall through to the existing commands
 ;; (`newline-and-indent`, `indent-or-insert`, `outdent-lines`) unchanged.
 ;;
-;; They read the note through rackmac/api (md-doc.rkt), so they work the same on a note in text%
-;; and in the text engine (G3), whose Language binds the same keys (lang-markdown-engine.rkt).
+;; They read the note through rackmac/api (md-doc.rkt), so they work on a note in the text
+;; engine (G3), whose Language binds the same keys (lang-markdown-engine.rkt).
 (require "buffer-api.rkt" "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt"
          "../rackmac-markdown/main.rkt")
 

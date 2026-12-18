@@ -17,7 +17,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/string racket/list racket/gui/base
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
-         "../rackmac/document.rkt" "../rackmac/settings.rkt" "../rackmac/strike.rkt"
+         "../rackmac/document.rkt" "../rackmac/settings.rkt"
          "../rackmac/lang-scribble.rkt"
          "engine-test-language.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
@@ -229,13 +229,6 @@
 ;; Markdown's ~~strike~~ reaching the painter, in the formatted view and drawn one segment per line
 ;; when it wraps, is the engine's: text-engine-f1-styles-test ("~~ strikes its text in the text's
 ;; ink, not its tildes") holds the marks, md-engine-commands-test the toggling.
-
-(test-case "sub- and superscript: smaller, against the bottom or top of the line"
-  (define sup (script-delta 'super))
-  (define sub (script-delta 'sub))
-  (check-equal? (send sup get-size-mult) 0.75)
-  (check-equal? (send sup get-alignment-on) 'top)
-  (check-equal? (send sub get-alignment-on) 'bottom))
 
 (test-case "one author-name setting, empty until the person fills it in"
   (check-equal? (setting-ref 'author-name) "")

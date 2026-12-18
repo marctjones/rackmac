@@ -19,8 +19,7 @@
   #:when markdown-text?
   (message "Format > Heading 1, Heading 2, Heading 3 or Body Text; or the toolbar's Heading button."))
 
-;; The formatting buttons, Export and the view toggle, for a note in text% and in the text engine
-;; alike: the commands read the note through rackmac/api (G3), PDF export draws an engine tab's own
+;; The formatting buttons, Export and the view toggle, for a note in the text engine: the commands read the note through rackmac/api (G3), PDF export draws an engine tab's own
 ;; state (G1), and the view toggle switches the engine's view field (md-view.rkt).
 (for ([mode (in-list '(markdown-mode markdown-engine-mode))])
   (add-toolbar-item! 'toggle-bold #:group 'format #:mode mode #:edits? #t #:label "B")

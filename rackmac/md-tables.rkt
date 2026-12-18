@@ -20,8 +20,8 @@
 ;; actually change (Tab in an already-aligned table just moves the caret, like Sort Lines leaves
 ;; an already-sorted selection's undo history alone, rackmac/selection-tools.rkt).
 ;;
-;; It reads and edits the note through rackmac/api (md-doc.rkt), so a table works the same in a
-;; note in text% and in the text engine (G3).
+;; It reads and edits the note through rackmac/api (md-doc.rkt), so a table works in a
+;; note in the text engine (G3).
 (require racket/list "buffer-api.rkt"
          "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-table-model.rkt"
          "md-lists.rkt"                  ; registers the fallbacks table-tab/-shift-tab/-enter run by name
