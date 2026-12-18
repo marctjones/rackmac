@@ -35,10 +35,16 @@
          (only-in "../md-links.rkt" link-target-at)
          (only-in "../hook.rkt" run-hook)
          (only-in "../platform.rkt" mac?)
-         (only-in "../editor.rkt" all-buffers)
          (only-in "../document-view.rkt" buffer-document))
 (provide md-inline-extension md-inline-field image-size-cache-clear!
-         state-checkboxes state-images engine-link-at engine-follow-link! engine-link-hover view-tab)
+         state-checkboxes state-images engine-link-at engine-follow-link! engine-link-hover view-tab
+         set-all-buffers!)
+
+;; The tabs, which the app owns (editor.rkt's `all-buffers`): the engine may not require the editor
+;; (layers: tools/layers.rkt), so the app hands the procedure over once with `set-all-buffers!`
+;; (lang-plain-text.rkt, which loads before the first tab). With no app there are no tabs.
+(define all-buffers (lambda () '()))
+(define (set-all-buffers! f) (set! all-buffers f))
 
 ;; ---- what the structure holds ----------------------------------------------------------------------
 

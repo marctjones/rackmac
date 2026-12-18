@@ -28,21 +28,11 @@
 ;;   NONE   no piece of the plan removes it (a gap in the plan: the lead decides).
 (define allowed
   '(;; --- file-format code in text-engine/ ---------------------------------------------------------
-    ("rackmac/text-engine/code-colorers.rkt"    placement MOVE)
-    ("rackmac/text-engine/code-colors.rkt"      placement MOVE)
-    ("rackmac/text-engine/code-worker.rkt"      placement MOVE)
-    ("rackmac/text-engine/csv-structure.rkt"    placement MOVE)
-    ("rackmac/text-engine/docling-document.rkt" placement MOVE)
-    ("rackmac/text-engine/docling-kinds.rkt"    placement MOVE)
-    ("rackmac/text-engine/docling-page.rkt"     placement MOVE)
     ("rackmac/text-engine/md-engine-folds.rkt"  placement MD-3)
     ("rackmac/text-engine/md-engine-inline.rkt" placement MD-1)
     ("rackmac/text-engine/md-engine-styles.rkt" placement MD-3)
     ("rackmac/text-engine/md-engine-view.rkt"   placement MD-3)
     ;; --- the engine reaches up into the app --------------------------------------------------------
-    ("rackmac/text-engine/document.rkt"      "rackmac/editor.rkt"                        MOVE)
-    ("rackmac/text-engine/docling-kinds.rkt" "rackmac/editor.rkt"                        MOVE)
-    ("rackmac/text-engine/md-engine-inline.rkt" "rackmac/editor.rkt"                     MOVE)
     ("rackmac/text-engine/document.rkt"      "rackmac/theme.rkt"                         NONE)
     ("rackmac/text-engine/document.rkt"      "rackmac/input.rkt"                         NONE)
     ;; --- the engine core requires file-format code that sits beside it ----------------------------
@@ -50,9 +40,6 @@
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-folds.rkt"   MD-3)
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-styles.rkt"  MD-3)
     ;; --- format code in text-engine/ requires other formats (gone when it moves) -------------------
-    ("rackmac/text-engine/docling-kinds.rkt" "rackmac/docling-table.rkt"                 MOVE)
-    ("rackmac/text-engine/docling-kinds.rkt" "rackmac/docling-picture.rkt"               MOVE)
-    ("rackmac/text-engine/docling-page.rkt"  "rackmac/doc-style.rkt"                     MOVE)
     ("rackmac/text-engine/md-engine-inline.rkt" "rackmac/md-links.rkt"                   MD-1)
     ("rackmac/text-engine/md-engine-styles.rkt" "rackmac/doc-style.rkt"                  MD-3)
     ("rackmac/text-engine/md-engine-styles.rkt" "rackmac/md-heading-state.rkt"           MD-3)
