@@ -54,6 +54,6 @@
        (begin
          (report-extension-problem!
           'slow who (format "hook ~a" name)
-          (format "~a: its hook function for ~a took ~a ms (the budget is ~a ms), so typing is slower."
+          (format "~a: its hook function for ~a took ~a ms (the budget is ~a ms), so Rackmac waits for it."
                   who name (real->decimal-string ms 1) (real->decimal-string budget-ms 1)))
          #t)))

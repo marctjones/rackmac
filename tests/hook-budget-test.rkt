@@ -38,6 +38,7 @@
   (check-equal? (third r) "hook budget-after-save")
   (check-regexp-match #rx"slow-saver: its hook function for budget-after-save took [0-9.]+ ms" (fourth r))
   (check-regexp-match #rx"budget is 4.0 ms" (fourth r))
+  (check-regexp-match #rx"so Rackmac waits for it[.]$" (fourth r) "a hook is not always typing")
   (unload-extension! ext))
 
 (test-case "once per interval: a new interval names it again"
