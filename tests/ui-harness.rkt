@@ -63,13 +63,16 @@
   (define b (new-buffer! "harness" #:mode mode #:text text))
   (define d (text-model-document b))
   (define v (send d make-view (new frame% [label "harness"])))   ; never shown
-  (let loop ([n 0])
-    (unless (code-colors-idle? b)
-      ;; a highlighter that never settles is a failure, not a picture of unfinished colours
-      (when (> n 4000) (error 'render-tab "the code colors were not ready after 20 s"))
-      (sleep/yield 0.005) (loop (add1 n))))
-  (begin0 (send v render-frame w h scale)
-          (kill-buffer! b)))
+  (dynamic-wind
+   void
+   (lambda ()
+     (let loop ([n 0])
+       (unless (code-colors-idle? b)
+         ;; a highlighter that never settles is a failure, not a picture of unfinished colours
+         (when (> n 4000) (error 'render-tab "the code colors were not ready after 20 s"))
+         (sleep/yield 0.005) (loop (add1 n))))
+     (send v render-frame w h scale))
+   (lambda () (kill-buffer! b))))
 
 ;; The old editor drawing itself (print-to-dc) on a text% tab: what the Markdown tests of the old editor
 ;; (checkbox, md-render, task-heading, in T1's row) still call. They move to render-tab, and this goes.

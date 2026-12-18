@@ -436,6 +436,8 @@
 (test-case "a registered kind: active-kind, the menus' shape and a menu scoped to it"
   (register-mode! 'brief-kind-mode #:label "Brief" #:parent 'markdown-mode #:kind 'brief)
   (register-mode! 'short-brief-kind-mode #:label "Short Brief" #:parent 'brief-kind-mode)
+  ;; an engine tab of the plain-text kind (not Markdown): enough for the menu checks, which read the
+  ;; Language's kind and not the document's styling
   (engine-test-language! 'brief-kind-mode)
   (engine-test-language! 'short-brief-kind-mode)
   (register-menu-scope! "Brief" (lambda () (eq? (active-kind) 'brief)))

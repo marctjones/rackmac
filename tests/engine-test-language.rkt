@@ -10,7 +10,7 @@
 ;;   that was never made an engine Language cannot silently run on a text%.
 ;; gap-test-case          a case that cannot pass until the engine has the behaviour: it is compiled but
 ;;   not run, and says so when the file runs, naming the gap. When the gap closes, change it to test-case.
-(require (only-in "../rackmac/editor.rkt" register-tab-engine! new-buffer!)
+(require (only-in "../rackmac/editor.rkt" register-tab-engine! new-buffer! kill-buffer!)
          (only-in "../rackmac/lang-plain-text.rkt" engine-new-tab! register-engine-mode!)
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?)
          rackunit (for-syntax racket/base))
@@ -25,6 +25,7 @@
    (lambda (kws kw-args . args)
      (define b (keyword-apply new-buffer! kws kw-args args))
      (unless (text-engine-buffer? b)
+       (kill-buffer! b)
        (error 'new-engine-buffer! "the tab is not an engine tab: its Language needs engine-test-language!"))
      b)))
 

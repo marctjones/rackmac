@@ -56,9 +56,18 @@
    "> a quoted line\n\n"))
 (define (note-of n) (string-append "# Harbor Street lease\n\n" (string-join (for/list ([i n]) section) "")))
 
-;; The document as the app exports it: a tab of that Language holding the text, in the engine.
+(define (md-file-tab! text)
+  (define p (build-path dir (format "styled-~a.md" (current-milliseconds))))
+  (display-to-file text p #:exists 'truncate)
+  (open-file! p))
+
+;; The document as the app exports it: a tab of that Language holding the text, in the engine. A Markdown
+;; note is opened from a .md file: a tab made by `new-buffer!` is unstyled (the gap case below), so page
+;; counts measured on it would change when that is fixed.
 (define (export! text mode out #:paper [paper (export-paper)])
-  (define b (new-engine-buffer! "export" #:mode mode #:text text))
+  (define b (if (eq? mode 'markdown-mode)
+                (md-file-tab! text)
+                (new-engine-buffer! "export" #:mode mode #:text text)))
   (begin0 (export-document-pdf! b out #:paper paper)
           (kill-buffer! b)))
 
@@ -90,71 +99,101 @@
 ;; Headings, lists and links styled as the Formatted view styles them, printed in the light appearance
 ;; whatever the screen's: read back from the PDF's own text runs (colour, size, position), as cairo
 ;; writes them. A Markdown note OPENED FROM A FILE is the one the engine styles (below).
-(define (md-file-tab! text)
-  (define p (build-path dir (format "styled-~a.md" (current-milliseconds))))
-  (display-to-file text p #:exists 'truncate)
-  (open-file! p))
 
-;; The text runs of page 1: (list r g b size x text), rgb as 0-255 integers.
+;; The text runs: (list r g b size x text y), rgb as 0-255 integers.
 (define (pdf-runs file)
   (for*/list ([t (in-list (cdr (pdf-texts file)))]
               [m (in-list (regexp-match*
-                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg BT\n([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) [0-9.]+ Tm\n/f-[0-9]+-0 1 Tf\n(.*?)T[Jj]\nET"
+                           #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg BT\n([0-9.]+) 0 0 -[0-9.]+ ([0-9.]+) ([0-9.]+) Tm\n/f-[0-9]+-0 1 Tf\n(.*?)T[Jj]\nET"
                            t #:match-select values))])
     (define (num i) (string->number (bytes->string/utf-8 (list-ref m i))))
     (list (inexact->exact (round (* 255 (num 1)))) (inexact->exact (round (* 255 (num 2))))
           (inexact->exact (round (* 255 (num 3)))) (num 4) (num 5)
           (apply string-append
-                 (for/list ([c (in-list (regexp-match* #rx#"\\(((?:[^()\\\\]|\\\\.)*)\\)" (list-ref m 6) #:match-select cadr))])
-                   (bytes->string/utf-8 c #\?))))))
+                 (for/list ([c (in-list (regexp-match* #rx#"\\(((?:[^()\\\\]|\\\\.)*)\\)" (list-ref m 7) #:match-select cadr))])
+                   (bytes->string/utf-8 c #\?)))
+          (num 6))))
 ;; a run's text has its kerning gaps as no characters, so words are compared without spaces
 (define (run-with runs s)
   (define want (string-replace s " " ""))
   (for/first ([r (in-list runs)] #:when (string-contains? (string-replace (list-ref r 5) " " "") want)) r))
 (define (hex->rgb h) (for/list ([i '(1 3 5)]) (string->number (substring h i (+ i 2)) 16)))
 
-(test-case "headings, lists and links are styled as the Formatted view styles them, in light"
-  (define text (note-of 1))
+;; The filled rectangles: (list r g b x y w h)
+(define (pdf-rects file)
+  (for*/list ([t (in-list (cdr (pdf-texts file)))]
+              [m (in-list (regexp-match* #px#"([0-9.]+) ([0-9.]+) ([0-9.]+) rg ([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+) re f" t
+                                         #:match-select values))])
+    (define (num i) (string->number (bytes->string/utf-8 (list-ref m i))))
+    (list (inexact->exact (round (* 255 (num 1)))) (inexact->exact (round (* 255 (num 2))))
+          (inexact->exact (round (* 255 (num 3)))) (num 4) (num 5) (num 6) (num 7))))
+(define (light-rgb role) (hex->rgb (with-appearance 'light (lambda () (token-hex role)))))
+(define (has-bold? file) (regexp-match? #rx#"BaseFont */[A-Z]+[+][A-Za-z-]*Bold" (file->bytes file)))
+
+(test-case "headings and links are styled as the Formatted view styles them, printed in light"
   (define out (build-path dir "styled.pdf"))
-  (define b (md-file-tab! text))
+  (define b (md-file-tab! (note-of 1)))
   (check-true (text-engine-buffer? b) "the note is an engine tab")
   (define screen (current-theme-name))
   (with-appearance 'dark
     (lambda ()
       (export-document-pdf! b out #:paper 'letter)
+      (check-equal? (current-theme-name) 'dark "the screen's appearance is kept through the export")
       (define runs (pdf-runs out))
       (define h1 (run-with runs "Harbor"))
       (define h2 (run-with runs "Open points"))
       (define body (run-with runs "A paragraph"))
       (define link (run-with runs "the lease"))
-      (define item (run-with runs "first bullet"))
-      (define nested (run-with runs "nested item"))
-      (check-true (and h1 h2 body link item nested #t) (format "every run is found: ~s" (for/list ([r runs]) (list-ref r 5))))
+      (check-true (and h1 h2 body link #t) (format "every run is found: ~s" (for/list ([r runs]) (list-ref r 5))))
       (check-true (> (list-ref h1 3) (list-ref h2 3) (list-ref body 3)) "Heading 1 > Heading 2 > body")
       (check-equal? (list-ref body 3) 12 "body text is 12 pt")
-      (check-equal? (take h1 3) (hex->rgb (with-appearance 'light (lambda () (token-hex 'heading)))) "heading colour, in light")
-      (check-equal? (take link 3) (hex->rgb (with-appearance 'light (lambda () (token-hex 'accent)))) "links are in the accent")
-      (check-true (> (list-ref item 4) (list-ref body 4)) "list items are indented")
-      (check-true (> (list-ref nested 4) (list-ref item 4)) "nested items are indented further")))
-  ;; Heading 1 is bold: the font is in the file only when a heading is
-  (check-regexp-match #rx#"BaseFont */[A-Z]+[+][A-Za-z-]*Bold" (file->bytes out) )
-  (define plain-out (build-path dir "styled-plain.pdf"))
-  (define pb (md-file-tab! "just body text, no heading\n"))
-  (export-document-pdf! pb plain-out #:paper 'letter)
-  (check-false (regexp-match? #rx#"Bold" (file->bytes plain-out)) "a note without headings embeds no bold face")
-  ;; a link is underlined: a filled rule in the accent under the link's run
-  (check-true (for/or ([t (in-list (cdr (pdf-texts out)))]) (regexp-match? #rx#"rg [0-9. ]+ re f" t))
-              "a filled rule under the link's run")
-  (check-equal? (current-theme-name) screen "the screen's appearance is put back")
+      (check-equal? (take h1 3) (light-rgb 'heading) "heading colour, in light")
+      (check-equal? (take link 3) (light-rgb 'accent) "links are in the accent")
+      ;; the link's underline: a rectangle in the accent, at the run's x and just under its baseline
+      (check-true (for/or ([r (in-list (pdf-rects out))])
+                    (and (equal? (take r 3) (light-rgb 'accent))
+                         (< (abs (- (list-ref r 3) (list-ref link 4))) 1.5)
+                         (< 0 (- (list-ref r 4) (list-ref link 6)) 12)))
+                  "an accent rule under the link's run")))
+  (check-equal? (current-theme-name) screen "and put back")
   (check-false (send b is-modified?) "an export never modifies the tab"))
 
+(test-case "a Heading 1 is bold, a note without one has no bold face (no strong text in either)"
+  (define with (build-path dir "bold.pdf"))
+  (define b (md-file-tab! "# A title\n\nplain body words\n"))
+  (export-document-pdf! b with #:paper 'letter)
+  (check-true (has-bold? with))
+  (define without (build-path dir "nobold.pdf"))
+  (define pb (md-file-tab! "plain body words only\n"))
+  (export-document-pdf! pb without #:paper 'letter)
+  (check-false (has-bold? without)))
+
+;; GAP (#575): the engine draws no Markdown list indent. A first-level item's marker sits at the body's
+;; left edge, where the Formatted view indented it.
+(gap-test-case "a list item is indented from the body"
+  "#575: the engine draws no Markdown list indents (md-engine-styles.rkt)"
+  (define out (build-path dir "list.pdf"))
+  (define b (md-file-tab! "A paragraph.\n\n- first bullet\n  - nested item\n"))
+  (export-document-pdf! b out #:paper 'letter)
+  (define runs (pdf-runs out))
+  (define marker1 (for/first ([r runs] #:when (equal? (string-trim (list-ref r 5)) "-")) r))
+  (define body (run-with runs "A paragraph"))
+  (check-true (and marker1 body (> (list-ref marker1 4) (list-ref body 4)) #t) "the item is indented from the body"))
+
+;; GAP: `new-buffer!` runs `set-mode!` before `new-tab!` attaches the engine document, so the 'mode-changed
+;; hook (structure-install.rkt's install-structure-provider!) finds no document and installs nothing; the
+;; state stays on the paragraph provider and md-styles-field builds nothing. The tab is unstyled on screen
+;; too, until the first edit fires 'buffer-modified-changed. Fix is in rackmac/ (editor.rkt, hook order).
 (gap-test-case "an app-made Markdown tab exports as styled as the same note opened from a file"
-  "new-buffer! with markdown-engine-mode (no file) exports its Markdown source at one size: the heading is not larger than the body"
+  "editor.rkt new-buffer!: set-mode! fires 'mode-changed before the engine document is attached, so no structure provider is installed and the tab stays unstyled until the first edit"
   (define b (new-engine-buffer! "made.md" #:mode 'markdown-engine-mode #:text (note-of 1)))
   (define out (build-path dir "made.pdf"))
   (export-document-pdf! b out #:paper 'letter)
   (define runs (pdf-runs out))
-  (check-true (> (list-ref (run-with runs "Harbor") 3) (list-ref (run-with runs "A paragraph") 3))))
+  (define h1 (run-with runs "Harbor"))
+  (define body (run-with runs "A paragraph"))
+  ;; unstyled, the text is one run in the page's own ink, so the heading's run is not even found
+  (check-true (and h1 body (> (list-ref h1 3) (list-ref body 3)) #t) "the heading is larger than the body"))
 
 (test-case "the zoom level is put back after an export"
   (define before font-size)

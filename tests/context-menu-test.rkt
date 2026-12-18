@@ -180,7 +180,7 @@
 (define (sized-view b)
   (new text-view% [parent hidden-frame] [doc (send (engine-document-of b) get-shared-doc)]
        [prose? #t] [fixed-size (cons 600 300)]))
-(define (mouse! v type x y #:right [right? #f])
+(define (mouse! v type x y)
   (send v on-event (new mouse-event% [event-type type] [x x] [y y] [left-down (eq? type 'left-down)])))
 (define (click! v x y) (mouse! v 'left-down x y) (mouse! v 'left-up x y))
 ;; the x of the first pixel column at row y that lands on position p

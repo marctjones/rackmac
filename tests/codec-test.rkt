@@ -21,7 +21,7 @@
          "../rackmac/lang-scribble.rkt"
          "engine-test-language.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
-         (only-in "../rackmac/buffer-api.rkt" replace-range! register-decoration-set! set-buffer-decorations!)
+         (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! register-decoration-set! set-buffer-decorations!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
@@ -143,8 +143,10 @@
     #:label "Contract (test)" #:sniff #px#"^CONTRACT:"
     #:codec (codec (lambda (doc bs) (send doc erase) (send doc insert (bytes->string/utf-8 (subbytes bs 9))))
                    (lambda (doc) (bytes-append #"CONTRACT:" (string->bytes/utf-8 (buffer-text doc))))))
-  (define b (new-buffer! "contract"))
+  (engine-test-language! 'contract-test-mode)
+  (define b (new-engine-buffer! "contract" #:mode 'contract-test-mode))   ; an engine tab: the text% would work
   (send b load-path! (write-file "contract.txt" #"CONTRACT:words"))
+  (check-true (text-engine-buffer? b))
   (check-equal? (buffer-text b) "words"))
 
 (test-case "a backup of a text document still holds its text"

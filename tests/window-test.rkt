@@ -70,7 +70,10 @@
   (define v (view-after-layout!))
   (define-values (cw ch) (send v get-client-size))
   (define-values (xi ww) (prose-wrap-width cw (send v get-font) prose-measure centered-inset))
-  (check-true (> ww 200) "80 columns of the editor font")
+  ;; 80 columns of a 15 pt face: 8 to 10 px a column, whatever the face, is 640 to 800 px; a wrong
+  ;; formula (the window's width, 100 columns, the font size) lands outside
+  (check-true (<= 600 ww 800) (format "80 columns of the editor font: ~a" ww))
+  (check-true (< ww (- cw (* 2 editor-inset-x))) "narrower than the window")
   (check-= (lay-wrap (send v current-layout)) ww 0.001 "wrapped at the measure"))
 
 ;; ---- find and replace ------------------------------------------------------------
