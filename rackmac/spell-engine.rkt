@@ -170,7 +170,15 @@
 (add-hook! 'after-open-file maybe-schedule!)
 (add-hook! 'after-reload maybe-schedule!)
 (add-hook! 'current-buffer-changed maybe-schedule!)
-(add-hook! 'mode-changed maybe-schedule!)
+;; Another Language: the misspellings are found again, as for a document opened in it. The document
+;; is the same one (lang-plain-text.rkt's kind hook re-points it), so its marks were the old Language's:
+;; a code Language checks none, and Markdown masks its code and link targets.
+(add-hook! 'mode-changed
+           (lambda (b)
+             (define d (engine-document-of b))
+             (when (and d (state-has-spell-marks? (state-of d)) (not (send b loading-file?)))
+               (reset! d))
+             (maybe-schedule! b)))
 (add-hook! 'before-close-buffer
            (lambda (b)
              (define d (engine-document-of b))

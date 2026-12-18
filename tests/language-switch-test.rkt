@@ -14,6 +14,8 @@
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/theme.rkt" prose-face mono-face)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors?)
+         (only-in "../rackmac/text-engine/layout.rkt" state-folds)
+         (only-in "../rackmac-text/main.rkt" state-decorations)
          "../rackmac/text-engine/document.rkt")
 
 (define f (make-main-frame))                ; hidden: show is never called
@@ -138,4 +140,19 @@
   (check-not-exn (lambda () (send v2 get-view-state) (send v2 current-layout)))
   (check-not-exn (lambda () (send (send d current-view) current-layout)))
   (send d release-one-view! v2)
+  (kill-buffer! b))
+
+(test-case "a closed front matter does not stay hidden once the note is Plain Text"
+  (define p (build-path dir "fm.md"))
+  (display-to-file "---\ntitle: Memo\n---\n# Head\nbody\n" p #:exists 'truncate)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (pump)
+  (define d (doc-of b))
+  (check-not-false (assq 'md-folds (state-decorations (send d get-state))) "Markdown folds it")
+  (send b set-mode! plain-text-engine-mode-name)
+  (pump)
+  (define s (send d get-state))
+  (check-false (assq 'md-folds (state-decorations s)) "Markdown's folds go with Markdown")
+  (check-equal? (vector-length (state-folds s)) 0 "nothing else hides the text")
   (kill-buffer! b))

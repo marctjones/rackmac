@@ -237,6 +237,7 @@
       (hash-clear! view-modes)
       (for ([v (in-list views)])
         (unless (eq? v view) (send v set-derive! #f))      ; first: the old one reads the old kind's fields
+        (send v set-resource-dir! (let ([p (send tab get-path)]) (and p (path-only p))))   ; Save As moved it
         (send v set-decorated! (not (eq? kind 'plain-text)))
         (send v set-font! (view-font))
         (if (code?) (send v set-wrapping! #f wrap?) (send v set-wrapping! wrap? #f))))

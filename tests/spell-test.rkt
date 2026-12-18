@@ -15,6 +15,7 @@
          (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/spell-marks.rkt" state-spell-ranges)
          "ui-harness.rkt" "../rackmac-markdown/tests/notes-gen.rkt")
 
 ;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.
@@ -115,7 +116,16 @@
   (check-equal? (flagged b) '("wrng" "wrng") "the same text as Plain Text is")
   (send b set-mode! (code-engine-mode-of 'racket-mode))
   (sleep/yield 0.01)
-  (check-equal? (spell-misspellings b) '() "and the underlines go when it becomes code again"))
+  (check-equal? (spell-misspellings b) '() "and the underlines go when it becomes code again")
+  ;; the tab keeps its one document (lang-plain-text.rkt's kind hook): what it draws is checked too
+  (check-equal? (state-spell-ranges (send (engine-document-of b) get-state)) '() "nothing is drawn"))
+
+(test-case "Plain Text changed to Markdown checks again, with Markdown's code masked"
+  (define b (doc "Prose wrng and `wrng`.\n"))
+  (check-equal? (flagged b) '("wrng" "wrng"))
+  (send b set-mode! 'markdown-engine-mode)
+  (sleep/yield 0.01)
+  (check-equal? (flagged b) '("wrng") "the code span is no longer flagged"))
 
 (test-case "a word with no guesses says so, disabled"
   (define b (doc "A meetting.\n"))
