@@ -60,6 +60,12 @@ PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md, "Wave 3: #584 and G"; TRACKS.md "Star
   for U: `extension-marks` `text%-*-marks`, `structure.rkt` `text-structure`/`markdown-document-structure`,
   `highlight.rkt` no-ops. Hand-over: `E-c-handover.md` in the notes folder.
 
+- **Reported by `local_369c32a3…` (not checked by this lead):** E-c at `5cf6c7f`: providers keep taking the tab
+  (lang-docx's docx and docling headings need it); `headings-provider-test`'s own provider reads through the seam; a
+  scratch merge of E-c onto K `642cf52` passed headings-provider, lib-outline, docling-outline, find-replace-docling
+  and the spell tests. The `docx-view-test` LOG on K alone (`spell.rkt:232` `last-position` from `'mode-changed`) is
+  deleted on E-c's branch: the trial merge must show it gone.
+
 ## E-b
 
 - Running; no report to the lead yet. Must keep `md-fold.rkt`'s Collapse/Expand Section commands (`app.rkt` still
