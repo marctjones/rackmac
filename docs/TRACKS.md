@@ -6,6 +6,9 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, stage 3 swept clean (2026-12-18):** `wave3/stage3-base` (`0074900`: K + K2 + E-b + E-c on `main`) passed
+  192 of 192 with the log gate (load 4.7 at start). Waiting on: the owner's #577 live check on it, then the owner's yes
+  to merge it into `main`. The gap sessions' branches merge after it, each swept.
 - **Wave 3, gap sessions (2026-12-18, owner's request):** from `wave3/stage3-base` (`0074900` = `main` + K2 `70aa19c`
   + E-b `76c3c15` + E-c `5cf6c7f`), three sessions in parallel, each reporting to the lead: **undo across Language
   switches** (`local_4a99e7ca…`), **Markdown formatting gaps** (`local_5367da69…`: list/quote indents #575, Source
