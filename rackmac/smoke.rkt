@@ -8,9 +8,10 @@
 ;;
 ;; Run it with a throwaway RACKMAC_HOME: the Getting Started check writes that note into the
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
-(require racket/class racket/list racket/string
+(require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
-         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text))
+         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text)
+         (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
 
 (define (smoke-requested?) (and (getenv "RACKMAC_SMOKE") #t))
@@ -48,6 +49,59 @@
   (define starts (regexp-match-positions* #rx"(?m:^[^\n]* failed: )" text))
   (string-join (string-split (if (null? starts) text (substring text (car (last starts)))) "\n")
                " | "))
+
+;; The built-in extensions (rackmac/ext: Matters, Tags) loaded, registered something, and did so
+;; in THIS app: Matters' Show Matters is in the running command registry and runs (it opens the
+;; Matters panel), and Tags' panel is in the running panel registry and lists its rows. A built-in
+;; given a second copy of rackmac/api would pass the first test and fail these. Then a reload
+;; (load-init!) must load each again: an instance kept from before would run nothing and register
+;; nothing. Inside Rackmac.app the
+;; built-ins are embedded modules, not files, so this is where a bundle that cannot load them
+;; shows (PLATFORM-DESIGN §9.2 M9).
+(define (builtin name)
+  (findf (lambda (e) (equal? (extension-name e) name)) (loaded-extensions)))
+(define (registered e) (if e (for/sum ([n (in-hash-values (extension-counts e))]) n) 0))
+(define (check-builtins)
+  (define names (builtin-extension-names))
+  (define (unloaded) (filter (lambda (n) (zero? (registered (builtin n)))) names))
+  (with-handlers ([exn:fail? (lambda (e) (list "builtins" #f (exn-message e)))])
+    (define missing (unloaded))
+    (cond
+      [(pair? missing) (list "builtins" #f (format "~a did not load: ~a" (car missing) (last-activity)))]
+      [(not (find-command 'show-matters)) (list "builtins" #f "Show Matters is not in the app's commands")]
+      [(not (find-panel 'tags)) (list "builtins" #f "the Tags panel is not in the app's panels")]
+      [else
+       (define counts (string-join (for/list ([n names]) (format "~a (~a registered)" n (registered (builtin n)))) ", "))
+       (run-command 'show-matters)
+       (define shown? (panel-shown? 'matters))
+       (when shown? (run-command 'hide-matters))
+       (define rows ((view-rows (panel-view (find-panel 'tags)))))
+       (load-init!)
+       (define again (unloaded))
+       (cond
+         [(not shown?) (list "builtins" #f "Show Matters ran but the Matters panel is not shown")]
+         [(not (list? rows)) (list "builtins" #f "the Tags panel's rows are not a list")]
+         [(pair? again) (list "builtins" #f (format "after a reload ~a registered nothing: ~a" (car again) (last-activity)))]
+         [(not (find-command 'show-matters)) (list "builtins" #f "after a reload Show Matters is gone")]
+         [else (list "builtins" #t (format "~a; Show Matters ran, Tags listed ~a row~a, a reload loaded both again"
+                                           counts (length rows) (if (= 1 (length rows)) "" "s")))])])))
+
+;; The API boundary holds here as in a checkout: an extension that requires a private core module
+;; is refused, with the checkout's message. Inside Rackmac.app there are no core files to compare
+;; with, only embedded module names (eval.rkt). Run last: the refusal is logged as a failure,
+;; and last-activity reports the newest one.
+(define boundary-message "extensions may only use rackmac/api, not the private core module editor.rkt")
+(define (check-boundary)
+  (define dir (make-temporary-directory "rackmac-boundary~a"))
+  (define file (build-path dir "smoke-boundary.rkt"))
+  (display-to-file "#lang racket/base\n(require rackmac/editor)\n" file)
+  (define ext (load-extension! file))
+  (define why (last-activity))
+  (delete-directory/files dir #:must-exist? #f)
+  (cond [ext (list "boundary" #f "an extension requiring rackmac/editor loaded")]
+        [(regexp-match? (regexp-quote boundary-message) why)
+         (list "boundary" #t "an extension requiring rackmac/editor is refused")]
+        [else (list "boundary" #f (format "refused for another reason: ~a" why))]))
 
 ;; pandoc by absolute path (a double-clicked app has no shell PATH).
 (define (check-pandoc)
@@ -89,7 +143,8 @@
 (define (smoke-checks frame files)
   (list (check-window frame) (check-files files) (check-init) (check-extensions)
         (check-pandoc) (check-markdown)
-        (check-getting-started)))
+        (check-getting-started) (check-builtins)
+        (check-boundary)))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! frame files [out (current-output-port)])
