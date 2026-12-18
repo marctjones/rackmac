@@ -15,7 +15,8 @@
          (only-in "../rackmac/patch.rkt" edit apply-edits!)
          "../rackmac/annotations.rkt" "../rackmac/lang-docling.rkt" "docling-page-util.rkt"
          (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "edit-group-refusal-~a" 'directory))
@@ -206,6 +207,26 @@
                       (let ([mb (messages-buffer)]) (buffer-substring 0 (buffer-length mb) mb))
                    "the Activity log names the filter")
   (check-equal? said '() "not in the status bar: the person did nothing wrong")
+  (close! b))
+
+;; ---- the engine's two callbacks (wave 5, MOVE) ---------------------------------------------------------
+;; The engine holds no editor: lang-plain-text.rkt hands it editor.rkt's `message` and `all-buffers` when the
+;; app's Languages load (this test has opened tabs, so they have). A refusal said by text-engine/document.rkt
+;; reaches the Activity log and the echo line, not Racket's default log, and a view's tab is found among the open ones.
+
+(test-case "document.rkt's message reaches the editor's Activity log; md-engine-inline's all-buffers sees the open tab"
+  (define b (tab "abc"))
+  (define before (buffer-substring 0 (buffer-length (messages-buffer)) (messages-buffer)))
+  (define said
+    (with-no-bangs
+     (lambda ()
+       (echoes-of (lambda () (call-with-edit-group (lambda () (replace-range! 3 3 "!" b)) b))))))
+  (check-equal? (text b) "abc" "the refused group changed nothing")
+  (define after (let ([mb (messages-buffer)]) (buffer-substring 0 (buffer-length mb) mb)))
+  (check-regexp-match #rx"No exclamation marks here[.]\n$" (substring after (string-length before))
+                      "the Activity log has the engine's line, added by this refusal")
+  (check-equal? said '("No exclamation marks here.") "and the echo line showed it")
+  (check-eq? (view-tab (send (buffer-document b) current-view)) b "all-buffers sees the open tab")
   (close! b))
 
 ;; ---- set-buffer-field-value! inside a group (#558, item 3) --------------------------------------------
