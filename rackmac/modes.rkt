@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Built-in modes. Every one uses the same public define-mode that user code gets.
-(require "mode.rkt" "keymap.rkt" "highlight.rkt" "md-style.rkt" "md-view.rkt" "md-links.rkt" "md-checkbox.rkt" "ui/layout.rkt"
-         "md-strike.rkt")   ; ~~strike~~ through the shared painter (strike.rkt)
+;; K0 (wave 3): these no longer name the old editor's modules. The old-editor Languages keep their
+;; names and their plain locals until R gives the names to the engine's Languages.
+(require "mode.rkt" "keymap.rkt" "ui/layout.rkt")
 (provide code-keymap markdown-key-pairs)
 
 (define-mode text-mode
@@ -26,7 +27,6 @@
   #:parent 'prog-mode
   #:files '("*.rkt" "*.rktl" "*.ss")             ; *.scrbl is Scribble's (lang-scribble.rkt)
   #:locals '((comment-start . ";"))
-  #:highlighter highlight-racket!
   #:doc "Racket source: syntax coloring and ; comments.")
 
 
@@ -51,16 +51,10 @@
         (cons "Alt-Down" 'move-section-down)))
 (define markdown-keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs))
 
-;; Two views of one document (md-view.rkt, #269): Formatted, styled from the Markdown parser and
-;; restyled per edit (md-style.rkt); Markdown Source, the regex coloring on the mono style.
+;; The engine's Markdown is lang-markdown-engine.rkt's; this name stays for R (wave 3).
 (define-mode markdown-mode
   #:label "Markdown (old editor)"
   #:parent 'text-mode
   #:files '("*.md" "*.markdown")
   #:keymap markdown-keymap
-  #:locals `((restyle-edit . ,markdown-edit!) (restyle-flush . ,markdown-flush!)
-             (link-at . ,markdown-link-at))                  ; ⌘-click and hover (#338)
-  #:highlighter markdown-highlight!
-  #:on-enable markdown-view-enable!
-  #:on-disable markdown-view-disable!
   #:doc "Markdown: headings, emphasis, code, links, lists and quotes are formatted as you type.")
