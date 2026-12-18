@@ -58,10 +58,9 @@
   (define attached (and (object-method-arity-includes? doc 'local-ref 2) (send doc local-ref 'document #f)))
   (if (and attached (object-method-arity-includes? attached 'text-replace! 3)) attached doc))
 
-;; Why d would refuse the patch, or #f: the engine document's own answer; for a text%, a read-only
-;; reason or a lock (text% would drop the edits without a word).
+;; Why d would refuse the patch, or #f: the engine document's own answer; a document without one
+;; may still say why it is read-only.
 (define (edit-refusal d)
   (cond
     [(object-method-arity-includes? d 'edit-refusal 0) (send d edit-refusal)]
-    [else (or (and (object-method-arity-includes? d 'read-only-reason 0) (send d read-only-reason))
-              (and (object-method-arity-includes? d 'is-locked? 0) (send d is-locked?)))]))
+    [else (and (object-method-arity-includes? d 'read-only-reason 0) (send d read-only-reason))]))

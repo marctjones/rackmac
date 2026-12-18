@@ -1,14 +1,14 @@
 #lang racket/base
-;; Benchmarks of rackmac-text against racket/gui's text% for TEXT-ENGINE-DESIGN §6's files: a
-;; 100 MB file of short lines, one 5 MB line, typing at the end of the large file. Run by hand; not
-;; built or tested with the package (info.rkt omits bench/), since text% needs racket/gui.
+;; Benchmarks of rackmac-text for TEXT-ENGINE-DESIGN §6's files: a 100 MB file of short lines, one 5 MB
+;; line, typing at the end of the large file. Run by hand; not built or tested with the package
+;; (info.rkt omits bench/). The old editor's baseline arm went with it (wave 3); rackmac-text stays
+;; free of racket/gui.
 ;;
 ;;   racket bench.rkt gen DIR                    write the files into DIR (never commit them)
-;;   racket bench.rkt run ENGINE FILE [CHUNK]    ENGINE: rope, state or text%; prints one result
+;;   racket bench.rkt run ENGINE FILE [CHUNK]    ENGINE: rope or state; prints one result
 ;;
 ;; rope is layer 1 alone; state is a whole editor-state with the history extension, each keystroke
-;; a transaction through apply-transaction (what Phase 3's typing will cost); text% is a bare text%
-;; with an undo history of 100, as an editor would have, and no display.
+;; a transaction through apply-transaction (what Phase 3's typing will cost).
 (require racket/file racket/list racket/format racket/path "../main.rkt")
 
 (define (gen dir)
@@ -39,8 +39,6 @@
 
 ;; Each engine: load, length, line count, position->line, line->start, insert-at-end.
 (define (run engine file chunk)
-  ;; racket/gui is loaded before the baseline, so text%'s memory is the document's, not the library's.
-  (when (equal? engine "text%") (dynamic-require 'racket/gui/base 'text%) (dynamic-send (new* (dynamic-require 'racket/gui/base 'text%)) 'last-position))
   (define m0 (mem))
   (define rng (make-pseudo-random-generator))
   (parameterize ([current-pseudo-random-generator rng]) (random-seed 7))
@@ -48,7 +46,6 @@
     (case engine
       [("rope" "state")
        (parameterize ([text-chunk-max chunk]) (rope-engine engine file))]
-      [("text%") (text%-engine file)]
       [else (error 'bench "no engine ~a" engine)]))
   (define-values (doc load-ms) (ms load))
   (define m1 (mem))
@@ -90,23 +87,6 @@
                (apply-transaction s (make-transaction s #:changes (list (list n n str))
                                                       #:annotations (list (cons user-event-annotation 'typing)
                                                                           (cons time-annotation (- (current-inexact-milliseconds) t-start)))))))]))
-
-(define (text%-engine file)
-  (define text% (dynamic-require 'racket/gui/base 'text%))
-  (define (send* o m . args) (apply dynamic-send o m args))
-  (values (lambda ()
-            (define t (new* text%))
-            (send* t 'set-max-undo-history 100)
-            (send* t 'insert (file->string file))
-            t)
-          (lambda (t) (send* t 'last-position))
-          (lambda (t) (add1 (send* t 'last-line)))
-          (lambda (t p) (send* t 'position-line p))
-          (lambda (t l) (send* t 'line-start-position (sub1 l)))
-          (lambda (t s) (send* t 'insert s (send* t 'last-position)) t)))
-(define (new* cls) ((dynamic-require 'racket/class 'make-object) cls))
-;; Looked up once: a lookup per call would be most of what a call costs.
-(define dynamic-send (let ([f #f]) (lambda (o m . args) (unless f (set! f (dynamic-require 'racket/class 'dynamic-send))) (apply f o m args))))
 
 (module+ main
   (define args (current-command-line-arguments))
