@@ -16,7 +16,8 @@
          "../rackmac/md-lists.rkt" "../rackmac/md-tables.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-toolbar.rkt" "../rackmac/outline-structure.rkt"
          racket/list (only-in "../rackmac/toolbar.rkt" toolbar-items-for toolbar-item-command)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "md-engine-~a" 'directory))
@@ -45,6 +46,8 @@
 (define (modified? b) (send (doc b) is-modified?))
 (define (pos-of b needle) (caar (regexp-match-positions (regexp-quote needle) (text b))))
 (define (end-of b) (buffer-length b))
+;; Insert Link's caret-in-the-URL behaviour is Markdown Source's (Formatted asks for the address: md-format-test)
+(define (source-note text) (define b (note text)) (set-markdown-view! b 'source) b)
 
 ;; Keys go to the engine's view, which hands Return, Tab and the shortcuts to the tab's keymaps; the
 ;; command runs once the key's callback returns (text-engine/document.rkt's route-key), so pump.
@@ -376,19 +379,19 @@
   (check-equal? (text b3) "~~oops~~"))
 
 (test-case "format: Insert Link wraps the selection, or makes an empty link, the cursor in the URL"
-  (define b (note "see the docs"))
+  (define b (source-note "see the docs"))
   (sel! b 8 12)
   (run-command 'insert-link)
   (check-equal? (text b) "see the [docs]()")
   (check-equal? (sel b) '(15 . 15))
-  (define b2 (note "x"))
+  (define b2 (source-note "x"))
   (sel! b2 0)
   (run-command 'insert-link)
   (check-equal? (text b2) "[]()x")
   (check-equal? (sel b2) '(3 . 3)))
 
 (test-case "format: Insert Link on a link selects its URL, its empty URL, an autolink's URL, a reference's label"
-  (define b (note "see [the docs](https://example.com/a) now"))
+  (define b (source-note "see [the docs](https://example.com/a) now"))
   (sel! b 7)
   (run-command 'insert-link)
   (check-equal? (text b) "see [the docs](https://example.com/a) now")
@@ -398,18 +401,18 @@
   (sel! b 5 13)                   ; the link's text selected
   (run-command 'insert-link)
   (check-equal? (sel b) '(15 . 36))
-  (define b2 (note "a [x]() b"))
+  (define b2 (source-note "a [x]() b"))
   (sel! b2 3)
   (run-command 'insert-link)
   (check-equal? (sel b2) '(6 . 6))
-  (define b3 (note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
+  (define b3 (source-note "go <https://x.org> or [site][ref]\n\n[ref]: https://y.org"))
   (sel! b3 6)
   (run-command 'insert-link)
   (check-equal? (sel b3) '(4 . 17))
   (sel! b3 24)
   (run-command 'insert-link)
   (check-equal? (sel b3) '(29 . 32))
-  (define b4 (note "[a](/u) b"))
+  (define b4 (source-note "[a](/u) b"))
   (sel! b4 8 9)
   (run-command 'insert-link)
   (check-equal? (text b4) "[a](/u) [b]()"))

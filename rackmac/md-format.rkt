@@ -8,10 +8,11 @@
 ;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!). They read and edit
 ;; the note through rackmac/api (md-doc.rkt), so they work on a note in the
 ;; text engine (G3; markdown-text-editable?).
-(require racket/class "buffer-api.rkt"
+(require racket/class "buffer-api.rkt" (only-in racket/gui/base get-text-from-user)
          racket/string
          "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "document-kind.rkt" "frame.rkt"
-         "md-heading-state.rkt" "../rackmac-markdown/main.rkt")
+         "md-heading-state.rkt" (only-in "md-view.rkt" markdown-view) "../rackmac-markdown/main.rkt")
+(provide md-link-prompt)
 
 ;; ---- inline: bold, italic, inline code, strikethrough -----------------------------------------
 
@@ -97,14 +98,73 @@
     [(tok 'link-label) => (lambda (t) (cons (add1 (token-start t)) (sub1 (token-end t))))]
     [else (cons (inline-start l) (inline-end l))]))
 
+
+;; Formatted hides a link's URL, so there Insert Link asks for the address, as Word does: the
+;; current one (or "") is offered; the answer is a string, "" to remove the link, or #f to leave
+;; it. A parameter so tests answer it.
+(define md-link-prompt
+  (make-parameter (lambda (current) (get-text-from-user "Insert Link" "Address:" #f (or current "")))))
+
+;; The range of a link's visible text.
+(define (link-text-range l)
+  (define kids (link-children l))
+  (cond
+    [(pair? kids) (cons (inline-start (car kids)) (inline-end (car (reverse kids))))]
+    [(eq? (link-kind l) 'autolink) (link-edit-range l)]
+    [else (cons (add1 (inline-start l)) (add1 (inline-start l)))]))
+
+;; Insert Link in Formatted: on a link, a new address replaces its URL ("" unwraps it to its text);
+;; with a selection, the selection becomes the link's text; at a bare caret, the address is both.
+;; The caret goes after the link. One undo step.
+(define (formatted-insert-link! b s e)
+  (define doc (current-md-document b))
+  (define l (link-around doc s e))
+  (define (txt r) (buffer-substring (car r) (cdr r) b))
+  (cond
+    [l
+     (define dest (link-edit-range l))
+     (define kind (link-kind l))
+     (define inline-dest? (for/or ([t (in-list (inline-tokens l))]) (memq (token-role t) '(link-dest link-dest-open))))
+     (define text-r (link-text-range l))
+     (define current (if (or inline-dest? (eq? kind 'autolink)) (txt dest) #f))
+     (define answer ((md-link-prompt) current))
+     (when answer
+       (define url (string-trim answer))
+       (define label (txt text-r))
+       (define-values (edits end)
+         (cond
+           [(string=? url "")                                   ; remove the link, keep its text
+            (values (list (edit (inline-start l) (inline-end l) label)) (+ (inline-start l) (string-length label)))]
+           [inline-dest?
+            (values (list (edit (car dest) (cdr dest) url)) (+ (inline-end l) (- (string-length url) (- (cdr dest) (car dest)))))]
+           [else
+            (define new (string-append "[" label "](" url ")"))
+            (values (list (edit (inline-start l) (inline-end l) new)) (+ (inline-start l) (string-length new)))]))
+       (apply-md-edits! b edits)
+       (set-buffer-selection! end end b))]
+    [else
+     (define answer ((md-link-prompt) ""))
+     (define url (and answer (string-trim answer)))
+     (when (and url (not (string=? url "")))
+       (define label (if (= s e) url (buffer-substring s e b)))
+       (define new (string-append "[" label "](" url ")"))
+       (apply-md-edits! b (list (edit s e new)))
+       (define end (+ s (string-length new)))
+       (set-buffer-selection! end end b))]))
+
 (define-command (insert-link)
   #:title "Insert Link…" #:menu "Format" #:menu-order 20 #:icon "link" #:keys ("Mod-k")
   #:aliases ("insert link" "hyperlink" "link" "edit link")
-  #:help "Wrap the selection as a Markdown link, with the cursor in the URL; on a link, select its URL."
+  #:help "Make the selection a link, asking for its address (in Formatted); on a link, change its address. In Markdown Source, wrap the selection with the cursor in the URL."
   #:when formattable?
   (define b (current-buffer))
   (when (inline-formatter b) ((inline-formatter b) b 'link))
-  (when (and (markdown-text? b) (not (inline-formatter b)))
+  (when (and (markdown-text? b) (not (inline-formatter b)) (eq? (markdown-view b) 'formatted)
+             (memq (send b get-mode) '(markdown-engine-mode)))
+    (define-values (s e) (selection-range b))
+    (formatted-insert-link! b s e))
+  (when (and (markdown-text? b) (not (inline-formatter b))
+             (not (and (eq? (markdown-view b) 'formatted) (memq (send b get-mode) '(markdown-engine-mode)))))
     (define-values (s e) (selection-range b))
     (define l (link-around (current-md-document b) s e))
     (cond
