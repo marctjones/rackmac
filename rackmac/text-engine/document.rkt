@@ -29,7 +29,7 @@
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
          (only-in "../theme.rkt" prose-face mono-face font-size)
          (only-in "../ui/tokens.rkt" current-appearance set-appearance!)
-         (only-in "../input.rkt" event->key)
+         (only-in "../event-key.rkt" event->key)
          (only-in "../keymap.rkt" lookup-key)
          (only-in "../command.rkt" find-command command-enabled? run-command/safe))
 (provide engine-document% engine-document-of make-engine-state engine-view-font

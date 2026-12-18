@@ -18,7 +18,8 @@
 ;;             docx-lib.rkt. Libraries a person could use without Rackmac: the same GUI rule as `text`.
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
-;;   engine    rackmac/text-engine/ without its format modules, plus ui/gfx.rkt and ui/tokens.rkt.
+;;   engine    rackmac/text-engine/ without its format modules, plus ui/gfx.rkt and ui/tokens.rkt, theme.rkt
+;;             (the faces and size), ui/icons.rkt and ui/controls/ (the own-drawn controls).
 ;;             The canvas, layout, marks and structure: may use text, libs, pure; nothing of the app.
 ;;   shell     the editor's own state and registries that formats and features register into
 ;;             (editor, buffer, buffer-api, modes, document-kind, status, toolbar, input ...). Not in
@@ -173,8 +174,8 @@
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
         (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt")
-        (layer 'shell    4 "editor, buffer, registries, document-kind, input: what formats and features register into")
+        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/")
+        (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
         (layer 'ext      7 "rackmac/ext/: may require only api.rkt and lang/*")))
@@ -187,7 +188,13 @@
 (define shell-modules
   '("rackmac/editor.rkt" "rackmac/buffer.rkt" "rackmac/buffer-caret.rkt" "rackmac/buffer-api.rkt"
     "rackmac/extension-marks.rkt" "rackmac/modes.rkt" "rackmac/document-kind.rkt" "rackmac/status.rkt"
-    "rackmac/toolbar.rkt" "rackmac/input.rkt"))
+    "rackmac/toolbar.rkt" "rackmac/input.rkt"
+    "rackmac/menu-registry.rkt"
+    ;; the Comments model and the headings capability: services the formats register into (SEAMS)
+    "rackmac/annotations.rkt" "rackmac/headings.rkt"
+    ;; the picker, the one modal chooser a format may open (docx-banner's Show Details), and what it is made of:
+    ;; it requires nothing above the shell (the controls are engine, editor.rkt is shell)
+    "rackmac/picker.rkt" "rackmac/fuzzy.rkt" "rackmac/projection.rkt" "rackmac/ui/projection-copy.rkt"))
 
 ;; text-engine/ files that are a file format, not the engine. MOVE (wave 5) took docling-*, csv-structure and
 ;; code-* out (to rackmac/, rackmac/table/ and rackmac/code/); the pattern keeps them out. The four
@@ -202,6 +209,13 @@
   (and (engine-format? rel)
        "file-format code in text-engine/ (the engine holds no format)"))
 
+;; The editor's faces and size (theme.rkt) and the icons the controls draw (ui/icons.rkt) sit in the engine
+;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, ui/gfx.rkt and
+;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/,
+;; docs/TEXT-ENGINE-DESIGN.md §8) read the faces and the icons; a format's banner may use the controls
+;; (SEAMS, wave 5).
+(define engine-chrome '("rackmac/theme.rkt" "rackmac/ui/icons.rkt"))
+
 ;; The layer a module belongs to, by its path relative to the checkout (a string). The first rule that
 ;; matches decides; a module nothing matches is a feature.
 (define (layer-of rel)
@@ -212,6 +226,8 @@
     [(member rel '("rackmac/markdown-lib.rkt" "rackmac/docx-lib.rkt")) 'libs]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
     [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
+    [(member rel engine-chrome) 'engine]
+    [(regexp-match? #rx"^rackmac/ui/controls/" rel) 'engine]
     [(or (member rel pure-support) (member rel (labelled-set))) 'pure]
     [(member rel shell-modules) 'shell]
     [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|code|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]
