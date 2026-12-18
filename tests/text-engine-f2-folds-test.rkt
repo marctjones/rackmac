@@ -11,7 +11,8 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt" "../rackmac/command.rkt"
-         (only-in "../rackmac/md-fold.rkt")   ; the View menu's commands, which fold in the engine too
+         (only-in "../rackmac/md-fold.rkt")
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!)   ; the View menu's commands, which fold in the engine too
          "../rackmac/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-folds.rkt"
@@ -508,6 +509,40 @@
   (check-false (send d can-undo?))
   (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!)
+  (kill-buffer! b))
+
+;; ---- the Source view (tests/fold-test.rkt and tests/front-matter-fold-test.rkt, the Source-view cases) ----
+
+;; A case kept for an engine gap: it compiles (so a rename is caught) but does not run, and says so.
+(define-syntax-rule (gap-test-case name gap body ...)
+  (begin (void (lambda () body ...))
+         (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
+
+(test-case "the Source view keeps the text, is not an edit, and Formatted brings the note back"
+  (define-values (b d) (note fsource))
+  (set-current-buffer! b)
+  (send d set-position (car (at-text "needle" fsource)))
+  (collapse-section! d)
+  (set-markdown-view! b 'source)
+  (check-equal? (text-of d) fsource "the text is the source")
+  (check-false (send d is-modified?))
+  (set-markdown-view! b 'formatted)
+  (check-equal? (length (folds d)) 1 "the fold is still there")
+  (check-equal? (text-of d) fsource)
+  (kill-buffer! b))
+
+;; ENGINE GAP: md-engine-folds.rkt's folds and front-matter summary are drawn in the Source view too (the old
+;; editor's Source view showed everything). Whether the engine should hide them there is the owner's call.
+(gap-test-case "the Source view shows everything: nothing replaced, no fold to make"
+               "folds and the front-matter summary stay in the engine's Source view"
+  (define-values (b d) (note fsource))
+  (set-current-buffer! b)
+  (send d set-position (car (at-text "needle" fsource)))
+  (collapse-section! d)
+  (set-markdown-view! b 'source)
+  (define-values (units specs) (state-replaces (state d)))
+  (check-equal? (vector-length units) 0 "nothing is replaced in the Source view")
+  (check-false (collapse-section! d) "no folds in the Source view")
   (kill-buffer! b))
 
 (setting-set! 'text-engine-markdown #f #:save? #f)
