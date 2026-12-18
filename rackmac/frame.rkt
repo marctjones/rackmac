@@ -19,7 +19,7 @@
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
          register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
          main-document-view main-change-banner
-         split-view! close-pane! main-panes set-drop-pointer!)
+         split-view! close-pane! main-panes set-drop-pointer! select-main-frame! close-main-frame!)
 
 (define frame #f)
 (define (main-frame) frame)
@@ -252,8 +252,11 @@
   (class frame%
     (super-new)
     (send this accept-drop-files #t)
-    ;; Closing goes through the `quit` command so unsaved buffers are handled in one place.
-    (define/augment (can-close?) (run-command/safe 'quit) #f)
+    ;; Closing the last window goes through the `quit` command so unsaved buffers are handled in one
+    ;; place; closing one of several closes that window alone (the tabs stay open in the others).
+    (define/augment (can-close?)
+      (if (pair? (remq (window-of this) windows)) (close-main-frame! this) (run-command/safe 'quit))
+      #f)
     ;; #411: a file dropped on the open note's editor canvas may become a link there instead (the
     ;; handler, registered by rackmac/library/drop-link.rkt, returns #t when it inserted one);
     ;; anywhere else -- the tabs, the start screen -- it opens, as ever.
@@ -265,7 +268,7 @@
     ;; #254: the system appearance may have changed while we were in the background.
     (define/override (on-activate on?)
       (super on-activate on?)
-      (when on? (run-hook 'window-activated)))))
+      (when on? (select-main-frame! this) (run-hook 'window-activated)))))
 
 ;; How a view's right-click menu is shown: (canvas menu x y) -> any. Tests replace it, so nothing
 ;; pops up in them. A plain variable, as text-engine/view.rkt's context handler is.
@@ -282,6 +285,7 @@
     (define/override (on-char ev) (dispatch-key-event (current-buffer) ev))))
 
 (define (make-main-frame)
+  (begin-window!)
   (set! frame (new main-frame% [label "Rackmac"] [width 1100] [height 760]))
   (set-ui-parent! frame)
   (set! menu-bar (new menu-bar% [parent frame]))
@@ -315,59 +319,63 @@
     (set! right-slot panel)
     (set! show-right-slot? (and shown? #t)))
   (build-status-bar!)
+  (end-window!)
 
-  (add-hook! 'buffers-changed refresh-tabs!)
-  (add-hook! 'buffers-changed release-closed-views!)
-  (add-hook! 'buffers-changed recompute-start-screen!)
-  (add-hook! 'current-buffer-changed
-             (lambda (b)
-               (when (and (send b is-shown?) (not (placeholder-buffer? b))) (set! forced-start-screen? #f))
-               (recompute-start-screen!)))
-  (add-hook! 'external-change-changed (lambda (b) (refresh-change-banner!)))
-  (add-hook! 'current-buffer-changed (lambda (b) (refresh-change-banner!)))
-  (add-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
-  (add-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
-  (add-hook! 'status-changed (lambda () (send status-bar refresh)))
-  (add-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
-  (add-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
-  (add-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
-  ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
-  ;; 'text-changed but not 'status-changed; the word count still needs a repaint.
-  (add-hook! 'text-changed (lambda (b) (send status-bar refresh)))
-  (add-hook! 'echo (lambda (s) (send status-bar set-message! s) (send status-bar refresh)))
-  (add-hook! 'command-registered (lambda (n) (rebuild-menus!)))
-  ;; #335: a top menu can come and go with the current document's Language ("Format" for
-  ;; prose); rebuilding on every switch is what a mode-scoped menu costs, same as the toolbar. The
-  ;; start screen coming or going rebuilds too (recompute-start-screen!, hooked above, which runs on
-  ;; every switch of tab). Which items are lit is not decided here but each time a menu opens
-  ;; (demand-callback), so only the shape of the bar -- its menus and kind-scoped groups -- needs
-  ;; these hooks. A toggle that changes the kind's view (Formatted/Source, Reading/Structure/JSON)
-  ;; or a tab turning read-only runs one of them, or a command (after-command); a window coming back
-  ;; to the front checks too, in case a file changed under it. Focus moving into a list changes no
-  ;; shape (Save, Copy and Find are re-asked at the next open), so it has no hook.
-  (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
-  (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
-    (add-hook! h (lambda _ (refresh-menu-shape!))))
-  (add-hook! 'focus-editor focus-editor!)
-  (add-hook! 'theme-changed
-             (lambda () (send canvas set-canvas-background (canvas-background))
-                        (send canvas refresh)
-                        (send status-bar refresh)))
+  ;; Once, for every window: each acts on the current one (the module's variables).
+  (unless hooks-added?
+    (set! hooks-added? #t)
+    (add-hook! 'buffers-changed refresh-tabs!)
+    (add-hook! 'buffers-changed release-closed-views!)
+    (add-hook! 'buffers-changed recompute-start-screen!)
+    (add-hook! 'current-buffer-changed
+               (lambda (b)
+                 (when (and (send b is-shown?) (not (placeholder-buffer? b))) (set! forced-start-screen? #f))
+                 (recompute-start-screen!)))
+    (add-hook! 'external-change-changed (lambda (b) (refresh-change-banner!)))
+    (add-hook! 'current-buffer-changed (lambda (b) (refresh-change-banner!)))
+    (add-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
+    (add-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
+    (add-hook! 'status-changed (lambda () (send status-bar refresh)))
+    (add-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
+    (add-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
+    (add-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
+    ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
+    ;; 'text-changed but not 'status-changed; the word count still needs a repaint.
+    (add-hook! 'text-changed (lambda (b) (send status-bar refresh)))
+    (add-hook! 'echo (lambda (s) (send status-bar set-message! s) (send status-bar refresh)))
+    (add-hook! 'command-registered (lambda (n) (rebuild-menus!)))
+    ;; #335: a top menu can come and go with the current document's Language ("Format" for
+    ;; prose); rebuilding on every switch is what a mode-scoped menu costs, same as the toolbar. The
+    ;; start screen coming or going rebuilds too (recompute-start-screen!, hooked above, which runs on
+    ;; every switch of tab). Which items are lit is not decided here but each time a menu opens
+    ;; (demand-callback), so only the shape of the bar -- its menus and kind-scoped groups -- needs
+    ;; these hooks. A toggle that changes the kind's view (Formatted/Source, Reading/Structure/JSON)
+    ;; or a tab turning read-only runs one of them, or a command (after-command); a window coming back
+    ;; to the front checks too, in case a file changed under it. Focus moving into a list changes no
+    ;; shape (Save, Copy and Find are re-asked at the next open), so it has no hook.
+    (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
+    (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+      (add-hook! h (lambda _ (refresh-menu-shape!))))
+    (add-hook! 'focus-editor focus-editor!)
+    (add-hook! 'theme-changed
+               (lambda () (send canvas set-canvas-background (canvas-background))
+                          (send canvas refresh)
+                          (send status-bar refresh)))
 
-  (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
-  ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
-  (add-hook! 'theme-changed (lambda () (send toolbar rebuild!)))
-  ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
-  ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
-  ;; buttons are re-asked when the keyboard moves between the document and a list.
-  (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
-    (add-hook! h (lambda _ (send toolbar ensure-mode!))))
-  (add-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
-  (add-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
-  (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
-  (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
-            read-only-changed markdown-view-changed window-activated)])
-    (add-hook! h (lambda _ (send toolbar refresh-enabled!))))
+    (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
+    ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
+    (add-hook! 'theme-changed (lambda () (send toolbar rebuild!)))
+    ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
+    ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
+    ;; buttons are re-asked when the keyboard moves between the document and a list.
+    (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+      (add-hook! h (lambda _ (send toolbar ensure-mode!))))
+    (add-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
+    (add-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
+    (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
+    (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
+              read-only-changed markdown-view-changed window-activated)])
+      (add-hook! h (lambda _ (send toolbar refresh-enabled!)))))
 
   (send toolbar rebuild!)
   (refresh-tabs!)
@@ -383,40 +391,143 @@
   (define split (hash-ref splits doc #f))
   (send tabs change-children (lambda (cs) (list (or (and split (car split)) view canvas))))
   (update-title!)
+  ;; with several windows, the document's active view may be another window's: this one's takes over
+  (when (and view (object-method-arity-includes? doc 'set-active-view! 1)
+             (not (memq (send doc current-view) (if split (send (car split) get-children) (list view)))))
+    (send doc set-active-view! view))
   (cond [view (send doc take-focus!)]
         [else (send canvas set-canvas-background (canvas-background))
               (send canvas focus)]))
 
 ;; ---- document views -----------------------------------------------------------
-;; One view per document, made the first time its tab shows and kept while the tab is open (a
-;; native view is costly to rebuild on every tab switch); released when the tab closes, since
-;; hiding frees nothing native (docs/spikes/docx-view.md, item 7).
-(define views (make-hasheq))          ; document -> (cons buffer view)
+;; One view per document and window, made the first time its tab shows there and kept while the tab
+;; is open (a native view is costly to rebuild on every tab switch); released when the tab or the
+;; window closes, since hiding frees nothing native (docs/spikes/docx-view.md, item 7). A document
+;; that keeps several views (the engine's) has one in each window that shows it; one that keeps a
+;; single view (a table, a .docx, a panel) moves it to the window that shows it.
+(define views (make-hasheq))          ; document -> (cons buffer view), the current window's
 (define shown-view #f)
 (define (main-document-view) shown-view)
-;; A view made for another main frame (a second make-main-frame: tests) is released and made again
-;; here: a view's parent is fixed when it is made.
+(define (multi-view? doc) (object-method-arity-includes? doc 'release-one-view! 1))
 (define (view-for! b doc)
-  (define had (hash-ref views doc #f))
-  (when (and had (not (eq? (send (cdr had) get-parent) tabs)))
-    (hash-remove! views doc)
-    (send doc release-view!))
   (cdr (or (hash-ref views doc #f)
-           (let ([v (cons b (send doc make-view tabs))])
-             (hash-set! views doc v)
-             v))))
+           (begin
+             (unless (multi-view? doc) (take-only-view! doc))
+             (let ([v (cons b (send doc make-view tabs))])
+               (hash-set! views doc v)
+               v)))))
+;; A single-view document about to be shown here: the other windows let its view go.
+(define (take-only-view! doc)
+  (for ([w (in-list (other-windows))])
+    (define had (hash-ref (hash-ref w 'views) doc #f))
+    (when had (drop-view! w doc (cdr had)))))
+;; Window w (a record, below) lets doc's view v go: out of its panel and its tables, released.
+;; Returns whether w was showing it; a window not current then shows its blank canvas.
+(define (drop-view! w doc v)
+  (define split (hash-ref (hash-ref w 'splits) doc #f))
+  (hash-remove! (hash-ref w 'views) doc)
+  (hash-remove! (hash-ref w 'splits) doc)
+  (define gone (if split (list v (car split)) (list v)))
+  (send (hash-ref w 'tabs) change-children (lambda (cs) (filter (lambda (c) (not (memq c gone))) cs)))
+  (release-one! doc v)
+  (when split (release-one! doc (cdr split)))
+  (define was-shown? (and (memq (hash-ref w 'shown-view) (if split (cons (cdr split) gone) gone)) #t))
+  (when was-shown?
+    (hash-set! w 'shown-view #f)
+    (unless (eq? w current-window)
+      (send (hash-ref w 'tabs) change-children (lambda (cs) (list (hash-ref w 'canvas))))))
+  was-shown?)
+(define (release-one! doc v)
+  (cond
+    [(multi-view? doc)
+     ;; refused while an edit group is open: the view goes once it closes
+     (unless (send doc release-one-view! v)
+       (when (memq v (send doc get-views))
+         (queue-callback (lambda () (release-one! doc v)) #f)))]
+    [(or (not (object-method-arity-includes? doc 'current-view 0)) (eq? (send doc current-view) v))
+     (send doc release-view!)]))
 (define (release-closed-views!)
-  (define open (all-buffers))
-  (for ([(doc b+v) (in-hash (hash-copy views))])
-    (unless (and (memq (car b+v) open) (eq? (buffer-document (car b+v)) doc))
-      (hash-remove! views doc)
-      (define was-shown? (eq? shown-view (cdr b+v)))
-      (define split (hash-ref splits doc #f))
-      (hash-remove! splits doc)
-      (send tabs change-children (lambda (cs) (remq (cdr b+v) (if split (remq (car split) cs) cs))))
-      (send doc release-view!)
-      ;; a reloaded tab has a new document: show its view in place of the old one
-      (when was-shown? (set! shown-view #f) (show-buffer! (current-buffer))))))
+  (when current-window
+    (define open (all-buffers))
+    (save-window! current-window)
+    (define reshow?
+      (for*/fold ([reshow? #f]) ([w (in-list windows)]
+                                 [(doc b+v) (in-hash (hash-copy (hash-ref w 'views)))])
+        (if (and (memq (car b+v) open) (eq? (buffer-document (car b+v)) doc))
+            reshow?
+            (or (and (drop-view! w doc (cdr b+v)) (eq? w current-window)) reshow?))))
+    (load-window! current-window)
+    ;; a reloaded tab has a new document: show its view in place of the old one
+    (when reshow? (show-buffer! (current-buffer)))))
+
+;; ---- main windows ----------------------------------------------------------------
+;; Each main window has its own widgets, views and splits. The module's variables hold the current
+;; window's (the one made or brought forward last); the others' wait in their records (hasheq: a
+;; variable's name -> its value), and select-main-frame! swaps them in, which a window's activation
+;; runs. The app makes one window; tests make several.
+(define-syntax-rule (define-window-state save! load! id ...)
+  (begin (define (save! w) (hash-set! w 'id id) ...)
+         (define (load! w) (set! id (hash-ref w 'id)) ...)))
+(define-window-state save-window! load-window!
+  frame menu-bar toolbar show-toolbar? show-find? body sidebar show-sidebar? right-slot show-right-slot?
+  change-banner show-change-banner? tabs canvas status-bar find-bar tab-buffers start-panel
+  show-start-screen? forced-start-screen? views shown-view splits built-shape menu-items menu-objects)
+(define windows '())          ; the open windows' records, the current one first
+(define current-window #f)
+(define hooks-added? #f)
+(define (window-of f) (for/first ([w (in-list windows)] #:when (eq? (hash-ref w 'frame) f)) w))
+(define (other-windows) (remq current-window windows))
+
+;; Before make-main-frame builds a window: the current one is put away, and the new one starts with
+;; nothing of its own. After: its record is made, and it is the current window.
+(define (begin-window!)
+  (when current-window (save-window! current-window))
+  (set! views (make-hasheq)) (set! splits (make-hasheq)) (set! shown-view #f)
+  (set! menu-items (make-hasheq)) (set! menu-objects (make-hash)) (set! built-shape #f)
+  (set! tab-buffers '()) (set! show-change-banner? #f) (set! show-find? #f)
+  (set! show-start-screen? #f) (set! forced-start-screen? #f)
+  (set! sidebar #f) (set! show-sidebar? #f) (set! right-slot #f) (set! show-right-slot? #f))
+(define (end-window!)
+  (define w (make-hasheq))
+  (save-window! w)
+  (set! windows (cons w windows))
+  (set! current-window w))
+
+;; Window f becomes the current one: its own views show the current tab, and its tab strip, menus,
+;; toolbar and status bar catch up.
+(define (select-main-frame! f)
+  (define w (window-of f))
+  (when (and w (not (eq? w current-window)))
+    (when current-window (save-window! current-window))
+    (enter-window! w)))
+(define (enter-window! w)
+  (set! windows (cons w (remq w windows)))
+  (set! current-window w)
+  (load-window! w)
+  (set-ui-parent! frame)
+  (refresh-tabs!)
+  (show-buffer! (current-buffer))
+  (refresh-change-banner!)
+  (recompute-start-screen!)
+  (send toolbar ensure-mode!)
+  (send status-bar refresh))
+
+;; Window f closes: its views are released (another window's of the same tab stay), it is hidden, and
+;; when it was the current one the window before it becomes current. The tabs stay open.
+(define (close-main-frame! f)
+  (define w (window-of f))
+  (when w
+    (define was-current? (eq? w current-window))
+    (when was-current? (save-window! w))
+    (for ([(doc b+v) (in-hash (hash-copy (hash-ref w 'views)))])
+      (drop-view! w doc (cdr b+v)))
+    (set! windows (remq w windows))
+    (send f show #f)
+    (when was-current?
+      (set! current-window #f)
+      (if (pair? windows)
+          (enter-window! (car windows))
+          (load-window! w)))))   ; no window left: the variables keep the closed one's, with no views
 
 ;; ---- splits (E2, TEXT-ENGINE-DESIGN §5.1) --------------------------------------
 ;; View > Split shows the current document twice, one pane above the other, in a panel that takes
@@ -466,7 +577,8 @@
     [(send doc in-edit-group?) (message "A pane can't be closed while an edit is under way.")]
     [else
      (define box (car split))
-     (define closing (send doc current-view))
+     ;; the pane last used here (the document's active view may be another window's)
+     (define closing (let ([cv (send doc current-view)]) (if (memq cv (send box get-children)) cv (cdr split))))
      (define keep (for/first ([v (in-list (send box get-children))] #:unless (eq? v closing)) v))
      (send doc release-one-view! closing)
      (hash-remove! splits doc)
