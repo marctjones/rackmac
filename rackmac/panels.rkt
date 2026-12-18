@@ -56,8 +56,11 @@
   (send v dispose!))
 
 (define shown '())          ; names of the panels asked for, in the order asked
+;; Each main window has its own slot and views (frame.rkt): these are the current window's, and
+;; `slots` keeps every window's, by its right slot, for when it is current again.
 (define slot #f)            ; the slot's inner column, once the window exists
 (define views (make-hasheq)) ; name -> panel-view%
+(define slots (make-ephemeron-hasheq)) ; a window's right slot (main-right-slot) -> (cons slot views)
 
 (define (panel-shown? name)
   (define p (find-panel name))
@@ -109,9 +112,17 @@
                       [min-width right-slot-width] [stretchable-width #f]))
    (define rule (new slot-rule% [parent outer]))
    (set! slot (new vertical-panel% [parent outer] [spacing 0] [border 0]))
-   (for ([v (in-hash-values views)]) (send v dispose!))    ; a previous window's views
-   (hash-clear! views)
+   (set! views (make-hasheq))                               ; a new window: its own views
+   (hash-set! slots outer (cons slot views))
    (add-hook! 'theme-changed (lambda () (send rule refresh)))
    (values outer (pair? (sync-views!)))))
 
 (add-hook! 'panels-changed rebuild!)
+;; Another window became current: its own slot and views, brought up to the panels asked for now.
+(add-hook! 'main-window-changed
+           (lambda ()
+             (define st (hash-ref slots (main-right-slot) #f))
+             (when st
+               (set! slot (car st))
+               (set! views (cdr st))
+               (rebuild!))))
