@@ -8,7 +8,8 @@
 (require rackunit racket/class racket/file racket/list racket/string
          "../rackmac/read-only-status.rkt" "../rackmac/status.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt"
-         (only-in "../rackmac/lang-table.rkt")             ; a .csv that is a workbook opens read-only
+         racket/runtime-path
+         (only-in "../rackmac/lang-docling.rkt")           ; a newer Docling schema opens read-only
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define (segment) (findf (lambda (s) (eq? (status-segment-name s) 'read-only)) (status-segments)))
@@ -17,25 +18,26 @@
 (define (activity) (buffer-string (messages-buffer)))
 
 (define dir (make-temporary-file "rackmac-read-only~a" 'directory))
+(define-runtime-path docling-fixture "data/docling/docx_comments.docx.json")
 
 (test-case "a read-only tab: the indicator shows, its hint is the reason, and opening says it once"
-  ;; a binary file opens no tab now (wave 3, K); an Excel workbook named .csv opens on the engine, as
-  ;; text, read-only with a reason its codec gives while the file opens (K2 review, finding 7)
-  (define p (build-path dir "book.csv"))
-  (call-with-output-file p (lambda (o) (write-bytes #"PK\3\4\24\0\0\0xl/workbook.xml" o)))
+  ;; a binary file opens no tab now (wave 3, K); a Docling file of a newer schema opens on the engine,
+  ;; read-only, its reason also its file's note, which open-file! must not say too (K2 review, finding 7)
+  (define p (build-path dir "newer.json"))
+  (call-with-output-file p
+    (lambda (o) (write-string (string-replace (file->string docling-fixture) "\"1.10.0\"" "\"1.11.0\"") o)))
   (define before (activity))
   (define b (open-file! p))
   (set-current-buffer! b)
   (check-not-false (engine-document-of b) "on the engine")
   (define why (send b read-only-reason))
+  (check-equal? (send b local-ref 'file-note) why "the case open-file! once said twice")
   (check-true (string? why))
   (check-equal? (shown) "Read-only")
   (check-equal? (hint) why)
   (check-equal? (status-segment-command (segment)) 'why-read-only)
   (check-false (string-contains? (substring (activity) (string-length before)) why)
                "open-file! leaves the reason to the indicator")
-  (check-equal? (substring (activity) (string-length before)) ""
-                "nor says the file's note: a read-only tab's note is its reason's to show")
   (check-true (command-enabled? (find-command 'why-read-only)))
   (run-command 'why-read-only)
   (check-true (string-contains? (substring (activity) (string-length before)) why) "a click says why"))
