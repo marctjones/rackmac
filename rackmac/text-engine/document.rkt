@@ -512,6 +512,7 @@
         (define t (document-text (sel-range-from m) (sel-range-to m)))
         ;; Formatted Markdown: what shows goes to the clipboard (md-engine-edit.rkt keeps the Markdown)
         ((view-clipboard-writer) (or ((view-copy-filter) (st) (sel-range-from m) (sel-range-to m)) t) time)
+        (view-copied!)
         (run-hook 'text-copied this t)))
     (define/public (cut [extend? #f] [time 0] . _)
       (define m (main))

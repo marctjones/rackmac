@@ -338,12 +338,6 @@
   (send z set-selection! 4 6) (key! z #\backspace)
   (check-equal? (text z) "x **b** y" "the space after a deleted first word goes with it, as a word processor's"))
 
-(test-case "a selection of hidden markup alone deletes nothing"
-  (define v (md-view "x **bold** y"))
-  (send v set-selection! 2 4) (key! v #\backspace)
-  (check-equal? (text v) "x **bold** y")
-  (check-equal? (caret v) 2))
-
 (test-case "Command-Backspace deletes to the line's text start, keeping its prefix"
   (define v (md-view "## Head"))
   (at! v 7) (key! v #\backspace #:by 'line)
@@ -411,8 +405,9 @@
     (doc-dispatch! d (make-transaction (shared-doc-state d) #:selection (selection-single from to)))
     (define m (selection-main (editor-state-selection (shared-doc-state d))))
     (define a (min (sel-range-anchor m) (sel-range-head m))) (define b (max (sel-range-anchor m) (sel-range-head m)))
-    (unless (= a b)
     (define hid (visible-flags str))
+    ;; a range of hidden markup alone (no drag or Shift-arrow makes one) is a program's: left to the view
+    (when (for/or ([i (in-range a b)]) (not (vector-ref hid i)))
     (define before (for/list ([i (in-range 0 a)] #:unless (vector-ref hid i)) (string-ref str i)))
     (define after (for/list ([i (in-range b (string-length str))] #:unless (vector-ref hid i)) (string-ref str i)))
     (define plan ((view-delete-planner) (shared-doc-state d) (if (string=? typed "") 'range 'insert) a b typed))
@@ -420,3 +415,123 @@
     (define new (text->string (editor-state-text (shared-doc-state d))))
     (check-equal? (shown new) (string-append (list->string before) typed (list->string after))
                   (format "~s [~a, ~a) ~s -> ~s" str a b typed new)))))
+
+;; ---- Copy and Paste: outside text stays text, own copies are balanced Markdown ----------------------
+
+;; A clipboard for the test: (values run! clip bump!), run! calls a thunk with the view's clipboard on
+;; it; bump! is another app copying (the owner token changes, as the pasteboard's change count does).
+(define (with-clipboard thunk)
+  (define clip (box "")) (define owner (box 0))
+  (parameterize ([view-clipboard-writer (lambda (s time) (set-box! clip s) (set-box! owner (add1 (unbox owner))))]
+                 [view-clipboard-reader (lambda () (unbox clip))]
+                 [view-clipboard-owner (lambda () (unbox owner))])
+    (thunk clip (lambda (s) (set-box! clip s) (set-box! owner (add1 (unbox owner)))))))
+;; The kinds of node in str's parse, other than a document, paragraphs, text and soft breaks.
+(define (formatting str)
+  (define doc (md:parse-document str #:extensions md:all-extensions))
+  (define acc '())
+  (define (note! x) (define k (vector-ref (struct->vector x) 0))
+    (unless (memq k '(struct:document struct:paragraph struct:text struct:soft-break)) (set! acc (cons k acc))))
+  (define (wi x) (note! x)
+    (for-each wi (cond [(md:emph? x) (md:emph-children x)] [(md:strong? x) (md:strong-children x)]
+                       [(md:strike? x) (md:strike-children x)] [(md:link? x) (md:link-children x)] [else '()])))
+  (define (wb b) (note! b)
+    (cond [(or (md:paragraph? b) (md:heading? b)) (for-each wi (md:block-inlines b))]
+          [(md:document? b) (for-each wb (md:document-children b))]
+          [(md:block-quote? b) (for-each wb (md:block-quote-children b))]
+          [(md:list-block? b) (for-each wb (md:list-block-children b))]
+          [(md:list-item? b) (for-each wb (md:list-item-children b))]))
+  (wb doc)
+  (reverse acc))
+
+(test-case "text pasted from another app shows exactly as pasted, never as formatting"
+  (define corpus
+    '("**bold** _it_ `code` ~~gone~~" "a\n---" "a\n===" "1) one" "1. one\n2. two" "- [ ] x" "+ plus\n* star"
+      "# head" "> quote" "[r]: https://r" "[[a]] [l](u) ![i](p.png)" "#tag here" "<b>x</b> <!-- c -->"
+      "| a | b |\n|---|---|\n| 1 | 2 |" "a\\*b \\ c\\" "line\\\nnext" "&amp; &#35;" "```\ncode\n```" "~~~\nx\n~~~"
+      "---\ntitle: x\n---" "x <https://a.b> y"))
+  (for* ([str (in-list corpus)]
+         [where (in-list '(start middle))])
+    (with-clipboard
+     (lambda (clip other-app!)
+       (define v (md-view (if (eq? where 'start) "\n" "x y\n")))
+       (at! v (if (eq? where 'start) 0 2))
+       (other-app! str)
+       (send v paste!)
+       (define expected (if (eq? where 'start) (string-append str "\n") (string-append "x " str "y\n")))
+       (check-equal? (shown (text v)) expected (format "~s at the ~a: ~s" str where (text v)))
+       (check-equal? (formatting (text v)) '() (format "~s at the ~a: ~s" str where (text v)))))))
+
+(test-case "a pasted indent of four columns stays an indent, not a code block"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "\n"))
+     (other-app! "a\n\n    indented\n\tand tabbed")
+     (send v paste!)
+     (check-equal? (formatting (text v)) '())
+     (check-equal? (shown (text v)) "a\n\n\u00A0\u00A0\u00A0\u00A0indented\n\u00A0\u00A0\u00A0\u00A0and tabbed\n"))))
+
+(test-case "pasting into code puts the characters themselves"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "```\ncode\n```\n"))
+     (at! v 8)
+     (other-app! "a*b_c")
+     (send v paste!)
+     (check-equal? (text v) "```\ncodea*b_c\n```\n")
+     (define w (md-view "x `code` y\n"))
+     (at! w 5)
+     (other-app! "*")
+     (send w paste!)
+     (check-equal? (text w) "x `co*de` y\n"))))
+
+(test-case "Rackmac's own copy pastes as Markdown until anything else is copied, even the same text"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "Some **bold** here.\n\n"))
+     (send v set-selection! 7 11) (send v copy!)
+     (check-equal? (unbox clip) "bold")
+     (at! v 21) (send v paste!)
+     (check-equal? (text v) "Some **bold** here.\n\n**bold**" "own copy: the formatting comes along")
+     (other-app! "bold")
+     (at! v 0) (send v paste!)
+     (check-equal? (text v) "boldSome **bold** here.\n\n**bold**" "the same words copied elsewhere later: plain"))))
+
+(test-case "a Source copy from a Markdown note is Rackmac's own Markdown"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "x **b** y\n"))
+     (doc-dispatch! (send v get-doc) (md-view-transaction (st v) 'source))
+     (send v set-selection! 2 7) (send v copy!)
+     (check-equal? (unbox clip) "**b**")
+     (define w (md-view "z\n"))
+     (at! w 1) (send w paste!)
+     (check-equal? (text w) "z**b**\n"))))
+
+(test-case "own Markdown pasted into a span of its kind merges with it"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "**abcd** x **xy**\n"))
+     (send v set-selection! 3 5) (send v copy!)          ; "bc", copied as **bc**
+     (at! v 14) (send v paste!)                          ; between x and y
+     (check-equal? (text v) "**abcd** x **xbcy**\n")
+     (define w (md-view "*it* and **bold**\n"))
+     (send w set-selection! 1 3) (send w copy!)          ; "it", copied as *it*
+     (at! w 12) (send w paste!)                          ; inside the bold: italic in bold is kept
+     (check-equal? (text w) "*it* and **b*it*old**\n"))))
+
+(test-case "a copy into or out of a code block is a balanced code block"
+  (define src "a\n```py\none\ntwo\n```\nb\n")
+  ;; a0 \n1 ```py2-7 \n7 one8-11 \n11 two12-15 \n15 ```16-19 \n19 b20
+  (define (copied from to)
+    (with-clipboard
+     (lambda (clip other-app!)
+       (define v (md-view src))
+       (send v set-selection! from to) (send v copy!)
+       (define w (md-view "\n"))
+       (send w paste!)
+       (text w))))
+  (check-equal? (copied 0 10) "a\n```py\non\n```\n" "into the code: the fence is closed")
+  (check-equal? (copied 13 21) "```py\nwo\n```\nb\n" "out of the code: the fence is opened")
+  (check-equal? (copied 8 15) "```py\none\ntwo\n```\n" "lines of code: a code block")
+  (check-equal? (copied 9 11) "ne\n" "a piece of one line: text"))

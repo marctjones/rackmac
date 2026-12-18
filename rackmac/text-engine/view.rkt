@@ -45,8 +45,9 @@
          paint-state-pages!   ; Print and Export as PDF (G1)
          view-command-click-handler set-view-command-click-handler!
          view-hover-handler set-view-hover-handler!   ; F0b, for F3's links and checkboxes
-         view-clipboard-writer view-clipboard-reader word-boundary
-         view-delete-planner set-view-delete-planner! view-copy-filter view-paste-filter set-view-clipboard-filters!
+         view-clipboard-writer view-clipboard-reader view-clipboard-owner word-boundary
+         view-delete-planner set-view-delete-planner! view-copy-filter view-paste-filter view-copied!
+         set-view-clipboard-filters!
          prose-line-spacing code-line-spacing
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
          spell-marks-extension)
@@ -175,18 +176,42 @@
 (define (set-view-delete-planner! f) (set! delete-planner f))
 ;; Copy and Paste where what shows is not the text (Formatted Markdown): (copy-filter state from to)
 ;; -> the string for the system clipboard, or #f for the text itself; (paste-filter state str) ->
-;; the string to insert. Set by md-engine-edit.rkt, as the planner is.
+;; the string to insert; (copied) after a copy's string is on the clipboard (what the filter kept
+;; can then be tied to view-clipboard-owner). Set by md-engine-edit.rkt, as the planner is.
 (define copy-filter (lambda (s from to) #f))
 (define paste-filter (lambda (s str) str))
+(define copied void)
 (define (view-copy-filter) copy-filter)
 (define (view-paste-filter) paste-filter)
-(define (set-view-clipboard-filters! c p) (set! copy-filter c) (set! paste-filter p))
+(define (view-copied!) (copied))
+(define (set-view-clipboard-filters! c p [done void]) (set! copy-filter c) (set! paste-filter p) (set! copied done))
 
-;; The clipboard, as parameters so tests never touch the system's.
+;; The clipboard, as parameters so tests never touch the system's. The writer puts a string there
+;; as set-clipboard-string does, through a client of its own, so view-clipboard-owner can tell
+;; whether the clipboard still holds that string or anything (another app's copy too) has replaced it.
+(define last-clipboard-client #f)
+(define text-clipboard-client%
+  (class clipboard-client%
+    (init-field bstr)
+    (super-new)
+    (define/override (get-types) (list "TEXT"))
+    (define/override (get-data format) (and (equal? format "TEXT") bstr))))
 (define view-clipboard-writer
-  (make-parameter (lambda (s time) (send the-clipboard set-clipboard-string s time))))
+  (make-parameter (lambda (s time)
+                    (define c (new text-clipboard-client% [bstr (string->bytes/utf-8 s)]))
+                    (send the-clipboard set-clipboard-client c time)
+                    (set! last-clipboard-client c))))
 (define view-clipboard-reader
   (make-parameter (lambda () (send the-clipboard get-clipboard-string 0))))
+;; What identifies the clipboard's contents now: the same value while they are the writer's last
+;; string, another once anything else has been copied (in this app or another; on the Mac Racket
+;; checks the pasteboard's change count). #f when the writer's string is gone; 'untracked before
+;; the default writer has written (a test's writer: the string alone decides).
+(define view-clipboard-owner
+  (make-parameter (lambda ()
+                    (cond [(not last-clipboard-client) 'untracked]
+                          [(send the-clipboard same-clipboard-client? last-clipboard-client) last-clipboard-client]
+                          [else #f]))))
 
 ;; ---- words ------------------------------------------------------------------------------------
 
@@ -1056,7 +1081,8 @@
       (unless (string=? s "")
         (define m (main-range))
         (define shown (copy-filter (shared-doc-state doc) (sel-range-from m) (sel-range-to m)))
-        ((view-clipboard-writer) (or shown s) time))
+        ((view-clipboard-writer) (or shown s) time)
+        (copied))
       s)
     (define/public (cut! [time 0])
       (define s (copy! time))

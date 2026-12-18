@@ -26,7 +26,7 @@
 ;; state that is not a Markdown note.
 (require racket/list
          "../text-lib.rkt" "view-kinds.rkt" "caret-stops.rkt"
-         (only-in "view.rkt" set-view-delete-planner! set-view-clipboard-filters!)
+         (only-in "view.rkt" set-view-delete-planner! set-view-clipboard-filters! view-clipboard-owner)
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   markdown-structure-provider)
          (only-in "md-engine-styles.rkt" state-source-view? hidden-spans)
@@ -335,8 +335,9 @@
   (and doc
        (case op
          [(range) (let-values ([(es caret) (visible-deletion s doc from to from)])
-                    ;; nothing visible selected (only hidden markup): nothing deleted
-                    (cons es (if (pair? es) caret from)))]
+                    ;; nothing visible selected (only hidden markup, which no drag or Shift-arrow
+                    ;; makes): #f, so the view deletes exactly what was asked (a program's range)
+                    (and (pair? es) (cons es caret)))]
          [(backward) (plan-backward s doc from)]
          [(forward) (plan-forward s doc from)]
          [(insert) (plan-insert s doc from to str)]
@@ -460,9 +461,10 @@
          (cons (get-output-string o) (list->vector idx)))))
 
 ;; A styled node's own delimiters: (values open close), the source text before its content and after.
+;; t: a text, or a string (a fragment parsed on its own).
 (define (node-delimiters t x)
   (define a (md:inline-start x)) (define b (md:inline-end x))
-  (define src (text-ref-string t a b))
+  (define src (if (string? t) (substring t a b) (text-ref-string t a b)))
   (define kids (cond [(md:emph? x) (md:emph-children x)] [(md:strong? x) (md:strong-children x)]
                      [(md:strike? x) (md:strike-children x)] [(md:link? x) (md:link-children x)]
                      [(md:image? x) (md:image-children x)] [else #f]))
@@ -476,10 +478,41 @@
      (values (car (regexp-match #px"^\\[\\[(?:[^|\\]]*\\|)?" src)) "]]")]
     [else (values "" "")]))
 
+;; The code block (fenced or indented) whose lines hold p, or #f.
+(define (code-block-at doc p)
+  (let walk ([b doc])
+    (and (<= (md:block-start b) p) (< p (md:block-end b))
+         (cond
+           [(md:code-block? b) b]
+           [(md:document? b) (ormap walk (md:document-children b))]
+           [(md:block-quote? b) (ormap walk (md:block-quote-children b))]
+           [(md:list-block? b) (ormap walk (md:list-block-children b))]
+           [(md:list-item? b) (ormap walk (md:list-item-children b))]
+           [else #f]))))
+;; A fenced code block's fence lines: (values open open-end close close-start), open the opening
+;; line's fence and info (```` ```py ````), open-end the end of that line, close the fence that closes
+;; it, close-start the start of its closing line (the block's end when it has none).
+(define (fence-lines t cb)
+  (define a (md:block-start cb))
+  (define line-a (text-offset->line t a))
+  (define oe (text-line-end t line-a))
+  (define m (regexp-match #px"(`{3,}|~{3,})[^\n]*" (text-ref-string t a oe)))
+  (define last-line (text-offset->line t (max a (sub1 (md:block-end cb)))))
+  (define ls (text-line->offset t last-line))
+  (define closed? (and (> last-line line-a)
+                       (regexp-match? (pregexp (string-append "^[ \t>]*" (regexp-quote (cadr m))))
+                                      (text-ref-string t ls (text-line-end t last-line)))))
+  (values (string-trim-right (car m)) oe (cadr m) (if closed? ls (md:block-end cb))))
+(define (string-trim-right str) (regexp-replace #px"\\s+$" str ""))
+(define (ends-in-newline? str) (and (positive? (string-length str)) (char=? (string-ref str (sub1 (string-length str))) #\newline)))
+
 ;; Copy in Formatted: (cons plain markdown) for [from, to), or #f in Source. plain is what shows (the
 ;; system clipboard gets it: a mail or a Word document receives the words, not the markup); markdown
-;; is the fragment as Markdown, the spans cut by the selection closed again (`**bo` -> `**bo**`), and
-;; for a selection of several lines, the first line's prefix (its `- ` or `> `) too.
+;; is the fragment as balanced Markdown, or #f when it is plain text (a piece of one code line):
+;;   - the spans cut by the selection closed again (`**bo` -> `**bo**`);
+;;   - for a selection of several lines, the first line's prefix (its `- ` or `> `) too;
+;;   - a code fence cut by the selection opened or closed again; several lines inside one code block
+;;     are a code block.
 (define (md-copy-text s from to)
   (define doc (formatted-doc s))
   (and doc (< from to)
@@ -493,24 +526,126 @@
                                              (and (= (md:inline-start x) (md:inline-start y)) (> (md:inline-end x) (md:inline-end y))))))]
               [closes (sort (filter (lambda (x) (< (md:inline-start x) to (md:inline-end x))) nodes)
                             (lambda (x y) (< (md:inline-end x) (md:inline-end y))))])
+         (define (fenced x) (and x (md:code-block-fenced? x) x))
+         (define cb-from (fenced (code-block-at doc from*)))
+         (define cb-to (fenced (code-block-at doc (sub1 to))))
+         ;; a fence to open again: the start is past the opening line; to close: the end is before the closing line
+         (define reopen (and cb-from (let-values ([(o oe c cs) (fence-lines t cb-from)]) (and (> from* oe) o))))
+         (define reclose (and cb-to (let-values ([(o oe c cs) (fence-lines t cb-to)]) (and (<= to cs) c))))
+         (define body (text-ref-string t from* to))
          (define md
-           (string-append
-            (apply string-append (for/list ([x (in-list opens)]) (let-values ([(o c) (node-delimiters t x)]) o)))
-            (text-ref-string t from* to)
-            (apply string-append (for/list ([x (in-list closes)]) (let-values ([(o c) (node-delimiters t x)]) c)))))
+           (cond
+             [(and reopen reclose (eq? cb-from cb-to) (not multi?)) #f]   ; a piece of one code line
+             [else
+              (string-append
+               (if reopen (string-append reopen "\n") "")
+               (apply string-append (for/list ([x (in-list opens)]) (let-values ([(o c) (node-delimiters t x)]) o)))
+               body
+               (apply string-append (for/list ([x (in-list closes)]) (let-values ([(o c) (node-delimiters t x)]) c)))
+               (if reclose (string-append (if (ends-in-newline? body) "" "\n") reclose) ""))]))
          (cons (car (md-visible-text s from to)) md))))
 
-;; The last Copy from a Formatted note: (cons plain markdown), or #f. Pasting into a Markdown note
-;; while the clipboard still holds plain gives markdown, so the formatting comes along.
+;; ---- Copy and Paste ---------------------------------------------------------------------------------
+;; Text pasted from another app appears exactly as pasted (decided 2026-12-18, as Word's Paste keeps
+;; text as text): its Markdown-active characters are escaped, so `*`, `_`, `#` and a line's `- ` or `1.`
+;; never turn into formatting. Only Rackmac's own copy, while the clipboard still holds it, comes with
+;; its Markdown: a Formatted copy's balanced fragment, or a Markdown note's Source text.
+
+;; The last copy from a Markdown note: (vector plain markdown owner), or #f. markdown is #f for plain
+;; text; owner is view-clipboard-owner's value once the copy is on the clipboard.
 (define last-copy #f)
 (define (markdown-state? s)
   (and (state-has-structure? s) (eq? (structure-provider (state-structure s)) markdown-structure-provider)))
 (define (md-copy-filter s from to)
   (define c (md-copy-text s from to))
-  (set! last-copy c)
+  (set! last-copy
+        (cond [c (vector (car c) (cdr c) #f)]
+              [(and (markdown-state? s) (< from to))   ; Source: the clipboard gets the Markdown itself
+               (define raw (text-ref-string (editor-state-text s) from to))
+               (vector raw raw #f)]
+              [else #f]))
   (and c (car c)))
-(define (md-paste-text s str)
-  (if (and last-copy (markdown-state? s) (string=? str (car last-copy))) (cdr last-copy) str))
+(define (md-copied!)
+  (when last-copy (vector-set! last-copy 2 ((view-clipboard-owner)))))
+;; The Markdown of Rackmac's own copy, when the clipboard still holds it as str; else #f.
+(define (own-markdown str)
+  (and last-copy (string=? str (vector-ref last-copy 0))
+       (let ([o (vector-ref last-copy 2)]) (and o (eq? o ((view-clipboard-owner)))))
+       (vector-ref last-copy 1)))
+
+(define (md-paste-text s str0)
+  (define str (regexp-replace* #rx"\r\n?" str0 "\n"))
+  (define doc (and (markdown-state? s) (formatted-doc s)))
+  (cond
+    [(not (markdown-state? s)) str0]
+    [(not doc) (or (own-markdown str) str0)]                  ; Source shows the Markdown: as is
+    [else
+     (define m (selection-main (editor-state-selection s)))
+     (define from (sel-range-from m)) (define to (sel-range-to m))
+     ;; where the text goes: the first visible character of a selection, as typing over one
+     (define p (if (< from to) (let ([q (visible-after s from)]) (if (< q to) q from)) from))
+     (cond
+       [(in-code? doc p) str]                                 ; into code: the characters themselves
+       [(own-markdown str) => (lambda (md) (fit-markdown doc p md))]
+       [else (escape-pasted str (line-start? s p))])]))
+
+;; Whether p is inside code: a code block's lines or a code span.
+(define (in-code? doc p)
+  (or (and (code-block-at doc p) #t)
+      (for/or ([x (in-list (styled-inlines doc p p))])
+        (and (md:code-span? x) (< (md:inline-start x) p (md:inline-end x))))))
+
+;; Rackmac's own Markdown pasted at p: the delimiters of a span of a kind p is already inside are
+;; dropped (`**bc**` pasted into a bold word stays one bold word, not `**a**bc**d**`; a link pasted
+;; into a link keeps its text only).
+(define (fit-markdown doc p md)
+  (define kinds
+    (for/list ([x (in-list (styled-inlines doc p p))]
+               #:when (and (< (md:inline-start x) p (md:inline-end x)) (span-kind x)))
+      (span-kind x)))
+  (cond
+    [(null? kinds) md]
+    [else
+     (define frag (md:parse-document md #:extensions md:all-extensions))
+     (define cut (make-hasheqv))
+     (for ([x (in-list (styled-inlines frag 0 (string-length md)))] #:when (memq (span-kind x) kinds))
+       (define-values (o c) (node-delimiters md x))
+       (for ([i (in-range (md:inline-start x) (+ (md:inline-start x) (string-length o)))]) (hash-set! cut i #t))
+       (for ([i (in-range (- (md:inline-end x) (string-length c)) (md:inline-end x))]) (hash-set! cut i #t)))
+     (list->string (for/list ([ch (in-string md)] [i (in-naturals)] #:unless (hash-ref cut i #f)) ch))]))
+(define (span-kind x)
+  (cond [(md:strong? x) 'strong] [(md:emph? x) 'emph] [(md:strike? x) 'strike]
+        [(or (md:link? x) (md:wiki-link? x)) 'link] [else #f]))
+
+;; Text from elsewhere, escaped so it shows as it is: every Markdown-active character inline, and at
+;; a line's start (the first line's only when it goes at one) what would begin a block. An indent of
+;; four columns, which would make a code block, becomes no-break spaces.
+(define (escape-pasted str first-at-line-start?)
+  (define lines (regexp-split #rx"\n" str))
+  (apply string-append
+         (add-between (for/list ([l (in-list lines)] [i (in-naturals)])
+                        (escape-line l (or (> i 0) first-at-line-start?)))
+                      "\n")))
+(define (escape-line l line-start?)
+  (define lead (car (regexp-match #px"^[ \t]*" l)))
+  (define body
+    (regexp-replace* #px"&(?=#?[A-Za-z0-9]+;)"
+                     (regexp-replace* #px"[\\\\*_`~\\[\\]<|#]" (substring l (string-length lead))
+                                      (lambda (m) (string-append "\\" m)))
+                     "\\\\&"))
+  (cond
+    [(not line-start?) (string-append lead body)]
+    [else
+     (define lead* (if (or (regexp-match? #rx"\t" lead) (>= (string-length lead) 4))
+                       (apply string-append (for/list ([c (in-string lead)]) (if (char=? c #\tab) "\u00A0\u00A0\u00A0\u00A0" "\u00A0")))
+                       lead))
+     (string-append
+      lead*
+      (cond
+        [(regexp-match? #px"^[>+=-]" body) (string-append "\\" body)]     ; a quote, a bullet, an underline
+        [(regexp-match #px"^([0-9]{1,9})([.)])(.*)$" body)                ; a numbered item
+         => (lambda (m) (string-append (cadr m) "\\" (caddr m) (cadddr m)))]
+        [else body]))]))
 
 (set-view-delete-planner! md-plan)
-(set-view-clipboard-filters! md-copy-filter md-paste-text)
+(set-view-clipboard-filters! md-copy-filter md-paste-text md-copied!)
