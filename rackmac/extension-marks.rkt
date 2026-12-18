@@ -13,7 +13,7 @@
          paint-underline!)
 
 ;; Where a position goes when the text from s to old-end is replaced by new-len characters
-;; (buffer.rkt's 'text-edited reports each insertion and each deletion this way). Pure. Markers
+;; (each insertion and each deletion maps a position this way). Pure. Markers
 ;; (buffer-api.rkt) and these marks map with it.
 (define (map-position pos side s old-end new-len)
   (cond
