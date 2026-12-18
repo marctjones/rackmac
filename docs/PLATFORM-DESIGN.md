@@ -304,8 +304,8 @@ the user-extension check in `lang-test.rkt` is unchanged and passes.
 **M9. `load-extension!` and reloading.** `load-builtin-extensions!` alone cannot reload: the module stays instantiated
 in the namespace, so a second call registers nothing. A reload is `load-init!`, which also drops the namespace.
 That is right, but nothing says it. `loaded-extensions` now includes the built-ins, so code that assumed it listed only the
-user's files had to change (`tests/lang-test.rkt` now filters with `builtin-extension-names`). Not verified: loading from
-inside `Rackmac.app` (the `(quote name)` path); the code follows how `api-module` is resolved but no bundle was built.
+user's files had to change (`tests/lang-test.rkt` now filters with `builtin-extension-names`). Loading from inside
+`Rackmac.app` was checked in a built bundle by BUNDLE (`0273310`): before, Matters and Tags failed there ("instantiate: unknown module"), and now their declarations are attached from the app's registry and the `--smoke` "builtins" check holds it (`docs/BUNDLE-BUILD-NOTE.md`).
 
 ### 9.3 Awkward or undocumented, not blocking
 
