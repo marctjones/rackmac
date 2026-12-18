@@ -1,6 +1,5 @@
 #lang racket/base
-;; The spell checker and what it must not check (#351), shared by spell.rkt (text% tabs, checked on
-;; an idle timer) and spell-engine.rkt (the new engine's tabs, checked on a worker thread). No GUI.
+;; The spell checker and what it must not check (#351), used by spell-engine.rkt (checked on a worker thread). No GUI.
 ;;
 ;; The checker is a parameter (`current-spell-checker`), so tests run with a fake one and no OS
 ;; service. It finds nothing until the app turns on the system checker (spell.rkt's

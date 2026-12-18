@@ -1,7 +1,6 @@
 #lang racket/base
 ;; Spell check in the new engine's tabs (docs/TEXT-ENGINE-DESIGN.md §8 Phase 3, step 4): the GUI
-;; thread's side. text% tabs keep spell.rkt's own path (an idle timer checking paragraphs in slices
-;; on the GUI thread, painted by a paint hook); a tab in the engine is checked off the GUI thread:
+;; thread's side. A tab is checked off the GUI thread:
 ;;
 ;;   an edit      the state's spell field (text-engine/spell-marks.rkt) maps the misspellings, drops
 ;;                the ones it touched and marks the edit dirty, inside the transaction: nothing here
@@ -20,7 +19,7 @@
 ;; once; edits made meanwhile are dirty again, checked after the batch that ends it.
 ;;
 ;; Check Document Now runs the same check on the GUI thread, all at once (an explicit command,
-;; which then selects the next misspelling and says how many there are, as on text%).
+;; which then selects the next misspelling and says how many there are).
 (require racket/class racket/gui/base racket/list
          "spell-checker.rkt" "hook.rkt" "mode.rkt" "settings.rkt"
          (only-in "editor.rkt" all-buffers messages-buffer?)
@@ -47,7 +46,7 @@
        (state-has-spell-marks? (send d get-state))
        d))
 ;; Checked: prose in the engine, not larger than a large file (as spell.rkt's spell-checkable?,
-;; counting the engine's text: the tab's text% is empty).
+;; counting the engine's text).
 (define (engine-spell-checkable? b)
   (define d (engine-spell-doc b))
   (and d (<= (send d text-length) (large-file-threshold))))
@@ -74,7 +73,7 @@
 (define (engine-spell-held b) (let ([d (engine-spell-doc b)]) (if d (state-spell-held (state-of d)) '())))
 
 ;; The note's Markdown document for snapshot text snap (so code, link targets and the like are masked,
-;; as spell.rkt's markdown-doc does on text%), or #f for any other Language. Taken on the GUI thread,
+;; as the old editor's check did), or #f for any other Language. Taken on the GUI thread,
 ;; from the structure field, which the transaction keeps in step with the text; a parse whose text is
 ;; not the snapshot's length is not used.
 (define (markdown-doc-for b snap)
@@ -230,8 +229,8 @@
     (engine-drop-word! b word)))
 
 ;; Check Document Now: the whole text, now, on the GUI thread; every word flagged, the caret's too.
-;; Returns the misspellings. With Check Spelling While Typing off nothing stays drawn (as on text%,
-;; which paints none then): the command only selects the next one and counts them.
+;; Returns the misspellings. With Check Spelling While Typing off nothing stays drawn:
+;; the command only selects the next one and counts them.
 (define (engine-check-document! b)
   (define d (engine-spell-doc b))
   (cond

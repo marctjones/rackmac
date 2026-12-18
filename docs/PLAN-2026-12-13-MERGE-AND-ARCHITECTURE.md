@@ -452,6 +452,20 @@ one way** (`racket tools/sweep.rkt --log <own dir> <files>`), and a LOG result i
   `highlight.rkt` (the `text%` highlighter; `racket-token-key` stays), `headings.rkt`, `outline-structure.rkt`,
   `text-engine/structure.rkt` (the `text%` tab's structure). `buffer-api.rkt`'s `text%` branches are K's. Same rule:
   keep every export another row's file requires, and list them. **Done when** as E-b.
+  **As built (2026-12-17, branch `claude/ec-spell-find-marks-289d1f`):** every `text%` half is gone from the ten files.
+  `spell.rkt` is the engine-only layer (system checker, setting, suggestions, Learn, Ignore, Check Document Now, Edit >
+  Spelling; the idle-timer path, paint hook and per-tab state are gone; `app.rkt`'s commands work unchanged);
+  dropped exports: `spell-checkable?`, `spell-flush!`, `spell-pending?`, `spell-held`, `spell-release-held!`,
+  `spell-ticks`. `find-highlight.rkt` keeps `set-find-highlights!`, `clear-find-highlights!`, `find-highlight-ranges`
+  (engine documents only) and the two pure painters. `ui/find-bar.rkt` lost its `'text-edited` hook and the snip
+  placeholder strip. `headings.rkt` lost the `text%` size gate and the `'document-restyled` hook. **Kept for other rows (U
+  drops them):** `extension-marks.rkt`'s `text%-set-marks!`, `text%-clear-marks!`, `text%-mark-ranges`,
+  `text%-mark-style`, `text%-mark-names` (stubs; `buffer-api.rkt` calls them in its `text%` branch: K deletes it);
+  `text-engine/structure.rkt`'s `text-structure` and `markdown-document-structure` (stubs that raise; same caller);
+  `highlight.rkt`'s `apply-highlight-spans!` and `highlight-markdown!` (no-ops; `lang-scribble`, `lang-pollen`,
+  `md-view` call them), `racket-token-key` is real. `find-highlight-test` now uses a stand-in engine document. 29 test
+  files pass (spell, Find, marks, headings, outline, structure, extension-api, window, vocab and the rest of the list in
+  `E-c-handover.md`).
 - **U, unlink.** Sonnet. After stage 3 merges. `git rm` what E-b and E-c emptied; move the survivors into modules
   with honest names (e.g. `md-style`'s parser helpers); drop dead exports and their require lines. **Done when** the
   compile line is clean and nothing requires a removed module.
