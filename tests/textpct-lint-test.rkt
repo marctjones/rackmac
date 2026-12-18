@@ -41,8 +41,8 @@
 
 (define define-heads
   '(define/public define/override define/augment define/pubment define/overment define/augride
-    define/public-final define/override-final define/augment-final define/private))
-(define declare-heads '(public override augment pubment overment augride public-final override-final augment-final private))
+    define/public-final define/override-final define/augment-final))   ; not private: send cannot reach one
+(define declare-heads '(public override augment pubment overment augride public-final override-final augment-final))
 
 (define (ident stx) (let ([e (syntax-e stx)]) (and (symbol? e) e)))
 
@@ -188,12 +188,6 @@
 
 (define app-defined (defined-by app-infos))
 (define all-defined (set-union app-defined (defined-by test-infos)))
-
-(define (dedupe hits) (remove-duplicates hits))
-
-(define (report hits)
-  (string-join (for/list ([h (in-list (sort hits < #:key cadr))]) (format "  ~a:~a  ~a" (car h) (or (cadr h) "?") (caddr h)))
-               "\n"))
 
 (define (report-by-module hits)
   (string-join
