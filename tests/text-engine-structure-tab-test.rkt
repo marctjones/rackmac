@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The structure field on engine tabs (rackmac/text-engine/structure-install.rkt; TEXT-ENGINE-DESIGN
 ;; §4.5, S2, #555), in the real, hidden main window: a plain-text file opened in the engine carries
-;; paragraphs (its Language, plain-text-engine-mode, a child of text-mode, has no provider); a provider
+;; paragraphs (its Language, text-mode, plain text's, registers no provider); a provider
 ;; registered for the Language is installed when the file opens, is reloaded or is restored from a backup,
 ;; or when new-buffer! makes the tab, with no undo step and without marking the tab modified; typing
 ;; keeps the structure current.
