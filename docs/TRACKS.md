@@ -6,6 +6,12 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, gap sessions (2026-12-18, owner's request):** from `wave3/stage3-base` (`0074900` = `main` + K2 `70aa19c`
+  + E-b `76c3c15` + E-c `5cf6c7f`), three sessions in parallel, each reporting to the lead: **undo across Language
+  switches** (`local_4a99e7ca…`), **Markdown formatting gaps** (`local_5367da69…`: list/quote indents #575, Source
+  view, prose spacing, document styles, heading keywords), **K's gaps** (`local_10d4572c…`: drop-to-link, views per
+  window, extension child keymaps). K2 (`local_592bd473…`) is finishing its review fixes. Then one sweep of all of it,
+  the owner's #577 live check, the owner's yes; then U, R, G9.
 - **Wave 3, new lead (2026-12-18, owner's request and confirmation):** session `local_369c32a3…` ("Lead: wave 3,
   text% removal") leads wave 3 from here; the previous lead (`local_21a6a1d3…`) stood down. Its state is in
   `docs/HANDOFF-2026-12-18-WAVE3-LEAD.md` (`4234301`). Branch tips, each also pinned as `keep/*`: **K** `642cf52`
