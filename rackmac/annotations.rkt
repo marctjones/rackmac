@@ -19,7 +19,7 @@
 ;; `text-of` the tab, the anchors are that document's, and the session store carries them through
 ;; the document's own change sets (add-changes-watcher!) once its edit is counted ('text-changed).
 (require racket/class racket/list racket/string
-         "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "insert-date.rkt"
+         "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "date-text.rkt"
          "patch.rkt"
          (only-in "buffer-caret.rkt" text-model-document)
          (only-in "text-lib.rkt" changes-replacements))

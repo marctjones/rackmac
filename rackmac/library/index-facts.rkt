@@ -6,7 +6,7 @@
 ;;
 ;; It walks the AST rackmac-markdown already builds (the extension nodes `tag`, `wiki-link`,
 ;; `date-ref`, `state-keyword`, a list item's `task`, front matter's fields), the way
-;; rackmac/headings.rkt walks it for headings -- whose `document-headings` and `inlines->text`
+;; rackmac/document-headings.rkt walks it for headings -- whose `document-headings` and `inlines->text`
 ;; it reuses. rackmac-markdown's design (§6.2) plans `document-links/tags/tasks/dates` for this;
 ;; they are not built yet, and the library is another lane, so the walk lives here.
 ;;
@@ -14,7 +14,7 @@
 ;; decode-file returns it (line endings normalized to "\n"), i.e. the text% position of the open
 ;; note; `line` is 1-based. `context` is that whole source line, for a result list.
 (require racket/list racket/string racket/path
-         "../markdown-lib.rkt" "../headings.rkt")
+         "../markdown-lib.rkt" "../document-headings.rkt")
 (provide (struct-out note-facts)
          (struct-out heading-fact) (struct-out tag-fact) (struct-out link-fact)
          (struct-out task-fact) (struct-out date-fact)

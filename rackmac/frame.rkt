@@ -5,7 +5,7 @@
 ;; own (document-view.rkt), shown in the tab panel; the view handles its own keys and menus reach it
 ;; as for any document. A blank canvas stands in only when there is none.
 (require racket/class racket/gui/base racket/list racket/string
-         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
+         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
          "external-change.rkt" "ui/change-banner.rkt"
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
@@ -675,21 +675,6 @@
 ;; to a kind of document and is on the bar only while it would hold something usable.
 (define always-menus '("File" "Edit" "View" "Tools" "Help"))
 
-;; A group inside an always-present menu that belongs to one kind of document (a .docx's Track
-;; Changes in Review, say) is hidden, separator included, while `applies?` is false. A group is the
-;; tens digit of #:menu-order. Without a scope a group is always there, with its items dimmed or
-;; lit by their #:when. Undoable, like every registry here, so an extension's group leaves with it.
-(define group-scopes (make-hash))     ; (cons title group) -> thunk
-(define (register-menu-group-scope! title group applies?)
-  (define key (cons title group))
-  (define old (hash-ref group-scopes key #f))
-  (hash-set! group-scopes key applies?)
-  (register-undo! 'menu-group-scope
-                  (lambda ()
-                    (if old (hash-set! group-scopes key old) (hash-remove! group-scopes key))
-                    (rebuild-menus!)))
-  (rebuild-menus!))
-
 ;; A whole top menu that belongs to a kind of document: on the bar while `applies?` is true, even
 ;; when every item is dimmed (a read-only note keeps its Format menu), and off it otherwise. A menu
 ;; with no scope is on the bar while any of its items is usable (Paragraph, an extension's menu).
@@ -702,16 +687,12 @@
                     (if old (hash-set! menu-scopes title old) (hash-remove! menu-scopes title))
                     (rebuild-menus!)))
   (rebuild-menus!))
-(define (group-applies? title group)
-  (define applies? (hash-ref group-scopes (cons title group) #f))
-  (or (not applies?) (and (applies?) #t)))
-
 ;; What decides the shape of the bar, for refresh-menu-shape!: the tab's kind and view, whether it is
 ;; read-only, and where each kind-scoped group stands.
 (define (menu-shape)
   (list (kind-signature)
         (for/list ([t (in-list (sort (hash-keys menu-scopes) string<?))]) (list t (and ((hash-ref menu-scopes t)) #t)))
-        (for/list ([k (in-list (sort (hash-keys group-scopes) string<? #:key (lambda (k) (format "~a/~a" (car k) (cdr k)))))])
+        (for/list ([k (in-list (sort (group-scope-keys) string<? #:key (lambda (k) (format "~a/~a" (car k) (cdr k)))))])
           (list k (group-applies? (car k) (cdr k))))))
 (define built-shape #f)
 (define (refresh-menu-shape!)
@@ -733,27 +714,6 @@
     (send item enable (and c (command-enabled? c)))
     (when (and c (command-checked c) (is-a? item checkable-menu-item%))   ; #333
       (send item check (command-checked? c)))))
-
-;; A submenu (File > Open Recent, #275) is a menu item that opens a nested menu% instead of
-;; running a command. `populate!` is called with that menu% right before it opens (its own
-;; demand-callback, same mechanism as the top-level menus above) and is expected to add its
-;; items fresh each time -- "rebuilt from the store on demand" -- so it is never built once and
-;; left stale. Registered once by the feature that owns it (e.g. rackmac/library/open-recent.rkt)
-;; and, like every other registry here, undoable so an extension's own submenu unloads with it.
-(struct submenu-spec (title parent order populate! eager?))
-(define submenus (make-hash))         ; title -> submenu-spec
-
-;; eager?: also fill it when the menu bar is built, so it is never empty when reached without its demand
-;; callback (Accessibility, VoiceOver, a script), as View > Editor Theme was. Only for a populate! that is
-;; quick and has no side effects: New from Template's seeds the templates folder, so it stays on demand.
-(define (register-submenu! title #:menu parent #:menu-order order #:eager? [eager? #f] populate!)
-  (define old (hash-ref submenus title #f))
-  (hash-set! submenus title (submenu-spec title parent order populate! eager?))
-  (register-undo! 'submenu
-                  (lambda ()
-                    (if old (hash-set! submenus title old) (hash-remove! submenus title))
-                    (rebuild-menus!)))
-  (rebuild-menus!))
 
 (define (populate-submenu! m spec)
   (for ([i (send m get-items)]) (send i delete))
@@ -778,9 +738,11 @@
       (any-command-usable? title with-menu)))
 (define (any-command-usable? title with-menu)
   (define cmds (filter (lambda (c) (equal? (command-menu c) title)) with-menu))
-  (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (hash-values submenus)))
+  (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (submenu-specs)))
   (or (pair? subs) (for/or ([c (in-list cmds)]) (command-enabled? c))))
 
+;; The registries (menu-registry.rkt) say when the bar must be drawn again.
+(set-menus-changed-handler! (lambda () (rebuild-menus!)))
 (define (rebuild-menus!)
   (when menu-bar
     (set! built-shape (menu-shape))
@@ -788,7 +750,7 @@
     (hash-clear! menu-items)
     (hash-clear! menu-objects)
     (define with-menu (filter command-menu (all-commands)))
-    (define sub-parents (map submenu-spec-parent (hash-values submenus)))
+    (define sub-parents (map submenu-spec-parent (submenu-specs)))
     (define known (append menu-titles
                           (remove-duplicates
                            (filter (lambda (t) (not (member t menu-titles)))
@@ -796,7 +758,7 @@
     (define titles (filter (lambda (t) (title-applies? t with-menu)) known))
     (for ([title (in-list titles)])
       (define cmds (filter (lambda (c) (equal? (command-menu c) title)) with-menu))
-      (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (hash-values submenus)))
+      (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (submenu-specs)))
       (define rows (sort (filter (lambda (r) (group-applies? title (quotient (row-order r) 10)))
                                  (append cmds subs))
                          < #:key row-order))

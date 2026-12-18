@@ -34,9 +34,6 @@
     ("rackmac/text-engine/md-engine-inline.rkt" placement MD-1)
     ("rackmac/text-engine/md-engine-styles.rkt" placement MD-3)
     ("rackmac/text-engine/md-engine-view.rkt"   placement MD-3)
-    ;; --- the engine reaches up into the app --------------------------------------------------------
-    ("rackmac/text-engine/document.rkt"      "rackmac/theme.rkt"                         NONE)
-    ("rackmac/text-engine/document.rkt"      "rackmac/input.rkt"                         NONE)
     ;; --- the engine core requires file-format code that sits beside it ----------------------------
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-inline.rkt"  MD-1)
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-edit.rkt"    MD-3)
@@ -49,16 +46,8 @@
     ;; --- a format requires a feature ---------------------------------------------------------------
     ("rackmac/md-format.rkt"                 "rackmac/frame.rkt"                         MD-2)
     ("rackmac/md-links-open.rkt"             "rackmac/library/wiki-ui.rkt"               MD-1)
-    ("rackmac/md-view.rkt"                   "rackmac/library/recents.rkt"               MD-3)
-    ("rackmac/docx-format.rkt"               "rackmac/frame.rkt"                         NONE)
-    ("rackmac/docx-review.rkt"               "rackmac/frame.rkt"                         NONE)
-    ("rackmac/docx-banner.rkt"               "rackmac/picker.rkt"                        NONE)
-    ("rackmac/docx-banner.rkt"               "rackmac/ui/controls/main.rkt"              NONE)
-    ("rackmac/docx-comments.rkt"             "rackmac/annotations.rkt"                   NONE)
-    ("rackmac/docling-view.rkt"              "rackmac/annotations.rkt"                   NONE)
-    ("rackmac/docling-view.rkt"              "rackmac/headings.rkt"                      NONE)
-    ;; --- a module that says "pure (no GUI)" requires one that is not -------------------------------
-    ("rackmac/library/index-facts.rkt"       "rackmac/headings.rkt"                      NONE)))
+    ("rackmac/md-view.rkt"                   "rackmac/library/recents.rkt"               MD-3)))
+
 
 ;; ---------------------------------------------------------------------------------------------
 

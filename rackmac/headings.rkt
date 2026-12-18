@@ -21,7 +21,7 @@
 ;; buffer-structure and structure-outline; TEXT-ENGINE-DESIGN §4.5, S4 #561): Markdown's is its
 ;; top-level headings, on either engine and in either view, with no parse of the Outline's own.
 ;; A Language whose structure is paragraphs has none.
-(require racket/class racket/list racket/string "markdown-lib.rkt" "mode.rkt" "hook.rkt" "owner.rkt"
+(require racket/class racket/list racket/string "document-headings.rkt" "mode.rkt" "hook.rkt" "owner.rkt"
          (only-in "buffer-api.rkt" buffer-structure structure-outline structure-provider-for
                   paragraph-structure-provider text-buffer? text-engine-buffer?
                   structure-heading-level structure-heading-from structure-heading-to structure-heading-text))
@@ -80,37 +80,3 @@
            (lambda (doc) (when (and (text-engine-buffer? doc) (structure-outlined? doc)) (run-hook 'headings-changed doc))))
 (add-hook! 'markdown-view-changed
            (lambda (doc) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))
-
-;; level: 1-6. start/end: the heading block's span, as offsets into the document text --
-;; the same numbers the document's selection and the seam's positions use. text: the heading's
-;; plain text.
-(struct doc-heading (level start end text) #:transparent)
-
-;; The document's top-level headings, in document order. A heading nested in a block quote or list
-;; item is not an outline entry (#413): the Promote/Demote and Move Section commands
-;; (rackmac/md-outline.rkt) only see top-level headings, and the sidebar must agree with them.
-(define (document-headings doc)
-  (for/list ([b (in-list (document-blocks doc))] #:when (heading? b))
-    (doc-heading (heading-level b) (block-start b) (block-end b) (heading-text b))))
-
-(define (heading-text h) (string-trim (inlines->text (block-inlines h))))
-
-;; The same idea as rackmac-markdown/html.rkt's internal `plain-text`, over the public inline
-;; structs: text and code stay, markup (emphasis, links, wiki-links, tags...) is stripped to
-;; its visible text.
-(define (inlines->text xs) (apply string-append (map inline->text xs)))
-(define (inline->text x)
-  (cond
-    [(text? x) (text-value x)]
-    [(code-span? x) (code-span-value x)]
-    [(emph? x) (inlines->text (emph-children x))]
-    [(strong? x) (inlines->text (strong-children x))]
-    [(strike? x) (inlines->text (strike-children x))]
-    [(link? x) (inlines->text (link-children x))]
-    [(image? x) (inlines->text (image-children x))]
-    [(wiki-link? x) (or (wiki-link-alias x) (wiki-link-target x))]
-    [(tag? x) (string-append "#" (tag-name x))]
-    ;; A date's span includes its keyword ("due 2026-09-30"), so both are its visible text.
-    [(date-ref? x) (if (date-ref-keyword x) (string-append (date-ref-keyword x) " " (date-ref-date x)) (date-ref-date x))]
-    [(or (soft-break? x) (hard-break? x)) " "]
-    [else ""]))

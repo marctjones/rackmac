@@ -4,19 +4,8 @@
 ;; task dates (#295) read; Insert Date and Time adds the time. The shortcut follows Word:
 ;; Alt+Shift+D on Windows, ⌃⇧D on the Mac (⇧⌘D is Duplicate Line).
 (require racket/class "buffer-api.rkt"
-         racket/format "command.rkt" "editor.rkt" "document-kind.rkt")
-(provide current-clock date-string date-time-string)
-
-;; Seconds since the epoch; a parameter so tests can fix the clock.
-(define current-clock (make-parameter current-seconds))
-
-(define (two n) (~r n #:min-width 2 #:pad-string "0"))
-(define (date-string [secs ((current-clock))])
-  (define d (seconds->date secs))
-  (format "~a-~a-~a" (date-year d) (two (date-month d)) (two (date-day d))))
-(define (date-time-string [secs ((current-clock))])
-  (define d (seconds->date secs))
-  (format "~a ~a:~a" (date-string secs) (two (date-hour d)) (two (date-minute d))))
+         "command.rkt" "editor.rkt" "document-kind.rkt" "date-text.rkt")
+(provide current-clock date-string date-time-string)   ; the three live in date-text.rkt
 
 ;; Replaces the selection (or inserts at the caret) as a single undo step.
 (define (insert-at-selection! s)
