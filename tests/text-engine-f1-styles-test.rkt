@@ -13,7 +13,7 @@
 (require "timing.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/string
-         "../rackmac/md-style.rkt" "../rackmac/doc-style.rkt" "../rackmac/theme.rkt"
+         "../rackmac/doc-style.rkt" "../rackmac/theme.rkt"
          (only-in "../rackmac/ui/tokens.rkt" token)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"

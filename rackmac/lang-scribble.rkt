@@ -15,7 +15,7 @@
 ;; so it is tested without a window; the GUI half is the Language record and one command.
 (require racket/class
          syntax-color/scribble-lexer
-         "mode.rkt" "keymap.rkt" "command.rkt" "editor.rkt" "highlight.rkt"
+         "mode.rkt" "keymap.rkt" "command.rkt" "editor.rkt"
          (only-in "buffer-api.rkt" buffer-selection buffer-length buffer-substring replace-range!
                   set-buffer-selection!)
          (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer))

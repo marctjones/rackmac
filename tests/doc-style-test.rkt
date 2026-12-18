@@ -4,7 +4,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit "docling-page-util.rkt" racket/class racket/gui/base racket/file
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt"
-         "../rackmac/md-style.rkt" "../rackmac/doc-style.rkt" "../rackmac/docling-view.rkt"
+         "../rackmac/doc-style.rkt" "../rackmac/docling-view.rkt"
          "docling-build.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"

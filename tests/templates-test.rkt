@@ -63,7 +63,7 @@
   (check-equal? cursor (string-length "Before\n")))
 
 (test-case "a template with a checklist BEFORE {{cursor}} still lands the caret at the right offset"
-  ;; checkbox-snip% keeps a 3-character width even once rendered as a snip (md-checkbox.rkt),
+  ;; a checkbox is three characters of text (`[ ]`) in the Formatted view too,
   ;; so the plain-text offset computed here should still be correct after Formatted rendering.
   (define-values (body cursor) (render-template "- [ ] a task\n\n{{cursor}}here" "T" fixed))
   (check-equal? cursor (string-length "- [ ] a task\n\n")))

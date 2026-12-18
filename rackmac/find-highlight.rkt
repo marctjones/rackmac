@@ -5,7 +5,7 @@
 ;; wash plus a thicker outline, so it is never distinguished by color alone
 ;; (docs/UI-DESIGN.md section 1.2). A document in the text engine gets its matches as `mark`
 ;; decorations in its state (set-find-highlights!), which its view draws; this module keeps the
-;; setter and the two pure drawing helpers the view and extension-marks.rkt share.
+;; setter and the pure drawing helpers the view uses.
 (require racket/class racket/gui/base)
 (provide set-find-highlights! clear-find-highlights! find-highlight-ranges
          paint-match-wash! paint-match-outline!)
