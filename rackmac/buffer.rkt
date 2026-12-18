@@ -2,8 +2,10 @@
 ;; A buffer is a tab: name, file, Language, minor modes and tab-local variables, and the document
 ;; its Language attached. It is not a text% and not a document (wave 3, K).
 (require racket/class racket/string racket/list racket/file
-         "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt")
+         "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt"
+         (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-mode
+         claimed-engine-mode/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
@@ -121,7 +123,28 @@
     (define/public (restore-backup! contents)
       (define c (tab-codec major))
       (unless c (error 'restore-backup! "~a: the Language ~a has no codec to restore a backup through" buf-name major))
-      ((codec-load c) this (if (bytes? contents) contents (string->bytes/utf-8 contents))))
+      (keeping-document (lambda () ((codec-load c) this (if (bytes? contents) contents (string->bytes/utf-8 contents))))))
+
+    ;; Runs thunk, which replaces the tab's document (a codec's load half, after load-path! or the codec
+    ;; itself took the old one off). If it raises and leaves the tab with no document, the old document
+    ;; and its Language come back before the error goes on, so a tab is never left without one (K2
+    ;; review, finding 4). The Language is put back with loading? on, so set-mode!'s listeners leave the
+    ;; document alone.
+    (define (keeping-document thunk)
+      (define old-doc (local-ref 'document #f))
+      (define old-mode major)
+      (with-handlers ([exn:fail?
+                       (lambda (e)
+                         (when (and old-doc (not (local-ref 'document #f)))
+                           (attach-document! this old-doc)
+                           (unless (eq? major old-mode)
+                             (define was loading?)
+                             (set! loading? #t)
+                             (with-handlers ([exn:fail? (lambda (e2) (report-error! 'load e2))])
+                               (set-mode! old-mode))
+                             (set! loading? was)))
+                         (raise e))])
+        (thunk)))
 
     ;; Read-only, with a reason (item 7): a newer Docling schema, a .docx open in Word, Review mode.
     ;; The tab owns it; documents ask the tab.
@@ -178,11 +201,16 @@
       (set! buf-path p)
       (define-values (base fname dir?) (split-path p))
       (set! buf-name (path->string fname))
-      ;; the document that read the old file goes (its codec, if the file is still for it, attaches
-      ;; a new one), so a Language change below never mistakes it for this file
-      (let ([d (local-ref 'document #f)]) (when (is-a? d text-model<%>) (local-remove! 'document)))
       (dynamic-wind void
-                    (lambda () (set-mode! mode) ((codec-load c*) this bs))
+                    (lambda ()
+                      (keeping-document
+                       (lambda ()
+                         ;; the document that read the old file goes (its codec, if the file is still
+                         ;; for it, attaches a new one), so a Language change below never mistakes it
+                         ;; for this file
+                         (let ([d (local-ref 'document #f)]) (when (is-a? d text-model<%>) (local-remove! 'document)))
+                         (set-mode! mode)
+                         ((codec-load c*) this bs))))
                     (lambda () (set! loading? #f)))
       (set-modified #f))
     ;; Encodes first, so an unsavable character aborts the save before anything is written;

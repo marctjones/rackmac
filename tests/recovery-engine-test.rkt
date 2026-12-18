@@ -13,7 +13,10 @@
          "../rackmac/commands.rkt" "../rackmac/hook.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/session.rkt" save-session! restore-session!)
-         "../rackmac/text-engine/document.rkt")
+         "../rackmac/text-engine/document.rkt"
+         (only-in "../rackmac/mode.rkt" define-mode)
+         (only-in "../rackmac/lang-table.rkt")
+         (only-in "../rackmac/table-document.rkt" table-document-of))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
@@ -237,3 +240,47 @@
   (send b set-modified #f)
   (forget-buffer-snapshot! b)
   (kill-buffer! b))
+
+;; K2 review, finding 5: a backup whose Language has no restorer of its own fell back to Plain Text. An
+;; extension's child Language on its parent's engine, and a CSV shown as text in the Table Language, come
+;; back in their own Language.
+(define-mode memo-k2-test-mode
+  #:label "Memo (K2 test)"
+  #:parent 'text-mode)
+
+(define (restore-all!)
+  (parameterize ([recovery-decide! (lambda (snaps) (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))])
+    (recover-on-launch!)))
+
+(test-case "an extension's child Language comes back as itself, not as Plain Text"
+  (clear-recovery!)
+  (define b (new-buffer! "memo" #:mode 'memo-k2-test-mode))
+  (check-eq? (send b get-mode) 'memo-k2-test-mode)
+  (send (engine-document-of b) insert "memo words")
+  (snapshot-buffer! b)
+  (kill-buffer! b)
+  (restore-all!)
+  (define r (findf (lambda (x) (equal? (buffer-text x) "memo words")) (all-buffers)))
+  (check-not-false r)
+  (check-eq? (send r get-mode) 'memo-k2-test-mode)
+  (check-true (send r is-modified?))
+  (kill-buffer! r)
+  (clear-recovery!))
+
+(test-case "a CSV shown as text in the Table Language comes back in the Table Language"
+  (clear-recovery!)
+  (define p (write-file! "unclosed.csv" "a,\"b\nc,d\n"))      ; a quote that never closes: shown as text
+  (define b (open! p))
+  (check-eq? (send b get-mode) 'table-mode)
+  (check-false (table-document-of b) "shown as text")
+  (send (engine-document-of b) insert "typed ")
+  (snapshot-buffer! b)
+  (kill-buffer! b)
+  (restore-all!)
+  (define r (find-buffer-by-path (simplify-path p)))
+  (check-not-false r)
+  (check-eq? (send r get-mode) 'table-mode)
+  (check-equal? (buffer-text r) "typed a,\"b\nc,d\n")
+  (check-true (send r is-modified?))
+  (kill-buffer! r)
+  (clear-recovery!))

@@ -7,7 +7,9 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string
          "../rackmac/read-only-status.rkt" "../rackmac/status.rkt" "../rackmac/editor.rkt"
-         "../rackmac/command.rkt" "../rackmac/hook.rkt")
+         "../rackmac/command.rkt" "../rackmac/hook.rkt"
+         (only-in "../rackmac/lang-table.rkt")             ; a .csv that is a workbook opens read-only
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define (segment) (findf (lambda (s) (eq? (status-segment-name s) 'read-only)) (status-segments)))
 (define (shown) ((status-segment-thunk (segment))))
@@ -17,13 +19,14 @@
 (define dir (make-temporary-file "rackmac-read-only~a" 'directory))
 
 (test-case "a read-only tab: the indicator shows, its hint is the reason, and opening says it once"
-  ;; a binary file opens no tab now (wave 3, K), so a read-only reason is given the tab directly
-  (define p (build-path dir "scan.txt"))
-  (call-with-output-file p (lambda (o) (write-string "A scanned page." o)))
+  ;; a binary file opens no tab now (wave 3, K); an Excel workbook named .csv opens on the engine, as
+  ;; text, read-only with a reason its codec gives while the file opens (K2 review, finding 7)
+  (define p (build-path dir "book.csv"))
+  (call-with-output-file p (lambda (o) (write-bytes #"PK\3\4\24\0\0\0xl/workbook.xml" o)))
   (define before (activity))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (send b set-read-only! "Shown for review only.")
+  (check-not-false (engine-document-of b) "on the engine")
   (define why (send b read-only-reason))
   (check-true (string? why))
   (check-equal? (shown) "Read-only")
@@ -31,6 +34,8 @@
   (check-equal? (status-segment-command (segment)) 'why-read-only)
   (check-false (string-contains? (substring (activity) (string-length before)) why)
                "open-file! leaves the reason to the indicator")
+  (check-equal? (substring (activity) (string-length before)) ""
+                "nor says the file's note: a read-only tab's note is its reason's to show")
   (check-true (command-enabled? (find-command 'why-read-only)))
   (run-command 'why-read-only)
   (check-true (string-contains? (substring (activity) (string-length before)) why) "a click says why"))

@@ -138,3 +138,19 @@
 (test-case "documents with no file are left alone"
   (define b (new-buffer! "untitled"))
   (check-equal? (check-buffer! b) 'untracked))
+
+;; K2 review, finding 3: a file that became binary while open. load-path!'s cannot-open escaped, so
+;; the disk state was never noted and the reload was tried (and failed) on every activation; File >
+;; Reload from Disk raised.
+(test-case "a file that became binary is said once; the tab keeps its text and counts as modified"
+  (define-values (p b) (fresh! "alpha"))
+  (call-with-output-file p #:exists 'truncate (lambda (o) (write-bytes #"\0\1\2blob" o)))
+  (file-or-directory-modify-seconds p (+ (current-seconds) (* 5 n)))
+  (check-equal? (check-buffer! b) 'cannot-open)
+  (check-equal? (text-of b) "alpha" "the text stays")
+  (check-true (send b is-modified?) "closing asks first")
+  (check-false (buffer-pending b))
+  (check-equal? (check-buffer! b) 'unchanged "its state was noted: not tried again")
+  ;; File > Reload from Disk takes the same way
+  (check-equal? (reload-buffer! b) 'cannot-open)
+  (check-equal? (text-of b) "alpha"))

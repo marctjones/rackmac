@@ -85,8 +85,10 @@
 
 ;; A Language with no codec of its own (an old name, markdown-mode or racket-mode, or an extension's
 ;; Language that registered no engine) is never a tab's: the tab takes the engine Language it resolves
-;; to, as new-buffer! and Save As do (wave 3, K, item 5). Runs first of the 'mode-changed listeners
-;; (this module loads before the Languages'), so they see the engine Language.
+;; to, as new-buffer! and Save As do (wave 3, K, item 5). Runs LAST of the 'mode-changed listeners:
+;; hook.rkt runs listeners of one priority newest first, and this module loads before the Languages'.
+;; So the others first see the old name, then see the engine Language in the round this set-mode!
+;; starts; a listener that acts on a Language skips old names (lang-plain-text.rkt's kind hook does).
 (add-hook! 'mode-changed
            (lambda (b)
              (define mode (send b get-mode))
@@ -134,16 +136,19 @@
   (define d (current-document))
   (and (object? d) (object-method-arity-includes? d 'current-view 0) (send d current-view)))
 
+;; b #f: open-file! made no tab (a binary file), so the current tab stays.
 (define (set-current-buffer! b)
-  (set! current b)
-  (run-hook 'current-buffer-changed b))
+  (when b
+    (set! current b)
+    (run-hook 'current-buffer-changed b)))
 
 (define (find-buffer-by-path p)
   (for/first ([b buffers] #:when (and (send b get-path) (equal? (send b get-path) p))) b))
 
 ;; A file Rackmac cannot show (a binary file: buffer.rkt's exn:fail:cannot-open) opens no tab: the
-;; tab made for it goes, the Activity log and the status bar say so, and the current tab is returned,
-;; so a caller's (set-current-buffer! (open-file! p)) changes nothing (the owner's answer, wave 3).
+;; tab made for it goes, the Activity log and the status bar say so, and #f is returned (the owner's
+;; answer, wave 3). A caller that uses the tab checks for #f; (set-current-buffer! (open-file! p))
+;; needs no check, as set-current-buffer! takes #f as "no tab, nothing changes".
 (define (open-file! path)
   (define p (simplify-path (path->complete-path path)))
   (or (find-buffer-by-path p)
@@ -159,7 +164,7 @@
                                   (when (eq? current b) (set! current #f))
                                   (run-hook 'buffers-changed)
                                   (message "~a" (exn-message e))
-                                  (return (current-buffer)))])
+                                  (return #f))])
                  (send b load-path! p))
                ;; a read-only file's note is its read-only reason, which the status bar's Read-only
                ;; indicator shows (read-only-status.rkt); said here too, it would be said twice
@@ -177,21 +182,32 @@
         (run-hook 'after-open-file b)          ; recents.rkt (#274) records path/time/cursor here
         b)))
 
-;; Re-read a document from its file, keeping the cursor near where it was. Returns #f
-;; (and changes nothing) if the document has no file or the file is gone.
+;; Re-read a document from its file, keeping the cursor near where it was. Returns #t once
+;; reloaded; #f (and changes nothing) if the document has no file or the file is gone; 'cannot-open
+;; when the file is no longer one Rackmac can show (it became binary): that is said once, the tab
+;; keeps its text, marked modified as a deleted file's is, and 'reload-refused lets external-change.rkt note the file's state, so the same
+;; file is not tried again on every activation (K2 review, finding 3). load-path! raises before it
+;; changes anything of the tab's.
 (define (reload-buffer! b)
   (define p (send b get-path))
   (cond
     [(not (and p (file-exists? p))) #f]
     [else
-     ;; the caret of whichever engine the tab is in, before and after (load-path! may change it)
-     (define pos (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
-     (send b load-path! p)
-     (define d (text-model-document b))
-     (when d (send d set-position (min pos (send d text-length))))
-     (run-hook 'after-reload b)             ; external-change.rkt (#79) notes the file's new state
-     (run-hook 'buffers-changed)
-     #t]))
+     (let/ec return
+       ;; the caret of whichever engine the tab is in, before and after (load-path! may change it)
+       (define pos (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
+       (with-handlers ([exn:fail:cannot-open?
+                        (lambda (e)
+                          (message "~a Your text is still here." (exn-message e))
+                          (send b set-modified #t)   ; its text is not the file's: closing asks first
+                          (run-hook 'reload-refused b)
+                          (return 'cannot-open))])
+         (send b load-path! p))
+       (define d (text-model-document b))
+       (when d (send d set-position (min pos (send d text-length))))
+       (run-hook 'after-reload b)             ; external-change.rkt (#79) notes the file's new state
+       (run-hook 'buffers-changed)
+       #t)]))
 
 ;; Reorder the visible buffers (tabs) to `order`; hidden buffers keep their places after them.
 (define (set-tab-order! order)
@@ -208,7 +224,8 @@
     (cond [(null? closed) #f]
           [else (define p (car closed))
                 (set! closed (cdr closed))
-                (if (file-exists? p) (let ([b (open-file! p)]) (set-current-buffer! b) b) (loop))])))
+                (define b (and (file-exists? p) (open-file! p)))   ; #f: gone, or Rackmac can't open it
+                (if b (begin (set-current-buffer! b) b) (loop))])))
 
 ;; Closing picks the nearest visible neighbour, never a hidden buffer. The Activity log is
 ;; only hidden, never destroyed, so messages keep going somewhere.

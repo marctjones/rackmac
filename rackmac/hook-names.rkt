@@ -15,6 +15,7 @@
     (before-command (name) #t "before a command runs")
     (after-open-file (buffer) #t "after a file opens in a tab")
     (after-reload (buffer) #t "after a tab is reloaded from its file")
+    (reload-refused (buffer) #f "a tab's file could not be reloaded: it is no longer a file Rackmac can show; the tab keeps its text")
     (after-save (buffer) #t "after a document is saved")
     (before-close-buffer (buffer) #t "before a tab closes")
     (before-quit () #t "before Rackmac quits")

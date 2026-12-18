@@ -138,7 +138,7 @@
     (define/public (can-undo?) (edit-state-can-undo? state))
     (define/public (can-redo?) (edit-state-can-redo? state))
     ;; Called after a save: what is now on disk is this state.
-    (define/public (note-saved!) (set! saved-version (edit-state-version state)) (set! forced-modified? #f))
+    (define/public (note-saved!) (set! saved-version (edit-state-version state)) (set! forced-modified? #f) (note-modified!))
     ;; A document restored from a backup is modified though its state is as fresh as the file's: the tab
     ;; says so (recovery.rkt) and lang-docx.rkt tells the document, which keeps saying so until Save.
     (define forced-modified? #f)
@@ -310,7 +310,9 @@
       (substring text start (if (eq? end 'eof) (string-length text) end)))
     (define/public (file-bytes) (docx->bytes (edit-state-docx state)))
     (define/public (is-modified?) (or forced-modified? (not (= (edit-state-version state) saved-version))))
-    (define/public (set-modified m) (when (not m) (note-saved!)))
+    ;; #t is a restore from a backup (recovery.rkt): the document alone keeps the flag, so it must hold it
+    ;; until Save; as the table document's.
+    (define/public (set-modified m) (if m (begin (set! forced-modified? #t) (note-modified!)) (note-saved!)))
     (define/public (edit-version) (edit-state-version state))
     (define/public (read-only-reason) (send tab read-only-reason))
     ;; Why typing does nothing, or #f: the read-only reason, else the one lang-docx.rkt set at load.

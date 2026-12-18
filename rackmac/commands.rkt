@@ -372,7 +372,8 @@
     [(not (send b get-path)) (message "~a has not been saved to a file yet." (send b get-name))]
     [(not (file-exists? (send b get-path))) (message "~a no longer exists on disk." (send b get-path))]
     [(and (send b is-modified?) (not ((confirm-discard-changes) b))) (void)]
-    [else (reload-buffer! b) (message "Reloaded ~a" (send b get-name))]))
+    ;; 'cannot-open: the file is no longer text Rackmac can show; reload-buffer! said so, the text stays
+    [else (when (eq? (reload-buffer! b) #t) (message "Reloaded ~a" (send b get-name)))]))
 
 ;; The status bar's line-ending segment (RM-062) opens this; "current" marks what the
 ;; document already uses so the picker's Detail column shows it.

@@ -26,7 +26,7 @@
 (test-case "a binary file opens no tab, so nothing can save over it"
   (define f (build-path dir "blob.bin"))
   (call-with-output-file f (lambda (o) (write-bytes #"\0\1\2abc" o)))
-  (open-file! f)
+  (check-false (open-file! f) "no tab is returned, not another tab (K2 review, finding 2)")
   (check-false (find-buffer-by-path (simplify-path f)) "Rackmac says it can't open it")
   (check-equal? (file->bytes f) #"\0\1\2abc" "file untouched"))
 

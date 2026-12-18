@@ -26,6 +26,7 @@
          "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
          (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
          (only-in "text-engine/document.rkt" engine-document-of)
+         (only-in "buffer.rkt" claimed-engine-mode/ancestors)
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
@@ -407,6 +408,13 @@
 ;; engine takes ANY backup through its Language's restore.
 (define backup-restorers (make-hasheq))
 (define (register-backup-restorer! mode restore) (hash-set! backup-restorers mode restore))
+;; The restore for a backup of a mode tab: its own Language's, else the one of the engine Language its
+;; nearest claimed ancestor opens as (buffer.rkt's tab-codec asks the same way). So an extension's
+;; child Language on its parent's engine, and a CSV shown as text in the Table Language, come back in
+;; their own Language (K2 review, finding 5).
+(define (restorer-for mode)
+  (or (hash-ref backup-restorers mode #f)
+      (let ([e (claimed-engine-mode/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
 
 (define (restore-snapshot! s)
   (define p (and (snapshot-path s) (string->path (snapshot-path s))))
@@ -414,12 +422,12 @@
   (define why (and p (or (stale-reason s p)
                          (and open (send open is-modified?) "it is already open with other unsaved changes"))))
   (define fmt (snapshot-format s))
-  (define restorer (and fmt (hash-ref backup-restorers (snapshot-mode s) #f)))
+  (define restorer (and fmt (restorer-for (snapshot-mode s))))
   (define engine? (and restorer #t))
   ;; a backup whose Language is gone comes back as plain text
   (define lang (if (and fmt (not engine?)) 'text-mode (snapshot-language s)))
-  (define b (if (and p (not why))
-                (open-file! p)
+  ;; open-file! gives #f for a file Rackmac can't open any more (it became binary): no file, then
+  (define b (or (and p (not why) (open-file! p))
                 (new-buffer! (snapshot-display-name s) #:mode lang)))
   ;; a tab already in lang's Language, or in the engine's Language a generated tab of lang gets
   ;; (plain text -> plain text in the engine), keeps it: setting lang there would take the tab out of
@@ -429,7 +437,7 @@
   (define restore
     (cond
       [(engine-document-of b)
-       (define r (hash-ref backup-restorers (send b get-mode) #f))
+       (define r (restorer-for (send b get-mode)))
        (unless r (error 'restore-snapshot! "no way to restore a backup into a ~a tab" (send b get-mode)))
        r]
       [engine? restorer]

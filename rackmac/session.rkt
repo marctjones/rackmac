@@ -84,9 +84,10 @@
       [(not (file-exists? p)) (set! missing (cons (car e) missing))]
       [else
        (with-handlers ([exn:fail? (lambda (x) (set! missing (cons (car e) missing)) (report-error! 'session x))])
-         (define b (open-file! p))
-         (restore-caret! b (cadr e))
-         (set! opened (cons b opened)))]))
+         (define b (open-file! p))           ; #f: Rackmac can't open it (a binary file), and said so
+         (when b
+           (restore-caret! b (cadr e))
+           (set! opened (cons b opened))))]))
   (set! opened (reverse opened))
   (define front (and active (for/first ([b (in-list opened)]
                                         #:when (equal? (path->string (send b get-path)) active))

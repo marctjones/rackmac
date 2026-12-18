@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string racket/path
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/recovery.rkt" "../rackmac/mode.rkt"
-         "../rackmac/lang-docx.rkt" "../rackmac/docx-document.rkt"
+         "../rackmac/lang-docx.rkt" "../rackmac/docx-document.rkt" "../rackmac/hook.rkt"
          (only-in "../rackmac/docx-lib.rkt" open-docx docx-body docx-comments [insert-text core:insert-text] [add-comment core:add-comment] [document-text docx-text])
          "../rackmac-docx/tests/build.rkt")
 
@@ -198,6 +198,32 @@
     (check-equal? (docx-body (send (doc-of b2) get-model)) (docx-body (send (doc-of b) get-model)))
     (check-equal? (docx-text (send (doc-of b2) get-model)) "Unsaved. Recoverable.\n")
     (delete-snapshot! (snapshot-id s))))
+
+;; K2 review, finding 1: the document alone keeps the modified flag, so a restored .docx must say it is
+;; modified, or it closes without asking and the restored words are lost.
+(test-case "a .docx restored from a backup is modified, and the tab hears so"
+  (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s)))
+  (define p (write-docx "restored.docx" "On disk."))
+  (parameterize ([docx-editing-enabled #t])
+    (define b (open-it p))
+    (edit! b "Unsaved. ")
+    (autosave-buffer! b)
+    (kill-buffer! b)                                     ; as after a crash
+    (define heard '())
+    (define (listen t) (set! heard (cons t heard)))
+    (add-hook! 'buffer-modified-changed listen)
+    (parameterize ([recovery-decide! (lambda (snaps) (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))])
+      (recover-on-launch!))
+    (remove-hook! 'buffer-modified-changed listen)
+    (define r (find-buffer-by-path p))
+    (check-not-false r)
+    (check-equal? (docx-text (send (doc-of r) get-model)) "Unsaved. On disk.\n")
+    (check-true (send r is-modified?) "restored words are unsaved")
+    (check-not-false (memq r heard) "'buffer-modified-changed fired for the restored tab")
+    (send r set-modified #f)
+    (check-false (send r is-modified?) "Save's clearing still clears it")
+    (kill-buffer! r)
+    (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s)))))
 
 (test-case "a plain buffer is unaffected: no refusal, Save writes its text"
   (define b (new-buffer! "note" #:text "plain"))   ; an engine tab (G2)
