@@ -160,11 +160,11 @@
   (define b (current-buffer))
   (when (inline-formatter b) ((inline-formatter b) b 'link))
   (when (and (markdown-text? b) (not (inline-formatter b)) (eq? (markdown-view b) 'formatted)
-             (memq (send b get-mode) '(markdown-engine-mode)))
+             (memq (send b get-mode) '(markdown-mode)))
     (define-values (s e) (selection-range b))
     (formatted-insert-link! b s e))
   (when (and (markdown-text? b) (not (inline-formatter b))
-             (not (and (eq? (markdown-view b) 'formatted) (memq (send b get-mode) '(markdown-engine-mode)))))
+             (not (and (eq? (markdown-view b) 'formatted) (memq (send b get-mode) '(markdown-mode)))))
     (define-values (s e) (selection-range b))
     (define l (link-around (current-md-document b) s e))
     (cond
