@@ -143,7 +143,7 @@
 ;; A child of prog-mode so Toggle Comment and the indent commands apply (they are gated on it),
 ;; but wrapped like prose, since a Scribble file is mostly sentences.
 (define-mode scribble-mode
-  #:label "Scribble (old editor)"            ; the engine's is "Scribble" (lang-code-engine.rkt)
+  #:label "Scribble"
   #:parent 'prog-mode
   #:files '("*.scrbl")
   #:first-line scribble-lang-line-rx

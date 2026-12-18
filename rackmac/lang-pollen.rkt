@@ -129,7 +129,7 @@
     [(and want? (not registered?))
      (parameterize ([current-extension pollen-ext])
        (register-mode! 'pollen-mode
-                       #:label "Pollen (old editor)"   ; the engine's is "Pollen" (lang-code-engine.rkt)
+                       #:label "Pollen"
                        ;; A child of prog-mode so Toggle Comment and the indent commands apply
                        ;; (they are gated on it), but wrapped like prose.
                        #:parent 'prog-mode

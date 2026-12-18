@@ -8,6 +8,7 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt" (only-in "../rackmac/ui/controls/main.rkt" toolbar-button-control%)
          "../rackmac/md-format.rkt" "../rackmac/md-toolbar.rkt"
+         (only-in "../rackmac/lang-engines.rkt")        ; markdown-mode, as app.rkt loads it
          "../rackmac/office.rkt" "../rackmac/pdf-export.rkt" "../rackmac/pandoc.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection!))
