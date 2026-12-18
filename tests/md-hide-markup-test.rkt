@@ -485,7 +485,7 @@
      (send e paste!)
      (check-equal? (text e) "```\na_b" "at the end of a fence never closed: still code")
      (define i (md-view "x\n\n    code"))
-     (at! i 12)
+     (at! i 11)
      (other-app! "_")
      (send i paste!)
      (check-equal? (text i) "x\n\n    code_" "at the end of an indented block at the text's end")
