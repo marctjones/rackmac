@@ -35,6 +35,11 @@ PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md, "Wave 3: #584 and G"; TRACKS.md "Star
   still sees (`spell.rkt:286` `invalidate-bitmap-cache`, `md-fold.rkt:116` `find-first-snip`) are already gone on
   E-c's `d8f4474` and E-b's `0aa17e1`. Then: review K (independent subagent), build the trial merge K + E-b + E-c,
   one full sweep, then #577.
+- **Reported by session `local_369c32a3…` (2026-12-18, not yet checked by this lead):** K ready at `642cf52` (45 test
+  files; one failure, `headings-provider-test`, said to be E-c's: `headings.rkt` hands providers the tab, not its
+  document; that session asked E-c for the fix). K has not reviewed or been swept at `642cf52` by the lead. Check
+  that it includes items 2-4 above and the five Library `.md` tests (lib-linked-tags, lib-search, matters, recents,
+  external-change).
 
 ## E-c
 
