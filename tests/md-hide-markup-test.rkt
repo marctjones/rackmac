@@ -429,7 +429,7 @@
          ;; a heading's text drops its edge spaces, and spaces before a line break are part of it
          ;; (Markdown's rules): no " Q " there
          [typed (in-list (cond [(regexp-match? #rx"\n." str) '("" "Q")]
-                               [else '("" "Q" " Q " "Q\n\nR")]))]
+                               [else '("" "Q" " Q " "Q\n\nR" " Q\n\nR ")]))]
          [from (in-range 0 (sub1 (string-length str)))]
          [to (in-range (add1 from) (string-length str))])
     ;; as the view's delete-selection! and insert-string! do, on a shared document without a view
@@ -680,3 +680,50 @@
      (define v (md-view "  y\n"))
      (at! v 2) (other-app! "- x ") (send v paste!)
      (check-equal? (formatting (text v)) '()))))
+
+;; ---- the review's fixes, checked again (HM2's second pass) -------------------------------------------
+
+(test-case "own copy pasted mid-line keeps a `- ` or `>` it did not carry as a prefix"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "Section 3 - Scope here\n\nx\n"))
+     (send v set-selection! 10 17) (send v copy!)         ; "- Scope", from the middle of a line
+     (at! v 25) (send v paste!)
+     (check-equal? (text v) "Section 3 - Scope here\n\nx- Scope\n"))))
+
+(test-case "only what the parser links is pasted unescaped"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (for* ([str (in-list '("https://x.y/a*b*c" "*https://x.y/a_b*" "(https://x.y/a_b)." "awww.x*y*z"))]
+            [where (in-list '(start middle))])
+       (define v (md-view (if (eq? where 'start) "\n" "x y\n")))
+       (at! v (if (eq? where 'start) 0 2))
+       (other-app! str) (send v paste!)
+       (define expected (if (eq? where 'start) (string-append str "\n") (string-append "x " str "y\n")))
+       (check-equal? (shown (text v)) expected (format "~s at the ~a: ~s" str where (text v)))
+       (check-true (andmap (lambda (k) (eq? k 'struct:link)) (formatting (text v)))
+                   (format "~s at the ~a: ~s" str where (text v)))))))
+
+(test-case "typing or pasting over a selection from a paragraph into a code block goes where it starts"
+  (define src "a\n```\ncode\n```\nb more\n\nnext\n")
+  (define v (md-view src))
+  (send v set-selection! 1 8) (type! v "Q")
+  (check-equal? (text v) "aQ\n```\nde\n```\nb more\n\nnext\n")
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define w (md-view src))
+     (send w set-selection! 1 8) (other-app! "a_b") (send w paste!)
+     (check-equal? (text w) "aa\\_b\n```\nde\n```\nb more\n\nnext\n" "escaped: it went into the paragraph"))))
+
+(test-case "a pasted paragraph break at a span's edge: the edge spaces go outside it"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "x **bold** y\n"))
+     (at! v 4) (other-app! " Q\n\nR ") (send v paste!)
+     (check-equal? (text v) "x  **Q**\n\n**R bold** y\n")
+     (define w (md-view "x **bold** y\n"))
+     (at! w 8) (other-app! " Q\n\nR ") (send w paste!)
+     (check-equal? (text w) "x **bold Q**\n\n**R**  y\n" "the pasted space, then the one there"))))
+
+(test-case "a line's first word deleted after leading spaces: still not a block"
+  (check-equal? (formatting (deleted "  x - y\n" 2 4)) '()))

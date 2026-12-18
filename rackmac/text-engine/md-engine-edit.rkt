@@ -218,7 +218,11 @@
     (when (and (> p 0) (not (span-at p)) (span-at (sub1 p)) (char=? (ch (sub1 p)) #\\))
       (hash-set! del (sub1 p) #t)))
   ;; where typed text goes: the first deleted position, else from
-  (define at (if (positive? (hash-count del)) (apply min (hash-keys del)) from))
+  ;; (where the selection starts, when a code fence it holds kept the first positions: typed into
+  ;; the paragraph it starts in, as Paste's escaping assumes, not into the code)
+  (define at
+    (let ([m (if (positive? (hash-count del)) (apply min (hash-keys del)) from)])
+      (if (and typed (for/or ([k (in-list keep)]) (and (<= from k) (< k m)))) from m)))
   (define typing? (and typed (positive? (string-length typed))))
   ;; a paragraph break typed into a span splits the span (below); an emptied span never keeps one
   (define split? (and typing? (regexp-match? #px"\n[ \t]*\n" typed)))
@@ -331,11 +335,31 @@
                                   (loop (+ i dir)) i)))
        (define j0 (non-blank-edge typed (car (car breaks)) -1))
        (define j1 (non-blank-edge typed (add1 (cdr (last breaks))) 1))
-       (define head (substring typed 0 j0)) (define tail (substring typed j1))
        (define (kept-visible? lo hi) (for/or ([p (in-range lo hi)]) (and (not (hash-ref del p #f)) (not (span-at p)) (not (blank? (ch p))))))
        (define around (sort (filter (lambda (x) (and (< (md:inline-start x) at (md:inline-end x)) (not (hash-ref del (md:inline-start x) #f))))
                                     nodes)
                             < #:key size))
+       ;; spaces at the typed text's ends, at a span's edge (nothing shows between them and its
+       ;; delimiters), go outside the outermost such span, as visible-deletion moves any edge space
+       (define (outermost-empty side) (for/last ([x (in-list around)]
+                                                 #:unless (let-values ([(o c) (node-delimiters t x)])
+                                                            (if (eq? side 'before)
+                                                                (kept-visible? (+ (md:inline-start x) (string-length o)) at)
+                                                                (kept-visible? at (- (md:inline-end x) (string-length c))))))
+                                        x))
+       (define head0 (substring typed 0 j0)) (define tail0 (substring typed j1))
+       (define hlead (car (regexp-match #px"^[ \t]*" head0)))
+       (define ttrail (car (regexp-match #px"[ \t]*$" tail0)))
+       (define head
+         (let ([x (and (positive? (string-length hlead)) (outermost-empty 'before))])
+           (cond [x (hash-set! extra (md:inline-start x) (string-append (hash-ref extra (md:inline-start x) "") hlead))
+                    (substring head0 (string-length hlead))]
+                 [else head0])))
+       (define tail
+         (let ([x (and (positive? (string-length ttrail)) (outermost-empty 'after))])
+           (cond [x (hash-set! extra (md:inline-end x) (string-append ttrail (hash-ref extra (md:inline-end x) "")))
+                    (substring tail0 0 (- (string-length tail0) (string-length ttrail)))]
+                 [else tail0])))
        (define-values (closes opens)          ; innermost first
          (for/fold ([closes '()] [opens '()] #:result (values (reverse closes) (reverse opens))) ([x (in-list around)])
            (define a (md:inline-start x)) (define b (md:inline-end x))
@@ -419,7 +443,7 @@
     (define ls (text-line->offset t (text-offset->line t at)))
     (define pe (prefix-end s doc t ls))
     (when (and (>= at pe)
-               (for/and ([p (in-range pe at)]) (hash-ref del p #f))
+               (for/and ([p (in-range pe at)]) (or (hash-ref del p #f) (blank? (ch p))))   ; spaces may lead
                (not (regexp-match? #px"#[ \t]*$" (text-ref-string t ls pe)))    ; a heading's text is never a block
                (not (in-code? doc t pe)))
       ;; the new line from pe: (cons char key), key the old position, or #f for a character put there
@@ -737,18 +761,25 @@
 ;; never turn into formatting. Only Rackmac's own copy, while the clipboard still holds it, comes with
 ;; its Markdown: a Formatted copy's balanced fragment, or a Markdown note's Source text.
 
-;; The last copy from a Markdown note: (vector plain markdown owner), or #f. markdown is #f for plain
+;; The last copy from a Markdown note: (vector plain markdown owner prefix?), or #f. markdown is #f for plain
 ;; text; owner is view-clipboard-owner's value once the copy is on the clipboard.
 (define last-copy #f)
 (define (markdown-state? s)
   (and (state-has-structure? s) (eq? (structure-provider (state-structure s)) markdown-structure-provider)))
 (define (md-copy-filter s from to)
   (define c (md-copy-text s from to))
+  ;; prefix?: the Markdown begins with its first line's block prefix (a copy of several lines from a
+  ;; line's text start, or a Source copy from a line's start), which fit-block may drop
+  (define t (editor-state-text s))
+  (define ls (text-line->offset t (text-offset->line t from)))
   (set! last-copy
-        (cond [c (vector (car c) (cdr c) #f)]
+        (cond [c (define doc (formatted-doc s))
+                 (vector (car c) (cdr c) #f
+                         (and (cdr c) (> (text-offset->line t to) (text-offset->line t from))
+                              (let ([pe (prefix-end s doc t ls)]) (and (> pe ls) (= from pe)))))]
               [(and (markdown-state? s) (< from to))   ; Source: the clipboard gets the Markdown itself
-               (define raw (text-ref-string (editor-state-text s) from to))
-               (vector raw raw #f)]
+               (define raw (text-ref-string t from to))
+               (vector raw raw #f (= from ls))]
               [else #f]))
   (and c (car c)))
 (define (md-copied!)
@@ -772,7 +803,7 @@
      (define p (if (< from to) (let ([q (visible-after s from)]) (if (< q to) q from)) from))
      (cond
        [(in-code? doc (editor-state-text s) p) str]                                 ; into code: the characters themselves
-       [(own-markdown str) => (lambda (md) (fit-block s doc p (fit-markdown doc p md)))]
+       [(own-markdown str) => (lambda (md) (fit-block s doc p (fit-markdown doc p md) (vector-ref last-copy 3)))]
        [else (escape-pasted str (text-start? s doc p))])]))
 
 ;; Whether p starts its line's text: after the line's hidden prefix and any spaces that show.
@@ -785,7 +816,7 @@
 ;; Rackmac's own Markdown pasted inside a line: its first line joins the line, so the block prefix it
 ;; carries (`# `, `> `) goes, as Word's first pasted paragraph takes the paragraph it goes into; a code
 ;; fence it begins or ends with goes on a line of its own (`pa```` would show its backticks).
-(define (fit-block s doc p md)
+(define (fit-block s doc p md prefix?)
   (define t (editor-state-text s))
   (define ln (text-offset->line t p))
   (define before? (> p (text-line->offset t ln)))
@@ -794,7 +825,7 @@
   (define (fence? l) (regexp-match? #px"^[ \t]*(?:```|~~~)" l))
   (string-append
    (if (and before? (fence? (car lines))) "\n" "")
-   (if (and before? (not (fence? (car lines)))) (regexp-replace block-prefix-rx md "") md)
+   (if (and before? prefix? (not (fence? (car lines)))) (regexp-replace block-prefix-rx md "") md)
    (if (and after? (pair? (cdr lines)) (fence? (last lines))) "\n" "")))
 (define block-prefix-rx
   #px"^(?:[ \t]{0,3}(?:>[ \t]?|[-+*][ \t]+|[0-9]{1,9}[.)][ \t]+)(?:\\[[ xX]\\][ \t]+)?)*(?:[ \t]{0,3}#{1,6}[ \t]+)?")
@@ -877,18 +908,25 @@
     [else #f]))
 
 ;; Every Markdown-active character escaped, but in a web address (`https://x.y/a_b#sec`, `www.x.y`),
-;; which stays as it is so it is still recognized as one (decided 2026-12-18).
+;; which stays as it is so it is still recognized as one (decided 2026-12-18): exactly the stretch the
+;; parser makes a link of (`https://x.y/a*b*c` links to `…/a`, so `*b*` is escaped).
 (define inline-active #px"[\\\\*_`~\\[\\]<|#]")
-(define url-rx #px"(?:https?://|www\\.)[^\\s<>]+")
+(define url-rx #px"https?://|www\\.")
 (define (escape-inline str)
   (define (escape-chars str)
     (regexp-replace* #px"&(?=#?[A-Za-z0-9]+;)"
                      (regexp-replace* inline-active str (lambda (m) (string-append "\\" m)))
                      "\\\\&"))
-  (let loop ([i 0] [acc '()])
-    (define m (regexp-match-positions url-rx str i))
-    (if m
-        (loop (cdar m) (list* (substring str (caar m) (cdar m)) (escape-chars (substring str i (caar m))) acc))
+  (define links
+    (if (regexp-match? url-rx str)
+        (sort (for/list ([x (in-list (styled-inlines (md:parse-document str #:extensions md:all-extensions) 0 (string-length str)))]
+                         #:when (and (md:link? x) (eq? (md:link-kind x) 'literal)))
+                (cons (md:inline-start x) (md:inline-end x)))
+              < #:key car)
+        '()))
+  (let loop ([i 0] [ls links] [acc '()])
+    (if (pair? ls)
+        (loop (cdar ls) (cdr ls) (list* (substring str (caar ls) (cdar ls)) (escape-chars (substring str i (caar ls))) acc))
         (apply string-append (reverse (cons (escape-chars (substring str i)) acc))))))
 
 (set-view-delete-planner! md-plan)
