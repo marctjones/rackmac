@@ -21,15 +21,22 @@
 ;; The seam for a real parser per Language (owner question 10, open): a parser is one more colorer,
 ;; registered for its Language here; it may keep its own tree in a weak table keyed by the text.
 ;;
+;; An extension's code Language registers its colorer the same way, through rackmac/api (#584), which
+;; exports register-code-colorer!, lexer-colorer and whole-text-colorer; README.md "Coloring a code
+;; Language" is the guide, docs/examples/ini-language.rkt the example.
+;;
 ;;   (register-code-colorer! mode make)  make: (path-or-#f) -> colorer, for the Language named mode
 ;;                                       and its children (the nearest registration wins)
 ;;   (code-colorer-for chain path)       chain: the tab's Language and its ancestors, most specific first
-;;   (lexer-colorer lexer classify)      incremental, for a lexer of racket-lexer's shape
+;;   (lexer-colorer lexer [classify])    incremental, for a lexer of racket-lexer's shape; classify
+;;                                       defaults to token-type-key
 ;;   (whole-text-colorer spans-of)       for a pure (string -> spans) function: the whole text, every time
+;;   (token-type-key lexeme type)        a token's key from its type alone, for a lexer whose types
+;;                                       are the keys' names or racket-lexer's
 (require racket/list "../text-lib.rkt" (only-in "../owner.rkt" register-undo!)
          (only-in "code-colors.rkt" code-style-key))
 (provide register-code-colorer! code-colorer-for code-colorer-registered? lexer-colorer whole-text-colorer
-         old-spans)
+         token-type-key old-spans)
 
 (define colorers (make-hasheq))      ; mode name -> (path -> colorer)
 ;; Under an extension, the registration goes when the extension does (Pollen's, when Pollen goes).
@@ -58,6 +65,20 @@
 
 ;; ---- an incremental lexer ---------------------------------------------------------------------------
 
+;; The default classify: a token's key from its type, racket-lexer's types (comment, sexp-comment,
+;; string, constant, hash-colon-keyword, error) and the keys' own names (keyword, heading); any other
+;; type has no color. Racket's own colorer uses highlight.rkt's racket-token-key, which also knows
+;; which symbols are Racket's keywords.
+(define (token-type-key lexeme type)
+  (case type
+    [(comment sexp-comment) 'comment]
+    [(string) 'string]
+    [(constant hash-colon-keyword) 'constant]
+    [(keyword) 'keyword]
+    [(heading) 'heading]
+    [(error) 'error]
+    [else #f]))
+
 ;; A lexer of racket-lexer's shape: (lexer port) -> (values lexeme type paren start end), positions from
 ;; 1 on the port (port-count-lines! is on), an eof lexeme at the end. classify: (lexeme type) -> key or #f.
 ;;
@@ -74,7 +95,7 @@
 ;; line start a token crosses.
 ;; #:window: a pass's first window of text; #:margin: a token ending this near the window's end (short of
 ;; the text's) is not trusted. Both are keywords so a test can make the window small.
-(define (lexer-colorer lexer classify #:batch-ms [batch-ms 30] #:window [window-chars 65536]
+(define (lexer-colorer lexer [classify token-type-key] #:batch-ms [batch-ms 30] #:window [window-chars 65536]
                        #:margin [window-margin 256])
   (lambda (t regions old emit!)
     (define len (text-length t))

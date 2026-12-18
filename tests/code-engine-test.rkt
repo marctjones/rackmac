@@ -22,12 +22,21 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
-         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans lexer-colorer register-code-colorer!
-                  code-colorer-registered?)
+         ;; lexer-colorer and register-code-colorer! are rackmac/api's (#584), as an extension gets them
+         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans code-colorer-registered?)
+         (only-in "../rackmac/eval.rkt" load-extension!)
+         (only-in "../rackmac/owner.rkt" unload-extension!)
+         (only-in "../rackmac/editor.rkt" messages-buffer)
+         racket/runtime-path
          (only-in "../rackmac/mode.rkt" mode-user-twin)
          (only-in "../rackmac/text-engine/code-worker.rkt" make-code-job run-code-job)
          (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
                   editor-state-text))
+
+;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt)
+(define-runtime-path root "..")
+(current-library-collection-paths (cons root (current-library-collection-paths)))
+(define-runtime-path ini-example "../docs/examples/ini-language.rkt")
 
 ;; on by default (engine-default); a `--text%` sweep turns the engine off, and this file tests it on
 (raw-setting-set! 'text-engine-code #t #:save? #f)
@@ -304,13 +313,86 @@
   (check-equal? (code-color-spans b) (fresh-racket-spans " (define a 1)\n") "the line edited is colored")
   (kill-buffer! b))
 
-(test-case "a code Language colored by its own text% highlighter, with no colorer, stays on text%"
+(test-case "a code Language colored by its own text% highlighter, with no colorer, opens on the engine uncolored"
   (register-mode! 'e1-highlighted-mode #:parent 'prog-mode #:highlighter (lambda (b) (void)))
-  (check-not-false (code-engine-mode-of 'e1-highlighted-mode) "it has an engine Language, for Set Language")
+  (check-not-false (code-engine-mode-of 'e1-highlighted-mode))
   (define b (new-buffer! "h" #:mode 'e1-highlighted-mode #:text "x\n"))
-  (check-false (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'e1-highlighted-mode)
+  (check-true (text-engine-buffer? b) "never text% (#584)")
+  (check-eq? (send b get-mode) 'e1-highlighted-engine-mode)
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) '())
   (kill-buffer! b))
+
+;; ---- an extension's code Language (#584): loaded as Rackmac loads one, through rackmac/api --------------
+
+;; Every line of the Activity log that holds s.
+(define (messages-with s)
+  (filter (lambda (l) (string-contains? l s)) (string-split (buffer-string (messages-buffer)) "\n")))
+;; An extension file under dir: `#lang racket/base`, `(require rackmac/api)`, then the forms.
+(define (write-ext! name . forms)
+  (define p (build-path dir name))
+  (with-output-to-file p #:exists 'replace
+    (lambda ()
+      (displayln "#lang racket/base\n(require rackmac/api)")
+      (for ([f (in-list forms)]) (writeln f))))
+  p)
+
+(test-case "the example extension's code Language (docs/examples/ini-language.rkt) opens on the engine, its tokens as marks"
+  (define ext (load-extension! ini-example))
+  (check-true (code-colorer-registered? '(ini-mode)) "its colorer, registered through rackmac/api")
+  (define text "; settings\n[main]\nname = Rackmac\n")
+  (define b (open! "settings.ini" text))
+  (check-true (text-engine-buffer? b))
+  (check-eq? (send b get-mode) 'ini-engine-mode)
+  (check-equal? (mode-display-name 'ini-engine-mode) "INI Settings")
+  (check-not-false (memq 'prog-mode (chain b)) "a code Language: Toggle Comment and the line commands apply")
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) '((0 10 comment) (11 17 heading) (18 23 keyword) (25 32 string)))
+  ;; an edit colors the lines it touched
+  (replace-range! (buffer-length b) (buffer-length b) "; more\nsize = 12\n" b)
+  (wait-colored! b)
+  (check-equal? (code-color-spans b)
+                '((0 10 comment) (11 17 heading) (18 23 keyword) (25 32 string)
+                  (33 39 comment) (40 45 keyword) (47 49 string)))
+  (check-equal? (messages-with "INI Settings files open without coloring") '() "it colors: nothing to say")
+  (kill-buffer! b)
+  ;; unloading the extension takes its Language and its colorer with it
+  (unload-extension! ext)
+  (check-false (find-mode 'ini-mode))
+  (check-false (code-colorer-registered? '(ini-mode))))
+
+(test-case "an extension's colorer made with whole-text-colorer colors on the engine"
+  (define ext
+    (load-extension!
+     (write-ext! "done-lines.rkt"
+                 '(define-mode done-list-mode #:label "Done List" #:parent 'prog-mode #:files '("*.done"))
+                 '(define (done-spans s)
+                    (for/list ([p (in-list (regexp-match-positions* #px"(?m:^DONE[^\n]*)" s))])
+                      (list (car p) (cdr p) 'comment)))
+                 '(register-code-colorer! 'done-list-mode (lambda (path) (whole-text-colorer done-spans))))))
+  (define b (open! "week.done" "DONE call the client\ndraft the memo\nDONE file\n"))
+  (check-eq? (send b get-mode) 'done-list-engine-mode)
+  (wait-colored! b)
+  (check-equal? (code-color-spans b) '((0 20 comment) (36 45 comment)))
+  (kill-buffer! b)
+  (unload-extension! ext))
+
+(test-case "an extension's code Language with only a #:highlighter opens on the engine uncolored, said once"
+  (define ext
+    (load-extension!
+     (write-ext! "highlighter-only.rkt"
+                 '(define-mode old-colors-mode #:label "Old Colors" #:parent 'prog-mode #:files '("*.oldc")
+                    #:highlighter (lambda (b) (error "a text% highlighter never runs on the engine"))))))
+  (define b1 (open! "a.oldc" "(one)\n"))
+  (define b2 (open! "b.oldc" "(two)\n"))
+  (for ([b (list b1 b2)])
+    (check-true (text-engine-buffer? b) "never text%")
+    (check-eq? (send b get-mode) 'old-colors-engine-mode)
+    (wait-colored! b)
+    (check-equal? (code-color-spans b) '()))
+  (check-equal? (length (messages-with "Old Colors files open without coloring")) 1 "said once, for both files")
+  (for ([b (list b1 b2)]) (kill-buffer! b))
+  (unload-extension! ext))
 
 (test-case "a Language chosen inside an edit group colors once the group ends"
   (define b (new-buffer! "g.rkt" #:mode 'racket-mode #:text "(define a 1)\n"))

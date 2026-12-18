@@ -12,7 +12,9 @@
          (only-in "buffer.rkt" buffer%)
          "basic-document.rkt"
          (only-in "hook-names.rkt" hook-names hook-description hook-public?)
-         "library/index-api.rkt")
+         "library/index-api.rkt"
+         (prefix-in cc: (only-in "text-engine/code-colorers.rkt" register-code-colorer! lexer-colorer
+                                 whole-text-colorer token-type-key)))
 (provide (all-from-out racket/class)
          define-command
          define-mode register-mode!
@@ -137,7 +139,24 @@
           [attach-document! (-> (is-a?/c buffer%) any/c any)]
           [detach-document! (-> (is-a?/c buffer%) any)]
           ;; the basic-document% a tab shows, or #f
-          [basic-document-of (-> (is-a?/c buffer%) (or/c (is-a?/c basic-document%) #f))]))
+          [basic-document-of (-> (is-a?/c buffer%) (or/c (is-a?/c basic-document%) #f))]
+          ;; coloring a code Language in the text engine (#584; text-engine/code-colorers.rkt has the
+          ;; protocol, README.md "Coloring a code Language" the guide). make: (path-or-#f) -> colorer, for
+          ;; the Language and its children, gone when the extension unloads. A colorer runs on a worker
+          ;; thread over a snapshot of the text: it calls nothing of the app's. lexer-colorer takes a
+          ;; lexer of racket-lexer's shape, (port) -> (values lexeme type paren start end), that keeps no
+          ;; state from line to line, and classify (lexeme type) -> a key or #f (token-type-key when left
+          ;; out); whole-text-colorer takes (string) -> a list of (start end key). The keys: 'comment
+          ;; 'string 'constant 'keyword 'error 'heading; a span with any other is not drawn.
+          [register-code-colorer! (-> symbol? (procedure-arity-includes/c 1) any)]
+          [lexer-colorer (->* ((procedure-arity-includes/c 1)) ((procedure-arity-includes/c 2)) procedure?)]
+          [whole-text-colorer (-> (procedure-arity-includes/c 1) procedure?)]
+          [token-type-key (-> any/c any/c (or/c symbol? #f))]))
+
+(define (register-code-colorer! mode make) (cc:register-code-colorer! mode make))
+(define (lexer-colorer lexer [classify cc:token-type-key]) (cc:lexer-colorer lexer classify))
+(define (whole-text-colorer spans-of) (cc:whole-text-colorer spans-of))
+(define (token-type-key lexeme type) (cc:token-type-key lexeme type))
 
 (define (buffer-document b) (core:buffer-document b))
 
