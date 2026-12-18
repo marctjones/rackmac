@@ -249,6 +249,7 @@
           [(find-error? result) (show-count! (find-error-message result) 'error)]
           [(zero? (replace-result-count result)) (message "No matches")]
           [else
+           (define before (send b document-text #:keep-positions? #t))
            (send b begin-edit-sequence)
            (send b insert (replace-result-text result) offset (+ offset (string-length text)))
            (send b end-edit-sequence)
@@ -257,7 +258,11 @@
            ;; now happens to sit at the old offsets.
            (when (and (send selection-box get-value) sel-range)
              (set! sel-range (cons offset (+ offset (string-length (replace-result-text result))))))
-           (message "Replaced ~a occurrence~a" (replace-result-count result) (if (= (replace-result-count result) 1) "" "s"))])
+           ;; A document can refuse the edit (a Docling page does not take a replacement across
+           ;; paragraphs): say so, never "Replaced" over text that did not change.
+           (if (string=? before (send b document-text #:keep-positions? #t))
+               (message "Replace All is not available in this document")
+               (message "Replaced ~a occurrence~a" (replace-result-count result) (if (= (replace-result-count result) 1) "" "s")))])
         (show-live-count! (recompute-matches!))))
 
     (define/public (set-options! query replacement case? word? regex? in-selection?)

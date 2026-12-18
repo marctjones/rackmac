@@ -65,7 +65,7 @@
          (and (not (headings-provider-for lang))
               (not (eq? (structure-provider-for lang) paragraph-structure-provider))))))
 
-;; The headings of `doc`'s structure, as doc-headings; '() when it has none. 
+;; The headings of `doc`'s structure, as doc-headings; '() when it has none.
 (define (structure-headings doc)
   (cond
     [(not (structure-outlined? doc)) '()]
