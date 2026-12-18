@@ -458,6 +458,10 @@
     [(eq? doc (md-styles-doc v)) v]
     [(or (not doc) (not (md-styles-doc v)) (not (transaction-doc-changed? tr)) (not (md:change-report? rep)))
      (indents-build doc t)]
+    [(and (not (md:change-report-structure-changed? rep)) (edits-inside-lines? tr t))
+     ;; typing inside a line of text, no line made, joined, emptied or filled: every block keeps
+     ;; its lines, so every indent is where it was, moved
+     (styles (decoration-set-map (md-styles-set v) (transaction-changes tr)) doc 'formatted #:from v #:regions '())]
     [else
      (define c (transaction-changes tr))
      (define len (text-length t))
@@ -472,6 +476,21 @@
                           (touched-lines c t))))
      (define-values (set where) (restyle mapped regions (lambda (from to) (indent-decorations doc t from to)) len))
      (styles set doc 'formatted #:from v #:regions where)]))
+
+;; Whether each of tr's edits stays inside one line that holds text before and after it (new text
+;; t): no line break inserted or deleted, and no line made blank or filled (a blank line that gets
+;; text can join the paragraph above it, a lazy line, with no change to the block structure).
+(define (edits-inside-lines? tr t)
+  (define old (editor-state-text (transaction-start tr)))
+  (define c (transaction-changes tr))
+  (define (text-on-line? x pos)
+    (define l (text-offset->line x pos))
+    (regexp-match? #px"\\S" (text-ref-string x (text-line->offset x l) (text-line-end x l))))
+  (for/and ([r (in-list (changes-replacements c))])
+    (and (not (for/or ([ch (in-string (caddr r))]) (char=? ch #\newline)))
+         (= (text-offset->line old (car r)) (text-offset->line old (cadr r)))
+         (text-on-line? old (car r))
+         (text-on-line? t (changes-map-pos c (car r) #:side 'before)))))
 
 (define no-indents (decoration-set))
 (define md-indents-extension
