@@ -259,8 +259,11 @@
                                 (lambda (rs found final?) (set! batches (cons (list rs found final?) batches)))
                                 (markdown-doc-for b (editor-state-text s1)))
                       #:yield? #f)
+     ;; as while typing: a word in markup Formatted hides is not prose (the text is s1's: nothing
+     ;; ran in between)
+     (define (shown? r) (not (hidden-at s1 (car r))))
      (for ([bt (in-list (reverse batches))])
-       (dispatch! d (spell-result-transaction (state-of d) token (first bt) (second bt)
+       (dispatch! d (spell-result-transaction (state-of d) token (first bt) (filter shown? (second bt))
                                               #:final? (third bt) #:hold? #f)))
      (define found (state-spell-ranges (state-of d)))
      (unless (typing-check?) (dispatch! d (spell-reset-transaction (state-of d))))

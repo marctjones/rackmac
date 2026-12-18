@@ -24,8 +24,8 @@ _Changed 2026-09-25._
   folders, Recent, Tags, Outline, Backlinks; `⌥⌘S`) beside document tabs → optional InfoBar row → optional find row →
   **document area** → status bar. 4 px grid, real margins.
 - **Two looks, one editor.** A Markdown note renders like a word-processor page: proportional font, centered
-  6.5 in measure, headings sized and bold, lists indented, links clickable, checkboxes real, markup de-emphasized
-  but never hidden in v0.3. A `.py` or `.rkt` file looks like code: monospace, unwrapped, gutter, Run. Both are the
+  6.5 in measure, headings sized and bold, lists indented, links clickable, checkboxes real, markup hidden
+  (in the engine since 2026-12-18; Markdown Source shows it). A `.py` or `.rkt` file looks like code: monospace, unwrapped, gutter, Run. Both are the
   same `text%` with different styles, paragraph margins and snips (§5.3 says exactly what `text%` can and cannot do).
 - **Formatted or Source, per document.** Any Markdown document switches between the formatted view and plain
   Markdown source (View menu, a Format-group button, a status segment, ⌥⌘U as in Chrome's View Source); the choice
@@ -331,10 +331,11 @@ either; keyboard access is unchanged and tested. The layout function already yie
 
 _Changed 2026-09-25 (new)._
 
-The file on disk is plain Markdown. What you see is the same characters, styled: "what you see is what you
-mean". Markup characters stay in the text, drawn small and in `text-2`, so the caret never jumps and a colleague
-opening the file in another app sees ordinary Markdown. The rendering rules, all implementable with `text%`
-styles, paragraph margins and a few snips (§5.3):
+The file on disk is plain Markdown, so a colleague opening it in another app sees ordinary Markdown. _Changed
+2026-12-18:_ in the engine's Formatted view every markup character is hidden (zero width) and the caret never
+stops inside it; the full rules are §5.3, "Hidden markup in Formatted". The table below is the `text%` design of
+2026-09; where a row says a marker is drawn in "Markup" or `text-2` (`#`, `-`, `>`, `(url)`, `[ ]`), Formatted now
+hides it, drawing bullets and numbers in the margin, a quote's rule, a code box and a rule line instead:
 
 | Markdown | Rendering in the editor | Mechanism |
 |---|---|---|
@@ -1126,5 +1127,5 @@ icon-only native buttons with overflow, (3) on Windows the editor follows the sy
 setting, (4) the gutter ships for code Languages (now v0.5, code documents only).
 
 _Open for the owner (notes layer):_ the four decisions at the end of [REPLAN.md](REPLAN.md) §9: in-house Markdown
-scanner or a package; markup de-emphasized (default) or hidden on inactive lines; ⌘, → Settings and ⌥⌘S → Show
+scanner or a package; markup de-emphasized or hidden (decided 2026-12-18: hidden, always, in Formatted; §5.3); ⌘, → Settings and ⌥⌘S → Show
 Library; the metadata convention (front matter plus inline tokens).

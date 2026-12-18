@@ -500,6 +500,9 @@
   (send (engine-document-of b) set-position (string-length src))
   (settle! b)
   (check-equal? (flagged b) '("zqxva") "only the prose that shows")
+  (check-equal? (map (lambda (r) (send (engine-document-of b) document-text (car r) (cdr r)))
+                     (engine-check-document! b))
+                '("zqxva") "Check Document Now sets them aside too")
   (close! b))
 
 ;; ---- the real checker, on the worker -----------------------------------------------------------------
