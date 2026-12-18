@@ -6,6 +6,10 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),
+  `a80a82c` (undo across Language switches, K's gaps; 195/195; pushed), `6323df6` (Markdown formatting gaps; all three
+  swept together 195/195). Running: **Formatted view hides all markup** (`local_aab5594e…`, from `wave3/gaps-all`; the
+  owner's decision, replacing UI-DESIGN §5.3's "de-emphasized"). Next: U, R, G9.
 - **Wave 3, stage 3 swept clean (2026-12-18):** `wave3/stage3-base` (`0074900`: K + K2 + E-b + E-c on `main`) passed
   192 of 192 with the log gate (load 4.7 at start). Waiting on: the owner's #577 live check on it, then the owner's yes
   to merge it into `main`. The gap sessions' branches merge after it, each swept.
