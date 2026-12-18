@@ -121,8 +121,8 @@
                         b))))
   current)
 
-;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document. That
-;; is the buffer itself, unless its Language attached a document a model owns (document-view.rkt).
+;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document
+;; (document-view.rkt): the engine's, or one a model owns.
 (define (current-document) (buffer-document (current-buffer)))
 
 ;; The focused view (E2, TEXT-ENGINE-DESIGN §5.1): the current document's active view, the one of
@@ -141,15 +141,26 @@
 (define (find-buffer-by-path p)
   (for/first ([b buffers] #:when (and (send b get-path) (equal? (send b get-path) p))) b))
 
+;; A file Rackmac cannot show (a binary file: buffer.rkt's exn:fail:cannot-open) opens no tab: the
+;; tab made for it goes, the Activity log and the status bar say so, and the current tab is returned,
+;; so a caller's (set-current-buffer! (open-file! p)) changes nothing (the owner's answer, wave 3).
 (define (open-file! path)
   (define p (simplify-path (path->complete-path path)))
   (or (find-buffer-by-path p)
       ;; a file's tab: load-path! (or the Language of a new file) decides its engine
-      (let ([b (make-tab! (let-values ([(base name dir?) (split-path p)]) (path->string name)))])
+      (let/ec return
+        (define b (make-tab! (let-values ([(base name dir?) (split-path p)]) (path->string name))))
         (send b set-shown! #t)
         (run-hook 'buffers-changed)
         (cond [(file-exists? p)
-               (send b load-path! p)
+               (with-handlers ([exn:fail:cannot-open?
+                                (lambda (e)
+                                  (set! buffers (remq b buffers))
+                                  (when (eq? current b) (set! current #f))
+                                  (run-hook 'buffers-changed)
+                                  (message "~a" (exn-message e))
+                                  (return (current-buffer)))])
+                 (send b load-path! p))
                ;; a read-only file's note is its read-only reason, which the status bar's Read-only
                ;; indicator shows (read-only-status.rkt); said here too, it would be said twice
                (define note (send b local-ref 'file-note #f))

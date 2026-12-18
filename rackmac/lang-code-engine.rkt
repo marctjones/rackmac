@@ -11,10 +11,9 @@
 ;; nothing renamed: the code keymap (Run, ⌘Return), Toggle Comment and the line commands (gated on
 ;; prog-mode), the Run button and menu items (#:mode 'racket-mode), a person's own shortcuts and toolbar
 ;; entries for racket-mode, and the locals (comment-start, indent-string, runs-in-app, wrap-lines). What
-;; the child does NOT take from its parent: the text% highlighter (it would style the tab's empty text%;
-;; the child's does nothing) and the label, which is the parent's without " (old editor)". An
+;; the child does NOT take from its parent: the label, which is the parent's without " (old editor)". An
 ;; extension's code Language colors in the engine by registering a colorer through rackmac/api (#584,
-;; text-engine/code-colorers.rkt); one with only a #:highlighter opens here uncolored, and says so.
+;; text-engine/code-colorers.rkt); one with no colorer opens here uncolored, and says so.
 ;;
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'code. Toggle Comment, the indent commands and Enter keeping the
@@ -72,7 +71,6 @@
                   #:label label
                   #:parent name
                   #:codec (codec load! engine-save)
-                  #:highlighter (lambda (b) (void))     ; the engine colors (below); never the empty text%
                   #:doc (format "~a in Rackmac's own text engine: the code face, coloring, and long lines scrolled sideways."
                                 label))
   (register-engine-mode! tn #:kind 'code)
@@ -86,27 +84,25 @@
   (register-backup-restorer! tn restore!))
 
 
-;; A file (or a generated tab, with no path) of a code Language opens in its engine Language. One
-;; colored only by a text% #:highlighter (an extension's that registers no colorer) opens there too,
-;; uncolored, and says so once in Messages (tell-uncolored!, below): it never stays on text% (#584).
+;; A file (or a generated tab, with no path) of a code Language opens in its engine Language. One with no
+;; colorer (an extension's that registers none) opens there too, uncolored, and says so once in Messages
+;; (tell-uncolored!, below; #584).
 (set-engine-claimer!
  (lambda (path mode)
    (hash-ref twins mode #f)))
 
-;; A code Language with a text% #:highlighter and no colorer for the engine: its files open uncolored,
-;; said once per Language in Messages, when its first document is made. The tab's Language is the engine
-;; child, whose own highlighter is the no-op above, so the question goes to the Languages it comes from;
-;; and it is the registration that is asked, not colorer-of, which is #f for a large file too.
+;; A code Language with no colorer for the engine: its files open uncolored, said once per Language in
+;; Messages, when its first document is made. It is the registration that is asked, not colorer-of, which
+;; is #f for a large file too.
 (define told-uncolored (make-hasheq))     ; an engine Language -> #t, once said
 (define (tell-uncolored! b)
   (define mode (send b get-mode))
   (define chain (mode-chain mode))
   (when (and (code-engine-mode? mode)
              (not (hash-ref told-uncolored mode #f))
-             (not (code-colorer-registered? (map mode-name chain)))
-             (for/or ([m (in-list chain)] #:unless (code-engine-mode? (mode-name m))) (mode-highlighter m)))
+             (not (code-colorer-registered? (map mode-name chain))))
     (hash-set! told-uncolored mode #t)
-    (log-message "~a files open without coloring: the extension that adds this Language colors it only with a #:highlighter, which Rackmac's text engine does not run. To color it, the extension registers a colorer with register-code-colorer! (README.md, \"Coloring a code Language\")."
+    (log-message "~a files open without coloring: the extension that adds this Language registers no colorer for it. To color it, the extension registers a colorer with register-code-colorer! (README.md, \"Coloring a code Language\")."
                  (mode-display-name mode))))
 
 ;; ---- the codec, a backup, a generated tab ------------------------------------------------------------

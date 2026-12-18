@@ -67,13 +67,12 @@
 ;; folders-changed?: the Library folders differ from the ones the session was saved with.
 (struct restored (opened missing folders-changed?) #:transparent)
 
-;; The caret of any tab, and putting it back, through the seam: a tab in the new engine holds no
-;; text% to ask (buffer-caret.rkt), and a tab a model owns reads as 0.
+;; The caret of any tab, and putting it back, through its document (buffer-caret.rkt); a tab a model
+;; owns reads as 0 and keeps its own.
 (define (caret-of b) (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
 (define (restore-caret! b pos)
   (define d (text-model-document b))
-  (cond [d (send d set-position (min pos (send d text-length)))]
-        [else (send b set-position (min pos (send b last-position)))]))
+  (when d (send d set-position (min pos (send d text-length)))))
 
 (define (restore-session!)
   (define-values (entries active folders) (load-session))

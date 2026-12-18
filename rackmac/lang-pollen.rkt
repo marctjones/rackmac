@@ -15,7 +15,7 @@
 ;; .pmd file is Markdown with ◊ commands, and Rackmac's Markdown features cannot carry that:
 ;;   1. Every Markdown feature (the Formatted view, the toolbar, spelling, lists, tables) is switched
 ;;      on by the mode being exactly `markdown-mode`, so a child Language would silently lose all of
-;;      them, and a highlighter belongs to the most specific mode only, so it could not add ◊
+;;      them, and a colorer belongs to the most specific mode only, so it could not add ◊
 ;;      coloring on top of Markdown's either.
 ;;   2. The Formatted view hides markup characters and treats the text as finished prose. A .pmd
 ;;      file is not a finished note but source that Pollen turns into pages: it contains commands
@@ -41,7 +41,7 @@
          ;; loaded first, so Pollen's engine Language is made as Pollen's is registered, under Pollen's
          ;; bookkeeping (below), and goes when it goes
          (only-in "lang-code-engine.rkt"))
-(provide pollen-spans highlight-pollen! pollen-lang-line-rx pollen-file-globs
+(provide pollen-spans pollen-lang-line-rx pollen-file-globs
          refresh-pollen-languages! pollen-languages-registered? pollen-note-text)
 
 (define lozenge (integer->char #x25CA))      ; the command character ◊ (U+25CA)
@@ -113,10 +113,6 @@
 ;; goes, as its engine Language does.
 (define (pollen-colorer path) (whole-text-colorer (lambda (s) (pollen-spans s #:markdown? (pmd-path? path)))))
 
-(define (highlight-pollen! t)
-  (apply-highlight-spans!
-   t (pollen-spans (send t document-text #:keep-positions? #t) #:markdown? (pmd-path? (send t get-path)))))
-
 ;; ---- the Language, only when Pollen is installed ---------------------------------------------
 
 ;; The Language's own bookkeeping object: registering under it records an undo for the mode, so
@@ -140,7 +136,6 @@
                        #:files pollen-file-globs
                        #:first-line pollen-lang-line-rx
                        #:locals '((wrap-lines . #t) (indent-string . "  ") (comment-start . "◊;") (runs-in-app . #f))
-                       #:highlighter highlight-pollen!
                        #:doc "Pollen source: the ◊ command character and command names are colored, and ◊; comments.")
        (register-code-colorer! 'pollen-mode pollen-colorer))
      (set! registered? #t)]

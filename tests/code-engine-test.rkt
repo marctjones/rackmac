@@ -290,8 +290,8 @@
   (check-equal? (code-color-spans b) (fresh-racket-spans " (define a 1)\n") "the line edited is colored")
   (kill-buffer! b))
 
-(test-case "a code Language colored by its own #:highlighter, with no colorer, opens on the engine uncolored"
-  (register-mode! 'e1-highlighted-mode #:parent 'prog-mode #:highlighter (lambda (b) (void)))
+(test-case "a code Language with no colorer opens on the engine uncolored"
+  (register-mode! 'e1-highlighted-mode #:parent 'prog-mode)
   (check-not-false (code-engine-mode-of 'e1-highlighted-mode))
   (define b (new-buffer! "h" #:mode 'e1-highlighted-mode #:text "x\n"))
   (check-true (text-engine-buffer? b) "in the engine (#584)")
@@ -355,14 +355,12 @@
   (kill-buffer! b)
   (unload-extension! ext))
 
-(test-case "an extension's code Languages with only a #:highlighter open on the engine uncolored, each said once"
+(test-case "an extension's code Languages with no colorer open on the engine uncolored, each said once"
   (define ext
     (load-extension!
-     (write-ext! "highlighter-only.rkt"
-                 '(define-mode old-colors-mode #:label "Old Colors" #:parent 'prog-mode #:files '("*.oldc")
-                    #:highlighter (lambda (b) (error "a #:highlighter never runs on the engine")))
-                 '(define-mode older-colors-mode #:label "Older Colors" #:parent 'prog-mode #:files '("*.oldd")
-                    #:highlighter (lambda (b) (error "a #:highlighter never runs on the engine"))))))
+     (write-ext! "no-colorer.rkt"
+                 '(define-mode old-colors-mode #:label "Old Colors" #:parent 'prog-mode #:files '("*.oldc"))
+                 '(define-mode older-colors-mode #:label "Older Colors" #:parent 'prog-mode #:files '("*.oldd")))))
   (define tabs (list (open! "a.oldc" "(one)\n") (open! "b.oldc" "(two)\n")
                      (open! "c.oldd" "(three)\n") (open! "d.oldd" "(four)\n")))
   (for ([b (in-list tabs)] [mode '(old-colors-engine-mode old-colors-engine-mode

@@ -940,9 +940,7 @@ TEMPLATE
 
 ;; ---- view ----------------------------------------------------------------
 
-(define (restyle!)
-  (for ([b (all-buffers)]) (send b rehighlight!))
-  (run-hook 'theme-changed))
+(define (restyle!) (run-hook 'theme-changed))
 
 (define-command (zoom-in)
   #:when zoomable-document?
