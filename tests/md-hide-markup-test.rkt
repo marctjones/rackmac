@@ -296,3 +296,127 @@
   (check-equal? (caret v) 12 "Right onto the line: the text again")
   (at! v 8)
   (check-equal? (caret v) 12 "put before the box: the text"))
+
+;; ---- HM2: the review's cases (2026-12-18) ------------------------------------------------------------
+
+(test-case "typing over a selection keeps only the span the new text goes into"
+  (define (over str from to typed)
+    (define v (md-view str)) (send v set-selection! from to) (type! v typed) (text v))
+  (check-equal? (over "# T\n\n**a**\n" 0 11 "z") "z" "select all: no emptied ** left")
+  (check-equal? (over "x **ab** y" 0 8 "Q") "Q y" "the bold word was wholly selected with text before it")
+  (check-equal? (over "**ab** _cd_ e" 3 10 "Q") "**aQ** e" "the text goes into the bold; the emptied _ _ goes")
+  (check-equal? (over "x **ab** y" 4 6 "Q") "x **Q** y" "only the bold word selected: typing stays bold")
+  (check-equal? (over "x **ab** y" 2 8 "Q") "x **Q** y" "a drag over its delimiters too")
+  (define v (md-view "x **ab** y"))
+  (send v set-selection! 4 6) (send v insert-string! "")
+  (check-equal? (text v) "x  y" "replacing with nothing deletes the span whole")
+  (define w (md-view "**ab**\n"))
+  (send w set-selection! 2 4) (send w insert-string! "")
+  (check-equal? (text w) "\n" "never **** left alone, which would be a rule"))
+
+(test-case "deleting at a span's edge moves its edge spaces outside the delimiters"
+  (define v (md-view "x **bold word** y"))
+  (at! v 4) (for ([_ 4]) (key! v 'delete))
+  (check-equal? (text v) "x  **word** y" "Delete x4: the space goes before the **")
+  (check-equal? (caret v) 2 "the caret stays where bold was: before the moved space")
+  (type! v "new")
+  (check-equal? (text v) "x new **word** y")
+  (define w (md-view "x **bold word** y"))
+  (send w set-selection! 9 13) (key! w #\backspace)
+  (check-equal? (text w) "x **bold**  y" "the word selected and deleted")
+  (check-equal? (caret w) 11 "after the moved space")
+  (define x (md-view "x **ab cd** y"))
+  (at! x 9) (for ([_ 2]) (key! x #\backspace))
+  (check-equal? (text x) "x **ab**  y" "Backspace x2")
+  (check-equal? (caret x) 9 "after the space")
+  (type! x "ef")
+  (check-equal? (text x) "x **ab** ef y" "typing after the space")
+  (define y (md-view "a ***bold it*** b"))
+  (send y set-selection! 5 9) (key! y #\backspace)
+  (check-equal? (text y) "a  ***it*** b" "nested spans: the space leaves both")
+  (define z (md-view "x **a b** y"))
+  (send z set-selection! 4 6) (key! z #\backspace)
+  (check-equal? (text z) "x **b** y" "the space after a deleted first word goes with it, as a word processor's"))
+
+(test-case "a selection of hidden markup alone deletes nothing"
+  (define v (md-view "x **bold** y"))
+  (send v set-selection! 2 4) (key! v #\backspace)
+  (check-equal? (text v) "x **bold** y")
+  (check-equal? (caret v) 2))
+
+(test-case "Command-Backspace deletes to the line's text start, keeping its prefix"
+  (define v (md-view "## Head"))
+  (at! v 7) (key! v #\backspace #:by 'line)
+  (check-equal? (text v) "## ")
+  (check-equal? (caret v) 3)
+  (type! v "X")
+  (check-equal? (text v) "## X")
+  (define w (md-view "- item one"))
+  (at! w 10) (key! w #\backspace #:by 'line)
+  (check-equal? (text w) "- "))
+
+(test-case "deleting an escaped character takes its hidden backslash"
+  (define v (md-view "x \\*y"))
+  (at! v 4) (key! v #\backspace)
+  (check-equal? (text v) "x y")
+  (define w (md-view "x \\*y"))
+  (at! w 2) (key! w 'delete)
+  (check-equal? (text w) "x y")
+  (define u (md-view "x \\*y"))
+  (send u set-selection! 2 4) (key! u #\backspace)
+  (check-equal? (text u) "x y" "a selection over it too"))
+
+(test-case "Enter at a styled span's start or end leaves the delimiters whole"
+  (define v (md-view "x **bold** y"))
+  (at! v 4) (key! v #\return)
+  (check-equal? (text v) "x \n**bold** y" "at its start: the line breaks before the **")
+  (define w (md-view "**bold** y"))
+  (at! w 0)
+  (check-equal? (caret w) 2 "a line's start: after the opening **")
+  (key! w #\return)
+  (check-equal? (text w) "\n**bold** y")
+  (define u (md-view "x **bold** y"))
+  (at! u 8) (key! u #\return)
+  (check-equal? (text u) "x **bold**\n y" "at its end: after the closing **"))
+
+(test-case "Shift-arrows extend a selection one visible character at a time across hidden markup"
+  (define (heads str start n dir)
+    (define v (md-view str)) (at! v start)
+    (for/list ([_ n]) (key! v dir #:extend? #t) (send v selected-text)))
+  (check-equal? (heads "x **ab** y" 1 5 'right) '(" " " **a" " **ab" " **ab** " " **ab** y"))
+  (check-equal? (heads "x **ab** y" 10 5 'left) '("y" "** y" "b** y" "**ab** y" " **ab** y"))
+  (check-equal? (heads "# H\n- [ ] t\n```\nc\n```\nz" 0 6 'right)
+                '("H" "H\n- [ ] " "H\n- [ ] t" "H\n- [ ] t\n```\n" "H\n- [ ] t\n```\nc" "H\n- [ ] t\n```\nc\n```\n")
+                "a line break takes the next prefix and checkbox; a fence goes whole"))
+
+;; Every selection of a few inline lines, deleted or typed over: what shows afterwards is what showed,
+;; less the visible characters selected, with the typed text where the first of them was. Markup left
+;; invalid (`** word**`, a stray `\`) would show its characters and fail this.
+(test-case "every selection: what shows is what showed, less what was selected"
+  (define fixtures
+    '("x **bold word** y\n" "**ab** _cd_ e\n" "a ***bold it*** b\n" "x \\*y z\n" "p [link text](u) q\n"
+      "a ~~gone now~~ b\n" "**a b** _c d_\n"))
+  (define (visible-flags str)
+    (define doc (md:parse-document str #:extensions md:all-extensions))
+    (define hid (make-vector (string-length str) #f))
+    (for ([v (in-list (hidden-spans doc 0 (string-length str)))])
+      (for ([i (in-range (vector-ref v 0) (vector-ref v 1))]) (vector-set! hid i #t)))
+    hid)
+  (for* ([str (in-list fixtures)]
+         [typed (in-list '("" "Q"))]
+         [from (in-range 0 (sub1 (string-length str)))]
+         [to (in-range (add1 from) (string-length str))])
+    ;; as the view's delete-selection! and insert-string! do, on a shared document without a view
+    (define d (make-shared-doc (md-state str)))
+    (doc-dispatch! d (make-transaction (shared-doc-state d) #:selection (selection-single from to)))
+    (define m (selection-main (editor-state-selection (shared-doc-state d))))
+    (define a (min (sel-range-anchor m) (sel-range-head m))) (define b (max (sel-range-anchor m) (sel-range-head m)))
+    (unless (= a b)
+    (define hid (visible-flags str))
+    (define before (for/list ([i (in-range 0 a)] #:unless (vector-ref hid i)) (string-ref str i)))
+    (define after (for/list ([i (in-range b (string-length str))] #:unless (vector-ref hid i)) (string-ref str i)))
+    (define plan ((view-delete-planner) (shared-doc-state d) (if (string=? typed "") 'range 'insert) a b typed))
+    (doc-dispatch! d (make-transaction (shared-doc-state d) #:changes (car plan) #:selection (selection-cursor (cdr plan))))
+    (define new (text->string (editor-state-text (shared-doc-state d))))
+    (check-equal? (shown new) (string-append (list->string before) typed (list->string after))
+                  (format "~s [~a, ~a) ~s -> ~s" str a b typed new)))))

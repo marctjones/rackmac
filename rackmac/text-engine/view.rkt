@@ -1169,7 +1169,8 @@
              [(selected?) (delete-selection!)]
              [(> c 0)
               (case by
-                [(word line) (define p (if (eq? by 'word) (word-boundary t c -1) (line-start c)))
+                ;; to the line's text start: after its hidden prefix (`## `, `- `), as Home goes
+                [(word line) (define p (if (eq? by 'word) (word-boundary t c -1) (stop (line-start c) 1)))
                              (when (< p c) (delete-range! p c))]
                 [else
                  (define q (move-char L c -1))       ; a fold goes whole

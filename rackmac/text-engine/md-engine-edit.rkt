@@ -128,8 +128,19 @@
 ;; ---- deleting what is visible ---------------------------------------------------------------------
 
 ;; The edits that delete [from, to) of s as the Formatted view shows it (the rules above): a sorted
-;; list of (list a b ""), merged.
-(define (md-visible-deletion s doc from to #:keep-spans? [keep-spans? #f])
+;; list of (list a b str), merged. str is "" but where a space moves out of delimiters.
+(define (md-visible-deletion s doc from to)
+  (let-values ([(es caret) (visible-deletion s doc from to from)]) es))
+
+;; The deletion, with typed (a string, or #f) put where the first deleted character was: (values
+;; edits caret), the caret mapped from the old position caret0.
+;;   - A span whose visible characters are all deleted goes whole, except the one the typed text goes
+;;     into (typing over a bold word types bold). With no typed text, no span is kept.
+;;   - An escaped character goes with its hidden backslash (`\*`), a hard break's line break with its `\`.
+;;   - Emphasis, strong and strike never begin or end with a space (`** word**` is not bold): a space
+;;     left at a span's edge moves out of its delimiters, before the opening or after the closing ones,
+;;     so what shows is unchanged; a span left with only spaces loses its delimiters.
+(define (visible-deletion s doc from to caret0 #:typed [typed #f])
   (define t (editor-state-text s))
   (define len (text-length t))
   (define del (make-hasheqv))                ; position -> #t
@@ -173,19 +184,141 @@
     (when (and (= from ls) (< ls len))
       (define le (text-line-end t (text-offset->line t ls)))
       (when (and (< le to) (hash-ref del le #f)) (del! ls (prefix-end s doc t ls)))))
+  ;; an escaped character's hidden backslash goes with it (and a hard break's with its line break)
+  (for ([p (in-list (hash-keys del))])
+    (when (and (> p 0) (not (span-at p)) (span-at (sub1 p)) (char=? (ch (sub1 p)) #\\))
+      (hash-set! del (sub1 p) #t)))
+  ;; where typed text goes: the first deleted position, else from
+  (define at (if (positive? (hash-count del)) (apply min (hash-keys del)) from))
+  (define typing? (and typed (positive? (string-length typed))))
+  (define (holds-typed? x) (and typing? (< (md:inline-start x) at (md:inline-end x))))
   ;; a span whose visible characters are all deleted goes whole, its delimiters too (one pass: an
   ;; inner span's visible characters are its outer span's, so no deletion here changes another's test)
-  (for ([x (in-list nodes)] #:unless keep-spans?)
+  (for ([x (in-list nodes)] #:unless (holds-typed? x))
     (define a (md:inline-start x)) (define b (md:inline-end x))
     (define visible (for/list ([p (in-range a b)] #:unless (span-at p)) p))
     (when (and (pair? visible) (andmap (lambda (p) (hash-ref del p #f)) visible))
       (del! a b)))
-  (define ps (sort (hash-keys del) <))
-  (reverse
-   (for/fold ([acc '()]) ([p (in-list ps)])
-     (if (and (pair? acc) (= (cadr (car acc)) p))
-         (cons (list (car (car acc)) (add1 p) "") (cdr acc))
-         (cons (list p (add1 p) "") acc)))))
+  ;; spaces at a surviving span's edges move out of its delimiters, innermost span first, so a space
+  ;; moved out of an inner span is seen at its outer span's edge and moves on
+  (define ins (make-hasheqv))                ; position -> list of moved spaces' old positions
+  (define moved (make-hasheqv))              ; old position of a moved space -> #t
+  (define (blank? c) (or (char=? c #\space) (char=? c #\tab)))
+  (define edged
+    (sort (filter (lambda (x) (and (or (md:emph? x) (md:strong? x) (md:strike? x))
+                                   (not (hash-ref del (md:inline-start x) #f))))
+                  nodes)
+          < #:key (lambda (x) (- (md:inline-end x) (md:inline-start x)))))
+  (for ([x (in-list edged)])
+    (define a (md:inline-start x)) (define b (md:inline-end x))
+    (define-values (open close) (node-delimiters t x))
+    (define cs (+ a (string-length open))) (define ce (- b (string-length close)))
+    ;; what shows of the content, in order: (cons 'moved q) a space moved to here, (cons 'char p) a
+    ;; surviving visible character, 'typed the typed text
+    (define units
+      (for*/list ([p (in-range cs (add1 ce))]
+                  [u (in-list (append (map (lambda (q) (cons 'moved q)) (hash-ref ins p '()))
+                                      (if (and typing? (= p at)) '(typed) '())
+                                      (if (and (< p ce) (not (hash-ref del p #f)) (not (span-at p)))
+                                          (list (cons 'char p))
+                                          '())))])
+        (cons p u)))
+    (define (blank-unit? pu)
+      (define u (cdr pu))
+      (and (pair? u) (blank? (ch (cdr u)))))
+    (define (take-blanks l) (let loop ([l l] [acc '()]) (if (and (pair? l) (blank-unit? (car l))) (loop (cdr l) (cons (car l) acc)) (reverse acc))))
+    (define (unmove! pu)                       ; take a unit out of where it is now
+      (define u (cdr pu))
+      (if (eq? (car u) 'moved)
+          (hash-set! ins (car pu) (remv (cdr u) (hash-ref ins (car pu) '())))
+          (hash-set! del (cdr u) #t))
+      (cdr u))
+    (cond
+      [(null? units) (void)]
+      [(andmap blank-unit? units)
+       ;; only spaces left: the delimiters go, the spaces stay where they show
+       (del! a cs) (del! ce b)]
+      [else
+       (define lead (take-blanks units))
+       (define trail (take-blanks (reverse units)))
+       (unless (null? lead)
+         (define qs (map unmove! lead))
+         (for ([q (in-list qs)]) (hash-set! moved q #t))
+         (hash-set! ins a (append (hash-ref ins a '()) qs)))
+       (unless (null? trail)
+         (define qs (reverse (map unmove! trail)))
+         (for ([q (in-list qs)]) (hash-set! moved q #t))
+         (hash-set! ins b (append qs (hash-ref ins b '()))))]))
+  ;; `_` cannot open after or close before a letter or digit (`_c_e` is not emphasis): a span with `_`
+  ;; delimiters that the edit leaves touching one takes `*` instead, which can
+  (define rep (make-hasheqv))                ; position -> the character that replaces it
+  (define (typed-at p) (and typing? (= p at) typed))
+  (define (char-after p)                     ; the first character of the new text at or after old p
+    (let loop ([p p])
+      (cond [(pair? (hash-ref ins p '())) #\space]
+            [(typed-at p) => (lambda (s) (string-ref s 0))]
+            [(>= p len) #f]
+            [(hash-ref del p #f) (loop (add1 p))]
+            [else (ch p)])))
+  (define (char-before p)                    ; the last character of the new text before old p
+    (let loop ([p p])
+      (cond [(typed-at p) => (lambda (s) (string-ref s (sub1 (string-length s))))]
+            [(pair? (hash-ref ins p '())) #\space]
+            [(<= p 0) #f]
+            [(hash-ref del (sub1 p) #f) (loop (sub1 p))]
+            [else (ch (sub1 p))])))
+  (define (word-char? c) (and c (or (char-alphabetic? c) (char-numeric? c))))
+  (for ([x (in-list edged)] #:unless (hash-ref del (md:inline-start x) #f))
+    (define a (md:inline-start x)) (define b (md:inline-end x))
+    (define-values (open close) (node-delimiters t x))
+    (when (and (regexp-match? #rx"^_+$" open) (regexp-match? #rx"^_+$" close)
+               (or (word-char? (char-before a)) (word-char? (char-after b))))
+      (for ([p (in-range a (+ a (string-length open)))]) (hash-set! del p #t) (hash-set! rep p #\*))
+      (for ([p (in-range (- b (string-length close)) b)]) (hash-set! del p #t) (hash-set! rep p #\*))))
+  ;; the edits: runs of deleted positions, with what is inserted at each position (moved spaces, then
+  ;; the typed text, then a replacing character) in the run that holds it
+  (define where (make-hasheqv))              ; inserted thing (a moved space's q, or 'typed) -> (cons edit-start offset)
+  (define edits
+    (let loop ([ps (sort (remove-duplicates (append (hash-keys del) (hash-keys ins) (if typing? (list at) '()))) <)]
+               [acc '()])
+      (cond
+        [(null? ps)
+         (for/list ([e (in-list (reverse acc))]
+                    #:unless (and (= (vector-ref e 0) (vector-ref e 1)) (zero? (file-position (vector-ref e 2)))))
+           (list (vector-ref e 0) (vector-ref e 1) (get-output-string (vector-ref e 2))))]
+        [else
+         (define p (car ps))
+         (define cur (if (and (pair? acc) (= (vector-ref (car acc) 1) p)) (car acc) (vector p p (open-output-string))))
+         (define o (vector-ref cur 2))
+         (for ([q (in-list (hash-ref ins p '()))])
+           (hash-set! where q (cons (vector-ref cur 0) (file-position o)))
+           (write-char (ch q) o))
+         (when (and typing? (= p at))
+           (hash-set! where 'typed (cons (vector-ref cur 0) (file-position o)))
+           (write-string typed o))
+         (cond [(hash-ref rep p #f) => (lambda (c) (write-char c o))])
+         (when (hash-ref del p #f) (vector-set! cur 1 (add1 p)))
+         (loop (cdr ps) (if (eq? cur (and (pair? acc) (car acc))) acc (cons cur acc)))])))
+  ;; the new position of an edit's start
+  (define (start-in-new e0)
+    (for/fold ([q e0]) ([e (in-list edits)] #:when (< (car e) e0))
+      (+ q (- (string-length (caddr e)) (- (cadr e) (car e))))))
+  (define (new-of thing) (let ([w (hash-ref where thing)]) (+ (start-in-new (car w)) (cdr w))))
+  ;; the caret: after typed text; next to a moved space, on the same side of it; else mapped through
+  (define (neighbour p dir)                   ; the nearest visible old character, moved or kept
+    (let loop ([q (if (> dir 0) p (sub1 p))])
+      (cond [(or (< q 0) (>= q len)) #f]
+            [(hash-ref moved q #f) (cons 'moved q)]
+            [(and (not (hash-ref del q #f)) (not (span-at q))) (cons 'kept q)]
+            [(char=? (ch q) #\newline) #f]
+            [else (loop (+ q dir))])))
+  (define caret
+    (cond
+      [typing? (+ (new-of 'typed) (string-length typed))]
+      [(let ([l (neighbour caret0 -1)]) (and l (eq? (car l) 'moved) l)) => (lambda (l) (add1 (new-of (cdr l))))]
+      [(let ([r (neighbour caret0 1)]) (and r (eq? (car r) 'moved) r)) => (lambda (r) (new-of (cdr r)))]
+      [else (map-through edits caret0)]))
+  (values edits caret))
 
 ;; Where position p goes after edits (sorted (list a b str)).
 (define (map-through edits p)
@@ -201,8 +334,9 @@
   (define doc (formatted-doc s))
   (and doc
        (case op
-         [(range) (let ([es (md-visible-deletion s doc from to)])
-                    (and (pair? es) (cons es (map-through es from))))]
+         [(range) (let-values ([(es caret) (visible-deletion s doc from to from)])
+                    ;; nothing visible selected (only hidden markup): nothing deleted
+                    (cons es (if (pair? es) caret from)))]
          [(backward) (plan-backward s doc from)]
          [(forward) (plan-forward s doc from)]
          [(insert) (plan-insert s doc from to str)]
@@ -232,9 +366,9 @@
     [else
      (define q (visible-before s c))
      (and (>= q 0)
-          (let-values ([(a b) (unit-around s q)])
-            (define es (md-visible-deletion s doc a b))
-            (and (pair? es) (cons es (map-through es a)))))]))
+          (let*-values ([(a b) (unit-around s q)]
+                        [(es caret) (visible-deletion s doc a b a)])
+            (and (pair? es) (cons es caret))))]))
 ;; The unit a character belongs to for Backspace and Delete: a checkbox (a replace) whole, else
 ;; the character. (values from to)
 (define (unit-around s q)
@@ -267,8 +401,8 @@
        [else (cons '() (caret-stop s nls 1))])]
     [else
      (define-values (a b) (unit-around s q))
-     (define es (md-visible-deletion s doc a b))
-     (and (pair? es) (cons es (map-through es c)))]))
+     (define-values (es caret) (visible-deletion s doc a b c))
+     (and (pair? es) (cons es caret))]))
 
 ;; Whether the skip line starting at ls is a thematic break's (drawn as a rule).
 (define (rule-line? s doc ls)
@@ -280,15 +414,10 @@
 (define (plan-insert s doc from to str)
   (cond
     [(< from to)
-     ;; the spans keep their markup (typing over a bold word types bold), and the text goes where
-     ;; the first visible character deleted was, inside any delimiters before it
-     (define es (md-visible-deletion s doc from to #:keep-spans? #t))
-     (define at (if (pair? es) (car (car es)) from))
-     (define combined
-       (if (and (pair? es) (= (car (car es)) at))
-           (cons (list at (cadr (car es)) str) (cdr es))
-           (cons (list at at str) es)))
-     (cons combined (+ (map-through es at) (string-length str)))]
+     ;; the text goes where the first visible character deleted was, inside the span holding it
+     ;; (typing over a bold word types bold); other spans emptied go whole
+     (define-values (es caret) (visible-deletion s doc from to from #:typed str))
+     (cons es caret)]
     [(and (positive? (string-length str)) (char-whitespace? (string-ref str 0)))
      (define-values (a b) (hidden-cluster s from))
      (define t (editor-state-text s))

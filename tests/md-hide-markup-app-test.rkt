@@ -75,6 +75,18 @@
   (check-equal? (text b) "A **tiny** dog, a big cat and *big* ideas.\n")
   (hide-find-bar!))
 
+(test-case "Replace with nothing deletes a span whole, never leaving its delimiters"
+  (define b (note "x **ab** y\n\n**big**\n"))
+  (show-find-bar! #t)
+  (set-find-options! "ab" #:replace "")
+  (find! 'forward #:from-start? #t)
+  (replace-current!)
+  (check-equal? (text b) "x  y\n\n**big**\n" "no `****` left")
+  (set-find-options! "big" #:replace "")
+  (replace-all!)
+  (check-equal? (text b) "x  y\n\n\n" "a `****` alone on a line would be a rule")
+  (hide-find-bar!))
+
 ;; ---- Copy and Paste ---------------------------------------------------------------------------------
 
 (test-case "Copy: what shows goes to the clipboard; the Markdown comes back on Paste into a note"
