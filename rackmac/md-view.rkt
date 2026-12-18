@@ -12,7 +12,7 @@
          ;; a note in the engine: its view is a field of its state (md-engine-styles.rkt)
          "text-engine/md-engine-view.rkt" (only-in "buffer.rkt" large-file-threshold))
 (provide markdown-view set-markdown-view! markdown-view-label
-         view-memory-enabled? enable-markdown-view-memory! remember-markdown-view!
+         enable-markdown-view-memory! remember-markdown-view!
          markdown-engine-view-open! markdown-long-note?)
 
 (define views '(formatted source))
@@ -28,7 +28,6 @@
 ;; Off until the app turns it on (app.rkt), like recent-files tracking, so tests that open notes
 ;; never read or write the real recents store.
 (define memory? #f)
-(define (view-memory-enabled?) memory?)
 (define (enable-markdown-view-memory! [on? #t]) (set! memory? (and on? #t)))
 
 (define (remembered-view b)

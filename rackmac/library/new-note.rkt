@@ -1,6 +1,6 @@
 #lang racket/base
 ;; New Note (#276 lib-new-note): Cmd+N creates "Untitled N.md" on disk in the Library folder
-;; and opens it in Markdown, so it gets the prose look (md-style.rkt's render-markdown!) and is
+;; and opens it in Markdown, so it gets the prose look (the engine's Formatted view) and is
 ;; tracked by recents.rkt like any other file. Asks to add a Library folder first if there is
 ;; none. On the note's first save, if it now starts with a heading and is still named
 ;; "Untitled N.md", offers to rename the file to match (docs/UI-DESIGN.md S2.1/S7.3).

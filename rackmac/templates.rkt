@@ -48,8 +48,8 @@
 ;; looked at -- the same pattern rackmac/library/start-screen.rkt's Getting Started note and
 ;; rackmac/commands.rkt's init-file template use, so this is an ordinary note a person can
 ;; edit or delete, not a read-only resource inside the app. {{cursor}} sits above any
-;; checklist in each one: a checkbox becomes a snip that keeps its own 3-character width
-;; (md-checkbox.rkt), so this is not required for correctness, but it keeps the caret
+;; checklist in each one: a checkbox is three characters of text (`[ ]`) in the engine,
+;; so this is not required for correctness, but it keeps the caret
 ;; landing in the obvious place regardless.
 (define example-templates
   (list

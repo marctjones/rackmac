@@ -2,7 +2,7 @@
 ;; Every surface Rackmac paints follows the appearance, in light and in dark (the owner's request of
 ;; 2026-10-20; docs/UI-DESIGN.md §1.6). One table lists each surface with the token pairs it draws
 ;; (foreground on background, and the contrast it needs), and every pair is checked in both
-;; appearances; then the surfaces that cache styles (notes, the editor's base style) are checked to
+;; appearances; then the surfaces that cache styles (notes, the canvas) are checked to
 ;; really switch when the theme does. The .docx page has its own test (docx-theme-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list
@@ -42,13 +42,11 @@
       (define-values (fg bg need) (apply values pair))
       (check-not-equal? (token-hex bg 'light) (token-hex bg 'dark) (format "~a: ~a" (car s) bg)))))
 
-(test-case "the editor's base style and canvas follow the theme (Standard and Prose carry the text color)"
+(test-case "the canvas follows the theme"
   (for ([app '(light dark)])
     (set-theme! app)
-    (check-equal? (hex-of (canvas-background)) (token-hex 'surface app) (format "~a canvas" app))
-    (for ([name '("Standard" "Prose")])
-      (check-equal? (hex-of (send (send editor-style-list find-named-style name) get-foreground)) (token-hex 'text app)
-                    (format "~a ~a text" app name)))))
+    (check-equal? (hex-of (canvas-background)) (token-hex 'surface app) (format "~a canvas" app)))
+  (set-theme! 'light))
 
 (test-case "notes: heading, link, quote and code styles are re-derived from the tokens when the theme switches"
   (for ([app '(light dark)])

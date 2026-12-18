@@ -5,7 +5,7 @@
 ;;
 ;; This walks the AST rackmac-markdown/main.rkt already exposes (document-blocks, block-inlines,
 ;; and every block/inline struct), so it needs no new mdlib API: `document-headings` is a pure
-;; function of a `document?` from `markdown-parser-document` (md-style.rkt). Reusable beyond the
+;; function of a `document?` the parser gives (rackmac-markdown/main.rkt). Reusable beyond the
 ;; Outline sidebar (rackmac/library/outline.rkt) -- anything else that wants "the headings in
 ;; this document" (a heading picker, promote/demote commands, a table of contents export) can
 ;; require this module instead of re-walking the tree.

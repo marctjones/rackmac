@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The document style sheet (docs/DOCLING-MODE-DESIGN.md §11.7, decision R4): how headings, captions,
 ;; footnotes, code and the rest look, in one place for every kind of document Rackmac draws itself.
-;; Markdown notes (md-style.rkt) take their heading sizes and named styles from here, the Docling view
+;; Markdown notes (text-engine/md-engine-styles.rkt) take their heading sizes and named styles from here, the Docling view
 ;; (docling-view.rkt) its roles and paragraph spacing, and the .docx view the look of the labels it adds
 ;; (a placeholder's name: text the file does not style). Change an entry and all of them follow.
 ;;
@@ -11,7 +11,13 @@
 ;; Pure data and lookups; set-document-style! is for tests and extensions, and tells the views.
 (require "hook.rkt" "settings.rkt" (only-in "ui/tokens.rkt" current-appearance))
 (provide docx-page-appearance (struct-out doc-style) document-style document-style-size heading-size heading-sizes
-         note-style-names space-before-lines set-document-style! document-styles page-paper)
+         note-style-names space-before-lines set-document-style! document-styles page-paper
+         indent-step hang-indent)
+
+;; Paragraph margins in points (UI-DESIGN §2.2): quotes and list items are indented `indent-step` per
+;; level; an item's first line hangs `hang-indent` to the left of that.
+(define indent-step 24)
+(define hang-indent 16)
 
 ;; size: a multiplier of the base size. bold?/italic?: #t, #f. face: 'mono or #f. fg: a color role or #f
 ;; (the text's own). space-before: lines above a paragraph of this role (the Docling view; notes get
@@ -46,7 +52,7 @@
 (define (document-style-size role) (doc-style-size (document-style role)))
 (define (space-before-lines role) (doc-style-space-before (document-style role)))
 
-;; Heading level n's size (1..6), as md-style.rkt's heading-sizes vector was.
+;; Heading level n's size (1..6), as the old editor's heading-sizes vector was.
 (define (heading-size n) (document-style-size (string->symbol (format "heading-~a" n))))
 (define (heading-sizes) (for/vector ([n (in-range 7)]) (and (> n 0) (heading-size n))))
 

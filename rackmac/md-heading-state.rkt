@@ -2,7 +2,7 @@
 ;; Heading keyword states (#294 task-heading-states, docs/REPLAN.md E17.M1). A heading line whose
 ;; text starts with a configured keyword and a space is already parsed by rackmac-markdown as a
 ;; `state-keyword` inline (design §2.3; the `md-parser` dependency this issue names). This module
-;; is the app-level sibling of the task checkbox (#293, md-checkbox.rkt): it colors that word by
+;; is the app-level sibling of the task checkbox (#293, drawn by text-engine/md-engine-inline.rkt): it colors that word by
 ;; its state and cycles it with Mark Done (⇧⌘U, md-format.rkt), the same shortcut UI-DESIGN's
 ;; shortcut table gives both. Unlike a checkbox, the word is never a snip -- it stays plain styled
 ;; text, so save, export and copy see it unchanged (doc-text.rkt walks text and source snips only,
@@ -21,8 +21,8 @@
 ;; parser at `make-parser`, design §3.1, and read fresh by `parse-document`), so new words are
 ;; recognized from the next parse; md-format.rkt rehighlights every open document on the same
 ;; 'setting-changed hook (this module stays below editor.rkt/modes.rkt in the require graph --
-;; md-style.rkt, which every Language module reaches through modes.rkt, requires this module for
-;; the coloring below, so this module must never itself reach back up to editor.rkt).
+;; text-engine/md-engine-styles.rkt requires it for the coloring below, so this module must never
+;; itself reach back up to editor.rkt).
 (require racket/list racket/string
          "settings.rkt" "hook.rkt" "markdown-lib.rkt")
 (provide heading-state-keyword-list heading-keyword-style-role heading-line-at?
@@ -56,7 +56,7 @@
 ;; ---- coloring -----------------------------------------------------------------------------
 
 ;; `node` is a style run's node (rackmac-markdown/runs.rkt: "a `keyword` run's node is the
-;; state-keyword whose value it shows"); md-style.rkt substitutes this role for the plain
+;; state-keyword whose value it shows"); text-engine/md-engine-styles.rkt substitutes this role for the plain
 ;; `keyword` one it gets from style-runs, so `apply-role` there can color it. This always reads
 ;; the live setting (`heading-state-keyword-list`, not the rackmac-markdown parameter), so it is
 ;; never stale itself; the `(not i)` fallback below only guards a `node` that was recognized under

@@ -98,20 +98,10 @@
   (or (odd? (length (regexp-match* #rx"`" line)))
       (odd? (length (regexp-match* #px"(?m:^ {0,3}(?:```|~~~))" before)))))
 
-;; One `[` typed right after another `[` in a Markdown note. A paste, an undo or a load comes in
-;; as a longer (or no) insertion, so it never opens the picker.
-(define (on-text-edited b s old-end new-len)
-  (when (and (= new-len 1) (= old-end s) (>= s 1)
-             (eq? (send b get-mode) 'markdown-mode)
-             (equal? (buffer-substring (sub1 s) (add1 s) b) "[[")
-             (not (in-code? b s)))
-    (queue-callback (lambda () (offer-wiki-completions! b (add1 s))) #f)))
-
-(add-hook! 'text-edited on-text-edited)
-
-;; A note in the engine runs 'text-changed after each edit, not 'text-edited (which says where; F4).
-;; The same rule from what it does give: the note grew by exactly one character, and the caret is
-;; just after `[[`. A paste of one `[` counts, as it does in text%.
+;; One `[` typed right after another `[` in a Markdown note opens the picker. The engine runs
+;; 'text-changed after each edit, so the rule is read from what that gives: the note grew by exactly
+;; one character, and the caret is just after `[[`. A paste of one `[` counts; a longer paste, an
+;; undo or a load does not.
 (define engine-lengths (make-weak-hasheq))
 (define (on-engine-text-changed b)
   (when (and (object? b) (eq? (send b get-mode) 'markdown-engine-mode) (text-engine-buffer? b))
