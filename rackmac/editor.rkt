@@ -92,8 +92,13 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define mode (send b get-mode))
+             ;; a Language registered as its own tab engine stays itself though a claimer also claims
+             ;; it (the code engine makes a twin for every child of prog-mode): the registration wins,
+             ;; as in tab-engine-for, and setting the same Language again would start this round again
+             ;; for ever (K2: run-code-only-test's hang)
              (when (old-name? mode)
-               (send b set-mode! (car (tab-engine-for mode))))))
+               (define target (car (tab-engine-for mode)))
+               (unless (eq? target mode) (send b set-mode! target)))))
 
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])
