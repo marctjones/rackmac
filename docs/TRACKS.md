@@ -1,11 +1,45 @@
 # Parallel tracks: status board
 
-_Updated 2026-12-18 by the wave 3 lead session. Read "Start here" first; each track's design
+_Updated 2026-12-18 by the lead for wave 3's rest and beyond-Emacs waves 4 and 5. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3 handed over (2026-12-18, the owner's words in the wave 3 lead's session: "yes, hand wave 3 to the
+  beyond-Emacs lead"):** session `local_81b457c7…` ("Lead: beyond-Emacs waves 4–5") now leads wave 3's rest as well;
+  the wave 3 lead `local_369c32a3…` stood down. Its state: `docs/HANDOFF-2026-12-18-WAVE3-LEAD.md`, its notes folder
+  `side-session-notes/local_369c32a3…/` (hide-markup hand-over, bench and profiler, `HM2-brief.md`). `origin/main` is
+  at `e70d2e4`, local `main` ahead (not pushed); no sweep running (`rackmac-sweep-stage0` idle at `0d2fff7`); #577 was checked by the owner
+  on stage 3. **Next (the owner's answers 5 and 6, PLAN-2026-12-13 after the Wave 3 table):** HM2 (hide-markup's
+  review fixes, from `14a0fbe`; paste appears exactly as pasted), U, R and G9 side by side, each in its own worktree,
+  briefs in `wave3-rest-briefs.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`). Not started
+  yet: the app blocked starting them from another session's message, so they wait for the owner's "start" in the
+  lead's session. Merge order: HM2, U, R (re-runs its script), G9, then beyond-Emacs wave 4.
+- **Beyond Emacs, wave 4 built (2026-12-18, owner's start): `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9.** SEL-MODEL
+  merged (`509efde`). LINT (R2 = 36), BACKLOG (R1 = 56, stacked on LINT) and CONTRACT-LIST (R3 = 58) are reviewed on
+  their branches and **merge just after R** (the lead's call, §6). Waves 5 to 8 start from the `main` that has R's
+  names. **Wave 5's lead (a side session of `local_df37695d…`) has done the pre-R part:** BACKLOG's three MD-1 gaps
+  are folded into VIEW-API's and MD-LIB's rows, the briefs for MOVE, BUNDLE, BUDGET and ARGS are the plan's §10, and
+  the owner answered question 1's rest and questions 4 to 6, all as recommended. The order after U, R and G9 is waves
+  5 and 6, then Focus beside wave 7 (§6). Next: wave 4's three branches merge after both R and the hide-markup branch (hide-markup adds
+  `text-engine/md-engine-edit.rkt`, a new layer-lint entry; §9); then MOVE alone; then BUNDLE,
+  BUDGET and ARGS side by side. MOVE also waits for the hide-markup branch, which edits `document.rkt`. Before wave
+  7's briefs, check which `md-engine-*` files the hide-markup session changed. Owner's open questions: §6's 2, 3, 7
+  and 8; nothing merges without the owner's yes.
+- **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),
+  `a80a82c` (undo across Language switches, K's gaps; 195/195; pushed), `6323df6` (Markdown formatting gaps; all three
+  swept together 195/195). Running: **Formatted view hides all markup** (`local_aab5594e…`, from `wave3/gaps-all`; the
+  owner's decision, replacing UI-DESIGN §5.3's "de-emphasized"). Next: U, R, G9.
+- **Wave 3, stage 3 swept clean (2026-12-18):** `wave3/stage3-base` (`0074900`: K + K2 + E-b + E-c on `main`) passed
+  192 of 192 with the log gate (load 4.7 at start). Waiting on: the owner's #577 live check on it, then the owner's yes
+  to merge it into `main`. The gap sessions' branches merge after it, each swept.
+- **Wave 3, gap sessions (2026-12-18, owner's request):** from `wave3/stage3-base` (`0074900` = `main` + K2 `70aa19c`
+  + E-b `76c3c15` + E-c `5cf6c7f`), three sessions in parallel, each reporting to the lead: **undo across Language
+  switches** (`local_4a99e7ca…`), **Markdown formatting gaps** (`local_5367da69…`: list/quote indents #575, Source
+  view, prose spacing, document styles, heading keywords), **K's gaps** (`local_10d4572c…`: drop-to-link, views per
+  window, extension child keymaps). K2 (`local_592bd473…`) is finishing its review fixes. Then one sweep of all of it,
+  the owner's #577 live check, the owner's yes; then U, R, G9.
 - **Wave 3, new lead (2026-12-18, owner's request and confirmation):** session `local_369c32a3…` ("Lead: wave 3,
   text% removal") leads wave 3 from here; the previous lead (`local_21a6a1d3…`) stood down. Its state is in
   `docs/HANDOFF-2026-12-18-WAVE3-LEAD.md` (`4234301`). Branch tips, each also pinned as `keep/*`: **K** `642cf52`
