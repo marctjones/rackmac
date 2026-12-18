@@ -251,18 +251,18 @@ clipboard-history picker over the kill ring.
 A command is a function plus metadata. Metadata drives the palette, menus, help, and macro recording.
 
 ```racket
-(define-command (buffer-save [buf (current-buffer)])
-  #:title "Save"
-  #:doc "Write the buffer to its file, prompting if it has none."
-  #:category 'file
-  #:default-keys '("Mod-s")
-  #:menu '(File "Save")
-  (unless (buffer-file buf) (buffer-set-file! buf (prompt-save-path)))
-  (write-buffer-to-file! buf))
+;; An illustration: Go to Line still prompts from its body until ARGS-SWEEP converts it.
+;; Set Matter (rackmac/ext/matters.rkt) is the first real one.
+(define-command (go-to-line [n (ask-number "Line" #:min 1 #:max line-count #:describe "a line number")])
+  #:title "Go to Line"
+  (move-to-line! n))
 ```
 
-- `#:interactive` specs (like Emacs `interactive`) describe how to gather arguments from
-  the minibuffer, the selection, or the prefix argument.
+- Each argument is `[id spec]`. The specs (`ask-text`, `ask-number`, `ask-choice`, `ask-file`, `ask-note`,
+  `the-selection`) are data: help shows "Asks for: a line number", and the palette asks for each one in its own field,
+  one after another; Escape cancels the whole command. `(run-command 'go-to-line 12)` asks nothing, and tests answer
+  through `current-answers`. A recording keeps the values asked for and re-reads the selection. Detail:
+  `docs/COMMAND-ARGS-DESIGN.md` (ARGS, merged 2026-12-18).
 - Commands are **first-class values in a registry** keyed by symbol. Menus, the palette,
   keymaps, and the macro recorder all refer to them by name.
 - **Keyboard macros** record command invocations (not keystrokes), so they survive rebinding.

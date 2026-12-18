@@ -273,7 +273,9 @@ only a listed value, and `define-command` bodies take no arguments, so a headles
 `pick` for the list, `get-text-from-user` (GUI toolkit, attached in the extension namespace) for a new name, and an
 exported parameter `current-matter-prompt` that the test sets through `dynamic-require` in `eval-namespace`. Smallest
 fix: `(ask-text prompt #:initial)` and `(ask-choice prompt items #:allow-new? #t)` in the API, both answering from a
-parameter (`current-answers`) tests can set, as the core's own dialogs do.
+parameter (`current-answers`) tests can set, as the core's own dialogs do. **Done** (ARGS, merged `da34520`, 2026-12-18): Set Matter and New Note for Matter declare
+`ask-choice … #:allow-new? #t`, `current-matter-prompt` and the GUI import are gone, and `pick` answers from
+`current-answers` too, so every list prompt is testable without a dialog (`docs/COMMAND-ARGS-DESIGN.md`).
 
 **M5. Buffers are used through their class, undocumented (G8).** Needed: the open note's path, one undoable replace, a
 read-only check, undo in a test. Used: `send b get-path`, `begin-edit-sequence`, `delete`, `insert`, `read-only-reason`,

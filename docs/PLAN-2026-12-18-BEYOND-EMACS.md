@@ -332,6 +332,23 @@ merged with the owner's yes; the combined `main` swept 200 of 200, and both scri
 `docling-kinds` still reads `current-buffer`: VIEW-API's row takes the tab argument. A whole keystroke in a
 20,000-item note takes about 41 ms (HM2's third review), on the engine with or without HM2: worth an issue.
 
+**Wave 5 and ARGS are merged (2026-12-18), with the owner's yes** ("Merge all of them. Don't wait for my review"):
+BUDGET `0605aff`, SEAMS `633e86b`, BUNDLE `bef5415`, ARGS `da34520`, in that order. The lead reviewed each branch and
+swept the four stacked on `b4b540d` at `75f5490`: **204 of 204**; `main`'s code is that tree. **R2 = 15** (no "no
+piece" entry left), **R3 = 58**, **R4 = 17** (3 of them call a prompt in the body itself; the rest through a helper or a
+prompt parameter in the same module: ARGS-SWEEP's list). BUNDLE's built app passed its smoke run, rerun by the lead:
+Matters and Tags load in `Rackmac.app` (before, "instantiate: unknown module"), and a private module is refused there
+by every spelling. Each piece's As-built note is in its §4 row; hand-overs are in the lead's notes folder.
+- **Not verified:** ARGS merged **without the owner trying the staged palette by hand**; its staged dialog was driven
+  only by constructed events, and the Open panel path (`ask-file`) has never opened, since no command asks for a file
+  yet. No checkout test runs BUNDLE's bundle-only loader path (only `--smoke` does). `ui/palette.rkt` lazy-requires
+  `library/index-api.rkt` (a plain require is a load cycle); `api.rkt` requires it normally, so it is embedded, but no
+  build since ARGS has checked that.
+- **Corrections:** SEAMS did not take `pick` through `rackmac/api` as this section said before: `api.rkt` is a
+  feature, so that would still break the layers. `picker.rkt` and the modules it needs are listed as shell in
+  `tools/layers.rkt` instead. The faces (`theme.rkt`), `ui/icons.rkt` and `ui/controls/` were already free of the
+  app and are listed as engine; no code moved for them.
+
 **Next, in order:**
 1. **Done 2026-12-18** (R merged as `373aecd`; wave 4 as `bfa17ca`, before HM2, whose independent review found
    display faults it is fixing: `HM2-review.md` in the lead's notes folder). As written then: **when R and the
@@ -348,10 +365,8 @@ merged with the owner's yes; the combined `main` swept 200 of 200, and both scri
      the controls, `annotations` and `headings`; `document.rkt` reaching `theme` and `input`; and `index-facts` reaching
      `headings`.
    - Re-read §10's briefs against R's names before starting any of them.
-2. **MOVE: done** (`a2b9382`). **Running:** BUNDLE, BUDGET, ARGS and SEAMS side by side (the owner's yes covers all four), each fresh in its own
-   worktree from `b4b540d`; sessions and prompts in `docs/TRACKS.md`. SEAMS takes `pick` through `rackmac/api`, which
-   already exports it, so it leaves `api.rkt` (ARGS's) alone. The lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge.
-3. **After ARGS:** WRAP; Repeat as a small follow-up (§6, question 6); ARGS-SWEEP by R4's list. Focus starts beside
+2. **Done:** MOVE (`a2b9382`); BUDGET, SEAMS, BUNDLE and ARGS (`da34520`, above).
+3. **Next, after ARGS:** WRAP; Repeat as a small follow-up (§6, question 6); ARGS-SWEEP by R4's list. Focus starts beside
    wave 7 (question 1).
 
 ## 10. The briefs for wave 5 and ARGS (written 2026-12-18, before R)

@@ -7,20 +7,18 @@ owner, and how the sessions work together._
 ## Start here (2026-12-13)
 
 - **Where things are (2026-12-18, the beyond-Emacs lead `local_81b457c7…`, which also led wave 3's rest):**
-  - **Wave 3 is merged, and so are beyond-Emacs wave 4 and wave 5's MOVE**, each with the owner's yes: U (`c35d495`),
-    G9 (`50c0d80`), R (`373aecd`), LINT (`13b1033`, R2), BACKLOG (`cfe8751`, R1 = 52), CONTRACT-LIST (`bfa17ca`,
-    R3 = 58), HM2 (`d0173d4`, the Formatted view hides markup; four independent reviews, `HM2-review*.md` in the
-    lead's notes folder; known limits in its PLAN-2026-12-13 row, for a follow-up) and MOVE (`a2b9382`, format code
-    out of `text-engine/`). The combined `main` swept 200 of 200. R2 = 25. The push is done from `local_df37695d…`
-    (the owner's "push main once the combined sweep is clean").
-  - **Running (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9, briefs §10), each fresh in its own worktree from `b4b540d`,
-    reporting to the wave 5 lead (`local_81b457c7…`):** BUNDLE (`local_cc24b86d…`), BUDGET (`local_7f136ecf…`), ARGS
-    (`local_da9df511…`; writes `docs/COMMAND-ARGS-DESIGN.md` first and waits for the lead) and SEAMS
-    (`local_255c24ab…`), all four with the owner's yes. Prompts: `wave5-prompts.md` in the lead's notes folder. The
-    lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge. Then WRAP, Repeat,
-    ARGS-SWEEP; Focus beside wave 7. The lead cannot start sessions while the owner is on Remote Control (it is a
-    side session): starts go through `local_df37695d…`.
-  - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms.
+  - **Wave 3, beyond-Emacs waves 4 and 5, and ARGS are merged**, each with the owner's yes: U (`c35d495`), G9
+    (`50c0d80`), R (`373aecd`), LINT (`13b1033`), BACKLOG (`cfe8751`, R1 = 52), CONTRACT-LIST (`bfa17ca`), HM2
+    (`d0173d4`, the Formatted view hides markup; known limits in its PLAN-2026-12-13 row), MOVE (`a2b9382`), then
+    BUDGET (`0605aff`), SEAMS (`633e86b`), BUNDLE (`bef5415`) and ARGS (`da34520`, commands declare what they ask
+    for; `docs/COMMAND-ARGS-DESIGN.md`). The last four swept together 204 of 204. **R2 = 15, R3 = 58, R4 = 17.**
+    ARGS merged without the owner trying the staged palette by hand (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 lists
+    what is not verified). `main` is ahead of `origin/main`; the push waits for the owner.
+  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 step 3):** WRAP; Repeat as a small follow-up; ARGS-SWEEP by R4's
+    list of 17; Focus beside wave 7. None is started. The lead (`local_81b457c7…`) cannot start sessions while the
+    owner is on Remote Control (it is a side session): starts go through `local_df37695d…`.
+  - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms; a checkout
+    test for BUNDLE's bundle-only loader path.
   - Owner's open questions: the plan's §6 2, 3, 7 and 8. Nothing merges without the owner's yes.
   - The main checkout's compiled files can be stale (other branches built there): compile before running a tool.
 - **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),
