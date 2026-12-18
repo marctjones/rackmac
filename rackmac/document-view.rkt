@@ -12,7 +12,7 @@
 ;; where the canvas goes, released natively when the tab closes, plus Select All and Print, which
 ;; document<%> leaves to the text%. Nothing here assumes the selection is an offset range: a
 ;; table selects cells, and its commands go through these methods, never through positions.
-(require racket/class "document.rkt")
+(require racket/class "document.rkt" (only-in "hook.rkt" run-hook))
 (provide document-view<%> buffer-document attach-document! detach-document!)
 
 (define document-view<%>
@@ -27,5 +27,10 @@
 
 ;; The document a tab shows: the one its Language attached, else the buffer itself.
 (define (buffer-document b) (or (send b local-ref 'document #f) b))
-(define (attach-document! b doc) (send b local-set! 'document doc))
+;; Runs 'document-attached on every attach (an extension's too, through rackmac/api), so what follows a
+;; tab's document (the structure provider) sees one attached after the tab's Language was set:
+;; new-buffer! sets the Language first, when there is no document yet.
+(define (attach-document! b doc)
+  (send b local-set! 'document doc)
+  (run-hook 'document-attached b))
 (define (detach-document! b) (send b local-remove! 'document))

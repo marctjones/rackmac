@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Installs the structure field's provider on engine tabs by Language (TEXT-ENGINE-DESIGN §4.5, S2,
 ;; #555). An engine state starts with paragraphs (structure.rkt: a field's init cannot know the tab);
-;; when a tab's document is opened or reloaded, or its Language changes, this switches the state to
+;; when a tab's document is attached, opened or reloaded, or its Language changes, this switches the state to
 ;; the Language's provider with an effect-only transaction: no undo step, the tab stays unmodified.
 ;; A backup restored (recovery.rkt: restore-backup! through the codec, then set-modified #t) is
 ;; caught by 'buffer-modified-changed; on a tab already on its provider that costs one lookup.
@@ -32,5 +32,6 @@
 
 (add-hook! 'after-open-file install-structure-provider!)
 (add-hook! 'after-reload install-structure-provider!)
+(add-hook! 'document-attached install-structure-provider!)   ; a tab new-buffer! makes
 (add-hook! 'mode-changed install-structure-provider!)
 (add-hook! 'buffer-modified-changed install-structure-provider!)
