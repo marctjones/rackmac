@@ -286,7 +286,7 @@
                           (all-buffers)))
   (check-not-false restored)
   (check-true (send restored is-modified?))
-  (check-eq? (send restored get-mode) 'markdown-engine-mode "Language restored, not just copied from a coincidentally-matching default")
+  (check-eq? (send restored get-mode) 'markdown-mode "Language restored, not just copied from a coincidentally-matching default")
   (check-equal? (send restored get-path) (send b2 get-path) "original path restored")
   (check-equal? (buffer-selection-start restored) 5 "cursor restored"))
 
@@ -515,7 +515,7 @@
     (recover-on-launch!))
   (check-equal? offered '("2-4"))
   (check-equal? (text-of (current-buffer)) "the good one")
-  (check-eq? (send (current-buffer) get-mode) 'plain-text-engine-mode
+  (check-eq? (send (current-buffer) get-mode) 'text-mode
              "an unknown Language falls back to plain text, in the engine (G2)")
   (for ([id '("2-1" "2-2" "2-3")])
     (check-false (file-exists? (build-path (recovery-dir) (format "~a.rktd" id))))

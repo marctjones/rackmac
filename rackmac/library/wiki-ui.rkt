@@ -104,7 +104,7 @@
 ;; undo or a load does not.
 (define engine-lengths (make-weak-hasheq))
 (define (on-engine-text-changed b)
-  (when (and (object? b) (eq? (send b get-mode) 'markdown-engine-mode) (text-engine-buffer? b))
+  (when (and (object? b) (eq? (send b get-mode) 'markdown-mode) (text-engine-buffer? b))
     (define n (buffer-length b))
     (define before (hash-ref engine-lengths b #f))
     (hash-set! engine-lengths b n)

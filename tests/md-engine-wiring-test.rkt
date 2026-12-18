@@ -9,7 +9,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt"
          "../rackmac/command.rkt" "../rackmac/document-kind.rkt" "../rackmac/md-view.rkt"
          "../rackmac/md-view-commands.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
+         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/library/drop-link.rkt" insert-dropped-link!)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring call-with-edit-group)
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
@@ -30,7 +30,7 @@
 
 (test-case "an engine note is a Markdown note: its kind, the view and the status segment"
   (define b (open-note! "kind.md" "# Title\n\nSome **bold** words.\n"))
-  (check-eq? (send b get-mode) markdown-engine-mode-name)
+  (check-eq? (send b get-mode) markdown-mode-name)
   (check-true (markdown-note?))
   (check-eq? (active-kind) 'markdown)
   (check-eq? (active-view) 'formatted)
@@ -77,7 +77,7 @@
   (define b (parameterize ([large-file-threshold 1000])
               (open-note! "long.md" (string-append "# Long\n\n" (make-string 3000 #\x) "\n"))))
   (remove-hook! 'echo spy)
-  (check-eq? (send b get-mode) markdown-engine-mode-name)
+  (check-eq? (send b get-mode) markdown-mode-name)
   (check-eq? (engine-markdown-view (engine-markdown-note b)) 'source)
   (check-true (parameterize ([large-file-threshold 1000]) (markdown-long-note? b)))
   (check-true (for/or ([s said]) (regexp-match? #rx"long note, so it opens as Markdown source" s))

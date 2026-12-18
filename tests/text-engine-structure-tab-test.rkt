@@ -32,7 +32,7 @@
 (test-case "an engine tab carries paragraphs, kept current as it is edited"
   (define b (open! (write-file! "a.txt" "one\n\ntwo\n")))
   (check-not-false (engine-document-of b))
-  (check-eq? (send b get-mode) plain-text-engine-mode-name)
+  (check-eq? (send b get-mode) text-mode-name)
   (check-eq? (structure-provider (structure-of b)) paragraph-structure-provider)
   (check-equal? (spans b) '((0 . 3) (5 . 8)))
   (send (engine-document-of b) text-replace! 3 3 "\nmore")
@@ -46,7 +46,7 @@
                              #:update (lambda (m old ot nt cs) (values (text-length nt) (structure-report '() #f #f)))
                              #:root values #:kind (lambda (n) 'document)
                              #:range (lambda (n) (cons 0 n)) #:children (lambda (n) '())))
-  (register-structure-provider! plain-text-engine-mode-name custom)
+  (register-structure-provider! text-mode-name custom)
   (define p (write-file! "b.txt" "hello\n"))
   (define b (open! p))
   (define d (engine-document-of b))
@@ -76,7 +76,7 @@
   (send b set-modified #f)
   (kill-buffer! b)
   ;; leave the Language as it was
-  (register-structure-provider! plain-text-engine-mode-name paragraph-structure-provider))
+  (register-structure-provider! text-mode-name paragraph-structure-provider))
 
 ;; A tab the app makes (new-buffer!: a review note, a restored backup, an extension's tab) sets its
 ;; Language before the engine attaches its document, so 'mode-changed finds no document yet; the
@@ -88,16 +88,16 @@
                              #:update (lambda (m old ot nt cs) (values (text-length nt) (structure-report '() #f #f)))
                              #:root values #:kind (lambda (n) 'document)
                              #:range (lambda (n) (cons 0 n)) #:children (lambda (n) '())))
-  (register-structure-provider! plain-text-engine-mode-name custom)
+  (register-structure-provider! text-mode-name custom)
   (define b (new-buffer! "generated" #:text "hello\n"))
   (define d (engine-document-of b))
-  (check-eq? (send b get-mode) plain-text-engine-mode-name)
+  (check-eq? (send b get-mode) text-mode-name)
   (check-eq? (structure-provider (structure-of b)) custom)
   (check-equal? (structure-tree (structure-of b)) 6)
   (check-false (send b is-modified?))
   (check-false (undo-transaction (send d get-state)))        ; the switch is no undo step
   (kill-buffer! b)
-  (register-structure-provider! plain-text-engine-mode-name paragraph-structure-provider))
+  (register-structure-provider! text-mode-name paragraph-structure-provider))
 
 (test-case "a Markdown tab new-buffer! makes is styled from the start (the case seen)"
   (define m (new-buffer! "generated.md" #:mode 'markdown-mode #:text "# Title\n\nBody\n"))

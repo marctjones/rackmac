@@ -39,14 +39,14 @@
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          "text-engine/code-colors.rkt" "text-engine/code-colorers.rkt" "text-engine/code-worker.rkt"
          "text-lib.rkt")
-(provide code-engine-mode? code-colors-idle? code-color-spans code-color-job
+(provide code-engine-language? code-colors-idle? code-color-spans code-color-job
          code-colors-schedule! code-colors-request!
          code-colors-job-of code-colors-deliver!)           ; tests: a document's job, a batch delivered
 
 ;; ---- the code Languages ------------------------------------------------------------------------------
 
 (define code-languages (make-hasheq))     ; a code Language, registered here -> #t
-(define (code-engine-mode? name) (hash-ref code-languages name #f))
+(define (code-engine-language? name) (hash-ref code-languages name #f))
 (define (code-language? name)
   (and (let ([m (find-mode name)]) (and m (eq? (mode-role m) 'major)))
        (memq 'prog-mode (map mode-name (mode-chain name)))
@@ -56,7 +56,7 @@
 ;; (current-extension is still its), so it is forgotten when that Language goes.
 (define (adopt! name)
   (hash-set! code-languages name #t)
-  (register-engine-mode! name #:kind 'code)
+  (register-engine-language! name #:kind 'code)
   (register-undo! 'code-engine-language (lambda () (hash-remove! code-languages name)))
   (register-tab-engine! name name new-tab!)
   (register-backup-restorer! name restore!))
@@ -75,7 +75,7 @@
 (define (tell-uncolored! b)
   (define mode (send b get-mode))
   (define chain (mode-chain mode))
-  (when (and (code-engine-mode? mode)
+  (when (and (code-engine-language? mode)
              (not (hash-ref told-uncolored mode #f))
              (not (code-colorer-registered? (map mode-name chain))))
     (hash-set! told-uncolored mode #t)

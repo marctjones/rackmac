@@ -86,7 +86,7 @@
     (check-false (mode-for-path (build-path dir "n.txt") "#lang pollen"))
     (define b (open-file! (write-file! "notes.pmd" "# Title\n\n◊em{hello}\n")))
     ;; plain text, in the engine (the engines' Languages are loaded above, as app.rkt does)
-    (check-eq? (send b get-mode) 'plain-text-engine-mode)
+    (check-eq? (send b get-mode) 'text-mode)
     (kill-buffer! b)))
 
 (test-case "absent: Get Pollen opens a plain note with the exact install command, and installs nothing"
@@ -128,7 +128,7 @@
   (with-pollen #t
     (check-true (pollen-languages-registered?))
     (check-not-false (memq 'pollen-mode (listed-languages)))
-    (check-equal? (mode-display-name 'pollen-engine-mode) "Pollen")
+    (check-equal? (mode-display-name 'pollen-mode) "Pollen")
     (check-regexp-match #rx"◊" (mode-doc (find-mode 'pollen-mode)))
     (for ([f '("a.pmd" "a.pm" "a.p" "a.pp" "a.ptree" "index.html.pm")])
       (check-eq? (mode-for-path (build-path dir f)) 'pollen-mode f))
@@ -149,7 +149,7 @@
     (define txt (open-file! (write-file! "src.txt" "#lang pollen\n◊(define x 1)\n")))
     (check-true (pollen? txt))
     (define md (open-file! (write-file! "note.md" "# note\n")))
-    (check-eq? (send md get-mode) 'markdown-engine-mode)
+    (check-eq? (send md get-mode) 'markdown-mode)
     (for ([b (list pmd txt md)]) (kill-buffer! b))))
 
 (test-case "present: taking Pollen away again removes the Language"
@@ -220,7 +220,7 @@
 
 (test-case "the Language's colorer colors the engine tab, and is not an edit"
   (with-pollen #t
-    (define b (new-buffer! "t.pm" #:mode 'pollen-engine-mode #:text "◊h1{Hello}\nplain words\n"))
+    (define b (new-buffer! "t.pm" #:mode 'pollen-mode #:text "◊h1{Hello}\nplain words\n"))
     (colored! b)
     (check-not-equal? (key-at b 1) (key-at b 14) "the command name differs from prose")
     (check-false (send b is-modified?))

@@ -17,25 +17,25 @@
          (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
          (only-in "recovery.rkt" register-backup-restorer!)
          "text-engine/document.rkt")
-(provide plain-text-engine-mode-name engine-load! engine-save engine-restore! engine-new-tab!
-         register-engine-mode! engine-mode-name? move-into-engine!)
+(provide text-mode-name engine-load! engine-save engine-restore! engine-new-tab!
+         register-engine-language! engine-mode-name? move-into-engine!)
 
-(define plain-text-engine-mode-name 'plain-text-engine-mode)
+(define text-mode-name 'text-mode)
 
 ;; The Languages whose tabs hold an engine document, each with the kind of document it wants
 ;; (engine-document%'s kind: 'plain-text, 'markdown, 'code, 'docling). A tab set to one of them whose
 ;; document is of another kind gets one of its kind (the 'mode-changed hook below).
 ;; entered: run with the tab after its document was re-pointed to this Language's kind (the hook
 ;; below), as the Language's own new-tab! finishes a document it makes (Markdown's Formatted or Source).
-(define engine-modes (make-hasheq (list (cons plain-text-engine-mode-name 'plain-text))))
+(define engine-modes (make-hasheq (list (cons text-mode-name 'plain-text))))
 (define entered-procs (make-hasheq))
-(define (register-engine-mode! name #:kind [kind 'plain-text] #:entered [entered #f])
+(define (register-engine-language! name #:kind [kind 'plain-text] #:entered [entered #f])
   (hash-set! engine-modes name kind)
   (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name)))
 (define (engine-mode-name? name) (hash-has-key? engine-modes name))
 
 ;; Which Language opens plain text: this one.
-(set-plain-text-claimer! (lambda (path) plain-text-engine-mode-name))
+(set-plain-text-claimer! (lambda (path) text-mode-name))
 
 ;; ---- the codec ----------------------------------------------------------------------------------
 
@@ -63,7 +63,7 @@
      (define c (max 0 (min caret (string-length text))))
      (attach-state! b (make-engine-state text #:caret c #:kind kind) enc eol #f kind)]))
 
-(register-backup-restorer! plain-text-engine-mode-name engine-restore!)
+(register-backup-restorer! text-mode-name engine-restore!)
 
 (define (attach-state! b state enc eol note [kind 'plain-text])
   (send b local-set! 'encoding enc)
@@ -83,7 +83,7 @@
 ;; every such tab (G2).
 (define (engine-new-tab! b text #:kind [kind 'plain-text])
   (attach-state! b (make-engine-state text #:kind kind) 'utf-8 "\n" #f kind))
-(register-tab-engine! plain-text-engine-mode-name plain-text-engine-mode-name engine-new-tab!)
+(register-tab-engine! text-mode-name text-mode-name engine-new-tab!)
 
 ;; ---- the tab ------------------------------------------------------------------------------------
 
@@ -146,7 +146,7 @@
 
 ;; ---- the Language -------------------------------------------------------------------------------
 
-(define-mode plain-text-engine-mode
+(define-mode text-mode
   #:label "Plain Text"
   #:locals `((wrap-lines . #t) (indent-string . "  ") (measure . ,prose-measure)
              (document-style . "Prose") (line-spacing . 4))

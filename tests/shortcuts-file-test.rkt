@@ -11,7 +11,7 @@
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac-lens/main.rkt"
          (prefix-in api: "../rackmac/api.rkt")
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length)
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers markdown-engine-mode
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers markdown-mode
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))
 (define (keys s) (parse-key-sequence s))

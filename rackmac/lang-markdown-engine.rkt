@@ -24,16 +24,16 @@
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt" markdown-key-pairs)
          (only-in "text-engine/structure.rkt"))           ; registers markdown-mode's structure provider
-(provide markdown-engine-mode-name)
+(provide markdown-mode-name)
 
-(define markdown-engine-mode-name 'markdown-engine-mode)
+(define markdown-mode-name 'markdown-mode)
 
 ;; Markdown's files are the engine's (buffer.rkt's claimers).
 (define (claim path mode)
-  (and (eq? mode 'markdown-mode) markdown-engine-mode-name))
+  (and (eq? mode 'markdown-mode) markdown-mode-name))
 (set-engine-claimer! claim)
 
-(register-engine-mode! markdown-engine-mode-name #:kind 'markdown #:entered markdown-engine-view-open!)
+(register-engine-language! markdown-mode-name #:kind 'markdown #:entered markdown-engine-view-open!)
 
 ;; Each way a note's document is made then picks its view (md-view.rkt): the one it had, Source for a
 ;; long note, the one remembered for its file, else the setting.
@@ -41,18 +41,18 @@
 (define (restore! b text enc eol caret)
   (engine-restore! b text enc eol caret #:kind 'markdown)
   (markdown-engine-view-open! b))
-(register-backup-restorer! markdown-engine-mode-name restore!)
+(register-backup-restorer! markdown-mode-name restore!)
 ;; A Markdown tab the app makes (a review saved as a note, a backup with no file) opens where a
 ;; Markdown file opens (G2). editor.rkt loads this module, and plain text's with it, before it makes
 ;; its first tab.
 (define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown) (markdown-engine-view-open! b))
-(register-tab-engine! markdown-engine-mode-name markdown-engine-mode-name new-tab!)
+(register-tab-engine! markdown-mode-name markdown-mode-name new-tab!)
 
-(define-mode markdown-engine-mode
+(define-mode markdown-mode
   #:label "Markdown"
   #:parent 'text-mode
   #:files '("*.md" "*.markdown")
-  #:keymap (make-keymap/pairs 'markdown-engine-mode markdown-key-pairs)
+  #:keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs)
   ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
   #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos))))
   #:codec (text-codec load! engine-save)

@@ -7,8 +7,8 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt"
-         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
+         (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
+         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? insert-text buffer-length buffer-substring
                   buffer-selection-start replace-range!)
@@ -19,7 +19,7 @@
 (test-case "a plain-text tab the app makes is an engine tab, "
   (define b (new-buffer! "made"))
   (check-true (text-engine-buffer? b))
-  (check-eq? (send b get-mode) plain-text-engine-mode-name)
+  (check-eq? (send b get-mode) text-mode-name)
   (check-equal? (text-of b) "")
   (kill-buffer! b))
 
@@ -36,7 +36,7 @@
   (insert-text "typed" b)
   (send b set-mode! 'text-mode)
   (check-true (text-engine-buffer? b) "still in the engine")
-  (check-eq? (send b get-mode) plain-text-engine-mode-name)
+  (check-eq? (send b get-mode) text-mode-name)
   (check-equal? (text-of b) "typed")
   (send (text-model-document b) undo)
   (check-equal? (text-of b) "" "Undo still works")
@@ -44,15 +44,15 @@
   (kill-buffer! b))
 
 (test-case "a Markdown tab is an engine tab, holding #:text unmodified"
-  (define m (new-buffer! "note2.md" #:mode 'markdown-engine-mode #:text "# Hi\n"))
+  (define m (new-buffer! "note2.md" #:mode 'markdown-mode #:text "# Hi\n"))
   (check-true (text-engine-buffer? m))
-  (check-eq? (send m get-mode) markdown-engine-mode-name)
+  (check-eq? (send m get-mode) markdown-mode-name)
   (check-equal? (text-of m) "# Hi\n")
   (check-false (send m is-modified?))
   (kill-buffer! m))
 
 (test-case "a code tab is an engine tab, holding #:text unmodified"
-  (define b (new-buffer! "Scratch" #:mode 'racket-engine-mode #:text "(+ 1 2)\n"))
+  (define b (new-buffer! "Scratch" #:mode 'racket-mode #:text "(+ 1 2)\n"))
   (check-true (text-engine-buffer? b))
   (check-equal? (text-of b) "(+ 1 2)\n")
   (check-false (send b is-modified?))

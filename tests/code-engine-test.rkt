@@ -16,8 +16,8 @@
          "../rackmac/lang-scribble.rkt" "../rackmac/lang-pollen.rkt" "../rackmac/pollen-detect.rkt"
          "../rackmac/lang-code-engine.rkt"
          (only-in "../rackmac/highlight.rkt" racket-token-key)
-         (only-in "../rackmac/buffer.rkt" claimed-engine-mode large-file-threshold)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
+         (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)
+         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
@@ -78,19 +78,19 @@
 (define sample "#lang racket/base\n;; a comment\n(define (f x) \"a string\" #t)\n#| block\ncomment |#\n(f 1)\n")
 
 (test-case "the engine claimers are a list: Markdown's and the code Languages' each answer for their own"
-  (check-eq? (claimed-engine-mode (build-path dir "n.md") 'markdown-mode) markdown-engine-mode-name)
-  (check-eq? (claimed-engine-mode (build-path dir "c.rkt") 'racket-mode) 'racket-engine-mode)
-  (check-eq? (claimed-engine-mode (build-path dir "d.scrbl") 'scribble-mode) 'scribble-engine-mode)
-  (check-eq? (claimed-engine-mode #f 'prog-mode) 'prog-engine-mode)
-  (check-false (claimed-engine-mode (build-path dir "x.docx") 'docx-mode)))
+  (check-eq? (claimed-engine-language (build-path dir "n.md") 'markdown-mode) markdown-mode-name)
+  (check-eq? (claimed-engine-language (build-path dir "c.rkt") 'racket-mode) 'racket-mode)
+  (check-eq? (claimed-engine-language (build-path dir "d.scrbl") 'scribble-mode) 'scribble-mode)
+  (check-eq? (claimed-engine-language #f 'prog-mode) 'prog-mode)
+  (check-false (claimed-engine-language (build-path dir "x.docx") 'docx-mode)))
 
 (test-case "a .rkt file opens in the engine, a child of racket-mode, colored off the GUI thread"
   (define b (open! "a.rkt" sample))
   (check-true (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'racket-engine-mode)
+  (check-eq? (send b get-mode) 'racket-mode)
   (check-not-false (memq 'racket-mode (chain b)) "a child: every gate on racket-mode and prog-mode applies")
   (check-not-false (memq 'prog-mode (chain b)))
-  (check-equal? (mode-display-name 'racket-engine-mode) "Racket")
+  (check-equal? (mode-display-name 'racket-mode) "Racket")
   (set-current-buffer! b)
   (check-eq? (active-kind) 'code)
   (check-false (buffer-word-wrap? b) "code is unwrapped, scrolled sideways")
@@ -162,21 +162,21 @@
   (parameterize ([choose-save-path (lambda (b dir) p)]) (run-command 'save-as))
   (check-equal? (file->string p) "(define z 3)\n")
   (check-true (text-engine-buffer? b) "it stays in the engine")
-  (check-eq? (send b get-mode) 'racket-engine-mode)
+  (check-eq? (send b get-mode) 'racket-mode)
   (check-false (send b is-modified?))
   (wait-colored! b)
   (check-equal? (code-color-spans b) (fresh-racket-spans "(define z 3)\n"))
   (define q (build-path dir "pad.scrbl"))
   (parameterize ([choose-save-path (lambda (b dir) q)]) (run-command 'save-as))
   (check-true (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'scribble-engine-mode "the file's Language, in the engine")
+  (check-eq? (send b get-mode) 'scribble-mode "the file's Language, in the engine")
   (check-equal? (text-of b) "(define z 3)\n")
   (kill-buffer! b))
 
 (test-case "the Scratch Pad (a Racket tab the app makes) is the engine's and colored"
   (define b (new-buffer! "Scratch Pad" #:mode 'racket-mode #:text "(define z 3)\n"))
   (check-true (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'racket-engine-mode)
+  (check-eq? (send b get-mode) 'racket-mode)
   (wait-colored! b)
   (check-equal? (code-color-spans b) (fresh-racket-spans "(define z 3)\n"))
   (kill-buffer! b))
@@ -184,9 +184,9 @@
 (test-case "a Scribble file opens in the engine, wrapped, colored as scribble-spans, Enter indents in a form"
   (define text "#lang scribble/manual\n@title{Hello}\n\nSome @bold{prose} here. @; a comment\n")
   (define b (open! "doc.scrbl" text))
-  (check-eq? (send b get-mode) 'scribble-engine-mode)
+  (check-eq? (send b get-mode) 'scribble-mode)
   (check-not-false (memq 'scribble-mode (chain b)))
-  (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
+  (check-equal? (mode-display-name 'scribble-mode) "Scribble")
   (check-true (buffer-word-wrap? b) "Scribble wraps: it is mostly prose")
   (wait-colored! b)
   (check-equal? (code-color-spans b) (old-spans-of (scribble-spans text)))
@@ -208,30 +208,30 @@
   (dynamic-wind
    (lambda () (pollen-candidates (list (lambda () pdir))) (reset-pollen!) (refresh-pollen-languages!))
    (lambda ()
-     (check-not-false (find-mode 'pollen-engine-mode) "made with Pollen's Language")
+     (check-not-false (find-mode 'pollen-mode) "made with Pollen's Language")
      (define text (string-append "#lang pollen\n# Heading\n" (string (integer->char #x25CA)) "em{word} and "
                                  (string (integer->char #x25CA)) "; a comment\n"))
      (define b (open! "page.html.pmd" text))
-     (check-eq? (send b get-mode) 'pollen-engine-mode)
-     (check-equal? (mode-display-name 'pollen-engine-mode) "Pollen")
+     (check-eq? (send b get-mode) 'pollen-mode)
+     (check-equal? (mode-display-name 'pollen-mode) "Pollen")
      (wait-colored! b)
      (check-equal? (code-color-spans b) (old-spans-of (pollen-spans text #:markdown? #t)))
      (kill-buffer! b))
    (lambda () (pollen-candidates (list (lambda () #f))) (reset-pollen!) (refresh-pollen-languages!)))
-  (check-false (find-mode 'pollen-engine-mode) "taken away with Pollen's Language")
+  (check-false (find-mode 'pollen-mode) "taken away with Pollen's Language")
   (check-false (code-colorer-registered? '(pollen-mode)) "its colorer too")
-  (check-false (code-engine-mode? 'pollen-mode) "and its registration here"))
+  (check-false (code-engine-language? 'pollen-mode) "and its registration here"))
 
 (test-case "choosing Racket for a plain-text engine tab makes it a colored code document"
   (define b (open! "plain.txt" "(define a 1)\n"))
-  (check-eq? (send b get-mode) 'plain-text-engine-mode)
-  (send b set-mode! 'racket-engine-mode)
+  (check-eq? (send b get-mode) 'text-mode)
+  (send b set-mode! 'racket-mode)
   (check-true (text-engine-buffer? b))
   (check-equal? (text-of b) "(define a 1)\n")
   (wait-colored! b)
   (check-equal? (code-color-spans b) (fresh-racket-spans "(define a 1)\n"))
   ;; and back to Plain Text: the colors go
-  (send b set-mode! 'plain-text-engine-mode)
+  (send b set-mode! 'text-mode)
   (wait-colored! b)
   (check-equal? (code-color-spans b) '())
   (kill-buffer! b))
@@ -279,7 +279,7 @@
   (register-code-colorer! 'e1-raising-mode
                           (lambda (path) (lambda (t regions old emit!) (if fail? (error "boom") (good t regions old emit!)))))
   (define b (new-buffer! "r.rkt" #:mode 'e1-raising-mode #:text "(define a 1)\n"))
-  (check-eq? (send b get-mode) 'e1-raising-engine-mode)
+  (check-eq? (send b get-mode) 'e1-raising-mode)
   (wait-colored! b)
   (check-equal? (code-color-spans b) '() "nothing colored, nothing stale")
   (set! fail? #f)
@@ -290,10 +290,10 @@
 
 (test-case "a code Language with no colorer opens on the engine uncolored"
   (register-mode! 'e1-highlighted-mode #:parent 'prog-mode)
-  (check-true (code-engine-mode? 'e1-highlighted-mode))
+  (check-true (code-engine-language? 'e1-highlighted-mode))
   (define b (new-buffer! "h" #:mode 'e1-highlighted-mode #:text "x\n"))
   (check-true (text-engine-buffer? b) "in the engine (#584)")
-  (check-eq? (send b get-mode) 'e1-highlighted-engine-mode)
+  (check-eq? (send b get-mode) 'e1-highlighted-mode)
   (wait-colored! b)
   (check-equal? (code-color-spans b) '())
   (kill-buffer! b))
@@ -318,8 +318,8 @@
   (define text "; settings\n[main]\nname = Rackmac\n")
   (define b (open! "settings.ini" text))
   (check-true (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'ini-engine-mode)
-  (check-equal? (mode-display-name 'ini-engine-mode) "INI Settings")
+  (check-eq? (send b get-mode) 'ini-mode)
+  (check-equal? (mode-display-name 'ini-mode) "INI Settings")
   (check-not-false (memq 'prog-mode (chain b)) "a code Language: Toggle Comment and the line commands apply")
   (wait-colored! b)
   (check-equal? (code-color-spans b) '((0 10 comment) (11 17 heading) (18 23 keyword) (25 32 string)))
@@ -335,7 +335,7 @@
   (unload-extension! ext)
   (check-false (find-mode 'ini-mode))
   (check-false (code-colorer-registered? '(ini-mode)))
-  (check-false (code-engine-mode? 'ini-mode) "and its registration here"))
+  (check-false (code-engine-language? 'ini-mode) "and its registration here"))
 
 (test-case "an extension's colorer made with whole-text-colorer colors on the engine"
   (define ext
@@ -347,7 +347,7 @@
                       (list (car p) (cdr p) 'comment)))
                  '(register-code-colorer! 'done-list-mode (lambda (path) (whole-text-colorer done-spans))))))
   (define b (open! "week.done" "DONE call the client\ndraft the memo\nDONE file\n"))
-  (check-eq? (send b get-mode) 'done-list-engine-mode)
+  (check-eq? (send b get-mode) 'done-list-mode)
   (wait-colored! b)
   (check-equal? (code-color-spans b) '((0 20 comment) (36 45 comment)))
   (kill-buffer! b)
@@ -361,8 +361,8 @@
                  '(define-mode older-colors-mode #:label "Older Colors" #:parent 'prog-mode #:files '("*.oldd")))))
   (define tabs (list (open! "a.oldc" "(one)\n") (open! "b.oldc" "(two)\n")
                      (open! "c.oldd" "(three)\n") (open! "d.oldd" "(four)\n")))
-  (for ([b (in-list tabs)] [mode '(old-colors-engine-mode old-colors-engine-mode
-                                   older-colors-engine-mode older-colors-engine-mode)])
+  (for ([b (in-list tabs)] [mode '(old-colors-mode old-colors-mode
+                                   older-colors-mode older-colors-mode)])
     (check-true (text-engine-buffer? b) "in the engine")
     (check-eq? (send b get-mode) mode)
     (wait-colored! b)
@@ -386,7 +386,7 @@
   (define r (open! "after.rkt" sample))                ; another Language's tab, opened after
   (for ([b (list b1 b2)])
     (check-true (text-engine-buffer? b))
-    (check-eq? (send b get-mode) 'broken-make-engine-mode)
+    (check-eq? (send b get-mode) 'broken-make-mode)
     (wait-colored! b)
     (check-equal? (code-color-spans b) '()))
   (check-equal? (text-of b1) "(one)\n" "the file's text is in the tab")
@@ -406,7 +406,7 @@
 (test-case "a Language chosen inside an edit group colors once the group ends"
   (define b (new-buffer! "g.rkt" #:mode 'racket-mode #:text "(define a 1)\n"))
   (wait-colored! b)
-  (call-with-edit-group (lambda () (replace-range! 0 0 "@title{x}\n" b) (send b set-mode! 'scribble-engine-mode)) b)
+  (call-with-edit-group (lambda () (replace-range! 0 0 "@title{x}\n" b) (send b set-mode! 'scribble-mode)) b)
   (wait-colored! b)
   (check-equal? (code-color-spans b)
                 (old-spans-of (scribble-spans "@title{x}\n(define a 1)\n")))

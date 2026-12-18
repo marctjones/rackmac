@@ -26,7 +26,7 @@
          "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
          (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
          (only-in "text-engine/document.rkt" engine-document-of)
-         (only-in "buffer.rkt" claimed-engine-mode/ancestors)
+         (only-in "buffer.rkt" claimed-engine-language/ancestors)
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
@@ -431,7 +431,7 @@
 ;; their own Language (K2 review, finding 5).
 (define (restorer-for mode)
   (or (hash-ref backup-restorers mode #f)
-      (let ([e (claimed-engine-mode/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
+      (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
 
 (define (restore-snapshot! s)
   (define p (and (snapshot-path s) (string->path (snapshot-path s))))

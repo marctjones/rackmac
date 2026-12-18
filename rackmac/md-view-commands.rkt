@@ -9,12 +9,12 @@
 ;; markdown-document? is the mode alone (hooks ask it of buffers that are not
 ;; showing); the menus ask
 ;; markdown-note? (a note is on screen): document-kind.rkt.
-(define (markdown-document? [b (current-buffer)]) (and (memq (send b get-mode) '(markdown-mode markdown-engine-mode)) #t))
+(define (markdown-document? [b (current-buffer)]) (and (memq (send b get-mode) '(markdown-mode)) #t))
 
 ;; markdown-text? is a note: lang-markdown-engine.rkt's Language (and the old name), named here so this
 ;; module need not load it. The editing commands that read the note
 ;; through rackmac/api's seam and structure (md-doc.rkt; G3) ask these, and work on both.
-(define markdown-text-modes '(markdown-mode markdown-engine-mode))
+(define markdown-text-modes '(markdown-mode))
 (define (markdown-text? [b (current-buffer)]) (and (memq (send b get-mode) markdown-text-modes) #t))
 (define (markdown-text-editable?) (and (document-open?) (markdown-text?) (editable-document?)))
 
