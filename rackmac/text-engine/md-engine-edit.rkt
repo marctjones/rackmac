@@ -26,12 +26,12 @@
 ;; state that is not a Markdown note.
 (require racket/list
          "../text-lib.rkt" "view-kinds.rkt" "caret-stops.rkt"
-         (only-in "view.rkt" set-view-delete-planner!)
+         (only-in "view.rkt" set-view-delete-planner! set-view-clipboard-filters!)
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   markdown-structure-provider)
          (only-in "md-engine-styles.rkt" state-source-view? hidden-spans)
          (prefix-in md: "../markdown-lib.rkt"))
-(provide md-plan md-visible-deletion)
+(provide md-plan md-visible-deletion md-visible-text md-copy-text md-paste-text)
 
 (define (formatted-doc s)
   (and (state-has-structure? s)
@@ -307,4 +307,81 @@
        [else #f])]
     [else #f]))
 
+;; ---- what shows: Find and Copy ------------------------------------------------------------------
+
+;; The text of [from, to) as Formatted shows it, without its hidden markup: (cons string index), where
+;; index is a vector of the source position of each shown character, and one more entry, to. #f in
+;; Source or outside Markdown. Find searches it (ui/find-bar.rkt) and maps matches back.
+(define (md-visible-text s [from 0] [to (text-length (editor-state-text s))])
+  (define doc (formatted-doc s))
+  (and doc
+       (let* ([t (editor-state-text s)]
+              [src (text-ref-string t from to)]
+              [spans (hidden-spans doc from to)]
+              [o (open-output-string)])
+         (define idx
+           (let loop ([p from] [sp spans] [acc '()])
+             (cond
+               [(>= p to) (reverse (cons to acc))]
+               [(and (pair? sp) (>= p (vector-ref (car sp) 1))) (loop p (cdr sp) acc)]
+               [(and (pair? sp) (>= p (vector-ref (car sp) 0))
+                     (not (char=? (string-ref src (- p from)) #\newline)))
+                (loop (add1 p) sp acc)]
+               [else (write-char (string-ref src (- p from)) o) (loop (add1 p) sp (cons p acc))])))
+         (cons (get-output-string o) (list->vector idx)))))
+
+;; A styled node's own delimiters: (values open close), the source text before its content and after.
+(define (node-delimiters t x)
+  (define a (md:inline-start x)) (define b (md:inline-end x))
+  (define src (text-ref-string t a b))
+  (define kids (cond [(md:emph? x) (md:emph-children x)] [(md:strong? x) (md:strong-children x)]
+                     [(md:strike? x) (md:strike-children x)] [(md:link? x) (md:link-children x)]
+                     [(md:image? x) (md:image-children x)] [else #f]))
+  (cond
+    [(pair? kids)
+     (values (substring src 0 (- (md:inline-start (car kids)) a))
+             (substring src (- (md:inline-end (last kids)) a)))]
+    [(md:code-span? x)
+     (values (car (regexp-match #px"^`+ ?" src)) (car (regexp-match #px" ?`+$" src)))]
+    [(md:wiki-link? x)
+     (values (car (regexp-match #px"^\\[\\[(?:[^|\\]]*\\|)?" src)) "]]")]
+    [else (values "" "")]))
+
+;; Copy in Formatted: (cons plain markdown) for [from, to), or #f in Source. plain is what shows (the
+;; system clipboard gets it: a mail or a Word document receives the words, not the markup); markdown
+;; is the fragment as Markdown, the spans cut by the selection closed again (`**bo` -> `**bo**`), and
+;; for a selection of several lines, the first line's prefix (its `- ` or `> `) too.
+(define (md-copy-text s from to)
+  (define doc (formatted-doc s))
+  (and doc (< from to)
+       (let* ([t (editor-state-text s)]
+              [ls (text-line->offset t (text-offset->line t from))]
+              [multi? (> (text-offset->line t to) (text-offset->line t from))]
+              [from* (if (and multi? (= from (prefix-end s doc t ls))) ls from)]
+              [nodes (styled-inlines doc from* to)]
+              [opens (sort (filter (lambda (x) (< (md:inline-start x) from* (md:inline-end x))) nodes)
+                           (lambda (x y) (or (< (md:inline-start x) (md:inline-start y))
+                                             (and (= (md:inline-start x) (md:inline-start y)) (> (md:inline-end x) (md:inline-end y))))))]
+              [closes (sort (filter (lambda (x) (< (md:inline-start x) to (md:inline-end x))) nodes)
+                            (lambda (x y) (< (md:inline-end x) (md:inline-end y))))])
+         (define md
+           (string-append
+            (apply string-append (for/list ([x (in-list opens)]) (let-values ([(o c) (node-delimiters t x)]) o)))
+            (text-ref-string t from* to)
+            (apply string-append (for/list ([x (in-list closes)]) (let-values ([(o c) (node-delimiters t x)]) c)))))
+         (cons (car (md-visible-text s from to)) md))))
+
+;; The last Copy from a Formatted note: (cons plain markdown), or #f. Pasting into a Markdown note
+;; while the clipboard still holds plain gives markdown, so the formatting comes along.
+(define last-copy #f)
+(define (markdown-state? s)
+  (and (state-has-structure? s) (eq? (structure-provider (state-structure s)) markdown-structure-provider)))
+(define (md-copy-filter s from to)
+  (define c (md-copy-text s from to))
+  (set! last-copy c)
+  (and c (car c)))
+(define (md-paste-text s str)
+  (if (and last-copy (markdown-state? s) (string=? str (car last-copy))) (cdr last-copy) str))
+
 (set-view-delete-planner! md-plan)
+(set-view-clipboard-filters! md-copy-filter md-paste-text)

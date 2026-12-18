@@ -510,7 +510,8 @@
       (define m (main))
       (unless (sel-range-empty? m)
         (define t (document-text (sel-range-from m) (sel-range-to m)))
-        ((view-clipboard-writer) t time)
+        ;; Formatted Markdown: what shows goes to the clipboard (md-engine-edit.rkt keeps the Markdown)
+        ((view-clipboard-writer) (or ((view-copy-filter) (st) (sel-range-from m) (sel-range-to m)) t) time)
         (run-hook 'text-copied this t)))
     (define/public (cut [extend? #f] [time 0] . _)
       (define m (main))
@@ -523,10 +524,17 @@
                                          #:annotations (list (cons user-event-annotation 'cut))))
             (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut))))
     (define/public (paste . _)
-      (define t ((view-clipboard-reader)))
+      (define t0 ((view-clipboard-reader)))
+      (define t (and (string? t0) ((view-paste-filter) (st) t0)))
       (when (and (string? t) (not (string=? t "")))
         (define m (main))
-        (replace! (sel-range-from m) (sel-range-to m) (regexp-replace* #rx"\r\n?" t "\n") #:event 'paste)
+        (define str (regexp-replace* #rx"\r\n?" t "\n"))
+        ;; as typing does: over a selection in Formatted, only what shows is replaced
+        (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'insert (sel-range-from m) (sel-range-to m) str))))
+        (if plan
+            (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                         #:annotations (list (cons user-event-annotation 'paste))))
+            (replace! (sel-range-from m) (sel-range-to m) str #:event 'paste))
         (after-command-move!)))
     (define/public (select-all) (select! 0 (text-length)) (when view (send view refresh)))
 
@@ -550,6 +558,23 @@
       (define len (text-length))
       (define e (if (eq? end 'eof) len (min end len)))
       (text-ref-string (txt) (max 0 (min start e)) e))
+
+    ;; What shows of [start, end) when it is not the text (Formatted Markdown hides its markup):
+    ;; (cons string index), index the source position of each shown character and one more, end;
+    ;; or #f. The find bar searches it (ui/find-bar.rkt).
+    (define/public (visible-text [start 0] [end 'eof])
+      (define len (text-length))
+      (define e (if (eq? end 'eof) len (min end len)))
+      (md-visible-text (st) (max 0 (min start e)) e))
+    ;; Replace [start, end) by str as typing over that selection would: in Formatted only what shows
+    ;; goes, and the spans keep their markup. Returns the new end, after str.
+    (define/public (replace-visible! start end str)
+      (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'insert start end str))))
+      (cond
+        [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                           #:annotations (list (cons user-event-annotation 'input))))
+              (cdr plan)]
+        [else (replace! start end str) (+ start (string-length str))]))
 
     ;; What Save writes: the text, encoded as the file was read (the tab's locals, fileio.rkt).
     (define/public (file-bytes)

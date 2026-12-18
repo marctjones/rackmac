@@ -490,6 +490,18 @@
                    '("zqxva" "zqxvd") "Check Document Now masks them too")])
   (close! b))
 
+(test-case "a Markdown note in Formatted: words in hidden markup (a wiki link's target, a comment) are not flagged"
+  (set! counter (add1 counter))
+  (define p (build-path dir (format "note-~a.md" counter)))
+  (define src "A zqxva line with [[zqxvf|an alias]] and <!-- zqxvg --> done.\n")
+  (call-with-output-file p (lambda (o) (write-string src o)) #:exists 'truncate)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (send (engine-document-of b) set-position (string-length src))
+  (settle! b)
+  (check-equal? (flagged b) '("zqxva") "only the prose that shows")
+  (close! b))
+
 ;; ---- the real checker, on the worker -----------------------------------------------------------------
 
 (test-case "macOS's NSSpellChecker on the worker: a 280 KB note checked while the GUI thread keeps running (skipped elsewhere)"

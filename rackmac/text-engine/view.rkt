@@ -46,7 +46,7 @@
          view-command-click-handler set-view-command-click-handler!
          view-hover-handler set-view-hover-handler!   ; F0b, for F3's links and checkboxes
          view-clipboard-writer view-clipboard-reader word-boundary
-         view-delete-planner set-view-delete-planner!
+         view-delete-planner set-view-delete-planner! view-copy-filter view-paste-filter set-view-clipboard-filters!
          prose-line-spacing code-line-spacing
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
          spell-marks-extension)
@@ -173,6 +173,14 @@
 (define delete-planner #f)
 (define (view-delete-planner) delete-planner)
 (define (set-view-delete-planner! f) (set! delete-planner f))
+;; Copy and Paste where what shows is not the text (Formatted Markdown): (copy-filter state from to)
+;; -> the string for the system clipboard, or #f for the text itself; (paste-filter state str) ->
+;; the string to insert. Set by md-engine-edit.rkt, as the planner is.
+(define copy-filter (lambda (s from to) #f))
+(define paste-filter (lambda (s str) str))
+(define (view-copy-filter) copy-filter)
+(define (view-paste-filter) paste-filter)
+(define (set-view-clipboard-filters! c p) (set! copy-filter c) (set! paste-filter p))
 
 ;; The clipboard, as parameters so tests never touch the system's.
 (define view-clipboard-writer
@@ -1045,13 +1053,17 @@
       (if (sel-range-empty? m) "" (text-ref-string (editor-state-text (shared-doc-state doc)) (sel-range-from m) (sel-range-to m))))
     (define/public (copy! [time 0])
       (define s (selected-text))
-      (unless (string=? s "") ((view-clipboard-writer) s time))
+      (unless (string=? s "")
+        (define m (main-range))
+        (define shown (copy-filter (shared-doc-state doc) (sel-range-from m) (sel-range-to m)))
+        ((view-clipboard-writer) (or shown s) time))
       s)
     (define/public (cut! [time 0])
       (define s (copy! time))
       (unless (string=? s "") (delete-selection!)))
     (define/public (paste!)
-      (define t ((view-clipboard-reader)))
+      (define t0 ((view-clipboard-reader)))
+      (define t (and (string? t0) (paste-filter (shared-doc-state doc) t0)))
       (when (and (string? t) (not (string=? t "")))
         (insert-string! (regexp-replace* #rx"\r\n?" t "\n") #:event 'paste)
         (show-caret!)))
