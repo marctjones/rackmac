@@ -1,7 +1,7 @@
 #lang racket/base
 ;; rd-surface (docs/RICH-DOCUMENTS-DESIGN.md §4.2, §8): commands act on `current-document`, which
-;; need not be a text%. A stub document that is not one stands in for a .docx or a table: the
-;; Edit commands reach it through document<%> and document-view<%>, the text%-only commands do not
+;; need not be text. A stub document that is not one stands in for a .docx or a table: the
+;; Edit commands reach it through document<%> and document-view<%>, the text-only commands do not
 ;; apply and the palette leaves them out, the window shows its view in the canvas's place and
 ;; releases it when the tab closes. Also Track 3's requests in commands.rkt: Copy, Select All, Find
 ;; and Save go to a focused list first; Go to Tab and the palette say where a command was defined.
@@ -11,7 +11,8 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/document.rkt" "../rackmac/document-view.rkt" "../rackmac/projection.rkt"
          "../rackmac/ui/projection-copy.rkt" "../rackmac/definition-site.rkt" "../rackmac/hook.rkt"
-         "../rackmac/ui/palette.rkt")
+         "../rackmac/ui/palette.rkt"
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 ;; A document a model owns, with a selection that is not an offset range (a list of cell names).
 (define stub-document%
@@ -60,21 +61,21 @@
 (define (enabled? name) (command-enabled? (find-command name)))
 
 (test-case "current-document is the tab's attached document, else the tab"
-  (define plain (new-text%-tab! "note"))   ; a tab with no document of its own
+  (define plain (new-buffer! "note"))      ; an engine tab: its document is the engine's
   (set-current-buffer! plain)
-  (check-eq? (current-document) plain)
+  (check-eq? (current-document) (engine-document-of plain))
   (define-values (b d) (open-stub!))
   (check-eq? (current-buffer) b)
   (check-eq? (current-document) d)
   (kill-buffer! b) (kill-buffer! plain))
 
-(test-case "every command's #:when answers for a document that is not a text%"
+(test-case "every command's #:when answers for a document that is not text"
   (define-values (b d) (open-stub!))
   (for ([c (all-commands)])
     (check-not-exn (lambda () (command-enabled? c)) (format "~a" (command-name c))))
   (kill-buffer! b))
 
-(test-case "the Edit commands reach the document; the text% ones do not apply"
+(test-case "the Edit commands reach the document; the text ones do not apply"
   (define-values (b d) (open-stub!))
   (for ([n '(copy select-all undo redo cut paste print-document close-tab find)])
     (check-true (enabled? n) (format "~a applies" n)))
@@ -98,7 +99,7 @@
   (check-true (enabled? 'copy))
   (kill-buffer! b))
 
-(test-case "the palette lists only what applies to a document that is not a text%"
+(test-case "the palette lists only what applies to a document that is not text"
   (define-values (b d) (open-stub!))
   (define names (map caddr (palette-items)))
   (check-not-false (memq 'copy names))
@@ -108,9 +109,9 @@
   (check-not-false (memq 'select-line (map caddr (palette-items #:all? #t))) "Explain a Command still lists everything")
   (for ([n names]) (check-true (enabled? n) (format "~a is enabled" n)))
   (kill-buffer! b)
-  (define plain (new-text%-tab! "note"))   ; a tab with no document of its own
+  (define plain (new-buffer! "note" #:mode 'racket-mode))
   (set-current-buffer! plain)
-  (check-not-false (memq 'toggle-comment (map caddr (palette-items))) "a text% still lists every command")
+  (check-not-false (memq 'toggle-comment (map caddr (palette-items))) "a code tab still lists every command")
   (kill-buffer! plain))
 
 (test-case "the window shows a document's own view in the canvas's place, and releases it on close"
@@ -121,10 +122,10 @@
   (check-equal? (send tabs get-children) (list view))
   (check-eq? (main-document-view) view)
   (check-not-false (member '(focus) (get-field calls d)) "the view takes the focus")
-  (define plain (new-text%-tab! "note"))   ; a tab with no document of its own
+  (define plain (new-buffer! "note"))      ; an engine tab shows its own view
   (set-current-buffer! plain)
-  (check-equal? (send tabs get-children) (list (main-canvas)) "a text% tab shows the canvas")
-  (check-false (main-document-view))
+  (check-equal? (send tabs get-children) (list (send (engine-document-of plain) current-view)))
+  (check-eq? (main-document-view) (send (engine-document-of plain) current-view))
   (set-current-buffer! b)
   (check-eq? (get-field view d) view "the view is kept while its tab is open")
   (check-equal? (send tabs get-children) (list view))
