@@ -51,3 +51,13 @@
   (check-not-false (memq (mode-keymap (find-mode 'markdown-engine-mode)) kms))
   (check-false (memq (mode-user-keymap 'plain-text-engine-mode) kms)
                "only the nearest claimed ancestor's engine Language"))
+
+(register-mode! 'memo-minor-test-mode #:minor? #t #:label "Memo minor"
+                #:keymap (make-keymap/pairs 'memo-minor-test-mode (list (cons "Mod-Shift-F12" 'memo-minor-test-command))))
+(register-mode! 'memo-orphan-test-mode #:label "Orphan")
+
+(test-case "a minor mode, or a Language under no claimed ancestor, borrows no engine Language's keys"
+  (for ([n '(memo-minor-test-mode memo-orphan-test-mode)])
+    (define kms (mode-keymaps n))
+    (check-false (memq (mode-user-keymap 'plain-text-engine-mode) kms) (format "~a: no plain text layer" n))
+    (check-false (memq (mode-user-keymap 'markdown-engine-mode) kms) (format "~a: no Markdown layer" n))))

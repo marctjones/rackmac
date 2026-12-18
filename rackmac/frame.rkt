@@ -412,7 +412,8 @@
 (define (view-for! b doc)
   (cdr (or (hash-ref views doc #f)
            (begin
-             (unless (multi-view? doc) (take-only-view! doc))
+             ;; a Docling page's edit guard and Backspace handler are made for one view (as for splits)
+             (unless (and (multi-view? doc) (not (docling-page? b))) (take-only-view! doc))
              (let ([v (cons b (send doc make-view tabs))])
                (hash-set! views doc v)
                v)))))
@@ -421,16 +422,18 @@
   (for ([w (in-list (other-windows))])
     (define had (hash-ref (hash-ref w 'views) doc #f))
     (when had (drop-view! w doc (cdr had)))))
-;; Window w (a record, below) lets doc's view v go: out of its panel and its tables, released.
-;; Returns whether w was showing it; a window not current then shows its blank canvas.
-(define (drop-view! w doc v)
+;; Window w (a record, below) lets doc's view v go: out of its panel and its tables, and released
+;; unless release? is #f (the tab closed: the caller releases every view at once). Returns whether w
+;; was showing it; a window not current then shows its blank canvas.
+(define (drop-view! w doc v #:release? [release? #t])
   (define split (hash-ref (hash-ref w 'splits) doc #f))
   (hash-remove! (hash-ref w 'views) doc)
   (hash-remove! (hash-ref w 'splits) doc)
   (define gone (if split (list v (car split)) (list v)))
   (send (hash-ref w 'tabs) change-children (lambda (cs) (filter (lambda (c) (not (memq c gone))) cs)))
-  (release-one! doc v)
-  (when split (release-one! doc (cdr split)))
+  (when release?
+    (release-one! doc v)
+    (when split (release-one! doc (cdr split))))
   (define was-shown? (and (memq (hash-ref w 'shown-view) (if split (cons (cdr split) gone) gone)) #t))
   (when was-shown?
     (hash-set! w 'shown-view #f)
@@ -450,12 +453,16 @@
   (when current-window
     (define open (all-buffers))
     (save-window! current-window)
+    (define closed (make-hasheq))
     (define reshow?
       (for*/fold ([reshow? #f]) ([w (in-list windows)]
                                  [(doc b+v) (in-hash (hash-copy (hash-ref w 'views)))])
-        (if (and (memq (car b+v) open) (eq? (buffer-document (car b+v)) doc))
-            reshow?
-            (or (and (drop-view! w doc (cdr b+v)) (eq? w current-window)) reshow?))))
+        (cond
+          [(and (memq (car b+v) open) (eq? (buffer-document (car b+v)) doc)) reshow?]
+          [else (hash-set! closed doc #t)
+                (or (and (drop-view! w doc (cdr b+v) #:release? #f) (eq? w current-window)) reshow?)])))
+    ;; the document is gone from every window: all its views go at once
+    (for ([doc (in-hash-keys closed)]) (send doc release-view!))
     (load-window! current-window)
     ;; a reloaded tab has a new document: show its view in place of the old one
     (when reshow? (show-buffer! (current-buffer)))))

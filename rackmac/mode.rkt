@@ -138,14 +138,15 @@
     (filter values (list (hash-ref user-keymaps (mode-name m) #f)
                          (and twin (hash-ref user-keymaps twin #f))
                          (mode-keymap m))))
-  (define e (and (pair? chain) (not (mode-codec (car chain))) (engine-of name)))
+  ;; only a major Language with a claimed ancestor (the old name the engine Language replaces); a
+  ;; minor mode, or a Language outside the claimed trees, borrows nothing
+  (define borrows? (and (pair? chain) (eq? (mode-role (car chain)) 'major) (not (mode-codec (car chain)))))
+  (define at (and borrows? (for/first ([m (in-list chain)] #:when (claimed-by (mode-name m))) m)))
+  (define e (and at (engine-of name)))
   (define e-mode (and e (not (memq e (map mode-name chain))) (find-mode e)))
-  ;; the ancestor the engine Language replaces: the nearest that something claims
-  (define at (and e-mode (for/first ([m (in-list chain)] #:when (claimed-by (mode-name m))) m)))
   (remove-duplicates
-   (append (append* (for/list ([m (in-list chain)])
-                      (if (and e-mode (eq? m at)) (append (own e-mode) (own m)) (own m))))
-           (if (and e-mode (not at)) (own e-mode) '()))
+   (append* (for/list ([m (in-list chain)])
+              (if (and e-mode (eq? m at)) (append (own e-mode) (own m)) (own m))))
    eq?))
 
 ;; The value from the most specific mode that sets `var`, even when that value is #f
