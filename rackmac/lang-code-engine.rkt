@@ -12,7 +12,9 @@
 ;; prog-mode), the Run button and menu items (#:mode 'racket-mode), a person's own shortcuts and toolbar
 ;; entries for racket-mode, and the locals (comment-start, indent-string, runs-in-app, wrap-lines). What
 ;; the child does NOT take from its parent: the text% highlighter (it would style the tab's empty text%;
-;; the child's does nothing) and the label, which is the parent's without " (old editor)".
+;; the child's does nothing) and the label, which is the parent's without " (old editor)". An
+;; extension's code Language colors in the engine by registering a colorer through rackmac/api (#584,
+;; text-engine/code-colorers.rkt); one with only a #:highlighter opens here uncolored, and says so.
 ;;
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'code. Toggle Comment, the indent commands and Enter keeping the
@@ -34,7 +36,7 @@
          "mode.rkt" "settings.rkt" "hook.rkt" "lang-plain-text.rkt" (only-in "owner.rkt" register-undo!)
          (only-in "highlight.rkt" racket-token-key)
          (only-in "buffer.rkt" set-engine-claimer!)
-         (only-in "editor.rkt" register-tab-engine! all-buffers)
+         (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; prog-mode and racket-mode are defined there
          (only-in "text-engine/document.rkt" engine-document-of)
@@ -89,15 +91,29 @@
   (register-backup-restorer! tn restore! #:enabled? (lambda () (setting-ref 'text-engine-code))))
 
 
-;; A file (or a generated tab, with no path) of a code Language opens in its engine Language, unless
-;; the Language colors through a text% highlighter and has no colorer for the engine (an extension's
-;; own code Language): there it stays colored on text%.
+;; A file (or a generated tab, with no path) of a code Language opens in its engine Language. One
+;; colored only by a text% #:highlighter (an extension's that registers no colorer) opens there too,
+;; uncolored, and says so once in Messages (tell-uncolored!, below): it never stays on text% (#584).
 (set-engine-claimer!
  (lambda (path mode)
    (and (setting-ref 'text-engine-code)
-        (let ([chain (map mode-name (mode-chain mode))])
-          (or (code-colorer-registered? chain) (not (find-highlighter mode))))
         (hash-ref twins mode #f))))
+
+;; A code Language with a text% #:highlighter and no colorer for the engine: its files open uncolored,
+;; said once per Language in Messages, when its first document is made. The tab's Language is the engine
+;; child, whose own highlighter is the no-op above, so the question goes to the Languages it comes from;
+;; and it is the registration that is asked, not colorer-of, which is #f for a large file too.
+(define told-uncolored (make-hasheq))     ; an engine Language -> #t, once said
+(define (tell-uncolored! b)
+  (define mode (send b get-mode))
+  (define chain (mode-chain mode))
+  (when (and (code-engine-mode? mode)
+             (not (hash-ref told-uncolored mode #f))
+             (not (code-colorer-registered? (map mode-name chain)))
+             (for/or ([m (in-list chain)] #:unless (code-engine-mode? (mode-name m))) (mode-highlighter m)))
+    (hash-set! told-uncolored mode #t)
+    (log-message "~a files open without coloring: the extension that adds this Language colors it only with a #:highlighter, which Rackmac's text engine does not run. To color it, the extension registers a colorer with register-code-colorer! (README.md, \"Coloring a code Language\")."
+                 (mode-display-name mode))))
 
 ;; ---- the codec, a backup, a generated tab ------------------------------------------------------------
 
@@ -166,7 +182,17 @@
 ;; such a file opens uncolored, with a message (editor.rkt), on either editor.
 (define (colorer-of b)
   (and (not (send b large?))
-       (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path))))
+       (code-colorer-for (map mode-name (mode-chain (send b get-mode))) (send b get-path)
+                         #:on-error tell-colorer-failed!)))
+
+;; An extension's make (register-code-colorer!) that raised: its files open uncolored, said once per
+;; Language in Messages.
+(define told-failed (make-hasheq))      ; a Language -> #t, once said
+(define (tell-colorer-failed! mode e)
+  (unless (hash-ref told-failed mode #f)
+    (hash-set! told-failed mode #t)
+    (log-message "~a files open without coloring: the colorer its extension registered failed: ~a"
+                 (mode-display-name mode) (if (exn? e) (exn-message e) e))))
 
 (define jobs (make-weak-hasheq))            ; document -> the job in flight
 (define job-tokens (make-weak-hasheq))      ; document -> that job's token
@@ -175,6 +201,7 @@
 ;; The Language's colorer changed (a new document, another Language): forget the marks, color it all.
 (define (colors-changed! b)
   (define d (code-doc b))
+  (when d (tell-uncolored! b))
   (cond
     [(not d) (void)]
     ;; inside an edit group the state is pending: all of it waits for the group's end (cancelling the

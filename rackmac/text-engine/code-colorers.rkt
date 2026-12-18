@@ -16,20 +16,32 @@
 ;;         line, kept so the next coloring sees it (drawn as the text). Called any number of times, bf ascending, the
 ;;         windows apart; the worker posts what it has to the GUI thread between calls.
 ;; A colorer may read and emit beyond the regions (a string opened on one line colors the lines after
-;; it), and must cover all of them. It may raise: the worker logs it and keeps the old marks.
+;; it), and must cover all of them. It may raise: the worker logs it (Racket's log) and the regions lose
+;; their marks (code-worker.rkt), so the lines it was coloring show uncolored until an edit colors them
+;; again.
 ;;
 ;; The seam for a real parser per Language (owner question 10, open): a parser is one more colorer,
 ;; registered for its Language here; it may keep its own tree in a weak table keyed by the text.
 ;;
+;; An extension's code Language registers its colorer the same way, through rackmac/api (#584), which
+;; exports register-code-colorer!, lexer-colorer and whole-text-colorer; README.md "Coloring a code
+;; Language" is the guide, docs/examples/ini-language.rkt the example.
+;;
 ;;   (register-code-colorer! mode make)  make: (path-or-#f) -> colorer, for the Language named mode
 ;;                                       and its children (the nearest registration wins)
-;;   (code-colorer-for chain path)       chain: the tab's Language and its ancestors, most specific first
-;;   (lexer-colorer lexer classify)      incremental, for a lexer of racket-lexer's shape
+;;   (code-colorer-for chain path #:on-error on-error)
+;;                                       chain: the tab's Language and its ancestors, most specific first;
+;;                                       a make that raises (an extension's) is no colorer:
+;;                                       (on-error mode exn), then #f
+;;   (lexer-colorer lexer [classify])    incremental, for a lexer of racket-lexer's shape; classify
+;;                                       defaults to token-type-key
 ;;   (whole-text-colorer spans-of)       for a pure (string -> spans) function: the whole text, every time
+;;   (token-type-key lexeme type)        a token's key from its type alone, for a lexer whose types
+;;                                       are the keys' names or racket-lexer's
 (require racket/list "../text-lib.rkt" (only-in "../owner.rkt" register-undo!)
-         (only-in "code-colors.rkt" code-style-key))
+         (only-in "code-colors.rkt" code-style-key code-key-style))
 (provide register-code-colorer! code-colorer-for code-colorer-registered? lexer-colorer whole-text-colorer
-         old-spans)
+         token-type-key old-spans)
 
 (define colorers (make-hasheq))      ; mode name -> (path -> colorer)
 ;; Under an extension, the registration goes when the extension does (Pollen's, when Pollen goes).
@@ -40,10 +52,23 @@
                   (lambda () (if before (hash-set! colorers mode before) (hash-remove! colorers mode)))))
 ;; Whether a Language in chain (names, the Language first) has a colorer, without making one.
 (define (code-colorer-registered? chain) (for/or ([m (in-list chain)]) (hash-has-key? colorers m)))
-(define (code-colorer-for chain path)
-  (for/or ([m (in-list chain)])
-    (define make (hash-ref colorers m #f))
-    (and make (make path))))
+;; The nearest registration's colorer. Its make runs here, on the GUI thread: one that raises is
+;; reported through on-error and gives no colorer (it does not fall through to a parent's), so a broken
+;; extension leaves its files uncolored rather than failing their open or the coloring timer.
+(define (code-colorer-for chain path #:on-error [on-error (lambda (mode e) (log-error "code colorer for ~a: ~a" mode (if (exn? e) (exn-message e) e)))])
+  (let loop ([ms chain])
+    (cond
+      [(null? ms) #f]
+      [(hash-ref colorers (car ms) #f)
+       => (lambda (make)
+            (with-handlers ([exn:fail? (lambda (e) (on-error (car ms) e) #f)])
+              (make path)))]
+      [else (loop (cdr ms))])))
+
+;; A key a colorer gave, or #f when it is not one the engine draws ('plain is one: it is kept, drawn
+;; as the text). A colorer's own key outside the set is no color, never a dropped span: dropped, a
+;; token that crosses a line would leave no mark there for the next coloring to see.
+(define (known-key k) (and k (code-key-style k) k))
 
 ;; The old marks as spans (start end key), sorted by start, then end, then key.
 (define (old-spans old)
@@ -57,6 +82,20 @@
                                            (symbol<? (or (caddr a) '||) (or (caddr b) '||)))))))))
 
 ;; ---- an incremental lexer ---------------------------------------------------------------------------
+
+;; The default classify: a token's key from its type, racket-lexer's types (comment, sexp-comment,
+;; string, constant, hash-colon-keyword, error) and the keys' own names (keyword, heading); any other
+;; type has no color. Racket's own colorer uses highlight.rkt's racket-token-key, which also knows
+;; which symbols are Racket's keywords.
+(define (token-type-key lexeme type)
+  (case type
+    [(comment sexp-comment) 'comment]
+    [(string) 'string]
+    [(constant hash-colon-keyword) 'constant]
+    [(keyword) 'keyword]
+    [(heading) 'heading]
+    [(error) 'error]
+    [else #f]))
 
 ;; A lexer of racket-lexer's shape: (lexer port) -> (values lexeme type paren start end), positions from
 ;; 1 on the port (port-count-lines! is on), an eof lexeme at the end. classify: (lexeme type) -> key or #f.
@@ -74,7 +113,7 @@
 ;; line start a token crosses.
 ;; #:window: a pass's first window of text; #:margin: a token ending this near the window's end (short of
 ;; the text's) is not trusted. Both are keywords so a test can make the window small.
-(define (lexer-colorer lexer classify #:batch-ms [batch-ms 30] #:window [window-chars 65536]
+(define (lexer-colorer lexer [classify token-type-key] #:batch-ms [batch-ms 30] #:window [window-chars 65536]
                        #:margin [window-margin 256])
   (lambda (t regions old emit!)
     (define len (text-length t))
@@ -161,7 +200,7 @@
                      (pass pending* stop)]
                [else
                 (define key (and (< s e)
-                                 (or (classify lexeme type)
+                                 (or (known-key (classify lexeme type))
                                      (and (not (eq? type 'white-space)) (crosses-line? s e) 'plain))))
                 (define spans* (if key (cons (list s e key) spans) spans))
                 ;; lexing has reached e: the stop is past it, and past any region it entered. Not for
@@ -185,7 +224,9 @@
 ;; GUI thread restyles only that.
 (define (whole-text-colorer spans-of)
   (lambda (t regions old emit!)
-    (define new (sort-spans (filter (lambda (sp) (and (< (car sp) (cadr sp)) (caddr sp)))
+    ;; a span whose key the engine does not draw is left out, as no color: kept, it would differ from
+    ;; the old marks (which cannot hold it) at every run, and the whole window be restyled each time
+    (define new (sort-spans (filter (lambda (sp) (and (< (car sp) (cadr sp)) (known-key (caddr sp))))
                                     (spans-of (text-ref-string t 0 (text-length t))))))
     (define was (old-spans old))
     (define-values (a b) (differing-window was new))

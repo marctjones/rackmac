@@ -2,16 +2,15 @@
 ;; The text engine in the extension API (docs/TEXT-ENGINE-DESIGN.md §8 Phase 3, plan item 6; #544):
 ;; markers, decorations and document providers in rackmac/api. The example extensions under
 ;; docs/examples/ are loaded the way Rackmac loads any extension (eval.rkt's load-extension!, through
-;; the public `rackmac/api` collection), and every body that reads or edits text runs twice, on a
-;; plain-text file opened with the `text-engine-plain-text` preference off (text%) and on (the new
-;; engine): the same calls give the same results, so an extension never asks which engine it is on.
+;; the public `rackmac/api` collection), and every body that reads or edits text runs on a plain-text
+;; file, which opens in Rackmac's text engine.
 ;; Also the Library in rackmac/api (PLATFORM-DESIGN §3 G3): the read-only index queries over a small
 ;; Library, their contracts, and new-note!.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
-         (only-in "../rackmac/editor.rkt" current-document reload-buffer! new-text%-tab!)
+         (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/commands.rkt"
@@ -22,7 +21,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
-         (only-in "../rackmac/lang-markdown-engine.rkt")   ; registers the setting text-engine-markdown
+         (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown notes in the engine
          (only-in "../rackmac/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
          (only-in "../rackmac/lang-docling.rkt") ; and Docling's, for the outline of a Docling page
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
@@ -31,9 +30,7 @@
          "../rackmac/extension-marks.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
          (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
-         (only-in "../rackmac/headings.rkt" document-headings buffer-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
-         (only-in "../rackmac/md-style.rkt" markdown-parser-document)
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
+         (only-in "../rackmac/headings.rkt" buffer-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
          "ui-harness.rkt")
 
 ;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt).
@@ -48,34 +45,25 @@
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
 (define dir (make-temporary-file "ext-api-~a" 'directory))
 (define counter 0)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
 
 (define (write-file! name s)
   (define p (build-path dir name))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
   p)
-;; A tab holding s, opened from a file, in the engine named: 'engine or 'text%.
-(define (tab s engine)
+;; A tab holding s, opened from a file: a plain-text tab in the engine.
+(define (tab s)
   (set! counter (add1 counter))
   (define p (write-file! (format "ext-~a.txt" counter) s))
-  (engine-on! (eq? engine 'engine))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (engine-on! #f)
-  (check-equal? (and (engine-document-of b) #t) (eq? engine 'engine) "the tab is in the engine asked for")
+  (check-not-false (engine-document-of b) "the tab is in the engine")
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (doc b) (buffer-document b))
 (define (undo! b) (send (doc b) undo))
 (define (type! b pos str) (replace-range! pos pos str b))
 (define (close! b) (send (doc b) set-modified #f) (kill-buffer! b))
-(define (can-undo? b)
-  (define d (doc b))
-  (if (is-a? d engine-document%) (send d can-undo?) (send b can-do-edit-operation? 'undo)))
-
-(define-syntax-rule (both name (engine-id) body ...)
-  (for ([engine-id (in-list '(text% engine))])
-    (test-case (format "~a (~a)" name engine-id) body ...)))
+(define (can-undo? b) (send (doc b) can-undo?))
 
 (define bookmark-ext (load-extension! bookmark-example))
 (define kv-ext (load-extension! kv-example))
@@ -87,8 +75,8 @@
 
 ;; ---- the bookmark: a marker -------------------------------------------------------------------
 
-(both "the bookmark follows edits before it, and Go to Bookmark comes back to it" (engine)
-  (define b (tab "Alpha line.\nBravo line.\nCharlie line.\n" engine))
+(test-case "the bookmark follows edits before it, and Go to Bookmark comes back to it"
+  (define b (tab "Alpha line.\nBravo line.\nCharlie line.\n"))
   (set-buffer-selection! 14 14 b)                 ; in "Bravo"
   (run-command 'example-set-bookmark)
   (check-equal? (buffer-decorations 'example-bookmark-line b) '((12 . 23)) "the bookmarked line is washed")
@@ -102,8 +90,8 @@
   (check-equal? (buffer-substring 30 32 b) "!a")
   (close! b))
 
-(both "a marker's side, a deletion around it, and dropping it" (engine)
-  (define b (tab "0123456789" engine))
+(test-case "a marker's side, a deletion around it, and dropping it"
+  (define b (tab "0123456789"))
   (define before (make-marker 5 b))
   (define after (make-marker 5 b #:side 'after))
   (type! b 5 "xy")
@@ -120,8 +108,8 @@
 
 ;; ---- decorations ------------------------------------------------------------------------------
 
-(both "Highlight Selection Everywhere sets a decoration set; Clear Highlights takes it away" (engine)
-  (define b (tab "the cat and the other cat and a cat" engine))
+(test-case "Highlight Selection Everywhere sets a decoration set; Clear Highlights takes it away"
+  (define b (tab "the cat and the other cat and a cat"))
   (set-buffer-selection! 4 7 b)
   (run-command 'example-highlight-selection)
   (check-equal? (buffer-decorations 'example-highlights b) '((4 . 7) (22 . 25) (32 . 35)))
@@ -136,8 +124,8 @@
   (check-equal? (buffer-decoration-names b) '())
   (close! b))
 
-(both "decorations map through edits by the rules of a mark" (engine)
-  (define b (tab "aaa bbb ccc ddd" engine))
+(test-case "decorations map through edits by the rules of a mark"
+  (define b (tab "aaa bbb ccc ddd"))
   (set-buffer-decorations! 'm '((4 . 7) (8 . 11) (12 . 15)) b #:style 'match)
   (type! b 4 "X")                                  ; at bbb's start: outside it, moves it on
   (check-equal? (buffer-decorations 'm b) '((5 . 8) (9 . 12) (13 . 16)))
@@ -154,10 +142,10 @@
   (check-equal? (buffer-decorations 'm b) '((5 . 8) (11 . 14)))
   (close! b))
 
-(both "replacements, groups and typing over a selection map the same on both engines" (engine)
+(test-case "replacements, groups and typing over a selection map as one change each"
   ;; each step: a fresh tab "aaa bbb ccc" with bbb (4 . 7) marked, an edit, the ranges after it, and after Undo
   (define (run edit)
-    (define b (tab "aaa bbb ccc" engine))
+    (define b (tab "aaa bbb ccc"))
     (set-buffer-decorations! 'r '((4 . 7)) b)
     (edit b)
     (define after (buffer-decorations 'r b))
@@ -175,7 +163,7 @@
                                         (lambda () (replace-range! 3 4 "" b) (type! b 3 "+")) b))
                            (lambda (b) (set-buffer-selection! 4 7 b) (insert-text "new" b)))]) ; typing over it
       (run edit)))
-  ;; text% sees a replacement as a deletion and then an insertion; the engine, one change set
+  ;; a replacement is one change set
   (check-equal? results
                 '((() ())                     ; the mark's text was all replaced: dropped, and Undo does not bring it back
                   (((4 . 6)) ((5 . 7)))
@@ -185,8 +173,8 @@
                   (((4 . 7)) ((4 . 7)))
                   (() ()))))
 
-(both "a set made inside an edit group is kept through the group's later edits, and the group's undo" (engine)
-  (define b (tab "one two three" engine))
+(test-case "a set made inside an edit group is kept through the group's later edits, and the group's undo"
+  (define b (tab "one two three"))
   (call-with-edit-group
    (lambda ()
      (type! b 0 ">> ")                             ; "one" now at 3..6, "two" at 7..10
@@ -202,8 +190,8 @@
   (check-equal? (buffer-decorations 'g b) '((4 . 7)))
   (close! b))
 
-(both "sets are separate by name; setting again replaces; empty ranges make no mark" (engine)
-  (define b (tab "abcdefghij" engine))
+(test-case "sets are separate by name; setting again replaces; empty ranges make no mark"
+  (define b (tab "abcdefghij"))
   (set-buffer-decorations! 'one '((0 . 2)) b)
   (set-buffer-decorations! 'two '((5 . 9) (3 . 3)) b #:style (decoration-style #:underline 'wavy #:color 'error))
   (check-equal? (buffer-decorations 'one b) '((0 . 2)))
@@ -220,8 +208,8 @@
   (check-equal? (buffer-decoration-names b) '(one))
   (close! b))
 
-(both "wrong arguments are reported against the caller" (engine)
-  (define b (tab "short" engine))
+(test-case "wrong arguments are reported against the caller"
+  (define b (tab "short"))
   (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! 'x '((2 . 99)) b)))
   (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! 'x '((4 . 2)) b)))
   (check-exn exn:fail:contract? (lambda () (set-buffer-decorations! "x" '() b)))
@@ -230,8 +218,8 @@
   (check-equal? (buffer-decoration-names b) '() "nothing was set")
   (close! b))
 
-(both "replacing the whole text (a reload) drops every range" (engine)
-  (define b (tab "keep these words" engine))
+(test-case "replacing the whole text (a reload) drops every range"
+  (define b (tab "keep these words"))
   (set-buffer-decorations! 'r '((0 . 4) (5 . 10)) b)
   (reload-buffer! b)
   (pump)
@@ -247,27 +235,6 @@
   (close! b))
 
 ;; ---- drawn ------------------------------------------------------------------------------------
-
-;; text%: the tab's own paint hooks draw a set's wash under the text and its underline over it.
-(test-case "on a text% tab a set is drawn: its wash and its underline"
-  (with-appearance 'light
-    (lambda ()
-      (define b (new-text%-tab! "ext-marks-paint"))
-      (send b insert "cat cat cat")
-      (send b set-modified #f)
-      (new editor-canvas% [parent (new frame% [label "ext-marks"])] [editor b])   ; never shown
-      (send b set-max-width 400)
-      (define (render) (render-bitmap 440 80 (lambda (dc) (send b print-to-dc dc 1)) #:background (token 'surface)))
-      (check-false (hash-has-key? (bitmap-colors (render)) (token-hex 'match)) "nothing set: no wash")
-      (set-buffer-decorations! 'p '((4 . 7)) b #:style (decoration-style #:background 'match #:underline 'line #:color 'accent))
-      (define bm (render))
-      (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'match)) "the wash")
-      (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'accent)) "the underline")
-      (check-false (send b is-modified?) "drawing is never an edit")
-      (clear-buffer-decorations! 'p b)
-      (check-false (hash-has-key? (bitmap-colors (render)) (token-hex 'match)) "cleared")
-      (send b set-modified #f)
-      (kill-buffer! b))))
 
 (test-case "paint-underline! draws a straight or a wavy line under each rectangle, and only there"
   (for ([kind '(line wavy)])
@@ -336,8 +303,7 @@
   (check-true (is-a? d document-view<%>))
   (check-eq? (send b get-mode) 'kv-mode)
   (check-equal? (send d document-text) "name\tRackmac\ncolour\tgreen" "the rows, as text")
-  (check-equal? (send b last-position) 0 "the tab holds no copy")
-  (check-true (send b is-locked?))
+  (check-false (text-buffer? b) "the tab holds no text of its own")
   (check-true (is-a? (main-document-view) panel-view%) "the window shows its described view")
   (check-eq? (send d current-view) (main-document-view))
   (check-equal? (send (send (main-document-view) get-list) row-count) 2)
@@ -369,7 +335,7 @@
   (check-false (send b is-modified?) "saved")
   (check-equal? (file->string p) "colour = green\nname = Rackmac\n")
   ;; a tab switch and back keeps the same view; closing releases it
-  (define other (tab "other" 'text%))
+  (define other (tab "other"))
   (pump)
   (set-current-buffer! b)
   (pump)
@@ -389,8 +355,8 @@
   (send b set-mode! 'text-mode)                    ; as choosing Plain Text does
   (pump)
   (check-false (basic-document-of b) "the document went")
-  (check-equal? (send b get-text) "a = 1\nb = 2\n" "the tab holds the file as the codec writes it")
-  (check-false (send b is-locked?) "and can be typed in")
+  (check-equal? (text b) "a = 1\nb = 2\n" "the tab holds the file as the codec writes it")
+  (check-false (buffer-read-only-reason b) "and can be typed in")
   (check-true (send b is-modified?) "still unsaved")
   (check-false (send d current-view) "its view was released")
   (check-true (save-buffer! b))
@@ -411,7 +377,6 @@
   (check-true (send d is-modified?))
   (send d set-modified #f)
   (check-false (send d is-modified?))
-  (check-true (send b is-locked?) "the tab's own text is locked")
   (send b set-modified #f)
   (kill-buffer! b))
 
@@ -423,7 +388,7 @@
   (check-true (interface? document-view<%>)))
 
 ;; ---- a document's structure (TEXT-ENGINE-DESIGN §4.5, §7; S3, #559) ----------------------------------
-;; The same queries, the same shapes, on either engine. Nodes are the provider's own values, so the
+;; The same queries, the same shapes, on any text tab. Nodes are the provider's own values, so the
 ;; tests compare them by kind and range.
 
 ;; A node as (kind (from . to) children...), the whole tree below it.
@@ -441,8 +406,8 @@
   (load-extension! (write-file! name (string-append "#lang racket/base\n(require rackmac/api)\n" body))))
 
 (define paras "First para.\nline two\n\nSecond.\n\n\nThird")
-(both "paragraphs: root, children, kind, range, structure-at and an empty outline" (engine)
-  (define b (tab paras engine))
+(test-case "paragraphs: root, children, kind, range, structure-at and an empty outline"
+  (define b (tab paras))
   (define st (buffer-structure b))
   (check-true (structure? st))
   (check-equal? (structure-provider-name st) 'paragraphs)
@@ -465,8 +430,7 @@
   (undo! b)
   (undo! b)
   (check-equal? (tree (buffer-structure b)) (tree st))
-  (when (eq? engine 'engine)
-    (check-eq? (state-structure (send (doc b) current-state)) (buffer-structure b) "the state's field"))
+  (check-eq? (state-structure (send (doc b) current-state)) (buffer-structure b) "the state's field")
   (check-exn exn:fail:contract? (lambda () (structure-at (buffer-structure b) 38)) "past the end")
   (check-exn exn:fail:contract? (lambda () (structure-at 'not-a-structure 0)))
   (check-exn exn:fail:contract? (lambda () (buffer-structure 'not-a-buffer)))
@@ -478,74 +442,36 @@
 
 (define note "# Brief *for* Court\n\nIntro text.\n\n## Facts\n\n- a list item\n  ## not in the outline\n\n> quoted\n\nSetext\n======\n")
 
-(test-case "Markdown on text%: the Formatted view's parse is the structure; the Source view parses again"
-  (define b (new-text%-tab! "brief.md" #:mode 'markdown-mode))   ; text%'s views, whatever Markdown opens in
-  (send b insert note)
-  (set-markdown-view! b 'formatted)
-  (send b clear-undos)
-  (send b set-modified #f)
-  (define parsed (markdown-parser-document b))
-  (check-not-false parsed "the Formatted view keeps a parse")
-  (define st (buffer-structure b))
-  (check-equal? (structure-provider-name st) 'markdown)
-  (check-eq? (structure-root st) parsed "it reads markdown-parser-document")
-  (check-equal? (outline st)
-                (for/list ([h (in-list (document-headings parsed))])
-                  (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
-                "the outline is headings.rkt's")
-  (check-equal? (map cadddr (outline st)) '("Brief for Court" "Facts" "Setext"))
-  (check-equal? (kinds-at st 25) '(paragraph document))
-  (check-equal? (kinds-at st (+ 3 (string-length "# Brief *for* Court\n\nIntro text.\n\n## Facts\n\n")))
-                '(paragraph list-item list document))
-  (check-equal? (map car (cddr (tree st)))
-                '(heading paragraph heading list block-quote heading))
-  ;; the Source view: an edit there, and the structure is still the text's
-  (set-markdown-view! b 'source)
-  (send b insert "# Top\n\n" 0)
-  (define st2 (buffer-structure b))
-  (check-equal? (map cadddr (outline st2)) '("Top" "Brief for Court" "Facts" "Setext"))
-  (check-equal? (cadr (car (outline st2))) 0)
-  (send b set-modified #f)
-  (kill-buffer! b))
-
-(test-case "the outline of one Markdown note is the same on both engines"
-  ;; Markdown does not open in the engine yet (Wave F): an extension gives the engine's plain-text
-  ;; Language Markdown's provider, so an engine tab holds the note's Markdown structure field.
+(test-case "the outline of one Markdown note: a Markdown tab and a plain-text tab given Markdown's provider agree"
+  ;; an extension gives the plain-text Language Markdown's provider, so a plain-text tab holds the
+  ;; note's Markdown structure field, as a Markdown note does
   (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'plain-text-engine-mode markdown-structure-provider)\n"))
   (check-not-false md-ext)
-  (define e (tab note 'engine))
-  (define t (new-text%-tab! "brief.md" #:mode 'markdown-mode))   ; a Markdown note on text%
-  (send t insert note)
-  (set-markdown-view! t 'formatted)
-  (define se (buffer-structure e))
-  (define st (buffer-structure t))
-  (check-equal? (structure-provider-name se) 'markdown)
-  (check-equal? (outline se) (outline st))
-  (check-equal? (length (outline se)) 3)
-  (check-equal? (tree se) (tree st) "and every node's kind and range")
-  (for ([pos (in-range (add1 (string-length note)))])
-    (check-equal? (kinds-at se pos) (kinds-at st pos) (format "structure-at ~a" pos)))
-  ;; an edit in each: the engine's field updates, text% parses again
-  (type! e 0 "# Top\n\n")
-  (send t insert "# Top\n\n" 0)
-  (check-equal? (outline (buffer-structure e)) (outline (buffer-structure t)))
-  (check-equal? (map cadddr (outline (buffer-structure e))) '("Top" "Brief for Court" "Facts" "Setext"))
-  ;; and a Markdown note that opens in the engine (text-engine-markdown on) has the same outline
-  (define was (setting-ref 'text-engine-markdown))
-  (setting-set! 'text-engine-markdown #t #:save? #f)
+  (define e (tab note))
   (define m (open-file! (write-file! "brief-engine.md" note)))
-  (setting-set! 'text-engine-markdown was #:save? #f)
   (check-not-false (engine-document-of m) "a Markdown note in the engine")
-  (check-equal? (structure-provider-name (buffer-structure m)) 'markdown)
-  (check-equal? (tree (buffer-structure m)) (tree se))
+  (define se (buffer-structure e))
+  (define sm (buffer-structure m))
+  (check-equal? (structure-provider-name se) 'markdown)
+  (check-equal? (structure-provider-name sm) 'markdown)
+  (check-equal? (outline se) (outline sm))
+  (check-equal? (map cadddr (outline se)) '("Brief for Court" "Facts" "Setext"))
+  (check-equal? (tree se) (tree sm) "and every node's kind and range")
+  (check-equal? (map car (cddr (tree se))) '(heading paragraph heading list block-quote heading))
+  (for ([pos (in-range (add1 (string-length note)))])
+    (check-equal? (kinds-at se pos) (kinds-at sm pos) (format "structure-at ~a" pos)))
+  (check-equal? (kinds-at se (+ 3 (string-length "# Brief *for* Court\n\nIntro text.\n\n## Facts\n\n")))
+                '(paragraph list-item list document))
+  ;; an edit in each: both fields update
+  (type! e 0 "# Top\n\n")
   (type! m 0 "# Top\n\n")
-  (check-equal? (outline (buffer-structure m)) (outline (buffer-structure t)))
+  (check-equal? (outline (buffer-structure e)) (outline (buffer-structure m)))
+  (check-equal? (map cadddr (outline (buffer-structure e))) '("Top" "Brief for Court" "Facts" "Setext"))
+  (check-equal? (cadr (car (outline (buffer-structure e)))) 0)
   (close! m)
   (unload-extension! md-ext)
   (check-equal? (structure-provider-name (buffer-structure e)) 'paragraphs "unloaded: back to paragraphs, in the open tab")
-  (close! e)
-  (send t set-modified #f)
-  (kill-buffer! t))
+  (close! e))
 
 ;; Lines: each non-empty line a 'line node; a line starting "= " is a level-1 heading.
 (define lines-ext-source #<<EOS
@@ -570,13 +496,13 @@
 EOS
   )
 
-(test-case "an extension's provider: open tabs take it at once, on both engines, and lose it on unload"
-  (define before (for/list ([engine '(text% engine)]) (tab "= Title\nbody\n\nmore" engine)))
+(test-case "an extension's provider: open tabs take it at once, and lose it on unload"
+  (define before (list (tab "= Title\nbody\n\nmore")))
   (for ([b (in-list before)]) (check-equal? (structure-provider-name (buffer-structure b)) 'paragraphs))
   (define ext (load-ext! "lines-structure.rkt" lines-ext-source))
   (check-not-false ext)
   (check-equal? (structure-provider-name (structure-provider-for 'plain-text-engine-mode)) 'lines "through the parent Language")
-  (define after (for/list ([engine '(text% engine)]) (tab "= Title\nbody\n\nmore" engine)))
+  (define after (list (tab "= Title\nbody\n\nmore")))
   (for ([b (in-list (append before after))])
     (define st (buffer-structure b))
     (check-equal? (structure-provider-name st) 'lines)
@@ -610,9 +536,9 @@ EOS
   (for/list ([h (in-list (buffer-outline b))])
     (list (structure-heading-level h) (structure-heading-from h) (structure-heading-to h) (structure-heading-text h))))
 
-(both "an extension's #:kind reaches active-kind, the commands' #:when and the menu bar" (engine)
+(test-case "an extension's #:kind reaches active-kind, the commands' #:when and the menu bar"
   (check-eq? (mode-document-kind 'kv-mode) 'key-value)
-  (define p (write-file! (format "kinds-~a.kv" engine) "b = 2\na = 1\n"))
+  (define p (write-file! "kinds.kv" "b = 2\na = 1\n"))
   (define kv (open-file! p))
   (set-current-buffer! kv)
   (pump)
@@ -622,8 +548,8 @@ EOS
   (check-true (on-bar? "Key-Value") "its menu is on the bar")
   (check-not-false (menu-item-for 'kv-sort-by-key))
   (check-false (on-bar? "Table") "and not another kind's")
-  ;; a text tab in front, on either engine: plain text again
-  (define t (tab "plain" engine))
+  ;; a text tab in front: plain text again
+  (define t (tab "plain"))
   (pump)
   (check-eq? (active-kind) 'text)
   (check-false (command-enabled? (find-command 'kv-sort-by-key)) "off for another kind")
@@ -717,11 +643,11 @@ EOS
   (close! b)
   (unload-extension! ext))
 
-(both "buffer-outline of a text tab is its structure's outline, on either engine" (engine)
-  (define b (tab "= Title\nbody" engine))
+(test-case "buffer-outline of a text tab is its structure's outline"
+  (define b (tab "= Title\nbody"))
   (check-equal? (buffer-outline b) (structure-outline (buffer-structure b)))
   (close! b)
-  (define note (open-file! (write-file! (format "outline-~a.md" engine) "# Brief\n\nText.\n\n## Facts\n")))
+  (define note (open-file! (write-file! "outline.md" "# Brief\n\nText.\n\n## Facts\n")))
   (check-equal? (outline-of note) '((1 0 7 "Brief") (2 16 24 "Facts")))
   (close! note))
 
@@ -854,8 +780,8 @@ EOS
 
 ;; ---- unloading (last: the example's commands are gone after it) -----------------------------------
 
-(test-case "unloading the extension clears its sets in every open tab, on either engine, and removes its commands"
-  (define tabs (for/list ([engine '(text% engine)]) (tab "word word" engine)))
+(test-case "unloading the extension clears its sets in every open tab, and removes its commands"
+  (define tabs (list (tab "word word") (tab "word word")))
   (for ([b (in-list tabs)])
     (set-current-buffer! b)
     (set-buffer-selection! 0 4 b)

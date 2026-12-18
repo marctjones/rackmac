@@ -1,12 +1,11 @@
 #lang racket/base
 ;; Transaction filters, listeners and state fields in rackmac/api (docs/TEXT-ENGINE-DESIGN.md §4.4 and
 ;; §7; #547, Wave D's D1). The example extension docs/examples/protected-passages.rkt is loaded as
-;; Rackmac loads any extension, and checked on tabs in the text engine (the `text-engine-plain-text`
-;; setting on) and on tabs in text% (off), where none of it runs and Rackmac says so.
+;; Rackmac loads any extension, and checked on plain-text tabs, which open in the text engine.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/string
-         (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
+         "../rackmac/api.rkt"
          (only-in "../rackmac/eval.rkt" load-extension! eval-namespace)
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          "../rackmac/commands.rkt"
@@ -24,16 +23,13 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "ext-tr-~a" 'directory))
 (define counter 0)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
-(define (tab s engine)
+(define (tab s)
   (set! counter (add1 counter))
   (define p (build-path dir (format "tr-~a.txt" counter)))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (engine-on! (eq? engine 'engine))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (engine-on! #f)
-  (check-equal? (text-engine-buffer? b) (eq? engine 'engine) "the tab is in the engine asked for")
+  (check-true (text-engine-buffer? b) "the tab is in the engine")
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (doc b) (buffer-document b))
@@ -49,7 +45,7 @@
 (define (fresh!) (set! reports '()) (x:reset-report-throttle!))
 
 ;; A tab opened before the extension loads: what it registers applies to it too.
-(define early (tab "Early tab text." 'engine))
+(define early (tab "Early tab text."))
 
 (define ext (load-extension! example))
 (define (example-ref name) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require example name)))
@@ -69,11 +65,11 @@
   (set-buffer-selection! s e b)
   (run-command 'example-protect-selection))
 
-;; ---- on engine tabs ---------------------------------------------------------------------------
+;; ---- on text tabs -----------------------------------------------------------------------------
 
 (test-case "an edit inside a protected passage is refused, with the reason; one at its edge is not"
   (fresh!)
-  (define b (tab "Keep these words safe." 'engine))
+  (define b (tab "Keep these words safe."))
   (protect! b 5 16)                                   ; "these words"
   (check-equal? (buffer-decorations 'example-protected b) '((5 . 16)) "the passage is washed")
   (check-false (send b is-modified?) "protecting is not an edit")
@@ -104,7 +100,7 @@
 (test-case "the listener logs every committed edit, refused ones not, Undo and Redo too"
   (fresh!)
   (clear-edit-log!)
-  (define b (tab "abc def" 'engine))
+  (define b (tab "abc def"))
   (type! b 3 "X")
   (replace-range! 0 1 "" b)
   (protect! b 0 3)
@@ -117,7 +113,7 @@
   (close! b))
 
 (test-case "an edit group is filtered as one edit at its end"
-  (define b (tab "one two three" 'engine))
+  (define b (tab "one two three"))
   (protect! b 4 7)
   (call-with-edit-group (lambda () (type! b 0 ">") (type! b 6 "!")) b)
   (check-equal? (text b) "one two three" "the whole group is refused")
@@ -126,7 +122,7 @@
   (close! b))
 
 (test-case "a state field reads its init on a state made before it, and set-buffer-field-value! is not an edit"
-  (define b (tab "x" 'engine))
+  (define b (tab "x"))
   (define st (buffer-field-value (example-protected-field) b))
   (check-equal? st '())
   (set-buffer-field-value! (example-protected-field) '((0 . 1)) b)
@@ -146,7 +142,7 @@
 (test-case "a filter that raises is reported and skipped: the keystroke still applies"
   (fresh!)
   (add-transaction-filter! 'test-raising (lambda (s tr) (error 'oops "the filter broke")))
-  (define b (tab "abc" 'engine))
+  (define b (tab "abc"))
   (check-true (type! b 3 "d"))
   (send (doc b) insert "e" 4 4)
   (check-equal? (text b) "abcde" "neither keystroke is lost")
@@ -164,7 +160,7 @@
     (add-transaction-filter! 'test-slow (lambda (s tr) (for/sum ([i 300000]) i) #t)))
   (define old-budget (x:transaction-budget-ms))
   (x:set-transaction-budget-ms! 0.0)                  ; any time at all is over: no sleep, no flakiness
-  (define b (tab "abc" 'engine))
+  (define b (tab "abc"))
   (check-true (type! b 0 "z"))
   (x:set-transaction-budget-ms! old-budget)
   (define slow (reports-of 'slow))
@@ -182,7 +178,7 @@
     (parameterize ([current-extension broken])
       (add-transaction-listener! 'test-raising-listener (lambda (o n tr) (error "listener broke")))
       (register-state-field! 'test-raising-field #:init 7 #:update (lambda (v tr s) (if (pair? (transaction-ranges tr)) (error "field broke") v)))))
-  (define b (tab "abc" 'engine))
+  (define b (tab "abc"))
   (check-true (type! b 0 "1"))
   (check-equal? (text b) "1abc")
   (check-equal? (buffer-field-value fld b) 7)
@@ -191,29 +187,10 @@
   (check-false (memq 'test-raising-field (x:ext-field-names)))
   (close! b))
 
-;; ---- text% tabs (the setting off) ---------------------------------------------------------------
-
-(test-case "on a text% tab nothing runs, Rackmac says so once, and the per-tab calls raise clearly"
-  (fresh!)
-  (clear-edit-log!)
-  (define b (tab "plain text here" 'text%))
-  (set-current-buffer! b)
-  (check-false (command-enabled? (find-command 'example-protect-selection)) "the example's commands are not offered")
-  (check-exn #rx"text-engine-plain-text" (lambda () (buffer-field-value (example-protected-field) b)))
-  (check-exn #rx"Racket's text%" (lambda () (set-buffer-field-value! (example-protected-field) '() b)))
-  (check-true (type! b 0 "A"))
-  (check-true (type! b 0 "B"))
-  (check-equal? (text b) "BAplain text here")
-  (check-equal? (edit-log) '() "no listener ran")
-  (define told (reports-of 'unsupported))
-  (check-equal? (length told) 1 "said once for the tab")
-  (check-true (string-contains? (fourth (first told)) "example-protected-passages"))
-  (close! b))
-
 ;; ---- unloading (last) ----------------------------------------------------------------------------
 
 (test-case "unloading the extension removes its filter, listener and field from every open tab"
-  (define b (tab "guarded words" 'engine))
+  (define b (tab "guarded words"))
   (protect! b 0 7)
   (check-false (type! b 2 "x"))
   (define fld (example-protected-field))
