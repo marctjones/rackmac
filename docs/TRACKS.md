@@ -12,7 +12,8 @@ owner, and how the sessions work together._
   names. **Wave 5's lead (a side session of `local_df37695d…`) has done the pre-R part:** BACKLOG's three MD-1 gaps
   are folded into VIEW-API's and MD-LIB's rows, the briefs for MOVE, BUNDLE, BUDGET and ARGS are the plan's §10, and
   the owner answered question 1's rest and questions 4 to 6, all as recommended. The order after U, R and G9 is waves
-  5 and 6, then Focus beside wave 7 (§6). Next: wave 4's three branches merge after R; then MOVE alone; then BUNDLE,
+  5 and 6, then Focus beside wave 7 (§6). Next: wave 4's three branches merge after both R and the hide-markup branch (hide-markup adds
+  `text-engine/md-engine-edit.rkt`, a new layer-lint entry; §9); then MOVE alone; then BUNDLE,
   BUDGET and ARGS side by side. MOVE also waits for the hide-markup branch, which edits `document.rkt`. Before wave
   7's briefs, check which `md-engine-*` files the hide-markup session changed. Owner's open questions: §6's 2, 3, 7
   and 8; nothing merges without the owner's yes.
