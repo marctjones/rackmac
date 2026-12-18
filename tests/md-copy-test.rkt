@@ -8,15 +8,14 @@
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/md-view.rkt"
-         (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
-         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! text-engine-buffer?)
+         (only-in "../rackmac/settings.rkt" setting-set!)
+         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define saved (send the-clipboard get-clipboard-string 0))
-
-(define (size-at b pos) (send (send (send (send b find-snip pos 'after) get-style) get-font) get-point-size))
-(define (face-at b pos) (send (send (send (send b find-snip pos 'after) get-style) get-font) get-face))
 
 (define source "# Minutes\n\nThe **board** met on `Tuesday`.\n")
 (define (note #:view [view 'formatted])
@@ -41,7 +40,7 @@
   (set-buffer-selection! 0 9)
   (run-command 'copy)
   (check-equal? (clip) "# Minutes")
-  (check-false (send the-clipboard get-clipboard-data "WXME" 0) "no text% snips to paste back"))
+  (check-false (send the-clipboard get-clipboard-data "WXME" 0) "no styled snips to paste back"))
 
 (test-case "cut takes the source out and puts it on the clipboard, as one undoable step"
   (define b (note #:view 'formatted))
@@ -56,33 +55,14 @@
   (define b (note))
   (set-buffer-selection! 0 9 b)
   (run-command 'copy)
-  (define code (new-buffer! "copy.rkt" #:mode 'racket-mode))
+  (define code (new-buffer! "copy.rkt" #:mode (code-engine-mode-of 'racket-mode)))
   (set-current-buffer! code)
   (run-command 'paste)
   (check-equal? (buffer-text code) "# Minutes")
-  ;; a code tab on the engine (E1) has one face and size by construction; text%'s are its snips'
-  (unless (text-engine-buffer? code)
-    (check-equal? (face-at code 3) mono-face)
-    (check-equal? (size-at code 3) (size-at code 0) "no heading size came along"))
   (define other (new-buffer! "paste.md" #:mode 'markdown-mode))
   (set-current-buffer! other)
   (insert-text "Body text\n\n" other)
   (run-command 'paste)
-  (check-equal? (buffer-text other) "Body text\n\n# Minutes")
-  ;; text%'s heading size is read from its snips; the engine styles headings from the document's
-  ;; structure (tests/text-engine-f1-styles-test.rkt)
-  (unless (text-engine-buffer? other)
-    (check-true (> (size-at other 14) (size-at other 1)) "re-rendered as a heading")))
-
-;; Pinned to text%: `copy` with extend is text%'s own method (append to the clipboard), which the
-;; engine's tab does not route; no command in the app reaches it.
-(test-case "copy with extend appends to what the clipboard holds"
-  (define was (setting-ref 'text-engine-markdown))
-  (setting-set! 'text-engine-markdown #f #:save? #f)
-  (define b (note))
-  (setting-set! 'text-engine-markdown was #:save? #f)
-  (send b copy #f 0 0 1)
-  (send b copy #t 0 2 9)
-  (check-equal? (clip) "#Minutes"))
+  (check-equal? (buffer-text other) "Body text\n\n# Minutes"))
 
 (send the-clipboard set-clipboard-string (or saved "") 0)

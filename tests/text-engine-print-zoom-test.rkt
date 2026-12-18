@@ -27,18 +27,13 @@
 (define dir (make-temporary-file "te-print-~a" 'directory))
 (define counter 0)
 
-;; A tab holding s in the engine, current: plain text (a .txt), or Markdown (a .md) with
-;; Settings > Experimental's text-engine-markdown on.
+;; A tab holding s in the engine, current: plain text (a .txt), or Markdown (a .md).
 (define (tab s #:md? [md? #f])
   (set! counter (add1 counter))
   (define p (build-path dir (format "print-~a.~a" counter (if md? "md" "txt"))))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (setting-set! 'text-engine-plain-text #t #:save? #f)
-  (setting-set! 'text-engine-markdown md? #:save? #f)
   (define b (open-file! p))
   (set-current-buffer! b)
-  (setting-set! 'text-engine-plain-text #f #:save? #f)
-  (setting-set! 'text-engine-markdown #f #:save? #f)
   (check-true (and (engine-document-of b) #t) "the tab is in the engine")
   b)
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))

@@ -1,12 +1,10 @@
 #lang racket/base
 ;; The features that open on the new engine once its document claims `text` (docs/TEXT-ENGINE-DESIGN.md
-;; §8, Phase 3, step 2): each is run twice, the same body, on a plain-text file opened with the
-;; `text-engine-plain-text` preference on (the new engine) and off (text%), and must give the same
+;; §8, Phase 3, step 2): each is run on a plain-text file opened in the engine and must give the right
 ;; text, selection and undo. The line tools first (Sort Lines, Change Case, Insert Date), then the
 ;; Edit menu's text commands (Select Line, Newline and Indent, Insert Indent, deleting and moving by
 ;; word and line), Word Wrap, and the code editor's line commands, which a plain-text file does not
-;; enable in either engine but whose bodies run the same. Zoom, printing and spell check are enabled
-;; on both; Find's highlights, on an engine tab, go into its state (tests/text-engine-find-marks-test.rkt
+;; enable but whose bodies run. Zoom, printing and spell check are enabled; Find's highlights, on an engine tab, go into its state (tests/text-engine-find-marks-test.rkt
 ;; draws them).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -16,8 +14,7 @@
                   open-file! buffer-modified?)
          (only-in "../rackmac/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         (only-in "../rackmac/settings.rkt" setting-set!)
-         (only-in "../rackmac/document-view.rkt" buffer-document)
+                  (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/command.rkt" run-command find-command command-enabled? command-checked?)
          (only-in "../rackmac/insert-date.rkt" current-clock date-string)
          (only-in "../rackmac/find-highlight.rkt" set-find-highlights! find-highlight-ranges)
@@ -33,18 +30,15 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "te-features-~a" 'directory))
 (define counter 0)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
 
-;; A tab holding s, opened from a file, in the engine named, current, with the selection given.
+;; A tab holding s, opened from a file, in the engine (the second argument is the case's engine name), current, with the selection given.
 (define (tab s engine [start 0] [end start])
   (set! counter (add1 counter))
   (define p (build-path dir (format "features-~a.txt" counter)))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (engine-on! (eq? engine 'engine))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (engine-on! #f)
-  (check-equal? (and (engine-document-of b) #t) (eq? engine 'engine) "the tab is in the engine asked for")
+  (check-true (and (engine-document-of b) #t) "the tab is in the engine")
   (set-buffer-selection! start end b)
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
@@ -55,7 +49,7 @@
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 
 (define-syntax-rule (both name (engine-id) body ...)
-  (for ([engine-id (in-list '(text% engine))])
+  (for ([engine-id (in-list '(engine))])
     (test-case (format "~a (~a)" name engine-id) body ...)))
 
 ;; ---- the capability ----------------------------------------------------------------------------
@@ -65,7 +59,7 @@
   (check-true (text-buffer? b))
   (check-true (text-document?))
   (check-true (line-tools-document?))
-  (check-true (zoomable-document?) "both engines zoom (G1)")
+  (check-true (zoomable-document?) "zoom (G1)")
   (close! b))
 
 ;; ---- the line tools ----------------------------------------------------------------------------
@@ -193,7 +187,7 @@
   (remove-hook! 'echo hear)
   (check-true (and said (regexp-match? #rx"UTF-8" said)) (format "said: ~a" said))
   ;; both open a picker, which a test does not drive; what they change (the tab's eol, its
-  ;; Language) is the tab's own API, tested on engine tabs in text-engine-plain-text-test.rkt
+  ;; Language) is the tab's own API, tested on engine tabs in the plain-text engine test
   (check-true (enabled? 'set-line-endings))
   (check-true (enabled? 'set-language))
   (close! b))
@@ -217,14 +211,14 @@
   (define v (send (engine-document-of b) current-view))
   (define (key c #:shift [shift #f]) (send v handle-key-event! (new key-event% [key-code c] [shift-down shift])) (pump))
   (key #\return)
-  (check-equal? (text b) "  item\n  \nnext" "the indent is kept, as text% keeps it")
+  (check-equal? (text b) "  item\n  \nnext" "the indent is kept")
   (key #\tab)
   (check-equal? (text b) "  item\n    \nnext")
   (set-buffer-selection! 0 (buffer-length b) b)
   (key #\tab)
   (check-equal? (text b) "    item\n      \n  next" "with lines selected, Tab indents each line that is not empty")
   (key #\tab #:shift #t)
-  (check-equal? (text b) "    item\n      \n  next" "Shift-Tab is Outdent Lines, a code command: inert in plain text, as in text%")
+  (check-equal? (text b) "    item\n      \n  next" "Shift-Tab is Outdent Lines, a code command: inert in plain text")
   (close! b))
 
 ;; ---- the code editor's line commands: off for plain text, the same bodies ----------------------

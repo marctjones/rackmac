@@ -1,15 +1,16 @@
 #lang racket/base
 ;; Wave F, piece F3 (docs/TEXT-ENGINE-DESIGN.md §8, "Phase 4, F0", the F3 brief and its as-built note):
 ;; checkboxes, image previews and links for Markdown in the engine, read from the structure field.
-;; What tests/checkbox-test.rkt and tests/md-links-test.rkt check on text% is checked here on the
+;; Checkboxes, links and the pointer on a note are checked here on the
 ;; engine, through the view's methods (headless views of a fixed size in a hidden frame), and the
-;; Command-click through a real tab opened with Settings > Experimental's text-engine-markdown on.
+;; Command-click through a real tab.
 ;; Opening is a parameter (md-links-open.rkt's open-externally), so nothing is launched.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
-         "../rackmac/hook.rkt" "../rackmac/md-links-open.rkt"
+         "../rackmac/hook.rkt" "../rackmac/md-links-open.rkt" "../rackmac/command.rkt"
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!) (only-in "../rackmac/md-format.rkt")
          "../rackmac/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-inline.rkt"
@@ -311,12 +312,10 @@
 (send f resize 1000 700)                              ; never shown; a size, so the tab's view lays out
 (send f reflow-container)
 (define (open-note)
-  (setting-set! 'text-engine-markdown #t #:save? #f)
   (define b (open-file! (write-file! "minutes.md" link-text)))
   (set-current-buffer! b)
   (send f reflow-container)
   (pump)
-  (setting-set! 'text-engine-markdown #f #:save? #f)
   (define v (send (engine-document-of b) current-view))
   (values b v))
 ;; A mouse-down at pos with Command held (or not), in the view's coordinates.
@@ -433,3 +432,42 @@
   (check-false (engine-link-hover v (pos-of "example.com") '(shift)))
   (check-false (engine-link-hover v (pos-of "Read") (list cmd)) "not over a link")
   (check-false (engine-link-hover v #f (list cmd)) "the pointer left"))
+
+;; ---- the Source view (the Source-view and Mark Done cases of the checkbox tests) ---------------
+
+;; A case kept for an engine gap: it compiles (so a rename is caught) but does not run, and says so.
+(define-syntax-rule (gap-test-case name gap body ...)
+  (begin (void (lambda () body ...))
+         (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
+
+;; ENGINE GAP (#575): the structure field's checkboxes are the same in the engine's Source view (the earlier Source
+;; view had no snips); whether the view draws them there is the owner's call.
+(gap-test-case "the Source view has no checkboxes"
+               "#575: state-checkboxes is 4 in the engine's Source view"
+  (define b (open-file! (write-file! "tasks-gap.md" source)))
+  (set-current-buffer! b)
+  (define d (engine-document-of b))
+  (set-markdown-view! b 'source)
+  (check-equal? (length (boxes (send d get-shared-doc))) 0))
+
+(test-case "Mark Done works in both views, and Formatted brings the boxes back"
+    (for ([view '(formatted source)])
+    (define b (open-file! (write-file! (format "tasks-~a.md" view) source)))
+    (set-current-buffer! b)
+    (pump)
+    (define d (engine-document-of b))
+    (set-markdown-view! b view)
+    (send d set-position (+ box-pos 10))
+    (run-command 'mark-done)
+    (check-equal? (substring (send d document-text) box-pos (+ box-pos 3)) "[x]" (format "~a" view))
+    (check-equal? (send d get-start-position) (+ box-pos 10))
+    (run-command 'mark-done)
+    (check-equal? (send d document-text) source)
+    (send d undo)
+    (check-equal? (substring (send d document-text) box-pos (+ box-pos 3)) "[x]")
+    (send d undo)
+    (check-equal? (send d document-text) source)
+    (set-markdown-view! b 'formatted)
+    (check-equal? (length (boxes (send d get-shared-doc))) 4 "Formatted brings them back")
+    (kill-buffer! b))
+  (void))

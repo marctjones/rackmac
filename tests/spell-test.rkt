@@ -1,16 +1,20 @@
 #lang racket/base
-;; Spell checking in notes (#351): misspellings are found per paragraph after an edit, never
-;; while typing; code, links, tags and front matter are never flagged, and code Languages are
-;; not checked; suggestions, Learn and Ignore from the context menu; the setting and Edit >
-;; Spelling; the underline is painted, never an edit. Every test but the last runs a fake
-;; checker; the last uses macOS's NSSpellChecker and is skipped elsewhere.
+;; Spell checking in notes (#351), what the engine's tests do not already check: what is never flagged
+;; (code, link targets, URLs, wiki links, tags, HTML and front matter; code Languages), the setting and Edit >
+;; Spelling, the wavy line, and the macOS checker. Notes are engine tabs. The engine's field, worker, menus,
+;; Learn and Ignore, and the typing rules are tests/text-engine-spell-test.rkt. Every test but the macOS ones
+;; runs a fake checker.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file
-         "../rackmac/spell.rkt" racket/lazy-require
+(require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/lazy-require
+         "../rackmac/spell.rkt" "../rackmac/spell-engine.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
-         "../rackmac/frame.rkt" "../rackmac/md-view.rkt" "../rackmac/context-defaults.rkt" "../rackmac/ui/context-menu.rkt"
+         "../rackmac/frame.rkt" "../rackmac/md-view.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
+         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
+         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          "ui-harness.rkt" "../rackmac-markdown/tests/notes-gen.rkt")
 
 ;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.
@@ -21,150 +25,45 @@
 (define home (make-temporary-file "rackmac-spell~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; the setting persists here, not in the real file
 
-;; ---- a fake checker: flags the words in `bad`, counts what it is asked to check ------------
+;; ---- a fake checker: flags the words in `bad` ---------------------------------------------------
 
 (define bad (make-hash '(("wrng" . #t) ("speling" . #t) ("meetting" . #t))))
 (define guesses (hash "wrng" '("wrong" "wing") "speling" '("spelling")))
-(define learned '())
-(define calls 0)
-(define checked-chars 0)
 (define fake
   (spell-checker
    (lambda (s)
-     (set! calls (add1 calls))
-     (set! checked-chars (+ checked-chars (string-length s)))
      (for/list ([m (in-list (regexp-match-positions* #px"[[:alpha:]']+" s))]
                 #:when (hash-ref bad (substring s (car m) (cdr m)) #f))
        m))
    (lambda (w) (hash-ref guesses w '()))
-   (lambda (w) (set! learned (cons w learned)) (hash-remove! bad w))))
+   (lambda (w) (hash-remove! bad w))))
 (current-spell-checker fake)
+(define f (make-main-frame))                ; hidden: show is never called
 
-;; spell checking on text% (Markdown's, until its MVP); an engine tab's is tests/text-engine-spell-test.rkt (G2)
-(define (doc text [mode 'text-mode] [name "spell"])
-  (define b (new-text%-tab! name #:mode mode))
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
-  (spell-flush! b)
+;; An engine tab holding text, in the Language named, with its caret at the end (no word is held for it).
+(define counter 0)
+(define (doc text [mode plain-text-engine-mode-name])
+  (set! counter (add1 counter))
+  (define b (new-buffer! (format "spell-~a" counter) #:mode (if (eq? mode 'markdown) 'markdown-mode mode) #:text text))
+  (set-current-buffer! b)
+  (sleep/yield 0.01)
+  (unless (engine-document-of b) (error 'doc "not opened in the engine"))
+  (send (engine-document-of b) set-position (string-length text))
   b)
-
-(define (flagged b) (for/list ([r (spell-misspellings b)]) (send b get-text (car r) (cdr r))))
-
-;; ---- finding misspellings -------------------------------------------------------------------
-
-(test-case "misspelled words in prose are found once the edit's paragraphs are checked"
-  (define b (doc "This is wrng.\nAnd a speling here.\n"))
-  (check-equal? (spell-misspellings b) '((8 . 12) (20 . 27)))
-  (check-equal? (flagged b) '("wrng" "speling")))
-
-(test-case "a keystroke never checks: it moves the underlines, drops the touched one, marks its paragraph"
-  (define b (doc "One wrng.\nTwo wrng.\n"))
-  (set! calls 0)
-  (send b insert "Big " 10)                      ; start of the second paragraph
-  (check-equal? calls 0 "nothing is checked during the edit")
-  (check-equal? (spell-misspellings b) '((4 . 8) (18 . 22)) "the later one moved with its word")
-  (check-true (spell-pending? b))
-  (send b insert "x" 8)                          ; typing onto the first word
-  (check-equal? (spell-misspellings b) '((19 . 23)) "the word being typed is not flagged until rechecked")
-  (spell-flush! b)
-  (check-false (spell-pending? b))
-  (check-equal? (flagged b) '("wrng") "wrngx is not a word the fake knows; the second is still flagged"))
-
-(test-case "the word at the caret is not flagged until the caret leaves it (#397)"
-  (define b (doc "One wrng here.\n"))
-  (check-equal? (flagged b) '("wrng"))
-  (send b set-position 8)                        ; caret inside "wrng"
-  (send b insert "x" 8) (send b delete 8 9)      ; an edit that re-marks the paragraph
-  (spell-flush! b)
-  (check-equal? (flagged b) '() "the word being typed is held back")
-  (check-true (pair? (spell-held b)))
-  (send b set-position 14)                       ; caret moves away
-  (spell-release-held! b)
-  (spell-flush! b)
-  (check-equal? (flagged b) '("wrng") "flagged once the caret has left"))
-
-(test-case "a held word does not keep the timer rescheduling itself (#397: the test process never exited)"
-  (define b (doc "One wrng here.\n"))
-  (send b set-position 8)
-  (send b insert "x" 8) (send b delete 8 9)
-  (spell-flush! b)
-  (check-true (pair? (spell-held b)))
-  (sleep/yield 1.2)                              ; several idle delays with the caret still in the word
-  (define n (spell-ticks))
-  (sleep/yield 1.2)
-  (check-equal? (spell-ticks) n "no further ticks while the caret stays: nothing polls")
-  (send b set-position 14)                       ; the caret leaving is what looks again
-  (sleep/yield 1.0)
-  (check-equal? (flagged b) '("wrng")))
-
-(test-case "typing a space after a flagged word keeps its underline (no flicker) (#397)"
-  (define b (doc "One wrng"))
-  (send b set-position 0) (spell-release-held! b) (spell-flush! b)   ; the caret was in the word
-  (check-equal? (spell-misspellings b) '((4 . 8)))
-  (send b insert " " 8)
-  (check-equal? (spell-misspellings b) '((4 . 8)) "still underlined right after the space")
-  (check-true (spell-pending? b) "and its paragraph is still marked for a recheck")
-  (send b insert "x" 4)                          ; typing into the word does drop it
-  (check-equal? (spell-misspellings b) '()))
-
-(test-case "Replace All and Undo (an edit sequence) leave the underlines on the right words"
-  (define b (doc "a wrng b wrng c\nwrng\n"))
-  (send b begin-edit-sequence)
-  (send b insert "longer " 0)
-  (send b delete 14 16)                          ; "b " removed inside the sequence
-  (send b end-edit-sequence)
-  (spell-flush! b)
-  (check-equal? (flagged b) '("wrng" "wrng" "wrng"))
-  (send b undo)
-  (spell-flush! b)
-  (check-equal? (send b get-text) "a wrng b wrng c\nwrng\n")
-  (check-equal? (spell-misspellings b) '((2 . 6) (9 . 13) (16 . 20))))
-
-(define big (generate-notes 5000 1))
-(define big-note (doc (string-replace big "meeting" "meetting") 'markdown-mode "big"))
-
-(define (middle-position b)
-  (define p (quotient (send b last-paragraph) 2))
-  (let loop ([p p])
-    (define s (send b paragraph-start-position p))
-    (if (and (> (- (send b paragraph-end-position p) s) 20)
-             (char-alphabetic? (string-ref (send b get-text s (add1 s)) 0)))
-        (+ 3 s)
-        (loop (add1 p)))))
-
-(test-case "after a keystroke only that paragraph is checked again"
-  (check-true (> (length (spell-misspellings big-note)) 100) "the generated note has misspellings")
-  (define before (length (spell-misspellings big-note)))
-  (define pos (middle-position big-note))
-  (define para-len (let ([p (send big-note position-paragraph pos)])
-                     (- (send big-note paragraph-end-position p) (send big-note paragraph-start-position p))))
-  (set! calls 0) (set! checked-chars 0)
-  (send big-note insert "x" pos)
-  (spell-flush! big-note)
-  (check-equal? calls 1 "one check")
-  (check-equal? checked-chars (add1 para-len) "of one paragraph")
-  (send big-note delete pos (add1 pos))
-  (spell-flush! big-note)
-  (check-equal? (length (spell-misspellings big-note)) before))
-
-(test-case "typing in a 5,000-line note with spell checking on stays under 10 ms a keystroke (3x margin)"
-  (define keystrokes 100)
-  (define pos (middle-position big-note))
-  (set! calls 0)
-  (collect-garbage)
-  (define t0 (current-process-milliseconds))
-  (for ([i (in-range keystrokes)]) (send big-note insert "x" (+ pos i)))
-  (define typing (/ (- (current-process-milliseconds) t0) keystrokes 1.0))
-  (check-equal? calls 0 "keystrokes never call the checker")
-  (define t1 (current-process-milliseconds))
-  (spell-flush! big-note)
-  (define recheck (- (current-process-milliseconds) t1))
-  (printf "spell: keystroke in a ~a KB note ~a ms CPU (mean of ~a); the idle recheck after: ~a ms, ~a call(s)\n"
-          (quotient (string-length big) 1000) typing keystrokes recheck calls)
-  (check-true (< typing 30) (format "~a ms per typed character" typing))
-  (send big-note delete pos (+ pos keystrokes))
-  (spell-flush! big-note))
+(define (text-of b) (send (engine-document-of b) document-text))
+;; Until nothing is in flight or left to check (the worker's batches arrive through the event queue).
+(define (settle! b [timeout 5])
+  (define t0 (current-inexact-milliseconds))
+  (let loop ()
+    (engine-spell-request! b)
+    (sleep/yield 0.01)
+    (unless (or (engine-spell-idle? b) (> (- (current-inexact-milliseconds) t0) (* 1000 timeout)))
+      (loop)))
+  (check-true (engine-spell-idle? b) "the check settled"))
+(define (flagged b)
+  (settle! b)
+  (for/list ([r (spell-misspellings b)]) (send (engine-document-of b) document-text (car r) (cdr r))))
+(define (ranges b) (settle! b) (spell-misspellings b))
 
 ;; ---- what is never checked ------------------------------------------------------------------
 
@@ -178,20 +77,19 @@
    "<div>\nwrng\n</div>\n"))
 
 (test-case "code, link targets, URLs, wiki links, tags, HTML and front matter are never flagged"
-  (define b (doc skipped-note 'markdown-mode))
+  (define b (doc skipped-note 'markdown))
   ;; the prose word and the link's text, nothing else
   (define prose (caar (regexp-match-positions #rx"Prose wrng" skipped-note)))
   (define link-text (caar (regexp-match-positions #rx"\\[wrng\\]\\(" skipped-note)))
-  (check-equal? (spell-misspellings b) (list (cons (+ prose 6) (+ prose 10)) (cons (+ link-text 1) (+ link-text 5)))))
+  (check-equal? (ranges b) (list (cons (+ prose 6) (+ prose 10)) (cons (+ link-text 1) (+ link-text 5)))))
 
-(test-case "the Markdown Source view skips the same things (its parser is not kept per edit)"
-  (define b (doc skipped-note 'markdown-mode "source"))
-  (define formatted (spell-misspellings b))
+(test-case "the Markdown Source view skips the same things"
+  (define b (doc skipped-note 'markdown))
+  (define formatted (ranges b))
   (set-markdown-view! b 'source)
-  (send b insert "\nAlso `wrng` wrng.\n" (send b last-position))
-  (spell-check-document! b)
+  (send (engine-document-of b) insert "\nAlso `wrng` wrng.\n" (string-length skipped-note))
   (check-equal? (flagged b) '("wrng" "wrng" "wrng"))
-  (check-equal? (take (spell-misspellings b) 2) formatted "the same words as the Formatted view"))
+  (check-equal? (take (ranges b) 2) formatted "the same words as the Formatted view"))
 
 (test-case "URLs and email addresses are skipped in Plain Text too; the mask keeps every offset"
   (define b (doc "wrng https://wrng.com/x wrng@wrng.org wrng\n"))
@@ -202,119 +100,50 @@
 
 (test-case "the Activity log is never checked"
   (log-message "Loading wrng.rkt failed")
-  (spell-flush! (messages-buffer))
-  (check-false (spell-checkable? (messages-buffer)))
+  (check-false (engine-spell-checkable? (messages-buffer)))
   (check-equal? (spell-misspellings (messages-buffer)) '()))
 
 (test-case "code Languages are not checked"
-  (define b (doc "(define wrng 1) ; wrng\n" 'racket-mode "code.rkt"))
-  (check-false (spell-checkable? b))
-  (check-equal? (spell-misspellings b) '())
-  (send b set-mode! 'text-mode)
-  (spell-flush! b)
+  (define b (doc "(define wrng 1) ; wrng\n" (code-engine-mode-of 'racket-mode)))
+  (check-false (engine-spell-checkable? b))
+  (check-equal? (spell-misspellings b) '()))
+
+(test-case "code Languages are not checked, and the same text is checked once the tab is plain text"
+  (define b (doc "(define wrng 1) ; wrng\n" (code-engine-mode-of 'racket-mode)))
+  (send b set-mode! plain-text-engine-mode-name)
+  (sleep/yield 0.01)
   (check-equal? (flagged b) '("wrng" "wrng") "the same text as Plain Text is")
-  (send b set-mode! 'racket-mode)
+  (send b set-mode! (code-engine-mode-of 'racket-mode))
+  (sleep/yield 0.01)
   (check-equal? (spell-misspellings b) '() "and the underlines go when it becomes code again"))
-
-;; ---- context menu: suggestions, Learn, Ignore -----------------------------------------------
-
-(define (labels groups)
-  (for/list ([g groups]) (for/list ([e g]) (if (pair? e) (car e) e))))
-
-(test-case "right-clicking a flagged word offers its guesses first, then Learn and Ignore"
-  (define b (doc "This is wrng today.\n"))
-  (send b context-click-at! 9)                 ; selects the word under the pointer
-  (check-equal? (misspelling-at-selection b) '(8 . 12))
-  (define groups (editor-menu-groups 'text-mode b))
-  (check-equal? (take (labels groups) 2) '(("wrong" "wing") (learn-spelling ignore-spelling)))
-  (check-equal? (third (labels groups)) '(cut copy paste) "then the usual items")
-  (define menu (build-popup-menu groups))
-  (check-equal? (send (car (send menu get-items)) get-label) "wrong")
-  (send b set-position 1)
-  (check-equal? (spell-context-groups b) '() "nothing extra on a correct word"))
 
 (test-case "a word with no guesses says so, disabled"
   (define b (doc "A meetting.\n"))
-  (send b set-position 5)
+  (settle! b)
+  (send (engine-document-of b) set-position 5)
   (define menu (build-popup-menu (spell-context-groups b)))
   (define first-item (car (send menu get-items)))
   (check-equal? (send first-item get-label) "No Guesses Found")
   (check-false (send first-item is-enabled?)))
 
-(test-case "choosing a guess replaces the word as one undo step"
-  (define b (doc "This is wrng today.\n"))
-  (send b set-position 10)
-  (define choose (cdr (car (car (spell-context-groups b)))))
-  (choose)
-  (check-equal? (send b get-text) "This is wrong today.\n")
-  (check-equal? (send b get-start-position) 13 "the caret after the replacement")
-  (spell-flush! b)
-  (check-equal? (spell-misspellings b) '())
-  (send b undo)
-  (check-equal? (send b get-text) "This is wrng today.\n" "one Undo restores it")
-  (check-false (send b can-do-edit-operation? 'undo) "and there was only one step"))
-
-(test-case "Learn Spelling: the word is correct from then on, in every open document"
-  (hash-set! bad "zqword" #t)
-  (define a (doc "An zqword here.\n" 'text-mode "a"))
-  (define c (doc "Another zqword.\n" 'markdown-mode "c"))
-  (set-current-buffer! a)
-  (send a set-position 4)
-  (check-true (command-enabled? (find-command 'learn-spelling)))
-  (run-command 'learn-spelling)
-  (check-equal? learned '("zqword") "the checker was told")
-  (check-equal? (spell-misspellings a) '())
-  (check-equal? (spell-misspellings c) '() "gone in the other document too")
-  (spell-check-document! c)
-  (check-equal? (spell-misspellings c) '() "and not found again")
-  (send a set-position 0)
-  (check-false (command-enabled? (find-command 'learn-spelling)) "nothing to learn off a flagged word"))
-
-(test-case "Ignore Spelling: only in this document, and it stays ignored there"
-  (define a (doc "Our wrng plan, wrng again.\n" 'text-mode "a"))
-  (define c (doc "Their wrng.\n" 'text-mode "c"))
-  (set-current-buffer! a)
-  (send a set-position 5)
-  (run-command 'ignore-spelling)
-  (check-equal? (spell-misspellings a) '() "every copy in this document")
-  (spell-check-document! a)
-  (check-equal? (spell-misspellings a) '() "still ignored after a full check")
-  (check-equal? (flagged c) '("wrng") "the other document still flags it")
-  (check-true (hash-ref bad "wrng" #f) "and nothing was learned"))
-
-;; ---- the setting, the commands and Edit > Spelling ------------------------------------------
-
 (test-case "Check Spelling While Typing is a checkable command backed by a persisted setting"
   (define c (find-command 'check-spelling-while-typing))
   (check-true (command-checked? c))
   (define b (doc "A wrng word.\n"))
-  (send b set-position 3)
   (run-command 'check-spelling-while-typing)
   (check-false (setting-ref 'check-spelling-while-typing))
   (check-false (command-checked? c))
   (check-true (file-exists? (settings-file-path)) "written to settings.rktd")
   (check-regexp-match #rx"check-spelling-while-typing" (file->string (settings-file-path)))
-  (check-false (misspelling-at-selection b) "off: nothing is offered")
-  (check-equal? (spell-context-groups b) '())
+  (check-equal? (spell-context-groups b) '() "off: nothing is offered")
   (run-command 'check-spelling-while-typing)
   (check-true (setting-ref 'check-spelling-while-typing)))
 
-(test-case "Check Document Now checks everything and selects the next misspelled word"
-  (define b (doc "First wrng.\nSecond speling.\n"))
-  (set-current-buffer! b)
-  (define said #f)
-  (define (spy s) (set! said s))
-  (add-hook! 'echo spy)
-  (send b set-position 12)
-  (run-command 'check-document-now)
-  (remove-hook! 'echo spy)
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(19 26))
-  (check-equal? said "2 possible spelling mistakes.")
-  (set-current-buffer! (doc "(wrng)\n" 'racket-mode "c.rkt"))
+(test-case "Check Document Now is not offered for code"
+  (set-current-buffer! (doc "(wrng)\n" (code-engine-mode-of 'racket-mode)))
   (check-false (command-enabled? (find-command 'check-document-now)) "not for code"))
 
 (test-case "Edit > Spelling holds the checkable toggle and Check Document Now"
-  (make-main-frame)                            ; hidden: show is never called
   (set-current-buffer! (doc "Text.\n"))
   (define m (menu-for-title "Spelling"))
   (check-not-false m)
@@ -325,31 +154,6 @@
   (check-true (is-a? (car items) checkable-menu-item%))
   (check-true (send (car items) is-checked?))
   (check-true (send (cadr items) is-enabled?)))
-
-;; ---- painting -------------------------------------------------------------------------------
-
-;; A document drawn by the editor itself, as ui-harness's render-document does, after checking.
-(define (render text #:scale [scale 1.0])
-  (define b (doc text 'text-mode "paint"))
-  (new editor-canvas% [parent (new frame% [label "spell"])] [editor b])   ; never shown
-  (send b set-max-width 400)
-  (values b (render-bitmap 440 80 (lambda (dc) (send b print-to-dc dc 1)) #:scale scale
-                           #:background (token 'surface))))
-
-(test-case "a misspelling is underlined in the error color, drawn, never styled or edited"
-  (for* ([app (in-list appearances)] [scale (in-list scales)])
-    (with-appearance app
-      (lambda ()
-        (define-values (b bm) (render "A wrng word.\n" #:scale scale))
-        (write-tour-png! (format "spell-~a-~a" app scale) bm)
-        (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'error))
-                    (format "~a ~ax: the error color is drawn" app scale))
-        (check-false (send b is-modified?))
-        (check-false (send b can-do-edit-operation? 'undo) "painting added no undo step")
-        (check-equal? (send (send b find-snip 3 'after) get-style)
-                      (send (send b find-snip 0 'after) get-style) "the word keeps the paragraph's style")
-        (define-values (b2 bm2) (render "A right word.\n" #:scale scale))
-        (check-false (hash-has-key? (bitmap-colors bm2) (token-hex 'error)) "no misspelling, no underline")))))
 
 (test-case "the wavy line is a pure drawing on any dc"
   (define bm (render-bitmap 40 10 (lambda (dc) (paint-wavy-line! dc 2 30 6 (token 'error)))
@@ -379,7 +183,7 @@
      ;; through the editor, with the real checker as the parameter
      (parameterize ([current-spell-checker
                      (spell-checker mac-misspellings mac-guesses mac-learn-word!)])
-       (define b (doc "Notes on the meetting with `wrng` code.\n" 'markdown-mode "real"))
+       (define b (doc "Notes on the meetting with `wrng` code.\n" 'markdown))
        (check-equal? (flagged b) '("meetting")))]))
 
 (define (thread-with-result thunk)

@@ -15,13 +15,12 @@
 (define f (make-main-frame))
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
 
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api; undo and keys go to the engine's document and view when it has one.
-(define (ed b) (or (engine-document-of b) b))
+;; A note opens in the engine; the test drives it through rackmac/api, and sends undo, the modified flag and keys
+;; to the engine's document and view.
+(define (ed b) (engine-document-of b))
 (define (note text #:name [name "format.md"])
   (define b (new-buffer! name #:mode 'markdown-mode))
   (insert-text text b)
-  (unless (engine-document-of b) (send b clear-undos))
   (send (ed b) set-modified #f)
   (set-current-buffer! b)
   b)
@@ -214,8 +213,8 @@
   (new key-event% [key-code code] [meta-down cmd] [alt-down alt] [shift-down shift]))
 ;; An engine note takes keys in its view, which runs the command after the key's callback returns.
 (define (key! b ev)
-  (cond [(engine-document-of b) => (lambda (d) (send (send d current-view) on-char ev) (pump))]
-        [else (send b on-char ev)]))
+  (send (send (engine-document-of b) current-view) on-char ev)
+  (pump))
 
 (test-case "default shortcuts dispatch through the real keymaps"
   (parameterize ([current-platform 'mac])

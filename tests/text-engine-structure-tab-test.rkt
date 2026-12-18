@@ -22,7 +22,6 @@
   (call-with-output-file p (lambda (o) (write-string content o)) #:exists 'truncate)
   p)
 (define (open! p) (let ([b (open-file! p)]) (set-current-buffer! b) (pump) b))
-(setting-set! 'text-engine-plain-text #t #:save? #f)
 
 (define (structure-of b) (state-structure (send (engine-document-of b) get-state)))
 (define (spans b)

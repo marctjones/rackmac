@@ -2,10 +2,9 @@
 ;; Find's highlights in the new text engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 3): the
 ;; find bar's matches become `mark` decorations in an editor-state field (text-engine/find-marks.rkt)
 ;; that maps them through each edit, and the engine's view draws them under the text, the current
-;; match distinct, in light and dark. The find bar's behaviour is run twice by the same body, on a
-;; plain-text tab opened with the `text-engine-plain-text` preference on (the engine) and off
-;; (text%, whose wash find-highlight.rkt paints): the same ranges and the same count while the
-;; document is edited, undone, and when the bar closes or the tab changes. In the real, hidden main
+;; match distinct, in light and dark. The find bar's behaviour is run on a plain-text tab in the
+;; engine: the same ranges and the same count while the document is edited, undone, and when the bar closes
+;; or the tab changes. In the real, hidden main
 ;; window; edits go through the seam (buffer-api.rkt), never a keystroke to the window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -15,8 +14,7 @@
          (only-in "../rackmac/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! main-find-bar)
-         (only-in "../rackmac/settings.rkt" setting-set!)
-         (only-in "../rackmac/document-view.rkt" buffer-document)
+                  (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/find-highlight.rkt" find-highlight-ranges set-find-highlights!)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex)
          (only-in "../rackmac/ui/gfx.rkt" make-image)
@@ -28,26 +26,23 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "te-find-marks-~a" 'directory))
 (define counter 0)
-(define (engine-on! on?) (setting-set! 'text-engine-plain-text on? #:save? #f))
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 
-;; A tab holding s, opened from a file, in the engine named, current.
+;; A tab holding s, opened from a file, in the engine (the second argument is the case's engine name), current.
 (define (tab s engine)
   (set! counter (add1 counter))
   (define p (build-path dir (format "find-~a.txt" counter)))
   (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-  (engine-on! (eq? engine 'engine))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (engine-on! #f)
-  (check-equal? (and (engine-document-of b) #t) (eq? engine 'engine) "the tab is in the engine asked for")
+  (check-true (and (engine-document-of b) #t) "the tab is in the engine")
   b)
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
 (define (ranges) (find-highlight-ranges (current-document)))
 (define (count) (send (main-find-bar) match-count))
 
 (define-syntax-rule (both name (engine-id) body ...)
-  (for ([engine-id (in-list '(text% engine))])
+  (for ([engine-id (in-list '(engine))])
     (test-case (format "~a (~a)" name engine-id) body ...)))
 
 ;; ---- the field, pure --------------------------------------------------------------------------

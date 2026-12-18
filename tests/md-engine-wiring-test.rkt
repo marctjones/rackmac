@@ -16,7 +16,6 @@
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac/text-engine/md-engine-view.rkt")
 
-(setting-set! 'text-engine-markdown #t #:save? #f)
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 
@@ -70,7 +69,7 @@
   (check-equal? (text-of b) "Start\n[Other note.md](Other%20note.md)")
   (kill-buffer! b))
 
-;; The engine note's text is in the engine's state, not the tab's text%, so "long" is measured there.
+;; The engine note's text is in the engine's state, not the tab's own, so "long" is measured there.
 (test-case "a long engine note opens in Source and says why"
   (define said '())
   (define (spy s) (set! said (cons s said)))

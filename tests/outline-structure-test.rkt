@@ -6,7 +6,7 @@
 ;; Driven through the real registry and real (hidden) keymaps, plus direct unit tests of
 ;; md-outline.rkt's pure sibling/subtree model.
 ;; Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt) and the tab's document
-;; (its text%, or the text engine's document), so this runs on whichever editor Markdown opens in.
+;; (the text engine's document).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file
@@ -15,7 +15,7 @@
          "../rackmac/outline-structure.rkt" "../rackmac/md-outline.rkt"
          "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
-                  insert-text text-engine-buffer?)
+                  insert-text)
          (only-in "../rackmac/document-view.rkt" buffer-document))
 
 (define f (make-main-frame))
@@ -33,7 +33,7 @@
   (pump)
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
-(define (doc b) (buffer-document b))          ; the tab's text%, or its engine document
+(define (doc b) (buffer-document b))          ; the tab's engine document
 (define (pos! b s [e s]) (set-buffer-selection! s e b))
 (define (undo! b) (send (doc b) undo))
 (define (can-undo? b) (send (doc b) can-do-edit-operation? 'undo))
@@ -197,11 +197,10 @@
 (define (kev code #:cmd [cmd #f] #:alt [alt #f])
   (new key-event% [key-code code] [meta-down cmd] [alt-down alt]))
 ;; A key as a person presses it: to the engine's view (which hands shortcuts to the tab's keymaps
-;; once the key's callback returns, so pump), or to the text% tab itself.
+;; once the key's callback returns, so pump).
 (define (key! b ev)
-  (if (text-engine-buffer? b)
-      (begin (send (send (doc b) current-view) on-char ev) (pump))
-      (send b on-char ev)))
+  (send (send (doc b) current-view) on-char ev)
+  (pump))
 
 (test-case "⌘[/⌘] and ⌥↑/⌥↓ dispatch through markdown-mode's own keymap, ahead of the global one"
   (parameterize ([current-platform 'mac])
