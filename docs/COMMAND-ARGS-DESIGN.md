@@ -45,7 +45,9 @@ and `command-asks-for` returns the "a line number, a matter" string.
   be a value or a thunk called each time the spec asks (Go to Line's "1 to 340" depends on the document).
 - `items` is a list, or a thunk returning one, called each time the spec asks. An item is a string (the label and
   the value), `(list label value)`, or `(list label detail value)` as `pick` takes it. **Values must be strings,
-  symbols, numbers or `#t`** (the contract says so; `#f` is refused, because an answer of `#f` means cancel: lead, d), because a recording `write`s them and reads them back (§6).
+  symbols, numbers or `#t`** (`#f` is refused, because an answer of `#f` means cancel: lead, d). The API's contract
+  says so, and `command.rkt` checks it again when it reads the items, since built-in commands do not go through
+  the API, because a recording `write`s them and reads them back (§6).
   That is also why `ask-file` and `ask-note` give strings: a Racket path writes as `#<path:…>`, which does not read.
 - `ask-file` asks a person with **the system Open panel** that Open already uses (`get-file`), not a folder list in
   the field (lead, g: office users expect the Finder panel, and a typed-path list reads like an IDE). At a file stage
@@ -65,8 +67,8 @@ and `command-asks-for` returns the "a line number, a matter" string.
   - the checking of an answer against its spec;
   - the filling logic in `run-command`, and the cancel signal.
 - **The two impure pieces are callbacks that `command.rkt` holds, as `set-command-recorder!` is:**
-  - `set-argument-asker!` takes `(command specs) -> (or/c (listof value) 'cancel)`, which asks a person for the
-    specs in order;
+  - `set-argument-asker!` takes `(command specs) -> (or/c (listof value) #f)`, which asks a person for the
+    specs in order, `#f` meaning they cancelled;
   - `set-selection-reader!` takes `(-> string?)`.
   - Both are set by `ui/palette.rkt` when it loads. It already requires `editor.rkt` and `picker.rkt`.
   - With neither set, and no answers, asking raises an `exn:fail` that names the command and what it asks for
@@ -121,8 +123,8 @@ nullary command expands exactly as today.
 `pick` becomes a thin call of `pick-stages`:
 
 ```racket
-(pick-stages first-stage next)  ; -> (or/c #f (listof value))
-;; next : value-of-a-stage -> (or/c #f stage)
+(pick-stages prompt first-stage next)  ; -> (or/c #f (listof value))
+;; next : value-of-a-stage -> (or/c #f stage); a stage is made with make-stage
 ```
 
 - **A stage** is the field's label, the items (possibly none), columns and cells, a footer, the empty state, and
@@ -188,16 +190,24 @@ nullary command expands exactly as today.
 
 ## 9. R4: `tests/command-prompt-lint-test.rkt`
 
+_As built, which counts more than the note the lead approved; the lead is told._
+
 - It reads every `.rkt` file under `rackmac/` (`ext/` included) with `read-syntax`, under the module-reading
   parameterization, with no expansion.
-- In every `(define-command (name …) …)` form it counts the calls, in head position and at any depth, of `pick`,
-  `get-text-from-user`, `get-file` and `get-choices-from-user`.
-- It prints R4 and the list.
-- The allow-list is today's `(file command callee)` entries, which is ARGS-SWEEP's work list. A new entry fails the
+- **It counts commands, not calls.** A `(define-command (name …) …)` counts when its body (its keyword options
+  left out) calls `pick`, `get-text-from-user`, `get-file` or `get-choices-from-user`, directly or through a
+  definition at the top level of the same module, followed transitively. So a helper (`ask-library-name`) and a
+  parameter whose default calls the prompt (Find's at `commands.rkt:562`, `ask-comment-text`) count.
+  - Counted only directly, as first written, R4 would be **3** (Go to Line, Set Language, Line Endings). Followed
+    through the same file it is **17**. The test prints both, with the path to each prompt.
+  - A first try that took every `define` anywhere for a helper also counted Move Line Up and Paste, through a
+    local `(define s …)` inside Go to Line: only top-level definitions count.
+- The allow-list is today's `(file command)` entries, which is ARGS-SWEEP's work list. A new entry fails the
   test, and so does an entry that is gone, so the list only shrinks, and only on purpose (as LINT's does).
 - **What it cannot see:**
-  - prompts behind a helper or a parameter, such as Find's prompt parameter at `commands.rkt:562`;
-  - `palette-pick`, `cheat-sheet-pick` and message boxes.
+  - a prompt reached through another module's function or parameter;
+  - a local definition that shadows a top-level name;
+  - `palette-pick`, `cheat-sheet-pick`, message boxes and the Save panel.
 
   The test's header says so, so the list is honest about what it counts.
 
@@ -206,7 +216,8 @@ nullary command expands exactly as today.
 - **Under `contract-out`, so R3 does not grow:**
   - `ask-text`, `ask-number`, `ask-choice`, `ask-file`, `ask-note`, `the-selection`;
   - `arg-spec?`, `arg-spec-prompt`, `arg-spec-description`, `command-asks-for`;
-  - `current-answers`, as `(parameter/c (or/c #f list?))`;
+  - `current-answers`, as `(parameter/c (or/c #f list?))`, and `call-with-answers`, which also fails when answers
+    are left over;
   - `run-command`, as `(->* (symbol?) #:rest list? any)`. Today it is `(-> symbol? any)`.
 - `define-command` stays the macro it is.
 

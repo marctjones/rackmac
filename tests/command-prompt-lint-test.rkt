@@ -126,7 +126,8 @@ END
 
 (test-case "R4: commands that open a prompt from their body, on today's list only"
   (define keys (map (lambda (e) (list (car e) (cadr e))) found))
-  (printf "R4 (commands that open a prompt from inside their body): ~a\n" (length keys))
+  (printf "R4 (commands that open a prompt from inside their body): ~a; ~a of them call it in the body itself\n"
+          (length keys) (for/sum ([e (in-list found)]) (if (= 1 (length (caddr e))) 1 0)))
   (for ([e (in-list found)])
     (printf "  ~a  ~a  via ~a\n" (car e) (cadr e) (string-join (map symbol->string (caddr e)) " -> ")))
   (for ([k (in-list keys)])

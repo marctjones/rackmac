@@ -16,7 +16,7 @@
 (lazy-require ["../library/index-api.rkt" (library-index-notes index-note-path index-note-title)])
 (provide dialog-placement command-palette-columns cheat-sheet-columns
          palette-pick cheat-sheet-pick command-site-label
-         ask-in-palette)
+         ask-in-palette argument-stage)
 
 ;; Pure placement math (docs/UI-DESIGN.md §2): center the dialog horizontally on the frame;
 ;; its top sits 15% of the way down from the frame's top ("over the top third"). Takes plain

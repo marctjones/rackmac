@@ -7,7 +7,8 @@
 (require rackunit racket/class racket/gui/base racket/list racket/port syntax/macro-testing
          "../rackmac/ui/controls/main.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/picker.rkt"
-         "../rackmac/record-actions.rkt" "../rackmac/commands.rkt" "../rackmac/ui/palette.rkt")
+         "../rackmac/record-actions.rkt" "../rackmac/commands.rkt" "../rackmac/ui/palette.rkt"
+         (prefix-in api: (only-in "../rackmac/api.rkt" ask-choice)))
 
 ;; ---- the commands under test -------------------------------------------------------------------
 
@@ -30,6 +31,11 @@
 (define-command (args-with-selection [sel (the-selection)] [n (ask-number "Times")])
   #:title "Zebra Quokka With Selection"
   (set! ran (cons (list sel n) ran)))
+
+(define-command (args-text [words (ask-text "Words")]) #:title "Zebra Quokka Text"
+  (set! ran (cons words ran)))
+(define-command (args-note [note (ask-note "Note")]) #:title "Zebra Quokka Note"
+  (set! ran (cons note ran)))
 
 ;; A command whose body runs one that asks, which is cancelled.
 (define-command (args-outer)
@@ -86,6 +92,12 @@
   (check-equal? (arg-parse-typed s " 6 ") '(ok 6))
   (check-equal? (arg-parse-typed s "six") '(bad "Type a whole number from 1 to 9"))
   (check-equal? (arg-check s 2.5) "Type a whole number from 1 to 9"))
+
+(test-case "a choice's values must read back, and #f is refused (it means cancel): at the API and in core"
+  (check-exn exn:fail:contract? (lambda () (api:ask-choice "Which" '(("No" #f)))))
+  (check-exn exn:fail:contract? (lambda () (api:ask-choice "Which" (list (list "Path" (string->path "/a"))))))
+  (check-exn #rx"must be a string, symbol, number or #t"
+             (lambda () (arg-spec-items (ask-choice "Which" (lambda () '(("No" #f))))))))
 
 (test-case "an argument without a spec is a syntax error that says what to write"
   (check-exn #rx"each argument needs a spec"
@@ -218,7 +230,27 @@
                               (script d)))]))
   (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
   (send watchdog start 8000 #t)
-  (begin0 (thunk) (send step stop) (send watchdog stop)))
+  (dynamic-wind void thunk (lambda () (send step stop) (send watchdog stop))))
+;; Runs one script each time a dialog comes up showing a new field label: a stage outside the dialog
+;; hides it in between, too briefly for a timer to see, so the label is what tells the stages apart.
+(define (run-dialogs thunk scripts)
+  (define left scripts)
+  (define last-label (gensym))
+  (define step
+    (new timer% [interval 30]
+         [notify-callback (lambda ()
+                            (define d (dialog))
+                            (when (and d (send d is-shown?) (pair? left))
+                              (define label (send (car (send d get-children)) get-label))
+                              (unless (equal? label last-label)
+                                (set! last-label label)
+                                (define script (car left))
+                                (set! left (cdr left))
+                                (script d))))]))
+  ;; repeats, so a dialog that comes back is closed too if a regression stops the scripts
+  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
+  (send watchdog start 8000)
+  (dynamic-wind void thunk (lambda () (send step stop) (send watchdog stop))))
 (define (tf-of d) (car (send d get-children)))
 (define (lb-of d) (cadr (send d get-children)))
 (define (footer-of d) (caddr (send d get-children)))
@@ -265,3 +297,61 @@
           (send d on-subwindow-char (tf-of d) (key 'escape)))))))
   (check-equal? (ran!) '())
   (check-equal? hooks '()))
+
+(test-case "the palette's footer says what the highlighted command asks for"
+  (define footer #f)
+  (run-dialog
+   (lambda () (run-command 'command-palette))
+   (lambda (d)
+     (type! d "Zebra Quokka File")
+     (set! footer (send (footer-of d) get-label))
+     (send d on-subwindow-char (tf-of d) (key 'escape))))
+  (check-regexp-match #rx"Asks for: a matter, a whole number[.]" footer)
+  (check-equal? (ran!) '()))
+
+(test-case "a text stage: an empty Return says what is wanted; typed text answers"
+  (define problem #f)
+  (run-dialog
+   (lambda () (run-command 'args-text))
+   (lambda (d)
+     (check-equal? (send (tf-of d) get-label) "Words:")
+     (return! d)
+     (set! problem (send (footer-of d) get-label))
+     (type! d "hello there")
+     (return! d)))
+  (check-equal? problem "Type some text")
+  (check-equal? (ran!) '("hello there")))
+
+(test-case "a note stage lists the Library's notes in the field"
+  (define label #f)
+  (run-dialog
+   (lambda () (run-command 'args-note))
+   (lambda (d)
+     (set! label (send (tf-of d) get-label))
+     (send d on-subwindow-char (tf-of d) (key 'escape))))
+  (check-equal? label "Note:")
+  (check-equal? (ran!) '()))
+
+(test-case "a stage outside the dialog (the Open panel): the dialog hides, then comes back for the next"
+  (define outside-ran? #f)
+  (define (text-stage label) (make-stage #:label label #:columns #f #:typed (lambda (s) (list 'ok s))))
+  (define (stages first-answer)
+    (define n 0)
+    (lambda (v)
+      (set! n (add1 n))
+      (case n
+        [(1) (make-stage #:external (lambda ()
+                                      (set! outside-ran? (not (dialog)))   ; hidden while it runs
+                                      first-answer))]
+        [(2) (text-stage "Last:")]
+        [else #f])))
+  (define r
+    (run-dialogs (lambda () (pick-stages "Stages" (text-stage "First:") (stages "/tmp/a.txt")))
+                 (list (lambda (d) (type! d "one") (return! d))
+                       (lambda (d) (check-equal? (send (tf-of d) get-label) "Last:") (type! d "three") (return! d)))))
+  (check-equal? r '("one" "/tmp/a.txt" "three"))
+  (check-true outside-ran? "the dialog was hidden while the outside stage ran")
+  (define cancelled
+    (run-dialogs (lambda () (pick-stages "Stages" (text-stage "First:") (stages #f)))
+                 (list (lambda (d) (type! d "one") (return! d)))))
+  (check-false cancelled "a cancel outside the dialog cancels them all"))

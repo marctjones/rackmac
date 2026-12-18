@@ -296,11 +296,18 @@
 (define (the-selection) (arg-spec 'selection "Selection" "the selection" (hasheq)))
 
 ;; A choice's items now, each as pick takes it: (list label detail value).
+;; A value must be one a recording can `write` and read back, and not #f, which means cancel: the
+;; API's contract says so too, but built-in commands come here without it.
+(define (arg-value? v) (or (string? v) (symbol? v) (real? v) (eq? v #t)))
 (define (arg-spec-items s)
   (for/list ([it (in-list (or (arg-spec-option s 'items) '()))])
-    (cond [(string? it) (list it "" it)]
-          [(and (list? it) (= (length it) 2)) (list (car it) "" (cadr it))]
-          [else it])))
+    (define row (cond [(string? it) (list it "" it)]
+                      [(and (list? it) (= (length it) 2)) (list (car it) "" (cadr it))]
+                      [else it]))
+    (unless (arg-value? (caddr row))
+      (raise-arguments-error 'ask-choice "an item's value must be a string, symbol, number or #t"
+                             "prompt" (arg-spec-prompt s) "item" it))
+    row))
 
 (define (asked-spec? s) (not (eq? (arg-spec-kind s) 'selection)))
 (define (command-asked-arguments c) (filter asked-spec? (command-arguments c)))
