@@ -293,7 +293,12 @@ table document) keeps `get-start-position`, `set-position`, `insert` and the res
   5. the `mode-changed` fallbacks that put the text into the tab's `text%` when it leaves a Language
      (`basic-document.rkt`, `lang-plain-text.rkt`, `lang-table.rkt`);
   6. `new-buffer!`'s and recovery's `text%` branches, `pdf-export.rkt`'s hidden canvas for `text%` tabs;
-  7. tests: `new-text%-tab!` (`editor.rkt`, tests only).
+  7. tests: `new-text%-tab!` (`editor.rkt`, tests only);
+  8. **a Language neither registered with an engine nor claimed** (found in T2's review, 2026-12-17):
+     `tab-engine-for` (`editor.rkt`) and the claimers give the engine only to registered or exactly claimed modes, so a
+     non-code Language an extension or a test defines (a child of `text-mode` or `markdown-mode`) still opens on
+     `text%`. The inventory's test list missed `annotation-panel-test`, `toolbar-test` and `run-code-only-test` for
+     this reason (given to T2). G6 makes every Language's tabs the engine's (a child inherits its parent's engine).
 - **Mode names:** the old names are used far more (`markdown-mode` in 29 modules and 64 test or tool files,
   `text-mode` in 27 and 50; `markdown-engine-mode` in 10 and 15) and are saved by name (`toolbar-file.rkt`'s entries,
   shortcut overrides, per-Language settings). **So the engine Languages take the old names** (E1 already said so for
@@ -373,7 +378,8 @@ merges, run affected tests both ways; after it, one way.
   `markdown-engine-mode` into `markdown-mode`; each code child into its parent) and rename every use in code and
   tests (T1 and T2 left them on the engine names). Delete the "(old editor)" Languages' `text%` parts, the three
   settings and their claimers' checks, `RACKMAC_TEXT_ENGINE`, `sweep.rkt`'s `--text%` and `--engine`,
-  `new-text%-tab!`, `share-user-entries!`, `mode-user-twin`, `mode.rkt`'s `#:highlighter` slot (after #584), the
+  `new-text%-tab!`, `ui-harness.rkt`'s `render-document` (nothing calls it once T1 and T2 merge), `share-user-entries!`,
+  `mode-user-twin`, `mode.rkt`'s `#:highlighter` slot (after #584), the
   `text%` branches of `new-buffer!` and recovery, and `pdf-export.rkt`'s hidden canvas. Check what is saved by a
   removed name or key: recovery snapshots, session files, settings files holding the three settings, shortcut and
   toolbar files; an old value is ignored without an error. **A tripwire:** `buffer%`
@@ -399,7 +405,9 @@ merges, run affected tests both ways; after it, one way.
   `set-modified` over a boolean of its own (above). Every remaining tab send of a `text%` method goes through the
   seam (`buffer-selection`, `replace-range!`, `buffer-text` …). `frame.rkt`'s `context-canvas%` and `input.rkt`'s
   `text%` key path go (the engine's view and canvas host every tab); `clipboard-history` takes its history from the
-  engine's copy; `doc-text.rkt` (snips) and the tripwire go; #592 (`head-snip<%>`, `measure-lead`). **Done when**
+  engine's copy; `doc-text.rkt` (snips) and the tripwire go; #592 (`head-snip<%>`, `measure-lead`). From T2:
+  `workflow-test` sends keys to `(main-canvas)` on the start screen with no tab, and `docx-view-test`'s unreadable
+  `.docx` case expects `(main-canvas)`; both change with `context-canvas%`. **Done when**
   `buffer%` names no `text%` method, the grep by method name finds no tab send outside the tab's own API, and the
   affected tests pass; the lead then runs the full sweep. Opus.
 - **G9, the comments and the check.** Reword every comment hit the pieces above left in files they did not own,
