@@ -144,7 +144,7 @@
 
 ;; Runs op on a tab of each kind holding s with the caret (or selection) at from..to, and gives
 ;; (text caret-start caret-end) per kind, after checking that one Undo restores s.
-(define (results s from to op)
+(define (results s from to op #:kinds [kinds kinds])
   (for/list ([k (in-list kinds)])
     (define b (tab s k))
     (set-buffer-selection! from to b)
@@ -169,7 +169,7 @@
   ;; Formatted cannot hold a caret where Source can (inside a heading's `# `, on a setext underline): there it
   ;; runs from its stop, so it is compared with Source run from that stop
   (define start (formatted (list s from to)))
-  (define src* (if (equal? (cdr start) (list from to)) (car rs) (car (results s (cadr start) (caddr start) op))))
+  (define src* (if (equal? (cdr start) (list from to)) (car rs) (car (results s (cadr start) (caddr start) op #:kinds '(source)))))
   (check-equal? (cadr rs) (formatted src*) (format "~a at ~a..~a: Formatted = Source, at its stops" what from to))
   (check-equal? (caddr rs) (car rs) (format "~a at ~a..~a: engine = Source" what from to))
   (check-equal? (cadddr rs) (formatted src*) (format "~a at ~a..~a: Markdown engine = Source, at its stops" what from to))

@@ -585,13 +585,23 @@
      ;; where the text goes: the first visible character of a selection, as typing over one
      (define p (if (< from to) (let ([q (visible-after s from)]) (if (< q to) q from)) from))
      (cond
-       [(in-code? doc p) str]                                 ; into code: the characters themselves
+       [(in-code? doc (editor-state-text s) p) str]                                 ; into code: the characters themselves
        [(own-markdown str) => (lambda (md) (fit-markdown doc p md))]
        [else (escape-pasted str (line-start? s p))])]))
 
-;; Whether p is inside code: a code block's lines or a code span.
-(define (in-code? doc p)
+;; Whether p is inside code: a code block's lines or a code span. At the text's very end p is after
+;; every block, so there it is code when it ends a fence that is never closed, or an indented block's
+;; last line (not the empty line after one).
+(define (in-code? doc t p)
+  (define len (text-length t))
   (or (and (code-block-at doc p) #t)
+      (and (= p len) (> p 0)
+           (let ([cb (or (code-block-at doc (sub1 p))     ; a block ends before its own line break
+                         (and (> p 1) (char=? (text-char-ref t (sub1 p)) #\newline) (code-block-at doc (- p 2))))])
+             (and cb
+                  (if (md:code-block-fenced? cb)
+                      (let-values ([(o oe c cs) (fence-lines t cb)]) (= cs (md:block-end cb)))   ; never closed
+                      (not (char=? (text-char-ref t (sub1 p)) #\newline))))))
       (for/or ([x (in-list (styled-inlines doc p p))])
         (and (md:code-span? x) (< (md:inline-start x) p (md:inline-end x))))))
 
