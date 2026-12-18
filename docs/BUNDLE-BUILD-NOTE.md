@@ -48,7 +48,12 @@ registry into the extensions' namespace, with `namespace-attach-module-declarati
 only when the module spec is an embedded `(quote name)`. In a checkout the spec is a file and nothing changes. The
 built-in is then instantiated afresh in the extensions' registry, and again after a reload drops that namespace. The
 modules it requires that the namespace already holds as the app's instances (`rackmac/api` and the core behind it,
-attached by `make-editor-namespace`) stay the app's. The **builtins** smoke check below shows that sharing held.
+attached by `make-editor-namespace`) stay the app's. The **builtins** smoke check below shows that sharing held. The
+built-ins require nothing else under `rackmac/`: Matters takes `racket/list`, `racket/string`, `racket/file`,
+`racket/path`, `get-text-from-user` from `racket/gui/base` and `../api.rkt`; Tags takes `racket/list`, `racket/string`
+and `../api.rkt`. `racket/gui/base`, `racket/list` and `racket/string` are attached as the app's instances.
+`racket/file` and `racket/path` may get their own instances in the extensions' registry, which is harmless for
+libraries without state.
 
 ## The check now
 
@@ -113,5 +118,10 @@ The Activity log, read by the probe just after the built-ins load:
 - In a checkout the **boundary** smoke check needs `rackmac/editor` to resolve as a collection: the package is
   installed or linked, or the collection path includes the checkout, as `tests/smoke-test.rkt` sets it. Otherwise
   it fails with "collection not found" rather than the refusal.
+- "Tags listed 0 rows" alone does not tell the app's Library index from an empty second copy. Tags' panel being in
+  the app's panel registry (`find-panel`) is the evidence of sharing for Tags. Not verified: Tags' rows against a
+  Library with tags in the bundle.
+- No checkout test runs the loader's bundle path (`declare-from-app!`): only a built bundle can, and `--smoke`
+  does.
 - The `raco exe` naming scheme (`#%embedded:<lib path>:`) is Racket 9.3's `compiler/embed`, not a documented
   promise. If it changes, the **boundary** smoke check fails the build. That is the intended alarm.
