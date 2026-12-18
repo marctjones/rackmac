@@ -440,10 +440,10 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP: the structure field's checkboxes are the same in the engine's Source view (the earlier Source
+;; ENGINE GAP (#575): the structure field's checkboxes are the same in the engine's Source view (the earlier Source
 ;; view had no snips); whether the view draws them there is the owner's call.
 (gap-test-case "the Source view has no checkboxes"
-               "state-checkboxes is 4 in the engine's Source view"
+               "#575: state-checkboxes is 4 in the engine's Source view"
   (define b (open-file! (write-file! "tasks-gap.md" source)))
   (set-current-buffer! b)
   (define d (engine-document-of b))

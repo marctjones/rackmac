@@ -203,10 +203,10 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP: md-engine-styles.rkt cannot draw list and quote indents (it needs `line` decorations, F0b): there is
+;; ENGINE GAP (#575): md-engine-styles.rkt cannot draw list and quote indents (it needs `line` decorations, F0b): there is
 ;; no line-layout for Markdown yet, so a quote and a list item start at the same x as a paragraph.
 (gap-test-case "quotes and list items are indented; items hang their marker"
-               "list and quote indents: no line-layout for Markdown"
+               "#575: list and quote indents: no line-layout for Markdown"
   (define sample "The client agrees.\n\n> Quoted from the hearing.\n\n- first item that is long enough\n  to continue on a lazy line\n- second\n  - nested\n")
   (define hidden (new frame% [label "indent"]))
   (define v (new text-view% [parent hidden] [doc (make-shared-doc (md-state sample))] [font (engine-view-font)]

@@ -72,11 +72,11 @@
   (check-equal? (caddr after) (caddr before) "body text did not change")
   (check-equal? (cadr (sizes)) (cadr before) "back as it was"))
 
-;; ENGINE GAP: md-engine-styles.rkt's spec-cache (a role stack's text style) is not cleared by the
+;; ENGINE GAP (#575): md-engine-styles.rkt's spec-cache (a role stack's text style) is not cleared by the
 ;; 'document-styles-changed hook (docling-page.rkt's fx-cache is), so a note's headings keep their old size
 ;; after set-document-style! until the cache is rebuilt; the note's half of the old case fails.
 (gap-test-case "changing one entry changes it in a note, and the note and a Docling page stay the same"
-               "md-engine-styles.rkt's spec-cache survives a style-sheet change"
+               "#575: md-engine-styles.rkt's spec-cache survives a style-sheet change"
   (define before (sizes))
   (set-document-style! 'heading-1 #:size 2.0)
   (define after (sizes))
