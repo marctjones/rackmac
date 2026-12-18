@@ -409,14 +409,17 @@
        ;; ends with the break), and a line break there: inside a span they would end its first half or start its second
        ;; (`**a **`, `** b**`, showing the stars). They go after the closing delimiters, before the break,
        ;; where they show nothing (not after the opening ones, where four would make code).
-       ;; the kept blanks from the caret on, in direction dir, stepping over hidden markup (an inner span's
-       ;; delimiter) but not out of the outermost span's content: their positions, in the text's order
+       ;; the kept blanks from the caret on, in direction dir, stepping over the deleted selection and
+       ;; hidden markup (an inner span's delimiter) but not out of the outermost span's content: their
+       ;; positions, in the text's order
        (define (old-blanks dir in0 in1)
          (let loop ([p at] [acc '()])
            (define q (if (< dir 0) (sub1 p) p))
-           (cond [(not (and (<= in0 q) (< q in1) (< q len) (not (hash-ref del q #f)))) (if (< dir 0) acc (reverse acc))]
-                 [(span-at q) (loop (+ p dir) acc)]
+           (cond [(not (and (<= in0 q) (< q in1) (< q len))) (if (< dir 0) acc (reverse acc))]
+                 [(hash-ref del q #f) (loop (+ p dir) acc)]      ; the selection replaced: on past it
+                 ;; a blank even when hidden: a hard break's spaces go with its line break
                  [(or (blank? (ch q)) (char=? (ch q) #\newline)) (loop (+ p dir) (cons q acc))]
+                 [(span-at q) (loop (+ p dir) acc)]
                  [else (if (< dir 0) acc (reverse acc))])))
        (define edge-blanks
          (if (null? around)

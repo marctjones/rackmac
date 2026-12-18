@@ -804,3 +804,19 @@
 (test-case "`_` made `*` escapes literal stars in the whole paragraph, not only the lines read"
   (define r (deleted "2 *3 y\nmore\nx _c_ d\n" 13 14))
   (check-equal? r "2 \\*3 y\nmore\nx*c* d\n"))
+
+;; ---- the fourth review --------------------------------------------------------------------------------
+
+(test-case "a break pasted over a selection inside a span: the space after the selection goes outside too"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define (copy-code!) (define c (md-view "```\ncode\nmore\n```\n")) (send c set-selection! 4 10) (send c copy!))
+     (define (over note from to fill!)
+       (fill!) (define v (md-view note)) (send v set-selection! from to) (send v paste!) (text v))
+     (check-equal? (over "x **a bc d** y\n" 6 8 (lambda () (other-app! "Note.\n\n"))) "x **a Note.** \n\n**d** y\n")
+     (for ([c (list (list "x **a bc d** y\n" 6 8 (lambda () (other-app! "\n\n")))
+                    (list "x **a bc d** y\n" 6 8 copy-code!)
+                    (list "x **a bc d** y\n" 4 5 copy-code!)
+                    (list "x **a  \nb** d\n" 5 5 (lambda () (other-app! "Note.\n\n"))))])   ; a hard break there
+       (define r (apply over c))
+       (check-false (regexp-match? #rx"[*]" (shown r)) (format "~s ~a-~a: ~s shows ~s" (car c) (cadr c) (caddr c) r (shown r)))))))
