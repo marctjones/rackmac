@@ -6,6 +6,11 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, K0 merged; K, E-b, E-c running (2026-12-17, owner's yes; `main` at `6c9820a`, not pushed):** K0 swept
+  alone 190 of 190 (log gate), review clean; `app.rkt` keeps `md-fold` and `spell` for their live commands. K's
+  session (`local_c84c892c…`, Opus) is on its probe cut (`c8d48ba`, the lead sweeps it for K's work list) and then K
+  proper; E-b (`local_c65748e0…`) and E-c (`local_4c9944ab…`), Sonnet, empty their rows in place from K0. Each reports
+  to the lead. Before K merges: the owner's 15-minute live check (#577).
 - **Wave 3, stage 1 merged (2026-12-17, owner's yes; `main` at `e7d90a2`, not pushed):** T1 (`667d2f6`), #584
   (`fcd6dac`) and T2 (`e7d90a2`) are in; their sessions are archived, branches and worktrees gone. Also in: generated
   Markdown tabs are styled from the start (`5ad5e38`, the `'document-attached` hook) and two tests that passed only
