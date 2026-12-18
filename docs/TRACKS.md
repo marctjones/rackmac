@@ -6,11 +6,12 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
-- **After wave 3 (planned 2026-12-18, not started): `docs/PLAN-2026-12-18-BEYOND-EMACS.md`.** Five waves that make
-  built-in features ordinary extensions, give commands arguments and wraps, and state the layers in a test. Wave 4
-  (LINT, BACKLOG, CONTRACT-LIST, SEL-MODEL: new files and `rackmac-text/` only) may run beside U, R, G9; waves 5 to 8
-  start after them. Before wave 7's briefs, check which `md-engine-*` files the hide-markup session changed (the plan
-  was written at `a80a82c`, before it started). Owner's questions in its §6; nothing starts without the owner's yes.
+- **Beyond Emacs, wave 4 built (2026-12-18, owner's start): `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9.** SEL-MODEL
+  merged (`509efde`). LINT (R2 = 36), BACKLOG (R1 = 56, stacked on LINT) and CONTRACT-LIST (R3 = 58) are reviewed on
+  their branches and **merge just after R** (the lead's call, §6). Waves 5 to 8 start from the `main` that has R's
+  names; its next lead folds BACKLOG's three MD-1 gaps into the plan and writes wave 5's and ARGS's briefs meanwhile.
+  Before wave 7's briefs, check which `md-engine-*` files the hide-markup session changed. Owner's open questions:
+  its §6; nothing merges without the owner's yes.
 - **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),
   `a80a82c` (undo across Language switches, K's gaps; 195/195; pushed), `6323df6` (Markdown formatting gaps; all three
   swept together 195/195). Running: **Formatted view hides all markup** (`local_aab5594e…`, from `wave3/gaps-all`; the

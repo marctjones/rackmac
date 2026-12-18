@@ -139,6 +139,17 @@ under about 300 changed lines, **M** one full session, **L** one session with a 
 After MD-3, DESIGN.md principle 4 is true for the kind of document this product is for. `.docx` and Docling stay
 core document providers (§7).
 
+**Found by BACKLOG's first run (2026-12-18; `docs/EXTENSION-API-BACKLOG.md` on its branch): MD-1 as written is
+blocked by three gaps no row names.** The lead folds them into the rows before any wave 7 brief:
+1. **The text library.** `md-engine-inline` takes 17 identifiers from `text-lib.rkt` (decorations, state fields,
+   change mapping); 15 feature modules take 72. Nothing of `rackmac-text/` is public. Proposed: VIEW-API's list gains
+   that vocabulary, under contracts, or a twin of MD-LIB for the text model.
+2. **`md-links.rkt`** (`link-target-at`, `resolve-link`) is in no row. Proposed: MD-LIB's module.
+3. **`state-source-view?`** (in `md-engine-styles.rkt`, MD-3's) is used by `md-engine-inline` and `md-engine-folds`.
+   Proposed: VIEW-API makes it a public state read.
+Also, MD-LIB must cover the 36 identifiers `md-engine-inline` takes from `markdown-lib.rkt`, and R1 is 56, not the
+"15 of 33" in §2 (that was the narrower count of modules requiring `editor`, `frame` or `buffer`).
+
 ### Wave 8: on the surface, and closing (pieces side by side unless noted)
 
 | Piece | What | Owns | Done when | Size, model | Needs |
@@ -186,6 +197,15 @@ the rest about two weeks of sessions, not counting the owner's live checks.
 | **A command belongs to the view it started in** | `current-buffer` is dynamic state every package must save and restore | A global and a placeholder tab (`editor.rkt:123`) | CONTEXT |
 
 ## 6. Questions for the owner
+
+**Decided (2026-12-18):**
+- **Question 1, wave 4's part: yes.** The owner started wave 4 beside U, R and G9. The rest of question 1 (where
+  waves 5 to 8 rank against Focus, the chrome's remaining steps and #577-#592) is open; it matters once R merges.
+- **The lead's call in §3: the two lint tests merge just after R**, not before. Merged first, R's renames would turn
+  allow-list entries into new violations and R would have to edit wave 4's files. After R, the lead rebases LINT,
+  BACKLOG and CONTRACT-LIST on R's names, regenerates their lists, and one sweep covers them. SEL-MODEL needed
+  neither and merged at once (`509efde`).
+- Questions 2 to 8 do not touch wave 4 and stay open.
 
 1. **May this plan start, may wave 4 run beside U, R and G9, and where does it rank?** Recommended: yes for wave 4
    (new files and `rackmac-text/`; the lead times the two lint tests around R, §3), and the rest when wave 3 is
@@ -260,3 +280,29 @@ and drawing, §8), `docs/PRODUCT.md` (its "programming power" section read), PLA
 Not checked: R3's and R4's counts one by one (wave 4's tests produce them); whether `rackmac-text/` already has
 part of SEL-MODEL; whether any session other than those in TRACKS edits `rackmac-text/`; what the
 `md-hide-markup` worktree owns; anything inside `Rackmac.app`; launch time. No test was run for this plan.
+
+## 9. Status and next steps (wave 4's lead, 2026-12-18)
+
+**Wave 4 is built; one piece is merged.** Each branch was reviewed and its check rerun by the lead.
+
+| Piece | Branch, commit | Result | Merge |
+|---|---|---|---|
+| SEL-MODEL | `claude/wave4-sel-model-92cd63`, `4801c72` | `rackmac-text/tests` 51/51; every test file compiles | **merged, `509efde`** |
+| LINT | `claude/wave4-lint-e6bf2c`, `8c0d52d` | 9/9; **R2 = 36** (MOVE 13, MD-1 4, MD-2 1, MD-3 8, no piece 10); adds a `shell` layer (`editor`, `buffer`, `input` …) between engine and formats | just after R |
+| BACKLOG | `claude/wave4-backlog-65dde9`, `5f6352d` (stacked on LINT) | `racket tools/api-backlog.rkt`: **R1 = 56** (Markdown 21, Docling 18, Word 8, Languages 9); 745 private identifiers, 170 of them core | just after R, with LINT |
+| CONTRACT-LIST | `claude/wave4-contract-list-043758`, `633d9c0` | 3/3; **R3 = 58** named + 44 from `racket/class`; `pick`, `bind-key!`, `register-mode!` … are macros over bare functions | just after R |
+
+Each branch's As-built note is in its own row of §4 and arrives with its merge. The four rows are adjacent lines, so
+each merge after the first conflicts on the table: keep both sides' rows. LINT's 10 "no piece" entries (`.docx`
+reaching `frame` and `picker`, `document.rkt` reaching `theme` and `input`) go to CONTRACTS' or DOCS' list in wave 8,
+or to a new row, when LINT merges.
+
+**Next, in order (the next lead):**
+1. **Before R merges:** fold §4's three BACKLOG gaps into VIEW-API's and MD-LIB's rows; write the briefs for wave 5
+   (MOVE, BUNDLE, BUDGET) and wave 6's ARGS, as PLAN-2026-12-13's "The briefs" do; ask the owner the open part of
+   question 1 (the order against Focus and the chrome), and questions 4 to 6, which ARGS and CURSORS need.
+2. **When R merges:** rebase LINT (and BACKLOG on it) and CONTRACT-LIST on `main`; regenerate the allow-list and the
+   bare list; re-run BACKLOG and commit its doc; one sweep; the owner's yes; merge.
+3. **Then:** MOVE alone (it rewrites requires, as U did), then BUNDLE and BUDGET side by side; ARGS in parallel with
+   wave 5 if its files do not overlap (ARGS owns `command.rkt`, `picker.rkt`, `ui/palette.rkt`).
+Wave 3's U, R and G9 are the wave 3 lead's (TRACKS "Start here"); this plan waits on them and does not run them.
