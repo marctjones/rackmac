@@ -1219,7 +1219,8 @@
               (case by
                 ;; to the line's text start: after its hidden prefix (`## `, `- `), as Home goes
                 [(word line) (define p (if (eq? by 'word) (visible-word-boundary s c -1) (stop (line-start c) 1)))
-                             (when (< p c) (delete-range! p c))]
+                             ;; nothing that shows there (hidden markup at the note's start): nothing
+                             (when (and (< p c) (for/or ([q (in-range p c)]) (not (hidden-at s q)))) (delete-range! p c))]
                 [else
                  (define q (move-char L c -1))       ; a fold goes whole
                  (cond
@@ -1236,7 +1237,8 @@
              [(selected?) (delete-selection!)]
              [(< c len)
               (cond
-                [(eq? by 'word) (define p (visible-word-boundary s c 1)) (when (> p c) (delete-range! c p))]
+                [(eq? by 'word) (define p (visible-word-boundary s c 1))
+                                (when (and (> p c) (for/or ([q (in-range c p)]) (not (hidden-at s q)))) (delete-range! c p))]
                 [else
                  (define q (move-char L c 1))
                  (cond

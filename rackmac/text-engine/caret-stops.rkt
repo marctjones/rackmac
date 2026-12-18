@@ -88,7 +88,7 @@
        (define-values (a b) (hidden-cluster s p))
        (cond
          [(not a) p]
-         [(line-start? s a) (prefix-end s b)]
+         [(line-start? s a) (line-text-start s b)]
          [else a])])))
 
 ;; A caret after a change: moved only when strictly inside a cluster (or on a skip line), by
@@ -100,15 +100,21 @@
   (define-values (a b) (hidden-cluster s p))
   (cond
     [(and (not edited?) (state-skip-line? s p)) (let ([q (caret-stop s p 1)]) (and (not (= q p)) q))]
-    [(and a (< a p b)) (if (line-start? s a) (prefix-end s b) a)]
+    [(and a (< a p b)) (if (line-start? s a) (line-text-start s b) a)]
     ;; a caret before a line's hidden prefix (at the line's very start): after it, as typing there
     ;; would go before the `## ` or the `- ` and undo the block
-    [(and caret? (not edited?) a (= p a) (< a b) (line-start? s a)) (prefix-end s b)]
+    [(and caret? (not edited?) a (= p a) (< a b) (line-start? s a) (not (= (line-text-start s b) p))) (line-text-start s b)]
     ;; just after a line's hidden prefix, before a task's checkbox: past the box
     [(and caret? (not edited?) a (= p b) (< a b) (line-start? s a) (> (prefix-end s b) p)) (prefix-end s b)]
     ;; between a task's checkbox and the hidden space after it
     [(and caret? (not edited?) a (= p a) (< a b) (box-before s a) (line-start? s a)) b]
     [else #f]))
+
+;; Where a line's text starts after its hidden run [a, b) at the line's start: past the block prefix and
+;; a task's checkbox (prefix-end), but before an escape's `\` that ends the run (`\- 2026`, `- \- b`, an
+;; escape put there so the line stays text): typed text after the `\` would show it.
+(define (line-text-start s b)
+  (if (and (> b 0) (char=? (char-at s (sub1 b)) #\\)) (sub1 b) (prefix-end s b)))
 
 ;; A task's checkbox ends at p: a three-character replace `[?]` right after hidden text. Its start,
 ;; or #f. (An image or other replace after a list marker is not one: the caret may stop before it.)

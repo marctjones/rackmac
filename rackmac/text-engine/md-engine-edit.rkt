@@ -41,6 +41,34 @@
 
 ;; ---- the spans the parse gives --------------------------------------------------------------------
 
+;; What is near an edit, without walking the whole note: the items of an ordered sequence (a note's
+;; top-level blocks, a paragraph's inlines) that meet [from, to], found by binary search over a vector
+;; made once per parse.
+(define seq-index (make-weak-hasheq))         ; document or leaf block -> vector of its items
+(define (meeting key items start end from to)
+  (define v (or (hash-ref seq-index key #f)
+                (let ([v (list->vector (items))]) (hash-set! seq-index key v) v)))
+  (define n (vector-length v))
+  ;; the first item that ends at or after from
+  (define i0 (let loop ([a 0] [b n])
+               (if (< a b)
+                   (let ([m (quotient (+ a b) 2)])
+                     (if (< (end (vector-ref v m)) from) (loop (add1 m) b) (loop a m)))
+                   a)))
+  (for/list ([i (in-range i0 n)] #:break (> (start (vector-ref v i)) to)) (vector-ref v i)))
+(define (top-blocks-meeting doc from to)
+  (meeting doc (lambda () (md:document-children doc)) md:block-start md:block-end from to))
+(define (inlines-meeting b from to)           ; b: a paragraph or a heading
+  (meeting b (lambda () (md:block-inlines b)) md:inline-start md:inline-end from to))
+
+;; hidden-spans over [from, to], given only the top-level blocks there: the same spans, without a walk of
+;; every block in the note. #:prefix-only? leaves out top-level paragraphs, which have no prefix (a long
+;; paragraph is then not walked to find a line's prefix).
+(define (near-hidden-spans doc from to #:prefix-only? [prefix-only? #f])
+  (define bs (top-blocks-meeting doc from to))
+  (hidden-spans (struct-copy md:document doc [children (if prefix-only? (filter (lambda (b) (not (md:paragraph? b))) bs) bs)])
+                from to))
+
 ;; The inline nodes that have markup of their own, over [from, to): a list of nodes.
 (define (styled-inlines doc from to)
   (define acc '())
@@ -57,8 +85,8 @@
   (define (walk-block b)
     (when (meets? (md:block-start b) (md:block-end b))
       (cond
-        [(or (md:paragraph? b) (md:heading? b)) (for-each walk-inline (md:block-inlines b))]
-        [(md:document? b) (for-each walk-block (md:document-children b))]
+        [(or (md:paragraph? b) (md:heading? b)) (for-each walk-inline (inlines-meeting b from to))]
+        [(md:document? b) (for-each walk-block (top-blocks-meeting b from to))]
         [(md:block-quote? b) (for-each walk-block (md:block-quote-children b))]
         [(md:list-block? b) (for-each walk-block (md:list-block-children b))]
         [(md:list-item? b) (for-each walk-block (md:list-item-children b))]
@@ -69,12 +97,13 @@
 ;; The hidden spans of the line holding p, from hidden-spans: (vector from to kind size).
 (define (line-spans doc t p)
   (define ln (text-offset->line t p))
-  (hidden-spans doc (text-line->offset t ln) (text-line-end t ln)))
+  (near-hidden-spans doc (text-line->offset t ln) (text-line-end t ln)))
 
 ;; The end of the line's block prefix: its hidden 'prefix spans and checkboxes from the line's start,
 ;; as far as they meet. ls when it has none.
 (define (prefix-end s doc t ls)
-  (define spans (line-spans doc t ls))
+  (define spans (let ([ln (text-offset->line t ls)])
+                  (near-hidden-spans doc (text-line->offset t ln) (text-line-end t ln) #:prefix-only? #t)))
   (let loop ([p ls])
     (define sp (for/first ([v (in-list spans)] #:when (and (= (vector-ref v 0) p) (eq? (vector-ref v 2) 'prefix))) v))
     (define box (and (not sp) (checkbox-at s p)))
@@ -146,12 +175,16 @@
   (define del (make-hasheqv))                ; position -> #t
   (define (del! a b) (for ([i (in-range (max 0 a) (min len b))]) (hash-set! del i #t)))
   (define (ch p) (text-char-ref t p))
-  (define nodes (styled-inlines doc from to))
+  ;; the styled spans of the lines read (from the line before: an inner span of `***a***` that ends
+  ;; before a deleted space joins, below), and those meeting the deletion
+  (define wide (styled-inlines doc (text-line->offset t (max 1 (sub1 (text-offset->line t from))))
+                               (text-line-end t (text-offset->line t (min to len)))))
+  (define nodes (filter (lambda (x) (and (<= (md:inline-start x) to) (>= (md:inline-end x) from))) wide))
   ;; what is hidden there, read once from the parse (not a decoration lookup per character)
   ;; (from the line before: its hard break may go, below)
   (define lo (text-line->offset t (max 1 (sub1 (text-offset->line t (apply min from (map md:inline-start nodes)))))))
   (define hi (text-line-end t (text-offset->line t (min len (apply max to (map md:inline-end nodes))))))
-  (define spans (list->vector (hidden-spans doc lo hi)))
+  (define spans (list->vector (near-hidden-spans doc lo hi)))
   (define (span-at p)                         ; the hidden span over p, or #f
     (let loop ([a 0] [b (vector-length spans)])
       (and (< a b)
@@ -172,7 +205,9 @@
       [else (void)]))
   ;; a fenced code block the selection holds only part of keeps its fence lines and the line breaks
   ;; around them: without its opening or closing fence the rest of the note would be code
-  (define keep (fence-keep doc t from to))
+  (define keep (if (for/or ([v (in-vector spans)]) (eq? (vector-ref v 2) 'line))   ; a fence near: else none
+                   (fence-keep doc t from to)
+                   '()))
   (define (unkeep!) (for ([p (in-list keep)]) (hash-remove! del p)))
   (unkeep!)
   ;; a deleted line break takes the next line's prefix (the lines join); a line deleted from its
@@ -224,8 +259,9 @@
     (let ([m (if (positive? (hash-count del)) (apply min (hash-keys del)) from)])
       (if (and typed (for/or ([k (in-list keep)]) (and (<= from k) (< k m)))) from m)))
   (define typing? (and typed (positive? (string-length typed))))
-  ;; a paragraph break typed into a span splits the span (below); an emptied span never keeps one
-  (define split? (and typing? (regexp-match? #px"\n[ \t]*\n" typed)))
+  ;; a paragraph break or a code fence typed into a span splits the span (below); an emptied span
+  ;; never keeps one
+  (define split? (and typing? (regexp-match? split-rx typed)))
   (define (holds-typed? x) (and typing? (not split?) (< (md:inline-start x) at (md:inline-end x))))
   ;; a span whose visible characters are all deleted goes whole, its delimiters too (one pass: an
   ;; inner span's visible characters are its outer span's, so no deletion here changes another's test)
@@ -311,13 +347,11 @@
     (for ([p (in-range (- b (string-length c)) b)] #:unless (hash-ref del p #f)) (hash-set! del p #t) (hash-set! rep p "*"))
     (unless escaped-stars?
       (set! escaped-stars? #t)
-      (define code (for/list ([y (in-list (styled-inlines doc lo hi))]
-                              #:when (or (md:code-span? y) (and (md:link? y) (eq? (md:link-kind y) 'literal))))
-                     (cons (md:inline-start y) (md:inline-end y))))
-      (for ([p (in-range lo (min hi len))]
-            #:when (and (char=? (ch p) #\*) (not (span-at p)) (not (hash-ref del p #f))
-                        (not (and (> p 0) (char=? (ch (sub1 p)) #\\) (span-at (sub1 p))))
-                        (not (for/or ([r (in-list code)]) (<= (car r) p (sub1 (cdr r)))))))
+      ;; only in the paragraph's own text: never code, an autolink, a wiki link's target or HTML
+      (for* ([r (in-list (paragraph-text doc a lo hi))]
+             [p (in-range (max lo (car r)) (min hi len (cdr r)))]
+             #:when (and (char=? (ch p) #\*) (not (span-at p)) (not (hash-ref del p #f))
+                         (not (and (> p 0) (char=? (ch (sub1 p)) #\\) (span-at (sub1 p))))))
         (escape! p))))
   (define (underscores? x) (let-values ([(o c) (node-delimiters t x)]) (regexp-match? #rx"^_+$" o)))
   ;; what goes where the text was typed. A paragraph break in it, inside a span, closes the span
@@ -328,13 +362,22 @@
       [(not typing?) ""]
       [(not split?) (list->string (for/list ([c (in-string typed)] [i (in-naturals)] #:unless (hash-ref typed-out i #f)) c))]
       [else
-       (define breaks (regexp-match-positions* #px"\n[ \t]*(?=\n)" typed))
+       ;; the stretch that leaves the span: from the first paragraph break or fence line (with the
+       ;; line break before it) to the last (with the line break after it)
+       (define n (string-length typed))
+       (define (nl? i) (and (<= 0 i) (< i n) (char=? (string-ref typed i) #\newline)))
+       (define breaks
+         (append (for/list ([m (in-list (regexp-match-positions* #px"\n[ \t]*(?=\n)" typed))])
+                   (cons (car m) (cdr m)))
+                 (for/list ([m (in-list (regexp-match-positions* fence-line-rx typed))])
+                   (cons (if (nl? (sub1 (car m))) (sub1 (car m)) (car m))
+                         (if (nl? (cdr m)) (cdr m) (sub1 (cdr m)))))))
        (define (non-blank-edge str from dir)   ; the paragraph break's edge, its spaces taken in
          (let loop ([i from]) (if (and (if (< dir 0) (> i 0) (< i (string-length str)))
                                        (typed-blank? (string-ref str (if (< dir 0) (sub1 i) i))))
                                   (loop (+ i dir)) i)))
-       (define j0 (non-blank-edge typed (car (car breaks)) -1))
-       (define j1 (non-blank-edge typed (add1 (cdr (last breaks))) 1))
+       (define j0 (non-blank-edge typed (apply min (map car breaks)) -1))
+       (define j1 (non-blank-edge typed (min n (add1 (apply max (map cdr breaks)))) 1))
        (define (kept-visible? lo hi) (for/or ([p (in-range lo hi)]) (and (not (hash-ref del p #f)) (not (span-at p)) (not (blank? (ch p))))))
        (define around (sort (filter (lambda (x) (and (< (md:inline-start x) at (md:inline-end x)) (not (hash-ref del (md:inline-start x) #f))))
                                     nodes)
@@ -392,7 +435,7 @@
   ;; `**a**`) ends before the deleted space
   (define joinable
     (filter (lambda (x) (and (or (md:emph? x) (md:strong? x) (md:strike? x)) (not (hash-ref del (md:inline-start x) #f))))
-            (if (null? edged) '() (styled-inlines doc lo hi))))   ; none meets the deletion: none can join
+            (if (null? edged) '() wide)))   ; none meets the deletion: none can join
   (let loop ()
     (define pair
       (for*/first ([x (in-list joinable)] #:unless (or (hash-ref joined x #f) (hash-ref del (md:inline-start x) #f))
@@ -540,13 +583,41 @@
                 (range bs (min len (add1 oe)))
                 (if (< cs be) (range (max 0 (sub1 cs)) be) '())
                 (if (newline-at? be) (list be) '()))]))))
+;; Typed text that leaves a span it goes into: a paragraph break, or a code fence line.
+(define fence-line-rx #px"(?m:^[ \t]*(?:```|~~~)[^\n]*)")
+(define split-rx #px"\n[ \t]*\n|(?m:^[ \t]*(?:```|~~~))")
+
+;; The plain text of the paragraph or heading holding p, over [from, to]: a list of (cons from to), its
+;; text nodes, also inside emphasis and a link's text, never code, an autolink, a wiki link or HTML.
+(define (paragraph-text doc p from to)
+  (define blk
+    (let walk ([b doc])
+      (and (<= (md:block-start b) p) (<= p (md:block-end b))
+           (cond [(or (md:paragraph? b) (md:heading? b)) b]
+                 [(md:document? b) (ormap walk (top-blocks-meeting b p p))]
+                 [(md:block-quote? b) (ormap walk (md:block-quote-children b))]
+                 [(md:list-block? b) (ormap walk (md:list-block-children b))]
+                 [(md:list-item? b) (ormap walk (md:list-item-children b))]
+                 [else #f]))))
+  (if blk
+      (let collect ([xs (inlines-meeting blk from to)])
+        (append*
+         (for/list ([x (in-list xs)])
+           (cond [(md:text? x) (list (cons (md:inline-start x) (md:inline-end x)))]
+                 [(md:emph? x) (collect (md:emph-children x))]
+                 [(md:strong? x) (collect (md:strong-children x))]
+                 [(md:strike? x) (collect (md:strike-children x))]
+                 [(and (md:link? x) (not (memq (md:link-kind x) '(literal autolink)))) (collect (md:link-children x))]
+                 [else '()]))))
+      '()))
+
 ;; The fenced code blocks meeting [from, to].
 (define (fenced-blocks doc from to)
   (let walk ([b doc])
     (cond
       [(not (and (<= (md:block-start b) to) (>= (md:block-end b) from))) '()]
       [(md:code-block? b) (if (md:code-block-fenced? b) (list b) '())]
-      [(md:document? b) (append-map walk (md:document-children b))]
+      [(md:document? b) (append-map walk (top-blocks-meeting b from to))]
       [(md:block-quote? b) (append-map walk (md:block-quote-children b))]
       [(md:list-block? b) (append-map walk (md:list-block-children b))]
       [(md:list-item? b) (append-map walk (md:list-item-children b))]
@@ -643,9 +714,18 @@
     [(and (= from to) (or (zero? (string-length str))
                           (and (= (string-length str) 1) (not (char-whitespace? (string-ref str 0))))))
      #f]
+    ;; at a caret with no hidden markup next to it, nothing to split: the view's own insert (a space or
+    ;; Enter in plain text costs the same in a note of any length)
+    [(and (= from to) (not (regexp-match? split-rx str)) (not (hidden-near? s from))) #f]
     [else
      (define-values (es caret) (visible-deletion s doc from to from #:typed str))
      (cons es caret)]))
+
+;; Whether hidden text touches p (a span's delimiters, an escape, a line's prefix): the caret may be at
+;; a styled word's edge. One decoration lookup, not a walk of the note.
+(define (hidden-near? s p)
+  (define-values (a b) (hidden-cluster s p))
+  (and a #t))
 
 ;; ---- what shows: Find and Copy ------------------------------------------------------------------
 
@@ -657,7 +737,7 @@
   (and doc
        (let* ([t (editor-state-text s)]
               [src (text-ref-string t from to)]
-              [spans (hidden-spans doc from to)]
+              [spans (near-hidden-spans doc from to)]
               [o (open-output-string)])
          (define idx
            (let loop ([p from] [sp spans] [acc '()])
@@ -694,7 +774,7 @@
     (and (<= (md:block-start b) p) (< p (md:block-end b))
          (cond
            [(md:code-block? b) b]
-           [(md:document? b) (ormap walk (md:document-children b))]
+           [(md:document? b) (ormap walk (top-blocks-meeting b p p))]
            [(md:block-quote? b) (ormap walk (md:block-quote-children b))]
            [(md:list-block? b) (ormap walk (md:list-block-children b))]
            [(md:list-item? b) (ormap walk (md:list-item-children b))]

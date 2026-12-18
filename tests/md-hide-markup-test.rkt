@@ -727,3 +727,44 @@
 
 (test-case "a line's first word deleted after leading spaces: still not a block"
   (check-equal? (formatting (deleted "  x - y\n" 2 4)) '()))
+
+;; ---- the second review (HM2-review-2.md) --------------------------------------------------------------
+
+(test-case "Rackmac's own code block pasted into or over a styled word leaves the span first"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define (copy-code!)
+       (define c (md-view "```\ncode\nmore\n```\n"))
+       (send c set-selection! 4 10) (send c copy!))         ; "code\nm", copied as a code block
+     (copy-code!)
+     (define v (md-view "x **bold** y\n\nnext *it*\n"))
+     (send v set-selection! 4 8) (send v paste!)           ; over "bold"
+     (check-equal? (text v) "x \n```\ncode\nm\n```\n y\n\nnext *it*\n")
+     (copy-code!)
+     (define w (md-view "x **bold** y\n"))
+     (at! w 6) (send w paste!)                              ; bo|ld
+     (check-equal? (text w) "x **bo**\n```\ncode\nm\n```\n**ld** y\n"))))
+
+(test-case "an escaped line start: Home goes before the hidden `\\`, so typing shows no backslash"
+  (define v (md-view "Revenue - 2026\n"))
+  (send v set-selection! 0 8) (key! v #\backspace)          ; "\\- 2026"
+  (key! v 'home) (type! v "N")
+  (check-equal? (shown (text v)) "N- 2026\n")
+  (define w (md-view "- a - b\n"))
+  (send w set-selection! 2 4) (key! w #\backspace)          ; "- \\- b"
+  (key! w 'home) (type! w "N")
+  (check-equal? (shown (text w)) "N- b\n" "after a bullet's prefix, still before the `\\`"))
+
+(test-case "`_` made `*` escapes only literal stars in the paragraph's own text"
+  (check-equal? (deleted "    a*b\nx _c_ d\n" 9 10) "    a*b\nx*c* d\n" "code on the line before: untouched")
+  (check-equal? (deleted "[[a*b]] x _c_ d\n" 9 10) "[[a*b]] x*c* d\n" "a wiki link's target: untouched")
+  (check-equal? (deleted "<https://x.y/a*b> x _c_ d\n" 19 20) "<https://x.y/a*b> x*c* d\n" "an autolink: untouched")
+  (check-equal? (deleted "2*3 _c_ d\n" 3 4) "2\\*3*c* d\n" "plain text: escaped (item 8)"))
+
+(test-case "Option-Backspace and Option-Delete at the note's edges delete no markup"
+  (define v (md-view "**b** x\n"))
+  (at! v 2) (key! v #\backspace #:by 'word)
+  (check-equal? (text v) "**b** x\n")
+  (define w (md-view "x **b**"))                           ; the note's very end
+  (at! w 5) (key! w #\rubout #:by 'word)
+  (check-equal? (text w) "x **b**"))
