@@ -22,7 +22,7 @@
 (require racket/list racket/string syntax/location (for-syntax racket/base)
          "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
-         mode-display-name mode-chain mode-keymaps mode-local mode-codec
+         mode-display-name mode-chain mode-keymaps set-mode-engine-resolver! mode-local mode-codec
          mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind
          share-user-entries! mode-user-twin)
 
@@ -118,13 +118,35 @@
 (define (share-user-entries! name old) (hash-set! user-twins name old))
 (define (mode-user-twin name) (hash-ref user-twins name #f))
 
+;; Which engine Language a tab of a Language opens in, as editor.rkt's tab-engine-for answers (a
+;; registration first, then a claim, then the ancestors'), and which engine Language claims a name
+;; alone (buffer.rkt's claimed-engine-mode): (name -> name or #f) each. lang-engines.rkt sets them,
+;; since this module cannot require those.
+(define engine-of (lambda (name) #f))
+(define claimed-by (lambda (name) #f))
+(define (set-mode-engine-resolver! tab-engine claimed) (set! engine-of tab-engine) (set! claimed-by claimed))
+
+;; A Language with no codec of its own (an extension's child of markdown-mode or of a code Language)
+;; runs on the engine Language its nearest claimed ancestor opens as (buffer.rkt's tab-codec), so it
+;; takes that engine Language's keys too: its keymap and the person's keymap for it, just above the
+;; ancestor it replaces and below the child's own (wave 3, K's gap). A Language with a codec (an engine
+;; Language itself) is as before: text-mode, Markdown's old parent, does not bring plain text's.
 (define (mode-keymaps name)
-  (append*
-   (for/list ([m (in-list (mode-chain name))])
-     (define twin (mode-user-twin (mode-name m)))
-     (filter values (list (hash-ref user-keymaps (mode-name m) #f)
-                          (and twin (hash-ref user-keymaps twin #f))
-                          (mode-keymap m))))))
+  (define chain (mode-chain name))
+  (define (own m)
+    (define twin (mode-user-twin (mode-name m)))
+    (filter values (list (hash-ref user-keymaps (mode-name m) #f)
+                         (and twin (hash-ref user-keymaps twin #f))
+                         (mode-keymap m))))
+  (define e (and (pair? chain) (not (mode-codec (car chain))) (engine-of name)))
+  (define e-mode (and e (not (memq e (map mode-name chain))) (find-mode e)))
+  ;; the ancestor the engine Language replaces: the nearest that something claims
+  (define at (and e-mode (for/first ([m (in-list chain)] #:when (claimed-by (mode-name m))) m)))
+  (remove-duplicates
+   (append (append* (for/list ([m (in-list chain)])
+                      (if (and e-mode (eq? m at)) (append (own e-mode) (own m)) (own m))))
+           (if (and e-mode (not at)) (own e-mode) '()))
+   eq?))
 
 ;; The value from the most specific mode that sets `var`, even when that value is #f
 ;; (a child of text-mode can turn wrapping off).
