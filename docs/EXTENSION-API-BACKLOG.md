@@ -1,9 +1,11 @@
 # Extension API backlog
 
 What the feature modules outside `ext/` take from private core modules, found by `tools/api-backlog.rkt`
-(piece BACKLOG of wave 4, `docs/PLAN-2026-12-18-BEYOND-EMACS.md`). This is **the run on branch
-`claude/wave4-backlog-65dde9`, cut from LINT's `8c0d52d`, on 2026-12-18**, not a run on `main`: wave 3's U (deletes
-modules) and R (renames them) have not merged, so the numbers move when they do. Re-run after each:
+(piece BACKLOG of wave 4, `docs/PLAN-2026-12-18-BEYOND-EMACS.md`). This is **the run on `main` after
+wave 3's U and R (`373aecd`, 2026-12-18)**, re-run by the lead when wave 4 was rebased onto it. The first run, on
+the branch before U and R, gave R1 = 56; U's deletions (`md-checkbox`, `md-front-matter`, `md-strike`, `md-style`)
+took it to 52, and R's rename moved a few identifiers between modules (the run below). Both top-10 tables and the MD-1
+section read the same in both runs. Re-run after any piece that moves modules:
 
 ```bash
 racket tools/api-backlog.rkt             # R1, the counts, the tables, the two top 10s
@@ -16,14 +18,14 @@ when compiled. It exits 1, and says so in the header, if a module would not expa
 
 ## R1 and the totals
 
-**R1 = 56** feature modules outside `ext/` (the plan's R1 patterns: `md-*`, `docling-*`, `docx-*`, `lang-*`,
-`text-engine/md-engine-*`; no module in `ext/` and no public module `lang/*`): Markdown **21**, Docling 18, Word 8,
-Languages 9. The plan's target for Markdown is 0. 9 of the 56 are GUI-free modules headed "Pure (no GUI)" (`md-outline`,
+**R1 = 52** feature modules outside `ext/` (the plan's R1 patterns: `md-*`, `docling-*`, `docx-*`, `lang-*`,
+`text-engine/md-engine-*`; no module in `ext/` and no public module `lang/*`): Markdown **17**, Docling 18, Word 8,
+Languages 9. The plan's target for Markdown is 0. 9 of the 52 are GUI-free modules headed "Pure (no GUI)" (`md-outline`,
 `md-table-model`, the `docling/` model); MD-LIB makes the Markdown ones public and they then stop counting.
 
-**65** feature modules outside `ext/` in all: R1's 56 and 9 more that LINT's table calls file formats (`doc-style`, `strike`,
-`table-codec`, `table-document`, `table-view`, and the engine's `code-*` and `csv-structure`). 54 of the 65 take at
-least one identifier from a private module of `rackmac/`; 54 take one that `api.rkt` does not export.
+**60** feature modules outside `ext/` in all: R1's 52 and 8 more that LINT's table calls file formats (`doc-style`,
+`table-codec`, `table-document`, `table-view`, and the engine's `code-*` and `csv-structure`). 53 of the 60 take at
+least one identifier from a private module of `rackmac/`; 53 take one that `api.rkt` does not export.
 
 **804** distinct private identifiers are taken. **59** are already on `api.rkt` (`add-hook!`, `define-command`,
 `current-buffer`, `setting-ref` ...); the other **745** are the backlog. They split three ways, and only the first is the
@@ -31,7 +33,7 @@ shell's work:
 
 | class | identifiers | feature modules | what it is |
 |---|---|---|---|
-| **core** | 170 | 40 | the shell, engine, pure core and services: `view.rkt`, `view-kinds.rkt`, `engine-extensions.rkt`, `ui/gfx.rkt`, `ui/tokens.rkt`, `keymap.rkt`, `recovery.rkt` ... |
+| **core** | 170 | 39 | the shell, engine, pure core and services: `view.rkt`, `view-kinds.rkt`, `engine-extensions.rkt`, `ui/gfx.rkt`, `ui/tokens.rkt`, `keymap.rkt`, `recovery.rkt` ... |
 | **library** | 222 | 25 | the shims `text-lib.rkt`, `markdown-lib.rkt`, `docx-lib.rkt`: `rackmac-text/`, `rackmac-markdown/`, `rackmac-docx/` under another name. MD-LIB's question, and a larger one than the plan says (below) |
 | **family** | 353 | 39 | another feature module (`docling/model.rkt`, `md-doc.rkt`, `docx-document.rkt` ...). It moves with the feature, so it is no API unless a firm's extension would want it too |
 
@@ -110,12 +112,11 @@ Identifiers a macro adds (what `define-command` expands to) are not the feature'
 Not seen:
 - **Method sends**: `(send d current-view)`, `(send view get-doc)`. The classes' interfaces (`engine-document%`, the view) are API too, and not in these tables.
 - `lazy-require` and `dynamic-require` (run-time requires, as in `tools/layers.rkt`), and submodules (a `test` module's needs are not the feature's).
-- A require kept only for its effect takes no identifier: 24 such require edges in 20 modules are listed by `--modules` as "requires, takes none" (a registration at instantiation, or a macro's require, or a use the walker missed).
+- A require kept only for its effect takes no identifier: 20 such require edges in 17 modules are listed by `--modules` as "requires, takes none" (a registration at instantiation, or a macro's require, or a use the walker missed).
 
 ## Where the plan turned out different
 
-- R1's "today" is 56, not "15 of 33": that was the narrower count (modules that require `editor`, `frame` or `buffer`). Counted here by pattern: the `docling/` directory (8 modules, 7 of them pure) counts, so do `text-engine/docling-*` (3) and the three emptied modules U deletes (`md-checkbox`, `md-front-matter`, `md-strike`), which U's merge takes off.
-- The BACKLOG row says "the run on `main`"; this one is on the branch above, for the reason in the first paragraph.
+- R1's "today" is 56, not "15 of 33": that was the narrower count (modules that require `editor`, `frame` or `buffer`). Counted here by pattern: the `docling/` directory (8 modules, 7 of them pure) counts, so do `text-engine/docling-*` (3) and the emptied modules U deleted (`md-checkbox`, `md-front-matter`, `md-strike`, `md-style`), which U's merge took off: 52 now.
 - MD-1's "needs" (VIEW-API, MD-LIB, BUNDLE) leave out the three gaps above.
 
 ## The run
@@ -126,16 +127,16 @@ Not seen:
 API backlog: what the feature modules outside ext/ take from modules an extension may not require
 (private = a module of rackmac/ other than api.rkt and lang/*; checked 2026-12-18)
 
-R1 = 56   feature modules outside ext/ in R1's patterns: md-*, docling-*, docx-*, lang-*, text-engine/md-engine-*
+R1 = 52   feature modules outside ext/ in R1's patterns: md-*, docling-*, docx-*, lang-*, text-engine/md-engine-*
           (9 of those are GUI-free modules headed "Pure (no GUI)"; MD-LIB makes the Markdown libraries public and they stop counting)
-          by family: Markdown 21 (md-*, md-engine-*; the plan's target for it is 0), Docling 18, Word 8, Languages 9 (lang-*)
-Feature modules not under ext/: 65   (R1's 56, and 9 more that the layer table counts as file formats: tables, strike, doc-style, code-*, csv-structure)
-  54 of them take at least one private identifier; 54 take one that api.rkt does not export
+          by family: Markdown 17 (md-*, md-engine-*; the plan's target for it is 0), Docling 18, Word 8, Languages 9 (lang-*)
+Feature modules not under ext/: 60   (R1's 52, and 8 more that the layer table counts as file formats: tables, strike, doc-style, code-*, csv-structure)
+  53 of them take at least one private identifier; 53 take one that api.rkt does not export
   804 distinct private identifiers are taken, 745 of them not on api.rkt (the backlog), 59 already on it
 
 The backlog, by what the identifier belongs to:
     ids  mods    class   what
-    170    40     core   the shell, engine, pure core and services: the API backlog proper
+    170    39     core   the shell, engine, pure core and services: the API backlog proper
     222    25  library   libraries and their shims: MD-LIB's question
     353    39   family   another feature module: moves with the feature
 
@@ -173,23 +174,10 @@ rackmac/text-engine/view-kinds.rkt   [engine; 11 identifiers; used by 6 feature 
    2: text-style
    1: line-layout line-layout/px line-style register-gutter-kind! register-page-look! register-widget-kind! style-font text-style-color
 
-rackmac/buffer.rkt   [shell; 5 identifiers; used by 5 feature modules]
-   2: set-engine-claimer!
-   1: claimed-engine-mode large-file-threshold old-name? set-plain-text-claimer!
-
 rackmac/command.rkt   [pure; 5 identifiers; used by 5 feature modules]
    3: run-command/safe
    2: register-command!
    1: command-checked command-checked? command-menu-label
-
-rackmac/editor.rkt   [shell; 3 identifiers; used by 5 feature modules]
-   3: register-tab-engine!
-   2: tab-engine-for
-   1: current-document
-
-rackmac/mode.rkt   [pure; 9 identifiers; used by 5 feature modules]
-   2: mode-chain mode-name share-user-entries!
-   1: all-modes find-mode mode-display-name mode-local mode-role set-mode-engine-resolver!
 
 rackmac/text-engine/engine-extensions.rkt   [engine; 1 identifiers; used by 5 feature modules]
    5: register-engine-extension!
@@ -199,9 +187,22 @@ rackmac/text-engine/structure.rkt   [engine; 12 identifiers; used by 5 feature m
    2: structure-last-report structure-report-detail
    1: full-structure-report structure-field structure-provider-effect structure-provider-transaction structure-reparse-transaction structure-report structure-report-ranges structure-tree
 
+rackmac/buffer.rkt   [shell; 4 identifiers; used by 4 feature modules]
+   2: set-engine-claimer!
+   1: large-file-threshold old-name? set-plain-text-claimer!
+
+rackmac/editor.rkt   [shell; 3 identifiers; used by 4 feature modules]
+   3: register-tab-engine!
+   1: current-document tab-engine-for
+
 rackmac/frame.rkt   [features; 3 identifiers; used by 4 feature modules]
    2: register-menu-group-scope! register-menu-scope!
    1: register-submenu!
+
+rackmac/mode.rkt   [pure; 8 identifiers; used by 4 feature modules]
+   3: text-codec
+   2: mode-chain mode-name
+   1: all-modes find-mode mode-display-name mode-local mode-role
 
 rackmac/platform.rkt   [pure; 2 identifiers; used by 4 feature modules]
    4: mac?
@@ -241,9 +242,15 @@ rackmac/document.rkt   [pure; 2 identifiers; used by 2 feature modules]
 rackmac/input.rkt   [shell; 1 identifiers; used by 2 feature modules]
    2: event->key
 
+rackmac/modes.rkt   [shell; 2 identifiers; used by 2 feature modules]
+   1: code-keymap markdown-key-pairs
+
 rackmac/table/ops.rkt   [pure; 7 identifiers; used by 2 feature modules]
    2: natural-compare
    1: apply-op! op:delete-columns op:delete-rows op:insert-columns op:insert-rows op:sort-rows
+
+rackmac/ui/layout.rkt   [pure; 3 identifiers; used by 2 feature modules]
+   1: bar-border bar-spacing prose-measure
 
 rackmac/highlight.rkt   [features; 1 identifiers; used by 1 feature modules]
    1: racket-token-key
@@ -253,9 +260,6 @@ rackmac/library/recents.rkt   [features; 3 identifiers; used by 1 feature module
 
 rackmac/library/wiki-ui.rkt   [features; 1 identifiers; used by 1 feature modules]
    1: follow-wiki!
-
-rackmac/modes.rkt   [shell; 1 identifiers; used by 1 feature modules]
-   1: markdown-key-pairs
 
 rackmac/pollen-detect.rkt   [features; 3 identifiers; used by 1 feature modules]
    1: pollen-available? pollen-install-command reset-pollen!
@@ -284,9 +288,6 @@ rackmac/text-engine/spell-marks.rkt   [engine; 1 identifiers; used by 1 feature 
 rackmac/ui/controls/main.rkt   [features; 3 identifiers; used by 1 feature modules]
     defined in: rackmac/ui/controls/bar.rkt, rackmac/ui/controls/look.rkt, rackmac/ui/controls/simple.rkt
    1: bar-label-control% button-control% focus-margin
-
-rackmac/ui/layout.rkt   [pure; 2 identifiers; used by 1 feature modules]
-   1: bar-border bar-spacing
 
 LIBRARIES: taken from a library's shim in rackmac/ (text-lib, markdown-lib, docx-lib)
 
@@ -342,7 +343,7 @@ rackmac/docling/structure.rkt   [pure; 15 identifiers; used by 4 feature modules
    1: entries-places entry-place list-bulleted list-numbered merge-entry mergeable? move-entry paragraph-types relabel-entry renumber-list set-layer-entry split-entry
 
 rackmac/lang-plain-text.rkt   [features; 6 identifiers; used by 4 feature modules]
-   3: engine-new-tab! register-engine-mode!
+   3: engine-new-tab! register-engine-language!
    2: engine-load! engine-restore! engine-save
    1: move-into-engine!
 
@@ -500,7 +501,7 @@ TOP 10 of the CORE (without the libraries and the features' own modules)
    9.  4 feature modules  shared-doc-state   (from rackmac/text-engine/view.rkt)
   10.  4 feature modules  draw-text!   (from rackmac/ui/gfx.rkt)
 
-REQUIRED BUT NO IDENTIFIER TAKEN: 24 require edges of 20 feature modules to a private module that none of their identifiers comes from
+REQUIRED BUT NO IDENTIFIER TAKEN: 20 require edges of 17 feature modules to a private module that none of their identifiers comes from
   (a require kept for its effect, such as a registration when the module is instantiated; or one a macro adds; or a use the
    walker missed, a method send such as (send d current-view) for one. `--modules` lists them.)
 ```
