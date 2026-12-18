@@ -380,6 +380,11 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      `toolbar-file`). WRAP edits three places in `commands.rkt`, so batch 1 (the 12) may run beside WRAP if it
      needs no `command.rkt` change. Batch 2 (the 5) follows WRAP's merge. Both batches shrink the lint's allow-list;
      the second to merge resolves those adjacent lines.
+   - **The lead's tools (from wave 5's lead):** sweeps run in the detached worktree
+     `/Users/marc/Documents/GitHub/rackmac-sweep-stage0` (`raco make -j 4` on everything, then
+     `racket tools/sweep.rkt --log <dir> tests/*-test.rkt`; a LOG result fails). §4's rows sit on adjacent lines
+     and conflict at merge; `resolve-rows.py` in the notes folder resolves a diff3 conflict by keeping each side's
+     own row.
 
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`)
 
@@ -576,6 +581,11 @@ Owner's standing rules that touch these pieces:
        quits or the same wrap is given again. `api.rkt`'s comment says so. No `unwrap-command!`.
     8. **Recording** is unchanged. The step stores the asked values as `fill-arguments` gave them, not what a wrap
        passed to `next`. A replay runs the wraps again. This goes in the As-built note's limits.
+       - **Where wraps run in `run-command*`:** inside the body, under `inside-command?` and, when recording,
+         `inside-recorded-command?`. So asking and `before-command` come before any wrap; a wrap's own
+         `run-command` calls are nested ones, not recorded and not recent, as a body's are today; and a cancel a wrap
+         raises (or lets through) is a nested cancel, after which the outermost `run-command` still runs
+         `after-command`.
   - **Do:**
     - The trampoline, in `define-command`'s expansion. A nullary command still expands to a nullary function.
     - `wrap-command!` in `command.rkt` (still pure): `(wrap-command!* name proc #:priority #:name #:site)`, the
