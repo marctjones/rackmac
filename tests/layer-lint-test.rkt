@@ -24,7 +24,8 @@
 ;;          three upward requires of editor.rkt go.
 ;;   MD-1   wave 7: md-engine-inline.rkt and md-links-open.rkt become an extension.
 ;;   MD-2   wave 7: md-format.rkt and the other Markdown commands become an extension.
-;;   MD-3   wave 7: md-engine-folds, md-engine-styles, md-engine-view, md-view become an extension.
+;;   MD-3   wave 7: md-engine-folds, md-engine-styles, md-engine-view, md-view become an extension (and
+;;          md-engine-edit, the Formatted view's editing: no wave 7 row names it; HM2 put it here).
 ;;   NONE   no piece of the plan removes it (a gap in the plan: the lead decides).
 (define allowed
   '(;; --- file-format code in text-engine/ ---------------------------------------------------------
@@ -35,6 +36,7 @@
     ("rackmac/text-engine/docling-document.rkt" placement MOVE)
     ("rackmac/text-engine/docling-kinds.rkt"    placement MOVE)
     ("rackmac/text-engine/docling-page.rkt"     placement MOVE)
+    ("rackmac/text-engine/md-engine-edit.rkt"   placement MD-3)   ; HM2: the Formatted view's editing, beside its styles
     ("rackmac/text-engine/md-engine-folds.rkt"  placement MD-3)
     ("rackmac/text-engine/md-engine-inline.rkt" placement MD-1)
     ("rackmac/text-engine/md-engine-styles.rkt" placement MD-3)
@@ -47,6 +49,7 @@
     ("rackmac/text-engine/document.rkt"      "rackmac/input.rkt"                         NONE)
     ;; --- the engine core requires file-format code that sits beside it ----------------------------
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-inline.rkt"  MD-1)
+    ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-edit.rkt"    MD-3)
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-folds.rkt"   MD-3)
     ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-styles.rkt"  MD-3)
     ;; --- format code in text-engine/ requires other formats (gone when it moves) -------------------
