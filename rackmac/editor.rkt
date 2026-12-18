@@ -3,6 +3,7 @@
 ;; Activity log (Emacs: *Messages*), plus small text helpers that user code can call.
 (require racket/class racket/list racket/string racket/path racket/runtime-path
          "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt"
+         (only-in "document.rkt" text-model<%>)
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
 (provide current-buffer set-current-buffer! current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
@@ -89,16 +90,15 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define mode (send b get-mode))
-             (unless (mode-codec mode)
-               (define e (tab-engine-for mode))
-               (when (and e (not (eq? (car e) mode)))
-                 (send b set-mode! (car e))))))
+             (when (old-name? mode)
+               (send b set-mode! (car (tab-engine-for mode))))))
 
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])
   (define b (make-tab! name))
   (define engine (tab-engine-for mode))
-  (send b set-mode! (car engine))
+  ;; an old name becomes its engine Language; another (an extension's) keeps itself on its parent's engine
+  (send b set-mode! (if (or (old-name? mode) (not (tab-codec mode))) (car engine) mode))
   ((cdr engine) b text)
   (send b set-shown! shown?)
   (run-hook 'buffers-changed)
@@ -276,18 +276,27 @@
   (send mb set-shown! #t)
   (set-current-buffer! mb))
 
-;; Errors from hooks, commands and the init file land in the Activity log and the echo area.
+;; Errors from hooks, commands and the init file land in the Activity log and the echo area. Writing
+;; the log is an edit, which runs hooks; an error raised by one of those goes to stderr, not back into
+;; the log (else a listener that fails on every edit logs forever).
+(define reporting? (make-parameter #f))
 (error-reporter
  (lambda (who e)
-   (message "~a: ~a" who (if (exn? e) (exn-message e) e))))
+   (define s (if (exn? e) (exn-message e) e))
+   (if (reporting?)
+       (eprintf "~a: ~a\n" who s)
+       (parameterize ([reporting? #t]) (message "~a: ~a" who s)))))
 
 ;; ---- helpers for scripts --------------------------------------------------
 
 ;; buffer-string is position-aligned (find reports offsets into it); selection-string is the
-;; selection as the file holds it (#292). Both read the tab's document (buffer-caret.rkt).
-(define (buffer-string [b (current-buffer)])
-  (if (text-model-document b) (buffer-text b) (send (buffer-document b) document-text)))
+;; selection as the file holds it (#292). Each takes a tab or a document (Find passes
+;; current-document) and reads the document.
+(define (document-of x) (if (is-a? x buffer%) (buffer-document x) x))
+(define (buffer-string [b (current-buffer)]) (send (document-of b) document-text))
 (define (selection-string [b (current-buffer)])
-  (define sel (buffer-selection-or-false b))
-  (if sel (buffer-text b (car sel) (cdr sel)) ""))
+  (define d (document-of b))
+  (if (is-a? d text-model<%>)
+      (let ([sel (send d text-selection)]) (send d document-text (car sel) (cdr sel)))
+      (send d document-text (send d get-start-position) (send d get-end-position))))
 (define (buffer-modified? [b (current-buffer)]) (send b is-modified?))

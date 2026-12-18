@@ -372,7 +372,7 @@
     (define p (cadr s))
     (define c (caddr s))
     (make-annotation #:id (car s)
-                     #:anchor (make-anchor b (cons (add1 (paragraph-start b p)) (paragraph-end b p)))
+                     #:anchor (make-anchor (buffer-document b) (cons (add1 (paragraph-start b p)) (paragraph-end b p)))
                      #:author (or (comment-author c) "")
                      #:time (iso->seconds (comment-time c))
                      #:text (comment-text c))))

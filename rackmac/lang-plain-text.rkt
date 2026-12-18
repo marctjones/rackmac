@@ -9,7 +9,7 @@
 ;; selection and the modified state to a document of the new Language's kind (move-into-engine!).
 (require racket/class
          "mode.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
-         (only-in "buffer.rkt" set-plain-text-claimer!)
+         (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
@@ -107,11 +107,13 @@
 (add-hook! 'mode-changed
            (lambda (b)
              (define mode (send b get-mode))
-             (define want (hash-ref engine-modes mode #f))
+             ;; the kind of the engine Language the tab's Language opens as (its own, or its parent's);
+             ;; an old name is skipped: editor.rkt's listener has already moved the tab off it
+             (define e (and (not (old-name? mode)) (tab-engine-for mode)))
+             (define want (and e (or (hash-ref engine-modes mode #f) (hash-ref engine-modes (car e) #f))))
              (define d (engine-document-of b))
              (when (and want d (not (send b loading-file?))
-                        (not (eq? (get-field kind d) want))
-                        (let ([e (tab-engine-for mode)]) (and e (eq? (car e) mode))))
+                        (not (eq? (get-field kind d) want)))
                (move-into-engine! b (send d document-text)
                                   #:selection (send d text-selection)
                                   #:modified? (send d is-modified?)))))

@@ -4,7 +4,7 @@
 (require racket/class racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt")
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-mode
-         (struct-out exn:fail:cannot-open))
+         old-name? tab-codec (struct-out exn:fail:cannot-open))
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
 ;; or #f to keep text-mode: (path -> mode name or #f). The new engine's Language sets it while its
@@ -27,6 +27,17 @@
 ;; child of text-mode) opens as its nearest ancestor does (entry point 8, wave 3).
 (define (claimed-engine-mode/ancestors path mode0)
   (for/or ([m (in-list (mode-chain mode0))]) (claimed-engine-mode path (mode-name m))))
+;; An old name (text-mode, markdown-mode, a code Language's pre-engine name): an engine claims it as
+;; another Language, which a tab of it becomes (the old names stay as hidden parents, wave 3).
+(define (old-name? mode)
+  (define e (claimed-engine-mode #f mode))
+  (and e (not (eq? e mode)) #t))
+;; The codec a tab of Language mode loads and saves through: its own, or else the one of the engine
+;; Language its nearest claimed ancestor opens as. So an extension's child of text-mode stays itself
+;; (its kind, keys and settings) and holds its parent's engine document (entry point 8, wave 3).
+(define (tab-codec mode)
+  (or (mode-codec mode)
+      (let ([e (claimed-engine-mode/ancestors #f mode)]) (and e (mode-codec e)))))
 
 ;; Raised by load-path! for a file Rackmac cannot show (a binary file): open-file! closes the tab it
 ;; made and says so; nothing shows the file's bytes (the owner's answer, wave 3).
@@ -101,14 +112,14 @@
     ;; ---- the file, backups, read-only (DESIGN.md §1, Shared foundations) --
     ;; What Save and Save As write: the Language's codec makes the bytes from its document.
     (define/public (file-bytes)
-      (define c (mode-codec major))
+      (define c (tab-codec major))
       (unless c (error 'file-bytes "~a: the Language ~a has no codec, so there is nothing to save" buf-name major))
       ((codec-save c) this))
     ;; What a backup holds and how it comes back: the bytes the codec's save half makes, restored
     ;; through its load half.
     (define/public (backup-contents) (file-bytes))
     (define/public (restore-backup! contents)
-      (define c (mode-codec major))
+      (define c (tab-codec major))
       (unless c (error 'restore-backup! "~a: the Language ~a has no codec to restore a backup through" buf-name major))
       ((codec-load c) this (if (bytes? contents) contents (string->bytes/utf-8 contents))))
 
@@ -122,8 +133,12 @@
     ;; ---- modified: the document owns it (Fable §2.1) ------------------------
     ;; The tab asks its document; the document tells the tab when it changes, and the tab runs
     ;; 'buffer-modified-changed (the tab's dot, the title, Save's state).
-    (define/public (is-modified?) (let ([d (document)]) (and d (send d is-modified?) #t)))
-    (define/public (set-modified m) (let ([d (document)]) (when d (send d set-modified m))))
+    ;; a document a model owns may keep no modified flag (an extension's): it reads as unmodified
+    (define (keeps-modified? d) (and d (object-method-arity-includes? d 'is-modified? 0)))
+    (define/public (is-modified?) (let ([d (document)]) (and (keeps-modified? d) (send d is-modified?) #t)))
+    (define/public (set-modified m)
+      (let ([d (document)]) (when (and (keeps-modified? d) (object-method-arity-includes? d 'set-modified 1))
+                              (send d set-modified m))))
     (define/public (modified-changed!) (run-hook 'buffer-modified-changed this))
 
     ;; ---- files -----------------------------------------------------------
@@ -147,13 +162,14 @@
         (raise (exn:fail:cannot-open
                 (format "Rackmac can't open “~a”: it is not a text file Rackmac can show." (file-name-string p))
                 (current-continuation-marks))))
+      ;; an old name becomes the engine Language that claims it; any other Language stays itself
       (define taken (and (not c)
-                         (let ([m (claimed-engine-mode/ancestors p mode0)])
-                           (and m (mode-codec m) m))))
-      (unless (or c taken)
-        (error 'load-path! "no Language with a codec takes ~a (~a)" p mode0))
+                         (let ([m (claimed-engine-mode p mode0)])
+                           (and m (not (eq? m mode0)) (mode-codec m) m))))
       (define mode (or taken mode0))
-      (define c* (or c (mode-codec taken)))
+      (define c* (or c (tab-codec mode)))
+      (unless c*
+        (error 'load-path! "no Language with a codec takes ~a (~a)" p mode0))
       (local-set! 'encoding enc)
       (local-set! 'eol eol)
       (local-set! 'file-note note)

@@ -22,7 +22,7 @@
          "engine-test-language.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! register-decoration-set! set-buffer-decorations!)
-         (only-in "../rackmac/buffer-caret.rkt" buffer-text)
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
          (only-in "../rackmac/lang-engines.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
@@ -158,10 +158,11 @@
 
 ;; ---- items 3 and 4: document<%>, the edit version, anchors ----------------------------------
 
-(test-case "buffer% is a document<%>"
+(test-case "a tab's document is a document<%> (the tab itself is not one)"
   (define b (new-buffer! "d"))
-  (check-true (is-a? b document<%>))
-  (check-not-exn (lambda () (send b take-focus!)) "no canvas: nothing to focus, no error"))
+  (check-true (is-a? (buffer-document b) document<%>))
+  (check-false (is-a? b document<%>))
+  (check-not-exn (lambda () (send (buffer-document b) take-focus!)) "no canvas: nothing to focus, no error"))
 
 (test-case "every edit bumps the version; an edit since an anchor was made makes it stale"
   (define b (new-buffer! "v"))
@@ -181,10 +182,10 @@
 
 ;; ---- item 7: read-only with a reason, sub/superscript, author-name -----------
 
-(test-case "a binary file opens read-only, and says why"
+(test-case "a binary file is not loaded: the tab says Rackmac can't open it (the owner's answer, wave 3)"
   (define b (new-buffer! "bin"))
-  (send b load-path! (write-file "blob.dat" (bytes 1 2 0 3 4)))
-  (check-true (string? (send b read-only-reason))))
+  (check-exn #rx"can't open" (lambda () (send b load-path! (write-file "blob.dat" (bytes 1 2 0 3 4)))))
+  (check-false (send b get-path) "the tab does not take the file"))
 
 (test-case "read-only with a reason refuses edits; clearing it lets them through"
   (define b (new-buffer! "ro" #:text "fixed"))

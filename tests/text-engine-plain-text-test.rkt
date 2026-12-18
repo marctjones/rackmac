@@ -73,14 +73,13 @@
   (send d set-modified #f)
   (kill-buffer! b))
 
-(test-case "only plain text is taken: Markdown, code and binary files keep their Languages"
+(test-case "only plain text is taken: Markdown keeps its Language; a binary file opens no tab"
   (define md (open! (write-file! "note.md" "# Title\n")))
   (check-eq? (send md get-mode) 'markdown-engine-mode "plain text's claimer leaves it; Markdown's own claims it")
   (kill-buffer! md)
-  (define bin (open! (write-file! "data.txt" (bytes 0 1 2 3 255 0))))
-  (check-eq? (send bin get-mode) 'text-mode "a binary file keeps the Language it had before the engine")
-  (check-true (and (send bin read-only-reason) #t))
-  (kill-buffer! bin))
+  (define p (write-file! "data.txt" (bytes 0 1 2 3 255 0)))
+  (open-file! p)
+  (check-false (find-buffer-by-path (simplify-path (path->complete-path p))) "no tab for a file Rackmac can't show"))
 
 ;; ---- editing, saving, reopening --------------------------------------------------------------
 

@@ -23,12 +23,11 @@
   (send b save-to! f)
   (check-equal? (file->bytes f) #"caf\351\r\n!"))
 
-(test-case "a binary file opens read-only and cannot be saved"
+(test-case "a binary file opens no tab, so nothing can save over it"
   (define f (build-path dir "blob.bin"))
   (call-with-output-file f (lambda (o) (write-bytes #"\0\1\2abc" o)))
-  (define b (open-file! f))
-  (check-true (string? (send b read-only-reason)))
-  (check-exn exn:fail:rackmac-encoding? (lambda () (send b save-to! f)))
+  (open-file! f)
+  (check-false (find-buffer-by-path (simplify-path f)) "Rackmac says it can't open it")
   (check-equal? (file->bytes f) #"\0\1\2abc" "file untouched"))
 
 (test-case "opening a path that does not exist yet still picks its Language"

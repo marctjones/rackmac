@@ -85,7 +85,7 @@
 
 (test-case "a tab whose document a model owns is refused, and asked by capability"
   (define b (text-tab "derived"))
-  (check-true (document-supports? b 'text))
+  (check-true (document-supports? (buffer-document b) 'text) "the tab's engine document is text")
   (define model (new (class object% (super-new))))
   (check-false (document-supports? model 'text) "no document-capabilities method: no capabilities")
   (attach-document! b model)
