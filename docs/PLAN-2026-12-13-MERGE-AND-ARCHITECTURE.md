@@ -351,8 +351,8 @@ grep -rnE 'text%|editor-canvas%|snip%|style-delta%|style-list%' rackmac --includ
 grep -rnE -e '--text%|RACKMAC_TEXT_ENGINE' --include='*.rkt' tools rackmac                  # prints nothing
 racket tools/sweep.rkt --log <dir>                                                          # every file passes, no LOG (#540 aside)
 ```
-Comments that explain history are reworded too (strict zero) unless the owner allows them (question 2 below).
-`docs/` keeps its history.
+**Code only** (the owner's answer 2): a comment that explains history may name `text%`, so the first command's hits
+must all be comments; G9's lint test checks code with comments stripped. `docs/` keeps its history.
 
 **The order.** {#584, T1, T2, L0} → K0 → {K, E-b, E-c} → {U, R, G9}. Three stages after the tests, each one sweep and
 one owner's yes (K0 may merge alone, a fourth). Inside a stage the pieces own different files.
@@ -369,7 +369,7 @@ one owner's yes (K0 may merge alone, a fourth). Inside a stage the pieces own di
 | 3 | **E-c** | Spell, Find, marks, colors emptied in place | `spell.rkt`, `spell-engine.rkt`, `spell-checker.rkt`, `find-highlight.rkt`, `extension-marks.rkt`, `ui/find-bar.rkt`, `highlight.rkt`, `headings.rkt`, `outline-structure.rkt`, `text-engine/structure.rkt`, their tests | Sonnet |
 | 4 | **U** | Unlink: `git rm` the emptied modules, move survivors to honest names, drop dead exports and require lines | the emptied modules and every require line | Sonnet |
 | 4 | **R** | The rename: the engine Languages take the old names, by a re-runnable script; `share-user-entries!`, `mode-user-twin`, the twin tables, "(old editor)" labels go | `mode.rkt`, `modes.rkt`, `lang-*.rkt`, `publish-settings.rkt`, `toolbar.rkt`, the scripted edit everywhere | Opus |
-| 4 | **G9** | The lint test, the comments, the done check | `tests/textpct-lint-test.rkt` (new), comment hits left | Sonnet |
+| 4 | **G9** | The lint test (code only) and the done check | `tests/textpct-lint-test.rkt` (new) | Sonnet |
 
 **The briefs.** Each piece follows "The briefs" above (compile line, affected tests only, never the full sweep,
 As-built note in its row here, no merge or push) and asks the lead before editing a file outside its row. Each
@@ -424,7 +424,7 @@ one way** (`racket tools/sweep.rkt --log <own dir> <files>`), and a LOG result i
   4. **Entry points 1-10 closed:** Docling's `give-back-text!` and the table's `show-as-text!` attach a plain-text
      engine document; the `mode-changed` fallbacks (`basic-document`, `lang-plain-text`, `lang-table`) move the text
      into the new Language's engine document (T1's skipped Save-As-to-`.md` case then passes); a Language neither
-     registered nor claimed opens as its parent does on the engine; binary files as the owner decides (question 1);
+     registered nor claimed opens as its parent does on the engine; a binary file opens no tab and says Rackmac can't open it (the owner's answer 1);
      the Scratch Pad's starter text through `#:text`; the three settings, their claimers' checks,
      `RACKMAC_TEXT_ENGINE`, `new-text%-tab!`, `ui-harness.rkt`'s `render-document`, `mode.rkt`'s `#:highlighter` slot.
   5. **The old names between K and R** stay as hidden parents with no behaviour: choosing one resolves to its engine
@@ -437,7 +437,8 @@ one way** (`racket tools/sweep.rkt --log <own dir> <files>`), and a LOG result i
   7. Check what is saved under a removed key (recovery snapshots, session files, settings files with the three
      settings): an old value is ignored without an error.
   **Done when** `buffer%` is `(class object% …)` and implements no `text%` method; on the trial merge of K, E-b and E-c
-  the sweep passes with no LOG; the probe list is empty. Ask the lead before editing a file in E-b's or E-c's row.
+  the sweep passes with no LOG; the probe list is empty. **Before K merges, the owner's 15-minute live check (#577)**
+  in the real app, which the lead arranges. Ask the lead before editing a file in E-b's or E-c's row.
 - **E-b, Markdown's old editor emptied.** Sonnet. From K0. Delete in place the `text%` halves of `md-style`, `md-view`,
   `md-view-commands`, `md-links`, `md-toolbar`, `md-format` (including every old-name check that guards one, such as
   `md-format.rkt:276`), and empty `md-fold`, `md-front-matter`, `md-checkbox`, `strike`, `md-strike`. **Keep every export
@@ -460,26 +461,31 @@ one way** (`racket tools/sweep.rkt --log <own dir> <files>`), and a LOG result i
   or claimer it should not), labels without "(old editor)", `share-user-entries!`, `mode-user-twin`,
   `publish-setting`'s use of it, the twin tables. Saved names (`toolbar-file.rkt`, shortcuts, per-Language settings)
   then need no migration. **Done when** no `*-engine-mode` name is left and the affected tests pass.
-- **G9, the lint test and the check.** Sonnet. `tests/textpct-lint-test.rkt`: the first two done commands, plus no
-  `send` of a `text%` method name that no surviving class defines (in the spirit of `platform-lint-test`). Reword the
-  comments left (unless the owner allows history comments), mark the Wave G map done, run the done commands, report.
+- **G9, the lint test and the check.** Sonnet. `tests/textpct-lint-test.rkt`: on each module's code with comments
+  stripped (read it as syntax), no `text%`, `editor-canvas%`, `snip%`, `style-delta%`, `style-list%`, `--text%` or
+  `RACKMAC_TEXT_ENGINE`, and no `send` of a `text%` method name that no surviving class defines (in the spirit of
+  `platform-lint-test`). No comment rewording (the owner's answer 2). Mark the Wave G map done, run the done commands,
+  report.
 
 **Engine work placed (Fable §2, the lead's order).**
 - **#563, range removal in decoration sets:** may run beside stage 3 as its own piece (`rackmac-text/rangeset.rkt`,
   `decorations.rkt`, one line per caller: `md-engine-styles`, `md-engine-inline`, `line-decorations`, `spell-marks`,
   `docling-page`, `md-engine-folds`, `layout`; none in K's, E-b's or E-c's row). `8d0f113` did the code worker only.
 - **#562, style runs** (`layout.rkt:236-243`, confirmed): after G; with it #585 and the 5 MB code keystroke.
-- **#583, `text-offset->line`:** not reproduced by Fable (0.9 to 3.1 µs a call at 5.6 MB); a comment on the issue
-  waits for the owner's yes (posting). Measure inside the colorer, then close.
+- **#583, `text-offset->line`:** not reproduced by Fable (0.9 to 3.1 µs a call at 5.6 MB); said on the issue
+  (2026-12-17, the owner's yes). Measure inside the colorer, then close.
 - **#590:** small (`state.rkt:65-74` has an unused map slot); after G.
-- **Per-view state for splits, edit groups, one background-job mechanism:** wait (question 4).
+- **Per-view state for splits:** not in wave 3 (the owner's answer 4). **Edit groups, one background-job mechanism:** wait.
 
-**Questions for the owner (before any piece after T2 starts).**
-1. A binary file, after the cut: a read-only plain-text page of its bytes, as today, or a message that Rackmac does
-   not open it?
-2. Strict zero for `text%` in comments (a piece's worth of rewording), or allow comments that explain history?
-3. A 15-minute live check of the engine in the real app (#577) before K merges?
-4. Do splits justify the per-view rework (#585-#587), or are they used too little?
+**The owner's answers (2026-12-17, "Yes" to the lead's recommendations).**
+1. **A binary file, after the cut, opens no tab:** a message says Rackmac can't open it (no read-only page of its
+   bytes). K does it.
+2. **Comments that explain history may keep `text%`.** Done means no `text%` in code; G9 is the permanent lint test,
+   on code only, and no rewording piece.
+3. **A 15-minute live check in the real app (#577) before K merges:** the lead asks the owner when K is ready.
+4. **No per-view rework now:** #585-#587 stay later polish, outside wave 3.
+Also approved and done: the #583 comment (posted); the Scratch Pad fix ahead of K (`662b0e6`, entry point 10 closed:
+`new-buffer!` `#:text`, with `tests/scratch-pad-test.rkt`, which fails without it).
 
 ### How the lead merges
 

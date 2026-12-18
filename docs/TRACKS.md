@@ -6,6 +6,12 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, the owner's answers (2026-12-17):** a binary file opens no tab after the cut (a message); history comments
+  may keep `text%` (done = no `text%` in code; G9 is the lint test only); a 15-minute live check (#577) before K
+  merges; no per-view rework for splits in wave 3. **Done:** the Scratch Pad fix (`662b0e6`: it opened empty), the
+  #583 comment. **T1 swept** at `789878a`: 197 of 198 with the engine (`fileio-test`'s 600 ms decode bound at a load
+  of 20 to 25; 3 of 3 alone), `--text%` failing exactly T1's 22; its 7 files changed since pass at `96cc565`; no
+  "no such method" in any log. #584's sweep (with the gate) next, then T2's.
 - **Wave 3 revised 2026-12-17 (owner's yes, after Fable's review; `main` not pushed):** the pieces after #584, T1 and
   T2 are now {L0} → K0 → {K, E-b, E-c} → {U, R, G9}: K closes every entry point and makes `buffer%` a plain object in
   one piece (the document owns "modified"), E-b and E-c empty the old editor's modules in place beside it, U unlinks,
