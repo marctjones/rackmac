@@ -11,7 +11,7 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length insert-text set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 
 ;; ---- pure layout ------------------------------------------------------------------------
 
@@ -164,7 +164,7 @@
   (check-false (seg-text 'encoding) "UTF-8 is the ordinary case: hidden")
   (check-false (seg-text 'eol))
   (check-equal? (seg-text 'words) "2 words")
-  (check-equal? (seg-text 'language) (if (setting-ref 'text-engine-markdown) "Markdown" "Markdown (old editor)"))
+  (check-equal? (seg-text 'language) "Markdown")
   (doc "(x)" 'racket-mode)
   (check-equal? (seg-text 'line-col) "Ln 1, Col 1")
   (check-equal? (seg-text 'encoding) "UTF-8")

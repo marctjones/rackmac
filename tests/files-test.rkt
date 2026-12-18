@@ -7,7 +7,7 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! buffer-selection-start
                   text-engine-buffer?)
          (only-in racket/gui/base sleep/yield)
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the engine's colors (E1)
 
 (define dir (make-temporary-file "rm-files~a" 'directory))
 (define (file name content) (define p (build-path dir name)) (display-to-file content p #:exists 'truncate) p)
@@ -75,22 +75,14 @@
     (define b (open-file! p))
     (check-true (send b large?) "measured in the engine document when the tab is in the engine")
     (check-regexp-match #rx"large file" last-echo)
-    (cond
-      [(text-engine-buffer? b)
-       (colored! b)
-       (check-equal? (code-color-spans b) '() "no coloring")]
-      [else
-       (define (fg pos) (send (send (send (send b find-snip pos 'after) get-style) get-foreground) red))
-       (check-equal? (fg 1) (fg 20) "no coloring: 'define' looks like the comment")])))
+    (check-true (text-engine-buffer? b))
+    (colored! b)
+    (check-equal? (code-color-spans b) '() "no coloring")))
 
 (test-case "small Racket files are colored"
   (define p (file "small.rkt" "(define x 1) ; note"))
   (define b (open-file! p))
   (check-false (send b large?))
-  (cond
-    [(text-engine-buffer? b)                  ; colored on the engine's worker (E1)
-     (colored! b)
-     (check-equal? (map caddr (code-color-spans b)) '(keyword constant comment) "keyword and comment differ")]
-    [else
-     (define (fg pos) (send (send (send (send b find-snip pos 'after) get-style) get-foreground) red))
-     (check-not-equal? (fg 2) (fg 16) "keyword and comment differ")]))
+  (check-true (text-engine-buffer? b))
+  (colored! b)                                ; colored on the engine's worker (E1)
+  (check-equal? (map caddr (code-color-spans b)) '(keyword constant comment) "keyword and comment differ"))

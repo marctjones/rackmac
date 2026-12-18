@@ -10,7 +10,7 @@
          "../rackmac/find-highlight.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, read below
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 
 ;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
 (define (ed b) (or (text-model-document b) b))
@@ -37,8 +37,8 @@
   (check-eq? (main-document-view) (send (engine-document-of b) current-view)))
 
 ;; Typing, a shortcut and Undo reaching the buffer through the window's canvas, and the canvas's margins
-;; and its readable measure, were the old editor's canvas: the engine's view takes its own keys and lays
-;; itself out (text-engine-plain-text-test: its keys, Undo and Redo,
+;; and its readable measure, were the canvas's: the engine's view takes its own keys and lays
+;; itself out (the plain-text engine test: its keys, Undo and Redo,
 ;; text-engine-features-test for Duplicate Line and the other line commands, text-engine-f0-view-test
 ;; for the margins and the measure).
 

@@ -15,7 +15,8 @@
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring
                   set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown
+         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the Markdown engine Language
 
 (define dir (make-temporary-file "rackmac-pollen~a" 'directory))
 (define (write-file! name text) (define p (build-path dir name)) (display-to-file text p) p)
@@ -33,7 +34,7 @@
      (reset-pollen!) (refresh-pollen-languages!))))
 (define-syntax-rule (with-pollen present? body ...) (call-with-pollen present? (lambda () body ...)))
 
-(define (fresh! text #:sel [sel #f])     ; an engine tab or a text% one: through the seam
+(define (fresh! text #:sel [sel #f])     ; through the seam
   (define b (new-buffer! "t.pmd" #:mode 'pollen-mode #:text text))
   (set-current-buffer! b)
   (if sel (set-buffer-selection! (car sel) (cdr sel) b) (set-buffer-selection! 0 0 b))
@@ -84,8 +85,8 @@
       (check-false (mode-for-path (build-path dir f)) f))
     (check-false (mode-for-path (build-path dir "n.txt") "#lang pollen"))
     (define b (open-file! (write-file! "notes.pmd" "# Title\n\n◊em{hello}\n")))
-    ;; plain text, in the engine when its setting is on (the engines' Languages are loaded above, as app.rkt does)
-    (check-eq? (send b get-mode) (if (setting-ref 'text-engine-plain-text) 'plain-text-engine-mode 'text-mode))
+    ;; plain text, in the engine (the engines' Languages are loaded above, as app.rkt does)
+    (check-eq? (send b get-mode) 'plain-text-engine-mode)
     (kill-buffer! b)))
 
 (test-case "absent: Get Pollen opens a plain note with the exact install command, and installs nothing"
@@ -128,7 +129,6 @@
     (check-true (pollen-languages-registered?))
     (check-not-false (memq 'pollen-mode (listed-languages)))
     (check-equal? (mode-display-name 'pollen-engine-mode) "Pollen")
-    (check-equal? (mode-display-name 'pollen-mode) "Pollen (old editor)")
     (check-regexp-match #rx"◊" (mode-doc (find-mode 'pollen-mode)))
     (for ([f '("a.pmd" "a.pm" "a.p" "a.pp" "a.ptree" "index.html.pm")])
       (check-eq? (mode-for-path (build-path dir f)) 'pollen-mode f))
@@ -149,7 +149,7 @@
     (define txt (open-file! (write-file! "src.txt" "#lang pollen\n◊(define x 1)\n")))
     (check-true (pollen? txt))
     (define md (open-file! (write-file! "note.md" "# note\n")))
-    (check-eq? (send md get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode))
+    (check-eq? (send md get-mode) 'markdown-engine-mode)
     (for ([b (list pmd txt md)]) (kill-buffer! b))))
 
 (test-case "present: taking Pollen away again removes the Language"
@@ -213,18 +213,16 @@
       (for ([s (in-list (pollen-spans text #:markdown? md))])
         (check-true (<= 0 (car s) (cadr s) (string-length text)) (format "~s ~s" text s))))))
 
-(define (color-at b pos)
-  (define snip (send b find-snip pos 'after))
-  (define c (send (send snip get-style) get-foreground))
-  (list (send c red) (send c green) (send c blue)))
+(define (colored! b)
+  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (sleep/yield 0.005) (loop (add1 n)))))
+(define (key-at b pos)                          ; the engine's color key of the character at pos, or #f
+  (for/first ([s (in-list (code-color-spans b))] #:when (and (<= (car s) pos) (< pos (cadr s)))) (caddr s)))
 
-(test-case "the Language's highlighter colors the editor, and is not an edit"
+(test-case "the Language's colorer colors the engine tab, and is not an edit"
   (with-pollen #t
-    ;; a plain-text tab the app made is an engine tab (G2); choosing Pollen moves its text into the
-    ;; Language's editor
-    (define b (new-buffer! "t.pm" #:text "◊h1{Hello}\nplain words\n"))
-    (send b set-mode! 'pollen-mode)
-    (check-not-equal? (color-at b 1) (color-at b 14) "the command name differs from prose")
+    (define b (new-buffer! "t.pm" #:mode 'pollen-engine-mode #:text "◊h1{Hello}\nplain words\n"))
+    (colored! b)
+    (check-not-equal? (key-at b 1) (key-at b 14) "the command name differs from prose")
     (check-false (send b is-modified?))
     (kill-buffer! b)))
 

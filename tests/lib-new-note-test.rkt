@@ -8,7 +8,7 @@
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length)
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, read below
+         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 
 (define dir (make-temporary-file "rackmac-newnote~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -30,7 +30,7 @@
   (run-command 'new-note)
   (define b (current-buffer))
   (check-equal? (send b get-name) "Untitled 1.md")
-  (check-eq? (send b get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode))
+  (check-eq? (send b get-mode) 'markdown-engine-mode)
   (check-true (file-exists? (build-path lib "Untitled 1.md"))))
 
 (test-case "a second New Note picks the next free number"

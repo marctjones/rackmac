@@ -164,11 +164,10 @@
   (check-regexp-match #rx"help key" (string-join (command-aliases (find-command 'describe-key)) " ")))
 
 (test-case "modes have display labels"
-  (check-equal? (mode-display-name 'racket-mode) "Racket (old editor)")   ; its engine child is "Racket" (E1)
-  (check-equal? (mode-display-name 'text-mode) "Plain Text (old editor)")
-  (check-equal? (mode-display-name 'markdown-mode) "Markdown (old editor)")
-  (check-equal? (mode-display-name 'prog-mode) "Code (old editor)")
-  (check-equal? (mode-display-name 'scribble-mode) "Scribble (old editor)")
+  (check-equal? (mode-display-name 'racket-engine-mode) "Racket")
+  (check-equal? (mode-display-name 'plain-text-engine-mode) "Plain Text")
+  (check-equal? (mode-display-name 'markdown-engine-mode) "Markdown")
+  (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
   (register-mode! 'vocab-fancy-mode)
   (check-equal? (mode-display-name 'vocab-fancy-mode) "Vocab Fancy" "default: strip -mode and title-case")
   (check-equal? (mode-display-name 'never-registered-mode) "Never Registered"))

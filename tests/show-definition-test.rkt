@@ -44,7 +44,6 @@
   (check-regexp-match #rx"^[(]define-command [(]mine[)]" (selected b)))
 
 (test-case "a file in the engine: the definition selected, or the caret at its line (G2)"
-  (setting-set! 'text-engine-plain-text #t #:save? #f)
   (define p (build-path (config-dir) "defs.txt"))
   (make-directory* (config-dir))
   (display-to-file "first line\nsecond (form here)\nthird\n" p #:exists 'replace)
@@ -60,8 +59,7 @@
   (define b3 (show-definition! (srcloc (path->string p) 99 0 #f #f)))
   (define-values (s3 e3) (buffer-selection b3))
   (check-equal? s3 (buffer-line-start (buffer-line-count b3) b3) "a line past the end: the last line")
-  (kill-buffer! b3)
-  (setting-set! 'text-engine-plain-text #f #:save? #f))
+  (kill-buffer! b3))
 
 (test-case "not on disk: says where, opens nothing, never raises"
   (define seen '())
