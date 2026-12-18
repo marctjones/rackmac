@@ -187,9 +187,15 @@
                 "every top-level heading but D (already H6); the quoted one is not in the outline"))
 
 (test-case "markdown-structure: a Markdown note and an engine tab with Markdown's structure, not plain text"
+  ;; this file gives plain text Markdown's structure (md-ext, above): a tab of its own, made while
+  ;; plain text has paragraphs again, is the plain-text tab here
+  (define plain-ext (make-extension "plain-text-paragraphs"))
+  (parameterize ([current-extension plain-ext])
+    (register-structure-provider! 'plain-text-engine-mode paragraph-structure-provider))
   (define t (new-buffer! "plain.txt" #:mode plain-text-engine-mode-name))
   (check-false (markdown-structure t))
   (kill-buffer! t)
+  (unload-extension! plain-ext)                ; plain text has Markdown's structure again
   (for ([k (in-list kinds)])
     (define b (tab "# H\n" k))
     (check-not-false (markdown-structure b) (format "~a" k))
