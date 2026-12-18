@@ -19,7 +19,7 @@
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
          register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
          main-document-view main-change-banner
-         split-view! close-pane! main-panes)
+         split-view! close-pane! main-panes set-drop-pointer!)
 
 (define frame #f)
 (define (main-frame) frame)
@@ -224,9 +224,29 @@
 (define file-drop-handler #f)
 (define (set-file-drop-handler! f) (set! file-drop-handler f))
 
-;; Where the pointer is over the current document, as a position in it; #f. The engine's view does not
-;; answer this yet, so a dropped file opens (a known gap since notes moved to the engine; wave 3, K).
-(define (drop-position) #f)
+;; Where the pointer is, on the screen, when a file is dropped: (-> (values x y)), #f each when it is not
+;; known. Tests replace it, as nothing moves a pointer in them.
+(define (system-pointer)
+  (define-values (p mods) (get-current-mouse-state))
+  (if p (values (send p get-x) (send p get-y)) (values #f #f)))
+(define drop-pointer system-pointer)
+(define (set-drop-pointer! f) (set! drop-pointer (or f system-pointer)))
+
+;; Where the pointer is over the current document, as a position in it; #f. Asked of the pane under the
+;; pointer (one of two when split) that answers `position-at` (the engine's view); that pane becomes
+;; the active one, so the link goes where it was dropped and the caret follows it there.
+(define (drop-position)
+  (define-values (sx sy) (drop-pointer))
+  (and sx
+       (for/or ([v (in-list (main-panes))])
+         (and (object-method-arity-includes? v 'position-at 2) (send v is-shown?)
+              (let-values ([(cx cy) (send v screen->client sx sy)]
+                           [(cw ch) (send v get-client-size)])
+                (and (<= 0 cx (sub1 cw)) (<= 0 cy (sub1 ch))
+                     (let ([doc (buffer-document (current-buffer))])
+                       (when (object-method-arity-includes? doc 'set-active-view! 1)
+                         (send doc set-active-view! v))
+                       (send v position-at cx cy))))))))
 
 (define main-frame%
   (class frame%
