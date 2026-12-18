@@ -397,7 +397,7 @@
   frame)
 
 (define (show-buffer! b)
-  (send canvas set-editor b)
+  ;; PROBE (wave 3, K): a tab is no editor; the canvas shows only the start screen's background
   (define doc (buffer-document b))
   (define view (and (is-a? doc document-view<%>) (view-for! b doc)))
   (set! shown-view view)

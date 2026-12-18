@@ -63,9 +63,7 @@
            (send b local-set! 'file-note note)
            (send b set-read-only! (and (table-too-large? bs)
                                        "This file is too large to edit in Rackmac. Sort, find and copy still work."))
-           (send b call-with-write-access (lambda () (send b erase)))
-           (attach-document! b d)
-           (send b lock #t)])])]))          ; the text is the document's: the tab's text% is never typed into
+           (attach-document! b d)])])]))
 
 ;; The file as text in the tab (the line endings kept in the tab's `eol`, as for any text file).
 (define (show-as-text! b bs after)

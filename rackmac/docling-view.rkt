@@ -463,8 +463,6 @@
   (or (let ([d (engine-document-of b)]) (and (is-a? d docling-document%) d))
       (let ()
         (detach-document! b)
-        (send b call-with-write-access (lambda () (send b erase)))
-        (send b lock #t)
         (define d (new docling-document% [tab b] [state (make-engine-state "" #:kind 'docling)] [wrap? #t]))
         (attach-document! b d)
         (run-hook 'buffers-changed)

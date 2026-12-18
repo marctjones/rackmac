@@ -87,11 +87,7 @@
   (cond
     [engine (send b set-mode! (car engine))
             ((cdr engine) b text)]
-    [else (send b set-mode! mode)
-          (unless (string=? text "")
-            (send b insert text 0)
-            (send b set-position 0)
-            (send b set-modified #f))])
+    [else (error 'new-buffer! "PROBE: ~a has no engine Language to make its tab" mode)])
   (send b set-shown! shown?)
   (run-hook 'buffers-changed)
   b)

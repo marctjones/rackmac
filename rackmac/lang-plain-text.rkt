@@ -82,8 +82,6 @@
   (send b local-set! 'eol eol)
   (send b local-set! 'file-note note)
   (detach-document! b)
-  (send b call-with-write-access (lambda () (send b erase)))
-  (send b lock #t)
   (define d (new engine-document% [tab b] [state state] [kind kind]
                  [wrap? (and (mode-local (send b get-mode) 'wrap-lines #t) #t)]))
   (attach-document! b d))
