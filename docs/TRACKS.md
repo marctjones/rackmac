@@ -6,15 +6,33 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, the owner's answers (2026-12-17):** a binary file opens no tab after the cut (a message); history comments
+  may keep `text%` (done = no `text%` in code; G9 is the lint test only); a 15-minute live check (#577) before K
+  merges; no per-view rework for splits in wave 3. **Done:** the Scratch Pad fix (`662b0e6`: it opened empty), the
+  #583 comment. **T1 swept** at `789878a`: 197 of 198 with the engine (`fileio-test`'s 600 ms decode bound at a load
+  of 20 to 25; 3 of 3 alone), `--text%` failing exactly T1's 22; its 7 files changed since pass at `96cc565`; no
+  "no such method" in any log. #584's sweep (with the gate) next, then T2's.
+- **Wave 3 revised 2026-12-17 (owner's yes, after Fable's review; `main` not pushed):** the pieces after #584, T1 and
+  T2 are now {L0} → K0 → {K, E-b, E-c} → {U, R, G9}: K closes every entry point and makes `buffer%` a plain object in
+  one piece (the document owns "modified"), E-b and E-c empty the old editor's modules in place beside it, U unlinks,
+  R renames the engine Languages to the old names last. **L0, the sweep's log gate, is in (`99b6679`):** a swallowed
+  "send: no such method" fails a file (LOG), and `--text%`/`--engine` are gone, so sweeps run one way. Found: **the
+  Scratch Pad opens empty today** (its starter text goes into the tab's locked `text%`; K fixes it), and binary files
+  and unregistered Languages still open on `text%`. Owner's questions (plan, end of "Wave 3"): binary files after the
+  cut; strict-zero comments; a live check (#577) before K merges; splits' per-view rework. Status: #584 reviewed and
+  fixed (`ab54a5c`), T1 reviewed and fixed (`96cc565`), T2 fixing its review; sweeps one at a time, then the owner's
+  yes for each merge.
 - **Wave 3 planned 2026-12-17 (new lead session; `main` at `55fd3c0`, not pushed):** #584 and G, in
   PLAN-2026-12-13's "Wave 3: #584 and G" (inventory, entry points, decisions, done commands, briefs). Seven pieces:
   **#584**, **T1** and **T2** (the 96 test files off the old editor) side by side; then one at a time **G6** (entry
   points closed, the engine Languages take the old names, the switch and `--text%` go, a tripwire in `buffer%`),
   **G7** (the old editor's code deleted), **G8** (`buffer%` stops being a `text%`; #592), **G9** (comments, the done
   check). Found while planning: Docling's `give-back-text!` and the table's `show-as-text!` still put text into the
-  tab's `text%` on live paths (G6 gives them an engine target). **Not started:** this lead session was started by
-  another session while the owner works over Remote Control, and the app refuses its session starts; the owner
-  starts the pieces from the desktop app (or a session they opened) with the briefs in the plan.
+  tab's `text%` on live paths (G6 gives them an engine target). **Started 2026-12-17 (owner's yes), from `b884f39`:**
+  #584 (Opus), T1 and T2 (Sonnet), side by side, each in its own worktree; started by the session that started the
+  wave 3 lead (this lead's own starts are refused while the owner is on Remote Control). The lead reviews, sweeps
+  and asks the owner about each merge; each piece leaves `<piece>-handover.md` in the lead's notes folder. Decisions
+  standing: the engine Languages take the old names; done means no `text%` in `rackmac/`, comments included.
 - **Wave 2 (G5) merged 2026-12-17 (lead, owner's yes, `2200191`):** a `.docx` tab keeps no `text%` mirror; its
   document claims `own-text`, so word count, the Library index, extensions and PDF export read the model, and
   `reproject!` runs `'text-changed` itself. Swept: 203 of 204 both ways (`panel-chrome-test`, #540). Left for G: the
