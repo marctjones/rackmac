@@ -12,9 +12,9 @@
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? insert-text replace-range! set-buffer-selection! buffer-selection-start
                   buffer-length buffer-substring))
 
-;; Edits and reads through the seam: an untitled tab is an engine tab (G2), a note's file tab a text%.
+;; Edits and reads through the seam: every tab is an engine tab (G2).
 (require (only-in "../rackmac/lang-plain-text.rkt"))   ; its setting, set by a test below
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, read below
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 ;; An engine tab's autosave runs on a worker: wait for it, as recovery-engine-test does.
 (define (autosave-now! b)
   (autosave-buffer! b)
@@ -286,7 +286,7 @@
                           (all-buffers)))
   (check-not-false restored)
   (check-true (send restored is-modified?))
-  (check-eq? (send restored get-mode) (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode) "Language restored, not just copied from a coincidentally-matching default")
+  (check-eq? (send restored get-mode) 'markdown-engine-mode "Language restored, not just copied from a coincidentally-matching default")
   (check-equal? (send restored get-path) (send b2 get-path) "original path restored")
   (check-equal? (buffer-selection-start restored) 5 "cursor restored"))
 
@@ -468,13 +468,12 @@
   (check-equal? (text-of r2) "older backup")
   (check-false (send r2 get-path)))
 
-(test-case "a backup with no file comes back as an engine tab, old format or new, whatever the setting (G2)"
+(test-case "a backup with no file comes back as an engine tab, old format or new (G2)"
   (clear-recovery!)
-  (setting-set! 'text-engine-plain-text #f #:save? #f)
   ;; an old-format plain-text backup with no file (the text, no `format`)
   (write-raw-snapshot! "2-1" #f "untitled" 'text-mode 3 (current-seconds) "old untitled text")
   (define r (restore-only! "2-1"))
-  (check-true (text-engine-buffer? r) "into the engine, not the tab's empty text%")
+  (check-true (text-engine-buffer? r) "into the engine")
   (check-equal? (text-of r) "old untitled text")
   (check-equal? (buffer-selection-start r) 3 "the caret where the backup had it")
   (check-true (send r is-modified?))
