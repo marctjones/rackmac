@@ -48,12 +48,11 @@
 
 (define f (make-main-frame))     ; hidden: show is never called
 (send f reflow-container)        ; geometry only, so the canvas has a client size for mouse events
-(define canvas (main-canvas))
 
 ;; ---- input, the way the OS delivers it to the canvas --------------------------------------
 
-;; Where keys and the mouse go: a note in the new engine has its own view; a text% tab and the start
-;; screen, the editor canvas. Either is sent the key directly, as the canvas always was here.
+;; Where keys and the mouse go: a tab's document has its own view, sent the key directly; with no tab
+;; (the start screen) the window's canvas.
 ;; The engine's view runs a key's command after the key's callback returns (queue-callback, as the
 ;; grid and the .docx view do), so the event loop is drained after such a key, as a person's next
 ;; keystroke comes after it. A typed character is inserted at once: no drain, so a burst of typing
@@ -70,7 +69,9 @@
            (unless (and (char? code) (not (memv code '(#\return #\tab)))
                         (not (or (send e get-meta-down) (send e get-control-down) (send e get-alt-down))))
              (drain!))]
-        [else (send canvas on-char e)]))
+        ;; no tab (the start screen): the window's own canvas takes the key, which is where the
+        ;; global shortcuts (New, Open, the palette) are reached. G8 owns that canvas (frame.rkt).
+        [else (send (main-canvas) on-char e)]))
 
 ;; One key, as racket/gui's Cocoa backend reports it: Command is meta-down, Option alt-down;
 ;; with Shift the key code is the shifted character and other-shift-key-code the plain one.
@@ -96,20 +97,14 @@
 ;; The engine's view maps only pixels to positions, so its pixel is found by asking it.
 (define (xy-of b pos)
   (define v (engine-view))
-  (cond
-    [v (define xy (for*/first ([y (in-range 0 400 2)] [x (in-range 0 1200)]
-                               #:when (eqv? (send v position-at x y) pos))
-                    (cons (+ x 1) y)))
-       (unless xy (error 'xy-of "no pixel of the engine's view is over position ~a" pos))
-       (values (car xy) (cdr xy))]
-    [else
-     (define x (box 0.0)) (define y (box 0.0))
-     (send b position-location pos x y #t)
-     (define-values (dx dy) (send b editor-location-to-dc-location (unbox x) (unbox y)))
-     (values (inexact->exact (round dx)) (inexact->exact (round (+ dy 3))))]))
+  (define xy (for*/first ([y (in-range 0 400 2)] [x (in-range 0 1200)]
+                          #:when (eqv? (send v position-at x y) pos))
+               (cons (+ x 1) y)))
+  (unless xy (error 'xy-of "no pixel of the engine's view is over position ~a" pos))
+  (values (car xy) (cdr xy)))
 (define (mouse! type x y #:left [left? #f] #:time [t 0])
   (define v (engine-view))
-  (send (or v canvas) on-event (new mouse-event% [event-type type] [x x] [y y] [left-down left?] [time-stamp t]))
+  (send (or v (main-canvas)) on-event (new mouse-event% [event-type type] [x x] [y y] [left-down left?] [time-stamp t]))
   (when v (drain!)))
 (define (drag-select! b from to)
   (define-values (x1 y1) (xy-of b from))
@@ -192,7 +187,7 @@
   (check-regexp-match #rx"^Untitled [0-9]+[.]md$" (send b get-name))
   (check-true (file-exists? (send b get-path)) "New Note made the file in the Library folder")
   (check-false (start-screen-shown?))
-  (check-eq? (send canvas get-editor) b "the canvas shows the new note")
+  (check-eq? (main-document-view) (send (text-model-document b) current-view) "the window shows the new note")
   (type! "# Client Meeting\n\n- first point\n")
   (check-true (string-suffix? (text b) "- first point\n- ") "Enter continued the bullet list")
   (type! "second point")
@@ -385,7 +380,7 @@
   (check-not-equal? one two)
   (check-equal? (commands-run (lambda () (press #\1 #:cmd #t))) '(go-to-tab-1))
   (check-equal? (send (current-buffer) get-name) one)
-  (check-eq? (send canvas get-editor) (current-buffer) "the canvas switched with the tab")
+  (check-eq? (main-document-view) (send (text-model-document (current-buffer)) current-view) "the window switched with the tab")
   (check-equal? (send (main-tabs) get-selection) 0 "the tab strip follows")
   (press #\2 #:cmd #t)
   (check-equal? (send (current-buffer) get-name) two)
