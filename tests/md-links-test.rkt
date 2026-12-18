@@ -9,8 +9,11 @@
          "../rackmac/platform.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links.rkt"
          "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
+         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!))
 
+(setting-set! 'text-engine-markdown #t #:save? #f)   ; notes open in the engine
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 
@@ -65,24 +68,18 @@
   (check-false (at "and")))
 
 ;; ---- through the note, the mouse and the hook -----------------------------------------------
-;; The cases that send mouse events to the tab (#:text% #t) are pinned to text%: they drive
-;; buffer%'s own mouse handling, which an engine note does not use (its view takes the mouse);
-;; tests/text-engine-f3-inline-test.rkt checks ⌘-click, a plain click and hover on the engine's view.
-;; link-click-at! (the position-based ⌘-click) runs on either editor.
-(define (note-tab name #:text% [text%? #f])
-  (define was (setting-ref 'text-engine-markdown))
-  (when text%? (setting-set! 'text-engine-markdown #f #:save? #f))
-  (define b (new-buffer! name #:mode 'markdown-mode))
-  (setting-set! 'text-engine-markdown was #:save? #f)
-  b)
+;; ⌘-click, a plain click and hover on the engine's view (the mouse goes to the view, not the tab):
+;; tests/text-engine-f3-inline-test.rkt. link-click-at! (the position-based ⌘-click) runs on the tab.
+(define (note-tab name)
+  (new-buffer! name #:mode 'markdown-mode))
 
 (define opened '())
 (define (record! t) (set! opened (cons t opened)))
 
 (define text "Read [the brief](docs/the%20brief.md) and <https://example.com> today.\n")
 (define (pos-of s) (+ 1 (caar (regexp-match-positions (regexp-quote s) text))))
-(define (note #:view [view 'formatted] #:text% [text%? #f])
-  (define b (note-tab "minutes.md" #:text% text%?))
+(define (note #:view [view 'formatted])
+  (define b (note-tab "minutes.md"))
   (insert-text text b)
   (send b set-path! note-path)
   (set-markdown-view! b view)
@@ -91,40 +88,12 @@
   (send f reflow-container)
   b)
 
-;; A mouse event over position `pos`, in the canvas's coordinates.
-(define (mouse type pos #:command? [command? #f])
-  (define b (current-buffer))
-  (define x (box 0)) (define y (box 0))
-  (send b position-location pos x y #f)
-  (define-values (dx dy) (send b editor-location-to-dc-location (+ 1 (unbox x)) (+ 2 (unbox y))))
-  (new mouse-event% [event-type type] [x (inexact->exact (round dx))] [y (inexact->exact (round dy))]
-       [left-down (eq? type 'left-down)]
-       [meta-down (and command? (mac?))] [control-down (and command? (not (mac?)))]))
-
-(test-case "⌘-click on a web link opens it in the browser; the caret stays put"
-  (set! opened '())
-  (define b (note #:text% #t))
-  (parameterize ([open-externally record!])
-    (send b on-event (mouse 'left-down (pos-of "example.com") #:command? #t)))
-  (check-equal? opened '("https://example.com"))
-  (check-equal? (send b get-start-position) 0 "the click followed the link instead of moving the caret"))
-
-(test-case "a plain click places the caret and opens nothing"
-  (set! opened '())
-  (define b (note #:text% #t))
-  (define p (pos-of "example.com"))
-  (parameterize ([open-externally record!])
-    (send b on-event (mouse 'left-down p))
-    (send b on-event (mouse 'left-up p)))
-  (check-equal? opened '())
-  (check-true (<= (abs (- (send b get-start-position) p)) 1) "the caret is at the click"))
-
 (test-case "⌘-click on a relative .md link opens that note in Rackmac"
   (define b (note))
   (check-true (send b link-click-at! (pos-of "the brief")))
   (check-equal? (send (current-buffer) get-path) (simplify-path brief))
   (check-equal? (send (current-buffer) get-mode)       ; a note opened from a link opens as any note does
-                (if (setting-ref 'text-engine-markdown) 'markdown-engine-mode 'markdown-mode)))
+                'markdown-engine-mode))
 
 (test-case "⌘-click away from a link does nothing special"
   (define b (note))
@@ -153,20 +122,6 @@
   (check-equal? opened (list (simplify-path pdf)))
   (check-true (for/or ([s said]) (regexp-match? #rx"^Can't find .*gone[.]pdf" s))))
 
-(test-case "hovering a link names its target in the status message; leaving clears it"
-  (define b (note #:text% #t))
-  (define said '())
-  (define (spy s) (set! said (cons s said)))
-  (add-hook! 'echo spy)
-  (send b on-event (mouse 'motion (pos-of "example.com")))
-  (send b on-event (mouse 'motion (pos-of "example.com")))   ; same link: said once
-  (send b on-event (mouse 'motion (pos-of "Read")))
-  (remove-hook! 'echo spy)
-  (check-equal? (length said) 2)
-  (check-regexp-match #rx"^https://example[.]com  \\((⌘-click|Ctrl\\+click) to open\\)$" (cadr said))
-  (check-equal? (car said) ""))
-
 (test-case "documents without links ignore ⌘-click"
-  (define b (new-buffer! "code.rkt" #:mode 'racket-mode))
-  (send b insert "\"https://example.com\"")
+  (define b (new-buffer! "code.rkt" #:mode (code-engine-mode-of 'racket-mode) #:text "\"https://example.com\""))
   (check-false (send b link-click-at! 3)))
