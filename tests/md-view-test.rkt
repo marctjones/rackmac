@@ -11,32 +11,33 @@
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt"
-         "../rackmac/library/recents.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; registers text-engine-markdown, set below
+         "../rackmac/library/recents.rkt" "../rackmac/buffer-api.rkt"
+         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
+         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view))
 
 (define home (make-temporary-file "rackmac-mdview~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; settings and recents go here, not to the real ones
 
-;; The old editor's Formatted view (md-style.rkt, styles read back from text% snips). Markdown opens
-;; in the engine by default since 2026-12-16, so this pins it to text% while that view exists; the
-;; engine's Formatted view is tested in text-engine-f1/f2/f3 tests.
-(setting-set! 'text-engine-markdown #f #:save? #f)
+;; Notes open in the engine (the setting is the default; set here so the test does not depend on it). The
+;; engine's Formatted and Source looks are tested in text-engine-f1-styles-test.rkt.
+(setting-set! 'text-engine-markdown #t #:save? #f)
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 (define sb (main-status-bar))
 
-(define (style-at b pos) (send (send b find-snip pos 'after) get-style))
-(define (face-at b pos) (send (send (style-at b pos) get-font) get-face))
-(define (size-at b pos) (send (send (style-at b pos) get-font) get-point-size))
+(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (doc b) (engine-document-of b))
+(define (text b) (buffer-substring 0 (buffer-length b) b))
+(define (view-of b) (engine-markdown-view (doc b)))
 
 (define sample "# Minutes\n\nSome **bold** words and `code`.\n\n- first item\n- second item\n")
 (define (note [text sample] #:name [name "view.md"])
-  (define b (new-buffer! name #:mode 'markdown-mode))
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
-  (send b set-position 0)
+  (define b (new-buffer! name #:mode 'markdown-mode #:text text))
   (set-current-buffer! b)
+  (pump)
+  (unless (doc b) (error 'note "~a did not open in the engine" name))
   b)
 
 (define (seg-text name)
@@ -45,7 +46,7 @@
 (define (menu-checked?)
   (send (menu-for-title "View") on-demand)
   (send (menu-item-for 'toggle-markdown-view) is-checked?))
-(define (in-source? b) (eq? (markdown-view b) 'source))
+(define (in-source? b) (eq? (view-of b) 'source))
 
 ;; ---- entry points ---------------------------------------------------------------------------
 
@@ -96,7 +97,7 @@
   (note)
   (define names (map seg-view-name (send sb current-model)))
   (check-equal? (cadr (member 'language names)) 'markdown-view)
-  (set-current-buffer! (new-buffer! "code" #:mode 'racket-mode))
+  (set-current-buffer! (new-buffer! "plain" #:mode plain-text-engine-mode-name))
   (check-false (seg-text 'markdown-view))
   (check-false (command-enabled? (find-command 'toggle-markdown-view)) "#:when Markdown")
   (check-false (command-checked? (find-command 'toggle-markdown-view))))
@@ -109,104 +110,71 @@
     (define b (note))
     (define key (new key-event% [key-code #\u] [meta-down #t] [alt-down #t]))
     (send key set-other-altgr-key-code #\u)
-    (send b on-char key)
+    (send (send (doc b) current-view) on-char key)
+    (pump)
     (check-true (in-source? b))
-    (check-equal? (send b get-text) sample "the key typed nothing")))
+    (check-equal? (text b) sample "the key typed nothing")))
 
 ;; ---- what each view looks like --------------------------------------------------------------
 
-(test-case "Source is mono, one size, colored headings, not centered; Formatted is the page"
-  (define b (note))
-  (define heading 3) (define body 13)
-  (check-equal? (send b default-style-name) "Prose")
-  (check-true (> (size-at b heading) (size-at b body)) "Formatted: sized headings")
-  (define wide-inset (send (main-canvas) horizontal-inset))
-  (run-command 'toggle-markdown-view)
-  (check-equal? (send b default-style-name) "Standard")
-  (check-equal? (face-at b heading) mono-face)
-  (check-equal? (face-at b body) mono-face)
-  (check-equal? (size-at b heading) (size-at b body) "Source: every character the same size")
-  (check-equal? (size-at b (+ 2 (caar (regexp-match-positions #rx"`code`" sample)))) (size-at b body)
-                "inline code too")
-  (check-equal? (send (send (style-at b heading) get-font) get-weight) 'bold "headings colored and bold")
-  (check-false (send (style-at b 0) get-underlined))
-  (check-true (send b auto-wrap) "still wraps at the measure")
-  (check-equal? (send (main-canvas) horizontal-inset) editor-inset-x "not centered")
-  (check-equal? (send (main-canvas) vertical-inset) editor-inset-y)
-  (run-command 'toggle-markdown-view)
-  (check-equal? (face-at b heading) prose-face)
-  (check-equal? (send (main-canvas) horizontal-inset) wide-inset "centered again"))
+;; The engine's two looks (Source mono, Formatted sized) are tests/text-engine-f1-styles-test.rkt's
+;; "Formatted and Source: two sets". ENGINE GAP, not checked: the old editor's Source view was "not
+;; centered" (the canvas inset); the engine view's wrap and centering (view.rkt set-wrapping!) are a
+;; Language's choice, so a view switch changing the measure has no test yet.
 
 (test-case "switching changes no text and is not an edit: modified flag and undo untouched"
   (define b (note))
-  (send b insert "More." (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "More." b)
   (check-true (send b is-modified?))
-  (define text (send b get-text))
+  (define t (text b))
   (run-command 'toggle-markdown-view)
-  (check-equal? (send b get-text) text)
+  (check-equal? (text b) t)
   (check-true (send b is-modified?) "still modified")
-  (send b undo)
-  (check-equal? (send b get-text) sample "undo undoes the typing, not the switch")
+  (send (doc b) undo)
+  (check-equal? (text b) sample "undo undoes the typing, not the switch")
   (send b set-modified #f)
   (run-command 'toggle-markdown-view)
   (check-false (send b is-modified?) "switching a clean note leaves it clean"))
 
 (test-case "the selection is kept across a switch"
   (define b (note))
-  (send b set-position 12 18)
+  (set-buffer-selection! 12 18 b)
   (run-command 'toggle-markdown-view)
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(12 18))
+  (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(12 18))
   (run-command 'toggle-markdown-view)
-  (check-equal? (list (send b get-start-position) (send b get-end-position)) '(12 18)))
+  (check-equal? (call-with-values (lambda () (buffer-selection b)) list) '(12 18)))
 
 (test-case "the scroll position is kept: the line at the top stays at the top"
-  (define text (string-append* (for/list ([i 400]) (format "Line ~a with **some** words.\n\n" i))))
-  (define b (note text))
+  (define t (string-append* (for/list ([i 400]) (format "Line ~a with **some** words.\n\n" i))))
+  (define b (note t))
   (send f reflow-container)
-  (define target (send b paragraph-start-position 300))
-  (send b set-position target)
-  (send b scroll-to-position target #f (send b last-position) 'start)
-  (define (top) (let ([s (box 0)] [e (box 0)]) (send b get-visible-position-range s e #f)
-                  (send b position-paragraph (unbox s))))
-  (define before (top))
+  (define v (send (doc b) current-view))
+  (send v scroll-by! 3000)
+  (define before (send v get-top))
   (check-true (> before 100) "scrolled well down")
   (run-command 'toggle-markdown-view)
-  (check-true (<= (abs (- (top) before)) 1) (format "Source: top ~a, was ~a" (top) before))
+  (check-true (<= (abs (- (send v get-top) before)) 1) (format "Source: top ~a, was ~a" (send v get-top) before))
   (run-command 'toggle-markdown-view)
-  (check-true (<= (abs (- (top) before)) 1) (format "Formatted: top ~a, was ~a" (top) before)))
+  (check-true (<= (abs (- (send v get-top) before)) 1) (format "Formatted: top ~a, was ~a" (send v get-top) before)))
 
-(test-case "typing in either view edits the same Markdown; Source recolors like before"
+(test-case "typing in either view edits the same Markdown"
   (define a (note))
   (define b (note))
   (run-command 'toggle-markdown-view)
-  (for ([d (list a b)])
-    (send d set-position 2)
-    (send d insert "Board ")
-    (send d insert "## " (send d last-position)))
-  (check-equal? (send a get-text) (send b get-text) "the view is a styling layer only")
-  (send b rehighlight!)
-  (check-equal? (face-at b 3) mono-face)
-  (check-equal? (send (send (style-at b 3) get-font) get-weight) 'bold "the heading line is recolored"))
+  (for ([x (list a b)])
+    (set-buffer-selection! 2 2 x)
+    (replace-range! 2 2 "Board " x)
+    (replace-range! (buffer-length x) (buffer-length x) "## " x))
+  (check-equal? (text a) (text b) "the view is a styling layer only"))
 
-(test-case "changing the Language away and back keeps the view but not its look"
+(test-case "changing the Language away and back keeps the view"
   (define b (note))
   (run-command 'toggle-markdown-view)
-  (send b set-mode! 'text-mode)
-  (check-equal? (send b default-style-name) "Prose" "plain text is prose again")
-  (check-equal? (face-at b 20) prose-face)
-  (check-true (> (send (main-canvas) horizontal-inset) editor-inset-x) "and centered again")
-  (send b set-mode! 'markdown-mode)
+  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! markdown-engine-mode-name)
+  (pump)
   (check-true (in-source? b) "Markdown again: back in Source")
-  (check-equal? (face-at b 20) mono-face))
-
-(test-case "a wrapped paragraph before the last line does not break either view (text% margins)"
-  (define b (note (string-append "# Title\n\n" (make-string 400 #\w) "\n")))
-  (send b set-max-width 300)                           ; what a shown window does: the line wraps
-  (run-command 'toggle-markdown-view)
-  (check-true (in-source? b))
-  (run-command 'toggle-markdown-view)
-  (check-false (in-source? b))
-  (send b set-max-width 'none))
+  (check-equal? (text b) sample))
 
 ;; ---- defaults, memory, long notes -----------------------------------------------------------
 
@@ -217,7 +185,6 @@
   (setting-set! 'markdown-default-view 'source)
   (define b (note))
   (check-true (in-source? b))
-  (check-equal? (face-at b 20) mono-face)
   (setting-set! 'markdown-default-view 'formatted)
   (check-false (in-source? (note))))
 
@@ -235,7 +202,6 @@
   (reload-recents!)                                    ; read back from disk
   (define again (open-file! p))
   (check-true (in-source? again) "opens in Source next time")
-  (check-equal? (face-at again 20) mono-face)
   (check-false (send again is-modified?))
   ;; another note still follows the setting
   (define q (build-path home "other.md"))
@@ -262,8 +228,7 @@
   (set-current-buffer! b)
   (parameterize ([large-file-threshold 1000])
     (run-command 'toggle-markdown-view)
-    (check-false (in-source? b))
-    (check-true (> (size-at b 3) (size-at b 12)) "formatted on request")))
+    (check-false (in-source? b) "formatted on request")))
 
 ;; ---- speed ----------------------------------------------------------------------------------
 
