@@ -284,3 +284,39 @@
   (check-true (send r is-modified?))
   (kill-buffer! r)
   (clear-recovery!))
+
+;; Wave 3, R: a backup written before the rename names Markdown's engine Language by its name then. It is
+;; read as markdown-mode, so the note comes back as a note, not as Plain Text. The old names are built from
+;; parts, so that tools/rename-engine-languages.rkt leaves this test alone.
+(define (pre-rename name) (string-append name "-engine" "-mode"))
+(test-case "a backup naming an engine Language by its name before the rename comes back in that Language"
+  (clear-recovery!)
+  (define p (write-file! "pre-rename.md" "# Note\n"))
+  (define b (open! p))
+  (check-eq? (send b get-mode) 'markdown-mode)
+  (send (engine-document-of b) insert "typed ")
+  (snapshot-buffer! b)
+  (define id (buffer-recovery-id b))
+  (kill-buffer! b)                                  ; still modified: the backup stays
+  (define f (build-path (recovery-dir) (format "~a.rktd" id)))
+  (define bs (file->bytes f))
+  (define old (regexp-replace #rx#" markdown-mode " bs (string->bytes/utf-8 (format " ~a " (pre-rename "markdown")))))
+  (check-not-equal? old bs "the backup now names the engine Language as before the rename")
+  (call-with-output-file f #:exists 'truncate (lambda (o) (write-bytes old o)))
+  (check-eq? (snapshot-mode (snapshot-for id)) 'markdown-mode "read as the name it has now")
+  (restore-all!)
+  (define r (find-buffer-by-path (simplify-path p)))
+  (check-not-false r)
+  (check-eq? (send r get-mode) 'markdown-mode "a note, not Plain Text")
+  (check-equal? (buffer-text r) "typed # Note\n")
+  (send r set-modified #f)
+  (forget-buffer-snapshot! r)
+  (kill-buffer! r)
+  ;; plain text's had another stem; a code Language's is its own
+  (make-directory* (recovery-dir))
+  (for ([old (list (pre-rename "plain-text") (pre-rename "racket"))] [id '("pre-1" "pre-2")])
+    (call-with-output-file (build-path (recovery-dir) (format "~a.rktd" id)) #:exists 'truncate
+      (lambda (o) (write-string (format "#s(snapshot ~s #f \"untitled\" ~a 0 0 \"old text\" #f #f)" id old) o))))
+  (check-eq? (snapshot-mode (snapshot-for "pre-1")) 'text-mode)
+  (check-eq? (snapshot-mode (snapshot-for "pre-2")) 'racket-mode)
+  (clear-recovery!))
