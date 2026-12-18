@@ -147,7 +147,7 @@
 ;; A mark's spec that changes the text itself. size: a multiplier of the view's font size (1.0: the
 ;; same). bold?, italic?: #t or #f. face: 'mono, 'prose or #f (the view's). color: a ui/tokens.rkt
 ;; role ('heading, 'text-2) or #f (the text's ink). Where two meet, text-style-merge: sizes multiply,
-;; the flags or, the inner (later) face and color win, as md-engine-styles.rkt's role stack folds.
+;; the flags or, the inner (later) face and color win, as md-style.rkt's role stack folds.
 (struct text-style (size bold? italic? face color) #:transparent)
 
 (define (text-style-merge a b)
