@@ -105,16 +105,17 @@
     ;; would go before the `## ` or the `- ` and undo the block
     [(and caret? (not edited?) a (= p a) (< a b) (line-start? s a) (not (= (line-text-start s b) p))) (line-text-start s b)]
     ;; just after a line's hidden prefix, before a task's checkbox: past the box
-    [(and caret? (not edited?) a (= p b) (< a b) (line-start? s a) (> (prefix-end s b) p)) (prefix-end s b)]
+    [(and caret? (not edited?) a (= p b) (< a b) (line-start? s a) (> (line-text-start s b) p)) (line-text-start s b)]
     ;; between a task's checkbox and the hidden space after it
-    [(and caret? (not edited?) a (= p a) (< a b) (box-before s a) (line-start? s a)) b]
+    [(and caret? (not edited?) a (= p a) (< a b) (box-before s a) (line-start? s a) (not (= (line-text-start s b) p))) (line-text-start s b)]
     [else #f]))
 
 ;; Where a line's text starts after its hidden run [a, b) at the line's start: past the block prefix and
 ;; a task's checkbox (prefix-end), but before an escape's `\` that ends the run (`\- 2026`, `- \- b`, an
 ;; escape put there so the line stays text): typed text after the `\` would show it.
 (define (line-text-start s b)
-  (if (and (> b 0) (char=? (char-at s (sub1 b)) #\\)) (sub1 b) (prefix-end s b)))
+  (define pe (prefix-end s b))                 ; past a task's checkbox and the space after it, too
+  (if (and (> pe 0) (char=? (char-at s (sub1 pe)) #\\) (hidden-at s (sub1 pe))) (sub1 pe) pe))
 
 ;; A task's checkbox ends at p: a three-character replace `[?]` right after hidden text. Its start,
 ;; or #f. (An image or other replace after a list marker is not one: the caret may stop before it.)

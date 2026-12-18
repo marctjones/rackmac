@@ -347,11 +347,13 @@
     (for ([p (in-range (- b (string-length c)) b)] #:unless (hash-ref del p #f)) (hash-set! del p #t) (hash-set! rep p "*"))
     (unless escaped-stars?
       (set! escaped-stars? #t)
-      ;; only in the paragraph's own text: never code, an autolink, a wiki link's target or HTML
-      (for* ([r (in-list (paragraph-text doc a lo hi))]
-             [p (in-range (max lo (car r)) (min hi len (cdr r)))]
-             #:when (and (char=? (ch p) #\*) (not (span-at p)) (not (hash-ref del p #f))
-                         (not (and (> p 0) (char=? (ch (sub1 p)) #\\) (span-at (sub1 p))))))
+      ;; in the whole paragraph (a star lines above can pair too), but only in its own text: never code,
+      ;; an autolink, a wiki link's target or HTML. In a text node a `*` is literal: escaped already
+      ;; when an odd run of backslashes is before it.
+      (define (escaped? p) (odd? (let loop ([q (sub1 p)] [k 0]) (if (and (>= q 0) (char=? (ch q) #\\)) (loop (sub1 q) (add1 k)) k))))
+      (for* ([r (in-list (paragraph-text doc a #f #f))]
+             [p (in-range (car r) (min len (cdr r)))]
+             #:when (and (char=? (ch p) #\*) (not (hash-ref del p #f)) (not (escaped? p))))
         (escape! p))))
   (define (underscores? x) (let-values ([(o c) (node-delimiters t x)]) (regexp-match? #rx"^_+$" o)))
   ;; what goes where the text was typed. A paragraph break in it, inside a span, closes the span
@@ -403,6 +405,29 @@
            (cond [x (hash-set! extra (md:inline-end x) (string-append ttrail (hash-ref extra (md:inline-end x) "")))
                     (substring tail0 0 (- (string-length tail0) (string-length ttrail)))]
                  [else tail0])))
+       ;; spaces of the old text next to the caret, on a side the typed text adds nothing to (it starts or
+       ;; ends with the break), and a line break there: inside a span they would end its first half or start its second
+       ;; (`**a **`, `** b**`, showing the stars). They go after the closing delimiters, before the break,
+       ;; where they show nothing (not after the opening ones, where four would make code).
+       ;; the kept blanks from the caret on, in direction dir, stepping over hidden markup (an inner span's
+       ;; delimiter) but not out of the outermost span's content: their positions, in the text's order
+       (define (old-blanks dir in0 in1)
+         (let loop ([p at] [acc '()])
+           (define q (if (< dir 0) (sub1 p) p))
+           (cond [(not (and (<= in0 q) (< q in1) (< q len) (not (hash-ref del q #f)))) (if (< dir 0) acc (reverse acc))]
+                 [(span-at q) (loop (+ p dir) acc)]
+                 [(or (blank? (ch q)) (char=? (ch q) #\newline)) (loop (+ p dir) (cons q acc))]
+                 [else (if (< dir 0) acc (reverse acc))])))
+       (define edge-blanks
+         (if (null? around)
+             ""
+             (let*-values ([(x) (last around)]
+                           [(o c) (node-delimiters t x)]
+                           [(in0 in1) (values (+ (md:inline-start x) (string-length o)) (- (md:inline-end x) (string-length c)))]
+                           [(qs) (append (if (zero? (string-length head)) (old-blanks -1 in0 in1) '())
+                                         (if (zero? (string-length tail)) (old-blanks 1 in0 in1) '()))])
+               (for ([q (in-list qs)]) (hash-set! del q #t))
+               (list->string (map ch qs)))))
        (define-values (closes opens)          ; innermost first
          (for/fold ([closes '()] [opens '()] #:result (values (reverse closes) (reverse opens))) ([x (in-list around)])
            (define a (md:inline-start x)) (define b (md:inline-end x))
@@ -419,7 +444,7 @@
                    [after? (del! a cs) (values closes (cons (star o) opens))]
                    [else (del! a cs) (del! ce b) (values closes opens)])
              (when u? (to-stars! x)))))
-       (string-append head (apply string-append closes) (substring typed j0 j1)
+       (string-append head (apply string-append closes) edge-blanks (substring typed j0 j1)
                       (apply string-append (reverse opens)) tail)]))
   (define (typed-at p) (and typing? (= p at) (positive? (string-length typed-text)) typed-text))
   ;; two spans of a kind with the same delimiters that the edit leaves touching (`**a**` `**b**`, the
@@ -587,8 +612,9 @@
 (define fence-line-rx #px"(?m:^[ \t]*(?:```|~~~)[^\n]*)")
 (define split-rx #px"\n[ \t]*\n|(?m:^[ \t]*(?:```|~~~))")
 
-;; The plain text of the paragraph or heading holding p, over [from, to]: a list of (cons from to), its
-;; text nodes, also inside emphasis and a link's text, never code, an autolink, a wiki link or HTML.
+;; The plain text of the paragraph or heading holding p, over [from, to] (all of it when from is #f): a
+;; list of (cons from to), its text nodes, also inside emphasis and a link's text, never code, an
+;; autolink, a wiki link or HTML.
 (define (paragraph-text doc p from to)
   (define blk
     (let walk ([b doc])
@@ -600,7 +626,7 @@
                  [(md:list-item? b) (ormap walk (md:list-item-children b))]
                  [else #f]))))
   (if blk
-      (let collect ([xs (inlines-meeting blk from to)])
+      (let collect ([xs (if from (inlines-meeting blk from to) (md:block-inlines blk))])
         (append*
          (for/list ([x (in-list xs)])
            (cond [(md:text? x) (list (cons (md:inline-start x) (md:inline-end x)))]

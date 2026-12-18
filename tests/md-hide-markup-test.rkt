@@ -768,3 +768,39 @@
   (define w (md-view "x **b**"))                           ; the note's very end
   (at! w 5) (key! w #\rubout #:by 'word)
   (check-equal? (text w) "x **b**"))
+
+;; ---- the third review (HM2-review-3.md) ---------------------------------------------------------------
+
+(test-case "a break typed or pasted next to a space inside a multi-word span: the space goes outside"
+  (define (ins note p str) (define v (md-view note)) (at! v p) (send v insert-string! str) (text v))
+  (for ([c (list (list "x **a b** d\n" 6 "\n\n") (list "x **a b** d\n" 5 "\n\n")
+                 (list "x **a b** d\n" 6 "Q\n\n") (list "x **a b** d\n" 5 "\n\nQ")
+                 (list "x *a b* d\n" 5 "\n\n") (list "x [a b](u) d\n" 5 "\n\n")
+                 (list "x **a b** d\n" 6 "\n```\nc\n```\n")
+                 (list "x **a *b* c** d\n" 8 "\n\n")          ; the space behind the inner span's `*`
+                 (list "x **b\nc** y\n" 5 "\n\n") (list "x **b\nc** y\n" 6 "\n\n"))])   ; a line break there
+    (define r (apply ins c))
+    (check-false (regexp-match? #rx"[*]" (shown r)) (format "~s: ~s shows ~s" c r (shown r)))
+    (check-false (regexp-match? #rx"\\[|\\]" (shown r)) (format "~s: ~s shows ~s" c r (shown r))))
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define (copy-code!) (define c (md-view "```\ncode\nmore\n```\n")) (send c set-selection! 4 10) (send c copy!))
+     (for ([p '(5 6)])
+       (copy-code!)
+       (define v (md-view "x **a b** d\n\nnext *it*\n")) (at! v p) (send v paste!)
+       (check-equal? (text v) "x **a** \n```\ncode\nm\n```\n**b** d\n\nnext *it*\n" (format "own code at ~a" p)))
+     (other-app! "Note.\n\n")
+     (define w (md-view "x **a b** d\n")) (at! w 5) (send w paste!)
+     (check-false (regexp-match? #rx"[*]" (shown (text w))) (text w)))))
+
+(test-case "an escaped line start in a task item: Home goes before the hidden `\\`"
+  (for ([box '("[ ]" "[x]")])
+    (define note (format "- ~a Revenue - 2026\n" box))
+    (define v (md-view note))
+    (send v set-selection! 6 14) (key! v #\backspace)
+    (key! v 'home) (type! v "N")
+    (check-equal? (text v) (format "- ~a N\\- 2026\n" box))))
+
+(test-case "`_` made `*` escapes literal stars in the whole paragraph, not only the lines read"
+  (define r (deleted "2 *3 y\nmore\nx _c_ d\n" 13 14))
+  (check-equal? r "2 \\*3 y\nmore\nx*c* d\n"))
