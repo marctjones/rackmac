@@ -372,7 +372,8 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
    read against `f3c5ce5`. It settles what the row left open, as the lead's reading for the piece to confirm before
    code: the trampoline, wraps in their own table, a direct call running the wraps, the raising rules, timing a
    wrap by its own work, identity by `#:name`, and recording unchanged. Its prompt is `wave6-wrap-prompt.md` in the
-   notes folder. WRAP is ready to start on the owner's word.
+   notes folder. **WRAP is running** (`local_99a8fe0a…`, Opus, from `e6d43d7`, started on the owner's word); it
+   replies on the eight points before code.
    - **Order from here:** WRAP, then Repeat, then CONTEXT, one after another (all own `command.rkt`).
    - **ARGS-SWEEP in two batches.** R4's 17 are 5 in `commands.rkt` (`quick-open`, `set-line-endings`, `find`,
      `goto-line`, `set-language`) and 12 in nine other files (`annotation-panel`, `lang-docling`,
