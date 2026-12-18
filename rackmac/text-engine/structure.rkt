@@ -56,6 +56,7 @@
          register-structure-provider! structure-provider-for
          paragraph-structure-provider markdown-structure-provider
          structure-field structure-extension structure-provider-effect structure-provider-transaction
+         structure-reparse-effect structure-reparse-transaction
          state-structure state-has-structure?
          structure? structure-provider structure-tree structure-last-report structure-text
          structure-root structure-node-kind structure-node-range structure-node-children
@@ -324,6 +325,9 @@
 
 ;; value: a structure provider. The field parses the text again with it, in a new memo.
 (define structure-provider-effect (effect-type 'structure-provider))
+;; Parses the text again with the provider it has, in a new memo: what a provider reads at its
+;; memo's making changed (Markdown's heading keywords, a setting). The value is ignored.
+(define structure-reparse-effect (effect-type 'structure-reparse))
 
 (define structure-field
   (state-field 'structure
@@ -334,8 +338,10 @@
                                       #:when (effect-of? e structure-provider-effect))
                              (effect-value e)))
                  (define t (editor-state-text s))
+                 (define reparse? (for/or ([e (in-list (transaction-effects tr))]) (effect-of? e structure-reparse-effect)))
                  (cond
                    [(and p (not (eq? p (structure-provider v)))) (build p t)]
+                   [reparse? (build (structure-provider v) t)]
                    [(not (transaction-doc-changed? tr))
                     (if (eq? (structure-last-report v) no-change-report)
                         v
@@ -353,6 +359,9 @@
 ;; A transaction that switches the state to provider p (no change to the text: no undo step).
 (define (structure-provider-transaction s p)
   (make-transaction s #:effects (list (effect structure-provider-effect p))))
+;; A transaction that parses s's text again with its provider (no change to the text: no undo step).
+(define (structure-reparse-transaction s)
+  (make-transaction s #:effects (list (effect structure-reparse-effect #t))))
 
 (define (state-has-structure? s)
   (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s structure-field) #t))

@@ -530,10 +530,9 @@
   (check-equal? (text-of d) fsource)
   (kill-buffer! b))
 
-;; ENGINE GAP (#575): md-engine-folds.rkt's folds and front-matter summary are drawn in the Source view too (the old
-;; editor's Source view showed everything). Whether the engine should hide them there is the owner's call.
-(gap-test-case "the Source view shows everything: nothing replaced, no fold to make"
-               "#575: folds and the front-matter summary stay in the engine's Source view"
+;; Was a gap (#575): md-engine-folds.rkt's provider draws nothing in the Source view (the old editor's Source view
+;; showed everything); the field keeps its folds for Formatted (the case above).
+(test-case "the Source view shows everything: nothing replaced, no fold to make"
   (define-values (b d) (note fsource))
   (set-current-buffer! b)
   (send d set-position (car (at-text "needle" fsource)))

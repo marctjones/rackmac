@@ -2,7 +2,9 @@
 ;; F5+F5b: layout.rkt gained line-layout (indent, hanging indent, alignment) and sized replace boxes.
 ;; Rows with neither feature must lay out exactly as before. This pins a Markdown note's row geometry
 ;; (every row's start, end, height, baseline and segment boxes), wrapped and unwrapped, against
-;; tests/data/row-geometry-pin.rktd, which was written by the layout code before F5 (commit 1ec73b3).
+;; tests/data/row-geometry-pin.rktd, which was written by the layout code before F5 (commit 1ec73b3), and
+;; written again when Markdown's list and quote indents came (md-engine-styles.rkt, #575): only the rows of
+;; list and quote lines moved (checked by running this with the indents' provider emptied: it passed).
 ;; To write the file again (only when a layout change is meant to move rows):
 ;;   RACKMAC_PIN_WRITE=1 racket tests/text-engine-row-geometry-pin-test.rkt
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus

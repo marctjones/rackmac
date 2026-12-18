@@ -31,6 +31,7 @@
                   structure-last-report structure-report-ranges structure-report-detail
                   markdown-structure-provider)
          (prefix-in md: "../markdown-lib.rkt")
+         (only-in "md-engine-styles.rkt" state-source-view?)
          (only-in "../md-links.rkt" link-target-at)
          (only-in "../hook.rkt" run-hook)
          (only-in "../platform.rkt" mac?)
@@ -150,8 +151,12 @@
   (state-field 'md-inline
                #:init (lambda (s) (build (markdown-structure s)))
                #:update update))
+;; Markdown Source draws the text as it is: no checkboxes, no pictures (one empty set, so typing
+;; there never relayouts for it). The field keeps them for Formatted.
+(define no-decorations (decoration-set))
+(define (shown-set s) (if (state-source-view? s) no-decorations (inl-set (state-field-ref s md-inline-field))))
 (define md-inline-extension
-  (list md-inline-field (decoration-provider 'md-inline (lambda (s) (inl-set (state-field-ref s md-inline-field))))))
+  (list md-inline-field (decoration-provider 'md-inline shown-set)))
 (register-engine-extension! 'markdown 'md-inline md-inline-extension #:priority 210)
 ;; F0b: the field holds no text-style marks, only checkboxes (replace) and pictures (widget), so the
 ;; view never sweeps it for styles and the layout skips it when gathering marks and line decorations.
@@ -159,11 +164,11 @@
 
 ;; For tests and tools: (list from to state) per checkbox, (list pos dest) per image, in order.
 (define (state-checkboxes s)
-  (for/list ([d (in-list (decoration-set->list (inl-set (state-field-ref s md-inline-field))))]
+  (for/list ([d (in-list (decoration-set->list (shown-set s)))]
              #:when (eq? (decoration-kind d) 'replace))
     (list (decoration-from d) (decoration-to d) (cadr (decoration-spec d)))))
 (define (state-images s)
-  (for/list ([d (in-list (decoration-set->list (inl-set (state-field-ref s md-inline-field))))]
+  (for/list ([d (in-list (decoration-set->list (shown-set s)))]
              #:when (eq? (decoration-kind d) 'widget))
     (list (decoration-from d) (cadr (decoration-spec d)))))
 

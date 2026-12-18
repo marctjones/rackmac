@@ -94,10 +94,9 @@
   (pump)
   (check-= (size-of code) c0 0))
 
-;; ENGINE GAP: the earlier editor gave prose 4 points of extra line spacing and code 1; the engine's layout has one
-;; leading (layout.rkt, 1.25) for every kind, so the two rows are the same height multiple of their fonts.
-(gap-test-case "prose uses extra line spacing; code does not"
-               "one leading for every kind of tab"
+;; Was an engine gap: prose gets 4 px of line spacing and code 1 (view.rkt's prose-line-spacing and
+;; code-line-spacing, given by text-engine/document.rkt), as the earlier editor's styles had them.
+(test-case "prose uses extra line spacing; code does not"
   (define note (fresh plain-text-engine-mode-name "a\nb\n"))
   (define code (fresh racket-engine "a\nb\n"))
   (define (row-ratio b)

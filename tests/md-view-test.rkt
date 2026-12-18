@@ -16,7 +16,7 @@
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view)
-         "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/view.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))
 
@@ -131,22 +131,35 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP: the earlier Source view was "not centered" (Formatted centered at the prose measure, Source at the
-;; normal inset). The engine view centers every decorated view (md-engine-styles.rkt's header): Source text
-;; starts where Formatted text does in a wide window (checked by running the body: it fails).
-(gap-test-case "Source is not centered; Formatted is the page"
-               "the engine view centers Source too"
+;; Was an engine gap: the earlier Source view was "not centered" (Formatted centered at the prose measure, Source at
+;; the normal inset). The view asks the state's page look (view-kinds.rkt): md-engine-styles.rkt says Source.
+;; Where text starts is the view's position-x (a pointer left of a row's text reads the row's start, so a scan
+;; for the first x that reads pos finds 0 on every line).
+(test-case "Source is not centered; Formatted is the page"
   (define b (note "# Minutes\n\nSome words.\n"))
   (define hidden (new frame% [label "centered"]))
   (define v (new text-view% [parent hidden] [doc (send (doc b) get-shared-doc)] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons 1400 300)]))
-  (define (text-x pos)
-    (or (for*/first ([x (in-range 0 1400 2)] [y (in-range 0 300 3)] #:when (= (send v position-at x y) pos)) x)
-        (error 'text-x "no point for ~a" pos)))
+  (define (text-x pos) (send v position-x pos))
   (define formatted-x (text-x 11))
   (run-command 'toggle-markdown-view)
   (check-true (< (text-x 11) formatted-x) "Source starts further left")
   (send v detach!))
+
+(test-case "a note's own view: Formatted rows carry prose spacing, Source rows the code's"
+  (define b (note "# Minutes\n\nSome words.\n"))
+  (pump)
+  (define v (send (doc b) current-view))
+  (check-equal? (send v get-line-spacing) prose-line-spacing "the tab's view is told the prose spacing")
+  (define dc (new bitmap-dc% [bitmap (make-bitmap 4 4)]))
+  (define-values (w h d a) (send dc get-text-extent "Xg" (send v get-font)))
+  (define (row-h) (lay-line-h (send v current-layout)))
+  (when (in-source? b) (run-command 'toggle-markdown-view))
+  (check-equal? (row-h) (+ (inexact->exact (ceiling h)) prose-line-spacing) "Formatted: the text's height and 4 px")
+  (run-command 'toggle-markdown-view)
+  (check-true (in-source? b))
+  (check-equal? (row-h) (+ (inexact->exact (ceiling h)) code-line-spacing) "Source: the text's height and 1 px")
+  (run-command 'toggle-markdown-view))
 
 (test-case "switching changes no text and is not an edit: modified flag and undo untouched"
   (define b (note))
