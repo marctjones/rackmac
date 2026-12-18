@@ -11,10 +11,9 @@
 ;; nothing renamed: the code keymap (Run, ⌘Return), Toggle Comment and the line commands (gated on
 ;; prog-mode), the Run button and menu items (#:mode 'racket-mode), a person's own shortcuts and toolbar
 ;; entries for racket-mode, and the locals (comment-start, indent-string, runs-in-app, wrap-lines). What
-;; the child does NOT take from its parent: the text% highlighter (it would style the tab's empty text%;
-;; the child's does nothing) and the label, which is the parent's without " (old editor)". An
+;; the child does NOT take from its parent: the label, which is the parent's without " (old editor)". An
 ;; extension's code Language colors in the engine by registering a colorer through rackmac/api (#584,
-;; text-engine/code-colorers.rkt); one with only a #:highlighter opens here uncolored, and says so.
+;; text-engine/code-colorers.rkt); one with no colorer opens here uncolored, and says so.
 ;;
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
 ;; (lang-plain-text.rkt), with the kind 'code. Toggle Comment, the indent commands and Enter keeping the
@@ -33,7 +32,7 @@
 ;; the edit, layout.rkt) and its line is colored again about 37 ms after it, 20 of them the idle delay.
 (require racket/class racket/gui/base
          syntax-color/racket-lexer
-         "mode.rkt" "settings.rkt" "hook.rkt" "lang-plain-text.rkt" (only-in "owner.rkt" register-undo!)
+         "mode.rkt" "hook.rkt" "lang-plain-text.rkt" (only-in "owner.rkt" register-undo!)
          (only-in "highlight.rkt" racket-token-key)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
@@ -45,11 +44,6 @@
          "text-lib.rkt")
 (provide code-engine-mode-of code-engine-mode? code-colors-idle? code-color-spans code-color-job
          code-colors-schedule! code-colors-request!)
-
-(define-setting text-engine-code
-  #:contract boolean? #:default (engine-default) #:category "Experimental"
-  #:label "Open code files in the new text engine"
-  #:doc "Opens Racket, Scribble, Pollen and other code files in Rackmac's own text engine instead of the system's text view (on by default): the code face, coloring, and lines that scroll sideways. Applies to files opened after it is changed.")
 
 ;; ---- the engine Languages, one per code Language ------------------------------------------------------
 
@@ -77,10 +71,9 @@
                   #:label label
                   #:parent name
                   #:codec (codec load! engine-save)
-                  #:highlighter (lambda (b) (void))     ; the engine colors (below); never the empty text%
-                  #:doc (format "~a in Rackmac's own text engine: the code face, coloring, and long lines scrolled sideways. Chosen for ~a files while the setting text-engine-code is on (the default)."
-                                label label))
-  (register-engine-mode! tn)
+                  #:doc (format "~a in Rackmac's own text engine: the code face, coloring, and long lines scrolled sideways."
+                                label))
+  (register-engine-mode! tn #:kind 'code)
   ;; under an extension (Pollen), these go with it as its Languages do
   (register-undo! 'code-engine-language
                   (lambda () (hash-remove! twin-names tn) (hash-remove! twins name) (share-user-entries! tn #f)))
@@ -88,31 +81,28 @@
   ;; publish-settings.rkt) and toolbar entries for scribble-mode reach its engine child too
   (share-user-entries! tn name)
   (register-tab-engine! tn tn new-tab!)
-  (register-backup-restorer! tn restore! #:enabled? (lambda () (setting-ref 'text-engine-code))))
+  (register-backup-restorer! tn restore!))
 
 
-;; A file (or a generated tab, with no path) of a code Language opens in its engine Language. One
-;; colored only by a text% #:highlighter (an extension's that registers no colorer) opens there too,
-;; uncolored, and says so once in Messages (tell-uncolored!, below): it never stays on text% (#584).
+;; A file (or a generated tab, with no path) of a code Language opens in its engine Language. One with no
+;; colorer (an extension's that registers none) opens there too, uncolored, and says so once in Messages
+;; (tell-uncolored!, below; #584).
 (set-engine-claimer!
  (lambda (path mode)
-   (and (setting-ref 'text-engine-code)
-        (hash-ref twins mode #f))))
+   (hash-ref twins mode #f)))
 
-;; A code Language with a text% #:highlighter and no colorer for the engine: its files open uncolored,
-;; said once per Language in Messages, when its first document is made. The tab's Language is the engine
-;; child, whose own highlighter is the no-op above, so the question goes to the Languages it comes from;
-;; and it is the registration that is asked, not colorer-of, which is #f for a large file too.
+;; A code Language with no colorer for the engine: its files open uncolored, said once per Language in
+;; Messages, when its first document is made. It is the registration that is asked, not colorer-of, which
+;; is #f for a large file too.
 (define told-uncolored (make-hasheq))     ; an engine Language -> #t, once said
 (define (tell-uncolored! b)
   (define mode (send b get-mode))
   (define chain (mode-chain mode))
   (when (and (code-engine-mode? mode)
              (not (hash-ref told-uncolored mode #f))
-             (not (code-colorer-registered? (map mode-name chain)))
-             (for/or ([m (in-list chain)] #:unless (code-engine-mode? (mode-name m))) (mode-highlighter m)))
+             (not (code-colorer-registered? (map mode-name chain))))
     (hash-set! told-uncolored mode #t)
-    (log-message "~a files open without coloring: the extension that adds this Language colors it only with a #:highlighter, which Rackmac's text engine does not run. To color it, the extension registers a colorer with register-code-colorer! (README.md, \"Coloring a code Language\")."
+    (log-message "~a files open without coloring: the extension that adds this Language registers no colorer for it. To color it, the extension registers a colorer with register-code-colorer! (README.md, \"Coloring a code Language\")."
                  (mode-display-name mode))))
 
 ;; ---- the codec, a backup, a generated tab ------------------------------------------------------------
@@ -124,51 +114,10 @@
 ;; A tab the app makes in a code Language (the Scratch Pad: tools-menu.rkt), with this text.
 (define (new-tab! b text) (engine-new-tab! b text #:kind 'code) (colors-changed! b))
 
-;; Leaving or changing Language while the document stays in the engine.
-(add-hook! 'mode-changed
-           (lambda (b)
-             (define d (engine-document-of b))
-             (define mode (send b get-mode))
-             (cond
-               ;; a text% tab given an engine code Language (Set Language with the setting off, or
-               ;; Save As): its text moves into a code document, as a file of it would open; left in
-               ;; the text%, the Language's own highlighter (a no-op) left it uncolored
-               [(and (not d) (code-engine-mode? mode))
-                (define text (send b get-text))
-                (define sel (cons (send b get-start-position) (send b get-end-position)))
-                (define modified? (send b is-modified?))
-                (define enc (send b local-ref 'encoding 'utf-8))
-                (define eol (send b local-ref 'eol "\n"))
-                (send b call-with-write-access (lambda () (send b erase)))
-                (send b clear-undos)
-                (send b set-modified #f)                 ; the erase is not an edit; the document says
-                (engine-new-tab! b text #:kind 'code)
-                (send b local-set! 'encoding enc)
-                (send b local-set! 'eol eol)
-                (define d2 (engine-document-of b))
-                (send d2 set-position (car sel) (cdr sel))
-                (when modified? (send d2 set-modified #t))
-                (run-hook 'buffers-changed)
-                (colors-changed! b)]
-               [(not d) (void)]
-               ;; a plain-text (or Markdown) engine tab given a code Language: its document becomes a
-               ;; code document, keeping the text, the caret, the file's encoding and the modified state
-               [(and (code-engine-mode? mode) (not (eq? (get-field kind d) 'code)))
-                (define text (send d document-text))
-                (define sel (send d text-selection))
-                (define modified? (send d is-modified?))
-                (define enc (send b local-ref 'encoding 'utf-8))
-                (define eol (send b local-ref 'eol "\n"))
-                (engine-new-tab! b text #:kind 'code)
-                (send b local-set! 'encoding enc)
-                (send b local-set! 'eol eol)
-                (define d2 (engine-document-of b))
-                (send d2 set-position (car sel) (cdr sel))
-                (when modified? (send d2 set-modified #t))
-                (run-hook 'buffers-changed)            ; frame.rkt shows the new document's view
-                (colors-changed! b)]
-               ;; another colorer (or none): what was colored is forgotten and colored again
-               [(code-doc b) (colors-changed! b)])))
+;; Changing Language while the document stays a code document: what was colored is forgotten and
+;; colored again with the new Language's colorer (or none). A plain-text or Markdown tab given a code
+;; Language gets a code document from lang-plain-text.rkt's move-into-engine!, whose new-tab! colors it.
+(add-hook! 'mode-changed (lambda (b) (when (code-doc b) (colors-changed! b))))
 
 ;; ---- coloring: the GUI thread's side -------------------------------------------------------------------
 

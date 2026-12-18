@@ -10,7 +10,7 @@
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle?))
 (provide render-bitmap bitmap-pixel-hex bitmap-colors dominant-color ink-contrast
-         render-tab render-document with-appearance appearances scales write-tour-png!)
+         render-tab with-appearance appearances scales write-tour-png!)
 
 (define appearances '(light dark))
 (define scales '(1.0 2.0))
@@ -73,16 +73,6 @@
          (sleep/yield 0.005) (loop (add1 n))))
      (send v render-frame w h scale))
    (lambda () (kill-buffer! b))))
-
-;; The old editor drawing itself (print-to-dc) on a text% tab: what the Markdown tests of the old editor
-;; (checkbox, md-render, task-heading, in T1's row) still call. They move to render-tab, and this goes.
-(define (render-document text mode #:width [w 640] #:height [h 240] #:scale [scale 1.0])
-  (define b (new-buffer! "harness" #:mode mode))
-  (send b insert text)
-  (send b rehighlight!)
-  (new editor-canvas% [parent (new frame% [label "harness"])] [editor b])   ; never shown
-  (send b set-max-width (- w 32))
-  (render-bitmap w h (lambda (dc) (send b print-to-dc dc 1)) #:scale scale #:background (token 'surface)))
 
 (define (with-appearance app thunk)
   (define before (current-theme-name))

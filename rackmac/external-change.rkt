@@ -103,7 +103,8 @@
   (with-handlers ([exn:fail? (lambda (e) (report-error! 'recovery e))]) (snapshot-buffer! b)))
 
 ;; Compares the document with its file and acts as described at the top. Returns 'unchanged,
-;; 'reloaded, 'changed, 'deleted, 'renamed or 'untracked (no file path).
+;; 'reloaded, 'changed, 'deleted, 'renamed, 'untracked (no file path) or 'cannot-open (the file is no
+;; longer one Rackmac can show; the tab keeps its text).
 (define (check-buffer! b)
   (define p (send b get-path))
   (define old (buffer-stamp b))
@@ -129,9 +130,10 @@
      (if pd (pending-kind pd) 'unchanged)]                             ; a file that came back as it was
     [(and pd (eq? (pending-kind pd) 'changed) (equal? (hash-ref seen b #f) cur)) 'changed]   ; told already
     [(or (not (send b is-modified?)) (and pd (pending-was-clean? pd)))
-     (reload-from-disk! b)
-     (message "Reloaded ~a: it was changed by another program." (send b get-name))
-     'reloaded]
+     (case (reload-from-disk! b)
+       [(#t) (message "Reloaded ~a: it was changed by another program." (send b get-name)) 'reloaded]
+       [(cannot-open) 'cannot-open]                                    ; said, and noted, once
+       [else 'deleted])]
     [else
      (hash-set! seen b cur)
      (set-pending! b (pending 'changed #f #f))
@@ -147,11 +149,13 @@
 ;; ---- the banner's answers (#80, #81) ----------------------------------------------------------
 
 ;; Reload: the file's text replaces the document's. Edits not yet saved go to the recovery store
-;; first. Returns #f when the file is gone.
+;; first. Returns #t once reloaded, #f when the file is gone, and 'cannot-open when it is no longer a
+;; file Rackmac can show (editor.rkt's reload-buffer! said so, and 'reload-refused noted its state).
 (define (reload-from-disk! b)
   (when (send b is-modified?) (snapshot-quietly! b))
-  (and (reload-buffer! b)
-       (begin (note-disk-state! b) (run-hook 'external-change-changed b) #t)))
+  (define r (reload-buffer! b))
+  (when (eq? r #t) (note-disk-state! b) (run-hook 'external-change-changed b))
+  r)
 
 ;; Keep Mine: the document stays as it is; the file's current stamp is accepted, so this change
 ;; is not announced again (a later one is). The next Save overwrites the file, which is the
@@ -185,6 +189,7 @@
   (add-hook! 'after-open-file on-state-known)
   (add-hook! 'after-save on-state-known)
   (add-hook! 'after-reload on-state-known)
+  (add-hook! 'reload-refused on-state-known)
   (add-hook! 'text-changed on-text-edited)
   (add-hook! 'window-activated check-all-buffers!)
   (add-hook! 'current-buffer-changed on-tab-switched)

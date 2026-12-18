@@ -105,9 +105,9 @@
 
 ;; Opens the note of `h` with the match selected (the caret at the line when it is a task).
 (define (open-search-hit! h)
-  (define b (open-file! (hit-path h)))
+  (define b (open-file! (hit-path h)))      ; #f: Rackmac can't open it, and said so
   (set-current-buffer! b)
-  (when (text-buffer? b)
+  (when (and b (text-buffer? b))
     (define pos (min (hit-pos h) (buffer-length b)))
     (set-buffer-selection! pos (min (buffer-length b) (+ pos (hit-len h))) b)))
 

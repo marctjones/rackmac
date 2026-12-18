@@ -4,15 +4,16 @@
 ;; `document<%>` is what commands use to edit the current document, whatever owns it: selection,
 ;; insert, delete, undo, find, copy, the visible text (word count reads it), save, modified state
 ;; and focus, plus the edit version, read-only reason, and the edit sequences and edit-operation
-;; question core sends without asking first. `buffer%` implements it first (a text%
-;; owns the document); the `.docx` view implements it later (a model owns the document).
+;; question core sends without asking first. The engine's document implements it (text-model<%>,
+;; below), and so do the documents a model owns (the `.docx` view, the CSV grid). The tab, buffer%,
+;; is not a document: it holds one (document-view.rkt's buffer-document).
 ;;
 ;; `text-projection<%>` is the read-only text that a surface which is not a document (the
 ;; picker, Library lists, the outline) gives to Copy, Select All, Find and Open as Document.
 ;;
 ;; An `anchor` is a place in a document that outlives edits only while nothing has changed: the
 ;; document, its edit version when the anchor was made, and a locator -- an offset range
-;; (start . end) in documents a text% owns, (block-id . offset) in documents a model owns. An
+;; (start . end) in text documents, (block-id . offset) in documents a model owns. An
 ;; anchor whose version no longer matches is stale.
 ;;
 ;; `author-name` is the one setting both editors write comments and revisions under.
@@ -21,17 +22,15 @@
          (struct-out anchor) make-anchor anchor-stale?)
 
 ;; What a document can do, asked by capability instead of by class (docs/TEXT-ENGINE-DESIGN.md,
-;; Phase 0), so a document from another engine can answer yes without being a text%. A document
+;; Phase 0), so a document from another engine can answer yes without sharing a class. A document
 ;; lists its capabilities with a `document-capabilities` method; one without that method has none.
 ;;   text    it is edited as text by position: the buffer functions in rackmac/api (buffer-api.rkt)
-;;           and the features built on them apply to it. buffer% says so, and so does the new
-;;           engine's document (text-model<%>, below); features that still send text% methods to the
-;;           tab (Find's highlights, spell check) ask document-kind.rkt's text%-document?, which the
-;;           new engine's document is not.
+;;           and the features built on them apply to it. The engine's document says so
+;;           (text-model<%>, below).
 ;;   zoom    it draws its text at the app's text size (theme.rkt's font-size), so View > Zoom
-;;           applies: buffer% and the new engine's document (document-kind.rkt's zoomable-document?).
-;;   print   it prints itself with print-document!: buffer% and the new engine's document.
-;;   own-text  its document-text is the tab's text, and the tab's text% holds no copy: buffer-caret.rkt's
+;;           applies: the engine's document (document-kind.rkt's zoomable-document?).
+;;   print   it prints itself with print-document!: the engine's document.
+;;   own-text  its document-text is the tab's text: buffer-caret.rkt's
 ;;           buffer-text (word count, readers of an open file) asks it. The CSV grid (D5b).
 (define (document-supports? doc capability)
   (and (object? doc)
@@ -46,7 +45,7 @@
     find-string                                          ; find
     copy                                                 ; copy
     document-text                                        ; the visible text (word count, copy, find)
-    file-bytes save-to!                                  ; save: what the file holds, and writing it
+    file-bytes                                           ; save: what the file holds (the tab writes it)
     is-modified? set-modified                            ; modified state
     take-focus!                                          ; focus
     edit-version                                         ; changes with every edit (anchors)
@@ -58,7 +57,7 @@
 ;; Core also sends `typing-refusal` and `save-refusal` when a document has them (each #f, or why typing or
 ;; Save is refused): optional, asked with object-method-arity-includes?.
 
-;; A document whose text is not a text% but is read by position all the same: the new engine's
+;; A document whose text is read by position: the engine's
 ;; (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; rackmac/text-engine/document.rkt). The tab holds no copy
 ;; of it, so what reads a tab's text (word count, the status bar's line and column, a panel
 ;; reading an open file) asks through buffer-caret.rkt's readers, which ask this. Positions are
@@ -89,7 +88,11 @@
 
 (struct anchor (document version locator) #:transparent)
 
-(define (make-anchor doc locator) (anchor doc (send doc edit-version) locator))
+;; doc: a document, or a tab, which stands for the document it holds (a tab keeps no edit version;
+;; document-view.rkt's buffer-document, read here by the tab's own local so this module needs no tab)
+(define (make-anchor doc locator)
+  (define d (if (object-method-arity-includes? doc 'edit-version 0) doc (send doc local-ref 'document #f)))
+  (anchor d (send d edit-version) locator))
 
 (define (anchor-stale? a)
   (not (= (anchor-version a) (send (anchor-document a) edit-version))))

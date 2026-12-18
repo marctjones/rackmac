@@ -131,7 +131,7 @@
                                   (message "Could not create a new note in \"~a\". Check that the folder is there and can be written to." folder)
                                   #f)])
        (call-with-output-file p (lambda (out) (write-string text out)) #:exists 'error)
-       (define b (open-file! p))
-       (unless safe (hash-set! pending-rename b #t))
+       (define b (open-file! p))           ; the note's own text: never #f, a binary file's answer
+       (unless (or safe (not b)) (hash-set! pending-rename b #t))
        (set-current-buffer! b)
        b)]))

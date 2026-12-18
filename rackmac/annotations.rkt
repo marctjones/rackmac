@@ -10,16 +10,14 @@
 ;; never the file, which is Markdown's case (Save Review as Note keeps a review on record).
 ;;
 ;; Anchors are Track 0's (rackmac/document.rkt): stale as soon as the document's edit-version
-;; moves. A session store therefore re-makes each anchor after every edit ('text-edited from
-;; buffer.rkt), carrying offset ranges with map-position, so a comment stays on its words. Two
+;; moves. A session store therefore re-makes each anchor after every edit, carrying offset ranges
+;; with map-position, so a comment stays on its words. Two
 ;; rules decide `outdated`: a comment, only when its whole range is deleted; a suggestion, when any
 ;; edit touches its range, because its replacement was written against the old text.
 ;;
-;; A tab in the new text engine (every tab the app makes, G2; plain text) holds its text in its
-;; document, not in its text%: the offset-range defaults below read and edit `text-of` the tab, the
-;; anchors are that document's, and the session store carries them through the document's own
-;; change sets (add-changes-watcher!) once its edit is counted ('text-changed), as text%'s
-;; 'text-edited carries them.
+;; A tab holds its text in its engine document: the offset-range defaults below read and edit
+;; `text-of` the tab, the anchors are that document's, and the session store carries them through
+;; the document's own change sets (add-changes-watcher!) once its edit is counted ('text-changed).
 (require racket/class racket/list racket/string
          "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "insert-date.rkt"
          "patch.rkt"
@@ -197,7 +195,6 @@
      #:delete! (lambda (doc a)
                  (hash-set! table doc (filter (lambda (x) (not (equal? (annotation-id x) (annotation-id a)))) (get doc))))))
   (hash-set! store-tables p table)
-  (add-hook! 'text-edited (lambda (doc s old-end new-len) (carry-all! table doc s old-end new-len)))
   p)
 
 ;; An engine tab: its change sets, gathered as they apply, are carried through every session store

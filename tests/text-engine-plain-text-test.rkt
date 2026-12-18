@@ -73,14 +73,13 @@
   (send d set-modified #f)
   (kill-buffer! b))
 
-(test-case "only plain text is taken: Markdown, code and binary files keep their Languages"
+(test-case "only plain text is taken: Markdown keeps its Language; a binary file opens no tab"
   (define md (open! (write-file! "note.md" "# Title\n")))
   (check-eq? (send md get-mode) 'markdown-engine-mode "plain text's claimer leaves it; Markdown's own claims it")
   (kill-buffer! md)
-  (define bin (open! (write-file! "data.txt" (bytes 0 1 2 3 255 0))))
-  (check-eq? (send bin get-mode) 'text-mode "a binary file keeps the Language it had before the engine")
-  (check-true (and (send bin read-only-reason) #t))
-  (kill-buffer! bin))
+  (define p (write-file! "data.txt" (bytes 0 1 2 3 255 0)))
+  (open-file! p)
+  (check-false (find-buffer-by-path (simplify-path (path->complete-path p))) "no tab for a file Rackmac can't show"))
 
 ;; ---- editing, saving, reopening --------------------------------------------------------------
 
@@ -155,12 +154,9 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP (G6 entry point 5, the mode-changed fallbacks): Save As under a Markdown name hands the text
-;; to the earlier editor's tab (get-mode is 'markdown-mode and the tab holds the text), not to the Markdown
-;; engine Language's document. The case says what it should do: the text goes into the Markdown engine
-;; document, losing nothing.
-(gap-test-case "Save As under a name another Language claims puts the text into that Language's engine document, losing nothing"
-               "mode-changed fallbacks put the text into the tab's earlier editor"
+;; G6 entry point 5, closed by K: Save As under a Markdown name moves the text into the Markdown engine
+;; Language's document, losing nothing.
+(test-case "Save As under a name another Language claims puts the text into that Language's engine document, losing nothing"
   (define p (write-file! "to-md.txt" "# Heading\nbody\n"))
   (define b (open! p))
   (define d (doc-of b))

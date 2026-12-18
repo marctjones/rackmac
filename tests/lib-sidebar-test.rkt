@@ -219,7 +219,7 @@
   (run-hook 'window-activated)
   (check-not-false (member "Added outside.md" (labels (folders))))
   (display-to-file "x" (build-path lib "Another.md"))
-  (send (current-buffer) insert "x")
+  (insert-text "x" (current-buffer))
   (run-command 'save)
   (check-not-false (member "Another.md" (labels (folders))) "rescanned after a save"))
 

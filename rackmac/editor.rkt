@@ -3,11 +3,12 @@
 ;; Activity log (Emacs: *Messages*), plus small text helpers that user code can call.
 (require racket/class racket/list racket/string racket/path racket/runtime-path
          "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt"
+         (only-in "document.rkt" text-model<%>)
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
 (provide current-buffer set-current-buffer! current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
-         new-buffer! new-text%-tab! register-tab-engine! generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
+         new-buffer! register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
          message log-message messages-buffer show-messages!
          ui-parent set-ui-parent!
          buffer-string selection-string buffer-modified?
@@ -27,21 +28,16 @@
     (define candidate (if (= n 1) base (format "~a<~a>" base n)))
     (if (for/or ([b buffers]) (equal? (send b get-name) candidate)) (loop (add1 n)) candidate)))
 
-;; A tab with nothing in it yet; registered first: hooks fired by set-mode! (e.g. the status bar) call
-;; `current-buffer`, which must find this buffer instead of creating another placeholder forever.
+;; A tab with an empty plain-text document in it; registered first: hooks fired by set-mode! (e.g. the
+;; status bar) call `current-buffer`, which must find this buffer instead of creating another
+;; placeholder forever. Every tab has a document from here on (wave 3, K): a Language's codec or
+;; set-mode! replaces this one.
 (define (make-tab! name)
   (define b (new buffer% [name (unique-name name)]))
   (set! buffers (append buffers (list b)))
-  b)
-
-;; A tab whose text is its own text%, never the engine's: ONLY the fixture of the tests of text%'s own
-;; features (its canvas, snips, styles, Markdown's decorations), which go when text% does (Wave G).
-;; Nothing in the app makes one: new-buffer! below is what makes tabs.
-(define (new-text%-tab! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t])
-  (define b (make-tab! name))
-  (send b set-mode! mode)
-  (send b set-shown! shown?)
-  (run-hook 'buffers-changed)
+  (define plain (tab-engine-for 'text-mode))
+  ((cdr plain) b "")
+  (send b set-mode! (car plain))
   b)
 
 ;; The tabs the app makes itself (Compare, notes, Messages, Open as Document, a backup with no file,
@@ -63,35 +59,54 @@
 (define tab-engines-loaded? #f)
 ;; The Language a tab new-buffer! makes for mode ends up in: its engine's, or mode itself.
 (define (generated-tab-mode mode) (let ([e (tab-engine-for mode)]) (if e (car e) mode)))
+;; How a tab of Language mode is made: (cons engine-mode attach). A Language neither registered nor
+;; claimed (an extension's child of text-mode or markdown-mode) opens as its nearest ancestor does, so
+;; every Language has one: text-mode, the root, is plain text's (entry point 8, wave 3).
 (define (tab-engine-for mode)
   (case tab-engines-loaded?
     [(#f) (set! tab-engines-loaded? 'loading)
           (dynamic-require tab-engines-module #f)
           (set! tab-engines-loaded? #t)
-          ;; plain text's tabs are always the engine's: never a text% by a registration gone missing
+          ;; plain text is every tab's last resort: a registration gone missing is an error, not a blank tab
           (unless (hash-ref tab-engines 'text-mode #f)
             (error 'new-buffer! "the text engine's Languages did not register (lang-plain-text.rkt)"))]
     [(loading) (error 'new-buffer! "a tab was made while the text engine was loading")]
     [else (void)])
-  (or (hash-ref tab-engines mode #f)
-      (let ([claimed (claimed-engine-mode #f mode)])
-        (and claimed
-             (or (hash-ref tab-engines claimed #f)
-                 (error 'new-buffer! "~a claims ~a's files but registered no way to make its tabs"
-                        claimed mode))))))
+  (let loop ([mode mode])
+    (or (hash-ref tab-engines mode #f)
+        (let ([claimed (claimed-engine-mode #f mode)])
+          (and claimed
+               (or (hash-ref tab-engines claimed #f)
+                   (error 'new-buffer! "~a claims ~a's files but registered no way to make its tabs"
+                          claimed mode))))
+        (let ([m (find-mode mode)])
+          (and m (mode-parent m) (loop (mode-parent m))))
+        (and (not (eq? mode 'text-mode)) (loop 'text-mode)))))
+
+;; A Language with no codec of its own (an old name, markdown-mode or racket-mode, or an extension's
+;; Language that registered no engine) is never a tab's: the tab takes the engine Language it resolves
+;; to, as new-buffer! and Save As do (wave 3, K, item 5). Runs LAST of the 'mode-changed listeners:
+;; hook.rkt runs listeners of one priority newest first, and this module loads before the Languages'.
+;; So the others first see the old name, then see the engine Language in the round this set-mode!
+;; starts; a listener that acts on a Language skips old names (lang-plain-text.rkt's kind hook does).
+(add-hook! 'mode-changed
+           (lambda (b)
+             (define mode (send b get-mode))
+             ;; a Language registered as its own tab engine stays itself though a claimer also claims
+             ;; it (the code engine makes a twin for every child of prog-mode): the registration wins,
+             ;; as in tab-engine-for, and setting the same Language again would start this round again
+             ;; for ever (K2: run-code-only-test's hang)
+             (when (old-name? mode)
+               (define target (car (tab-engine-for mode)))
+               (unless (eq? target mode) (send b set-mode! target)))))
 
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])
   (define b (make-tab! name))
   (define engine (tab-engine-for mode))
-  (cond
-    [engine (send b set-mode! (car engine))
-            ((cdr engine) b text)]
-    [else (send b set-mode! mode)
-          (unless (string=? text "")
-            (send b insert text 0)
-            (send b set-position 0)
-            (send b set-modified #f))])
+  ;; an old name becomes its engine Language; another (an extension's) keeps itself on its parent's engine
+  (send b set-mode! (if (or (old-name? mode) (not (tab-codec mode))) (car engine) mode))
+  ((cdr engine) b text)
   (send b set-shown! shown?)
   (run-hook 'buffers-changed)
   b)
@@ -113,8 +128,8 @@
                         b))))
   current)
 
-;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document. That
-;; is the buffer itself, unless its Language attached a document a model owns (document-view.rkt).
+;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document
+;; (document-view.rkt): the engine's, or one a model owns.
 (define (current-document) (buffer-document (current-buffer)))
 
 ;; The focused view (E2, TEXT-ENGINE-DESIGN §5.1): the current document's active view, the one of
@@ -126,23 +141,36 @@
   (define d (current-document))
   (and (object? d) (object-method-arity-includes? d 'current-view 0) (send d current-view)))
 
+;; b #f: open-file! made no tab (a binary file), so the current tab stays.
 (define (set-current-buffer! b)
-  (set! current b)
-  (run-hook 'current-buffer-changed b))
+  (when b
+    (set! current b)
+    (run-hook 'current-buffer-changed b)))
 
 (define (find-buffer-by-path p)
   (for/first ([b buffers] #:when (and (send b get-path) (equal? (send b get-path) p))) b))
 
+;; A file Rackmac cannot show (a binary file: buffer.rkt's exn:fail:cannot-open) opens no tab: the
+;; tab made for it goes, the Activity log and the status bar say so, and #f is returned (the owner's
+;; answer, wave 3). A caller that uses the tab checks for #f; (set-current-buffer! (open-file! p))
+;; needs no check, as set-current-buffer! takes #f as "no tab, nothing changes".
 (define (open-file! path)
   (define p (simplify-path (path->complete-path path)))
   (or (find-buffer-by-path p)
       ;; a file's tab: load-path! (or the Language of a new file) decides its engine
-      (let ([b (make-tab! (let-values ([(base name dir?) (split-path p)]) (path->string name)))])
-        (send b set-mode! 'text-mode)
+      (let/ec return
+        (define b (make-tab! (let-values ([(base name dir?) (split-path p)]) (path->string name))))
         (send b set-shown! #t)
         (run-hook 'buffers-changed)
         (cond [(file-exists? p)
-               (send b load-path! p)
+               (with-handlers ([exn:fail:cannot-open?
+                                (lambda (e)
+                                  (set! buffers (remq b buffers))
+                                  (when (eq? current b) (set! current #f))
+                                  (run-hook 'buffers-changed)
+                                  (message "~a" (exn-message e))
+                                  (return #f))])
+                 (send b load-path! p))
                ;; a read-only file's note is its read-only reason, which the status bar's Read-only
                ;; indicator shows (read-only-status.rkt); said here too, it would be said twice
                (define note (send b local-ref 'file-note #f))
@@ -152,31 +180,39 @@
               [else
                ;; a new file still gets its Language, in the engine when a file of it would open there
                (define mode0 (or (mode-for-path p) 'text-mode))
-               (define engine (let ([m (claimed-engine-mode p mode0)]) (and m (tab-engine-for m))))
-               (cond [engine (send b set-mode! (car engine))
-                             ((cdr engine) b "")]
-                     [else (send b set-mode! mode0)])])
+               (define engine (tab-engine-for (or (claimed-engine-mode p mode0) mode0)))
+               (send b set-mode! (car engine))
+               ((cdr engine) b "")])
         (send b set-path! p)
         (run-hook 'after-open-file b)          ; recents.rkt (#274) records path/time/cursor here
         b)))
 
-;; Re-read a document from its file, keeping the cursor near where it was. Returns #f
-;; (and changes nothing) if the document has no file or the file is gone.
+;; Re-read a document from its file, keeping the cursor near where it was. Returns #t once
+;; reloaded; #f (and changes nothing) if the document has no file or the file is gone; 'cannot-open
+;; when the file is no longer one Rackmac can show (it became binary): that is said once, the tab
+;; keeps its text, marked modified as a deleted file's is, and 'reload-refused lets external-change.rkt note the file's state, so the same
+;; file is not tried again on every activation (K2 review, finding 3). load-path! raises before it
+;; changes anything of the tab's.
 (define (reload-buffer! b)
   (define p (send b get-path))
   (cond
     [(not (and p (file-exists? p))) #f]
     [else
-     ;; the caret of whichever engine the tab is in, before and after (load-path! may change it)
-     (define pos (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) (send b get-start-position))))
-     (send b load-path! p)
-     (define d (text-model-document b))
-     (if d
-         (send d set-position (min pos (send d text-length)))
-         (send b set-position (min pos (send b last-position))))
-     (run-hook 'after-reload b)             ; external-change.rkt (#79) notes the file's new state
-     (run-hook 'buffers-changed)
-     #t]))
+     (let/ec return
+       ;; the caret of whichever engine the tab is in, before and after (load-path! may change it)
+       (define pos (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
+       (with-handlers ([exn:fail:cannot-open?
+                        (lambda (e)
+                          (message "~a Your text is still here." (exn-message e))
+                          (send b set-modified #t)   ; its text is not the file's: closing asks first
+                          (run-hook 'reload-refused b)
+                          (return 'cannot-open))])
+         (send b load-path! p))
+       (define d (text-model-document b))
+       (when d (send d set-position (min pos (send d text-length))))
+       (run-hook 'after-reload b)             ; external-change.rkt (#79) notes the file's new state
+       (run-hook 'buffers-changed)
+       #t)]))
 
 ;; Reorder the visible buffers (tabs) to `order`; hidden buffers keep their places after them.
 (define (set-tab-order! order)
@@ -193,7 +229,8 @@
     (cond [(null? closed) #f]
           [else (define p (car closed))
                 (set! closed (cdr closed))
-                (if (file-exists? p) (let ([b (open-file! p)]) (set-current-buffer! b) b) (loop))])))
+                (define b (and (file-exists? p) (open-file! p)))   ; #f: gone, or Rackmac can't open it
+                (if b (begin (set-current-buffer! b) b) (loop))])))
 
 ;; Closing picks the nearest visible neighbour, never a hidden buffer. The Activity log is
 ;; only hidden, never destroyed, so messages keep going somewhere.
@@ -238,11 +275,7 @@
   messages)
 
 (define (append-line! mb line)
-  (define d (text-model-document mb))
-  (cond
-    [d (send d append-text! line)]
-    [else (send mb insert line (send mb last-position))
-          (send mb set-modified #f)]))
+  (send (text-model-document mb) append-text! line))
 
 (define (message fmt . args)
   (define s (apply log-message* fmt args))
@@ -265,20 +298,27 @@
   (send mb set-shown! #t)
   (set-current-buffer! mb))
 
-;; Errors from hooks, commands and the init file land in the Activity log and the echo area.
+;; Errors from hooks, commands and the init file land in the Activity log and the echo area. Writing
+;; the log is an edit, which runs hooks; an error raised by one of those goes to stderr, not back into
+;; the log (else a listener that fails on every edit logs forever).
+(define reporting? (make-parameter #f))
 (error-reporter
  (lambda (who e)
-   (message "~a: ~a" who (if (exn? e) (exn-message e) e))))
+   (define s (if (exn? e) (exn-message e) e))
+   (if (reporting?)
+       (eprintf "~a: ~a\n" who s)
+       (parameterize ([reporting? #t]) (message "~a: ~a" who s)))))
 
 ;; ---- helpers for scripts --------------------------------------------------
 
 ;; buffer-string is position-aligned (find reports offsets into it); selection-string is the
-;; selection as the file holds it (#292). A tab in the new engine holds no text% copy: both read its
-;; document (buffer-caret.rkt).
-(define (buffer-string [b (current-buffer)])
-  (if (text-model-document b) (buffer-text b) (send b document-text #:keep-positions? #t)))
+;; selection as the file holds it (#292). Each takes a tab or a document (Find passes
+;; current-document) and reads the document.
+(define (document-of x) (if (is-a? x buffer%) (buffer-document x) x))
+(define (buffer-string [b (current-buffer)]) (send (document-of b) document-text))
 (define (selection-string [b (current-buffer)])
-  (cond
-    [(text-model-document b) (define sel (buffer-selection-or-false b)) (buffer-text b (car sel) (cdr sel))]
-    [else (send b document-text (send b get-start-position) (send b get-end-position))]))
+  (define d (document-of b))
+  (if (is-a? d text-model<%>)
+      (let ([sel (send d text-selection)]) (send d document-text (car sel) (cdr sel)))
+      (send d document-text (send d get-start-position) (send d get-end-position))))
 (define (buffer-modified? [b (current-buffer)]) (send b is-modified?))

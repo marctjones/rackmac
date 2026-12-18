@@ -51,7 +51,7 @@
 ;; The page is an engine document (text-engine/docling-document.rkt): a tab that leaves this Language for
 ;; another engine Language keeps it until the other's codec replaces it, and plain text's 'mode-changed
 ;; hook leaves it alone (lang-plain-text.rkt).
-(register-engine-mode! 'docling-mode)
+(register-engine-mode! 'docling-mode #:kind 'docling)
 ;; A backup (recovery.rkt) holds the document's JSON (text-engine/docling-document.rkt's backup-source):
 ;; put back, it is read as the page again, with the edits it holds, and unsaved.
 (register-backup-restorer! 'docling-mode

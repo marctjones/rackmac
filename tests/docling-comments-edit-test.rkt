@@ -229,8 +229,7 @@
     [else (displayln "docling-comments-edit-test: docling-core is not installed; the oracle check is skipped.")]))
 
 (test-case "the shared API: a session store edits and deletes; ids stay findable"
-  (define t (new-buffer! "Memo" #:mode 'text-mode #:shown? #f))
-  (send t insert "Some words to comment on." 0)
+  (define t (new-buffer! "Memo" #:mode 'text-mode #:shown? #f #:text "Some words to comment on."))
   (define a (new-comment! t 0 4 "First"))
   (edit-annotation! t a "Changed")
   (check-equal? (annotation-text (first (document-annotations t))) "Changed")

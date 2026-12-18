@@ -166,8 +166,8 @@ Racket's log, not the Activity log. If the function given to `register-code-colo
 Language's files open uncolored and the Activity log says so once. The colorer goes when the extension
 unloads.
 
-A Language that gives only a `#:highlighter` (the old editor's coloring function) opens uncolored, and the
-Activity log says so once. `docs/examples/ini-language.rkt` is a complete example.
+A code Language with no colorer opens uncolored, and the Activity log says so once. (`define-mode` has no
+`#:highlighter` any more: the old editor's coloring function went with it.) `docs/examples/ini-language.rkt` is a complete example.
 
 ### How extensions work
 

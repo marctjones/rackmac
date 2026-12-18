@@ -66,6 +66,8 @@
 (define (open-linked! data)
   (define path (if (link-ref? data) (link-ref-path data) (mention-ref-path data)))
   (define b (open-file! path))
+  (when b (open-linked-at! b data)))
+(define (open-linked-at! b data)
   (set-current-buffer! b)
   (define pos
     (cond

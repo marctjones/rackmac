@@ -32,7 +32,7 @@
 
 (define providers (make-hasheq))   ; Language name -> provider (document -> (listof doc-heading))
 
-(define (register-headings-provider! lang provider #:refresh-on [refresh-on 'document-restyled])
+(define (register-headings-provider! lang provider #:refresh-on [refresh-on 'text-changed])
   (unless (symbol? lang) (raise-argument-error 'register-headings-provider! "symbol?" lang))
   (unless (procedure? provider) (raise-argument-error 'register-headings-provider! "procedure?" provider))
   (define old (hash-ref providers lang #f))
@@ -89,7 +89,7 @@
            (lambda (doc) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))
 
 ;; level: 1-6. start/end: the heading block's span, as offsets into the document text --
-;; the same numbers `send buffer set-position` and `document-restyled` use. text: the heading's
+;; the same numbers the document's selection and the seam's positions use. text: the heading's
 ;; plain text.
 (struct doc-heading (level start end text) #:transparent)
 

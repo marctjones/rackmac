@@ -8,7 +8,9 @@
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links-open.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)
-         (only-in "../rackmac/buffer-caret.rkt" buffer-text))
+         (only-in "../rackmac/buffer-caret.rkt" buffer-text)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
 
 (define f (make-main-frame))
 (send f reflow-container)
@@ -63,6 +65,12 @@
 ;; ---- through a note --------------------------------------------------------------------------
 
 (define (open-at-path p) (let ([b (open-file! p)]) (set-current-buffer! b) b))
+;; A Command-click at pos, as the engine's view takes it (md-engine-inline.rkt's engine-follow-link!:
+;; the link there runs 'follow-link with the tab). buffer%'s text% link-click-at! went with K.
+(define (link-click-at! b pos)
+  (set-current-buffer! b)                     ; the frame makes the tab's view
+  (engine-follow-link! (send (engine-document-of b) current-view) pos))
+
 (define (note-with text)
   (define b (new-buffer! "t.md" #:mode 'markdown-mode))
   (insert-text text b)
@@ -110,21 +118,21 @@
 
 (test-case "⌘-click on [[Title]] opens the one note; two notes ask; none offers to create"
   (define b (note-with "[[Engagement letter]] [[Budget]] [[Brand New]] [[Plain]]"))
-  (check-true (send b link-click-at! 3))
+  (check-true (link-click-at! b 3))
   (check-true (regexp-match? #rx"Engagement Letter[.]md$" (here)))
   (define asked #f)
   (define chosen (path->string (build-path dir "Other" "Memo.md")))
   (define b2 (note-with "[[Budget]]"))
   (parameterize ([choose-wiki-note (lambda (name ns) (set! asked (names ns)) chosen)])
-    (send b2 link-click-at! 3))
+    (link-click-at! b2 3))
   (check-equal? asked '("Memo.md" "Memo.md"))
   (check-equal? (here) (path->string (simplify-path (build-path dir "Other" "Memo.md"))))
   (define b3 (note-with "[[Brand New]]"))
   (parameterize ([confirm-create-wiki-note (lambda (name folder) #f)])
-    (send b3 link-click-at! 3))
+    (link-click-at! b3 3))
   (check-false (file-exists? (build-path dir "Brand New.md")) "declined: nothing made")
   (parameterize ([confirm-create-wiki-note (lambda (name folder) (equal? name "Brand New"))])
-    (send b3 link-click-at! 3))
+    (link-click-at! b3 3))
   (check-equal? (file->string (build-path dir "Brand New.md")) "# Brand New\n")
   (check-true (regexp-match? #rx"Brand New[.]md$" (here))))
 

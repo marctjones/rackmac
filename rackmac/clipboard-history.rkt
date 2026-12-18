@@ -4,11 +4,9 @@
 ;; clipboard slot to offer, and #120 can add a setting to persist it. Memory-only for now --
 ;; nothing here touches disk.
 ;;
-;; Capture point: buffer.rkt's `copy` override (the one place both Copy and Cut end up, since
-;; text%'s built-in `cut` calls that overridden `copy` before deleting the selection) runs the
-;; `text-copied` hook with the exact text it just put on the system clipboard. That is the only
-;; change to existing behavior -- one line there, none in commands.rkt -- so Copy/Cut still work
-;; exactly as before and this module just listens in, like recents.rkt listens to
+;; Capture point: each document's `copy` (the engine's, text-engine/document.rkt; a .docx's, a grid's;
+;; the one place both Copy and Cut end up) runs the `text-copied` hook with the exact text it just
+;; put on the system clipboard, and this module just listens in, like recents.rkt listens to
 ;; `after-open-file`/`after-save`/`before-close-buffer`.
 ;;
 ;; Pure data plus hook wiring: requiring this module does nothing until `enable-clipboard-history!`

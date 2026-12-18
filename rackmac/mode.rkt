@@ -22,12 +22,12 @@
 (require racket/list racket/string syntax/location (for-syntax racket/base)
          "keymap.rkt" "hook.rkt" "owner.rkt" "definition-site.rkt")
 (provide (struct-out mode) (struct-out codec) define-mode register-mode! find-mode all-modes
-         mode-display-name mode-chain mode-keymaps mode-local find-highlighter mode-codec
+         mode-display-name mode-chain mode-keymaps mode-local mode-codec
          mode-for-path mode-user-keymap sniff-size mode-structure-provider mode-document-kind
          share-user-entries! mode-user-twin)
 
 ;; role: 'major or 'minor. doc-kind: the document kind #:kind named, or #f (mode-document-kind asks the ancestors).
-(struct mode (name role parent keymap files locals on-enable on-disable highlighter doc label first-line
+(struct mode (name role parent keymap files locals on-enable on-disable doc label first-line
                    sniff file-codec structure doc-kind))
 ;; load: (document bytes) -> void: the document, already set to the Language, now shows the file
 ;; (opening gives it an empty document; restoring a backup, one that holds something);
@@ -48,7 +48,6 @@
                         #:locals [locals '()]     ; alist: variable -> default value
                         #:on-enable [on-enable #f]
                         #:on-disable [on-disable #f]
-                        #:highlighter [highlighter #f]   ; (buffer) -> void
                         #:doc [doc ""]
                         #:label [label #f]             ; what users see, e.g. "Plain Text"
                         #:first-line [first-line #f]   ; regexp: a document whose first line matches is this Language
@@ -60,7 +59,7 @@
   (define role (if minor? 'minor 'major))
   (define old (hash-ref modes name #f))
   (define old-site (set-site! 'mode name (or site (extension-site))))
-  (hash-set! modes name (mode name role parent keymap files locals on-enable on-disable highlighter doc label first-line
+  (hash-set! modes name (mode name role parent keymap files locals on-enable on-disable doc label first-line
                               sniff codec structure doc-kind))
   (register-undo! 'mode (lambda ()
                           (restore-site! 'mode name old-site)
@@ -133,8 +132,6 @@
   (define p (for/or ([m (in-list (mode-chain name))]) (assq var (mode-locals m))))
   (if p (cdr p) default))
 
-(define (find-highlighter name)
-  (for/or ([m (in-list (mode-chain name))]) (mode-highlighter m)))
 
 ;; The Language's structure provider as #:structure named it (its own or an ancestor's), or #f.
 (define (mode-structure-provider name)

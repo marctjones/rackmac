@@ -85,7 +85,7 @@
 
 (test-case "a tab whose document a model owns is refused, and asked by capability"
   (define b (text-tab "derived"))
-  (check-true (document-supports? b 'text))
+  (check-true (document-supports? (buffer-document b) 'text) "the tab's engine document is text")
   (define model (new (class object% (super-new))))
   (check-false (document-supports? model 'text) "no document-capabilities method: no capabilities")
   (attach-document! b model)
@@ -291,7 +291,7 @@
 
 (test-case "the API's plain functions are under contracts too"
   (check-exn exn:fail:contract? (lambda () (run-command "not-a-symbol")))
-  (check-exn exn:fail:contract? (lambda () (add-hook! 'text-edited 5)))
+  (check-exn exn:fail:contract? (lambda () (add-hook! 'text-changed 5)))
   (check-exn exn:fail:contract? (lambda () (set-font-size! "big")))
   (check-exn exn:fail:contract? (lambda () (eval-string 'x))))
 
@@ -309,7 +309,9 @@
     (check-not-false (memq h (hook-names)) (format "~a is run by the core but not in rackmac/hook-names.rkt" h)))
   (for ([h (in-list (hook-names))])
     (check-not-false (memq h ran) (format "~a is in the table but nothing runs it" h)))
-  (check-true (hook-public? 'text-edited))
-  (check-false (hook-public? 'paint-document))
-  (check-regexp-match #rx"^\\(buffer start old-end new-length\\)" (hook-description 'text-edited))
+  (check-true (hook-public? 'text-changed))
+  (check-false (hook-public? 'text-edited) "gone with text% (wave 3, K): the engine carries positions through its change sets")
+  (check-false (hook-public? 'document-attached))
+  (check-false (memq 'paint-document (hook-names)) "text%'s paint hooks went with it (wave 3, K)")
+  (check-regexp-match #rx"^\\(buffer\\)" (hook-description 'text-changed))
   (check-false (hook-description 'no-such-hook)))

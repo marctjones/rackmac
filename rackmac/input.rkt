@@ -62,7 +62,7 @@
       [(symbol? code) (symbol-base code)]
       [else #f]))
   (and base
-       (not (and altgr? (char? code)))            ; AltGr+q = @ : let text% insert it
+       (not (and altgr? (char? code)))            ; AltGr+q = @ : let the view insert it
        (key base (for/list ([m '(ctrl alt shift cmd)]
                             [down? (list ctrl? alt? shift? cmd?)]
                             #:when down?)
@@ -83,8 +83,8 @@
 (define (without-shift k)
   (key (key-base k) (remq 'shift (key-mods k))))
 
-;; Unbound modified keys must not fall through to text%'s built-in Emacs-style keymap on
-;; Windows, and Cmd combos must not insert stray characters on macOS. Mac Control combos
+;; Unbound modified keys must not fall through to the view as typing on Windows, and Cmd combos
+;; must not insert stray characters on macOS. Mac Control combos
 ;; are left alone on purpose: Ctrl+A/E/K/F/B/N/P are native macOS text navigation.
 (define (swallow-unbound? k)
   (define mods (key-mods k))

@@ -8,9 +8,8 @@
 ;; Scribble file's body is prose, and only `@` forms switch into Racket, so the plain
 ;; `scribble-lexer` (which starts in Racket) would color prose as code. The `#lang` line is
 ;; taken off first and colored by itself. The E19 plumbing (#310: module-lexer dispatch per
-;; `#lang`, drracket:indentation) does not exist yet, so this module is a per-Language
-;; highlighter of the same shape as `highlight-racket!`; #310 can later replace both without
-;; touching the Language.
+;; `#lang`, drracket:indentation) does not exist yet, so this module gives the engine a
+;; per-Language colorer; #310 can later replace it without touching the Language.
 ;;
 ;; Everything that reads text is a pure function (`scribble-spans`, `scribble-newline-indent`)
 ;; so it is tested without a window; the GUI half is the Language record and one command.
@@ -20,7 +19,7 @@
          (only-in "buffer-api.rkt" buffer-selection buffer-length buffer-substring replace-range!
                   set-buffer-selection!)
          (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer))
-(provide scribble-spans scribble-newline-indent highlight-scribble! scribble-lang-line-rx)
+(provide scribble-spans scribble-newline-indent scribble-lang-line-rx)
 
 ;; ---- coloring ------------------------------------------------------------------------------
 
@@ -53,9 +52,6 @@
         (when key (set! spans (cons (list (sub1 start) (sub1 end) key) spans)))
         (loop new-mode at? (sub1 end)))))
   (reverse spans))
-
-(define (highlight-scribble! t)
-  (apply-highlight-spans! t (scribble-spans (send t document-text #:keep-positions? #t))))
 
 ;; In the engine (E1, lang-code-engine.rkt): the same spans, found on the coloring worker. The
 ;; inside lexer carries a mode from the text's start, so the whole text is read each time and only
@@ -153,5 +149,4 @@
   #:first-line scribble-lang-line-rx
   #:keymap scribble-keymap
   #:locals '((wrap-lines . #t) (indent-string . "  ") (comment-start . "@;") (runs-in-app . #f))
-  #:highlighter highlight-scribble!
   #:doc "Scribble documents: @ forms are colored apart from the prose, and @; comments.")

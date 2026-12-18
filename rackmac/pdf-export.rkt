@@ -3,31 +3,21 @@
 ;; the note as the Formatted view shows it onto Letter or A4 paper with Racket's own `pdf-dc%`;
 ;; no pandoc. Print… (⌘P) keeps the native print dialog, whose "Save as PDF" also works.
 ;;
-;; How. The note's text goes into a private copy (never a tab), in the same Language, which the
-;; editor itself styles (md-style.rkt for Markdown, always the Formatted view) and lays out at the
-;; page's text width, so the measure follows the paper, not the window. text%'s own `print-to-dc`
-;; paginates it inside 1 in margins onto a `pdf-dc%` whose `end-page` adds the page number in the
-;; bottom margin. While the copy is styled and drawn the shared style list is switched to the
-;; light appearance at the print size (body 12 pt), then put back, so a dark screen never
-;; prints dark and the open notes look as before.
-;;
-;; Code documents print in the mono face, not centered, wrapped at the right margin (on screen
-;; they do not wrap). Plain Text notes print in the serif face like Markdown ones.
-;;
-;; A tab in the new text engine (plain text, and Markdown behind Settings > Experimental) is not copied
-;; into a text%: its document draws its own state on the pdf-dc%, a page at a time, as its view shows
-;; it, in the print font and dark ink (text-engine/document.rkt's paint-pages!; G1). No hidden canvas.
+;; How. A tab's engine document draws its own state on a `pdf-dc%`, a page at a time inside 1 in
+;; margins, as its view shows it, in the print font and dark ink (text-engine/document.rkt's
+;; paint-pages!; G1); the dc's `end-page` adds the page number in the bottom margin. Text with no
+;; engine document of its own (a .docx's, a grid's) goes into a hidden engine tab of its Language,
+;; which draws it the same way and is closed after.
 ;;
 ;; Not done: pdf-dc% writes no /Title, and its cairo surface is private, so the note's title is
 ;; not in the PDF's metadata (the file name carries it).
 (require racket/class racket/gui/base racket/port racket/system racket/string (only-in "buffer-caret.rkt" buffer-text)
-         "command.rkt" "editor.rkt" "buffer.rkt" "settings.rkt" "platform.rkt" "theme.rkt"
-         "md-style.rkt" "ui/tokens.rkt" "document-kind.rkt"
+         "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "theme.rkt"
+         "ui/tokens.rkt" "document-kind.rkt"
          (only-in "office.rkt" reveal-after-export)
          (only-in "text-engine/document.rkt" engine-document-of))
 (provide export-pdf! export-document-pdf! export-engine-pdf! ask-pdf-path
-         paper-for-locale system-paper export-paper paper-size page-margin print-font-size
-         prepare-export-buffer call-with-print-look draw-footer)
+         paper-for-locale system-paper export-paper paper-size page-margin draw-footer)
 
 ;; ---- paper ----------------------------------------------------------------------------------
 
@@ -75,53 +65,6 @@
   (define v (setting-ref 'pdf-paper-size))
   (if (eq? v 'automatic) (system-paper) v))
 
-;; ---- the print look -------------------------------------------------------------------------
-
-;; The editor font size while printing: "Prose" is one point larger, so body text is 12 pt and
-;; code 11 pt; headings scale from it as on screen.
-(define print-font-size 11)
-
-;; Runs `thunk` with the shared style list in the light appearance at the print size, then puts
-;; the screen's appearance and size back, including the named note styles ("Heading 1", ...),
-;; which md-style.rkt refreshes only when asked for a style.
-(define (call-with-print-look thunk)
-  (define theme (current-theme-name))
-  (define size font-size)
-  (dynamic-wind
-   (lambda ()
-     (unless (eq? theme 'light) (set-theme! 'light))
-     (unless (= size print-font-size) (set-font-size! print-font-size)))
-   thunk
-   (lambda ()
-     (unless (= size print-font-size) (set-font-size! size))
-     (unless (eq? theme 'light) (set-theme! theme))
-     (void (markdown-style-for "Prose" '())))))
-
-;; One hidden canvas hosts the copy being exported (text% lays out and prints through an editor
-;; admin); it is never shown and is reused by every export.
-(define host #f)
-(define (host-canvas)
-  (unless host
-    (set! host (new editor-canvas% [parent (new frame% [label "PDF export"])] [style '(no-hscroll)])))
-  host)
-
-;; A private copy of `text` in Language `mode`, styled as the editor styles it (Markdown always
-;; Formatted) and wrapped at `width` points. Call inside call-with-print-look.
-(define (prepare-export-buffer text mode #:width [width 468])
-  (define b (new buffer% [name "PDF export"]))
-  (send b insert text)
-  ;; Unmodified, so autosave (recovery.rkt, which hears every 'text-changed) never snapshots it.
-  (send b set-modified #f)
-  (send b local-set! 'markdown-view 'formatted)     ; markdown-view-enable! keeps a set view
-  (send b set-mode! mode)
-  (when (send b large?)                             ; rehighlight! skips long documents
-    (if (eq? mode 'markdown-mode) (render-markdown! b) (send b restyle-document!)))
-  (send b auto-wrap #t)                             ; code too: nothing runs past the margin
-  (send b set-position 0)
-  (send (host-canvas) set-editor b)
-  (send b set-max-width width)
-  b)
-
 ;; ---- drawing --------------------------------------------------------------------------------
 
 ;; The page number, centered in the bottom margin, small and quiet.
@@ -146,7 +89,7 @@
     (super-new)))
 
 ;; The setup a pdf-dc% writing `out` is made under: unscaled (the default scales by 0.8), no margin
-;; of its own, the editor's margin 1 in (text%'s print-to-dc reads it).
+;; of its own.
 (define (pdf-ps-setup out)
   (define ps (new ps-setup%))
   (send ps set-mode 'file)
@@ -175,14 +118,13 @@
 (define (export-engine-pdf! d out #:paper [paper (export-paper)])
   (call-with-pdf-dc out paper (lambda (dc w h) (send d paint-pages! dc w h #:margin page-margin))))
 
-;; Writes `text` (Language `mode`) to the PDF `out`; returns the number of pages.
+;; Writes `text` (Language `mode`) to the PDF `out` through a hidden engine tab of that Language, closed
+;; after; returns the number of pages.
 (define (export-pdf! text mode out #:paper [paper (export-paper)])
-  (define-values (w h) (paper-size paper))
-  (call-with-print-look
-   (lambda ()
-     (define b (prepare-export-buffer text mode #:width (- w (* 2 page-margin))))
-     (begin0 (call-with-pdf-dc out paper (lambda (dc w h) (send b print-to-dc dc -1)))
-             (send (host-canvas) set-editor #f)))))
+  (define b (new-buffer! "PDF export" #:mode mode #:text text #:shown? #f))
+  (dynamic-wind void
+                (lambda () (export-engine-pdf! (engine-document-of b) out #:paper paper))
+                (lambda () (kill-buffer! b))))
 
 ;; A buffer's text, as its Language shows it: an engine tab's from its own document.
 (define (export-document-pdf! b out #:paper [paper (export-paper)])

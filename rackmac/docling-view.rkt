@@ -14,7 +14,7 @@
 ;; (text-engine/docling-document.rkt) whose state holds the rendering and its units (docling-edit.rkt,
 ;; text-engine/docling-page.rkt), drawn by the engine's view: styles as marks, the space above each
 ;; paragraph and Structure's names as line decorations, tables, pictures and key-value regions as
-;; replace kinds (text-engine/docling-kinds.rkt). The tab's text% stays empty and locked.
+;; replace kinds (text-engine/docling-kinds.rkt). The tab holds no copy of the text.
 ;;
 ;; The file is the JSON, kept losslessly (docling/json.rkt); the page holds a rendering of it.
 ;; So the Language has a codec (DESIGN.md §1, Shared foundations item 2): its load half renders
@@ -372,7 +372,7 @@
     (define p (cadr s))
     (define c (caddr s))
     (make-annotation #:id (car s)
-                     #:anchor (make-anchor b (cons (add1 (paragraph-start b p)) (paragraph-end b p)))
+                     #:anchor (make-anchor (buffer-document b) (cons (add1 (paragraph-start b p)) (paragraph-end b p)))
                      #:author (or (comment-author c) "")
                      #:time (iso->seconds (comment-time c))
                      #:text (comment-text c))))
@@ -457,35 +457,25 @@
 
 ;; ---- the page in the tab ----------------------------------------------------------------------
 
-;; The tab's engine document: a new one, of kind 'docling, attached in the text%'s place, or the one it
-;; has. The text% stays empty and locked.
+;; The tab's engine document: a new one, of kind 'docling, attached in place of the one before, or the
+;; one it has.
 (define (ensure-page-document! b)
   (or (let ([d (engine-document-of b)]) (and (is-a? d docling-document%) d))
       (let ()
-        (detach-document! b)
-        (send b call-with-write-access (lambda () (send b erase)))
-        (send b lock #t)
         (define d (new docling-document% [tab b] [state (make-engine-state "" #:kind 'docling)] [wrap? #t]))
         (attach-document! b d)
         (run-hook 'buffers-changed)
         d)))
 
-;; The tab given back to its text%, holding `text` (the JSON, or a file that did not parse).
+;; The tab given a plain-text engine document holding `text` (the JSON, or a file that did not parse):
+;; no undo history, unmodified, the caret at the start. Another Language the tab is given then takes the
+;; text from it (lang-plain-text.rkt's move-into-engine!).
 (define (give-back-text! b text)
-  (when (engine-document-of b) (detach-document! b))
-  (send b call-with-write-access
-        (lambda ()
-          (send b begin-edit-sequence #f)
-          (send b erase)
-          (send b insert text 0)
-          (send b end-edit-sequence)))
-  (unless (send b read-only-reason) (send b lock #f))
-  (send b clear-undos)
-  (send b set-position 0)
+  (attach-document! b (new engine-document% [tab b] [state (make-engine-state text)] [wrap? #t]))
   (run-hook 'buffers-changed))
 
-;; The page's edit version (the engine document's: the tab's text% is never edited).
-(define (page-version b) (let ([d (page-document b)]) (if d (send d edit-version) (send b edit-version))))
+;; The page's edit version (the tab's document's).
+(define (page-version b) (send (buffer-document b) edit-version))
 
 ;; The page rendered from the document now: not an edit (the history starts again, unmodified).
 (define (render! b)
@@ -542,13 +532,12 @@
      (send b local-remove! 'docling-layout)
      #f]))
 
-;; on-enable, when the tab holds the JSON in its text% (the Language was switched from another).
-;; Opening a file or restoring a backup sets the Language on an empty tab and hands the file's bytes to
-;; the codec's load half (`docling-load!`), so the tab never holds megabytes of JSON.
+;; on-enable, when the tab's document holds the JSON as text (the Language was switched from another:
+;; a .json open as plain text). Opening a file or restoring a backup hands the file's bytes to the codec's
+;; load half (`docling-load!`) instead, so the tab never holds megabytes of JSON.
 (define (docling-view-enable! b)
-  (unless (page-document b)
-    (define e (engine-document-of b))            ; a .json open as plain text in the engine
-    (define text (if e (send e document-text) (send b document-text)))
+  (unless (or (page-document b) (send b loading-file?))
+    (define text (send (buffer-document b) document-text))
     (unless (or (string=? text "") (show-json! b text))
       (message "~a is not a Docling document, so it is shown as text." (send b get-name)))))
 
@@ -559,7 +548,7 @@
   (blocks->jdoc (docling-document-of b) (entries-blocks es)
                 #:shown (and l (layout-shown l)) #:places (entries-places es)))
 
-;; on-disable: the JSON, with the edits, goes back in the tab's text%.
+;; on-disable: the JSON, with the edits, goes into a plain-text engine document (give-back-text!).
 (define (docling-view-disable! b)
   (define d (docling-document-of b))
   (define was-modified? (send b is-modified?))
@@ -589,7 +578,6 @@
     (send b local-set! 'docling-source #t)
     (send b local-set! 'document-style "Standard")
     (send b set-read-only! #f)
-    (detach-document! b)
     (attach-document! b (new engine-document% [tab b] [state (make-engine-state json)] [wrap? #t]))
     (run-hook 'buffers-changed)
     (send b set-read-only! source-reason)
@@ -598,12 +586,13 @@
 (define (docling-show-page! b)
   (when (docling-source-view? b)
     (define d (engine-document-of b))
-    (define text (if d (send d document-text) (send b document-text)))
+    (define text (send (buffer-document b) document-text))
     (define was-modified? (send b is-modified?))
     (send b set-read-only! #f)
-    (when d (detach-document! b))
     (cond [(show-json! b text) (send b set-modified was-modified?)]
-          [else (send b local-remove! 'docling-source) (give-back-text! b text)])))
+          [else (send b local-remove! 'docling-source)
+                (give-back-text! b text)
+                (send b set-modified was-modified?)])))
 
 ;; ---- headings: the Outline (Track 3's capability, headings.rkt) -----------------------------------
 
@@ -1069,7 +1058,7 @@
 (define (docling-save b)
   (define d (docling-document-of b))
   (cond
-    [(not d) (string->bytes/utf-8 (let ([e (engine-document-of b)]) (if e (send e document-text) (send b document-text))))]
+    [(not d) (string->bytes/utf-8 (send (buffer-document b) document-text))]
     [else
      (define v (page-version b))
      (define cached (send b local-ref 'docling-saved #f))
