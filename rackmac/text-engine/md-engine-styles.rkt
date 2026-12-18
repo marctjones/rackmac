@@ -37,7 +37,7 @@
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "../doc-style.rkt" heading-size document-style-size)
          (only-in "../md-heading-state.rkt" heading-keyword-style-role sync-heading-keywords!)
-         (only-in "view.rkt" live-shared-docs shared-doc-state doc-dispatch!)
+         (only-in "live-docs.rkt" each-live-doc!)
          (only-in "../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
          ;; the fold, for tests against md-style.rkt's text% styles
@@ -256,11 +256,12 @@
 ;; it all in order, since same-priority hooks run newest first (md-heading-state.rkt): the parser's
 ;; keywords, then the caches, then the notes.
 (define md-restyle-effect (effect-type 'md-restyle))
+;; Through live-docs.rkt: a note inside an edit group is restyled when the group ends.
 (define (each-open-note! make-transaction)
-  (for ([d (in-list (live-shared-docs))])
-    (define s (shared-doc-state d))
-    (when (and (markdown-doc s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-styles-field) #t))
-      (doc-dispatch! d (make-transaction s)))))
+  (each-live-doc!
+   (lambda (s dispatch!)
+     (when (and (markdown-doc s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-styles-field) #t))
+       (dispatch! (make-transaction s))))))
 (add-hook! 'document-styles-changed
            (lambda _
              (hash-clear! spec-cache) (hash-clear! build-memo)

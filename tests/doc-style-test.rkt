@@ -10,6 +10,7 @@
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          "../rackmac/text-engine/md-engine-styles.rkt"
          (only-in "../rackmac/text-engine/view.rkt" make-shared-doc shared-doc-state)
+         (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac-text/main.rkt")
 
 (define dir (make-temporary-file "rackmac-doc-style~a" 'directory))
@@ -136,3 +137,25 @@
     (check-false (regexp-match? #rx"Dear" (page-string d)) "undo survived")
     (kill-buffer! d))
   (setting-set! 'editor-theme 'system))
+
+;; A style-sheet change while a note is inside an edit group waits for the group to end (live-docs.rkt's runner,
+;; text-engine/document.rkt): a restyle dispatched mid-group would come between the group's start and its one
+;; transaction, and the changes watchers (the comment anchors) would hear the group's edits again, then undone.
+(test-case "a style-sheet change inside a note's edit group waits for the group; the watchers hear the edit once"
+  (define b (new-buffer! "grouped.md" #:mode 'markdown-mode #:text "# Engagement letter\n\nThe client agrees.\n"))
+  (set-current-buffer! b)
+  (for ([i 5]) (sleep/yield 0.01))
+  (define d (buffer-document b))
+  (define heard '())
+  (send d add-changes-watcher! (lambda (cs) (set! heard (cons cs heard))))
+  (define (heading-size) (note-size-in (send d get-state) 3))
+  (define before (heading-size))
+  (send d begin-edit-sequence)
+  (send d text-replace! 39 39 "X")
+  (set-document-style! 'heading-1 #:size 2.0)
+  (send d end-edit-sequence)
+  (check-equal? (length heard) 1 "one change heard: the group's edit, not again nor undone")
+  (check-equal? (send d document-text) "# Engagement letter\n\nThe client agrees.X\n")
+  (check-true (> (heading-size) before) "and the note was restyled once the group ended")
+  (set-document-style! 'heading-1 #:size 1.6)
+  (kill-buffer! b))

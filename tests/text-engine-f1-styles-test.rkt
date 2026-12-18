@@ -237,3 +237,20 @@
     (check-equal? (indents-of s*) (indents-of (md-state (text-of s*))) (format "step ~a: ~s" i (list from to ins)))
     s*)
   (void))
+
+;; A blank line inside an indented block (a fenced block in a list item) stands where its neighbours do: the caret,
+;; a selection's band and Up/Down's goal x are read from where its (empty) row starts, its indent.
+(test-case "a blank line in an indented block keeps the indent: the caret and a click stand there"
+  (define sample "Para.\n\n- item\n  ```\n  code\n\n  more\n  ```\n")
+  (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
+  (define v (new text-view% [parent (new frame% [label "blank"])] [doc (make-shared-doc (md-state sample))]
+                 [font (engine-view-font)] [decorated? #t] [fixed-size (cons 700 400)]))
+  (define code (index-of "  code")) (define blank (+ (index-of "code\n") 5)) (define more (index-of "  more"))
+  (check-equal? (substring sample blank (add1 blank)) "\n" "the blank line")
+  (check-= (send v position-x blank) (send v position-x code) 0 "the blank line's caret x is its neighbours' indent")
+  (check-= (send v position-x more) (send v position-x code) 0)
+  ;; Down from the blank line (no goal x yet) keeps that x: it lands where "  more" starts, not left of it
+  (send v set-caret! blank)
+  (send v handle-key! 'down)
+  (check-equal? (send v get-caret) more "down from the blank line")
+  (send v detach!))

@@ -16,7 +16,7 @@
          (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view)
-         "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/view.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))
 
@@ -145,6 +145,21 @@
   (run-command 'toggle-markdown-view)
   (check-true (< (text-x 11) formatted-x) "Source starts further left")
   (send v detach!))
+
+(test-case "a note's own view: Formatted rows carry prose spacing, Source rows the code's"
+  (define b (note "# Minutes\n\nSome words.\n"))
+  (pump)
+  (define v (send (doc b) current-view))
+  (check-equal? (send v get-line-spacing) prose-line-spacing "the tab's view is told the prose spacing")
+  (define dc (new bitmap-dc% [bitmap (make-bitmap 4 4)]))
+  (define-values (w h d a) (send dc get-text-extent "Xg" (send v get-font)))
+  (define (row-h) (lay-line-h (send v current-layout)))
+  (when (in-source? b) (run-command 'toggle-markdown-view))
+  (check-equal? (row-h) (+ (inexact->exact (ceiling h)) prose-line-spacing) "Formatted: the text's height and 4 px")
+  (run-command 'toggle-markdown-view)
+  (check-true (in-source? b))
+  (check-equal? (row-h) (+ (inexact->exact (ceiling h)) code-line-spacing) "Source: the text's height and 1 px")
+  (run-command 'toggle-markdown-view))
 
 (test-case "switching changes no text and is not an edit: modified flag and undo untouched"
   (define b (note))

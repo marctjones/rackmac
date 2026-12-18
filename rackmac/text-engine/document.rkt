@@ -14,6 +14,7 @@
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base (only-in racket/path path-only)
          "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
+         (only-in "live-docs.rkt" set-live-doc-runner!)
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
          ;; Markdown in the engine (Phase 4, F0): kind 'markdown. One file per Wave F piece, each
@@ -86,6 +87,16 @@
     ;; kind: 'plain-text, 'markdown (a decorated view: Phase 4, F0) or 'code (decorated: its colors; E1).
     (init-field tab state [wrap? #t] [kind 'plain-text])
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
+    ;; Work from outside the document (live-docs.rkt: a restyle or reparse of every open note) waits
+    ;; for an edit group in progress to end: a transaction between the group's start and its one
+    ;; transaction would break the group's commit (on-change's flush-start).
+    (define after-group '())
+    (set-live-doc-runner! sd (lambda (work) (if (or pending flushing) (set! after-group (append after-group (list work))) (work))))
+    (define (run-after-group!)
+      (unless (or pending flushing (null? after-group))
+        (define ws after-group)
+        (set! after-group '())
+        (for ([w (in-list ws)]) (w))))
     (define saved-node (history-current (state-history state)))
     (define forced-modified? #f)
     (define version 0)
@@ -422,7 +433,8 @@
             (unless why (message "~a" "The edit was refused, so nothing was changed."))
             (set! last-refusal (or why "")))
           (set! guard-why #f)
-          (when view (send view refresh)))))
+          (when view (send view refresh)))
+        (run-after-group!)))
 
     ;; ---- document<%> ----
     (define/public (get-start-position) (sel-range-from (main)))

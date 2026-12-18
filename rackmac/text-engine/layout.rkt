@@ -794,7 +794,11 @@
 ;; The x of the boundary before pos on row r (pos inside a fold counts as its start).
 (define (row-x-of L r pos)
   (define ref (make-reader (lay-text L)))
-  (let loop ([ss (row-segs r)] [x 0])
+  ;; a row with no segs (a blank line) is at its line's indent, where its text would start
+  (define x0 (if (null? (row-segs r))
+                 (let-values ([(ll ls) (line-layout-at L (row-start r))]) (row-indent L ll ls (row-start r)))
+                 0))
+  (let loop ([ss (row-segs r)] [x x0])
     (cond
       [(null? ss) x]
       [else
