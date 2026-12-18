@@ -3,7 +3,8 @@
 ;; with no GUI dependency. Layer 1, text storage (rope.rkt); layer 2, change sets (changes.rkt),
 ;; with markers, selections (markers.rkt) and the undo tree (history.rkt) mapped through them;
 ;; layer 3, text properties (properties.rkt) and decorations (decorations.rkt) on an interval tree
-;; (rangeset.rkt); layer 4, editor states and transactions (state.rkt).
-(require "rope.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt")
+;; (rangeset.rkt); layer 4, editor states and transactions (state.rkt), and several selections as pure operations
+;; on them (multi.rkt).
+(require "rope.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt" "decorations.rkt" "state.rkt" "multi.rkt")
 (provide (all-from-out "rope.rkt" "changes.rkt" "markers.rkt" "history.rkt" "properties.rkt"
-                       "decorations.rkt" "state.rkt"))
+                       "decorations.rkt" "state.rkt" "multi.rkt"))
