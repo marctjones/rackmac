@@ -14,7 +14,6 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
-         (only-in "../rackmac/settings.rkt" setting-ref)
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
@@ -39,9 +38,7 @@
 (define (start!) (close-all!))
 (define (note!) (show! (new-buffer! "note.md" #:mode 'markdown-mode)))
 (define (note-source!) (define b (note!)) (set-markdown-view! b 'source) b)
-;; text% until G1 lets the engine's tabs zoom and print (commands.rkt's text%-document? gates): the
-;; table below is the product's, and a plain-text tab the app makes is in the engine (G2)
-(define (text!) (show! (new-text%-tab! "plain.txt" #:mode 'text-mode)))
+(define (text!) (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
 (define (code!) (show! (new-buffer! "code.rkt" #:mode 'racket-mode)))
 (define (scribble!) (show! (new-buffer! "doc.scrbl" #:mode 'scribble-mode)))
 (define (docling!) (show! (open-file! (copy-fixture docling-fixtures "docx_comments.docx.json"))))
@@ -85,14 +82,14 @@
 (define all-kinds '(start note note-source text code scribble docling docling-json docx text-first read-only))
 (define (except . ks) (filter (lambda (k) (not (memq k ks))) all-kinds))
 (define documents (except 'start))
-(define text-documents (except 'start 'docx))         ; a text% behind the tab: not a .docx
+(define text-documents (except 'start 'docx))         ; text behind the tab: not a .docx
 ;; a .docx takes typing since rd-view-edit (#448), so the rows below add it where typing is what lights them
 (define editable-documents (except 'start 'docling-json 'docx 'read-only))
 (define line-tool-documents '(note note-source text code scribble text-first))   ; editable, not Docling
 (define code-documents '(code scribble text-first))
 (define on-disk '(docling docling-json docx text-first))     ; the fixtures that have a file (so a path)
-;; A Markdown note is in the new engine while its setting is on (the default; off in the --text% sweep).
-(define engine-notes (if (setting-ref 'text-engine-markdown) '(note note-source) '()))
+;; A Markdown note is in the engine.
+(define engine-notes '(note note-source))
 
 ;; command -> the kinds it is lit in. Commands lit in every kind, the start screen included, are
 ;; `always-on`; those that depend on the machine rather than the tab are `environment`.
@@ -197,11 +194,13 @@
     (check-true (lit? 'cut) (format "~a: cut" k))
     (check-true (lit? 'copy) (format "~a: copy" k)))
   (in-kind! 'read-only)
-  (send (current-buffer) call-with-write-access (lambda () (with-selection! (current-buffer))))
+  (send (current-buffer) set-read-only! #f)
+  (with-selection! (current-buffer))
+  (send (current-buffer) set-read-only! "Read-only: this file is locked.")
   (check-false (lit? 'cut) "read-only: cut would change it")
   (check-true (lit? 'copy) "read-only: copy is how text leaves a locked file")
   (in-kind! 'docling-json)
-  (set-buffer-selection! 0 4 (current-buffer))     ; the JSON is in the tab's engine document, not its text%
+  (set-buffer-selection! 0 4 (current-buffer))     ; the JSON is in the tab's engine document
   (check-false (lit? 'cut))
   (check-true (lit? 'copy)))
 
