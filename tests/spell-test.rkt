@@ -11,8 +11,8 @@
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/md-view.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
-         (only-in "../rackmac/lang-plain-text.rkt" plain-text-engine-mode-name)
-         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
+         (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/spell-marks.rkt" state-spell-ranges)
@@ -43,7 +43,7 @@
 
 ;; An engine tab holding text, in the Language named, with its caret at the end (no word is held for it).
 (define counter 0)
-(define (doc text [mode plain-text-engine-mode-name])
+(define (doc text [mode text-mode-name])
   (set! counter (add1 counter))
   (define b (new-buffer! (format "spell-~a" counter) #:mode (if (eq? mode 'markdown) 'markdown-mode mode) #:text text))
   (set-current-buffer! b)
@@ -105,16 +105,16 @@
   (check-equal? (spell-misspellings (messages-buffer)) '()))
 
 (test-case "code Languages are not checked"
-  (define b (doc "(define wrng 1) ; wrng\n" (code-engine-mode-of 'racket-mode)))
+  (define b (doc "(define wrng 1) ; wrng\n" 'racket-mode))
   (check-false (engine-spell-checkable? b))
   (check-equal? (spell-misspellings b) '()))
 
 (test-case "code Languages are not checked, and the same text is checked once the tab is plain text"
-  (define b (doc "(define wrng 1) ; wrng\n" (code-engine-mode-of 'racket-mode)))
-  (send b set-mode! plain-text-engine-mode-name)
+  (define b (doc "(define wrng 1) ; wrng\n" 'racket-mode))
+  (send b set-mode! text-mode-name)
   (sleep/yield 0.01)
   (check-equal? (flagged b) '("wrng" "wrng") "the same text as Plain Text is")
-  (send b set-mode! (code-engine-mode-of 'racket-mode))
+  (send b set-mode! 'racket-mode)
   (sleep/yield 0.01)
   (check-equal? (spell-misspellings b) '() "and the underlines go when it becomes code again")
   ;; the tab keeps its one document (lang-plain-text.rkt's kind hook): what it draws is checked too
@@ -123,7 +123,7 @@
 (test-case "Plain Text changed to Markdown checks again, with Markdown's code masked"
   (define b (doc "Prose wrng and `wrng`.\n"))
   (check-equal? (flagged b) '("wrng" "wrng"))
-  (send b set-mode! 'markdown-engine-mode)
+  (send b set-mode! 'markdown-mode)
   (sleep/yield 0.01)
   (check-equal? (flagged b) '("wrng") "the code span is no longer flagged"))
 
@@ -150,7 +150,7 @@
   (check-true (setting-ref 'check-spelling-while-typing)))
 
 (test-case "Check Document Now is not offered for code"
-  (set-current-buffer! (doc "(wrng)\n" (code-engine-mode-of 'racket-mode)))
+  (set-current-buffer! (doc "(wrng)\n" 'racket-mode))
   (check-false (command-enabled? (find-command 'check-document-now)) "not for code"))
 
 (test-case "Edit > Spelling holds the checkable toggle and Check Document Now"

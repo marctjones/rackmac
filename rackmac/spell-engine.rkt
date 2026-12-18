@@ -77,7 +77,7 @@
 ;; from the structure field, which the transaction keeps in step with the text; a parse whose text is
 ;; not the snapshot's length is not used.
 (define (markdown-doc-for b snap)
-  (and (eq? (send b get-mode) (quote markdown-engine-mode))
+  (and (eq? (send b get-mode) (quote markdown-mode))
        (let ([doc (current-md-document b)])
          (and (= (string-length (document-text doc)) (text-length snap)) doc))))
 

@@ -182,7 +182,7 @@
 
 ;; Was a gap: attach-document! runs 'document-attached, which installs the structure provider (5ad5e38).
 (test-case "an app-made Markdown tab exports as styled as the same note opened from a file"
-  (define b (new-engine-buffer! "made.md" #:mode 'markdown-engine-mode #:text (note-of 1)))
+  (define b (new-engine-buffer! "made.md" #:mode 'markdown-mode #:text (note-of 1)))
   (define out (build-path dir "made.pdf"))
   (export-document-pdf! b out #:paper 'letter)
   (define runs (pdf-runs out))

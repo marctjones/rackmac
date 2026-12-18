@@ -33,7 +33,7 @@
   (define b (open-file! p))
   (set-current-buffer! b)
   (pump)
-  (unless (eq? (send b get-mode) markdown-engine-mode-name)
+  (unless (eq? (send b get-mode) markdown-mode-name)
     (error 'note "~a opened in ~a, not the engine" p (send b get-mode)))
   b)
 (define (doc b) (engine-document-of b))
@@ -502,7 +502,7 @@
                 toggle-bulleted-list toggle-numbered-list toggle-checklist toggle-quote mark-done
                 insert-table)])
     (check-true (command-enabled? (find-command name)) (format "~a" name)))
-  (define buttons (map toolbar-item-command (flatten (toolbar-items-for markdown-engine-mode-name))))
+  (define buttons (map toolbar-item-command (flatten (toolbar-items-for markdown-mode-name))))
   (for ([name '(toggle-bold toggle-italic insert-link heading-menu toggle-bulleted-list
                 toggle-numbered-list toggle-checklist toggle-markdown-view)])
     (check-not-false (memq name buttons) (format "~a" name)))

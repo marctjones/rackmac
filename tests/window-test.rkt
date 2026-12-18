@@ -49,7 +49,7 @@
   (main-document-view))
 
 (test-case "code has comfortable margins and does not wrap; prose sits centered on a page"
-  (define code (new-buffer! "w.rkt" #:mode 'racket-engine-mode #:text "(define x 1)"))
+  (define code (new-buffer! "w.rkt" #:mode 'racket-mode #:text "(define x 1)"))
   (set-current-buffer! code)
   (define v (view-after-layout!))
   (check-true (is-a? v text-view%))
@@ -296,7 +296,7 @@
   (send tabs on-new-request)
   (check-equal? (length (visible-buffers)) 2)
   (check-regexp-match #rx"^Untitled [0-9]+[.]md$" (send (current-buffer) get-name))
-  (check-eq? (send (current-buffer) get-mode) 'markdown-engine-mode))
+  (check-eq? (send (current-buffer) get-mode) 'markdown-mode))
 
 (test-case "dragging tabs reorders the documents (and Go to Tab N follows)"
   (define bs (fresh-tabs '("a" "b" "c")))

@@ -9,6 +9,7 @@
          "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
+         (only-in "../rackmac/lang-engines.rkt")        ; text-mode, markdown-mode, prog-mode, as app.rkt loads them
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text
                   buffer-substring)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)

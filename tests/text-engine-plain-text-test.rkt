@@ -16,7 +16,7 @@
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
          "../rackmac/modes.rkt" "../rackmac/md-view.rkt"           ; markdown-mode, for Save As .md
-         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/session.rkt" save-session! load-session restore-session!)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          (only-in "../rackmac/document-kind.rkt" active-kind text-document?)
@@ -41,7 +41,7 @@
 
 (test-case "a plain-text file opens in the engine's Language, and the tab holds no copy of its text"
   (define b (open! (write-file! "letter.txt" "Dear Sir,\nThank you for your letter.\n")))
-  (check-eq? (send b get-mode) plain-text-engine-mode-name)
+  (check-eq? (send b get-mode) text-mode-name)
   (define d (current-document))
   (check-true (is-a? d engine-document%))
   (check-true (is-a? d text-model<%>))
@@ -75,7 +75,7 @@
 
 (test-case "only plain text is taken: Markdown keeps its Language; a binary file opens no tab"
   (define md (open! (write-file! "note.md" "# Title\n")))
-  (check-eq? (send md get-mode) 'markdown-engine-mode "plain text's claimer leaves it; Markdown's own claims it")
+  (check-eq? (send md get-mode) 'markdown-mode "plain text's claimer leaves it; Markdown's own claims it")
   (kill-buffer! md)
   (define p (write-file! "data.txt" (bytes 0 1 2 3 255 0)))
   (open-file! p)
@@ -96,7 +96,7 @@
   (check-equal? (file->string p) "First line, amended\nSecond line")
   (kill-buffer! b)
   (define b2 (open! p))
-  (check-eq? (send b2 get-mode) plain-text-engine-mode-name)
+  (check-eq? (send b2 get-mode) text-mode-name)
   (check-equal? (buffer-text b2) "First line, amended\nSecond line")
   (kill-buffer! b2))
 
@@ -109,7 +109,7 @@
         [i (in-naturals)])
     (define p (write-file! (format "enc~a.txt" i) bs))
     (define b (open! p))
-    (check-eq? (send b get-mode) plain-text-engine-mode-name (format "~s opens in the engine" bs))
+    (check-eq? (send b get-mode) text-mode-name (format "~s opens in the engine" bs))
     (check-equal? (send b file-bytes) bs (format "~s unedited" bs))
     (define d (doc-of b))
     (send d set-position (send d text-length))
@@ -166,7 +166,7 @@
   (parameterize ([choose-save-path (lambda (b dir) p2)]) (run-command 'save-as))
   (pump)
   (check-equal? (file->string p2) "# Heading\nbody more\n")
-  (check-eq? (send b get-mode) 'markdown-engine-mode)
+  (check-eq? (send b get-mode) 'markdown-mode)
   (check-true (is-a? (current-document) engine-document%) "the tab is in the Markdown engine")
   (check-equal? (send (current-document) document-text) "# Heading\nbody more\n")
   (check-false (send b is-modified?))
@@ -177,7 +177,7 @@
   (define d (doc-of b))
   (send d set-position 4)
   (type! d " text")
-  (send b set-mode! (code-engine-mode-of 'racket-mode))
+  (send b set-mode! 'racket-mode)
   (pump)
   (check-equal? (buffer-text b) "kept text")
   (check-true (send b is-modified?) "still unsaved")

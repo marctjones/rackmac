@@ -8,6 +8,7 @@
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt"
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/lang-scribble.rkt"
+         (only-in "../rackmac/lang-engines.rkt")        ; markdown-mode, as app.rkt loads it
          (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans)   ; Scribble's engine child (E1)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
                   text-engine-buffer?
@@ -66,7 +67,7 @@
 
 (test-case "Scribble is listed for Set Language, and the status bar names it"
   (check-not-false (memq 'scribble-mode (map mode-name (all-modes 'major))))
-  (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
+  (check-equal? (mode-display-name 'scribble-mode) "Scribble")
   (check-regexp-match #rx"@" (mode-doc (find-mode 'scribble-mode)))
   (define b (fresh! "@title{x}\n"))
   (check-not-false (member (mode-display-name (send b get-mode)) (status-texts)) "Scribble, on either editor"))
@@ -111,7 +112,7 @@
   (for/first ([s (in-list (code-color-spans b))] #:when (and (<= (car s) pos) (< pos (cadr s)))) (caddr s)))
 
 (test-case "the Language's colorer colors the engine tab, and is not an edit"
-  (define b (new-buffer! "t.scrbl" #:mode 'scribble-engine-mode #:text "@title{Hello}\nplain words\n"))
+  (define b (new-buffer! "t.scrbl" #:mode 'scribble-mode #:text "@title{Hello}\nplain words\n"))
   (colored! b)
   (check-not-equal? (key-at b 1) (key-at b 15) "@title differs from prose")
   (check-false (send b is-modified?))

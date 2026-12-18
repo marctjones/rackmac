@@ -30,7 +30,7 @@
   (run-command 'new-note)
   (define b (current-buffer))
   (check-equal? (send b get-name) "Untitled 1.md")
-  (check-eq? (send b get-mode) 'markdown-engine-mode)
+  (check-eq? (send b get-mode) 'markdown-mode)
   (check-true (file-exists? (build-path lib "Untitled 1.md"))))
 
 (test-case "a second New Note picks the next free number"

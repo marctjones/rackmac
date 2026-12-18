@@ -10,9 +10,9 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
          "../rackmac/modes.rkt" "../rackmac/md-view.rkt"
-         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of code-colors-request!
+         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt" code-colors-request!
                   code-colors-job-of code-colors-deliver!)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
+         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/theme.rkt" prose-face mono-face)
          (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-in-flight)
          (only-in "../rackmac/text-engine/layout.rkt" state-folds lay-font lay-styles)
@@ -23,7 +23,7 @@
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define dir (make-temporary-file "lang-switch-~a" 'directory))
-(define racket-engine (code-engine-mode-of 'racket-mode))
+(define racket-engine 'racket-mode)
 (define (fresh mode text)
   (define b (new-buffer! "switch" #:mode mode #:text text))
   (set-current-buffer! b)
@@ -74,24 +74,24 @@
   (kill-buffer! b))
 
 (test-case "Plain Text to Markdown keeps the document, its undo and its selection"
-  (switch-keeps-undo plain-text-engine-mode-name markdown-engine-mode-name "# Head\nbody\n" 'markdown))
+  (switch-keeps-undo text-mode-name markdown-mode-name "# Head\nbody\n" 'markdown))
 
 (test-case "Markdown to Plain Text keeps the document, its undo and its selection"
-  (switch-keeps-undo markdown-engine-mode-name plain-text-engine-mode-name "# Head\nbody\n" 'plain-text))
+  (switch-keeps-undo markdown-mode-name text-mode-name "# Head\nbody\n" 'plain-text))
 
 (test-case "a code Language to Plain Text keeps undo, and sets the prose face again"
-  (switch-keeps-undo racket-engine plain-text-engine-mode-name "(define x 1)\n" 'plain-text)
+  (switch-keeps-undo racket-engine text-mode-name "(define x 1)\n" 'plain-text)
   (define b (fresh racket-engine "(define x 1)\n"))
   (check-equal? (face-of b) mono-face)
-  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! text-mode-name)
   (pump)
   (check-equal? (face-of b) prose-face)
   (check-false (state-has-code-colors? (send (doc-of b) get-state)) "no coloring field left")
   (kill-buffer! b))
 
 (test-case "Plain Text to a code Language keeps undo, sets the code face and colors"
-  (switch-keeps-undo plain-text-engine-mode-name racket-engine "(define x 1)\n" 'code)
-  (define b (fresh plain-text-engine-mode-name "(define x 1)\n"))
+  (switch-keeps-undo text-mode-name racket-engine "(define x 1)\n" 'code)
+  (define b (fresh text-mode-name "(define x 1)\n"))
   (send b set-mode! racket-engine)
   (pump)
   (check-equal? (face-of b) mono-face)
@@ -99,7 +99,7 @@
   (kill-buffer! b))
 
 (test-case "the old name chosen from the Language menu (markdown-mode) keeps undo too"
-  (switch-keeps-undo plain-text-engine-mode-name 'markdown-mode "# Head\nbody\n" 'markdown))
+  (switch-keeps-undo text-mode-name 'markdown-mode "# Head\nbody\n" 'markdown))
 
 (test-case "Save As under a .md name keeps undo: one Undo takes back the edit typed before"
   (define p (build-path dir "plain.txt"))
@@ -113,7 +113,7 @@
   (define p2 (build-path dir "plain.md"))
   (parameterize ([choose-save-path (lambda (b dir) p2)]) (run-command 'save-as))
   (pump)
-  (check-eq? (send b get-mode) markdown-engine-mode-name)
+  (check-eq? (send b get-mode) markdown-mode-name)
   (check-eq? (doc-of b) d "the same document")
   (check-eq? (kind-of b) 'markdown)
   (check-false (send b is-modified?) "saved")
@@ -125,9 +125,9 @@
   (kill-buffer! b))
 
 (test-case "a comment stays on its words across the change, and follows edits made after it"
-  (define b (fresh plain-text-engine-mode-name "The quick brown fox.\n"))
+  (define b (fresh text-mode-name "The quick brown fox.\n"))
   (define a (new-comment! b 4 9 "Is it quick?"))
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! markdown-mode-name)
   (pump)
   (type-at! b 0 "Oh, ")
   (define a2 (find-annotation b (annotation-id a)))
@@ -136,16 +136,16 @@
   (kill-buffer! b))
 
 (test-case "Find's matches stay"
-  (define b (fresh plain-text-engine-mode-name "cat dog cat\n"))
+  (define b (fresh text-mode-name "cat dog cat\n"))
   (define d (doc-of b))
   (send d set-find-marks! (list (cons 0 3) (cons 8 11)))
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! markdown-mode-name)
   (pump)
   (check-equal? (send (doc-of b) find-mark-ranges) (list (cons 0 3) (cons 8 11)))
   (kill-buffer! b))
 
 (test-case "a split Markdown tab changed to Plain Text and back: the second pane keeps its own selection"
-  (define b (fresh markdown-engine-mode-name "# Head\n*body* and *more*\n"))
+  (define b (fresh markdown-mode-name "# Head\n*body* and *more*\n"))
   (define d (doc-of b))
   (define v1 (send d current-view))
   (send d set-position 9)                     ; inside "body"
@@ -156,7 +156,7 @@
   (define (sel-of v) (let ([m (selection-main (editor-state-selection (send v get-view-state)))])
                        (cons (sel-range-from m) (sel-range-to m))))
   (check-equal? (sel-of v2) (cons 9 9) "the second pane's own caret")
-  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! text-mode-name)
   (pump)
   (check-eq? (kind-of b) 'plain-text)
   (check-false (send v2 get-decorated?) "the second pane is plain too")
@@ -164,7 +164,7 @@
   (check-not-exn (lambda () (send v2 current-layout) (send v1 current-layout)))
   (check-equal? (let ([m (selection-main (send v2 get-own-selection))]) (cons (sel-range-from m) (sel-range-to m)))
                 (cons 9 9) "it keeps its own caret (Plain Text's panes draw the shared state with it)")
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! markdown-mode-name)
   (pump)
   (check-true (send v2 get-decorated?))
   (check-equal? (sel-of v2) (cons 9 9)
@@ -176,11 +176,11 @@
   (kill-buffer! b))
 
 (test-case "a Language change ends the undo step: typing just before and just after it are two steps"
-  (define b (fresh plain-text-engine-mode-name ""))
+  (define b (fresh text-mode-name ""))
   (define d (doc-of b))
   (define v (send d current-view))
   (for ([c "ab"]) (send v handle-key! c))
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! markdown-mode-name)
   (for ([c "cd"]) (send v handle-key! c))     ; well within 500 ms of "ab"
   (check-equal? (text-of b) "abcd")
   (send d undo)
@@ -189,7 +189,7 @@
   (kill-buffer! b))
 
 (test-case "Markdown to a code Language restyles the view: the code face, its layout made again"
-  (define b (fresh markdown-engine-mode-name "# Head\nbody\n"))
+  (define b (fresh markdown-mode-name "# Head\nbody\n"))
   (define v (send (doc-of b) current-view))
   (define before (send v current-layout))
   (send b set-mode! racket-engine)
@@ -197,7 +197,7 @@
   (check-false (eq? before after) "a new layout")
   (check-equal? (send (lay-font after) get-face) mono-face)
   (check-false (equal? (lay-styles before) (lay-styles after)) "Markdown's heading style is gone")
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! markdown-mode-name)
   (check-equal? (send (lay-font (send v current-layout)) get-face) prose-face)
   (kill-buffer! b))
 
@@ -209,7 +209,7 @@
   (check-not-false (code-colors-request! b))
   (define token (state-code-in-flight (send d get-state)))
   (check-not-false (code-colors-job-of d) "a job in flight")
-  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! text-mode-name)
   (check-false (code-colors-job-of d) "dropped")
   (check-not-exn (lambda () (code-colors-deliver! d token #f '() #t)) "a late batch: nothing to color")
   (pump 20)
@@ -224,7 +224,7 @@
   (pump)
   (define d (doc-of b))
   (check-not-false (assq 'md-folds (state-decorations (send d get-state))) "Markdown folds it")
-  (send b set-mode! plain-text-engine-mode-name)
+  (send b set-mode! text-mode-name)
   (pump)
   (define s (send d get-state))
   (check-false (assq 'md-folds (state-decorations s)) "Markdown's folds go with Markdown")
@@ -232,11 +232,11 @@
   (kill-buffer! b))
 
 (test-case "a Language change inside an edit group leaves the group open: its edits stay one undo step"
-  (define b (fresh plain-text-engine-mode-name "text\n"))
+  (define b (fresh text-mode-name "text\n"))
   (define d (doc-of b))
   (send d begin-edit-sequence)
   (send d insert "x" 0 0)
-  (send b set-mode! markdown-engine-mode-name)
+  (send b set-mode! markdown-mode-name)
   (check-true (send d in-edit-group?) "the caller's group is still open")
   (send d insert "y" 1 1)
   (send d end-edit-sequence)

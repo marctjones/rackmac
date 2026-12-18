@@ -4,8 +4,8 @@
 (require racket/class racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt"
          (only-in "document-view.rkt" attach-document!))
-(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-mode
-         claimed-engine-mode/ancestors
+(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
+         claimed-engine-language/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
@@ -23,23 +23,23 @@
 (define (engine-claimer path mode) (for/or ([c (in-list engine-claimers)]) (c path mode)))
 ;; The engine Language that takes a file of Language mode0 at path, or #f: what load-path! asks, and
 ;; what editor.rkt's open-file! asks for a file that does not exist yet.
-(define (claimed-engine-mode path mode0)
+(define (claimed-engine-language path mode0)
   (if (eq? mode0 'text-mode) (plain-text-claimer path) (engine-claimer path mode0)))
 ;; The same, asked of mode0 and then of its ancestors: a Language no engine claims (an extension's
 ;; child of text-mode) opens as its nearest ancestor does (entry point 8, wave 3).
-(define (claimed-engine-mode/ancestors path mode0)
-  (for/or ([m (in-list (mode-chain mode0))]) (claimed-engine-mode path (mode-name m))))
+(define (claimed-engine-language/ancestors path mode0)
+  (for/or ([m (in-list (mode-chain mode0))]) (claimed-engine-language path (mode-name m))))
 ;; An old name (text-mode, markdown-mode, a code Language's pre-engine name): an engine claims it as
 ;; another Language, which a tab of it becomes (the old names stay as hidden parents, wave 3).
 (define (old-name? mode)
-  (define e (claimed-engine-mode #f mode))
+  (define e (claimed-engine-language #f mode))
   (and e (not (eq? e mode)) #t))
 ;; The codec a tab of Language mode loads and saves through: its own, or else the one of the engine
 ;; Language its nearest claimed ancestor opens as. So an extension's child of text-mode stays itself
 ;; (its kind, keys and settings) and holds its parent's engine document (entry point 8, wave 3).
 (define (tab-codec mode)
   (or (mode-codec mode)
-      (let ([e (claimed-engine-mode/ancestors #f mode)]) (and e (mode-codec e)))))
+      (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (mode-codec e)))))
 
 ;; Raised by load-path! for a file Rackmac cannot show (a binary file): open-file! closes the tab it
 ;; made and says so; nothing shows the file's bytes (the owner's answer, wave 3).
@@ -178,7 +178,8 @@
                                                                  head)
                                                              #\?)))
       (define claimed (mode-for-path p head-line head))
-      (define c (and claimed (mode-codec claimed)))
+      ;; a text-codec (the engine's Languages: mode.rkt) reads a file that is its text: decoded first
+      (define c (let ([c (and claimed (mode-codec claimed))]) (and c (not (text-codec? c)) c)))
       (define-values (text enc eol note) (if c (values #f 'utf-8 "\n" #f) (decode-file bs)))
       (define mode0 (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
       (when (and (not c) (eq? enc 'binary))
@@ -187,7 +188,7 @@
                 (current-continuation-marks))))
       ;; an old name becomes the engine Language that claims it; any other Language stays itself
       (define taken (and (not c)
-                         (let ([m (claimed-engine-mode p mode0)])
+                         (let ([m (claimed-engine-language p mode0)])
                            (and m (not (eq? m mode0)) (mode-codec m) m))))
       (define mode (or taken mode0))
       (define c* (or c (tab-codec mode)))

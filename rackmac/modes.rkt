@@ -1,29 +1,18 @@
 #lang racket/base
 ;; Built-in modes. Every one uses the same public define-mode that user code gets.
-;; K0 (wave 3): these no longer name the old editor's modules. The old-editor Languages keep their
-;; names and their plain locals until R gives the names to the engine's Languages.
-(require "mode.rkt" "keymap.rkt" "ui/layout.rkt")
+;; The Languages that hold a codec are defined with it, in the text engine's modules (wave 3, R):
+;; text-mode, the root, in lang-plain-text.rkt; markdown-mode in lang-markdown-engine.rkt; prog-mode,
+;; the parent of the code Languages, in lang-code-engine.rkt. Here: their keys, and Racket.
+(require "mode.rkt" "keymap.rkt")
 (provide code-keymap markdown-key-pairs)
-
-(define-mode text-mode
-  #:label "Plain Text (old editor)"
-  #:doc "Plain text. Wraps long lines."
-  #:locals `((wrap-lines . #t) (indent-string . "  ") (measure . ,prose-measure)
-             (document-style . "Prose") (line-spacing . 4)))
 
 ;; run-code-only (#288): Run Selection/Run Document (rackmac/commands.rkt, bound here via
 ;; #:key-keymap) live only for prog-mode and its children -- ⌘Return does nothing in a note
-;; because it is simply unbound there, not merely disabled.
+;; because it is simply unbound there, not merely disabled. prog-mode's keymap.
 (define code-keymap (make-keymap 'code))
 
-(define-mode prog-mode
-  #:label "Code (old editor)"           ; the engine's Languages are its children's (lang-code-engine.rkt)
-  #:doc "Parent of programming modes. No line wrapping."
-  #:keymap code-keymap
-  #:locals '((wrap-lines . #f) (indent-string . "  ")))
-
 (define-mode racket-mode
-  #:label "Racket (old editor)"         ; the engine's is "Racket" (lang-code-engine.rkt, E1)
+  #:label "Racket"
   #:parent 'prog-mode
   #:files '("*.rkt" "*.rktl" "*.ss")             ; *.scrbl is Scribble's (lang-scribble.rkt)
   #:locals '((comment-start . ";"))
@@ -40,7 +29,7 @@
 ;; table-enter take "Tab"/"Shift-Tab"/"Enter" here instead of md-lists.rkt's own markdown-indent/
 ;; markdown-outdent/markdown-enter, and fall through BY NAME to those exactly when the caret is
 ;; not inside a pipe table, so list behavior is unchanged.
-;; lang-markdown-engine.rkt binds the same pairs for a note in the text engine (G3).
+;; markdown-mode's keymap (lang-markdown-engine.rkt).
 (define markdown-key-pairs
   (list (cons "Enter" 'table-enter)
         (cons "Tab" 'table-tab)
@@ -49,12 +38,3 @@
         (cons "Mod-]" 'demote-heading)
         (cons "Alt-Up" 'move-section-up)
         (cons "Alt-Down" 'move-section-down)))
-(define markdown-keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs))
-
-;; The engine's Markdown is lang-markdown-engine.rkt's; this name stays for R (wave 3).
-(define-mode markdown-mode
-  #:label "Markdown (old editor)"
-  #:parent 'text-mode
-  #:files '("*.md" "*.markdown")
-  #:keymap markdown-keymap
-  #:doc "Markdown: headings, emphasis, code, links, lists and quotes are formatted as you type.")

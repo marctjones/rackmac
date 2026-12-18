@@ -33,7 +33,7 @@
 ;; The engine's plain-text Language gets Markdown's structure, for this file's tests.
 (define md-ext (make-extension "md-structure-on-engine"))
 (parameterize ([current-extension md-ext])
-  (register-structure-provider! 'plain-text-engine-mode markdown-structure-provider))
+  (register-structure-provider! 'text-mode markdown-structure-provider))
 
 ;; Tabs holding s: 'source and 'formatted are Markdown notes in the engine in that view; 'md-engine is a
 ;; Markdown note in the engine as it opens; 'engine is a plain-text engine tab with Markdown's structure.
@@ -120,7 +120,7 @@
   (check-equal? (map outline-row-label (outline-rows-for b)) (list empty-outline-text))
   (close! b)
   (parameterize ([current-extension md-ext])
-    (register-structure-provider! 'plain-text-engine-mode markdown-structure-provider)))
+    (register-structure-provider! 'text-mode markdown-structure-provider)))
 
 (test-case "the sidebar follows the caret from the rows it holds, the same section heading-at-caret gives"
   (for ([k (in-list kinds)])
@@ -191,8 +191,8 @@
   ;; plain text has paragraphs again, is the plain-text tab here
   (define plain-ext (make-extension "plain-text-paragraphs"))
   (parameterize ([current-extension plain-ext])
-    (register-structure-provider! 'plain-text-engine-mode paragraph-structure-provider))
-  (define t (new-buffer! "plain.txt" #:mode plain-text-engine-mode-name))
+    (register-structure-provider! 'text-mode paragraph-structure-provider))
+  (define t (new-buffer! "plain.txt" #:mode text-mode-name))
   (check-false (markdown-structure t))
   (kill-buffer! t)
   (unload-extension! plain-ext)                ; plain text has Markdown's structure again

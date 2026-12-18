@@ -10,7 +10,7 @@
          "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
          (only-in "../rackmac/lang-markdown-engine.rkt")
-         (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
@@ -100,7 +100,7 @@
   (check-true (link-click-at! b (pos-of "the brief")))
   (check-equal? (send (current-buffer) get-path) (simplify-path brief))
   (check-equal? (send (current-buffer) get-mode)       ; a note opened from a link opens as any note does
-                'markdown-engine-mode))
+                'markdown-mode))
 
 (test-case "⌘-click away from a link does nothing special"
   (define b (note))
@@ -130,5 +130,5 @@
   (check-true (for/or ([s said]) (regexp-match? #rx"^Can't find .*gone[.]pdf" s))))
 
 (test-case "documents without links ignore ⌘-click"
-  (define b (new-buffer! "code.rkt" #:mode (code-engine-mode-of 'racket-mode) #:text "\"https://example.com\""))
+  (define b (new-buffer! "code.rkt" #:mode 'racket-mode #:text "\"https://example.com\""))
   (check-false (link-click-at! b 3)))

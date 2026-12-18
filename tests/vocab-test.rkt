@@ -164,18 +164,16 @@
   (check-regexp-match #rx"help key" (string-join (command-aliases (find-command 'describe-key)) " ")))
 
 (test-case "modes have display labels"
-  (check-equal? (mode-display-name 'racket-engine-mode) "Racket")
-  (check-equal? (mode-display-name 'plain-text-engine-mode) "Plain Text")
-  (check-equal? (mode-display-name 'markdown-engine-mode) "Markdown")
-  (check-equal? (mode-display-name 'scribble-engine-mode) "Scribble")
+  (check-equal? (mode-display-name 'racket-mode) "Racket")
+  (check-equal? (mode-display-name 'text-mode) "Plain Text")
+  (check-equal? (mode-display-name 'markdown-mode) "Markdown")
+  (check-equal? (mode-display-name 'scribble-mode) "Scribble")
   (register-mode! 'vocab-fancy-mode)
   (check-equal? (mode-display-name 'vocab-fancy-mode) "Vocab Fancy" "default: strip -mode and title-case")
   (check-equal? (mode-display-name 'never-registered-mode) "Never Registered"))
 
-;; GAP: modes.rkt still labels prog-mode "Code (old editor)"; G6 renames the engine Languages to the old
-;; names and drops the label, so the parent's reads "Code" then.
-(gap-test-case "prog-mode's label is Code"
-  "modes.rkt's prog-mode label still says \"Code (old editor)\" (G6)"
+;; The engine's Languages have the old names (wave 3, R), and prog-mode's label is plain.
+(test-case "prog-mode's label is Code"
   (check-equal? (mode-display-name 'prog-mode) "Code"))
 
 (test-case "#:when decides whether a command applies, and a failing predicate counts as enabled"
