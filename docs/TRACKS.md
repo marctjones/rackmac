@@ -6,6 +6,16 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3 revised 2026-12-17 (owner's yes, after Fable's review; `main` not pushed):** the pieces after #584, T1 and
+  T2 are now {L0} → K0 → {K, E-b, E-c} → {U, R, G9}: K closes every entry point and makes `buffer%` a plain object in
+  one piece (the document owns "modified"), E-b and E-c empty the old editor's modules in place beside it, U unlinks,
+  R renames the engine Languages to the old names last. **L0, the sweep's log gate, is in (`99b6679`):** a swallowed
+  "send: no such method" fails a file (LOG), and `--text%`/`--engine` are gone, so sweeps run one way. Found: **the
+  Scratch Pad opens empty today** (its starter text goes into the tab's locked `text%`; K fixes it), and binary files
+  and unregistered Languages still open on `text%`. Owner's questions (plan, end of "Wave 3"): binary files after the
+  cut; strict-zero comments; a live check (#577) before K merges; splits' per-view rework. Status: #584 reviewed and
+  fixed (`ab54a5c`), T1 reviewed and fixed (`96cc565`), T2 fixing its review; sweeps one at a time, then the owner's
+  yes for each merge.
 - **Wave 3 planned 2026-12-17 (new lead session; `main` at `55fd3c0`, not pushed):** #584 and G, in
   PLAN-2026-12-13's "Wave 3: #584 and G" (inventory, entry points, decisions, done commands, briefs). Seven pieces:
   **#584**, **T1** and **T2** (the 96 test files off the old editor) side by side; then one at a time **G6** (entry

@@ -79,7 +79,7 @@ own tests and its row of this table, and asks the lead before touching another r
 | 1 | **F5** | The Docling Reading view on the engine | `docling-view.rkt`, `docling-table.rkt` | Opus |
 | 2 | **F5b** | The Docling Edit mode on the engine | `docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt` | Opus |
 | 2 | **G5** | The derived-text mirrors go | `lang-docx.rkt`, `basic-document.rkt`, `lang-plain-text.rkt`'s save-as fallback, `docx-document.rkt`, `buffer-caret.rkt` | Sonnet |
-| 3 | **G** | One engine: `text%` removed; the `--text%` sweep goes; 42 comments reworded. **Planned 2026-12-17 as #584, T1, T2, G6, G7, G8, G9: "Wave 3: #584 and G" below** | everything left | Opus |
+| 3 | **G** | One engine: `text%` removed; the `--text%` sweep goes; 42 comments reworded. **Planned 2026-12-17; revised the same day (owner's yes, after Fable's review): {#584, T1, T2, L0} → K0 → {K, E-b, E-c} → {U, R, G9}, in "Wave 3: #584 and G" below** | everything left | Opus |
 
 **Overlaps to watch.** E1 and E2 run together only if E2 stays out of `text-engine/view.rkt`'s drawing and E1 out of
 `frame.rkt` (§2.3 Wave E). #558 owns `doc-dispatch!` in `view.rkt` and nothing else there; E2 adds a second view
@@ -308,43 +308,74 @@ table document) keeps `get-start-position`, `set-position`, `insert` and the res
 - **Renaming flips old-name checks.** Once the engine Languages take the old names, every `(eq? … 'markdown-mode)`
   or chain check that meant "the `text%` Language" means the engine's: `md-format.rkt:276` would run the `text%`
   checkbox path on an engine note. G6 reads every use of an old name before the rename and fixes those.
-- **The modified flag:** the tab keeps it. `buffer%`'s `text%` holds it today and the engine, `.docx` and table
+- **The modified flag** (superseded by the revision below: the document owns it): the tab keeps it. `buffer%`'s `text%` holds it today and the engine, `.docx` and table
   documents push theirs into it (`send tab set-modified`); `frame.rkt`, `commands.rkt`, `recovery.rkt`, `session`
   and the Library read it (about 290 sites with the tests). After G `buffer%` holds a boolean of its own behind the
   same two methods, and runs the same `'buffer-modified-changed` hook.
 
-**Decisions.** One engine; no `text%` compatibility; each piece rewords the comments in the files it owns; tests go on
-the engine path and a `text%`-only test is deleted, not ported, when an engine test covers its behaviour (name the
-engine test in the commit). The `--text%` sweep ends with G6's merge: from then on every sweep runs one way.
+**Revised 2026-12-17 (owner's yes), after Fable's review** (`fable-textpct-proposal.md`, a read-only review of `main`
+at `ca21e4e`; the lead checked its citations and the #584, T1 and T2 branches against it). What changed and why:
+- **The cut and the entry points are one piece, K,** with `buffer%` made a plain object at once. A missed path then
+  fails as "no such method" instead of writing into a hidden `text%`, and no list of entry points has to be complete.
+  G6's tripwire was the weak form of that.
+- **Deleting is leaf work, in parallel beside K:** a leaf empties a module's `text%` half in place and keeps every
+  export another piece's file requires; unlinking (`git rm`, moving survivors, require lines) comes at the end (U).
+  A small first commit of K (K0) unhooks the old editor from `modes.rkt` and `app.rkt` so the leaves can start.
+- **The rename comes last (R),** when no `text%` branch is left for an old name to fall onto (the `md-format.rkt:276`
+  hazard above disappears: E-b deletes that branch).
+- **The document owns the modified flag** (Fable §2.1): today it is copied both ways in eight places
+  (`text-engine/document.rkt:513-517`, `table-document.rkt:429`, `docx-document.rkt:148`, `basic-document.rkt:105,169`,
+  `lang-plain-text.rkt:113`, `lang-table.rkt:96`, `lang-docx.rkt:142`). The tab's `is-modified?`/`set-modified` ask
+  its document and run the hook; every tab always has a document. This replaces "the tab keeps a boolean" above.
+- **The log gate (L0) is in** (`99b6679`): `run-hook` and the event loop print an exception and go on
+  (`hook.rkt:24-27`), and the sweep read only exit codes, so `tools/sweep.rkt` now fails a file whose log holds
+  "send: no such method" (LOG). `--text%` and `--engine` are gone: **every sweep is one way from now on.**
+- **E-a (the as-text targets) is folded into K,** a change to Fable's split: moving the flag into the document
+  deletes the mirror hooks in `lang-table.rkt` and `basic-document.rkt`, so those files are K's, and Fable's K needed
+  E-a's work to pass anyway.
+- **Entry points found since:** 8 above (unregistered Languages, T2's review and Fable); 9, **binary files**
+  (`buffer.rkt:301-314`: `load-path!` never lets an engine take a `'binary` file and inserts its Latin-1 text into the
+  tab's `text%`); 10, **the Scratch Pad** (`tools-menu.rkt:21-22` sends the starter comment to the tab, `nb`, whose
+  `text%` is locked: **a live bug today, checked by running the command headless: the Scratch Pad opens empty**).
+  The inventory now lists every receiver (`receivers.txt`, `appfiles-any-receiver.txt`); a grep still cannot tell a
+  tab from a document, since `document<%>` keeps `text%`'s names, so **K's probe cut (below) is the work list.**
 
-**Done when** (the lead runs it on `main` after the last merge):
+**Decisions.** One engine; no `text%` compatibility; each piece rewords the comments in the files it owns; tests go on
+the engine path, and a `text%`-only test is deleted when an engine test covers it (named in the commit message), while a
+case that fails on an engine gap is kept, skipped, and listed. **Each stage is swept as one tree** (a trial merge of its
+branches in a detached worktree) and merged with one owner's yes.
+
+**Done when** (the lead runs it on `main` after the last merge; G9 turns the first two into a permanent lint test):
 ```
 grep -rnE 'text%|editor-canvas%|snip%|style-delta%|style-list%' rackmac --include='*.rkt'   # prints nothing
 grep -rnE -e '--text%|RACKMAC_TEXT_ENGINE' --include='*.rkt' tools rackmac                  # prints nothing
-racket tools/sweep.rkt --log <dir>                                                          # every file passes (#540 aside)
+racket tools/sweep.rkt --log <dir>                                                          # every file passes, no LOG (#540 aside)
 ```
-Comments that explain history are reworded too (strict zero, the lead's default; the owner may allow them, which
-makes G9 smaller). `docs/` keeps its history.
+Comments that explain history are reworded too (strict zero) unless the owner allows them (question 2 below).
+`docs/` keeps its history.
 
-**The pieces, in order.** Only T1, T2 and #584 run side by side: from G6 on, each piece edits the hubs (`app.rkt`,
-`modes.rkt`, `buffer-api.rkt`, `editor.rkt`, `buffer.rkt`) that the next needs, and deleting a module edits every
-module that requires it, so they run one at a time. Each starts from `main` after the one before is merged.
+**The order.** {#584, T1, T2, L0} → K0 → {K, E-b, E-c} → {U, R, G9}. Three stages after the tests, each one sweep and
+one owner's yes (K0 may merge alone, a fourth). Inside a stage the pieces own different files.
 
 | Order | Piece | What | Owns | Model |
 |---|---|---|---|---|
 | 1 | **#584** | Extension code Languages get an engine colorer | `lang-code-engine.rkt`, `text-engine/code-colorers.rkt`, `api.rkt`'s exports for it, the extension guide, examples, `code-engine-test`, `extension-*-test` | Opus |
 | 1 | **T1** | Markdown and engine tests off the old editor | test files: `md-*`, `text-engine-*`, `fold`, `front-matter-fold`, `checkbox`, `task-heading`, `typography`, `doc-style`, `doc-text`, `outline-*`, `headings-provider`, `split-view`, `spell`, `find-highlight`, `find-row`, `md-render`, `md-restyle` (`-test.rkt` each) | Sonnet |
 | 1 | **T2** | All other tests off the old editor | every other test file in `tests-all.txt` except `code-engine-test` and `extension-*-test` (#584's), and the helpers `ui-harness.rkt`, `docling-page-util.rkt` | Sonnet |
-| 2 | **G6** | Entry points closed; the engine Languages take the old names; the switch and `--text%` go | `mode.rkt`, `modes.rkt`, `lang-*.rkt`, `basic-document.rkt`, `publish-settings.rkt`, `toolbar.rkt`'s twin use, `docling-view.rkt`'s `give-back-text!` and `ensure-page-document!` only, `editor.rkt`'s `new-buffer!` and `new-text%-tab!`, `recovery.rkt`, `recovery-worker.rkt`, `pdf-export.rkt`, `commands.rkt`'s `save-as-mode`, `document-kind.rkt`, the settings' definitions, `tools/sweep.rkt`, `tools/window-render.rkt`, `tools/autosave-measure.rkt`, `tools/text-view-spike/f0-bench.rkt`, `buffer.rkt`'s and `theme.rkt`'s highlighter calls and the tripwire; the rename of the `*-engine-mode` names in any module (17, `owners.txt`), as its only edit there; tests it breaks | Opus |
-| 3 | **G7** | The old editor's code deleted | `md-style`, `md-fold`, `md-front-matter`, `md-checkbox`, `strike`, `md-strike`, `md-view`, `md-view-commands`, `md-toolbar`, `md-links`, `md-format`, `spell.rkt`, `spell-engine`, `spell-checker`, `find-highlight`, `extension-marks`, `buffer-api`, `buffer-caret`, `text-engine/structure`, `headings`, `outline-structure`, `highlight`, `ui/find-bar`, `app.rkt`'s requires, tests it breaks | Opus |
-| 4 | **G8** | `buffer%` stops being a `text%`; #592 | `buffer.rkt`, `frame.rkt` (`context-canvas%`), `input.rkt`, `editor.rkt`, `clipboard-history.rkt`, `doc-text.rkt`, `docling-edit.rkt`'s `head-snip<%>` use, `theme.rkt`'s style list, `document.rkt`, `session.rkt`, `library/outline.rkt`, `lang-code-engine.rkt`'s sends, every remaining tab send, tests it breaks | Opus |
-| 5 | **G9** | Comments in files no piece owned; the done check | every remaining comment hit; `docs/TEXT-ENGINE-DESIGN.md` §8's Wave G map marked done | Sonnet |
+| 1 | **L0** | The log gate; `--text%` and `--engine` gone | `tools/sweep.rkt`, `tests/sweep-log-gate-test.rkt` | lead, done `99b6679` |
+| 2 | **K0** | K's first commit: `modes.rkt` and `app.rkt` stop naming the old editor (the old-editor `define-mode`s lose their `text%` locals, highlighters and enable hooks, `modes.rkt:56-66` and the like; the requires of modules that empty whole) | `modes.rkt`, `app.rkt` | Opus (K's session) |
+| 3 | **K** | The cut: every tab has a document; `buffer%` is a plain object; the document owns "modified"; every entry point closed (1-10 above); the switch, `new-text%-tab!`, `render-document`, `#:highlighter`, `context-canvas%`, the `text%` key path, #592 go | `buffer.rkt`, `editor.rkt`, `frame.rkt`, `input.rkt`, `mode.rkt`, `modes.rkt`, `app.rkt`, `document.rkt`, `document-view.rkt`, `buffer-api.rkt`, `buffer-caret.rkt`, `document-kind.rkt`, `lang-*.rkt`, `basic-document.rkt`, `docling-view.rkt`, `docling-edit.rkt`, `doc-text.rkt`, `recovery.rkt`, `recovery-worker.rkt`, `session.rkt`, `pdf-export.rkt`, `clipboard-history.rkt`, `tools-menu.rkt`, `commands.rkt`, `external-change.rkt`, `text-first.rkt`, `scribble-preview.rkt`, `library/outline.rkt`, `library/sidebar.rkt`, `text-engine/document.rkt`, `table-document.rkt`, `docx-document.rkt`, `theme.rkt`, the settings' definitions, `tools/window-render.rkt`, `tools/autosave-measure.rkt`, `tests/ui-harness.rkt`, tests it breaks | Opus |
+| 3 | **E-b** | Markdown's old editor emptied in place | `md-style`, `md-view`, `md-view-commands`, `md-links`, `md-toolbar`, `md-format`, `md-fold`, `md-front-matter`, `md-checkbox`, `strike`, `md-strike`, `md-lists`, `md-tables`, `md-doc`, `status-defaults`, `templates` (`.rkt` each), their tests | Sonnet |
+| 3 | **E-c** | Spell, Find, marks, colors emptied in place | `spell.rkt`, `spell-engine.rkt`, `spell-checker.rkt`, `find-highlight.rkt`, `extension-marks.rkt`, `ui/find-bar.rkt`, `highlight.rkt`, `headings.rkt`, `outline-structure.rkt`, `text-engine/structure.rkt`, their tests | Sonnet |
+| 4 | **U** | Unlink: `git rm` the emptied modules, move survivors to honest names, drop dead exports and require lines | the emptied modules and every require line | Sonnet |
+| 4 | **R** | The rename: the engine Languages take the old names, by a re-runnable script; `share-user-entries!`, `mode-user-twin`, the twin tables, "(old editor)" labels go | `mode.rkt`, `modes.rkt`, `lang-*.rkt`, `publish-settings.rkt`, `toolbar.rkt`, the scripted edit everywhere | Opus |
+| 4 | **G9** | The lint test, the comments, the done check | `tests/textpct-lint-test.rkt` (new), comment hits left | Sonnet |
 
 **The briefs.** Each piece follows "The briefs" above (compile line, affected tests only, never the full sweep,
 As-built note in its row here, no merge or push) and asks the lead before editing a file outside its row. Each
 leaves a hand-over note, `<piece>-handover.md`, in the lead's notes folder (branch, commits, tests run and their
-results, what it did not do), as E1 did: a session the owner starts does not report to the lead by itself. Until G6
-merges, run affected tests both ways; after it, one way.
+results, what it did not do), as E1 did: a session the owner starts does not report to the lead by itself. **Tests run
+one way** (`racket tools/sweep.rkt --log <own dir> <files>`), and a LOG result is a failure.
 
 - **#584, extension code Languages get an engine colorer** (`gh issue view 584`). Let an extension's code Language
   give a lexer (or a colorer) through `rackmac/api`, registered with `register-code-colorer!`, so it opens on the
@@ -370,48 +401,85 @@ merges, run affected tests both ways; after it, one way.
   `is-modified?`/`set-modified`; `grep -nE "new-text%-tab!|RACKMAC_TEXT_ENGINE|text-engine-(plain-text|markdown|code)\b|old editor|editor-canvas%|text%"`
   finds nothing in them; and they pass with the engine. They need not pass with `--text%` any more: list the files
   that no longer do, so the lead's `--text%` sweep of the branch expects exactly those.
-- **G6, the entry points closed and the Languages folded.** Each entry point in the inventory's list gets an engine
-  target or goes. The Docling and table paths that show a file as text attach a plain-text engine document
-  (`lang-plain-text.rkt`'s `engine-new-tab!`/`attach-state!`); the `mode-changed` fallbacks move the text into the
-  new Language's engine document. Fold the engine Languages into the old names (`plain-text-engine-mode` into
-  `text-mode`, the root of every Language, so check that a child does not inherit a codec or claimer it should not;
-  `markdown-engine-mode` into `markdown-mode`; each code child into its parent) and rename every use in code and
-  tests (T1 and T2 left them on the engine names). Delete the "(old editor)" Languages' `text%` parts, the three
-  settings and their claimers' checks, `RACKMAC_TEXT_ENGINE`, `sweep.rkt`'s `--text%` and `--engine`,
-  `new-text%-tab!`, `ui-harness.rkt`'s `render-document` (nothing calls it once T1 and T2 merge), `share-user-entries!`,
-  `mode-user-twin`, `mode.rkt`'s `#:highlighter` slot (after #584), the
-  `text%` branches of `new-buffer!` and recovery, and `pdf-export.rkt`'s hidden canvas. Check what is saved by a
-  removed name or key: recovery snapshots, session files, settings files holding the three settings, shortcut and
-  toolbar files; an old value is ignored without an error. **A tripwire:** `buffer%`
-  raises (an error the sweep sees, not an event-loop print) when text is inserted into its own `text%`, so a path
-  this list missed fails a test. **Done when** the tripwire never fires in the sweep, no "(old editor)" label is left,
-  `sweep.rkt --help` has no `--text%`, and the affected tests pass (one way). Opus.
-- **G7, the old editor's code deleted.** With no entry point left, delete what only a `text%` tab ran: the Markdown
-  old editor (`md-style`'s rendering, `md-fold`, `md-front-matter`, `md-checkbox`'s snip, `strike`, `md-strike`,
-  `md-view`'s two `text%` views, `md-view-commands`' `markdown-document?`/`markdown-editable?`/`markdown-note?`,
-  `md-links`' Source-view parse, `md-toolbar`'s `text%` export), `spell.rkt`, `find-highlight.rkt`, the `text%`
-  halves of `extension-marks`, `buffer-api` (`text%-set-marks!` and friends, `told-text%`, `text%-structures`),
-  `text-engine/structure.rkt`, `buffer-caret`, `ui/find-bar`, and `highlight.rkt`'s `text%` highlighter (its token keys
-  stay: the engine's colorers use `racket-token-key`). **Before deleting a module, list its provides that a surviving
-  module requires** (`md-style`'s `markdown-parser-document`, `note-style-names`, `indent-step`, `hang-indent`; what
-  `lang-markdown-engine`, `status-defaults`, `templates`, `md-format` and `md-doc` take) and keep them where they are
-  or move them, saying where. **Done when** no module G8 does not own sends a tab a `text%` method, nothing
-  requires a deleted module, the compile line is clean, and the affected tests pass. Opus.
-- **G8, the tab is not a `text%`.** First settle with the lead whether every tab always has a document (a new
-  empty tab, a tab between Languages, a tab whose file failed to load); the answer decides what `buffer%` keeps.
-  `buffer%` becomes a plain object (`(class* object% (document<%>…)` only if it
-  still is one; it is not the document of any tab after G7, so it probably implements none). Its API is its own
-  methods (`get-name`, `get-path`, `get-mode`, `local-ref`, `read-only-reason` …) plus `is-modified?` and
-  `set-modified` over a boolean of its own (above). Every remaining tab send of a `text%` method goes through the
-  seam (`buffer-selection`, `replace-range!`, `buffer-text` …). `frame.rkt`'s `context-canvas%` and `input.rkt`'s
-  `text%` key path go (the engine's view and canvas host every tab); `clipboard-history` takes its history from the
-  engine's copy; `doc-text.rkt` (snips) and the tripwire go; #592 (`head-snip<%>`, `measure-lead`). From T2:
-  `workflow-test` sends keys to `(main-canvas)` on the start screen with no tab, and `docx-view-test`'s unreadable
-  `.docx` case expects `(main-canvas)`; both change with `context-canvas%`. **Done when**
-  `buffer%` names no `text%` method, the grep by method name finds no tab send outside the tab's own API, and the
-  affected tests pass; the lead then runs the full sweep. Opus.
-- **G9, the comments and the check.** Reword every comment hit the pieces above left in files they did not own,
-  mark the Wave G map done, and run the three done commands; report what each prints. Sonnet.
+- **K0, unhook.** K's session makes it its first commit, from `main` after T1, T2 and #584 merge: `modes.rkt`'s
+  old-editor `define-mode`s keep their names but lose every reference into the old editor's modules (the `text%`
+  locals, highlighters, enable hooks: `markdown-edit!`, `markdown-flush!`, `markdown-link-at`, `markdown-highlight!`,
+  `markdown-view-enable!` at `modes.rkt:56-66` and the like), and `app.rkt` and `modes.rkt` drop the requires of
+  modules E-b and E-c empty whole (`md-fold`, `md-front-matter`, `md-checkbox`, `md-strike`, `spell`). **Done when** the
+  compile line is clean and no hub names an export of a module in E-b's or E-c's row except the survivors E-b and E-c
+  keep. The lead sweeps it alone and may merge it alone; E-b and E-c branch from it.
+- **K, the cut.** Opus. Read Fable's proposal §1.3, §2.1 and §3 first (in the lead's notes folder:
+  `fable-textpct-proposal.md`).
+  1. **Probe cut first:** on K0, make `buffer%` `(class object% …)` with only its own methods, stub
+     `frame.rkt:400`'s `set-editor`, compile, and ask the lead to sweep it. Its failures and LOG lines (method, class,
+     file) are K's work list; put the list in your hand-over.
+  2. **Every tab has a document, never `#f`:** `make-tab!` (`editor.rkt:33`) attaches an empty plain-text engine
+     document at once through the registry `tab-engine-for` uses; a Language's codec or `set-mode!` replaces it.
+     `buffer-document`'s fallback to the tab (`document-view.rkt:29`), `buffer%`'s `document<%>`, `pdf-export.rkt:111`'s
+     bare `buffer%` and every `(eq? d b)` / `text-buffer?` "the tab is its document" branch go (about 20, e.g.
+     `buffer-caret.rkt:10-13`, `buffer-api.rkt:466-490`); read each, since they flip without an error.
+  3. **The document owns "modified":** the tab's `is-modified?`/`set-modified` ask the document and run
+     `'buffer-modified-changed`; the eight mirror sites above, `mark-modified-by-tab!` and `mirroring?` go. One save path,
+     the tab's (`buffer.rkt:330-338`); check the engine document's `save-to!` has no caller and drop it from `document<%>`.
+  4. **Entry points 1-10 closed:** Docling's `give-back-text!` and the table's `show-as-text!` attach a plain-text
+     engine document; the `mode-changed` fallbacks (`basic-document`, `lang-plain-text`, `lang-table`) move the text
+     into the new Language's engine document (T1's skipped Save-As-to-`.md` case then passes); a Language neither
+     registered nor claimed opens as its parent does on the engine; binary files as the owner decides (question 1);
+     the Scratch Pad's starter text through `#:text`; the three settings, their claimers' checks,
+     `RACKMAC_TEXT_ENGINE`, `new-text%-tab!`, `ui-harness.rkt`'s `render-document`, `mode.rkt`'s `#:highlighter` slot.
+  5. **The old names between K and R** stay as hidden parents with no behaviour: choosing one resolves to its engine
+     Language, as `generated-tab-mode` (`editor.rkt:65`) and Save As (`commands.rkt:113`) already do, without a setting.
+  6. **The tab's surviving sends** go through the seam (Fable §3's table: `buffer-selection-or-false`,
+     `set-buffer-selection!`, `replace-range!`, `buffer-text`, `buffer-length`, `call-with-edit-group`; `erase`,
+     `lock`, `clear-undos` on an engine tab are deleted). `context-canvas%` and `input.rkt`'s `text%` key path go;
+     `clipboard-history` takes its history from the engine's copy; `doc-text.rkt` goes; #592. From T2:
+     `workflow-test` and `docx-view-test` use `(main-canvas)`.
+  7. Check what is saved under a removed key (recovery snapshots, session files, settings files with the three
+     settings): an old value is ignored without an error.
+  **Done when** `buffer%` is `(class object% …)` and implements no `text%` method; on the trial merge of K, E-b and E-c
+  the sweep passes with no LOG; the probe list is empty. Ask the lead before editing a file in E-b's or E-c's row.
+- **E-b, Markdown's old editor emptied.** Sonnet. From K0. Delete in place the `text%` halves of `md-style`, `md-view`,
+  `md-view-commands`, `md-links`, `md-toolbar`, `md-format` (including every old-name check that guards one, such as
+  `md-format.rkt:276`), and empty `md-fold`, `md-front-matter`, `md-checkbox`, `strike`, `md-strike`. **Keep every export
+  a file outside your row requires**, even if dead (`md-style`'s `markdown-parser-document`, `note-style-names`,
+  `indent-step`, `hang-indent`; `pdf-export.rkt:98`'s `markdown-style-for`; what `lang-markdown-engine.rkt` takes from
+  `md-view`): U removes or moves them. List in your hand-over each kept export and who requires it. **Done when** these
+  modules send no tab a `text%` method, subclass no `snip%`, use no `style-delta%`, and their tests pass.
+- **E-c, spell, Find, marks, colors emptied.** Sonnet. From K0. Delete in place the `text%` halves of `spell.rkt`
+  (`:228-341`), `find-highlight.rkt`, `extension-marks.rkt` (`text%-set-marks!` and friends), `ui/find-bar.rkt`,
+  `highlight.rkt` (the `text%` highlighter; `racket-token-key` stays), `headings.rkt`, `outline-structure.rkt`,
+  `text-engine/structure.rkt` (the `text%` tab's structure). `buffer-api.rkt`'s `text%` branches are K's. Same rule:
+  keep every export another row's file requires, and list them. **Done when** as E-b.
+- **U, unlink.** Sonnet. After stage 3 merges. `git rm` what E-b and E-c emptied; move the survivors into modules
+  with honest names (e.g. `md-style`'s parser helpers); drop dead exports and their require lines. **Done when** the
+  compile line is clean and nothing requires a removed module.
+- **R, the rename.** Opus. After stage 3 merges (beside U; touch different files or run after it). A script, kept in
+  `tools/`, renames `plain-text-engine-mode` to `text-mode`, `markdown-engine-mode` to `markdown-mode`, and each code
+  child to its parent, in code and tests, so it can be re-run on a newer `main`; by hand: the `define-mode`s (fold each
+  engine Language's codec, view, keymap into the old name; `text-mode` is the root, so check no child inherits a codec
+  or claimer it should not), labels without "(old editor)", `share-user-entries!`, `mode-user-twin`,
+  `publish-setting`'s use of it, the twin tables. Saved names (`toolbar-file.rkt`, shortcuts, per-Language settings)
+  then need no migration. **Done when** no `*-engine-mode` name is left and the affected tests pass.
+- **G9, the lint test and the check.** Sonnet. `tests/textpct-lint-test.rkt`: the first two done commands, plus no
+  `send` of a `text%` method name that no surviving class defines (in the spirit of `platform-lint-test`). Reword the
+  comments left (unless the owner allows history comments), mark the Wave G map done, run the done commands, report.
+
+**Engine work placed (Fable §2, the lead's order).**
+- **#563, range removal in decoration sets:** may run beside stage 3 as its own piece (`rackmac-text/rangeset.rkt`,
+  `decorations.rkt`, one line per caller: `md-engine-styles`, `md-engine-inline`, `line-decorations`, `spell-marks`,
+  `docling-page`, `md-engine-folds`, `layout`; none in K's, E-b's or E-c's row). `8d0f113` did the code worker only.
+- **#562, style runs** (`layout.rkt:236-243`, confirmed): after G; with it #585 and the 5 MB code keystroke.
+- **#583, `text-offset->line`:** not reproduced by Fable (0.9 to 3.1 µs a call at 5.6 MB); a comment on the issue
+  waits for the owner's yes (posting). Measure inside the colorer, then close.
+- **#590:** small (`state.rkt:65-74` has an unused map slot); after G.
+- **Per-view state for splits, edit groups, one background-job mechanism:** wait (question 4).
+
+**Questions for the owner (before any piece after T2 starts).**
+1. A binary file, after the cut: a read-only plain-text page of its bytes, as today, or a message that Rackmac does
+   not open it?
+2. Strict zero for `text%` in comments (a piece's worth of rewording), or allow comments that explain history?
+3. A 15-minute live check of the engine in the real app (#577) before K merges?
+4. Do splits justify the per-view rework (#585-#587), or are they used too little?
 
 ### How the lead merges
 
