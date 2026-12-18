@@ -9,8 +9,8 @@ owner, and how the sessions work together._
 - **Wave 3 handed over (2026-12-18, the owner's words in the wave 3 lead's session: "yes, hand wave 3 to the
   beyond-Emacs lead"):** session `local_81b457c7…` ("Lead: beyond-Emacs waves 4–5") now leads wave 3's rest as well;
   the wave 3 lead `local_369c32a3…` stood down. Its state: `docs/HANDOFF-2026-12-18-WAVE3-LEAD.md`, its notes folder
-  `side-session-notes/local_369c32a3…/` (hide-markup hand-over, bench and profiler, `HM2-brief.md`). `main` is not
-  pushed past `a80a82c`; no sweep running (`rackmac-sweep-stage0` idle at `0d2fff7`); #577 was checked by the owner
+  `side-session-notes/local_369c32a3…/` (hide-markup hand-over, bench and profiler, `HM2-brief.md`). `origin/main` is
+  at `e70d2e4`, local `main` ahead (not pushed); no sweep running (`rackmac-sweep-stage0` idle at `0d2fff7`); #577 was checked by the owner
   on stage 3. **Next (the owner's answers 5 and 6, PLAN-2026-12-13 after the Wave 3 table):** HM2 (hide-markup's
   review fixes, from `14a0fbe`; paste appears exactly as pasted), U, R and G9 side by side, each in its own worktree,
   briefs in `wave3-rest-briefs.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`). Not started
