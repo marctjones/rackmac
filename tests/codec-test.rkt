@@ -6,6 +6,12 @@
 ;; document can be read-only with a reason; one `author-name` setting. Files without a codec open,
 ;; save and recover exactly as before (the rest of the suite holds that).
 ;;
+;; NOTE: the stand-in codecs below fill the tab with `engine-load!` (lang-plain-text.rkt, internal) and read
+;; it with `buffer-text`. That is not the codec contract an extension writes against (`codec` in
+;; rackmac/api: load and save take the tab as `doc`, and the old way to fill it is `send doc erase` and
+;; `send doc insert`, text% methods), so these cases do not cover that contract: see the gap case
+;; "an extension's codec fills the tab through the contract" below.
+;;
 ;; A stand-in Language keeps its file as "UPPER:" and the text upper-cased; another claims a
 ;; "ZIPX" file full of null bytes, as the .docx Language will claim a zip.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
@@ -13,8 +19,9 @@
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
          "../rackmac/document.rkt" "../rackmac/settings.rkt" "../rackmac/strike.rkt"
          "../rackmac/lang-scribble.rkt"
+         "engine-test-language.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
-         (only-in "../rackmac/buffer-api.rkt" replace-range!)
+         (only-in "../rackmac/buffer-api.rkt" replace-range! register-decoration-set! set-buffer-decorations!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
@@ -94,7 +101,9 @@
   (send b load-path! (write-file "archive.bin" (bytes-append #"ZIPX" (make-bytes 100 0))))
   (check-eq? (send b get-mode) 'zip-test-mode)
   (check-equal? (buffer-text b) "104 bytes")
-  (check-false (send b read-only-reason)))
+  (check-false (send b read-only-reason))
+  (check-true (replace-range! 0 0 "edited " b) "the text takes an edit")
+  (check-equal? (buffer-text b) "edited 104 bytes"))
 
 (test-case "without a codec the file is the encoded text, as before"
   (define b (new-buffer! "plain"))
@@ -105,10 +114,36 @@
 
 ;; ---- item 2: recovery through the codec -----------------------------------------------------
 
-;; A backup of a codec document holding the save half's bytes and coming back through the load half: a
-;; document with a model of its own does that (docling-view-test "a backup of a Docling document holds
-;; its JSON", and the restored one below it); a codec Language's tab in the engine backs up its text
-;; (recovery-engine-test).
+;; Docling's own backup (the save half's bytes, restored through the load half) is docling-view-test's
+;; "a backup of a Docling document holds its JSON"; the stand-in Language here is the gap below.
+(gap-test-case "a backup of a codec document holds the save half's bytes and comes back through the load half"
+  "recovery.rkt's engine-capture snapshots the engine state's text (backup-source), not the codec's bytes, and restore-snapshot! raises \"no way to restore a backup into a ~a tab\" for an engine Language with no registered restorer: a codec Language in the engine has no backup of its bytes"
+  (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s)))
+  (define b (new-buffer! "backup"))
+  (send b load-path! (write-file "backup.txt" #"UPPER:"))
+  (replace-range! 0 0 "unsaved words" b)
+  (snapshot-buffer! b)
+  (define id (buffer-recovery-id b))
+  (check-equal? (snapshot-text (findf (lambda (s) (equal? (snapshot-id s) id)) (list-snapshots)))
+                #"UPPER:UNSAVED WORDS")
+  (kill-buffer! b)                           ; as after a crash
+  (define before loads)
+  (parameterize ([recovery-decide! (lambda (snaps) (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))])
+    (recover-on-launch!))
+  (define r (findf (lambda (x) (and (eq? (send x get-mode) 'upper-test-mode) (send x is-modified?))) (all-buffers)))
+  (check-not-false r)
+  (check-equal? (buffer-text r) "unsaved words")
+  (check-equal? loads (add1 before) "restored through the codec's load half"))
+
+(gap-test-case "an extension's codec fills the tab through the contract"
+  "a codec's load half is handed the tab and fills it with text% methods (send doc erase, send doc insert); the engine has no equivalent in the contract (rackmac/api codec): the extension API needs an engine form, then these stand-ins should use it and not engine-load!"
+  (define-mode contract-test-mode
+    #:label "Contract (test)" #:sniff #px#"^CONTRACT:"
+    #:codec (codec (lambda (doc bs) (send doc erase) (send doc insert (bytes->string/utf-8 (subbytes bs 9))))
+                   (lambda (doc) (bytes-append #"CONTRACT:" (string->bytes/utf-8 (buffer-text doc))))))
+  (define b (new-buffer! "contract"))
+  (send b load-path! (write-file "contract.txt" #"CONTRACT:words"))
+  (check-equal? (buffer-text b) "words"))
 
 (test-case "a backup of a text document still holds its text"
   (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s)))
@@ -132,10 +167,13 @@
   (check-true (> (send d edit-version) v0))
   (define a (make-anchor d '(0 . 3)))
   (check-false (anchor-stale? a))
+  (define v1 (send d edit-version))
+  (register-decoration-set! 'codec-test-wash)
+  (set-buffer-decorations! 'codec-test-wash '((0 . 2)) b)
+  (check-equal? (send d edit-version) v1 "a decoration is not an edit")
+  (check-false (anchor-stale? a) "so the anchor holds")
   (replace-range! 0 1 "" b)
   (check-true (anchor-stale? a) "an edit since the anchor was made"))
-;; (styling and decoration swaps are not edits: the engine's marks and decorations are not text, so
-;; they never reach the version; text-engine-f1-styles-test and text-engine-seam-test hold that.)
 
 ;; ---- item 7: read-only with a reason, sub/superscript, author-name -----------
 
