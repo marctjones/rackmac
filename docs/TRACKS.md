@@ -1,11 +1,18 @@
 # Parallel tracks: status board
 
-_Updated 2026-12-17 by the wave 3 lead session. Read "Start here" first; each track's design
+_Updated 2026-12-18 by the wave 3 lead session. Read "Start here" first; each track's design
 doc has the detail in its "Status and next steps" section; this page says where everything is, what waits on the
 owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Wave 3, new lead (2026-12-18, owner's request and confirmation):** session `local_369c32a3…` ("Lead: wave 3,
+  text% removal") leads wave 3 from here; the previous lead (`local_21a6a1d3…`) stood down. Its state is in
+  `docs/HANDOFF-2026-12-18-WAVE3-LEAD.md` (`4234301`). Branch tips, each also pinned as `keep/*`: **K** `642cf52`
+  (reports done; 45 test files pass alone), **E-b** `0aa17e1` (done), **E-c** `5cf6c7f` (done; alone 189 of 190 at
+  `15ed8c9`, `lib-linked-tags` waits on K). Next: an independent review of K, the K + E-b + E-c trial-merge sweep, the
+  owner's #577 live check, the owner's yes; then U, R, G9. For U: an inert `'text-edited` listener in
+  `library/wiki-ui.rkt:110` (in no piece's row) and the inert `'paint-document` listeners K's cut left.
 - **Wave 3, K0 merged; K, E-b, E-c running (2026-12-17, owner's yes; `main` at `6c9820a`, not pushed):** K0 swept
   alone 190 of 190 (log gate), review clean; `app.rkt` keeps `md-fold` and `spell` for their live commands. K's
   session (`local_c84c892c…`, Opus) is on its probe cut (`c8d48ba`, the lead sweeps it for K's work list) and then K
