@@ -294,7 +294,8 @@
   (define p (write-file! "pre-rename.md" "# Note\n"))
   (define b (open! p))
   (check-eq? (send b get-mode) 'markdown-mode)
-  (send (engine-document-of b) insert "typed ")
+  ;; at the end, an explicit place: the caret's own depends on the view (Formatted keeps it out of the hidden `# `)
+  (let ([d (engine-document-of b)]) (send d insert "typed" (send d text-length)))
   (snapshot-buffer! b)
   (define id (buffer-recovery-id b))
   (kill-buffer! b)                                  ; still modified: the backup stays
@@ -308,7 +309,7 @@
   (define r (find-buffer-by-path (simplify-path p)))
   (check-not-false r)
   (check-eq? (send r get-mode) 'markdown-mode "a note, not Plain Text")
-  (check-equal? (buffer-text r) "typed # Note\n")
+  (check-equal? (buffer-text r) "# Note\ntyped")
   (send r set-modified #f)
   (forget-buffer-snapshot! r)
   (kill-buffer! r)
