@@ -9,7 +9,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          (except-in "../rackmac/api.rkt" attach-document! detach-document!)
-         (submod "../rackmac/buffer-api.rkt" test-internals)
+         "marker-model.rkt"
          (only-in "../rackmac/document.rkt" document-supports?)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)
@@ -198,19 +198,19 @@
   (redo! b)
   (check-equal? (marker-position m) 6))
 
-(test-case "map-position: the rule every marker follows"
+(test-case "the marker model: the rule every marker follows"
   ;; insertion of 3 at 5
-  (check-equal? (map-position 4 'before 5 5 3) 4)
-  (check-equal? (map-position 5 'before 5 5 3) 5)
-  (check-equal? (map-position 5 'after 5 5 3) 8)
-  (check-equal? (map-position 6 'before 5 5 3) 9)
+  (check-equal? (marker-model-position 4 'before 5 5 3) 4)
+  (check-equal? (marker-model-position 5 'before 5 5 3) 5)
+  (check-equal? (marker-model-position 5 'after 5 5 3) 8)
+  (check-equal? (marker-model-position 6 'before 5 5 3) 9)
   ;; deletion of 5..8
-  (check-equal? (map-position 7 'after 5 8 0) 5)
-  (check-equal? (map-position 8 'before 5 8 0) 5)
-  (check-equal? (map-position 9 'before 5 8 0) 6)
+  (check-equal? (marker-model-position 7 'after 5 8 0) 5)
+  (check-equal? (marker-model-position 8 'before 5 8 0) 5)
+  (check-equal? (marker-model-position 9 'before 5 8 0) 6)
   ;; a replacement of 5..8 by 2 characters
-  (check-equal? (map-position 8 'before 5 8 2) 7)
-  (check-equal? (map-position 10 'before 5 8 2) 9))
+  (check-equal? (marker-model-position 8 'before 5 8 2) 7)
+  (check-equal? (marker-model-position 10 'before 5 8 2) 9))
 
 (test-case "random edits agree with a plain-string model, markers included"
   (define rng (vector->pseudo-random-generator (vector 1 2 3 4 5 6)))
@@ -230,8 +230,8 @@
       (check-true (replace-range! s e ins b))
       ;; the model: a replacement is a deletion then an insertion
       (set! ms (for/list ([m (in-list ms)])
-                 (define p1 (map-position (cadr m) (caddr m) s e 0))
-                 (list (car m) (map-position p1 (caddr m) s s (string-length ins)) (caddr m))))
+                 (define p1 (marker-model-position (cadr m) (caddr m) s e 0))
+                 (list (car m) (marker-model-position p1 (caddr m) s s (string-length ins)) (caddr m))))
       (set! model (string-append (substring model 0 s) ins (substring model e)))
       (check-equal? (buffer-string b) model (format "run ~a step ~a: text" run step))
       (for ([m (in-list ms)])

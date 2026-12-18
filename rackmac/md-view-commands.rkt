@@ -4,13 +4,12 @@
 ;; group's last button once it exists), so they never disagree. The views themselves are in
 ;; md-view.rkt; this module adds the command and the hooks that need the open documents.
 (require racket/class "command.rkt" "editor.rkt" "hook.rkt" "md-view.rkt" "document-kind.rkt")
-(provide markdown-document? markdown-editable? markdown-text? markdown-text-editable?)
+(provide markdown-document? markdown-text? markdown-text-editable?)
 
 ;; markdown-document? is the mode alone (hooks ask it of buffers that are not
 ;; showing); the menus ask
-;; markdown-note? (a note is on screen) and markdown-editable? (and can be changed): document-kind.rkt.
+;; markdown-note? (a note is on screen): document-kind.rkt.
 (define (markdown-document? [b (current-buffer)]) (and (memq (send b get-mode) '(markdown-mode markdown-engine-mode)) #t))
-(define (markdown-editable?) (and (markdown-note?) (editable-document?)))
 
 ;; markdown-text? is a note: lang-markdown-engine.rkt's Language (and the old name), named here so this
 ;; module need not load it. The editing commands that read the note

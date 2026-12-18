@@ -34,7 +34,7 @@
 ;; Pollen to color it. The coloring here is a plain scan of the text, in the style of
 ;; rackmac/lang-scribble.rkt, and is a pure function so it is tested without a window.
 (require racket/class
-         "mode.rkt" "command.rkt" "editor.rkt" "highlight.rkt" "owner.rkt"
+         "mode.rkt" "command.rkt" "editor.rkt" "owner.rkt"
          "pollen-detect.rkt"
          (only-in "buffer-api.rkt" set-buffer-text!)
          (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer)

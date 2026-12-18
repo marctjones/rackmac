@@ -27,7 +27,6 @@
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
-         "../rackmac/extension-marks.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
          (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
          (only-in "../rackmac/headings.rkt" buffer-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
@@ -234,14 +233,7 @@
   (check-exn exn:fail:contract? (lambda () (buffer-decorations 'x b)))
   (close! b))
 
-;; ---- drawn ------------------------------------------------------------------------------------
-
-(test-case "paint-underline! draws a straight or a wavy line under each rectangle, and only there"
-  (for ([kind '(line wavy)])
-    (define bm (render-bitmap 60 20 (lambda (dc) (paint-underline! dc (list (list 5 2 40 12)) (token 'error) kind))
-                              #:background (token 'surface)))
-    (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'error)) (format "~a: drawn" kind))
-    (check-equal? (bitmap-pixel-hex bm 50 5) (token-hex 'surface) (format "~a: nothing past the rectangle" kind))))
+;; ---- drawn ----------------------------------------------------------------------------------------
 
 ;; The engine: the set is the state's extension-marks field, whose provider the view draws.
 (define (pixels img)

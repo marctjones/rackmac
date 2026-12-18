@@ -32,7 +32,6 @@
          (only-in "patch.rkt" set-patch-refused-message!)
          (only-in "text-lib.rkt" changes-map-pos)
          (only-in "owner.rkt" register-undo!)
-         (only-in "extension-marks.rkt" map-position)     ; for the tests' module below
          (only-in "text-engine/ext-marks.rkt" ext-marks-set-effect ext-marks-clear-effect
                   state-ext-mark-ranges state-ext-mark-names state-ext-mark-style)
          (prefix-in x: "text-engine/ext-transactions.rkt")
@@ -442,8 +441,6 @@
 (define (buffer-decoration-names [b (current-buffer)])
   (define x (check-buffer 'buffer-decoration-names b))
   (state-ext-mark-names (send x current-state)))
-
-(module+ test-internals (provide map-position))
 
 ;; ---- transaction filters, listeners and state fields (docs/TEXT-ENGINE-DESIGN.md §4.4, §7; #547) ----
 ;; text-engine/ext-transactions.rkt keeps them and runs them on every tab in the text engine.

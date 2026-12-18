@@ -10,7 +10,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
          (except-in "../rackmac/api.rkt" buffer-document) 
-         (submod "../rackmac/buffer-api.rkt" test-internals)
+         "marker-model.rkt"
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          "../rackmac/commands.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)
@@ -258,8 +258,8 @@ three" engine))
       (define ins (list-ref '("" "x" "yz\n" "long insert") (rand 4)))
       (check-true (replace-range! s e ins b))
       (set! ms (for/list ([m (in-list ms)])
-                 (define p1 (map-position (cadr m) (caddr m) s e 0))
-                 (list (car m) (map-position p1 (caddr m) s s (string-length ins)) (caddr m))))
+                 (define p1 (marker-model-position (cadr m) (caddr m) s e 0))
+                 (list (car m) (marker-model-position p1 (caddr m) s s (string-length ins)) (caddr m))))
       (set! model (string-append (substring model 0 s) ins (substring model e)))
       (check-equal? (text b) model "inside or outside a group, the text read is the model"))
     (for ([step (in-range 25)])
