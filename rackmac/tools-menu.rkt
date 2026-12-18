@@ -18,7 +18,7 @@
   #:title "Scratch Pad" #:menu "Tools" #:menu-order 20 #:category "Tools"
   #:doc "Switch to the Scratch Pad, creating it (with its usual starter comment) if it is not open."
   (define b (or (find-scratch-pad)
-                ;; #:text, not an insert into the tab: the tab is the engine's, and its own text% is locked
+                ;; #:text: the tab is born holding the starter text, unmodified
                 (new-buffer! "Scratch Pad" #:mode 'racket-mode
                              #:text ";; Scratch Pad: a place to try Racket code.\n;; Select some code and press Mod-Enter to run it.\n\n")))
   (send b set-shown! #t)

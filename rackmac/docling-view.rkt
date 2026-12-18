@@ -14,7 +14,7 @@
 ;; (text-engine/docling-document.rkt) whose state holds the rendering and its units (docling-edit.rkt,
 ;; text-engine/docling-page.rkt), drawn by the engine's view: styles as marks, the space above each
 ;; paragraph and Structure's names as line decorations, tables, pictures and key-value regions as
-;; replace kinds (text-engine/docling-kinds.rkt). The tab's text% stays empty and locked.
+;; replace kinds (text-engine/docling-kinds.rkt). The tab holds no copy of the text.
 ;;
 ;; The file is the JSON, kept losslessly (docling/json.rkt); the page holds a rendering of it.
 ;; So the Language has a codec (DESIGN.md §1, Shared foundations item 2): its load half renders
@@ -457,8 +457,8 @@
 
 ;; ---- the page in the tab ----------------------------------------------------------------------
 
-;; The tab's engine document: a new one, of kind 'docling, attached in the text%'s place, or the one it
-;; has. The text% stays empty and locked.
+;; The tab's engine document: a new one, of kind 'docling, attached in place of the one before, or the
+;; one it has.
 (define (ensure-page-document! b)
   (or (let ([d (engine-document-of b)]) (and (is-a? d docling-document%) d))
       (let ()

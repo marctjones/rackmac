@@ -24,13 +24,12 @@
 
 ;; rd-surface (docs/RICH-DOCUMENTS-DESIGN.md §4.2): `(t)` is the tab, for what belongs to the file
 ;; (its path, name, Language, line endings); `(d)` is the document commands edit (document.rkt's
-;; document<%>), which is the tab itself unless a model owns the document, as in a .docx. Commands
-;; that work on a text%'s lines, words and caret apply only to a text% document: a document with a
-;; view of its own handles those keys there. Nothing here computes from a document's positions
-;; unless it is a text%, so a table, whose selection is cells, gets the same Edit commands.
-;; Undo, Redo, Cut and Paste ask the text% when there is one; a model's document can do them
-;; whenever it is not read-only (the model keeps its own undo log). Never on the start screen
-;; (its placeholder tab is an empty text%), nor in a read-only tab.
+;; document<%>), the one the tab holds (an engine document, or a model's, as in a .docx). Commands
+;; that work on lines, words and the caret apply only to a text document: a document with a view of
+;; its own handles those keys there. Nothing here computes from a model's positions, so a table,
+;; whose selection is cells, gets the same Edit commands. Undo, Redo, Cut and Paste ask the
+;; document, whenever it is not read-only (a model keeps its own undo log). Never on the start
+;; screen (its placeholder tab is empty), nor in a read-only tab.
 ;; A document may be editable yet refuse typing: a .docx until rd-view-edit (#448) takes accept, reject and
 ;; undo through its model but no typed text (its `typing-refusal`). Replace types, so it asks.
 (define (typing-allowed?)
@@ -445,7 +444,7 @@
   #:help "Print the document."
   #:when document-open?
   #:title "Print…" #:menu "File" #:menu-order 28 #:keys ("Mod-p")   ; last of the group, as in every macOS File menu
-  (send (d) print-document!))   ; each kind prints itself: text%'s print, the engine's pages, the .docx view's
+  (send (d) print-document!))   ; each kind prints itself: the engine's pages, the .docx view's
 
 (define init-template #<<TEMPLATE
 #lang rackmac

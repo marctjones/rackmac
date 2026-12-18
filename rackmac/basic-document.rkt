@@ -19,8 +19,7 @@
 ;; version counts `changed!` calls. The extension calls `changed!` after it changes its model: the
 ;; version goes up, the tab is marked modified, the view shows the new rows, and the status bar hears.
 ;;
-;; The tab's own text% stays empty and locked (there is no copy of the document in it), as a tab in
-;; the new text engine's is.
+;; The tab holds no copy of the document's text.
 (require racket/class racket/gui/base racket/string
          "document.rkt" "document-view.rkt" "panel.rkt" "hook.rkt" (only-in "editor.rkt" message)
          (only-in "ui/panel-view.rkt" panel-view%)

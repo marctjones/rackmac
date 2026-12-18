@@ -67,7 +67,7 @@
     [(#f) (set! tab-engines-loaded? 'loading)
           (dynamic-require tab-engines-module #f)
           (set! tab-engines-loaded? #t)
-          ;; plain text's tabs are always the engine's: never a text% by a registration gone missing
+          ;; plain text is every tab's last resort: a registration gone missing is an error, not a blank tab
           (unless (hash-ref tab-engines 'text-mode #f)
             (error 'new-buffer! "the text engine's Languages did not register (lang-plain-text.rkt)"))]
     [(loading) (error 'new-buffer! "a tab was made while the text engine was loading")]

@@ -7,9 +7,9 @@
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
-;; or #f to keep text-mode: (path -> mode name or #f). The new engine's Language sets it while its
-;; preference is on (lang-plain-text.rkt; docs/TEXT-ENGINE-DESIGN.md §8, Phase 3). The Language it
-;; names has a codec, which gets the file's bytes; the tab's own text% is left empty.
+;; or #f to keep text-mode: (path -> mode name or #f). Plain text's engine Language sets it
+;; (lang-plain-text.rkt; docs/TEXT-ENGINE-DESIGN.md §8, Phase 3). The Language it names has a codec,
+;; which gets the file's bytes.
 (define plain-text-claimer (lambda (path) #f))
 (define (set-plain-text-claimer! proc) (set! plain-text-claimer proc))
 ;; The same for a file another Language claims without a codec of its own: (path mode -> mode name
