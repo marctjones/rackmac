@@ -297,8 +297,9 @@
 
 ;; The mapped set with the marks over `regions` replaced by `fresh` (each region widened first to
 ;; the marks that meet it, so no mark is cut). Kept as it is when it already holds them. Returns the
-;; set and the regions it changed ('() when kept).
-(define (restyle mapped regions make-marks len)
+;; set and the regions it changed ('() when kept). points?: make-marks is asked for empty regions too
+;; (an empty line's indent is a decoration at a point).
+(define (restyle mapped regions make-marks len #:points? [points? #f])
   (define widened
     (let widen ([rs (merge-spans regions)])
       (define rs* (merge-spans
@@ -307,7 +308,8 @@
                      (cons (apply min (car r) (map decoration-from ds)) (min len (apply max (cdr r) (map decoration-to ds)))))))
       (if (equal? rs* rs) rs (widen rs*))))
   (define (inside? d) (for/or ([r (in-list widened)]) (and (<= (car r) (decoration-from d)) (<= (decoration-to d) (cdr r)))))
-  (define fresh (append-map (lambda (r) (if (< (car r) (cdr r)) (make-marks (car r) (cdr r)) '())) widened))
+  (define fresh (append-map (lambda (r) (if (or (< (car r) (cdr r)) (and points? (= (car r) (cdr r)))) (make-marks (car r) (cdr r)) '()))
+                            widened))
   (define had (remove-duplicates
                (for*/list ([r (in-list widened)] [d (in-list (decorations-in mapped (car r) (max (cdr r) (add1 (car r)))))]) d)))
   (if (equal? (sort fresh decoration<?) (sort had decoration<?))
@@ -414,9 +416,13 @@
 (define indent-step 24)
 (define hang-indent 16)
 
-;; The indents of the lines from the one holding `from` to the one holding `to`, of doc over text t.
+;; The indents of the lines that start in [from, to], of doc over text t. Blocks are matched by the
+;; whole lines from the one holding `from` to the one holding `to` (a region may end at a line's start,
+;; before the block on that line starts).
 (define (indent-decorations doc t from to)
-  (define (meets? b) (and (<= (md:block-start b) to) (>= (md:block-end b) from)))
+  (define line-from (text-line->offset t (text-offset->line t from)))
+  (define line-to (text-line-end t (text-offset->line t to)))
+  (define (meets? b) (and (<= (md:block-start b) line-to) (>= (md:block-end b) line-from)))
   (define acc '())
   (define (line! pos indent hang)
     (when (<= from pos to) (set! acc (cons (decoration-line pos (line-layout/px indent hang 'left)) acc))))
@@ -474,7 +480,7 @@
        (map lines (append (md:change-report-ranges rep)
                           (for/list ([b (in-list (md:change-report-blocks rep))]) (cons (md:block-start b) (md:block-end b)))
                           (touched-lines c t))))
-     (define-values (set where) (restyle mapped regions (lambda (from to) (indent-decorations doc t from to)) len))
+     (define-values (set where) (restyle mapped regions (lambda (from to) (indent-decorations doc t from to)) len #:points? #t))
      (styles set doc 'formatted #:from v #:regions where)]))
 
 ;; Whether each of tr's edits stays inside one line that holds text before and after it (new text

@@ -216,3 +216,24 @@
   (define s (for/fold ([s s0]) ([p (in-list (list (prose-position big 30) (prose-position big 60)))]) (typed s p)))
   (check-true (> (length (indents-of s0)) 50) "the generated notes have lists and quotes")
   (check-equal? (indents-of s) (indents-of (md-state (text-of s)))))
+
+;; Random edits (line breaks, list and quote markers, fences, a line's content deleted) on generated notes with a
+;; fenced block in a list: after each, the indents are a fresh build's. Found two holes in the incremental update.
+(test-case "indents after random edits are a fresh build's"
+  (define rng (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator rng]) (random-seed 7))
+  (define (rnd n) (random n rng))
+  (define pieces '("\n" "- " ">" "> " "`" "```" "  " "x" "word " "1. " "\n\n" "    " "- [ ] " "#"))
+  (define start (string-append "- item\n  ```\n  code\n\n  more\n  ```\n- next\n\n> q\n> r\n\n" (generate-notes 60 1)))
+  (for/fold ([s (md-state start)]) ([i (in-range 300)])
+    (define t (editor-state-text s))
+    (define len (editor-state-length s))
+    (define-values (from to ins)
+      (case (rnd 4)
+        [(0 1) (let ([p (rnd (add1 len))]) (values p p (list-ref pieces (rnd (length pieces)))))]
+        [(2) (let* ([p (rnd (add1 len))] [q (min len (+ p (rnd 6)))]) (values p q ""))]
+        [else (let ([l (text-offset->line t (rnd (add1 len)))]) (values (text-line->offset t l) (text-line-end t l) ""))]))
+    (define s* (apply-transaction s (make-transaction s #:changes (list (list from to ins)))))
+    (check-equal? (indents-of s*) (indents-of (md-state (text-of s*))) (format "step ~a: ~s" i (list from to ins)))
+    s*)
+  (void))
