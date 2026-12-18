@@ -232,8 +232,24 @@
     [else
      (define q (visible-before s c))
      (and (>= q 0)
-          (let ([es (md-visible-deletion s doc q (add1 q))])
-            (and (pair? es) (cons es (map-through es q)))))]))
+          (let-values ([(a b) (unit-around s q)])
+            (define es (md-visible-deletion s doc a b))
+            (and (pair? es) (cons es (map-through es a)))))]))
+;; The unit a character belongs to for Backspace and Delete: a checkbox (a replace) whole, else
+;; the character. (values from to)
+(define (unit-around s q)
+  (define r (for*/first ([pr (in-list (state-decorations s))]
+                         [d (in-list (decorations-in (cdr pr) q (add1 q)))]
+                         #:when (and (eq? (decoration-kind d) 'replace) (<= (decoration-from d) q) (< q (decoration-to d))))
+              d))
+  (cond
+    [r
+     ;; a checkbox goes with the hidden space after it
+     (define e (decoration-to r))
+     (define t (editor-state-text s))
+     (values (decoration-from r)
+             (if (and (< e (text-length t)) (char=? (text-char-ref t e) #\space) (hidden-at s e)) (add1 e) e))]
+    [else (values q (add1 q))]))
 
 (define (plan-forward s doc c)
   (define t (editor-state-text s))
@@ -250,7 +266,8 @@
         (cons (list (list q nle "")) c)]
        [else (cons '() (caret-stop s nls 1))])]
     [else
-     (define es (md-visible-deletion s doc q (add1 q)))
+     (define-values (a b) (unit-around s q))
+     (define es (md-visible-deletion s doc a b))
      (and (pair? es) (cons es (map-through es c)))]))
 
 ;; Whether the skip line starting at ls is a thematic break's (drawn as a rule).

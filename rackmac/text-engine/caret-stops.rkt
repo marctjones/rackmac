@@ -88,17 +88,48 @@
        (define-values (a b) (hidden-cluster s p))
        (cond
          [(not a) p]
-         [(line-start? s a) b]
+         [(line-start? s a) (prefix-end s b)]
          [else a])])))
 
 ;; A caret after a change: moved only when strictly inside a cluster (or on a skip line), by
 ;; caret-stop's rule; #f when it may stay.
-(define (caret-inside-stop s p)
+;; edited?: the change edited the text. Then only a caret strictly inside a cluster moves: typing
+;; `-` under a paragraph makes a setext underline for a moment (a skip line), and the caret must
+;; stay to type the `- [ ]` that follows. caret?: p is a caret, not one end of a range.
+(define (caret-inside-stop s p #:edited? [edited? #f] #:caret? [caret? #t])
   (define-values (a b) (hidden-cluster s p))
   (cond
-    [(state-skip-line? s p) (let ([q (caret-stop s p 1)]) (and (not (= q p)) q))]
-    [(and a (< a p b)) (if (line-start? s a) b a)]
+    [(and (not edited?) (state-skip-line? s p)) (let ([q (caret-stop s p 1)]) (and (not (= q p)) q))]
+    [(and a (< a p b)) (if (line-start? s a) (prefix-end s b) a)]
+    ;; a caret before a line's hidden prefix (at the line's very start): after it, as typing there
+    ;; would go before the `## ` or the `- ` and undo the block
+    [(and caret? (not edited?) a (= p a) (< a b) (line-start? s a)) (prefix-end s b)]
+    ;; just after a line's hidden prefix, before a task's checkbox: past the box
+    [(and caret? (not edited?) a (= p b) (< a b) (line-start? s a) (> (prefix-end s b) p)) (prefix-end s b)]
+    ;; between a task's checkbox and the hidden space after it
+    [(and caret? (not edited?) a (= p a) (< a b) (box-before s a) (line-start? s a)) b]
     [else #f]))
+
+;; A task's checkbox ends at p: a three-character replace `[?]` right after hidden text. Its start,
+;; or #f. (An image or other replace after a list marker is not one: the caret may stop before it.)
+(define (box-before s p)
+  (define from (and (> p 0) (replaced-at s (sub1 p))))
+  (and from (= (- p from) 3) (char=? (char-at s from) #\[) (char=? (char-at s (sub1 p)) #\])
+       (> from 0) (hidden-at s (sub1 from))
+       from))
+;; Past the rest of a line's prefix from p, the end of its hidden part: a task's checkbox and the
+;; hidden space after it, so the caret never stops before the box (typing there breaks the `[ ]`).
+(define (prefix-end s p)
+  (define len (editor-state-length s))
+  (define r (for*/first ([pr (in-list (state-decorations s))]
+                         [d (in-list (decorations-in (cdr pr) p (add1 p)))]
+                         #:when (and (eq? (decoration-kind d) 'replace) (= (decoration-from d) p)))
+              (decoration-to d)))
+  (cond
+    [(and r (eqv? (box-before s r) p))
+     (define-values (a b) (hidden-cluster s r))
+     (if (and a (= a r)) b r)]
+    [else p]))
 
 ;; The first visible character at or after p (its position), skipping hidden ones: len at the end.
 (define (visible-after s p)
@@ -111,10 +142,27 @@
 ;; One visible character left (dir -1) or right (+1) from p, then to its stop.
 (define (visible-step s p dir)
   (define len (editor-state-length s))
-  (cond
-    [(> dir 0)
-     (define q (visible-after s p))
-     (if (>= q len) (caret-stop s len -1) (caret-stop s (add1 q) 1))]
-    [else
-     (define q (visible-before s p))
-     (if (< q 0) (caret-stop s 0 1) (caret-stop s q -1))]))
+  ;; a replace (a checkbox) is one character: step over it whole. When the stop is where the caret
+  ;; was (Left from a task's text passes the box and lands back after it), go on from there.
+  (let loop ([p0 p] [n 0])
+    (define r
+      (cond
+        [(> dir 0)
+         (define q (visible-after s p0))
+         (define q1 (if (< q len) (or (replaced-end s q) (add1 q)) q))
+         (if (>= q len) (caret-stop s len -1) (caret-stop s q1 1))]
+        [else
+         (define q (visible-before s p0))
+         (define q1 (if (>= q 0) (or (replaced-at s q) q) q))
+         (if (< q 0) (caret-stop s 0 1) (values (caret-stop s q1 -1)))]))
+    (define landed
+      (if (> dir 0)
+          (let ([q (visible-after s p0)]) (if (< q len) (or (replaced-end s q) (add1 q)) len))
+          (let ([q (visible-before s p0)]) (if (>= q 0) (or (replaced-at s q) q) 0))))
+    (if (and (= r p) (not (= landed p0)) (< n 4)) (loop landed (add1 n)) r)))
+;; The end of a replaced range over the character at p, or #f.
+(define (replaced-end s p)
+  (for*/first ([pr (in-list (state-decorations s))]
+               [d (in-list (decorations-in (cdr pr) p (add1 p)))]
+               #:when (and (eq? (decoration-kind d) 'replace) (<= (decoration-from d) p) (< p (decoration-to d))))
+    (decoration-to d)))

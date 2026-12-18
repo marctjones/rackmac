@@ -84,7 +84,7 @@
   (define new
     (let* ([sel (and n (outside-replaces old n))]
            [n1 (if sel (state-dispatch n (make-transaction n #:selection sel)) n)]
-           [sel2 (and n1 (outside-hidden n1))])
+           [sel2 (and n1 (outside-hidden n1 (transaction-doc-changed? tr)))])
       (if sel2 (state-dispatch n1 (make-transaction n1 #:selection sel2)) n1)))
   (when new
     (set-shared-doc-state! d new)
@@ -94,11 +94,12 @@
 
 ;; The selection of s with each end that lies strictly inside hidden characters (Markdown's hidden
 ;; markup, caret-stops.rkt) moved to its stop, or #f when neither does.
-(define (outside-hidden s)
+(define (outside-hidden s edited?)
   (define m (selection-main (editor-state-selection s)))
   (define a (sel-range-anchor m)) (define h (sel-range-head m))
-  (define a* (caret-inside-stop s a))
-  (define h* (if (= a h) a* (caret-inside-stop s h)))
+  (define caret? (= a h))
+  (define a* (caret-inside-stop s a #:edited? edited? #:caret? caret?))
+  (define h* (if caret? a* (caret-inside-stop s h #:edited? edited? #:caret? caret?)))
   (and (or a* h*) (selection-single (or a* a) (or h* h))))
 
 ;; The selection of new moved out of any replaced range it ends inside, or #f when it ends in none.

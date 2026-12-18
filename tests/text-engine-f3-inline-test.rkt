@@ -89,14 +89,15 @@
   (define q (md-state "- [ ] in a list\n> - [x] in a quote\n1. [-] ordered\n   - [ ] nested\n\n```\n- [ ] code\n```\n"))
   (check-equal? (map caddr (state-checkboxes q)) '(open done cancelled open) "quotes, ordered and nested lists; not code"))
 
-(test-case "Right and Left step over the checkbox as one character"
+(test-case "Right and Left: the caret never stops before the checkbox (Formatted hides `- ` and the space after the box)"
   (define d (md-doc source))
   (define v (md-view d))
   (send v set-caret! line-start)
-  (define rights (for/list ([i 6]) (send v handle-key! 'right) (send v get-caret)))
-  (check-equal? rights (list (+ line-start 1) box-pos (+ box-pos 3) (+ box-pos 4) (+ box-pos 5) (+ box-pos 6)))
-  (define lefts (for/list ([i 5]) (send v handle-key! 'left) (send v get-caret)))
-  (check-equal? lefts (list (+ box-pos 5) (+ box-pos 4) (+ box-pos 3) box-pos (+ line-start 1))))
+  (check-equal? (send v get-caret) (+ box-pos 4) "the line's first stop is the task's text")
+  (define rights (for/list ([i 3]) (send v handle-key! 'right) (send v get-caret)))
+  (check-equal? rights (list (+ box-pos 5) (+ box-pos 6) (+ box-pos 7)))
+  (define lefts (for/list ([i 4]) (send v handle-key! 'left) (send v get-caret)))
+  (check-equal? lefts (list (+ box-pos 6) (+ box-pos 5) (+ box-pos 4) (sub1 line-start)) "then the line before"))
 
 (test-case "walking the task lines key by key: the caret and selection never end inside a checkbox"
   (define d (md-doc source))
@@ -138,16 +139,15 @@
     (check-equal? (length (boxes d)) (length (regexp-match* #px"(?m:^- \\[.\\][ \t]+\\S)" text))
                   "a checkbox exactly where a task marker is")))
 
-(test-case "Backspace after a checkbox and Delete before it remove the whole marker; Undo puts it back"
-  (for ([code (list #\backspace #\rubout)] [at (list (+ box-pos 3) box-pos)])
-    (define d (md-doc source))
-    (define v (md-view d))
-    (send v set-caret! at)
-    (send v handle-key! code)
-    (check-equal? (text-of d) (string-replace source "- [ ] Call" "-  Call") (format "~s" code))
-    (send v undo!)
-    (check-equal? (text-of d) source "undo puts the marker back")
-    (check-equal? (length (boxes d)) 4 "as a checkbox again")))
+(test-case "Backspace at the task's text removes the whole checkbox; Undo puts it back"
+  (define d (md-doc source))
+  (define v (md-view d))
+  (send v set-caret! (+ box-pos 4))
+  (send v handle-key! #\backspace)
+  (check-equal? (text-of d) (string-replace source "- [ ] Call" "- Call"))
+  (send v undo!)
+  (check-equal? (text-of d) source "undo puts the marker back")
+  (check-equal? (length (boxes d)) 4 "as a checkbox again"))
 
 (test-case "a click on the box toggles it, as one undo step; the caret stays"
   (define d (md-doc source))
