@@ -9,6 +9,7 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          "../rackmac/text-engine/md-engine-styles.rkt"
+         (only-in "../rackmac/text-engine/view.rkt" make-shared-doc shared-doc-state)
          "../rackmac-text/main.rkt")
 
 (define dir (make-temporary-file "rackmac-doc-style~a" 'directory))
@@ -18,8 +19,8 @@
 ;; sheet): the size multiple of the text-style mark at a position, 1.0 where there is none. A Docling page
 ;; is in the engine too: sizes are read from its text styles (tests/docling-page-util.rkt). Each is
 ;; compared as a multiple of its own body text, the sheet's unit, since the two start from different base sizes.
-(define (note-size text pos)
-  (define s (md-state text))
+(define (note-size text pos) (note-size-in (md-state text) pos))
+(define (note-size-in s pos)
   (define ds (decoration-set->list (cdr (assq 'md-styles (state-decorations s)))))
   (or (for/last ([d (in-list ds)]
                  #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))
@@ -72,11 +73,9 @@
   (check-equal? (caddr after) (caddr before) "body text did not change")
   (check-equal? (cadr (sizes)) (cadr before) "back as it was"))
 
-;; ENGINE GAP (#575): md-engine-styles.rkt's spec-cache (a role stack's text style) is not cleared by the
-;; 'document-styles-changed hook (docling-page.rkt's fx-cache is), so a note's headings keep their old size
-;; after set-document-style! until the cache is rebuilt; the note's half of the old case fails.
-(gap-test-case "changing one entry changes it in a note, and the note and a Docling page stay the same"
-               "#575: md-engine-styles.rkt's spec-cache survives a style-sheet change"
+;; Was a gap (#575): md-engine-styles.rkt's spec-cache now clears on 'document-styles-changed, and open
+;; notes are restyled (the next case).
+(test-case "changing one entry changes it in a note, and the note and a Docling page stay the same"
   (define before (sizes))
   (set-document-style! 'heading-1 #:size 2.0)
   (define after (sizes))
@@ -84,6 +83,19 @@
   (check-true (> (car after) (car before)) "the note's heading grew")
   (check-= (car after) (cadr after) 1e-6 "and they are still the same")
   (check-equal? (sizes) before "back as it was"))
+
+(test-case "an open note's heading follows the style sheet, with no edit"
+  (define d (make-shared-doc (md-state "# Engagement letter\n\nThe client agrees.\n")))
+  (define (open-size) (note-size-in (shared-doc-state d) 3))
+  (define before (open-size))
+  (set-document-style! 'heading-1 #:size 2.0)
+  (define after (open-size))
+  (set-document-style! 'heading-1 #:size 1.6)
+  (check-true (> after before) "the open note's heading grew")
+  (check-equal? (open-size) before "back as it was")
+  (define s (shared-doc-state d))
+  (check-equal? (text-ref-string (editor-state-text s) 0 (editor-state-length s))
+                "# Engagement letter\n\nThe client agrees.\n" "restyling is not an edit"))
 
 ;; ---- the page in Dark Mode (#520) -------------------------------------------------------------------
 

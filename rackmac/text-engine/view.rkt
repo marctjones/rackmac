@@ -37,7 +37,7 @@
          (only-in "spell-marks.rkt" spell-marks-extension)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          "../text-lib.rkt")
-(provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
+(provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch! live-shared-docs
          open-state string->state
          text-view% view-font view-context-handler set-view-context-handler!
          paint-state-pages!   ; Print and Export as PDF (G1)
@@ -54,7 +54,15 @@
 ;; guard: (transaction -> boolean): whether a transaction that changes the text may apply (a
 ;; read-only document says no); a transaction that only moves the selection always applies.
 (struct shared-doc ([state #:mutable] [views #:mutable] [watchers #:mutable] [guard #:mutable]))
-(define (make-shared-doc state #:guard [guard (lambda (tr) #t)]) (shared-doc state '() '() guard))
+(define (make-shared-doc state #:guard [guard (lambda (tr) #t)])
+  (define d (shared-doc state '() '() guard))
+  (hash-set! live-docs d #t)
+  d)
+;; Every shared document still reachable, held weakly (a closed tab's goes with it): what a change
+;; outside any one document reaches (a style sheet or a setting that changes how notes parse or
+;; look: md-engine-styles.rkt).
+(define live-docs (make-weak-hasheq))
+(define (live-shared-docs) (hash-keys live-docs))
 
 (define (doc-watch! d proc) (set-shared-doc-watchers! d (append (shared-doc-watchers d) (list proc))))
 (define (doc-unwatch! d proc) (set-shared-doc-watchers! d (remq proc (shared-doc-watchers d))))

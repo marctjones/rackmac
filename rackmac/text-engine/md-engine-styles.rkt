@@ -35,7 +35,8 @@
          "line-decorations.rkt"
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "../doc-style.rkt" heading-size document-style-size)
-         (only-in "../md-heading-state.rkt" heading-keyword-style-role)
+         (only-in "../md-heading-state.rkt" heading-keyword-style-role sync-heading-keywords!)
+         (only-in "view.rkt" live-shared-docs shared-doc-state doc-dispatch!)
          (only-in "../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
          ;; the fold, for tests against md-style.rkt's text% styles
@@ -247,8 +248,28 @@
 (define build-memo (make-hasheq))       ; view -> (ephemeron doc (list doc text value))
 (define builds 0)
 (define (md-styles-build-count) builds)
-(for ([h (in-list '(document-styles-changed setting-changed theme-changed))])
-  (add-hook! h (lambda _ (hash-clear! build-memo))))
+(add-hook! 'theme-changed (lambda _ (hash-clear! build-memo)))
+;; Every open note follows a change of the style sheet (a heading's size: its marks are made again)
+;; or of the heading keywords (its text is parsed again: a word becomes a keyword, or stops being
+;; one, with no edit). Neither is an edit: no undo step, the note stays unmodified. One hook does
+;; it all in order, since same-priority hooks run newest first (md-heading-state.rkt): the parser's
+;; keywords, then the caches, then the notes.
+(define md-restyle-effect (effect-type 'md-restyle))
+(define (each-open-note! make-transaction)
+  (for ([d (in-list (live-shared-docs))])
+    (define s (shared-doc-state d))
+    (when (and (markdown-doc s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-styles-field) #t))
+      (doc-dispatch! d (make-transaction s)))))
+(add-hook! 'document-styles-changed
+           (lambda _
+             (hash-clear! spec-cache) (hash-clear! build-memo)
+             (each-open-note! (lambda (s) (make-transaction s #:effects (list (effect md-restyle-effect #t)))))))
+(add-hook! 'setting-changed
+           (lambda (name . _)
+             (hash-clear! build-memo)
+             (when (eq? name 'heading-state-keywords)
+               (sync-heading-keywords!)
+               (each-open-note! structure-reparse-transaction))))
 (define (build* doc view t)
   (set! builds (add1 builds))
   (styles (cond
@@ -301,9 +322,10 @@
   (define t (editor-state-text s))
   (define st (and doc (state-structure s)))
   (define rep (and st (structure-report-detail (structure-last-report st))))
+  (define restyle? (for/or ([e (in-list (transaction-effects tr))]) (effect-of? e md-restyle-effect)))
   (cond
-    [(and (eq? doc (md-styles-doc v)) (eq? view (md-styles-view v))) v]
-    [(or (not doc) (not (md-styles-doc v)) (not (eq? view (md-styles-view v)))
+    [(and (eq? doc (md-styles-doc v)) (eq? view (md-styles-view v)) (not restyle?)) v]
+    [(or restyle? (not doc) (not (md-styles-doc v)) (not (eq? view (md-styles-view v)))
          (not (transaction-doc-changed? tr)) (not (md:change-report? rep)))
      (build doc view t)]
     [else
