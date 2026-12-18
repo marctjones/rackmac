@@ -42,7 +42,6 @@
 (test-case "the handler inserts at the drop point, as one undo step; images and non-notes are declined"
   (define b (open-note))
   (insert-text "Hello world" b)
-  (send b clear-undos)
   (check-true (insert-dropped-link! b (build-path dir "Smith Matter.md") 5))
   (check-equal? (buffer-text b) "Hello[[Smith matter]] worldToday\n" "inserted at 5")
   (send (engine-document-of b) undo)

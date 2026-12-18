@@ -129,11 +129,11 @@
 (test-case "word count is shown for prose Languages, not for code, and selection wins"
   (define b (doc "one two three four" 'text-mode))
   (check-equal? (seg-text 'words) "4 words")
-  (send b set-mode! 'racket-mode)
+  (send b set-mode! 'racket-engine-mode)
   (check-false (seg-text 'words) "no word count for Racket")
-  (send b set-mode! 'markdown-mode)
+  (send b set-mode! 'markdown-engine-mode)
   (check-equal? (seg-text 'words) "4 words" "Markdown's chain includes text-mode")
-  (send b set-position 0 3)
+  (set-buffer-selection! 0 3 b)
   (check-equal? (seg-text 'words) "3 selected" "a selection overrides the word count"))
 
 (test-case "the encoding segment for a file that isn't valid UTF-8"

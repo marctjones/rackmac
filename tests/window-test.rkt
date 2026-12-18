@@ -12,8 +12,8 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 
-;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
-(define (ed b) (or (text-model-document b) b))
+;; The text a test edits and reads: the tab's engine document (G2).
+(define (ed b) (text-model-document b))
 
 ;; #276: the "+" button and New Document's toolbar/menu slot now make a note, which needs a
 ;; Library folder to put it in.

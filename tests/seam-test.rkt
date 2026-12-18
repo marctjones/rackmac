@@ -199,7 +199,7 @@
 
 ;; ---- a folded note ---------------------------------------------------------------------------
 ;; What Matters' finding M3 was about (a folded front matter or section edited through the seam
-;; without opening) was the old editor's fold snips. The engine's folds keep the text whole by design
+;; without opening) was the fold snips of the editor before the engine. The engine's folds keep the text whole by design
 ;; (the text is never swapped for a placeholder), so there is nothing to open: tests/text-engine-f2-folds-test.rkt.
 
 ;; ---- the Phase 0b functions ---------------------------------------------------------------------

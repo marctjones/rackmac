@@ -10,8 +10,8 @@
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring insert-text buffer-word-wrap?)
          (only-in "../rackmac/buffer-caret.rkt" text-model-document))
 
-;; The text a test edits and reads: a plain-text tab's engine document (G2), else the tab.
-(define (ed b) (or (text-model-document b) b))
+;; The text a test edits and reads: the tab's engine document (G2).
+(define (ed b) (text-model-document b))
 
 (define (fresh! text #:mode [m 'text-mode] #:sel [sel #f])
   (define b (new-buffer! "t" #:mode m))

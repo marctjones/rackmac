@@ -6,7 +6,7 @@
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          "../rackmac/platform.rkt" "../rackmac/fileio.rkt"
-         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length buffer-word-wrap?))
 
 ;; ---- files through the editor --------------------------------------------------
 
@@ -70,7 +70,7 @@
   (register-mode! 'p0-nowrap-mode #:parent 'text-mode #:locals '((wrap-lines . #f)))
   (check-false (mode-local 'p0-nowrap-mode 'wrap-lines #t))
   (define b (new-buffer! "nowrap" #:mode 'p0-nowrap-mode))
-  (check-false (send b auto-wrap))
+  (check-false (buffer-word-wrap? b))
   (check-true (mode-local 'text-mode 'wrap-lines #f) "the parent is unchanged"))
 
 ;; ---- keymap undo and layering -----------------------------------------------------------
