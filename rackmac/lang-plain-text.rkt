@@ -4,9 +4,11 @@
 ;; Language, whose codec reads the bytes into a rackmac-text state (text-engine/document.rkt) shown in
 ;; the engine's own view. Every tab starts with an empty one (editor.rkt's make-tab!).
 ;;
-;; This module is also where a tab's text moves between the engine's Languages (wave 3, K): changing
-;; Language (Save As under a name another Language claims, or choosing one) gives the text, the
-;; selection and the modified state to a document of the new Language's kind (move-into-engine!).
+;; This module is also where a tab changes between the engine's Languages (wave 3, K): changing
+;; Language (Save As under a name another Language claims, or choosing one) re-points the tab's one
+;; document to the new Language's kind (engine-document%'s set-kind!), keeping its undo history; a tab
+;; leaving a model's document (a table, Word, Docling) gives the text, the selection and the modified
+;; state to a new document of the new Language's kind (move-into-engine!).
 (require racket/class
          "mode.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
          (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
@@ -21,8 +23,13 @@
 ;; The Languages whose tabs hold an engine document, each with the kind of document it wants
 ;; (engine-document%'s kind: 'plain-text, 'markdown, 'code, 'docling). A tab set to one of them whose
 ;; document is of another kind gets one of its kind (the 'mode-changed hook below).
+;; entered: run with the tab after its document was re-pointed to this Language's kind (the hook
+;; below), as the Language's own new-tab! finishes a document it makes (Markdown's Formatted or Source).
 (define engine-modes (make-hasheq (list (cons plain-text-engine-mode-name 'plain-text))))
-(define (register-engine-mode! name #:kind [kind 'plain-text]) (hash-set! engine-modes name kind))
+(define entered-procs (make-hasheq))
+(define (register-engine-mode! name #:kind [kind 'plain-text] #:entered [entered #f])
+  (hash-set! engine-modes name kind)
+  (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name)))
 (define (engine-mode-name? name) (hash-has-key? engine-modes name))
 
 ;; Which Language opens plain text: this one.
@@ -102,9 +109,19 @@
   (run-hook 'buffers-changed))                      ; frame.rkt shows the new document's view
 
 ;; The tab was given an engine Language whose kind of document it does not hold (Plain Text chosen for
-;; a note, Markdown for a code file, Save As to a .md name): the text moves into one of that kind.
-;; Not while a file is being read: the codec's load half is about to replace the document.
+;; a note, Markdown for a code file, Save As to a .md name). Between Plain Text, Markdown and code the
+;; document stays and its kind is re-pointed (engine-document%'s set-kind!): the undo history, the
+;; selection, the views (their scroll, a split), Find's matches, the misspellings, the comments' and
+;; extensions' anchors all stay with it, and the styling, face and wrapping follow the new Language.
+;; To or from Docling, whose pages are a model of their own (docling-view.rkt), the text moves into a
+;; new document of that kind, as before. Not while a file is being read: the codec's load half is
+;; about to replace the document.
+;; At a higher priority than the other 'mode-changed listeners (hook.rkt runs the highest first), so
+;; those see the document already of the new kind: the code engine colors it, the structure provider
+;; follows (text-engine/structure-install.rkt), spell check schedules for it.
+(define re-pointable-kinds '(plain-text markdown code))
 (add-hook! 'mode-changed
+           #:priority 10
            (lambda (b)
              (define mode (send b get-mode))
              ;; the kind of the engine Language the tab's Language opens as (its own, or its parent's);
@@ -115,9 +132,16 @@
              (define d (engine-document-of b))
              (when (and want d (not (send b loading-file?))
                         (not (eq? (get-field kind d) want)))
-               (move-into-engine! b (send d document-text)
-                                  #:selection (send d text-selection)
-                                  #:modified? (send d is-modified?)))))
+               (cond
+                 [(and (memq want re-pointable-kinds) (memq (get-field kind d) re-pointable-kinds))
+                  (send d set-kind! want #:wrap? (mode-local mode 'wrap-lines #t))
+                  (define entered (or (hash-ref entered-procs mode #f) (hash-ref entered-procs (car e) #f)))
+                  (when entered (entered b))
+                  (run-hook 'status-changed)]
+                 [else
+                  (move-into-engine! b (send d document-text)
+                                     #:selection (send d text-selection)
+                                     #:modified? (send d is-modified?))]))))
 
 ;; ---- the Language -------------------------------------------------------------------------------
 

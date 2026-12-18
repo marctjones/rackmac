@@ -43,10 +43,11 @@
 ;; kind: 'plain-text, or 'markdown for a note in the engine (Settings > Experimental; Phase 4, F0):
 ;; plain text's extensions and Markdown's own (its Formatted styles, checkboxes, image previews).
 (define (make-engine-state str #:caret [caret 0] #:kind [kind 'plain-text])
-  (make-editor-state str #:selection (selection-cursor caret)
-                     #:extensions (if (eq? kind 'plain-text)
-                                      (engine-extensions 'plain-text)
-                                      (engine-extensions kind #:with '(plain-text)))))
+  (make-editor-state str #:selection (selection-cursor caret) #:extensions (kind-extensions kind)))
+(define (kind-extensions kind)
+  (if (eq? kind 'plain-text)
+      (engine-extensions 'plain-text)
+      (engine-extensions kind #:with '(plain-text))))
 (set-style-mono-face! mono-face)
 
 ;; The font plain text is drawn in: the prose face at the editor's size (one point larger, as
@@ -218,6 +219,27 @@
     ;; Code (E1, kind 'code: lang-code-engine.rkt): the code face, and wrapped at the view's width or
     ;; not at all (scrolled sideways), never at the prose measure.
     (define (code?) (eq? kind 'code))
+    ;; The tab changed Language to one whose documents are of another kind (Plain Text, Markdown, code:
+    ;; lang-plain-text.rkt's kind hook). The document stays: its state is reconfigured to the new kind's
+    ;; extensions (rackmac-text's state-reconfigure), which keeps every field both kinds have (the undo
+    ;; history, the folds, Find's matches, the misspellings, extensions' decorations, the structure) and
+    ;; the text and selection, and starts the new kind's own (Markdown's styles, code's colors). Not a
+    ;; transaction: no text changes, so no undo step, nothing modified, no 'text-changed, and the
+    ;; history (changes and selections only) stays valid in either kind. Every view stays (the scroll,
+    ;; a split's panes, frame.rkt's view for the document), restyled: decorated or not, the face, the
+    ;; wrapping (wrap?: the new Language's). A pane that is not active drops a Markdown view of its own.
+    (define/public (set-kind! k #:wrap? [w? wrap?])
+      (end-group-now!)
+      (define s (state-reconfigure (shared-doc-state sd) (kind-extensions k)))
+      (set! kind k)
+      (set! wrap? (and w? #t))
+      (set-shared-doc-state! sd s)
+      (hash-clear! view-modes)
+      (for ([v (in-list views)])
+        (unless (eq? v view) (send v set-derive! #f))      ; first: the old one reads the old kind's fields
+        (send v set-decorated! (not (eq? kind 'plain-text)))
+        (send v set-font! (view-font))
+        (if (code?) (send v set-wrapping! #f wrap?) (send v set-wrapping! wrap? #f))))
     (define (view-font) (if (code?) (engine-view-font #:code? #t #:size font-size) (engine-view-font)))
     ;; seam's set-buffer-text!: the document becomes a read-only page holding exactly str. Not an
     ;; edit: no undo step (the history starts again), unmodified, the caret at the start, locked.

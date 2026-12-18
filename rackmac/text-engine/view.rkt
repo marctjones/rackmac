@@ -511,6 +511,11 @@
          (when (and d0 (eq? runs-of d0))
            (keep-runs! d0 d1 (make-transaction d0 #:changes (if (null? cs) '() (changes-compose* (editor-state-length d0) cs)))))
          d1]))
+    ;; Another way to derive an inactive pane's state (#f: the shared one), its own selection kept:
+    ;; the document's kind changed (engine-document%'s set-kind!), and Markdown's views went with it.
+    (define/public (set-derive! derive*)
+      (set! derive derive*) (set! derived-of #f) (set! derived #f) (set! since-derived '())
+      (invalidate!) (unless fixed-size (refresh)))
     (define/public (active?) (not own-sel))
     (define/public (get-view-state) (view-state))   ; the state this view draws (tests)
     ;; The view becomes inactive, keeping sel (a selection) as its own and drawing (derive s sel).
@@ -571,6 +576,20 @@
         (unless fixed-size (refresh))))
     (define/public (current-layout)
       (if decorated? (current-decorated-layout) (current-plain-layout)))
+    ;; Decorated or not (the document's kind changed: engine-document%'s set-kind!): the layout, the
+    ;; text-style runs and the row index are made again, from the state the view draws; the top stays.
+    (define/public (set-decorated! d?)
+      (unless (eq? (and d? #t) decorated?)
+        (set! decorated? (and d? #t))
+        (set! runs #f) (set! runs-of #f) (set! runs-where 'all)
+        (set! gutter-w 0)
+        (set! L-key #f)
+        (set! rows-cache (make-row-index))
+        (set! goal-x #f)
+        (set! top (row-start (row-containing (current-layout) top rows-cache)))
+        (set! top-px 0)
+        (invalidate!)
+        (unless fixed-size (refresh))))
     (define (current-plain-layout)
       (define s (view-state))
       (define-values (w h) (get-client-size))

@@ -114,10 +114,18 @@
 ;; A tab the app makes in a code Language (the Scratch Pad: tools-menu.rkt), with this text.
 (define (new-tab! b text) (engine-new-tab! b text #:kind 'code) (colors-changed! b))
 
-;; Changing Language while the document stays a code document: what was colored is forgotten and
-;; colored again with the new Language's colorer (or none). A plain-text or Markdown tab given a code
-;; Language gets a code document from lang-plain-text.rkt's move-into-engine!, whose new-tab! colors it.
-(add-hook! 'mode-changed (lambda (b) (when (code-doc b) (colors-changed! b))))
+;; Changing Language while the document is a code document: what was colored is forgotten and colored
+;; again with the new Language's colorer (or none). A plain-text or Markdown tab given a code Language
+;; has its document re-pointed to the kind 'code first (lang-plain-text.rkt's kind hook runs before this
+;; listener), so it is colored here too. A code tab given another kind of Language: its job is dropped.
+(add-hook! 'mode-changed
+           (lambda (b)
+             (cond
+               [(code-doc b) (colors-changed! b)]
+               [else
+                (define d (engine-document-of b))
+                (define job (and d (hash-ref jobs d #f)))
+                (when job (cancel-code-job! job) (hash-remove! jobs d))])))
 
 ;; ---- coloring: the GUI thread's side -------------------------------------------------------------------
 
@@ -199,6 +207,8 @@
 (define (deliver! d token set windows final?)
   (cond
     [(send d in-edit-group?) (queue-callback (lambda () (deliver! d token set windows final?)) #f)]
+    ;; the document is no longer a code document (its tab changed Language): nothing to color
+    [(not (state-has-code-colors? (state-of d))) (void)]
     [else
      (define done (let ([a (hash-ref applied d #f)]) (if (and a (equal? (car a) token)) (cdr a) 0)))
      (define n (length windows))

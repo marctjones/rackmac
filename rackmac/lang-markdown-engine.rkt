@@ -32,7 +32,7 @@
   (and (eq? mode 'markdown-mode) markdown-engine-mode-name))
 (set-engine-claimer! claim)
 
-(register-engine-mode! markdown-engine-mode-name #:kind 'markdown)
+(register-engine-mode! markdown-engine-mode-name #:kind 'markdown #:entered markdown-engine-view-open!)
 ;; A person's shortcuts and toolbar entries for markdown-mode, the Language their files knew
 ;; before the switch, apply to notes here too (mode.rkt).
 (share-user-entries! markdown-engine-mode-name 'markdown-mode)
