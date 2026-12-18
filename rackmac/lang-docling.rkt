@@ -48,11 +48,11 @@
 ;; is not one shows as text). docling/model.rkt's `docling-document?` asks the same of a parsed file.
 (define (docling-shown? [b (current-buffer)])
   (and (eq? (send b get-mode) 'docling-mode) (docling-document-of b) (page-document b) #t))
-;; The page is an engine document (text-engine/docling-document.rkt): a tab that leaves this Language for
+;; The page is an engine document (docling-document.rkt): a tab that leaves this Language for
 ;; another engine Language keeps it until the other's codec replaces it, and plain text's 'mode-changed
 ;; hook leaves it alone (lang-plain-text.rkt).
 (register-engine-language! 'docling-mode #:kind 'docling)
-;; A backup (recovery.rkt) holds the document's JSON (text-engine/docling-document.rkt's backup-source):
+;; A backup (recovery.rkt) holds the document's JSON (docling-document.rkt's backup-source):
 ;; put back, it is read as the page again, with the edits it holds, and unsaved.
 (register-backup-restorer! 'docling-mode
                            (lambda (b text enc eol caret)

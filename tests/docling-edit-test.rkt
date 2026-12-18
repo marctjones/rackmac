@@ -11,7 +11,7 @@
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
          "docling-page-util.rkt" "../rackmac/command.rkt"
          (only-in "../rackmac/keymap.rkt" lookup-key) (only-in "../rackmac/input.rkt" event->key)
-         (only-in "../rackmac/text-engine/docling-page.rkt" dl-join)
+         (only-in "../rackmac/docling-page.rkt" dl-join)
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
          (only-in "../rackmac/docling/sync.rkt" [tree-problems tree-problems*]))
 

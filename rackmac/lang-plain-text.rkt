@@ -16,7 +16,16 @@
          (only-in "ui/layout.rkt" prose-measure)
          (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
          (only-in "recovery.rkt" register-backup-restorer!)
-         "text-engine/document.rkt")
+         "text-engine/document.rkt"
+         (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!))
+;; The engine holds no editor (tools/layers.rkt): what it asks of the app it asks through two callbacks, set once
+;; here, the Activity log's `message` (document.rkt) and the tabs, `all-buffers` (md-engine-inline.rkt, to
+;; find the tab of a view). It is set here because this is the first module that has both editor.rkt and the
+;; engine: editor.rkt loads lang-engines.rkt lazily, by a runtime module path (so it cannot require the engine),
+;; and this module loads before the first tab. Tests that load the engine alone keep the defaults (log, no tabs).
+(set-engine-message! message)
+(set-all-buffers! all-buffers)
+
 (provide text-mode-name engine-load! engine-save engine-restore! engine-new-tab!
          register-engine-language! engine-mode-name? move-into-engine!)
 

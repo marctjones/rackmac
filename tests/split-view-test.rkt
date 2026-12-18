@@ -19,7 +19,7 @@
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
          (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view md-styles-build-count)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-note engine-markdown-view)
-         (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
+         (only-in "../rackmac/code/colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
          "../rackmac-text/main.rkt")
 
 (define f (make-main-frame))                  ; hidden: show is never called

@@ -9,7 +9,7 @@
 ;; (Racket, an extension's, Pollen's, made and taken away with Pollen) is registered here as it is
 ;; registered, under its own name: its tabs, its backups, its document's kind (wave 3, R: until then
 ;; each had an engine twin under another name). An extension's code Language colors in the engine by
-;; registering a colorer through rackmac/api (#584, text-engine/code-colorers.rkt); one with no colorer
+;; registering a colorer through rackmac/api (#584, code/colorers.rkt); one with no colorer
 ;; opens here uncolored, and says so.
 ;;
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
@@ -17,9 +17,9 @@
 ;; indentation already edit through the seam (buffer-api.rkt), so they work here unchanged.
 ;;
 ;; Coloring, as spell check does it (spell-engine.rkt): an edit maps the colored tokens and marks the
-;; lines it touched dirty, inside the transaction (text-engine/code-colors.rkt); a moment later (every
+;; lines it touched dirty, inside the transaction (code/colors.rkt); a moment later (every
 ;; `idle-delay` ms with an edit) a request takes the dirty lines and the snapshot they are in; the worker
-;; (text-engine/code-worker.rkt) colors them with the Language's colorer (text-engine/code-colorers.rkt:
+;; (code/worker.rkt) colors them with the Language's colorer (code/colorers.rkt:
 ;; racket-lexer here, Scribble's and Pollen's scanners in their own modules) and builds the new set of
 ;; marks; its batches come back through queue-callback and are mapped through the edits made meanwhile.
 ;; So typing never waits on a lexer. Unlike text%, which colors nothing above large-file-threshold, the
@@ -37,7 +37,7 @@
          (only-in "modes.rkt" code-keymap)                ; racket-mode is defined there too
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
-         "text-engine/code-colors.rkt" "text-engine/code-colorers.rkt" "text-engine/code-worker.rkt"
+         "code/colors.rkt" "code/colorers.rkt" "code/worker.rkt"
          "text-lib.rkt")
 (provide code-engine-language? code-colors-idle? code-color-spans code-color-job
          code-colors-schedule! code-colors-request!

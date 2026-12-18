@@ -7,7 +7,7 @@
 (require "no-front.rkt")
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path
          "../rackmac/table-codec.rkt" "../rackmac/table-document.rkt" "../rackmac/fileio.rkt"
-         "../rackmac/text-lib.rkt" "../rackmac/text-engine/csv-structure.rkt"
+         "../rackmac/text-lib.rkt" "../rackmac/table/csv-structure.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-tree state-structure))
 
 (define-runtime-path corpus "data/tabular")

@@ -5,7 +5,7 @@
 ;; decoded only when the picture is first drawn, and its size until then comes from the
 ;; document's own `image.size`, so a long document with many pictures opens without decoding
 ;; any that are never scrolled to. A picture whose image cannot be read draws as a labeled box.
-;; The page draws it as a replace unit (text-engine/docling-kinds.rkt 'dl-picture); this module
+;; The page draws it as a replace unit (docling-kinds.rkt 'dl-picture); this module
 ;; finds its bytes.
 (require racket/string net/base64)
 (provide max-picture-width picture-source)

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Token keys for syntax coloring. The old editor's highlighters are gone:
-;; the text engine colors through its colorers (text-engine/code-colorers.rkt, lang-code-engine.rkt),
+;; the text engine colors through its colorers (code/colorers.rkt, lang-code-engine.rkt),
 ;; and `racket-token-key` is the key Racket's lexer gives each token there.
 (provide racket-token-key)
 

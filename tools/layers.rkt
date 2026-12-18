@@ -25,7 +25,7 @@
 ;;             the plan's list; the code needs a layer between the engine and the formats because a
 ;;             format may use `editor.rkt` and the engine may not.
 ;;   formats   one file format each: Markdown (md-*, the four md-engine-*), Docling (docling*), Word
-;;             (docx-*), tables and CSV (table*, csv-structure), code (code-*), the document style sheet.
+;;             (docx-*), tables and CSV (table*, table/csv-structure), code (code/), the document style sheet.
 ;;   features  everything else in rackmac/: windows, panels, the Library, spelling, search, the Languages
 ;;             (lang-*), the public API (api.rkt, lang/*) and app.rkt. Default for an unlisted module.
 ;;   ext       rackmac/ext/: a built-in extension. It may require only api.rkt and lang/*.
@@ -189,8 +189,9 @@
     "rackmac/extension-marks.rkt" "rackmac/modes.rkt" "rackmac/document-kind.rkt" "rackmac/status.rkt"
     "rackmac/toolbar.rkt" "rackmac/input.rkt"))
 
-;; text-engine/ files that are a file format, not the engine. MOVE (wave 5) takes the first three
-;; groups out of text-engine/; the four md-engine-* leave in wave 7.
+;; text-engine/ files that are a file format, not the engine. MOVE (wave 5) took docling-*, csv-structure and
+;; code-* out (to rackmac/, rackmac/table/ and rackmac/code/); the pattern keeps them out. The four
+;; md-engine-* leave in wave 7.
 (define engine-format-rx
   #rx"^rackmac/text-engine/(md-engine-[^/]*|docling-[^/]*|csv-structure|code-[^/]*)[.]rkt$")
 (define (engine-format? rel) (regexp-match? engine-format-rx rel))
@@ -213,7 +214,7 @@
     [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
     [(or (member rel pure-support) (member rel (labelled-set))) 'pure]
     [(member rel shell-modules) 'shell]
-    [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]
+    [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|code|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]
     [(regexp-match? #rx"^rackmac/ext/" rel) 'ext]
     [else 'features]))
 

@@ -6,7 +6,7 @@
 ;;
 ;; The text is the one truth. The document holds a rackmac-text editor-state (in a shared document, view.rkt's
 ;; `shared-doc`, which a text view could show too) whose text is the file's characters exactly, and whose
-;; structure field holds the CSV tree (text-engine/csv-structure.rkt: records and fields with their ranges).
+;; structure field holds the CSV tree (table/csv-structure.rkt: records and fields with their ranges).
 ;; The grid keeps no model of its own: it reads cells from the tree and the text, and every command is a list
 ;; of replacements on the text (table-codec.rkt) dispatched as ONE transaction, so:
 ;;   - Save writes the text back (byte for byte when nothing was edited; an edit changes only what it touched);
@@ -27,7 +27,7 @@
          (only-in "text-engine/view.rkt" make-shared-doc shared-doc-state doc-dispatch! doc-watch!)
          (only-in "text-engine/structure.rkt" structure-field state-structure structure-tree
                   structure-provider-transaction)
-         "text-engine/csv-structure.rkt" "table-codec.rkt"
+         "table/csv-structure.rkt" "table-codec.rkt"
          (only-in "table/delimited.rkt" read-delimited tsv-dialect)
          (only-in "table/model.rkt" table-texts))
 (provide table-document% table-view-maker table-clipboard-writer table-clipboard-reader

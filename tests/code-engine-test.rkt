@@ -19,15 +19,15 @@
          (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/code-colors.rkt" state-code-marks state-code-dirty
+         (only-in "../rackmac/code/colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
          ;; lexer-colorer and register-code-colorer! are rackmac/api's (#584), as an extension gets them
-         (only-in "../rackmac/text-engine/code-colorers.rkt" old-spans code-colorer-registered?)
+         (only-in "../rackmac/code/colorers.rkt" old-spans code-colorer-registered?)
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
          (only-in "../rackmac/editor.rkt" messages-buffer)
          racket/runtime-path
-         (only-in "../rackmac/text-engine/code-worker.rkt" make-code-job run-code-job)
+         (only-in "../rackmac/code/worker.rkt" make-code-job run-code-job)
          (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
                   editor-state-text))
 

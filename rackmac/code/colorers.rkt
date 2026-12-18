@@ -1,14 +1,14 @@
 #lang racket/base
 ;; How a code Language colors its text in the engine (E1): the seam a Language plugs its coloring into,
 ;; and the two light colorers built on lexers. Pure: no GUI, no state, no thread. A colorer runs on the
-;; coloring worker (code-worker.rkt) over an immutable snapshot of the text.
+;; coloring worker (code/worker.rkt) over an immutable snapshot of the text.
 ;;
 ;; A colorer is a procedure
 ;;     (colorer text regions old emit!) -> any
 ;;   text  the snapshot's text (a rackmac-text text: immutable, read with no lock)
 ;;   regions   what to color again: sorted (from . to), whole lines holding what changed since the
 ;;             last coloring
-;;   old   the marks the snapshot holds (a decoration set of code-colors.rkt's text-style marks), so a
+;;   old   the marks the snapshot holds (a decoration set of code/colors.rkt's text-style marks), so a
 ;;         colorer can tell where its new tokens agree with the old ones again and stop there
 ;;   emit! (bf bt spans): "the colored tokens STARTING in [bf, bt) are exactly spans", each span
 ;;         (start end key) with start in [bf, bt) and key one of highlight.rkt's keys ('comment
@@ -17,7 +17,7 @@
 ;;         windows apart; the worker posts what it has to the GUI thread between calls.
 ;; A colorer may read and emit beyond the regions (a string opened on one line colors the lines after
 ;; it), and must cover all of them. It may raise: the worker logs it (Racket's log) and the regions lose
-;; their marks (code-worker.rkt), so the lines it was coloring show uncolored until an edit colors them
+;; their marks (code/worker.rkt), so the lines it was coloring show uncolored until an edit colors them
 ;; again.
 ;;
 ;; The seam for a real parser per Language (owner question 10, open): a parser is one more colorer,
@@ -39,7 +39,7 @@
 ;;   (token-type-key lexeme type)        a token's key from its type alone, for a lexer whose types
 ;;                                       are the keys' names or racket-lexer's
 (require racket/list "../text-lib.rkt" (only-in "../owner.rkt" register-undo!)
-         (only-in "code-colors.rkt" code-style-key code-key-style))
+         (only-in "colors.rkt" code-style-key code-key-style))
 (provide register-code-colorer! code-colorer-for code-colorer-registered? lexer-colorer whole-text-colorer
          token-type-key old-spans)
 

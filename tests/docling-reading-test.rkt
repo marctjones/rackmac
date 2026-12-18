@@ -9,8 +9,8 @@
          "../rackmac/docling-view.rkt" "docling-page-util.rkt" "../rackmac/docling-table.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
          "docling-build.rkt" "docling-oracle.rkt"
-         (only-in "../rackmac/text-engine/docling-page.rkt" dlopts-labels?)
-         (only-in "../rackmac/text-engine/docling-kinds.rkt" picture-box kv-lines)
+         (only-in "../rackmac/docling-page.rkt" dlopts-labels?)
+         (only-in "../rackmac/docling-kinds.rkt" picture-box kv-lines)
          (only-in "../rackmac/text-engine/view-kinds.rkt" line-style? line-style-label)
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font)
          (rename-in "../rackmac/ui/tokens.rkt" [token color-token]))

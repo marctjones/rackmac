@@ -11,7 +11,7 @@
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
          "../rackmac/editor.rkt" "../rackmac/annotations.rkt" "../rackmac/definition-site.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
-         "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "docling-page-util.rkt" (only-in "../rackmac/text-engine/docling-kinds.rkt" picture-box) (only-in "../rackmac/text-lib.rkt" text->string) (only-in "../rackmac/docling/model.rkt" cell))
+         "../rackmac/docling-table.rkt" "../rackmac/docling-picture.rkt" "docling-page-util.rkt" (only-in "../rackmac/docling-kinds.rkt" picture-box) (only-in "../rackmac/text-lib.rkt" text->string) (only-in "../rackmac/docling/model.rkt" cell))
 
 (define dir (make-temporary-file "rackmac-docling~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

@@ -27,14 +27,24 @@
                   ext-refusals ext-last-refusal)
          (rename-in "../text-lib.rkt" [text-line-end text-line-end*] [text-line-count text-line-count*])
          "../document.rkt" "../document-view.rkt" "../hook.rkt" "../fileio.rkt"
-         (only-in "../editor.rkt" message)
          (only-in "../theme.rkt" prose-face mono-face font-size)
          (only-in "../ui/tokens.rkt" current-appearance set-appearance!)
          (only-in "../input.rkt" event->key)
          (only-in "../keymap.rkt" lookup-key)
          (only-in "../command.rkt" find-command command-enabled? run-command/safe))
 (provide engine-document% engine-document-of make-engine-state engine-view-font
-         engine-print-font engine-printer-dc call-with-light-ink)
+         engine-print-font engine-printer-dc call-with-light-ink
+         set-engine-message!)
+
+;; The engine tells a person what it refused (a locked page, a read-only one) through `message`, which
+;; the app owns (editor.rkt's: the Activity log and the echo line). The engine may not require the
+;; editor (layers: tools/layers.rkt), so the app hands it over once with `set-engine-message!`
+;; (lang-plain-text.rkt, which loads before the first tab). With no app the line goes to Racket's log.
+(define engine-message
+  (lambda (fmt . args)
+    (log-message (current-logger) 'info 'rackmac-engine (apply format fmt args) #f)))
+(define (set-engine-message! f) (set! engine-message f))
+(define (message fmt . args) (apply engine-message fmt args))
 
 ;; A state with the extensions registered for plain text (engine-extensions.rkt): undo (typing within
 ;; 500 ms joins a step), folds (the view draws them; none are made yet), Find's matches, spell check's

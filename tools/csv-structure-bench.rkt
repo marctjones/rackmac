@@ -9,7 +9,7 @@
 (require racket/list racket/string
          "../rackmac-text/main.rkt"
          "../rackmac/text-engine/structure.rkt"
-         "../rackmac/text-engine/csv-structure.rkt")
+         "../rackmac/table/csv-structure.rkt")
 
 (define args (current-command-line-arguments))
 (define n (if (> (vector-length args) 0) (string->number (vector-ref args 0)) 50))

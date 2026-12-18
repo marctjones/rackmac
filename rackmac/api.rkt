@@ -13,7 +13,7 @@
          "basic-document.rkt"
          (only-in "hook-names.rkt" hook-names hook-description hook-public?)
          "library/index-api.rkt"
-         (prefix-in cc: (only-in "text-engine/code-colorers.rkt" register-code-colorer! lexer-colorer
+         (prefix-in cc: (only-in "code/colorers.rkt" register-code-colorer! lexer-colorer
                                  whole-text-colorer token-type-key)))
 (provide (all-from-out racket/class)
          define-command
@@ -140,7 +140,7 @@
           [detach-document! (-> (is-a?/c buffer%) any)]
           ;; the basic-document% a tab shows, or #f
           [basic-document-of (-> (is-a?/c buffer%) (or/c (is-a?/c basic-document%) #f))]
-          ;; coloring a code Language in the text engine (#584; text-engine/code-colorers.rkt has the
+          ;; coloring a code Language in the text engine (#584; code/colorers.rkt has the
           ;; protocol, README.md "Coloring a code Language" the guide). make: (path-or-#f) -> colorer, for
           ;; the Language and its children, gone when the extension unloads. A colorer runs on a worker
           ;; thread over a snapshot of the text: it calls nothing of the app's. lexer-colorer takes a

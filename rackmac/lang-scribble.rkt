@@ -18,7 +18,7 @@
          "mode.rkt" "keymap.rkt" "command.rkt" "editor.rkt"
          (only-in "buffer-api.rkt" buffer-selection buffer-length buffer-substring replace-range!
                   set-buffer-selection!)
-         (only-in "text-engine/code-colorers.rkt" register-code-colorer! whole-text-colorer))
+         (only-in "code/colorers.rkt" register-code-colorer! whole-text-colorer))
 (provide scribble-spans scribble-newline-indent scribble-lang-line-rx)
 
 ;; ---- coloring ------------------------------------------------------------------------------
@@ -55,7 +55,7 @@
 
 ;; In the engine (E1, lang-code-engine.rkt): the same spans, found on the coloring worker. The
 ;; inside lexer carries a mode from the text's start, so the whole text is read each time and only
-;; what changed is restyled (code-colorers.rkt's whole-text-colorer).
+;; what changed is restyled (code/colorers.rkt's whole-text-colorer).
 (define scribble-colorer (whole-text-colorer scribble-spans))
 (register-code-colorer! 'scribble-mode (lambda (path) scribble-colorer))
 
