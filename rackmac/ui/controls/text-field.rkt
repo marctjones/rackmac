@@ -98,6 +98,14 @@
     (define/public (set-value v) (set! st (make-field-state v)) (set! first 0) (refresh))
     (define/public (get-editor-state) st)
     (define/override (get-label) label*)
+    ;; A new label, the box moving to suit it: the palette's field reads "Line:" while a command asks
+    ;; for its argument (docs/COMMAND-ARGS-DESIGN.md §5). The text, caret and focus stay.
+    (define/override (set-label new)
+      (unless (equal? new label*)
+        (set! label* new)
+        (set! lw (label-width new))
+        (scroll!)
+        (refresh)))
 
     (define (inner-w) (max 0 (- (get-width) lw (* 2 focus-margin) (* 2 box-pad-x))))
     (define (box-x) (+ lw focus-margin box-pad-x))

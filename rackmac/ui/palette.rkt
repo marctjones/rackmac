@@ -2,10 +2,21 @@
 ;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt (on Rackmac's own controls) dressed
 ;; up with placement over the top third of the main window, a Category column, a help
 ;; footer and a helpful empty state (docs/UI-DESIGN.md §2, §7.3; issues #257, #30, #31, #39).
-(require racket/class racket/string racket/gui/base
-         "../command.rkt" "../editor.rkt" "../picker.rkt" "../cheatsheet.rkt")
+;;
+;; It is also where a command asks for its arguments (docs/COMMAND-ARGS-DESIGN.md): in the palette's
+;; own field, one argument after another, in one dialog (picker.rkt's stages). From the palette the
+;; arguments follow the chosen command; from a key, a menu or the toolbar the palette opens already
+;; asking. This module sets command.rkt's asker and selection reader when it loads.
+(require racket/class racket/string racket/path racket/gui/base
+         "../command.rkt" "../editor.rkt" "../picker.rkt" "../cheatsheet.rkt"
+         (only-in "../buffer-api.rkt" text-buffer? buffer-selection buffer-substring)
+ racket/lazy-require)
+;; The Library's index requires, through the Library, commands.rkt, which requires this module: so it
+;; is loaded when an ask-note first asks, not when this module loads.
+(lazy-require ["../library/index-api.rkt" (library-index-notes index-note-path index-note-title)])
 (provide dialog-placement command-palette-columns cheat-sheet-columns
-         palette-pick cheat-sheet-pick command-site-label)
+         palette-pick cheat-sheet-pick command-site-label
+         ask-in-palette argument-stage)
 
 ;; Pure placement math (docs/UI-DESIGN.md §2): center the dialog horizontally on the frame;
 ;; its top sits 15% of the way down from the frame's top ("over the top third"). Takes plain
@@ -34,6 +45,8 @@
 (define cheat-sheet-columns (list "Command" "Category" "macOS" "Windows"))
 
 (define hint "↑↓ move · ⏎ run · esc close")
+(define next-hint "⏎ next · esc cancel")
+(define last-hint "⏎ run · esc cancel")
 
 ;; Where a command was defined, as "rackmac/commands.rkt, line 479", or #f: set by commands.rkt
 ;; from show-definition.rkt's site-label (docs/TEXT-FIRST-SURFACES-DESIGN.md §5), which this module,
@@ -49,18 +62,111 @@
     [else
      (define c (find-command (caddr it)))
      (define site ((command-site-label) (caddr it)))
-     (string-append hint "   " (if c (command-help c) "") (if site (format "   Defined in ~a." site) ""))]))
+     (define asks (if c (command-asks-for c) ""))
+     (string-append hint "   " (if c (command-help c) "")
+                    (if (string=? asks "") "" (format "   Asks for: ~a." asks))
+                    (if site (format "   Defined in ~a." site) ""))]))
 
 ;; Used by both the Command Palette and Explain a Command, so both get the restyled columns,
 ;; placement, footer and empty state (they search the same list: commands.rkt's palette-items).
-(define (palette-pick prompt items)
-  (pick prompt items
-        #:columns command-palette-columns
-        #:cells (lambda (it) (list (list-ref it 4) (cadr it)))   ; Category, then Shortcut
-        #:style (palette-dialog-style)
-        #:placement frame-placement
-        #:footer command-footer
-        #:no-match (lambda (q) (format "No commands match '~a'" q))))
+;; With #:ask-arguments? #t (the Command Palette), the command's arguments are asked next in the same
+;; dialog, and the result is (cons name values) for (apply run-command name values), or #f.
+;; Under current-answers the command's name is the next answer and its arguments are left to
+;; run-command, which takes them from the answers too.
+(define (palette-pick prompt items #:ask-arguments? [ask? #f])
+  (cond
+    [(and ask? (not (list? (current-answers))))
+     (define first
+       (make-stage #:items items #:columns command-palette-columns
+                   #:cells (lambda (it) (list (list-ref it 4) (cadr it)))   ; Category, then Shortcut
+                   #:footer command-footer
+                   #:no-match (lambda (q) (format "No commands match '~a'" q))))
+     (define asking #f)                      ; the chosen command's specs still to ask, once chosen
+     (define chosen #f)
+     (define (next v)
+       (cond
+         [(not chosen)
+          (set! chosen (find-command v))
+          (set! asking (if chosen (command-asked-arguments chosen) '()))
+          (next-argument)]
+         [else (next-argument)]))
+     (define (next-argument)
+       (cond [(null? asking) #f]
+             [else (define s (car asking))
+                   (set! asking (cdr asking))
+                   (argument-stage chosen s (null? asking))]))
+     (pick-stages prompt first next
+                  #:style (palette-dialog-style) #:placement frame-placement #:footer-line? #t)]
+    [else
+     (define v (pick prompt items
+                     #:columns command-palette-columns
+                     #:cells (lambda (it) (list (list-ref it 4) (cadr it)))   ; Category, then Shortcut
+                     #:style (palette-dialog-style)
+                     #:placement frame-placement
+                     #:footer command-footer
+                     #:no-match (lambda (q) (format "No commands match '~a'" q))))
+     (if ask? (and v (list v)) v)]))
+
+;; ---- asking for arguments -----------------------------------------------------------------------
+
+;; The stage that asks command c for spec s; last? when it is the last one asked.
+(define (argument-stage c s last?)
+  (define label (string-append (arg-spec-prompt s) ":"))
+  (define keys (if last? last-hint next-hint))
+  (define about (format "~a asks for ~a." (command-title c) (arg-spec-description s)))
+  (define (footer it q) (string-append keys "   " about))
+  (define (typed str) (arg-parse-typed s str))
+  (define (initial-text)
+    (define v (arg-spec-option s 'initial))
+    (cond [(string? v) v] [(number? v) (number->string v)] [else ""]))
+  (case (arg-spec-kind s)
+    [(text number)
+     (make-stage #:label label #:columns #f #:initial (initial-text) #:typed typed #:footer footer
+                 #:empty (format "Type ~a, then press Return." (arg-spec-description s)))]
+    [(choice)
+     (define new? (arg-spec-option s 'allow-new?))
+     (make-stage #:label label #:items (arg-spec-items s) #:columns (list (arg-spec-prompt s) "")
+                 #:footer footer
+                 #:typed (and new? typed)
+                 #:new-row (and new? (lambda (q) (format "New: “~a”" q)))
+                 #:no-match (and (not new?) (lambda (q) (format "Nothing matches '~a'" q)))
+                 #:empty (if new? (format "Type a new ~a, then press Return." (arg-spec-prompt s)) "Nothing to choose from."))]
+    [(note)
+     (make-stage #:label label
+                 #:items (for/list ([n (in-list (library-index-notes))])
+                           (define p (index-note-path n))
+                           (define dir (let-values ([(d f _) (split-path p)]) d))
+                           (list (index-note-title n) (if (path? dir) (path->string dir) "") (path->string* p)))
+                 #:columns (list "Note" "Folder") #:footer footer
+                 #:no-match (lambda (q) (format "No notes match '~a'" q))
+                 #:empty "There are no notes in your Library.")]
+    [(file)
+     ;; The system Open panel, as Open uses: the palette hides while it is up (lead's call, g).
+     (make-stage #:external (lambda ()
+                              (define p (get-file (arg-spec-prompt s) (ui-parent)))
+                              (and p (path->string p))))]
+    [else (error 'argument-stage "cannot ask for ~a" (arg-spec-kind s))]))
+
+(define (path->string* p) (if (path? p) (path->string p) p))
+
+;; command.rkt's asker: the palette opens already asking for the first of specs.
+(define (ask-in-palette c specs)
+  (define left (cdr specs))
+  (define (next v)
+    (cond [(null? left) #f]
+          [else (define s (car left)) (set! left (cdr left)) (argument-stage c s (null? left))]))
+  (pick-stages (command-title c) (argument-stage c (car specs) (null? left)) next
+               #:style (palette-dialog-style) #:placement frame-placement #:footer-line? #t))
+
+;; command.rkt's selection reader: the main selection's text in the current document, "" when it is
+;; not one with text (a Word document's page).
+(define (selection-text)
+  (define b (current-buffer))
+  (cond [(text-buffer? b) (let-values ([(s e) (buffer-selection b)]) (buffer-substring s e b))]
+        [else ""]))
+
+(set-argument-asker! ask-in-palette)
+(set-selection-reader! selection-text)
 
 ;; Every default shortcut on both platforms, grouped by category (shortcut-rows is already
 ;; menu-ranked) and filterable by typing; Enter runs the selected command (RM-039).

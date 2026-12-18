@@ -9,7 +9,15 @@
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
          default-key-strings command-menu-label
-         set-command-recorder!)
+         set-command-recorder!
+         ;; arguments (docs/COMMAND-ARGS-DESIGN.md)
+         arg-spec? arg-spec-kind arg-spec-prompt arg-spec-description arg-spec-option arg-spec-items
+         ask-text ask-number ask-choice ask-file ask-note the-selection
+         command-asks-for command-asked-arguments arg-check arg-parse-typed
+         current-answers take-answer! call-with-answers
+         command-cancelled? cancel-command!
+         set-argument-asker! set-selection-reader!
+         last-command-run)
 
 ;; title is the name users see; name is the stable symbol used by keymaps and scripts.
 ;; aliases are extra search terms (plain words people might type); help is one plain sentence;
@@ -18,8 +26,9 @@
 ;; checked: #f or a thunk saying whether the command's state is on (a checkable menu item,
 ;; #333); checked-title / checked-icon: what a toolbar button shows instead while it is on
 ;; (button% has no pressed state, so a swapped label is the native way to show a toggle).
+;; arguments: the command's argument specs, in order ('() for a command that takes none).
 (struct command (name title doc category menu menu-order proc aliases help icon when
-                 checked checked-title checked-icon))
+                 checked checked-title checked-icon arguments))
 
 (define registry (make-hasheq))
 ;; name -> (list keys keys/mac keys/windows), as declared, so the defaults for EITHER
@@ -52,7 +61,11 @@
                            #:checked [checked #f]
                            #:checked-title [checked-title #f]
                            #:checked-icon [checked-icon #f]
+                           #:arguments [arguments '()]  ; argument specs, in order (define-command's [id spec])
                            #:site [site #f])         ; where it was defined (define-command records it)
+  (for ([a (in-list arguments)])
+    (unless (arg-spec? a)
+      (raise-argument-error 'define-command "an argument spec (ask-text, ask-number, ask-choice, ask-file, ask-note or the-selection)" a)))
   (unless (hash-has-key? definition-order name)
     (set! counter (add1 counter))
     (hash-set! definition-order name counter))
@@ -60,7 +73,7 @@
   (hash-set! registry name
              (command name title doc category menu
                       (or menu-order (* 1000 (hash-ref definition-order name)))
-                      proc aliases help icon when-thunk checked checked-title checked-icon))
+                      proc aliases help icon when-thunk checked checked-title checked-icon arguments))
   (define old-site (set-site! 'command name site))
   (register-undo! 'command
                   (lambda ()
@@ -79,6 +92,11 @@
 ;; Key strings are checked when the module is compiled, so a typo is a syntax error at
 ;; the offending string instead of a failure at startup.
 (begin-for-syntax
+  ;; The first argument that is not [id spec], or #f.
+  (define (bad-argument args)
+    (for/first ([x (in-list args)]
+                #:unless (let ([l (syntax->list x)]) (and l (= (length l) 2) (identifier? (car l)))))
+      x))
   (define (check-key-strings! stxs)
     (when stxs
       (for ([s (in-list (syntax->list stxs))])
@@ -90,7 +108,12 @@
 
 (define-syntax (define-command stx)
   (syntax-parse stx
-    [(_ (name:id)
+    [(_ (name:id a ...) . _)
+     #:when (bad-argument (syntax->list #'(a ...)))
+     (raise-syntax-error 'define-command
+                         "each argument needs a spec, as in [n (ask-number \"Line\")]"
+                         stx (bad-argument (syntax->list #'(a ...))))]
+    [(_ (name:id [arg:id spec:expr] ...)
         (~or (~optional (~seq #:title title:expr))
              (~optional (~seq #:doc doc:expr))
              (~optional (~seq #:category cat:expr))
@@ -113,8 +136,9 @@
            (check-key-strings! (attribute keys/mac))
            (check-key-strings! (attribute keys/win))]
      #`(begin
-         (define (name) body ...)
+         (define (name arg ...) body ...)
          (register-command! 'name name
+                            #:arguments (list spec ...)
                             #:site (quote-srcloc #,stx)
                             #:title (~? title (default-title 'name))
                             #:doc (~? doc "")
@@ -140,16 +164,24 @@
 
 (define recent '())
 (define (recent-commands) recent)
-(define (note-recent! name)
+;; The last command run, in a recorded step's shape (record-actions.rkt): 'name, or
+;; (list 'run 'name v ...) with the values it asked for, either wrapped in (list 'extend-selection _)
+;; when Shift extended a motion. The selection is never kept; Repeat re-reads it. #f before any.
+(define last-run #f)
+(define (last-command-run) last-run)
+(define (note-recent! name asked)
   (unless (eq? name 'command-palette)               ; the palette launching itself is not "recent"
-    (set! recent (take-up-to (cons name (remq name recent)) 8))))
+    (set! recent (take-up-to (cons name (remq name recent)) 8))
+    (set! last-run (let ([base (if (null? asked) name (list* 'run name asked))])
+                     (if (extending-selection?) (list 'extend-selection base) base)))))
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
 
 ;; #121 Record Actions: the one place every command passes through, so the recorder
 ;; (record-actions.rkt) watches here. `command-recorder` is #f unless a recording is on, so
 ;; the idle cost is one variable read; nothing is allocated and no parameter is consulted.
-;; While recording it is (name -> (or/c #f (-> any))): given a command about to run at the
-;; top level, it returns #f (not recorded) or a thunk that commits the step. The step is
+;; While recording it is (name asked-values -> (or/c #f (-> any))): given a command about to run at
+;; the top level and the values it asked for, it returns #f (not recorded) or a thunk that commits
+;; the step. The step is
 ;; committed only if the command returns normally, and the commands a recorded command runs
 ;; itself (Markdown Enter running Newline, say) are not recorded again, since replaying the
 ;; outer one repeats them. A command the recorder declines (the palette) does not hide its
@@ -158,15 +190,36 @@
 (define (set-command-recorder! r) (set! command-recorder r))
 (define inside-recorded-command? (make-parameter #f))
 
-(define (run-command name)
+;; (run-command name v ...): the values fill the arguments that are asked for (every spec but
+;; the-selection), in order; the-selection is read; the rest are asked, from current-answers or the
+;; palette (docs/COMMAND-ARGS-DESIGN.md §4). The asking comes first: a command cancelled while asked
+;; for runs no hook, records nothing and is not recent. A cancel raised later, by a command its body
+;; runs, stops the whole command; the outermost run-command catches it and, since that body may
+;; already have changed the document, still runs 'after-command for it (frame.rkt refreshes on it).
+;; inside-command? is bound around the body only, never around the asking.
+(define inside-command? (make-parameter #f))
+
+(define (run-command name . given)
   (define c (find-command name))
   (unless c (error 'run-command "unknown command: ~a" name))
+  (cond
+    [(inside-command?) (run-command* c name given #f)]
+    [else
+     (define started (box #f))
+     (with-handlers ([command-cancelled?
+                      (lambda (_) (when (unbox started) (run-hook 'after-command name)) (void))])
+       (run-command* c name given started))]))
+
+(define (run-command* c name given started)
+  (define-values (args asked) (fill-arguments c given))
   (run-hook 'before-command name)
-  (define commit (and command-recorder (not (inside-recorded-command?)) (command-recorder name)))
-  (cond [commit (parameterize ([inside-recorded-command? #t]) ((command-proc c)))
-                (commit)]
-        [else ((command-proc c))])
-  (note-recent! name)
+  (define commit (and command-recorder (not (inside-recorded-command?)) (command-recorder name asked)))
+  (when started (set-box! started #t))
+  (parameterize ([inside-command? #t])
+    (cond [commit (parameterize ([inside-recorded-command? #t]) (apply (command-proc c) args))
+                  (commit)]
+          [else (apply (command-proc c) args)]))
+  (note-recent! name asked)
   (run-hook 'after-command name))
 
 ;; Does the command apply right now? A predicate that raises is reported (Activity log)
@@ -196,9 +249,9 @@
   (string-join (list* (command-title c) (symbol->string (command-name c)) (command-aliases c)) " "))
 
 ;; For UI entry points (keys, menus, palette): report errors, don't propagate.
-(define (run-command/safe name)
+(define (run-command/safe name . given)
   (with-handlers ([exn:fail? (lambda (e) (report-error! name e))])
-    (run-command name)))
+    (apply run-command name given)))
 
 ;; The key strings a command gets by default on `platform` ('mac or 'windows).
 (define (default-key-strings name platform)
@@ -220,3 +273,153 @@
   (cond [(not s) title]
         [(mac?) (string-append title "    " s)]
         [else (string-append title "\t" s)]))
+
+;; ---- arguments (docs/COMMAND-ARGS-DESIGN.md) ------------------------------------------------------
+;; A spec is data: help and the palette read it ("Asks for: a line number"). It is made once, when
+;; the command is registered, so what changes over time (a choice's items, a number's bounds, an
+;; initial text) is a thunk the spec calls each time it asks.
+
+(struct arg-spec (kind prompt description options))   ; kind: text number choice file note selection
+
+(define (resolve v) (if (procedure? v) (v) v))
+(define (arg-spec-option s key [default #f]) (resolve (hash-ref (arg-spec-options s) key default)))
+
+(define (ask-text prompt #:initial [initial ""] #:allow-empty? [allow-empty? #f] #:describe [d "text"])
+  (arg-spec 'text prompt d (hasheq 'initial initial 'allow-empty? allow-empty?)))
+(define (ask-number prompt #:min [mn #f] #:max [mx #f] #:integer? [int? #t] #:initial [initial #f]
+                    #:describe [d (if int? "a whole number" "a number")])
+  (arg-spec 'number prompt d (hasheq 'min mn 'max mx 'integer? int? 'initial initial)))
+(define (ask-choice prompt items #:allow-new? [new? #f] #:describe [d "a choice"])
+  (arg-spec 'choice prompt d (hasheq 'items items 'allow-new? new?)))
+(define (ask-file prompt #:describe [d "a file"]) (arg-spec 'file prompt d (hasheq)))
+(define (ask-note prompt #:describe [d "a note"]) (arg-spec 'note prompt d (hasheq)))
+(define (the-selection) (arg-spec 'selection "Selection" "the selection" (hasheq)))
+
+;; A choice's items now, each as pick takes it: (list label detail value).
+;; A value must be one a recording can `write` and read back, and not #f, which means cancel: the
+;; API's contract says so too, but built-in commands come here without it.
+(define (arg-value? v) (or (string? v) (symbol? v) (real? v) (eq? v #t)))
+(define (arg-spec-items s)
+  (for/list ([it (in-list (or (arg-spec-option s 'items) '()))])
+    (define row (cond [(string? it) (list it "" it)]
+                      [(and (list? it) (= (length it) 2)) (list (car it) "" (cadr it))]
+                      [else it]))
+    (unless (arg-value? (caddr row))
+      (raise-arguments-error 'ask-choice "an item's value must be a string, symbol, number or #t"
+                             "prompt" (arg-spec-prompt s) "item" it))
+    row))
+
+(define (asked-spec? s) (not (eq? (arg-spec-kind s) 'selection)))
+(define (command-asked-arguments c) (filter asked-spec? (command-arguments c)))
+
+;; "a line number, a matter", or "" for a command that asks for nothing.
+(define (command-asks-for c)
+  (string-join (map arg-spec-description (command-asked-arguments c)) ", "))
+
+;; #t when v answers s, else a sentence saying what is wanted.
+(define (arg-check s v)
+  (define (number-wanted)
+    (define mn (arg-spec-option s 'min)) (define mx (arg-spec-option s 'max))
+    (define what (if (arg-spec-option s 'integer? #t) "a whole number" "a number"))
+    (cond [(and mn mx) (format "Type ~a from ~a to ~a" what mn mx)]
+          [mn (format "Type ~a from ~a up" what mn)]
+          [mx (format "Type ~a up to ~a" what mx)]
+          [else (format "Type ~a" what)]))
+  (case (arg-spec-kind s)
+    [(text) (cond [(not (string? v)) "Type some text"]
+                  [(and (string=? v "") (not (arg-spec-option s 'allow-empty?))) "Type some text"]
+                  [else #t])]
+    [(number) (define mn (arg-spec-option s 'min)) (define mx (arg-spec-option s 'max))
+              (if (and (real? v)
+                       (or (not (arg-spec-option s 'integer? #t)) (exact-integer? v))
+                       (or (not mn) (>= v mn)) (or (not mx) (<= v mx)))
+                  #t
+                  (number-wanted))]
+    [(choice) (cond [(member v (map caddr (arg-spec-items s))) #t]
+                    [(and (arg-spec-option s 'allow-new?) (string? v) (not (string=? (string-trim v) ""))) #t]
+                    [else "Choose one of the rows"])]
+    [(file note selection) (if (string? v) #t (format "Give ~a as a string" (arg-spec-description s)))]
+    [else #t]))
+
+;; What text typed in the palette's field answers (the text, number and new-choice stages):
+;; (list 'ok value) or (list 'bad sentence).
+(define (arg-parse-typed s str)
+  (define v (case (arg-spec-kind s)
+              [(number) (or (string->number (string-trim str) 10) str)]
+              [(choice) (string-trim str)]
+              [else str]))
+  (define ok (arg-check s v))
+  (if (eq? ok #t) (list 'ok v) (list 'bad ok)))
+
+;; Escape: a value raised that is not an exn, so (exn:fail? handlers) never log it as an error.
+(struct command-cancelled ())
+(define (cancel-command!) (raise (command-cancelled) #t))
+
+;; #f: ask a person. A list: the answers, used in order by every ask and every `pick` (picker.rkt)
+;; inside it, so a test runs a command that asks with no dialog. An answer is a value (12, not "12");
+;; #f is Escape. Running out raises, never falls back to a dialog.
+(define current-answers (make-parameter #f))
+
+(define (take-answer! what)
+  (define as (current-answers))
+  (when (null? as) (error 'current-answers "no answer left for ~a" what))
+  (current-answers (cdr as))
+  (car as))
+
+;; Runs thunk with these answers and fails if any is left over (a test helper).
+(define (call-with-answers answers thunk)
+  (parameterize ([current-answers answers])
+    (begin0 (thunk)
+            (unless (null? (current-answers))
+              (error 'call-with-answers "answers left over: ~s" (current-answers))))))
+
+;; Set by ui/palette.rkt: (command specs) -> (or/c #f (listof value)), #f when the person cancelled.
+(define argument-asker #f)
+(define (set-argument-asker! f) (set! argument-asker f))
+;; Set by ui/palette.rkt: (-> string?), the main selection's text.
+(define selection-reader #f)
+(define (set-selection-reader! f) (set! selection-reader f))
+
+(define (check-value! c s v)
+  (define ok (arg-check s v))
+  (unless (eq? ok #t)
+    (error (command-name c) "~s does not answer ~a (~a): ~a" v (arg-spec-prompt s) (arg-spec-description s) ok)))
+
+;; -> (values every-argument asked-values), or a cancel raised.
+(define (fill-arguments c given)
+  (define specs (command-arguments c))
+  (cond
+    [(and (null? specs) (null? given)) (values '() '())]
+    [else
+     (define asked-specs (filter asked-spec? specs))
+     (when (> (length given) (length asked-specs))
+       (error 'run-command "~a takes ~a value~a, given ~a" (command-name c) (length asked-specs)
+              (if (= 1 (length asked-specs)) "" "s") (length given)))
+     (for ([v (in-list given)] [s (in-list asked-specs)]) (check-value! c s v))
+     (define remaining (list-tail asked-specs (length given)))
+     (define more
+       (cond
+         [(null? remaining) '()]
+         [(list? (current-answers))
+          (for/list ([s (in-list remaining)])
+            (define v (take-answer! (arg-spec-prompt s)))
+            (unless v (cancel-command!))
+            (check-value! c s v)
+            v)]
+         [argument-asker
+          (define vs (argument-asker c remaining))
+          (unless vs (cancel-command!))
+          (for ([v (in-list vs)] [s (in-list remaining)]) (check-value! c s v))
+          vs]
+         [else (error (command-name c) "~a asks for ~a, and nothing here can ask: set current-answers"
+                      (command-title c) (command-asks-for c))]))
+     (define asked (append given more))
+     (values (let loop ([ss specs] [as asked])
+               (cond [(null? ss) '()]
+                     [(asked-spec? (car ss)) (cons (car as) (loop (cdr ss) (cdr as)))]
+                     [else (cons (if selection-reader
+                                     (selection-reader)
+                                     (error (command-name c) "~a uses the selection, and there is no document here"
+                                            (command-title c)))
+                                 (loop (cdr ss) as))]))
+             asked)]))

@@ -1038,9 +1038,10 @@ TEMPLATE
   #:help "Search every command by name and run it."
   #:title "Command Palette…" #:menu "View" #:menu-order 50 #:keys ("Mod-Shift-p") #:keys/windows ("Alt-q")
   #:doc "Search every command by its name, an alias or its shortcut. Recently used commands come first."
-  (define choice (palette-pick "Command Palette" (palette-items)))
+  ;; The chosen command and the values it asked for in the palette's own field (docs/COMMAND-ARGS-DESIGN.md).
+  (define choice (palette-pick "Command Palette" (palette-items) #:ask-arguments? #t))
   (run-hook 'focus-editor)
-  (when choice (run-command/safe choice)))
+  (when choice (apply run-command/safe choice)))
 
 (define-command (set-language)
   #:when text-document?                ; a document a model owns keeps the Language that reads it
@@ -1151,6 +1152,7 @@ TEMPLATE
    (if (string=? (command-help c) "") "" (string-append (command-help c) "\n\n"))
    (if (null? (command-aliases c)) "" (format "Also known as: ~a\n" (string-join (command-aliases c) ", ")))
    (format "Shortcut: ~a\n" (or (command-shortcut name) "none"))
+   (let ([asks (command-asks-for c)]) (if (string=? asks "") "" (format "Asks for: ~a\n" asks)))
    (let ([loc (definition-site 'command name)]) (if loc (format "Defined in ~a\n" (site-label loc)) ""))
    (if (string=? (command-doc c) "") "" (string-append "\n" (command-doc c) "\n"))))
 
