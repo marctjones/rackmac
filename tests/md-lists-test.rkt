@@ -17,21 +17,20 @@
 (define f (make-main-frame))
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
 
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api; keys go to the engine's view when it has one.
+;; A note opens in the engine; the test drives it through rackmac/api, and sends undo, the modified flag and keys
+;; to the engine's document and view.
 (define (note text)
   (define b (new-buffer! "lists.md" #:mode 'markdown-mode))
   (insert-text text b)
-  (unless (engine-document-of b) (send b clear-undos))
-  (send (or (engine-document-of b) b) set-modified #f)
+  (send (engine-document-of b) set-modified #f)
   (set-current-buffer! b)
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (sel! b s [e s]) (set-buffer-selection! s e b))
 ;; An engine note takes keys in its view, which runs the command after the key's callback returns.
 (define (key! b ev)
-  (cond [(engine-document-of b) => (lambda (d) (send (send d current-view) on-char ev) (pump))]
-        [else (send b on-char ev)]))
+  (send (send (engine-document-of b) current-view) on-char ev)
+  (pump))
 
 ;; ---- Enter --------------------------------------------------------------------------------
 

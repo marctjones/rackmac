@@ -1,13 +1,12 @@
 #lang racket/base
 ;; The Outline and Move Section / Promote / Demote read the structure queries (S4, #561;
 ;; docs/TEXT-ENGINE-DESIGN.md §4.5; docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md §2.3): the same
-;; headings and the same edits in the Source and Formatted views of a text% note and on an engine
+;; headings and the same edits in the Source and Formatted views of a Markdown note and on an engine
 ;; tab, each equal to a fresh parse of the text, with no parse or view check of their own.
 ;;
-;; Four kinds of tab: a Markdown note on text% in its Source and Formatted views (the setting
-;; text-engine-markdown off while it opens), a Markdown note in the engine (the setting on), and, as
-;; in extension-api-test.rkt, a plain-text engine tab that an extension gives Markdown's structure
-;; provider. The tests turn the setting per tab, so they check every kind whatever the default is.
+;; Four kinds of tab: a Markdown note in the engine in its Source and in its Formatted view, a Markdown note
+;; in the engine as it opens, and, as in extension-api-test.rkt, a plain-text engine tab that an extension
+;; gives Markdown's structure provider.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
@@ -19,8 +18,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame main-sidebar) "../rackmac/library/sidebar.rkt"
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
-         (only-in "../rackmac/md-style.rkt" markdown-parser-document)
-         "../rackmac/headings.rkt"
+                  "../rackmac/headings.rkt"
          (only-in "../rackmac/library/outline.rkt" outline-rows-for heading-at-caret row-at-caret empty-outline-text)
          (only-in "../rackmac/ui/outline.rkt" outline-row-label outline-row-level outline-row-data)
          "../rackmac/outline-structure.rkt" "../rackmac/commands.rkt" "../rackmac/lang-plain-text.rkt"
@@ -37,22 +35,16 @@
 (parameterize ([current-extension md-ext])
   (register-structure-provider! 'plain-text-engine-mode markdown-structure-provider))
 
-;; Runs thunk with the setting text-engine-markdown at on?, then puts it back.
-(define (with-md-engine on? thunk)
-  (define was (setting-ref 'text-engine-markdown))
-  (dynamic-wind (lambda () (setting-set! 'text-engine-markdown on? #:save? #f))
-                thunk
-                (lambda () (setting-set! 'text-engine-markdown was #:save? #f))))
-
-;; Tabs holding s: 'source and 'formatted are Markdown notes on text% in that view; 'md-engine is a
-;; Markdown note in the engine; 'engine is a plain-text engine tab with Markdown's structure.
+;; Tabs holding s: 'source and 'formatted are Markdown notes in the engine in that view; 'md-engine is a
+;; Markdown note in the engine as it opens; 'engine is a plain-text engine tab with Markdown's structure.
 (define (tab s kind)
   (case kind
     [(md-engine)
      (set! counter (add1 counter))
      (define p (build-path dir (format "note-~a.md" counter)))
      (call-with-output-file p (lambda (o) (write-string s o)) #:exists 'truncate)
-     (define b (with-md-engine #t (lambda () (open-file! p))))
+     (setting-set! 'text-engine-markdown #t #:save? #f)
+     (define b (open-file! p))
      (check-not-false (engine-document-of b) "a Markdown note in the engine")
      (set-current-buffer! b)
      b]
@@ -66,13 +58,9 @@
      (check-not-false (engine-document-of b) "an engine tab")
      (set-current-buffer! b)
      b]
-    [else
-     (define b (with-md-engine #f (lambda () (new-buffer! "note.md" #:mode 'markdown-mode))))
-     (send b insert s)
+    [else                                  ; 'source or 'formatted
+     (define b (tab s 'md-engine))
      (set-markdown-view! b kind)
-     (send b clear-undos)
-     (send b set-modified #f)
-     (set-current-buffer! b)
      b]))
 (define kinds '(source formatted engine md-engine))
 (define (text b) (buffer-substring 0 (buffer-length b) b))
@@ -113,15 +101,6 @@
                     (format "~a: heading-at-caret ~a" k pos)))
     (close! b)))
 
-(test-case "a text% note in the Source view: the Outline reads the text, not the Formatted view's old parse"
-  (define b (tab "# One\n" 'formatted))
-  (check-not-false (markdown-parser-document b))
-  (set-markdown-view! b 'source)
-  (send b insert "# Zero\n\n" 0)
-  (check-equal? (map cadddr (headings b)) '("Zero" "One"))
-  (send b set-modified #f)
-  (kill-buffer! b))
-
 (test-case "the sidebar's Outline follows edits: a Formatted-view restyle, an engine edit, a change of view"
   (for ([k (in-list '(formatted engine md-engine source))])
     (define b (tab "# One\n" k))
@@ -131,10 +110,7 @@
     (define (note! d) (when (eq? d b) (set! seen (add1 seen))))
     (add-hook! 'headings-changed note!)
     (replace-range! (buffer-length b) (buffer-length b) "\n## Two\n" b)
-    (case k
-      [(source)
-       (check-equal? seen 0 "the Source view of a text% note is not reparsed per keystroke")
-       (set-markdown-view! b 'formatted)])
+    (when (eq? k 'source) (set-markdown-view! b 'formatted))
     (remove-hook! 'headings-changed note!)
     (check-true (> seen 0) (format "~a: 'headings-changed ran" k))
     (check-equal? (sidebar-labels) '("One" "Two") (format "~a: the sidebar refreshed" k))
@@ -214,7 +190,7 @@
                 "every top-level heading but D (already H6); the quoted one is not in the outline"))
 
 (test-case "markdown-structure: a Markdown note and an engine tab with Markdown's structure, not plain text"
-  (define t (new-buffer! "plain.txt" #:mode 'text-mode))
+  (define t (new-buffer! "plain.txt" #:mode plain-text-engine-mode-name))
   (check-false (markdown-structure t))
   (kill-buffer! t)
   (for ([k (in-list kinds)])

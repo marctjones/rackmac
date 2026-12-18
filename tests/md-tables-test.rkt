@@ -20,15 +20,13 @@
 
 (define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
 
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api; undo, the modified flag and keys go to the engine's document and view
+;; A note opens in the engine; the test drives it through rackmac/api, and sends undo, the modified flag and keys
+;; to the engine's document and view.
 ;; when it has one.
-(define (ed b) (or (engine-document-of b) b))
-(define (clear-undos! b) (unless (engine-document-of b) (send b clear-undos)))
+(define (ed b) (engine-document-of b))
 (define (note text #:name [name "table.md"])
   (define b (new-buffer! name #:mode 'markdown-mode))
   (insert-text text b)
-  (clear-undos! b)
   (send (ed b) set-modified #f)
   (set-current-buffer! b)
   b)
@@ -37,8 +35,8 @@
 (define (undo! b) (send (ed b) undo))
 ;; An engine note takes keys in its view, which runs the command after the key's callback returns.
 (define (key! b ev)
-  (cond [(engine-document-of b) => (lambda (d) (send (send d current-view) on-char ev) (pump))]
-        [else (send b on-char ev)]))
+  (send (send (engine-document-of b) current-view) on-char ev)
+  (pump))
 (define (sel b) (selection-string b))
 
 ;; The position of `needle`'s first occurrence in `b`'s text (a plain, non-regexp search).
@@ -225,7 +223,6 @@
 
 (test-case "Sort Table by Column is one undo step"
   (define b (note sort-fixture))
-  (clear-undos! b)
   (sel! b (pos-of b "Name"))
   (run-command 'table-sort-column)
   (undo! b)

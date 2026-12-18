@@ -48,8 +48,7 @@
 
 (define f (make-main-frame))
 (define tb (main-toolbar))
-;; A Markdown document opens in the text engine or in text% (Settings' text-engine-markdown), so
-;; the test drives it through rackmac/api.
+;; A Markdown document opens in the engine; the test drives it through rackmac/api.
 (define (doc text mode)
   (define b (new-buffer! "tb-format" #:mode mode))
   (set-current-buffer! b)
