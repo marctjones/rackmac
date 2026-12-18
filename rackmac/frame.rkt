@@ -232,21 +232,33 @@
 (define drop-pointer system-pointer)
 (define (set-drop-pointer! f) (set! drop-pointer (or f system-pointer)))
 
-;; Where the pointer is over the current document, as a position in it; #f. Asked of the pane under the
-;; pointer (one of two when split) that answers `position-at` (the engine's view); that pane becomes
-;; the active one, so the link goes where it was dropped and the caret follows it there.
-(define (drop-position)
+;; The pane under the pointer (one of two when split) that answers `position-at` (the engine's view),
+;; and the position there: (values view position), or (values #f #f).
+(define (drop-target)
   (define-values (sx sy) (drop-pointer))
-  (and sx
-       (for/or ([v (in-list (main-panes))])
-         (and (object-method-arity-includes? v 'position-at 2) (send v is-shown?)
-              (let-values ([(cx cy) (send v screen->client sx sy)]
-                           [(cw ch) (send v get-client-size)])
-                (and (<= 0 cx (sub1 cw)) (<= 0 cy (sub1 ch))
-                     (let ([doc (buffer-document (current-buffer))])
-                       (when (object-method-arity-includes? doc 'set-active-view! 1)
-                         (send doc set-active-view! v))
-                       (send v position-at cx cy))))))))
+  (define hit
+    (and sx
+         (for/or ([v (in-list (main-panes))])
+           (and (object-method-arity-includes? v 'position-at 2) (send v is-shown?)
+                (let-values ([(cx cy) (send v screen->client sx sy)]
+                             [(cw ch) (send v get-client-size)])
+                  (and (<= 0 cx (sub1 cw)) (<= 0 cy (sub1 ch))
+                       (cons v (send v position-at cx cy))))))))
+  (if hit (values (car hit) (cdr hit)) (values #f #f)))
+
+;; A file dropped on the current note's view becomes a link where it lands, when the handler takes it
+;; (#t). The pane it lands on is made the active one first, so the link goes there and the caret
+;; follows it; when the handler declines, the pane that was active is again.
+(define (link-dropped! path)
+  (define-values (v pos) (drop-target))
+  (and v
+       (let* ([b (current-buffer)]
+              [doc (buffer-document b)]
+              [prev (and (object-method-arity-includes? doc 'set-active-view! 1) (send doc current-view))]
+              [switch? (and prev (not (eq? prev v)))])
+         (when switch? (send doc set-active-view! v))
+         (or (file-drop-handler b path pos)
+             (begin (when switch? (send doc set-active-view! prev)) #f)))))
 
 (define main-frame%
   (class frame%
@@ -260,10 +272,12 @@
     ;; #411: a file dropped on the open note's editor canvas may become a link there instead (the
     ;; handler, registered by rackmac/library/drop-link.rkt, returns #t when it inserted one);
     ;; anywhere else -- the tabs, the start screen -- it opens, as ever.
+    ;; A drop does not bring its window forward (a drag from Finder), so it is made current first; on
+    ;; the start screen there is no note to link in, whatever is behind it.
     (define/override (on-drop-file path)
-      (unless (and file-drop-handler canvas (not (no-document-open?))
-                   (let-values ([(pos) (drop-position)])
-                     (and pos (file-drop-handler (current-buffer) path pos))))
+      (select-main-frame! this)
+      (unless (and file-drop-handler canvas (not show-start-screen?) (not (no-document-open?))
+                   (link-dropped! path))
         (set-current-buffer! (open-file! path))))
     ;; #254: the system appearance may have changed while we were in the background.
     (define/override (on-activate on?)
@@ -357,14 +371,16 @@
     (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
       (add-hook! h (lambda _ (refresh-menu-shape!))))
     (add-hook! 'focus-editor focus-editor!)
+    ;; every window's, the ones in the background too
     (add-hook! 'theme-changed
-               (lambda () (send canvas set-canvas-background (canvas-background))
-                          (send canvas refresh)
-                          (send status-bar refresh)))
+               (lambda () (for ([c (in-list (each-window 'canvas))])
+                            (send c set-canvas-background (canvas-background))
+                            (send c refresh))
+                          (for ([sb (in-list (each-window 'status-bar))]) (send sb refresh))))
 
-    (add-hook! 'toolbar-changed (lambda () (send toolbar rebuild!)))
+    (add-hook! 'toolbar-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
     ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
-    (add-hook! 'theme-changed (lambda () (send toolbar rebuild!)))
+    (add-hook! 'theme-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
     ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
     ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
     ;; buttons are re-asked when the keyboard moves between the document and a list.
@@ -484,6 +500,10 @@
 (define hooks-added? #f)
 (define (window-of f) (for/first ([w (in-list windows)] #:when (eq? (hash-ref w 'frame) f)) w))
 (define (other-windows) (remq current-window windows))
+;; A widget of every open window, the current one's first: key names its variable (canvas, toolbar...).
+(define (each-window key)
+  (filter values (cons (hash-ref (window-state-now) key) (for/list ([w (in-list (other-windows))]) (hash-ref w key)))))
+(define (window-state-now) (define w (make-hasheq)) (save-window! w) w)
 
 ;; Before make-main-frame builds a window: the current one is put away, and the new one starts with
 ;; nothing of its own. After: its record is made, and it is the current window.
@@ -517,7 +537,8 @@
   (refresh-change-banner!)
   (recompute-start-screen!)
   (send toolbar ensure-mode!)
-  (send status-bar refresh))
+  (send status-bar refresh)
+  (run-hook 'main-window-changed))
 
 ;; Window f closes: its views are released (another window's of the same tab stay), it is hidden, and
 ;; when it was the current one the window before it becomes current. The tabs stay open.

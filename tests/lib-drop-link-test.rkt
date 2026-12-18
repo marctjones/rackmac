@@ -84,3 +84,87 @@
   (send f on-drop-file (build-path dir "pic.png"))
   (check-not-eq? (current-buffer) b "an image is not linked, so it opens")
   (check-equal? (buffer-text b) "Hello world[[Smith matter]]\nSecond line\n"))
+
+;; ---- the drop's target: the right pane, the right window, nothing on the start screen ----
+
+;; A note shown in the current window with `text`, laid out.
+(define (shown-note! text)
+  (define b (open-note))
+  (set-current-buffer! b)
+  (set-buffer-selection! 0 (string-length (buffer-text b)) b)
+  (insert-text text b)
+  (send (main-frame) reflow-container)
+  b)
+;; The pointer at the far right of view v's top row.
+(define (point-at-top-right! v)
+  (define-values (w h) (send v get-client-size))
+  (define-values (sx sy) (send v client->screen (- w 2) 1))
+  (set-drop-pointer! (lambda () (values sx sy))))
+(define smith (build-path dir "Smith Matter.md"))
+
+(test-case "a drop while the start screen shows opens the file, and the hidden note is untouched"
+  (define f (make-main-frame))
+  (define b (shown-note! "Hello world\n"))
+  (define v (main-document-view))
+  ;; the pointer in the middle of the view, which stays under it when the start screen takes its place
+  (define-values (w h) (send v get-client-size))
+  (define-values (sx sy) (send v client->screen (quotient w 2) (quotient h 2)))
+  (set-drop-pointer! (lambda () (values sx sy)))
+  (show-start-screen!)
+  (send f reflow-container)
+  (check-true (start-screen-shown?))
+  (send f on-drop-file smith)
+  (check-equal? (buffer-text b) "Hello world\n" "no link in the note behind the start screen")
+  (check-not-eq? (current-buffer) b "the file opened")
+  (close-main-frame! f))
+
+(test-case "a drop on a split's other pane links there and makes it the active pane; an image changes no pane"
+  (define f (make-main-frame))
+  (define b (shown-note! "First line\nSecond line\n"))
+  (split-view!)
+  (send f reflow-container)
+  (define doc (engine-document-of b))
+  (define active (send doc current-view))
+  (define other (for/first ([v (in-list (main-panes))] #:unless (eq? v active)) v))
+  (check-not-false other)
+  ;; an image on the other pane: declined, and the active pane stays
+  (point-at-top-right! other)
+  (send f on-drop-file (build-path dir "pic.png"))
+  (check-eq? (send doc current-view) active "a declined drop moves no pane")
+  (set-current-buffer! b)
+  (point-at-top-right! other)
+  (send f on-drop-file smith)
+  (check-eq? (current-buffer) b)
+  (check-equal? (buffer-text b) "First line[[Smith matter]]\nSecond line\n")
+  (check-eq? (send doc current-view) other "the pane it was dropped on is the active one")
+  (close-pane!)
+  (close-main-frame! f))
+
+(test-case "a drop on a scrolled view links at the row under the pointer"
+  (define f (make-main-frame))
+  (define text (apply string-append (for/list ([i 200]) (format "Line ~a\n" (+ 1000 i)))))
+  (define b (shown-note! text))
+  (define v (main-document-view))
+  (send v scroll-by! 400)
+  (define top (send v get-top))
+  (check-true (> top 0) "the view scrolled")
+  ;; the end of the line the top row starts, found in the text
+  (define eol (let loop ([i top]) (if (char=? (string-ref text i) #\newline) i (loop (add1 i)))))
+  (point-at-top-right! v)
+  (send f on-drop-file smith)
+  (check-equal? (buffer-text b) (string-append (substring text 0 eol) "[[Smith matter]]" (substring text eol)))
+  (close-main-frame! f))
+
+(test-case "a drop on a window that is not the current one links in that window's view"
+  (define f1 (make-main-frame))
+  (define b (shown-note! "Alpha line\n"))
+  (define v1 (main-document-view))
+  (define f2 (make-main-frame))
+  (send f2 reflow-container)
+  (check-eq? (main-frame) f2)
+  (point-at-top-right! v1)
+  (send f1 on-drop-file smith)
+  (check-eq? (main-frame) f1 "the window dropped on is the current one")
+  (check-equal? (buffer-text b) "Alpha line[[Smith matter]]\n")
+  (close-main-frame! f2)
+  (close-main-frame! f1))
