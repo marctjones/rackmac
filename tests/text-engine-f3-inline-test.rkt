@@ -440,10 +440,9 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP (#575): the structure field's checkboxes are the same in the engine's Source view (the earlier Source
-;; view had no snips); whether the view draws them there is the owner's call.
-(gap-test-case "the Source view has no checkboxes"
-               "#575: state-checkboxes is 4 in the engine's Source view"
+;; Was a gap (#575): md-engine-inline.rkt's provider draws nothing in the Source view (the earlier Source view had no
+;; snips); the field keeps the boxes for Formatted (the next case).
+(test-case "the Source view has no checkboxes"
   (define b (open-file! (write-file! "tasks-gap.md" source)))
   (set-current-buffer! b)
   (define d (engine-document-of b))

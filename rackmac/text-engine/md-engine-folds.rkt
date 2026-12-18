@@ -27,6 +27,7 @@
          (only-in "md-engine-inline.rkt") "engine-extensions.rkt" "structure.rkt"
          "../ui/gfx.rkt" "../ui/tokens.rkt"
          (prefix-in md: "../markdown-lib.rkt")
+         (only-in "md-engine-styles.rkt" state-source-view?)
          (only-in "../hook.rkt" add-hook!))
 (provide md-folds-field md-folds-extension
          section-fold-effect front-matter-effect
@@ -230,8 +231,11 @@
        (equal? (text-ref-string (editor-state-text s) 0 3) "---")))
 
 (define md-folds-field (state-field 'md-folds #:init (lambda (s) empty-mdf) #:update update))
+;; Markdown Source shows everything: no fold, no front-matter summary, no triangles (one empty set,
+;; so typing there never relayouts for it). The field keeps its folds for Formatted.
+(define no-decorations (decoration-set))
 (define md-folds-extension
-  (list md-folds-field (decoration-provider 'md-folds (lambda (s) (mdf-set (state-field-ref s md-folds-field))))))
+  (list md-folds-field (decoration-provider 'md-folds (lambda (s) (if (state-source-view? s) no-decorations (mdf-set (state-field-ref s md-folds-field)))))))
 (register-engine-extension! 'markdown 'md-folds md-folds-extension #:priority 220)
 ;; Its set holds no text styles: the view need not sweep the marks when it changes (view-kinds.rkt).
 (register-style-source! 'md-folds 'none #:kinds '(replace line))
@@ -261,8 +265,9 @@
 ;; None changes the text: no undo step, nothing modified. Each is #f when there is nothing to do.
 
 ;; Folds the section pos is in; a caret inside it goes to the heading's end, before the fold.
+;; None in Markdown Source, which shows everything.
 (define (fold-section-transaction s [pos (sel-range-head (selection-main (editor-state-selection s)))])
-  (fold-range-transaction s (and (has-field? s) (section-range s pos))))
+  (fold-range-transaction s (and (has-field? s) (not (state-source-view? s)) (section-range s pos))))
 (define (fold-range-transaction s r)
   (and r
        (let* ([m (selection-main (editor-state-selection s))]
@@ -282,7 +287,7 @@
 ;; Every heading's section folded (a parent's fold holds its children's), or every section open.
 (define (collapse-all-transaction s)
   (define rs (filter values (map cdr (heading-ranges (outline-of s) (editor-state-length s)))))
-  (and (has-field? s) (pair? rs)
+  (and (has-field? s) (pair? rs) (not (state-source-view? s))
        (let* ([m (selection-main (editor-state-selection s))]
               ;; the caret goes before the outermost fold it would be inside
               [home (for/first ([r (in-list rs)] #:when (or (< (car r) (sel-range-from m) (add1 (cdr r)))

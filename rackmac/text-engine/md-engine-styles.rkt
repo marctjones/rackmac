@@ -43,7 +43,7 @@
          (struct-out fx) plain-fx apply-role stack->fx fx->text-style fx->mark-style
          markdown-style-marks
          ;; the view: 'formatted or 'source
-         md-view-effect md-view-transaction state-md-view
+         md-view-effect md-view-transaction state-md-view state-source-view?
          md-styles-build-count)   ; how many builds ran (tests of the memo below)
 
 ;; ---- the fold: md-style.rkt's apply-role and stack->fx, without racket/gui ------------------------
@@ -365,6 +365,11 @@
                #:update update))
 
 (define (state-md-view s) (md-styles-view (state-field-ref s md-styles-field)))
+;; Whether s is a note shown as Markdown Source: then its other fields draw nothing (no folds, no
+;; front-matter summary, no checkboxes, no pictures), but keep what they hold for Formatted.
+(define (state-source-view? s)
+  (define v (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-styles-field)))
+  (and v (eq? 'source (md-styles-view v))))
 
 (define md-styles-extension
   (list md-styles-field (decoration-provider 'md-styles (lambda (s) (md-styles-set (state-field-ref s md-styles-field))))))
