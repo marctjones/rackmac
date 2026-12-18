@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Regressions for the must-fix items from the code review (Fable, 2026-09-25).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "engine-test-language.rkt")
 (require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
@@ -68,8 +69,9 @@
 
 (test-case "a child mode can turn off a setting its parent turned on"
   (register-mode! 'p0-nowrap-mode #:parent 'text-mode #:locals '((wrap-lines . #f)))
+  (engine-test-language! 'p0-nowrap-mode)
   (check-false (mode-local 'p0-nowrap-mode 'wrap-lines #t))
-  (define b (new-buffer! "nowrap" #:mode 'p0-nowrap-mode))
+  (define b (new-engine-buffer! "nowrap" #:mode 'p0-nowrap-mode))
   (check-false (buffer-word-wrap? b))
   (check-true (mode-local 'text-mode 'wrap-lines #f) "the parent is unchanged"))
 

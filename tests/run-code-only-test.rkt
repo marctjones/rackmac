@@ -5,6 +5,7 @@
 ;; Comment and Indent/Outdent Lines are #:when code, and a document with nothing open shows the
 ;; start screen, never a Racket Scratch Pad.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "engine-test-language.rkt")
 (require rackunit racket/class
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt"
@@ -24,7 +25,8 @@
 
 (test-case "the binding is inherited by any child of prog-mode, not just racket-mode"
   (register-mode! 'rco-child-mode #:parent 'prog-mode)
-  (define b (new-buffer! "child" #:mode 'rco-child-mode))
+  (engine-test-language! 'rco-child-mode)
+  (define b (new-engine-buffer! "child" #:mode 'rco-child-mode))
   (check-equal? (lookup b "Mod-Enter") '(command run-selection)))
 
 (test-case "Run Selection/Run Document are enabled only for a code Language"

@@ -5,6 +5,8 @@
 ;; selecting a thread selects its text and the caret selects a thread, the actions, a provider's
 ;; read-only reason, following the current document, and Save Review as Note beside the file.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" buffer-substring))
+(require "engine-test-language.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path
          "../rackmac/annotation-panel.rkt" "../rackmac/annotations.rkt" "../rackmac/panels.rkt"
@@ -142,6 +144,7 @@
   (check-equal? (send (lst) row-count) 3 "Memo's comment, its reply, and the suggestion"))
 
 (register-mode! 'comments-test-mode #:parent 'text-mode #:label "Read-only comments")
+(engine-test-language! 'comments-test-mode)
 (test-case "a provider's read-only reason shows in the panel and turns the changing actions off"
   (define store (make-session-store))
   (register-annotation-provider!
@@ -149,16 +152,16 @@
    (make-annotation-provider #:list (annotation-provider-list store) #:add! (annotation-provider-add! store)
                              #:update! (annotation-provider-update! store)
                              #:editable (lambda (d) "Comments in this format are read-only for now.")))
-  (define d (new-buffer! "Contract" #:mode 'comments-test-mode))
+  (define d (new-engine-buffer! "Contract" #:mode 'comments-test-mode))
   (set-current-buffer! d)
-  (send d insert "Clause one." 0)
+  (replace-range! 0 0 "Clause one." d)
   (session-store-set! store d (list (make-annotation #:id "x1" #:anchor (make-anchor d (cons 0 6)) #:author "Ann"
                                                      #:time 1 #:text "From the file")))
   (check-equal? (send (view) note-text) "Comments in this format are read-only for now.")
   (send (view) select-key! "x1")
   (check-false (send (view) action-enabled? "Reply…"))
   (check-false (send (view) action-enabled? "Resolve"))
-  (send d set-position 0 6)
+  (set-buffer-selection! 0 6 d)
   (check-false (enabled? 'new-comment))
   ;; read-only is not "cannot store": Accept and Reject stay in view, off, the reason above them
   (session-store-set! store d (list (make-annotation #:id "s1" #:anchor (make-anchor d (cons 0 6)) #:author "Ann"
@@ -207,6 +210,7 @@
   (check-equal? (cadr (row-cells (send (view) selected-row))) "Pat Lee · Accepted"))
 
 (register-mode! 'comments-only-mode #:parent 'text-mode #:label "Comments only")
+(engine-test-language! 'comments-only-mode)
 (test-case "a format without replies or resolved state: those actions are off, New Comment is on"
   (define store (make-session-store))
   (register-annotation-provider!
@@ -214,10 +218,10 @@
    (make-annotation-provider #:list (annotation-provider-list store) #:add! (annotation-provider-add! store)
                              #:update! (annotation-provider-update! store)
                              #:capabilities (lambda (d) '(add edit delete))))
-  (define d (new-buffer! "Docling" #:mode 'comments-only-mode))
+  (define d (new-engine-buffer! "Docling" #:mode 'comments-only-mode))
   (set-current-buffer! d)
-  (send d insert "Item one." 0)
-  (send d set-position 0 4)
+  (replace-range! 0 0 "Item one." d)
+  (set-buffer-selection! 0 4 d)
   (check-true (enabled? 'new-comment))
   (parameterize ([ask-comment-text (lambda (title) "A note")]) (run-command 'new-comment))
   (check-equal? (send (lst) row-count) 1)
@@ -234,6 +238,7 @@
   (run-command 'toggle-comments))
 
 (register-mode! 'comments-model-mode #:parent 'text-mode #:label "Model-owned")
+(engine-test-language! 'comments-model-mode)
 (test-case "a provider's #:quote gives the text of a locator only it understands"
   (define store (make-session-store))
   (define (quote-of d a) (and (equal? (annotation-id a) "c1") "the Seller"))
@@ -241,8 +246,8 @@
    'comments-model-mode
    (make-annotation-provider #:list (annotation-provider-list store) #:add! (annotation-provider-add! store)
                              #:update! (annotation-provider-update! store) #:quote quote-of))
-  (define d (new-buffer! "Agreement" #:mode 'comments-model-mode))
-  (send d insert "Body." 0)
+  (define d (new-engine-buffer! "Agreement" #:mode 'comments-model-mode))
+  (replace-range! 0 0 "Body." d)
   (define para (cons (cons "p7" 4) (cons "p7" 14)))          ; a .docx's (block-id . offset) pair
   (session-store-set! store d (list (make-annotation #:id "c1" #:anchor (make-anchor d para) #:author "Ann"
                                                      #:time 1 #:kind 'suggestion #:replacement "the Vendor")
@@ -263,8 +268,8 @@
    'comments-test-mode
    (make-annotation-provider #:list (annotation-provider-list store) #:add! (annotation-provider-add! store)
                              #:update! (annotation-provider-update! store)))
-  (define d (new-buffer! "Negotiated" #:mode 'comments-test-mode))
-  (send d insert (string-append* (for/list ([i 700]) (format "Clause ~a. " i))) 0)
+  (define d (new-engine-buffer! "Negotiated" #:mode 'comments-test-mode))
+  (replace-range! 0 0 (string-append* (for/list ([i 700]) (format "Clause ~a. " i))) d)
   (define n 700)
   (session-store-set!
    store d

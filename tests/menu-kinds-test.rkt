@@ -12,6 +12,7 @@
 ;; kinds. And a golden per kind: the titles on the bar and the dimmed items of the always-present
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "engine-test-language.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
@@ -435,11 +436,13 @@
 (test-case "a registered kind: active-kind, the menus' shape and a menu scoped to it"
   (register-mode! 'brief-kind-mode #:label "Brief" #:parent 'markdown-mode #:kind 'brief)
   (register-mode! 'short-brief-kind-mode #:label "Short Brief" #:parent 'brief-kind-mode)
+  (engine-test-language! 'brief-kind-mode)
+  (engine-test-language! 'short-brief-kind-mode)
   (register-menu-scope! "Brief" (lambda () (eq? (active-kind) 'brief)))
   (register-command! 'brief-kind-probe void #:title "Brief Probe" #:menu "Brief" #:menu-order 10
                      #:when (lambda () (eq? (active-kind) 'brief)))
   (close-all!)
-  (define b (show! (new-buffer! "x.brief" #:mode 'brief-kind-mode)))
+  (define b (show! (new-engine-buffer! "x.brief" #:mode 'brief-kind-mode)))
   (check-eq? (registered-kind b) 'brief)
   (check-eq? (active-kind) 'brief "before the built-in list: a child of Markdown, yet not 'markdown")
   (check-false (active-view) "a registered kind has one view, as far as active-view knows")
@@ -447,7 +450,7 @@
   (check-not-false (member "Brief" (top-titles)) "its scoped menu is on the bar")
   (check-true (lit? 'brief-kind-probe))
   (close-all!)
-  (show! (new-buffer! "y.brief" #:mode 'short-brief-kind-mode))
+  (show! (new-engine-buffer! "y.brief" #:mode 'short-brief-kind-mode))
   (check-eq? (active-kind) 'brief "a child Language inherits it")
   (note!)
   (check-eq? (active-kind) 'markdown "the built-in kinds are unchanged")
