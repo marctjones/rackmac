@@ -70,6 +70,8 @@
 (provide register-replace-kind! register-widget-kind! replace-kind-of widget-kind-of spec-kind
          (struct-out replace-kind) (struct-out widget-kind)
          (struct-out line-layout)                     ; F5
+         (struct-out line-layout/px)                  ; Markdown's list and quote indents
+         register-page-look! state-page-look
          ;; F0b
          (struct-out line-style) register-gutter-kind! gutter-kind-of (struct-out gutter-kind)
          register-style-source! style-source-dirty style-source-kinds
@@ -90,6 +92,18 @@
 (struct line-style (above label label-color) #:transparent)
 ;; F5: a line decoration's spec that places the line's rows (above).
 (struct line-layout (indent hang align) #:transparent)
+;; The same in px, not line heights: an indent that keeps its width whatever the line's height
+;; (Markdown's list and quote indents, UI-DESIGN §2.2's 24 px a level, 16 px hang).
+(struct line-layout/px line-layout () #:transparent)
+
+;; ---- the page a decorated view sets a state on ---------------------------------------------------
+;; 'page (the default): the prose measure, centered, at the view's line spacing. 'source: the same
+;; measure at the normal inset, at the code's line spacing (Markdown Source, as on text%: "the
+;; 80-column measure is kept but not centered", in the mono Standard style). A feature registers
+;; (state -> 'source or #f); md-engine-styles.rkt says a note in Source.
+(define page-looks '())
+(define (register-page-look! f) (set! page-looks (cons f page-looks)))
+(define (state-page-look s) (or (for/or ([f (in-list page-looks)]) (f s)) 'page))
 
 ;; ---- text-style sources (F0b) -----------------------------------------------------------------
 ;; What a decoration provider's update can restyle, by the provider's name, so the view need not

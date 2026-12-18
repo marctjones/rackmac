@@ -371,6 +371,9 @@
   (define v (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-styles-field)))
   (and v (eq? 'source (md-styles-view v))))
 
+;; A note in Source is set as text% set it: not centered, at the code's line spacing (view-kinds.rkt).
+(register-page-look! (lambda (s) (and (state-source-view? s) 'source)))
+
 (define md-styles-extension
   (list md-styles-field (decoration-provider 'md-styles (lambda (s) (md-styles-set (state-field-ref s md-styles-field))))))
 (register-engine-extension! 'markdown 'md-styles md-styles-extension #:priority 200)

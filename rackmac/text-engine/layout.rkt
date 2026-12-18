@@ -316,25 +316,31 @@
 ;; F0: specs (a replaced unit's start -> its spec), styles (state-text-styles), widgets
 ;; (state-widgets), ctx (passed to the kinds), fw (font -> per-character widths, for fonts other
 ;; than `font`), metrics (font -> (vector height descent ascent)), leading, wsizes (spec -> sizes).
+;; spacing: px added to a row's text height (text%'s line spacing: UI-DESIGN's prose 4, code 1), or
+;; #f for the leading (a multiple of the text's height).
 (struct lay (text folds font wrap visible line-h text-dy fold-w widths g ascii
-                  specs styles widgets ctx fw metrics leading base wsizes lines))
+                  specs styles widgets ctx fw metrics leading base wsizes lines spacing))
 
 (define (make-lay text folds font #:wrap [wrap #f] #:visible [visible 4000] #:widths [widths (make-hasheqv)]
-                  #:leading [leading 1.25]
+                  #:leading [leading 1.25] #:spacing [spacing #f]
                   #:specs [specs (hasheqv)] #:styles [styles (vector)] #:widgets [widgets (vector)]
                   #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)] #:lines [lines (vector)])
   (define g (measure-gfx))
   (define-values (w h d a) (text-extent g "Xg" font))
   ;; whole pixels, with leading enough that no row's ink reaches into the next (descenders run
-  ;; a few pixels past the font's height)
-  (define lh (exact-ceiling (* leading h)))
+  ;; a few pixels past the font's height), or the spacing asked for
+  (define lh (band-height h leading spacing))
   (define text-dy (exact-floor (/ (- lh h) 2)))
   (define metrics (make-hasheq))
   (hash-set! metrics font (vector h d (- h d)))
   (define L0 (lay text folds font wrap visible lh text-dy (text-width g " … " font) widths g #f
-                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash) lines))
+                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash) lines spacing))
   ;; the widths of ASCII characters in a vector, read without a hash lookup
   (struct-copy lay L0 [ascii (for/vector #:length 128 ([i 128]) (char-width L0 (integer->char i)))]))
+
+;; A row's text band for text h px tall: h and the spacing, or h times the leading; whole pixels.
+(define (band-height h leading spacing)
+  (if spacing (+ (exact-ceiling h) spacing) (exact-ceiling (* leading h))))
 
 (define (lay-with-text L text folds)
   (struct-copy lay L [text text] [folds folds]))
@@ -414,16 +420,18 @@
              ls)]))
 
 ;; F5: where the row starting at pos begins (px) under the line-layout ll of the line starting at ls.
+;; A line-layout/px's indent and hang are px (Markdown's lists and quotes), any other's line heights.
 (define (row-indent L ll ls pos)
   (cond
     [(not ll) 0]
     [else
      (define hang (line-layout-hang ll))
+     (define unit (if (line-layout/px? ll) 1 (lay-line-h L)))
      ;; not rounded: each level of indent is then the same step (1.15 lines is 27.6 px at 24 px)
-     (+ (* (or (line-layout-indent ll) 0) (lay-line-h L))
+     (+ (* (or (line-layout-indent ll) 0) unit)
         (cond [(= pos ls) 0]
               [(eq? hang 'first) (if (lay-replace-spec L ls) (replace-width L ls (lay-font L)) 0)]
-              [(real? hang) (* hang (lay-line-h L))]
+              [(real? hang) (* hang unit)]
               [else 0]))]))
 
 ;; The text style at pos: (values style-or-#f end), end where it stops holding (+inf.0: never).
@@ -562,7 +570,7 @@
         (define ms (map (lambda (f) (lay-font-metrics L f)) all))
         (define A (apply max (map (lambda (m) (vector-ref m 2)) ms)))
         (define D (apply max (map (lambda (m) (vector-ref m 1)) ms)))
-        (define band (max (exact-ceiling (* (lay-leading L) (+ A D))) (apply max 0 boxes)))
+        (define band (max (band-height (+ A D) (lay-leading L) (lay-spacing L)) (apply max 0 boxes)))
         (define base (+ (exact-floor (/ (- band (+ A D)) 2)) A))
         (define wh (for/sum ([w (in-list ws)]) (+ (vector-ref w 2) widget-gap)))
         (row start next segs hard? (+ above band (if (null? ws) 0 (+ wh widget-gap))) band base ws above lines)])]))

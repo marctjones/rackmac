@@ -547,6 +547,7 @@
     (define/public (make-view parent)
       (define v (new text-view% [parent parent] [doc sd] [font (view-font)]
                      [prose? (and wrap? (not (code?)))] [wrap? (and wrap? (code?))] [on-key route-key]
+                     [line-spacing (if (code?) code-line-spacing prose-line-spacing)]
                      ;; Markdown (Phase 4, F0): styles, checkboxes and image previews are drawn;
                      ;; an image's path is relative to the note's folder
                      [decorated? (not (eq? kind 'plain-text))]

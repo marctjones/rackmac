@@ -131,18 +131,16 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP: the earlier Source view was "not centered" (Formatted centered at the prose measure, Source at the
-;; normal inset). The engine view centers every decorated view (md-engine-styles.rkt's header): Source text
-;; starts where Formatted text does in a wide window (checked by running the body: it fails).
-(gap-test-case "Source is not centered; Formatted is the page"
-               "the engine view centers Source too"
+;; Was an engine gap: the earlier Source view was "not centered" (Formatted centered at the prose measure, Source at
+;; the normal inset). The view asks the state's page look (view-kinds.rkt): md-engine-styles.rkt says Source.
+;; Where text starts is the view's position-x (a pointer left of a row's text reads the row's start, so a scan
+;; for the first x that reads pos finds 0 on every line).
+(test-case "Source is not centered; Formatted is the page"
   (define b (note "# Minutes\n\nSome words.\n"))
   (define hidden (new frame% [label "centered"]))
   (define v (new text-view% [parent hidden] [doc (send (doc b) get-shared-doc)] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons 1400 300)]))
-  (define (text-x pos)
-    (or (for*/first ([x (in-range 0 1400 2)] [y (in-range 0 300 3)] #:when (= (send v position-at x y) pos)) x)
-        (error 'text-x "no point for ~a" pos)))
+  (define (text-x pos) (send v position-x pos))
   (define formatted-x (text-x 11))
   (run-command 'toggle-markdown-view)
   (check-true (< (text-x 11) formatted-x) "Source starts further left")

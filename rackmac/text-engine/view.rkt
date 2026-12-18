@@ -44,6 +44,7 @@
          view-command-click-handler set-view-command-click-handler!
          view-hover-handler set-view-hover-handler!   ; F0b, for F3's links and checkboxes
          view-clipboard-writer view-clipboard-reader word-boundary
+         prose-line-spacing code-line-spacing
          ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
          spell-marks-extension)
 
@@ -452,6 +453,10 @@
 (struct spec (y parts sel caret marks h th ul above) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
+;; Line spacing in px (UI-DESIGN §1.3, as text%'s Prose and Standard styles had it): prose rows get
+;; 4 px more than their text's height, code rows 1.
+(define prose-line-spacing 4)
+(define code-line-spacing 1)
 (define pad-y 12)
 (define h-margin 24)      ; when unwrapped, how far past the caret the view scrolls sideways
 
@@ -475,9 +480,12 @@
     ;;   document are relative to (an image preview's), passed to the kinds as ctx's 'resource-dir.
     ;; on-activate: (view -> any), called when an inactive view (a split's other pane, below) is
     ;;   clicked, typed in or focused, before it acts: the document makes it the active view.
+    ;; line-spacing: px a row gets beyond its text's height (prose-line-spacing, code-line-spacing),
+    ;;   or #f for the layout's leading (1.25 times the text's height). A decorated state in Markdown
+    ;;   Source (view-kinds.rkt's state-page-look) takes the code's.
     (init-field doc [font view-font] [prose? #t] [wrap? #t] [fixed-size #f] [buffered? #t] [blit? #t]
                 [partial-blit? #f] [on-key #f] [focus-callback #f] [decorated? #f] [resource-dir #f]
-                [on-activate #f])
+                [on-activate #f] [line-spacing #f])
     (super-new [style '(no-autoclear)])
     (inherit refresh)
     (define (get-client-size)
@@ -552,6 +560,16 @@
       (set! prose? prose?*) (set! wrap? wrap?*)
       (set! left 0) (set! L-key #f) (set! rows-cache (make-row-index)) (invalidate!) (refresh))
     (define/public (get-left) left)
+    (define/public (get-line-spacing) line-spacing)
+    (define/public (set-line-spacing! px)
+      (unless (eqv? px line-spacing)
+        (set! line-spacing px)
+        (set! L-key #f) (set! rows-cache (make-row-index)) (invalidate!) (unless fixed-size (refresh))))
+    ;; The view's x of position pos: where its character starts on the row that holds it (tests, and
+    ;; what asks where text stands: an indent, the measure's inset).
+    (define/public (position-x pos)
+      (define L (current-layout))
+      (+ (- x-inset left) (row-x-of L (row-containing L pos rows-cache) pos)))
     ;; Where the text's left edge is, from the view's (the inset, with any margin the line decorations need).
     (define/public (get-x-inset) (current-layout) x-inset)
 
@@ -599,7 +617,7 @@
         (unless (and L-key (equal? (vector-ref L-key 1) folds) (= (vector-ref L-key 2) w))
           (set! rows-cache (make-row-index)))
         (set! x-inset xi)
-        (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths))
+        (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths #:spacing line-spacing))
         (set! L-key (vector t folds w (state-field-ref s fold-field) visible)))
       L)
     ;; Decorated (F0): the layout is rebuilt when the text, the width or any provider's decorations
@@ -623,8 +641,14 @@
         (define-values (gw lw) (line-margins lines font))
         (set! gutter-w gw)
         (define need (+ (if (> gw 0) (+ gw margin-gap) 0) (if (> lw 0) (+ lw margin-gap) 0) (if (or (> gw 0) (> lw 0)) margin-gap 0)))
+        ;; Markdown Source: the measure kept, at the normal inset; the code's line spacing
+        (define source? (eq? (state-page-look s) 'source))
+        (define spacing (if (and source? line-spacing) code-line-spacing line-spacing))
         (define-values (xi0 ww0)
-          (cond [prose? (prose-wrap-width (max w 100) font prose-measure centered-inset)]
+          (cond [(and prose? source?)
+                 (let-values ([(xi ww) (prose-wrap-width (max w 100) font prose-measure centered-inset)])
+                   (values editor-inset-x ww))]
+                [prose? (prose-wrap-width (max w 100) font prose-measure centered-inset)]
                 [wrap? (values editor-inset-x (max 40 (- w (* 2 editor-inset-x))))]
                 [else (values editor-inset-x #f)]))
         (define xi (if (>= xi0 need) xi0 need))
@@ -642,6 +666,7 @@
         (set! runs-where '())
         (set! x-inset xi)
         (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths #:font-widths font-widths
+                          #:spacing spacing
                           #:specs specs #:styles styles #:widgets wids #:lines lines
                           #:ctx (hasheq 'resource-dir resource-dir 'font font)))
         (set! L-key (vector t (cons folds styles) w sets visible ww)))
