@@ -17,8 +17,8 @@
 ;; section's text is one text-replacement edit. Both are applied through buffer-api.rkt's
 ;; replace-range! inside one call-with-edit-group, one undo step on either engine.
 ;;
-;; The commands run on a tab whose structure is Markdown's: a Markdown note on text% or in the text
-;; engine (behind markdown-text-editable?; G3), whose Languages bind the same keys.
+;; The commands run on a tab whose structure is Markdown's: a Markdown note in the text engine,
+;; whose Language binds the same keys.
 (require racket/class "buffer-api.rkt"
          racket/list
          "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-outline.rkt"

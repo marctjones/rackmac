@@ -3,14 +3,10 @@
 ;; occurrence gets a light background wash (`match`); the one the caret is on (the active
 ;; match, which also carries the ordinary text selection) gets the stronger `match-current`
 ;; wash plus a thicker outline, so it is never distinguished by color alone
-;; (docs/UI-DESIGN.md section 1.2). Drawn the same way rackmac/spell.rkt underlines
-;; misspellings: a listener on buffer.rkt's paint hook, so no style, character or undo step is
-;; ever added. Unlike spell.rkt's underline (drawn after the text), a background wash must sit
-;; under the glyphs, so this uses the 'before' phase of that hook
-;; (rackmac/buffer.rkt's 'paint-document-background). That hook is text%'s alone: a document in the
-;; new engine gets its matches as `mark` decorations in its state instead (set-find-highlights!).
-(require racket/class racket/gui/base racket/list
-         "hook.rkt" (only-in "ui/tokens.rkt" token))
+;; (docs/UI-DESIGN.md section 1.2). A document in the text engine gets its matches as `mark`
+;; decorations in its state (set-find-highlights!), which its view draws; this module keeps the
+;; setter and the two pure drawing helpers the view and extension-marks.rkt share.
+(require racket/class racket/gui/base)
 (provide set-find-highlights! clear-find-highlights! find-highlight-ranges
          paint-match-wash! paint-match-outline!)
 
@@ -18,32 +14,20 @@
 ;; also gets a thicker outline" -- the wash color difference alone must not be the only cue).
 (define outline-width 2)
 
-;; buffer -> (listof (cons start end)), absolute buffer positions; '() (the default) paints
-;; nothing, which is also what "no highlights" looks like.
-(define highlights (make-weak-hasheq))
-
-;; For a document of the new engine (one with set-find-marks!, text-engine/document.rkt), the ranges
-;; are the state's find-marks field, mapped through every edit since they were set; for a text%, the
-;; ranges as they were last set (the find bar sets them again after each edit).
+;; For a document of the engine (one with set-find-marks!, text-engine/document.rkt), the ranges
+;; are the state's find-marks field, mapped through every edit since they were set. A document
+;; without one (a .docx) shows none.
 (define (find-highlight-ranges b)
-  (if (engine-marks? b) (send b find-mark-ranges) (hash-ref highlights b '())))
+  (if (engine-marks? b) (send b find-mark-ranges) '()))
 (define (engine-marks? b) (object-method-arity-includes? b 'set-find-marks! 1))
 
 ;; `ranges` replaces whatever was highlighted for `b`. Called every time the find bar
 ;; recomputes its matches, so an empty query or a query with no matches clears the wash on its
 ;; own -- callers never need a separate "clear" case for those (find-bar.rkt: recompute-matches!).
-;; A text% keeps them here and repaints (the paint hook below draws them); the new engine's
-;; document puts them in its state as `mark` decorations, which its view draws and maps through
+;; The document puts them in its state as `mark` decorations, which its view draws and maps through
 ;; each edit (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 3).
 (define (set-find-highlights! b ranges)
-  (define now (or ranges '()))
-  (cond
-    [(engine-marks? b) (send b set-find-marks! now)]
-    [else
-     (define was (hash-ref highlights b '()))
-     (hash-set! highlights b now)
-     (unless (or (equal? was now) (not (object-method-arity-includes? b 'invalidate-bitmap-cache 4)))
-       (send b invalidate-bitmap-cache 0.0 0.0 'end 'end))]))
+  (when (engine-marks? b) (send b set-find-marks! (or ranges '()))))
 
 (define (clear-find-highlights! b) (set-find-highlights! b '()))
 
@@ -75,38 +59,3 @@
     (when (and (> x1 x0) (> y1 y0)) (send dc draw-rectangle x0 y0 (- x1 x0) (- y1 y0))))
   (send dc set-brush old-brush)
   (send dc set-pen old-pen))
-
-;; The dc rectangle (a (list x0 y0 x1 y1), or #f) spanning `r`'s whole line, offset by dx/dy.
-;; #f when the match is wrapped across a soft-wrapped line (as spell.rkt skips those for its
-;; underline): there is no single rectangle for it.
-(define (match-rect b r dx dy)
-  (define x0 (box 0.0)) (define y0 (box 0.0))
-  (define x1 (box 0.0)) (define y1 (box 0.0)) (define yt (box 0.0))
-  (send b position-location (car r) x0 y0 #f)
-  (send b position-location (cdr r) x1 y1 #f)
-  (and (= (unbox y0) (unbox y1))
-       (begin (send b position-location (car r) #f yt #t)
-              (list (+ dx (unbox x0)) (+ dy (unbox yt)) (+ dx (unbox x1)) (+ dy (unbox y0))))))
-
-;; Every highlighted range visible in [top, bottom], split into the active match (the buffer's
-;; current selection, if it is exactly one of the ranges) and the rest, each painted in its own
-;; wash color. The active one is painted last, on top, though the ranges never overlap.
-(define (paint! b dc left top right bottom dx dy)
-  (define ranges (hash-ref highlights b '()))
-  (when (pair? ranges)
-    (define from (send b line-start-position (send b find-line top)))
-    (define to (send b line-end-position (send b find-line bottom)))
-    (define sel-s (send b get-start-position))
-    (define sel-e (send b get-end-position))
-    (define visible (filter (lambda (r) (and (<= (car r) to) (>= (cdr r) from))) ranges))
-    (define-values (current others)
-      (partition (lambda (r) (and (= (car r) sel-s) (= (cdr r) sel-e))) visible))
-    (define (rects rs) (filter values (map (lambda (r) (match-rect b r dx dy)) rs)))
-    (define current-rects (rects current))
-    (paint-match-wash! dc (rects others) (token 'match))
-    (paint-match-wash! dc current-rects (token 'match-current))
-    ;; Never color alone (docs/UI-DESIGN.md 1.2): the active match also gets a thicker outline,
-    ;; drawn last so it stays visible even where text%'s own selection paints over the wash.
-    (paint-match-outline! dc current-rects (token 'match-current))))
-
-(add-hook! 'paint-document-background paint!)

@@ -11,12 +11,23 @@
 
 ;; ---- state: set / get / clear -----------------------------------------------------------
 
-(test-case "a fresh object has no highlights"
-  (define b (new object%))
+;; A stand-in for an engine document: what find-highlight.rkt needs of one (text-engine/document.rkt).
+(define marked%
+  (class object%
+    (define marks '())
+    (define/public (set-find-marks! rs) (set! marks rs))
+    (define/public (find-mark-ranges) marks)
+    (super-new)))
+
+(test-case "a fresh object has no highlights; one with no marks takes none"
+  (define b (new marked%))
+  (check-equal? (find-highlight-ranges b) '())
+  (set-find-highlights! (new object%) (list (cons 0 3)))
+  (check-equal? (find-highlight-ranges (new object%)) '())
   (check-equal? (find-highlight-ranges b) '()))
 
 (test-case "set-find-highlights! replaces the ranges; clear-find-highlights! empties them"
-  (define b (new object%))
+  (define b (new marked%))
   (set-find-highlights! b (list (cons 0 3) (cons 4 7)))
   (check-equal? (find-highlight-ranges b) (list (cons 0 3) (cons 4 7)))
   (set-find-highlights! b (list (cons 10 12)))
@@ -25,7 +36,7 @@
   (check-equal? (find-highlight-ranges b) '()))
 
 (test-case "highlights are tracked per object; clearing one leaves another alone"
-  (define a (new object%)) (define b (new object%))
+  (define a (new marked%)) (define b (new marked%))
   (set-find-highlights! a (list (cons 0 1)))
   (set-find-highlights! b (list (cons 2 3)))
   (clear-find-highlights! a)
