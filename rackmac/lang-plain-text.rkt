@@ -16,7 +16,8 @@
          (only-in "ui/layout.rkt" prose-measure)
          (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
          (only-in "recovery.rkt" register-backup-restorer!)
-         "text-engine/document.rkt")
+         "text-engine/document.rkt"
+         (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!))
 (provide text-mode-name engine-load! engine-save engine-restore! engine-new-tab!
          register-engine-language! engine-mode-name? move-into-engine!)
 
@@ -33,6 +34,12 @@
   (hash-set! engine-modes name kind)
   (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name)))
 (define (engine-mode-name? name) (hash-has-key? engine-modes name))
+
+;; The engine holds no editor (tools/layers.rkt): what it asks of the app it asks through two callbacks, set
+;; once here, where editor.rkt's first tab loads the engine's Languages: the Activity log's `message`
+;; (document.rkt) and the tabs, `all-buffers` (md-engine-inline.rkt, to find the tab of a view).
+(set-engine-message! message)
+(set-all-buffers! all-buffers)
 
 ;; Which Language opens plain text: this one.
 (set-plain-text-claimer! (lambda (path) text-mode-name))
