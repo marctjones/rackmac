@@ -1,0 +1,294 @@
+#lang racket/base
+;; The layers of the code base, and a walker that says what each module requires.
+;;
+;; Two things live here so that more than one tool can share them (docs/PLAN-2026-12-18-BEYOND-EMACS.md,
+;; wave 4: LINT states the layers in a test; BACKLOG counts what a feature takes from the private core):
+;;
+;;   1. `module-requires`: from a module's file to what it requires directly, read from the COMPILED
+;;      module (`module-compiled-imports`), not from the text. So `require`s that a macro expands to
+;;      (text-lib.rkt's, for one), `only-in`, `prefix-in` and the like are all seen, and a `require` in
+;;      a comment or a string is not. `lazy-require` is NOT seen: it is a run-time `dynamic-require`.
+;;   2. The layer table: `layer-of` says which layer a module belongs to, `edge-allowed?` says whether
+;;      one module may require another.
+;;
+;; Layers, lowest first (a layer may require its own layer and any lower one, except where said):
+;;
+;;   text      rackmac-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
+;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims markdown-lib.rkt and
+;;             docx-lib.rkt. Libraries a person could use without Rackmac: the same GUI rule as `text`.
+;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
+;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
+;;   engine    rackmac/text-engine/ without its format modules, plus ui/gfx.rkt and ui/tokens.rkt.
+;;             The canvas, layout, marks and structure: may use text, libs, pure; nothing of the app.
+;;   shell     the editor's own state and registries that formats and features register into
+;;             (editor, buffer, buffer-api, modes, document-kind, status, toolbar, input ...). Not in
+;;             the plan's list; the code needs a layer between the engine and the formats because a
+;;             format may use `editor.rkt` and the engine may not.
+;;   formats   one file format each: Markdown (md-*, the four md-engine-*), Docling (docling*), Word
+;;             (docx-*), tables and CSV (table*, csv-structure), code (code-*), the document style sheet.
+;;   features  everything else in rackmac/: windows, panels, the Library, spelling, search, the Languages
+;;             (lang-*), the public API (api.rkt, lang/*) and app.rkt. Default for an unlisted module.
+;;   ext       rackmac/ext/: a built-in extension. It may require only api.rkt and lang/*.
+;;
+;; A module's layer is decided by `layer-of` from its path relative to the checkout, by patterns with a
+;; default, never by a list of every file, so a renamed or deleted module (wave 3's R and U) neither
+;; fails the lint nor goes unseen: an unlisted module is a feature.
+(require racket/list racket/path racket/string racket/file racket/runtime-path syntax/modcode)
+
+(provide repo-root relative-to-root
+         source-files module-requires
+         (struct-out layer) layers layer-of rank-of
+         pure-header? pure-labelled pure-support
+         gui-library? checkout-file? public-module?
+         edge-allowed? edge-rule misplaced engine-format? gui-chain violations header-text
+         lib-roots)
+
+(define-runtime-path repo-root "..")
+
+;; The path relative to the checkout, as a string with `/`.
+(define (relative-to-root p)
+  (path->string (find-relative-path (simple-form-path repo-root) (simple-form-path p))))
+
+;; ---------------------------------------------------------------------------------------------
+;; The walker
+
+;; The trees the lint reads, and the directories under them it skips.
+(define lib-roots '("rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens"))
+(define app-roots '("rackmac"))
+(define skipped-dirs '("compiled" "tests" "bench"))
+
+;; Every module of the code base as a complete path, sorted: `rackmac/`, the four libraries, and
+;; main.rkt. No tests, benchmarks, compiled files, or info.rkt (a `#lang info` file, not a module of the app).
+(define (source-files)
+  (sort
+   (append
+    (for*/list ([d (in-list (append app-roots lib-roots))]
+                [p (in-directory (build-path repo-root d)
+                                 (lambda (dir) (not (member (path->string (file-name-from-path dir)) skipped-dirs))))]
+                #:when (and (file-exists? p)
+                            (regexp-match? #rx"[.]rkt$" (path->string p))
+                            (not (equal? (path->string (file-name-from-path p)) "info.rkt"))))
+      (simple-form-path p))
+    (list (simple-form-path (build-path repo-root "main.rkt"))))
+   string<? #:key path->string))
+
+(define walker-namespace #f)
+
+(define cache (make-hash))   ; complete path -> list of requires
+
+;; What the module at `p` requires directly (all phases), without repeats, in the order the compiled
+;; module lists them. Each item is either a complete path (a file of this checkout or any other file
+;; the require names) or a string naming a library as its module path writes it, "racket/gui/base",
+;; "racket/list", "#%kernel". Reads the compiled .zo when it is current; compiles in memory when it is not
+;; (`raco make` first, so that is quick). Instantiates nothing.
+(define (module-requires p0)
+  (define p (simple-form-path p0))
+  (hash-ref! cache p
+    (lambda ()
+      (unless walker-namespace (set! walker-namespace (make-base-namespace)))
+      (define code
+        (parameterize ([current-namespace walker-namespace]
+                       [read-accept-reader #t] [read-accept-lang #t])
+          (get-module-code p)))
+      (define dir (let-values ([(d n x) (split-path p)]) d))
+      (remove-duplicates
+       (for*/list ([phase+mpis (in-list (module-compiled-imports code))]
+                   [mpi (in-list (cdr phase+mpis))])
+         (resolve-require (let-values ([(name base) (module-path-index-split mpi)]) name) dir))))))
+
+;; A module path as written (what `module-path-index-split` gives) to a complete path or a library name.
+(define (resolve-require name dir)
+  (cond
+    [(string? name) (simple-form-path (build-path dir name))]
+    [(path? name) (simple-form-path name)]
+    [(symbol? name) (symbol->string name)]
+    [(and (pair? name) (eq? (car name) 'file)) (simple-form-path (build-path dir (cadr name)))]
+    [(and (pair? name) (eq? (car name) 'lib))
+     (let ([parts (cdr name)])
+       (if (null? (cdr parts)) (car parts)
+           (string-append (string-join (cdr parts) "/") "/" (regexp-replace #rx"[.]rkt$" (car parts) ""))))]
+    [(and (pair? name) (eq? (car name) 'quote)) (format "#%~a" (cadr name))]
+    [(and (pair? name) (eq? (car name) 'submod)) (resolve-require (cadr name) dir)]
+    [else (format "~s" name)]))
+
+;; ---------------------------------------------------------------------------------------------
+;; Libraries and files
+
+;; A GUI or drawing library, by the name it is required under. The code in these needs a display;
+;; the three lowest layers must not touch them. (An external library that pulls one in itself, such as
+;; `pict`, is not seen: only what a module names is.)
+(define (gui-library? r)
+  (and (string? r)
+       (regexp-match? #rx"^(racket/(gui|draw|snip)|mred|framework)(/|$)" r)))
+
+;; Is the require a file of this checkout's code (rather than a library)?
+(define (checkout-file? r)
+  (and (path? r)
+       (let ([rel (relative-to-root r)])
+         (and (not (regexp-match? #rx"^[.][.]" rel))
+              (regexp-match? #rx"[.]rkt$" rel)))))
+
+;; ---------------------------------------------------------------------------------------------
+;; The pure core
+
+;; "Pure (no GUI)" in a module's header (also "pure (no GUI)" and "Pure (no GUI, no file access)"): the comment block that starts on the line after `#lang`. A
+;; phrase wrapped over two lines still counts: the comment marks are dropped and white space squeezed.
+(define (header-text p)
+  (define lines (file->lines p))
+  (define header
+    (let loop ([ls (if (pair? lines) (cdr lines) '())] [acc '()])
+      (if (and (pair? ls) (regexp-match? #rx"^[ \t]*;" (car ls)))
+          (loop (cdr ls) (cons (regexp-replace #rx"^[ \t]*;+[ \t]*" (car ls) "") acc))
+          (reverse acc))))
+  (regexp-replace* #px"\\s+" (string-join header " ") " "))
+
+;; `exact?`: only the words "Pure (no GUI)", capital P, as the plan counts them.
+(define (pure-header? p #:exact? [exact? #f])
+  (regexp-match? (if exact? #rx"Pure \\(no GUI\\)" #px"(?i:pure \\(no gui)")
+                 (header-text p)))
+
+;; The modules whose header says it, as paths relative to the checkout.
+(define (pure-labelled #:exact? [exact? #f])
+  (for/list ([p (in-list (source-files))]
+             #:when (and (regexp-match? #rx"^rackmac/" (relative-to-root p)) (pure-header? p #:exact? exact?)))
+    (relative-to-root p)))
+
+;; GUI-free modules that the labelled ones require but that carry no label themselves. They are the
+;; pure core in fact (each requires nothing above it, and the lint checks that), so they sit in this
+;; layer; naming them keeps their edges out of the allow-list. A header comment on each would make the
+;; list unnecessary. A name here that no longer exists is ignored.
+(define pure-support
+  '("rackmac/hook.rkt" "rackmac/platform.rkt" "rackmac/definition-site.rkt" "rackmac/version.rkt"
+    "rackmac/store.rkt" "rackmac/patch.rkt" "rackmac/settings/grammar.rkt" "rackmac/settings/shape.rkt"
+    "rackmac/keymap/shape.rkt" "rackmac/document.rkt" "rackmac/document-view.rkt"
+    "rackmac/ui/layout.rkt" "rackmac/docling/markers.rkt" "rackmac/docling/floats.rkt"
+    "rackmac/table/ops.rkt" "rackmac/table/markdown.rkt"))
+
+;; ---------------------------------------------------------------------------------------------
+;; The table
+
+(struct layer (name rank doc) #:transparent)
+
+(define layers
+  (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
+        (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
+        (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
+        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt")
+        (layer 'shell    4 "editor, buffer, registries, document-kind, input: what formats and features register into")
+        (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
+        (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
+        (layer 'ext      7 "rackmac/ext/: may require only api.rkt and lang/*")))
+
+(define (rank-of name)
+  (layer-rank (findf (lambda (l) (eq? (layer-name l) name)) layers)))
+
+;; Modules of the shell: the editor's state and the registries a feature adds to. Names only for
+;; what the code shows the formats and the engine's callers lean on.
+(define shell-modules
+  '("rackmac/editor.rkt" "rackmac/buffer.rkt" "rackmac/buffer-caret.rkt" "rackmac/buffer-api.rkt"
+    "rackmac/extension-marks.rkt" "rackmac/modes.rkt" "rackmac/document-kind.rkt" "rackmac/status.rkt"
+    "rackmac/toolbar.rkt" "rackmac/input.rkt"))
+
+;; text-engine/ files that are a file format, not the engine. MOVE (wave 5) takes the first three
+;; groups out of text-engine/; the four md-engine-* leave in wave 7.
+(define engine-format-rx
+  #rx"^rackmac/text-engine/(md-engine-[^/]*|docling-[^/]*|csv-structure|code-[^/]*)[.]rkt$")
+(define (engine-format? rel) (regexp-match? engine-format-rx rel))
+
+;; Why a module is in the wrong directory, or #f. A file format's code in text-engine/ is not engine.
+;; It keeps the engine's layer for the edge rule (it is where it is) until it moves.
+(define (misplaced rel)
+  (and (engine-format? rel)
+       "file-format code in text-engine/ (the engine holds no format)"))
+
+;; The layer a module belongs to, by its path relative to the checkout (a string). The first rule that
+;; matches decides; a module nothing matches is a feature.
+(define (layer-of rel)
+  (cond
+    [(regexp-match? #rx"^rackmac-text/" rel) 'text]
+    [(equal? rel "rackmac/text-lib.rkt") 'text]
+    [(regexp-match? #rx"^rackmac-(markdown|docx|lens)/" rel) 'libs]
+    [(member rel '("rackmac/markdown-lib.rkt" "rackmac/docx-lib.rkt")) 'libs]
+    [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
+    [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
+    [(or (member rel pure-support) (member rel (labelled-set))) 'pure]
+    [(member rel shell-modules) 'shell]
+    [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]
+    [(regexp-match? #rx"^rackmac/ext/" rel) 'ext]
+    [else 'features]))
+
+(define labelled-cache #f)
+(define (labelled-set)
+  (unless labelled-cache (set! labelled-cache (pure-labelled)))
+  labelled-cache)
+
+;; The modules an extension may require: the public API and the module languages.
+(define (public-module? rel)
+  (or (equal? rel "rackmac/api.rkt") (regexp-match? #rx"^rackmac/lang/" rel)))
+
+;; ---------------------------------------------------------------------------------------------
+;; The rule
+
+;; Why a require from `from` to `to` (both paths relative to the checkout) is out of bounds, or #f when
+;; it is fine. A text string says which rule it breaks.
+(define (edge-rule from to)
+  (define lf (layer-of from))
+  (define lt (layer-of to))
+  (cond
+    [(eq? lf 'ext)
+     (and (not (public-module? to))
+          "an extension may require only rackmac/api and rackmac/lang/*")]
+    [(eq? lt 'ext) "nothing requires a built-in extension"]
+    [(and (eq? lf 'engine) (engine-format? to) (not (engine-format? from)))
+     "the engine core requires file-format code that sits in text-engine/"]
+    [(> (rank-of lt) (rank-of lf))
+     (format "~a (layer ~a) requires ~a (layer ~a), which is higher" from lf to lt)]
+    [(and (eq? lf 'text) (not (eq? lt 'text)))
+     "rackmac-text requires nothing of the app"]
+    [else #f]))
+
+(define (edge-allowed? from to) (not (edge-rule from to)))
+
+;; Every violation of the table today: (list from to reason). `to` is a relative path for a bad require
+;; and the symbol 'placement for a module in the wrong directory. Sorted.
+(define (violations)
+  (define found
+    (append
+     (for*/list ([p (in-list (source-files))]
+                 [from (in-value (relative-to-root p))]
+                 [r (in-list (module-requires p))]
+                 #:when (checkout-file? r)
+                 [to (in-value (relative-to-root r))]
+                 [why (in-value (edge-rule from to))]
+                 #:when why)
+       (list from to why))
+     (for*/list ([p (in-list (source-files))]
+                 [from (in-value (relative-to-root p))]
+                 [why (in-value (misplaced from))]
+                 #:when why)
+       (list from 'placement why))))
+  (sort found string<? #:key (lambda (v) (format "~a ~a" (car v) (cadr v)))))
+
+;; ---------------------------------------------------------------------------------------------
+;; GUI reach
+
+;; The modules a require chain from `p` goes through to a GUI or drawing library, as relative paths
+;; ending with the library's name, or #f when no chain through this checkout's modules reaches one.
+;; Shortest chain first (breadth first). A library outside the checkout is not entered.
+(define (gui-chain p)
+  (define start (simple-form-path p))
+  (let loop ([queue (list (list start))] [seen (hash start #t)])
+    (cond
+      [(null? queue) #f]
+      [else
+       (define chain (car queue))
+       (define reqs (module-requires (car chain)))
+       (define hit (findf gui-library? reqs))
+       (cond
+         [hit (append (map relative-to-root (reverse chain)) (list hit))]
+         [else
+          (define next (for/list ([r (in-list reqs)]
+                                  #:when (and (checkout-file? r) (not (hash-ref seen r #f))))
+                         r))
+          (loop (append (cdr queue) (for/list ([r (in-list next)]) (cons r chain)))
+                (for/fold ([s seen]) ([r (in-list next)]) (hash-set s r #t)))])])))

@@ -6,29 +6,26 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
-- **Wave 3 handed over (2026-12-18, the owner's words in the wave 3 lead's session: "yes, hand wave 3 to the
-  beyond-Emacs lead"):** session `local_81b457c7…` ("Lead: beyond-Emacs waves 4–5") now leads wave 3's rest as well;
-  the wave 3 lead `local_369c32a3…` stood down. Its state: `docs/HANDOFF-2026-12-18-WAVE3-LEAD.md`, its notes folder
-  `side-session-notes/local_369c32a3…/` (hide-markup hand-over, bench and profiler, `HM2-brief.md`). `origin/main` is
-  at `e70d2e4`, local `main` ahead (not pushed); no sweep running (`rackmac-sweep-stage0` idle at `0d2fff7`); #577 was checked by the owner
-  on stage 3. **Next (the owner's answers 5 and 6, PLAN-2026-12-13 after the Wave 3 table):** HM2 (hide-markup's
-  review fixes, from `14a0fbe`; paste appears exactly as pasted), U, R and G9 side by side, each in its own worktree,
-  briefs in `wave3-rest-briefs.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`). **Running
-  (2026-12-18, the owner's "start all four now", started from `local_df37695d…`):** HM2 `local_994e7085…` (from the
-  hide-markup branch), U `local_1208d5ad…`, R `local_f6461478…`, G9 `local_be7bc5cd…` (from `main`); each reports
-  to the lead by message. **The owner's yes in advance (2026-12-18):** merge U, then G9, then HM2 and R when
-  done, then wave 4 after R; each only after the lead's review and a clean full sweep (U and G9 swept together). Merge order: HM2, U, R (re-runs its script), G9, then beyond-Emacs wave 4.
-- **Beyond Emacs, wave 4 built (2026-12-18, owner's start): `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9.** SEL-MODEL
-  merged (`509efde`). LINT (R2 = 36), BACKLOG (R1 = 56, stacked on LINT) and CONTRACT-LIST (R3 = 58) are reviewed on
-  their branches and **merge just after R** (the lead's call, §6). Waves 5 to 8 start from the `main` that has R's
-  names. **Wave 5's lead (a side session of `local_df37695d…`) has done the pre-R part:** BACKLOG's three MD-1 gaps
-  are folded into VIEW-API's and MD-LIB's rows, the briefs for MOVE, BUNDLE, BUDGET and ARGS are the plan's §10, and
-  the owner answered question 1's rest and questions 4 to 6, all as recommended. The order after U, R and G9 is waves
-  5 and 6, then Focus beside wave 7 (§6). Next: wave 4's three branches merge after both R and the hide-markup branch (hide-markup adds
-  `text-engine/md-engine-edit.rkt`, a new layer-lint entry; §9); then MOVE alone; then BUNDLE,
-  BUDGET and ARGS side by side. MOVE also waits for the hide-markup branch, which edits `document.rkt`. Before wave
-  7's briefs, check which `md-engine-*` files the hide-markup session changed. Owner's open questions: §6's 2, 3, 7
-  and 8; nothing merges without the owner's yes.
+- **Where things are (2026-12-18, the beyond-Emacs lead `local_81b457c7…`, which also leads wave 3's rest):**
+  - **Merged into local `main`, not pushed** (`origin/main` is at `e70d2e4`; the owner's "push main when everything's
+    merged" waits for HM2): wave 3's U (`c35d495`), G9 (`50c0d80`) and R (`373aecd`, the engine Languages take the old
+    names), then beyond-Emacs wave 4: LINT (`13b1033`, R2 = 36), BACKLOG (`cfe8751`, R1 = 52) and CONTRACT-LIST
+    (`bfa17ca`, R3 = 58), swept together 198 of 198. Their sessions are archived.
+  - **HM2** (`local_994e7085…`, branch `claude/wave3-hm2-d4e512`): an independent review of `2740790` found display
+    faults in the Formatted view (adjacent bold spans showing `****`, a left-behind code fence, link markup showing
+    after Option-Delete or a paste, pasted web addresses escaped); no lost text, exact undo, sound clipboard. Listed in
+    `HM2-review.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`); HM2 is fixing them. Then a new
+    review and sweep, and the merge on the owner's go ("merge HM2 once the review is clean"). Its merge runs R's
+    script on its branch and adds `text-engine/md-engine-edit.rkt` to the layer lint's list. The owner kept HM2's four
+    paste choices as built; the lead records them as decided at the merge.
+  - **MOVE is running** (wave 5; the owner's "Start MOVE now from the lead's prompt"): session `local_5c656730…`
+    ("Wave 5 · MOVE: format code leaves text-engine/"), Sonnet, in its own worktree from `main` `5a72f34`, prompt
+    `MOVE-prompt.md` in the lead's notes folder. It runs beside HM2 only (MOVE's Needs,
+    `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §4) and reports its tip to the lead. **Next:** after MOVE merges, BUNDLE, BUDGET, ARGS (owner's yes) and SEAMS (new: LINT's 10
+    "no piece" entries) side by side. Briefs: the plan's §10 and `wave3-rest-briefs.md`. This session cannot start
+    sessions while the owner is on Remote Control (it is a side session): starts go through `local_df37695d…`.
+  - Owner's open questions: the plan's §6 2, 3, 7 and 8. Nothing merges without the owner's yes.
+  - The main checkout's compiled files can be stale (other branches built there): compile before running a tool.
 - **Wave 3, stage 3 and the gaps merged (2026-12-18, owner's yes):** `ed512fa` (K + K2 + E-b + E-c, 192/192),
   `a80a82c` (undo across Language switches, K's gaps; 195/195; pushed), `6323df6` (Markdown formatting gaps; all three
   swept together 195/195). Running: **Formatted view hides all markup** (`local_aab5594e…`, from `wave3/gaps-all`; the
