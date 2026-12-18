@@ -178,7 +178,8 @@
                                                                  head)
                                                              #\?)))
       (define claimed (mode-for-path p head-line head))
-      (define c (and claimed (mode-codec claimed)))
+      ;; a text-codec (the engine's Languages: mode.rkt) reads a file that is its text: decoded first
+      (define c (let ([c (and claimed (mode-codec claimed))]) (and c (not (text-codec? c)) c)))
       (define-values (text enc eol note) (if c (values #f 'utf-8 "\n" #f) (decode-file bs)))
       (define mode0 (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
       (when (and (not c) (eq? enc 'binary))
