@@ -45,7 +45,6 @@
     (docling-show-source-page (editor) #f "Show Source Page should follow the caret")
     (docling-headings-changed (editor) #f "a Docling page's headings may have changed: the Outline refreshes")
     (document-attached (buffer) #f "a document was attached to a tab (attach-document!, rackmac/document-view.rkt)")
-    (document-restyled (buffer start end) #f "a range of a document was restyled")
     (document-styles-changed () #f "the document styles changed")
     (docx-reprojected (buffer) #f "a .docx tab's text was rebuilt from its model")
     (echo (text) #f "a line for the status bar's message area")

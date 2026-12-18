@@ -108,7 +108,8 @@
            (lambda (b)
              (define mode (send b get-mode))
              ;; the kind of the engine Language the tab's Language opens as (its own, or its parent's);
-             ;; an old name is skipped: editor.rkt's listener has already moved the tab off it
+             ;; an old name is skipped: editor.rkt's listener (which runs after this one) moves the tab
+             ;; off it, and this runs again in that round
              (define e (and (not (old-name? mode)) (tab-engine-for mode)))
              (define want (and e (or (hash-ref engine-modes mode #f) (hash-ref engine-modes (car e) #f))))
              (define d (engine-document-of b))

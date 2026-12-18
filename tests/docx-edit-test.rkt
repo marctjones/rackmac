@@ -11,7 +11,8 @@
          (only-in "../rackmac/docx-lib.rkt" open-docx projection-suggestions suggestion-start suggestion-end [accept core-accept])
          "../rackmac-docx/tests/build.rkt")
 
-;; A stand-in for the tab: its text stays empty, as the real, locked buffer%'s does (G5: no mirror).
+;; A stand-in for the tab: its text stays empty, as the real buffer%'s does (G5: no mirror). The
+;; document owns the modified flag and tells the tab when it changes (wave 3, K: modified-changed!).
 (define tab%
   (class object%
     (super-new)
@@ -22,9 +23,9 @@
     (define/public (erase) (set! s ""))
     (define/public (insert str pos) (set! s (string-append (substring s 0 pos) str (substring s pos))))
     (define/public (delete start end) (set! s (string-append (substring s 0 start) (substring s end))))
-    (define/public (set-modified m) (set! modified? m))
+    (define/public (modified-changed!) (set! modified? #t))
     (define/public (get-text) s)
-    (define/public (modified?*) modified?)))
+    (define/public (told-modified?) modified?)))
 
 (define (p id text) (format "<w:p w14:paraId=\"~a\"><w:r><w:t xml:space=\"preserve\">~a</w:t></w:r></w:p>" id text))
 (define (pb id text) (format "<w:p w14:paraId=\"~a\"><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">~a</w:t></w:r></w:p>" id text))
@@ -64,7 +65,7 @@
   (check-equal? (send d get-start-position) 6)
   (check-equal? (send d get-end-position) 6)
   (check-true (send d is-modified?))
-  (check-true (send t modified?*))
+  (check-true (send t told-modified?) "the document told the tab, which turns Save on")
   (check-true (agrees? d t)))
 
 (test-case "Return splits the paragraph, Backspace over the break joins it"

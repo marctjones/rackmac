@@ -9,20 +9,26 @@
          (only-in "../rackmac/text-engine/view.rkt" doc-dispatch! shared-doc-state))
 
 ;; A stand-in tab: what the document asks of its buffer.
+;; As buffer% since wave 3, K: the document owns the modified flag; the tab asks it, and the document
+;; tells the tab when it changes (modified-changed!, which runs 'buffer-modified-changed: Save's state).
 (define stub-tab%
   (class object%
     (super-new)
-    (define modified? #f)
+    (define doc #f)
     (define why #f)
+    (field [told 0])
+    (define/public (attach! d) (set! doc d))
     (define/public (read-only-reason) why)
     (define/public (set-read-only! w) (set! why w))
-    (define/public (set-modified m) (set! modified? m))
-    (define/public (is-modified?) modified?)
+    (define/public (is-modified?) (and doc (send doc is-modified?)))
+    (define/public (modified-changed!) (set! told (add1 told)))
     (define/public (get-path) #f)))
 
 (define (make-doc text [ext "csv"])
   (define tab (new stub-tab%))
-  (values (new table-document% [tab tab] [text text] [extension ext]) tab))
+  (define d (new table-document% [tab tab] [text text] [extension ext]))
+  (send tab attach! d)
+  (values d tab))
 (define (texts d)
   (for/list ([r (in-range (send d nrows))]) (for/list ([c (in-range (send d ncols))]) (send d cell-text r c))))
 
@@ -65,6 +71,7 @@
   (check-equal? (send d cell-text 1 1) "Withheld")
   (check-true (send d is-modified?))
   (check-true (send tab is-modified?) "the tab says so too (Save turns on)")
+  (check-true (> (get-field told tab) 0) "the document told the tab")
   (check-false (send d set-cell-text! 1 1 "Withheld") "an unchanged cell is no edit")
   (check-true (send d can-undo?))
   (send d undo)
