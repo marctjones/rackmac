@@ -23,7 +23,9 @@
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
          (only-in "../rackmac/buffer-api.rkt" replace-range! register-decoration-set! set-buffer-decorations!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac/text-engine/view.rkt" text-view%)
+         (only-in "../rackmac/lang-engines.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
 
 (define dir (make-temporary-file "rackmac-codec~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -210,3 +212,37 @@
   (setting-set! 'author-name "J. Roe")
   (check-equal? (setting-ref 'author-name) "J. Roe")
   (setting-set! 'author-name ""))
+
+;; Markdown's ~~strike~~ is drawn by the engine view as a mark per row (view.rkt's paint-underlines!), so
+;; a struck range that wraps is struck on each of its rows: the pixels, read back from the frame. (The
+;; words-not-tildes half is text-engine-f1-styles-test "~~ strikes its text...".)
+(define (struck-rows-of text)
+  (define p (make-temporary-file "strike-~a.md"))
+  (display-to-file text p #:exists 'truncate)
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (define fr (new frame% [label "strike"]))
+  (define v (new text-view% [parent fr] [doc (send (engine-document-of b) get-shared-doc)] [prose? #t]
+                 [decorated? #t] [fixed-size (cons 320 400)]))
+  (send v set-caret! (string-length (buffer-text b)))      ; the caret away from the first row, so the range is not revealed
+  (define img (send v render-frame 320 400 1.0))
+  (define w 320) (define h 400)
+  (define px (make-bytes (* 4 w h))) (send img get-argb-pixels 0 0 w h px)
+  (define ink (token 'text))
+  (define (ink? x y)
+    (define i (* 4 (+ x (* y w))))
+    (and (= (bytes-ref px (+ i 1)) (send ink red)) (= (bytes-ref px (+ i 2)) (send ink green))
+         (= (bytes-ref px (+ i 3)) (send ink blue))))
+  ;; a row y holds a strike line when 30 ink pixels run side by side there: letters never do
+  (define (long-run? y)
+    (let loop ([x 0] [run 0])
+      (cond [(>= run 30) #t] [(>= x w) #f]
+            [(ink? x y) (loop (add1 x) (add1 run))]
+            [else (loop (add1 x) 0)])))
+  (for/list ([y h] #:when (long-run? y)) y))
+
+(define words (string-join (for/list ([i 60]) "word") " "))
+(test-case "a struck range that wraps is struck on every line it covers"
+  (define rows (struck-rows-of (string-append "~~" words "~~\n")))
+  (check-true (>= (length rows) 2) (format "a line through each of the wrapped rows: ~a" rows))
+  (check-equal? (struck-rows-of (string-append words "\n")) '() "the same words unstruck have no such line"))
