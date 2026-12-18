@@ -276,3 +276,23 @@
   (check-equal? (text v) "x **b* y\n")
   (at! v 3) (key! v 'right)
   (check-equal? (caret v) 4))
+
+;; ---- what an edit leaves for a moment ----------------------------------------------------------------
+
+(test-case "typing a task under a paragraph: the `-` is a setext underline for a moment, and the caret stays"
+  (define v (md-view "Notes\n"))
+  (at! v 6)
+  (type! v "- [ ] Ring")
+  (check-equal? (text v) "Notes\n- [ ] Ring")
+  (check-equal? (caret v) 16))
+
+(test-case "a task line: the caret never stops before the checkbox, nor between it and its space"
+  (define v (md-view "Para\n\n- [ ] task\n"))
+  (at! v 6)
+  (check-equal? (caret v) 12 "put at the line's start: the task's text")
+  (key! v 'left)
+  (check-equal? (caret v) 5 "Left from the text: the line before")
+  (key! v 'right)
+  (check-equal? (caret v) 12 "Right onto the line: the text again")
+  (at! v 8)
+  (check-equal? (caret v) 12 "put before the box: the text"))

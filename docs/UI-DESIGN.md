@@ -351,7 +351,7 @@ styles, paragraph margins and a few snips (§5.3):
 | `---` | a thin `stroke` line drawn by a rule snip | snip with `get-text` `---` |
 | `#tag`, `2026-09-30`, `due 2026-09-30`, `TODO`/`WAITING`/`DONE` in a heading | v0.4: tag in `accent` tinted background; today's date `accent`, overdue `error`, done `success`; keyword bold in the state's color | style runs |
 | YAML front matter | collapsed to one dim line "title · tags" with a disclosure; open shows the block in `mono` | v0.4 fold snip |
-| markup hidden on inactive lines | **not in v0.3**; a v0.4 experiment (`md-hide-markup`) using zero-width snips; the owner decides the default (REPLAN §9) | — |
+| markup hidden | _Changed 2026-12-18:_ in the engine, Formatted hides **all** markup, always: the text shows as in a word processor, bullets and numbers drawn in the margin, quotes as a left rule, code blocks as a box, rules as a line. Editing rules in §5.3, "Hidden markup in Formatted" | engine `hidden-style` text style (zero width) |
 
 _As built (#300, #408, 2026-12-10):_ `rackmac/md-fold.rkt` (Collapse/Expand Section ⌥⌘[ / ⌥⌘]) and `rackmac/md-front-matter.rkt`. A fold is one `source-snip<%>` whose `get-text` is the hidden source and whose count is its length, so positions stay source offsets; the find bar runs the `'reveal-range` hook before it selects a match, which expands a fold the match is in. Front matter opens closed ("▸ title · tags"); open, only its first `---` is a snip ("▾ ---") and a click closes and re-summarizes it. Folds are not saved, are expanded in the Source view, and a block being typed under the caret stays open.
 
@@ -384,7 +384,7 @@ Both edit the same `text%`; the file never changes shape.
 | | **Formatted** (default for notes) | **Markdown Source** |
 |---|---|---|
 | Looks like | a word-processor page: the table above (prose font, centered measure, sized headings, rendered bold/italic, lists and checkboxes, links as link text with the URL de-emphasized) | exactly today's Markdown mode: `mono`, unwrapped-at-window (80-column wrap), headings and inline code colored, every character the same size, no snips, no clickbacks, no centering |
-| Markup | de-emphasized (v0.3); optionally hidden on inactive lines (v0.4 setting, §5.3) | always visible, plain |
+| Markup | hidden, always (engine, 2026-12-18; §5.3 "Hidden markup in Formatted") | always visible, plain |
 | Who wants it | writing and reading notes | fixing a table, pasting a big block of raw Markdown, checking what a colleague will see in another tool, or when something renders unexpectedly |
 
 - **Default.** Formatted for `.md`/`.markdown`; a setting `markdown-default-view` (Formatted / Source). Documents
@@ -402,24 +402,22 @@ Both edit the same `text%`; the file never changes shape.
 - **Remembered per document.** The choice is stored with the document's recents entry (`recents.rktd`: path, last
   view, cursor), so a note you keep in Source stays in Source across sessions; new documents follow the setting;
   untitled documents follow the setting until first saved.
-- **Editing in Formatted view.**
-  - The caret moves over the real characters. With markup de-emphasized (v0.3 default) every character has width,
-    so Left/Right, Home/End, selection and Backspace behave exactly as in Source; nothing is hidden, only small.
-  - With **hidden markup** on (v0.4 setting), the paragraph that holds the caret always shows its markers (as
-    Obsidian's live preview does): entering a paragraph reveals them, leaving it hides them again. Markers in
-    other paragraphs are zero-width snips (§5.3); arrow keys treat a marker as one step, Backspace/Delete at a
-    hidden marker removes the whole marker, and a selection across hidden markers copies the source characters.
+- **Editing in Formatted view.** _Changed 2026-12-18:_ the markup is hidden, and editing follows a word
+  processor's rules: the caret never stops inside hidden markup, Backspace never deletes half a delimiter, Enter
+  continues lists and quotes. The full rule set is §5.3, "Hidden markup in Formatted".
   - **Bold, Italic, Link, Headings, lists** are the same commands in both views (§2.4): they edit the source
     (`**` around the selection or the word at the caret; a `## ` prefix on the line; `- [ ] ` on the line) and the
     region restyle renders the result at once. Toggling again removes the markup. In Source view the same keys
     insert the same characters; they simply stay plain.
   - **Checkboxes** in Formatted view are snips: click toggles, ⇧⌘U toggles at the caret; in Source view they are
     the characters `[ ]` / `[x]` and ⇧⌘U still edits them.
-  - **Links**: Formatted shows the text in `accent` with the `(url)` small; ⌘-click follows in both views; ⌘K
-    inserts or edits the link either way. Pasting a URL onto a selection wraps it as a link (both views).
-- **Copy and paste.** Copy always yields the source Markdown (the `copy` command reads `document-text`, §5.3), so
-  a colleague receives readable Markdown and pasting back into a note re-renders. Copy as Rich Text (v0.4) is the
-  explicit way to hand Word formatted text.
+  - **Links**: Formatted shows only the text, in `accent`, underlined; ⌘-click follows in both views. ⌘K in
+    Formatted asks for the address (as Word does); in Source it wraps the selection with the caret in the URL. Pasting a URL onto a selection wraps it as a link (both views).
+- **Copy and paste.** _Changed 2026-12-18:_ in Formatted, Copy puts what shows on the system clipboard (a mail or
+  Word document receives the words, not `**`), and Rackmac keeps the Markdown of the copy: pasting into a note
+  while the clipboard still holds that text pastes the Markdown, so the formatting comes along (spans cut by the
+  selection are closed again; a selection of several lines takes its first line's `- ` or `> `). In Source, Copy
+  yields the source. Copy as Rich Text (v0.4) is the explicit way to hand Word formatted text.
 - **Switching** is a full restyle of the document (clear to Standard, then either render or the source coloring),
   inside one edit sequence so it paints once; cursor and scroll position are kept; nothing enters undo. A 5,000-line
   note switches in well under a second (acceptance in `md-view-toggle`).
@@ -892,7 +890,7 @@ marked **verify** could not be run in this session and are the first things the 
 
 | Limit | Consequence | Design response |
 |---|---|---|
-| No invisible or zero-size text style | markup cannot be hidden by styling; `set-size-add`'s floor is 1 pt and still occupies width | v0.3 de-emphasizes markup (`text-2`, 0.8×); hiding is a v0.4 experiment with zero-width snips whose `get-text` is the characters, on inactive lines only |
+| No invisible or zero-size text style | markup cannot be hidden by styling; `set-size-add`'s floor is 1 pt and still occupies width | v0.3 de-emphasized markup (`text-2`, 0.8×). The engine has a zero-width text style, and Formatted hides all markup (below) |
 | No strikethrough in `style-delta%` or `font%` | done/cancelled tasks cannot be struck by a style | done tasks go `text-2`; cancelled ones are drawn through by the checkbox snip's paragraph decoration (or shown as `text-disabled`) |
 | No per-paragraph spacing before/after | headings cannot get "space above" | larger size and bold carry the hierarchy; a setting adds a blank line on Enter after a heading |
 | One caret per `text%` | two panes on one note share the cursor (#243) | panes (v0.6) save and restore the selection per pane |
@@ -929,6 +927,47 @@ callback asks the parser for the enclosing block range (a fenced block or list c
 styles to "Standard" in that range only, re-applies spans, paragraph margins and clickbacks there, and leaves the
 rest alone. Full restyles happen on open, on Language change and on zoom. Find highlights are applied by the find
 row after the restyle (hook order), so they persist.
+
+#### Hidden markup in Formatted (engine, 2026-12-18)
+
+The text on disk stays plain Markdown; Formatted hides every delimiter and prefix, always (not only on inactive
+lines: a word processor never shows them). Source (⌥⌘U) shows everything.
+
+**What is hidden, what is drawn.** Emphasis, strong, strikethrough and code-span delimiters; ATX `#`s and a closing
+sequence; a setext heading's underline row; a link's `[`, `](url)` and a reference's `][ref]` (the text shows in
+`accent`, underlined; hover, ⌘-click and ⌘K as §2.2.1); autolink `<>`; a wiki link's `[[`, `]]` and `Target|`;
+escapes' `\`; HTML comments; reference definitions. A quote's `>` becomes an indent and a 2 px left rule per level;
+a bullet becomes •, ◦, ▪ by level in the margin, an ordered marker its number as written; a task marker stays a
+checkbox; fence lines are hidden and the block drawn as a code box (indented code too); `---` a 1 px line. Front
+matter folds as before. Tables are left as they were (mono, every pipe shown): a grid needs a layout the engine
+does not have yet. Mechanism: `hidden-style` (`view-kinds.rkt`), a text style of zero width carried by the
+incremental style runs (`md-engine-styles.rkt` `hidden-spans`); margin drawings are `line-layout/painted`.
+
+**Editing rules** (`caret-stops.rkt`, `md-engine-edit.rkt`, the view's planner hook):
+
+- **The caret** never stops strictly inside hidden markup: arrows, ⌥-arrows, Home/End, Up/Down, clicks and drags.
+  Arriving at hidden text it stops before it, except at a line's start, where it stops after the line's whole
+  prefix (`## `, `> - `, a task's checkbox and its space): text typed there joins the block. Skip lines (a fence,
+  a setext underline, a rule, a comment block, a reference definition) are passed over whole.
+- **Typing at a boundary** goes inside the span the caret is in by the rule above: at the end of a bold word,
+  before its `**`, so typing continues bold; a space typed at a styled word's edge goes outside the delimiters
+  (so the next word is plain). Typing `**` literally becomes formatting once it is closed, as in Source.
+- **Backspace and Delete** delete one visible character, never part of a delimiter; a span whose last visible
+  character goes is removed whole, delimiters included. Backspace just after a line's prefix removes its
+  innermost piece (`> - [ ] task` → `> - task` → `> task` → `task`); a rule goes whole; next to a fence or a
+  setext underline the caret moves without deleting. A deleted line break takes the next line's prefix.
+- **A selection** deleted, cut or typed over takes only what shows; spans keep their markup when typed over
+  (typing over a bold word types bold). The result is always valid Markdown.
+- **Enter**: at the end of a list item a new item; on an empty item the list ends; in a quote the new line stays in
+  the quote and Enter on an empty quote line ends it; at a heading's text start an empty paragraph goes above, in
+  its middle the heading splits in two, at its end a plain paragraph follows.
+- **Format commands** (⌘B, ⌘I, headings, lists) work as before. **⌘K** asks for the address: on a link it changes
+  it (empty removes the link, keeping the text); with a selection it wraps it; at a caret the address is the text.
+- **Undo** is one step per action (a planned deletion or insertion is one transaction).
+- **Find** matches what shows (`bold text` across `**bold** text`; a hidden URL is not searched); **Replace** goes
+  through the same planner as typing over a selection, so the markup stays valid; Replace All is one undo step.
+- **Copy** gives the clipboard what shows and keeps the Markdown for Paste into a note (§2.2.1).
+- **Spelling** sets aside words that start in hidden markup.
 
 ### 5.4 Headless testing
 
