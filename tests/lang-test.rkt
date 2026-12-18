@@ -5,7 +5,8 @@
 (require rackunit racket/class racket/file racket/port racket/string racket/list racket/runtime-path
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/commands.rkt"
          "../rackmac/editor.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt"
-         "../rackmac/owner.rkt")
+         "../rackmac/owner.rkt"
+         (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name))
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
@@ -195,6 +196,36 @@
     (write-init! "#lang racket/base\n(require (file \"" spelling "\"))\n(define lt-evil 1)\n")
     (when (or (not (equal? spelling upper)) (file-exists? upper))    ; skip the case test on case-sensitive disks
       (check-regexp-match #rx"private core module editor.rkt" (reload!) spelling))))
+
+(test-case "inside Rackmac.app the check reads raco exe's embedded names, with the same message"
+  ;; In the bundle there are no files: rackmac/editor.rkt is the embedded module
+  ;; '|#%embedded:rackmac/editor:| (BUNDLE's probe of a built app, 2026-12-18), and every
+  ;; spelling of the requirement resolves to that name. The prefix is the bundle's, set here.
+  (define prefix "#%embedded:rackmac/")
+  (parameterize ([embedded-prefix prefix])
+    (define (cn s) (core-name (string->symbol (string-append "#%embedded:" s ":"))))
+    (check-equal? (cn "rackmac/editor") "editor.rkt")
+    (check-equal? (cn "rackmac/api") "api.rkt")
+    (check-equal? (cn "rackmac/lang/reader") "lang/reader.rkt")
+    (check-equal? (cn "rackmac/ext/tags") "ext/tags.rkt")
+    (check-equal? (cn "rackmac/text-engine/document") "text-engine/document.rkt")
+    (check-false (cn "rackmac-text/main") "another package is not the core")
+    (check-false (cn "racket/list"))
+    (check-equal? (core-name (list (string->symbol (string-append prefix "api:")) 'reader)) "api.rkt"
+                  "a submodule has its module's name")
+    (for ([private '("editor" "commands" "text-engine/document")])
+      (clean!)
+      (write-init! "#lang racket/base\n(require (quote |" prefix private ":|))\n(define-command (lt-embedded) (void))\n")
+      (check-regexp-match (regexp (string-append "^require: extensions may only use rackmac/api, not the private core module "
+                                                 (regexp-quote private) "[.]rkt$"))
+                          (let ([echo (reload!)]) (cadr (regexp-match #rx"failed: (.*)$" echo)))
+                          private)
+      (check-false (find-command 'lt-embedded)))
+    (for ([allowed '("api" "lang/rackmac" "ext/tags")])
+      (clean!)
+      (write-init! "#lang racket/base\n(require (quote |" prefix allowed ":|))\n")
+      (check-false (regexp-match? #rx"private core module" (or (reload!) "")) allowed)))
+  (check-false (core-name '|#%embedded:rackmac/editor:|) "a checkout has no embedded names"))
 
 (test-case "a raising #:when is reported, and the command stays enabled"
   (define reported #f)
