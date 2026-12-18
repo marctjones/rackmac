@@ -383,13 +383,42 @@
                 '("H" "H\n- [ ] " "H\n- [ ] t" "H\n- [ ] t\n```\n" "H\n- [ ] t\n```\nc" "H\n- [ ] t\n```\nc\n```\n")
                 "a line break takes the next prefix and checkbox; a fence goes whole"))
 
+;; For each position of str, #f when hidden, 'blank for a space or line break, else the inline kinds
+;; around it (and 'code in a code block), sorted.
+(define (char-kinds str)
+  (define doc (md:parse-document str #:extensions md:all-extensions))
+  (define v (make-vector (string-length str) '()))
+  (for ([sp (in-list (hidden-spans doc 0 (string-length str)))])
+    (for ([i (in-range (vector-ref sp 0) (vector-ref sp 1))])
+      (unless (char=? (string-ref str i) #\newline) (vector-set! v i #f))))
+  (define (mark! a b k) (for ([i (in-range a (min b (string-length str)))] #:when (vector-ref v i)) (vector-set! v i (cons k (vector-ref v i)))))
+  (define (wi x)
+    (define k (cond [(md:emph? x) 'emph] [(md:strong? x) 'strong] [(md:strike? x) 'strike] [(md:link? x) 'link]
+                    [(md:code-span? x) 'code] [else #f]))
+    (when k (mark! (md:inline-start x) (md:inline-end x) k))
+    (for-each wi (cond [(md:emph? x) (md:emph-children x)] [(md:strong? x) (md:strong-children x)]
+                       [(md:strike? x) (md:strike-children x)] [(md:link? x) (md:link-children x)] [else '()])))
+  (define (wb b)
+    (cond [(or (md:paragraph? b) (md:heading? b)) (for-each wi (md:block-inlines b))]
+          [(md:code-block? b) (mark! (md:block-start b) (md:block-end b) 'code)]
+          [(md:document? b) (for-each wb (md:document-children b))]
+          [(md:block-quote? b) (for-each wb (md:block-quote-children b))]
+          [(md:list-block? b) (for-each wb (md:list-block-children b))]
+          [(md:list-item? b) (for-each wb (md:list-item-children b))]))
+  (wb doc)
+  ;; a space shows no formatting (one moved out of a span's delimiters is unchanged to the eye)
+  (for/vector ([k (in-vector v)] [c (in-string str)]) (and k (if (char-whitespace? c) 'blank (sort k symbol<?)))))
+
 ;; Every selection of a few inline lines, deleted or typed over: what shows afterwards is what showed,
 ;; less the visible characters selected, with the typed text where the first of them was. Markup left
 ;; invalid (`** word**`, a stray `\`) would show its characters and fail this.
 (test-case "every selection: what shows is what showed, less what was selected"
   (define fixtures
     '("x **bold word** y\n" "**ab** _cd_ e\n" "a ***bold it*** b\n" "x \\*y z\n" "p [link text](u) q\n"
-      "a ~~gone now~~ b\n" "**a b** _c d_\n"))
+      "a ~~gone now~~ b\n" "**a b** _c d_\n"
+      ;; the review's (HM2-review.md)
+      "x **a** **b** y\n" "*a* _b_ *c*\n" "~~a~~ ~~b~~\n" "2*3 _c_ d\n" "Revenue - 2026\n" "x 1. y\n"
+      "see [l](u) next\n" "## T ##\nnext\n" "line  \nnext\n"))
   (define (visible-flags str)
     (define doc (md:parse-document str #:extensions md:all-extensions))
     (define hid (make-vector (string-length str) #f))
@@ -397,7 +426,10 @@
       (for ([i (in-range (vector-ref v 0) (vector-ref v 1))]) (vector-set! hid i #t)))
     hid)
   (for* ([str (in-list fixtures)]
-         [typed (in-list '("" "Q"))]
+         ;; a heading's text drops its edge spaces, and spaces before a line break are part of it
+         ;; (Markdown's rules): no " Q " there
+         [typed (in-list (cond [(regexp-match? #rx"\n." str) '("" "Q")]
+                               [else '("" "Q" " Q " "Q\n\nR")]))]
          [from (in-range 0 (sub1 (string-length str)))]
          [to (in-range (add1 from) (string-length str))])
     ;; as the view's delete-selection! and insert-string! do, on a shared document without a view
@@ -414,7 +446,18 @@
     (doc-dispatch! d (make-transaction (shared-doc-state d) #:changes (car plan) #:selection (selection-cursor (cdr plan))))
     (define new (text->string (editor-state-text (shared-doc-state d))))
     (check-equal? (shown new) (string-append (list->string before) typed (list->string after))
-                  (format "~s [~a, ~a) ~s -> ~s" str a b typed new)))))
+                  (format "~s [~a, ~a) ~s -> ~s" str a b typed new))
+    ;; and each character not selected keeps its formatting
+    (define old-k (char-kinds str)) (define new-k (char-kinds new))
+    (define new-vis (for/list ([i (in-range (string-length new))] #:when (vector-ref new-k i)) i))
+    (define old-before (for/list ([i (in-range 0 a)] #:unless (vector-ref hid i)) i))
+    (define old-after (for/list ([i (in-range b (string-length str))] #:unless (vector-ref hid i)) i))
+    (when (= (length new-vis) (+ (length old-before) (string-length typed) (length old-after)))
+      (check-equal? (map (lambda (i) (vector-ref new-k i))
+                         (append (take new-vis (length old-before)) (take-right new-vis (length old-after))))
+                    (map (lambda (i) (vector-ref old-k i)) (append old-before old-after))
+                    (format "formatting: ~s [~a, ~a) ~s -> ~s" str a b typed new))))))
+
 
 ;; ---- Copy and Paste: outside text stays text, own copies are balanced Markdown ----------------------
 
@@ -550,3 +593,90 @@
   (check-equal? (copied 13 21) "```py\nwo\n```\nb\n" "out of the code: the fence is opened")
   (check-equal? (copied 8 15) "```py\none\ntwo\n```\n" "lines of code: a code block")
   (check-equal? (copied 9 11) "ne\n" "a piece of one line: text"))
+
+;; ---- the review of 2026-12-18 (HM2-review.md): edits that left the note showing wrongly --------------
+
+(define (deleted str from to) (define v (md-view str)) (send v set-selection! from to) (key! v #\backspace) (text v))
+
+(test-case "two spans of a kind left touching become one, not literal delimiters"
+  (check-equal? (deleted "x **a** **b** y\n" 7 8) "x **ab** y\n")
+  (check-equal? (deleted "*a* *b*\n" 3 4) "*ab*\n")
+  (check-equal? (deleted "_a_ _b_\n" 3 4) "_ab_\n")
+  (check-equal? (deleted "~~a~~ ~~b~~\n" 5 6) "~~ab~~\n")
+  (check-equal? (deleted "***a*** ***b***\n" 7 8) "***ab***\n" "nested: both levels join")
+  (check-equal? (deleted "x **a** and **b** y\n" 7 12) "x **ab** y\n" "the text between deleted"))
+
+(test-case "a selection holding part of a code block keeps its fences"
+  ;; a0 \n1 ```2-4 \n5 c6 o7 d8 e9 \n10 ```11-13 \n14 b15 ' '16 m17
+  (define src "a\n```\ncode\n```\nb more\n\nnext\n")
+  (check-equal? (deleted src 1 8) "a\n```\nde\n```\nb more\n\nnext\n" "from before the block into it")
+  (check-equal? (deleted src 8 17) "a\n```\nco\n```\nmore\n\nnext\n" "from inside the block past it")
+  (check-equal? (deleted src 0 21) "\n\nnext\n" "the whole block selected: it goes"))
+
+(test-case "Rackmac's own block copy pasted mid-line starts its blocks on their own lines"
+  (with-clipboard
+   (lambda (clip other-app!)
+     ;; ```0-2 \n3 code4-7 \n8 more9-12 \n13 ```14-16 \n17 \n18 para19-22
+     (define v (md-view "```\ncode\nmore\n```\n\npara\n"))
+     (send v set-selection! 4 10) (send v copy!)          ; "code\nm", copied as a code block
+     (at! v 21) (send v paste!)                           ; pa|ra
+     (check-equal? (text v) "```\ncode\nmore\n```\n\npa\n```\ncode\nm\n```\nra\n")
+     (define w (md-view "# Head\nmore\n\nxx\n"))
+     (send w set-selection! 2 9) (send w copy!)           ; "Head\nmo", copied with its `# `
+     (at! w 15) (send w paste!)                           ; after "xx": the first line joins it
+     (check-equal? (text w) "# Head\nmore\n\nxxHead\nmo\n"))))
+
+(test-case "Option-Delete and Option-Backspace go by the words that show"
+  (define v (md-view "see [link](http://u) next\n"))
+  (at! v 9) (key! v #\rubout #:by 'word)
+  (check-equal? (text v) "see [link](http://u)\n")
+  (define w (md-view "x ![pic](p.png)\n"))
+  (at! w 15) (key! w #\backspace #:by 'word)
+  (check-equal? (text w) "x \n"))
+
+(test-case "pasted text: a line break or an edge space goes outside the span"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define (pasted str from to what)
+       (define v (md-view str)) (send v set-selection! from to) (other-app! what) (send v paste!) (text v))
+     (check-equal? (pasted "x **bold** y\n" 4 8 "hello world\n") "x **hello world**\n y\n")
+     (check-equal? (pasted "x **bold** y\n" 8 8 "word ") "x **boldword**  y\n")
+     (check-equal? (pasted "x **bold** y\n" 4 4 " new") "x  **newbold** y\n")
+     (check-equal? (pasted "p [link text](u) q\n" 3 12 "a\n\nb") "p a\n\nb q\n" "a paragraph break: not in the link")
+     (check-equal? (pasted "x **bold** y\n" 5 7 "Q\n\nR") "x **bQ**\n\n**Rd** y\n" "split at the paragraph break"))))
+
+(test-case "a pasted URL is pasted as it is, so it stays a link"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "x y\n"))
+     (at! v 2) (other-app! "see https://x.y/a_b#sec and www.x.y/c_d now") (send v paste!)
+     (check-equal? (text v) "x see https://x.y/a_b#sec and www.x.y/c_d nowy\n")
+     (check-equal? (formatting (text v)) '(struct:link struct:link)))))
+
+(test-case "deleting a line's first word never turns the line into a block"
+  (check-equal? (shown (deleted "Revenue - 2026\n" 0 8)) "- 2026\n")
+  (check-equal? (formatting (deleted "Revenue - 2026\n" 0 8)) '())
+  (check-equal? (formatting (deleted "x 1. y\n" 0 2)) '())
+  (check-equal? (formatting (deleted "x # y\n" 0 2)) '())
+  (check-equal? (formatting (deleted "- a - b\n" 2 4)) '(struct:list-block struct:list-item) "in a bullet: still one bullet")
+  (check-equal? (deleted "x\tcode\n" 0 1) "\u00A0\u00A0\u00A0\u00A0code\n" "a tab at the start: not a code block")
+  (check-equal? (formatting (deleted "**a**\tb\n" 2 3)) '())
+  (define v (md-view "x - y\n"))
+  (at! v 1) (key! v #\backspace)
+  (check-equal? (formatting (text v)) '() "Backspace too"))
+
+(test-case "`_` turned to `*` never pairs with a literal `*`"
+  (define new (deleted "2*3 _c_ d\n" 3 4))
+  (check-equal? (shown new) "2*3c d\n")
+  (check-equal? (formatting new) '(struct:emph)))
+
+(test-case "joining lines drops a heading's closing ##, a hard break's spaces"
+  (check-equal? (shown (deleted "## T ##\nnext\n" 7 8)) "Tnext\n")
+  (check-equal? (shown (deleted "line  \nnext\n" 6 7)) "linenext\n"))
+
+(test-case "text pasted after a line's leading spaces is escaped as at the line's start"
+  (with-clipboard
+   (lambda (clip other-app!)
+     (define v (md-view "  y\n"))
+     (at! v 2) (other-app! "- x ") (send v paste!)
+     (check-equal? (formatting (text v)) '()))))

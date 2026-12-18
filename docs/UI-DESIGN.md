@@ -965,7 +965,20 @@ incremental style runs (`md-engine-styles.rkt` `hidden-spans`); margin drawings 
 - **A space at a span's edge moves outside its markers** (_2026-12-18_). Bold, italic or strikethrough text
   cannot begin or end with a space (`** word**` would show its stars), so a space that a deletion leaves at a
   span's edge moves just outside it (` **word**`). What shows does not change, and the caret stays on the same
-  side of the space.
+  side of the space. The same holds for a space or line break typed or pasted at a span's edge, and a paragraph
+  break pasted inside a span splits it in two (`**bQ**`, blank line, `**Rd**`).
+- **Two spans of a kind that meet become one** (_2026-12-18_): deleting the space in `**a** **b**` gives one bold
+  word `**ab**`, never `**a****b**`, whose stars would show.
+- **A line's start never turns into a block it was not** (_2026-12-18_): deleting "Revenue " from
+  "Revenue - 2026" does not make a bullet, nor `x 1. y` less `x ` a numbered item; what would begin one is
+  escaped as pasted text is, and an indent of four columns left at a line's start becomes no-break spaces.
+- **A code block partly selected keeps its fences** (_2026-12-18_), and the line breaks around them: deleting from
+  a paragraph into a code block deletes the code selected, not the opening fence (without it the rest of the note
+  would be code). Selecting the whole block deletes it.
+- **Joining lines** also drops what is hidden at the first line's end: a heading's closing `##`, a hard break's
+  spaces or `\`. A hard break left with no text after it goes too.
+- **Option-Delete and Option-Backspace** delete by the words that show, passing over hidden markup: next to a link
+  they delete the next word, never part of `](address)`.
 - **A `_` span touching a letter becomes `*`** (_2026-12-18_). Underscores cannot mark emphasis next to a letter
   or digit (`_c_e` shows its underscores), so when an edit leaves a `_` span touching one, its markers become `*`,
   which can. What shows does not change.
@@ -981,13 +994,18 @@ incremental style runs (`md-engine-styles.rkt` `hidden-spans`); margin drawings 
   is balanced: spans the selection cuts are closed again, and a code fence it cuts is opened or closed again. It is
   used only while the clipboard still holds that copy: once anything else is copied, even the same words from
   another app, Paste is plain. Rackmac's own Markdown pasted into a span of its kind merges with it (bold into bold).
+  Pasted inside a line, its first line joins the line, so a heading's `# ` or a quote's `> ` it carries goes (as
+  Word's first pasted paragraph takes the paragraph it lands in), and a code block it begins or ends with goes on
+  lines of its own.
 - **Paste from another app appears exactly as pasted** (the owner's decision, 2026-12-18, as Word keeps pasted
   text as text): characters that would turn into formatting are escaped (`*`, `_`, a backtick, `~`, `[`, `]`, `<`,
-  `|`, `#`, `\`, an entity's `&`, and at a line's start `>`, `-`, `+`, `=`, `1.`). Into a code block or code span,
-  and in Source, the text goes in as it is. Three choices made with it are **for the owner to confirm**: an indent
-  of four columns or a tab (which would make a code block) arrives as no-break spaces; dates and web addresses in
-  pasted text are still recognized (they come from plain text, not markup characters); and a copy from a
-  Markdown note's Source view counts as Rackmac's own Markdown.
+  `|`, `\`, an entity's `&`, and `#` anywhere, so a pasted `#tag` is not a tag; at a line's start, or after only
+  spaces, a quote's `>`, a bullet's `-` or `+`, a heading's `#`, a numbered item's `.`, a rule, an underline, a
+  fence). Into a code block or code span, and in Source, the text goes in as it is. Decided with it (the owner,
+  2026-12-18): an indent of four columns or a tab (which would make a code block) arrives as no-break spaces;
+  dates and web addresses are still recognized, so a web address is pasted as it is (`https://x.y/a_b#sec`,
+  never `a\_b`); `#` is escaped anywhere; and a copy from a Markdown note's Source view counts as Rackmac's own
+  Markdown.
 - **Spelling** sets aside words that start in hidden markup.
 
 ### 5.4 Headless testing

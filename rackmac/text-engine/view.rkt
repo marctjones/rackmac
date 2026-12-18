@@ -230,6 +230,28 @@
      (let* ([p (let skip ([p pos]) (if (and (> p 0) (not (word-char? (ch (sub1 p))))) (skip (sub1 p)) p))])
        (let word ([p p]) (if (and (> p 0) (word-char? (ch (sub1 p)))) (word (sub1 p)) p)))]))
 
+;; As word-boundary, over what shows: hidden markup (a link's `](url)`, a bold word's `**`) is passed
+;; over as if it were not there, so Option-Delete deletes the next word that shows, never markup alone.
+(define (visible-word-boundary s pos dir)
+  (define t (editor-state-text s))
+  (define len (text-length t))
+  (define (ch p) (text-char-ref t p))
+  (cond
+    [(> dir 0)
+     (let* ([p (let skip ([p pos]) (if (and (< p len) (or (hidden-at s p) (not (word-char? (ch p))))) (skip (add1 p)) p))])
+       (let word ([p p] [end p])
+         (cond [(>= p len) end]
+               [(hidden-at s p) (word (add1 p) end)]
+               [(word-char? (ch p)) (word (add1 p) (add1 p))]
+               [else end])))]
+    [else
+     (let* ([p (let skip ([p pos]) (if (and (> p 0) (or (hidden-at s (sub1 p)) (not (word-char? (ch (sub1 p)))))) (skip (sub1 p)) p))])
+       (let word ([p p] [start p])
+         (cond [(<= p 0) start]
+               [(hidden-at s (sub1 p)) (word (sub1 p) start)]
+               [(word-char? (ch (sub1 p))) (word (sub1 p) (sub1 p))]
+               [else start])))]))
+
 ;; The word around pos, for a double click: (values from to); a run of non-word characters when
 ;; pos is not in a word.
 (define (word-around t pos)
@@ -1196,7 +1218,7 @@
              [(> c 0)
               (case by
                 ;; to the line's text start: after its hidden prefix (`## `, `- `), as Home goes
-                [(word line) (define p (if (eq? by 'word) (word-boundary t c -1) (stop (line-start c) 1)))
+                [(word line) (define p (if (eq? by 'word) (visible-word-boundary s c -1) (stop (line-start c) 1)))
                              (when (< p c) (delete-range! p c))]
                 [else
                  (define q (move-char L c -1))       ; a fold goes whole
@@ -1214,7 +1236,7 @@
              [(selected?) (delete-selection!)]
              [(< c len)
               (cond
-                [(eq? by 'word) (define p (word-boundary t c 1)) (when (> p c) (delete-range! c p))]
+                [(eq? by 'word) (define p (visible-word-boundary s c 1)) (when (> p c) (delete-range! c p))]
                 [else
                  (define q (move-char L c 1))
                  (cond

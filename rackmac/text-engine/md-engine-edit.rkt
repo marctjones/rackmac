@@ -148,7 +148,8 @@
   (define (ch p) (text-char-ref t p))
   (define nodes (styled-inlines doc from to))
   ;; what is hidden there, read once from the parse (not a decoration lookup per character)
-  (define lo (text-line->offset t (text-offset->line t (apply min from (map md:inline-start nodes)))))
+  ;; (from the line before: its hard break may go, below)
+  (define lo (text-line->offset t (max 1 (sub1 (text-offset->line t (apply min from (map md:inline-start nodes)))))))
   (define hi (text-line-end t (text-offset->line t (min len (apply max to (map md:inline-end nodes))))))
   (define spans (list->vector (hidden-spans doc lo hi)))
   (define (span-at p)                         ; the hidden span over p, or #f
@@ -169,9 +170,19 @@
        (define ls (text-line->offset t ln)) (define le (text-line-end t ln))
        (when (or (and (<= from ls) (> to le)) (and (< from ls) (>= to le))) (hash-set! del p #t))]
       [else (void)]))
+  ;; a fenced code block the selection holds only part of keeps its fence lines and the line breaks
+  ;; around them: without its opening or closing fence the rest of the note would be code
+  (define keep (fence-keep doc t from to))
+  (define (unkeep!) (for ([p (in-list keep)]) (hash-remove! del p)))
+  (unkeep!)
   ;; a deleted line break takes the next line's prefix (the lines join); a line deleted from its
   ;; start through its break takes its own
   (for ([p (in-range from (min to len))] #:when (and (char=? (ch p) #\newline) (hash-ref del p #f)))
+    ;; what is hidden at the joined line's end goes too: a heading's closing `##`, a hard break's spaces
+    (let ([h (and (> p 0) (span-at (sub1 p)))])
+      (when (and h (eq? (vector-ref h 2) 'inline) (= (vector-ref h 1) p)
+                 (regexp-match? #px"^[ \t]*#*[ \t]*$" (text-ref-string t (vector-ref h 0) p)))
+        (del! (vector-ref h 0) p)))
     (define next (add1 p))
     (when (< next len)
       (define pe (prefix-end s doc t next))
@@ -184,6 +195,24 @@
     (when (and (= from ls) (< ls len))
       (define le (text-line-end t (text-offset->line t ls)))
       (when (and (< le to) (hash-ref del le #f)) (del! ls (prefix-end s doc t ls)))))
+  ;; a line whose text is all deleted loses its hard break, and the line before it the one at its
+  ;; end: a hard break with no text after it is none, and its spaces or `\` would show
+  (define (hard-break-at le)                 ; the hidden hard break ending at le: its start, or #f
+    (define h (and (> le 0) (span-at (sub1 le))))
+    (and h (eq? (vector-ref h 2) 'inline) (= (vector-ref h 1) le)
+         (regexp-match? #px"^(?:[ \t]+|\\\\)$" (text-ref-string t (vector-ref h 0) le))
+         (vector-ref h 0)))
+  (define at0 (if (positive? (hash-count del)) (apply min (hash-keys del)) from))   ; where typed text goes
+  (for ([ln (in-range (text-offset->line t from) (add1 (text-offset->line t (min to len))))])
+    (define ls (text-line->offset t ln)) (define le (text-line-end t ln))
+    (define own (hard-break-at le))
+    (when (and (> le ls)
+               (not (and typed (positive? (string-length typed)) (<= ls at0 le)))   ; typed into: not empty
+               (for/and ([p (in-range ls (or own le))]) (or (hash-ref del p #f) (span-at p))))
+      (when own (del! own le))
+      (define before (and (> ls 0) (hard-break-at (sub1 ls))))
+      (when (and before (not (hash-ref del (sub1 ls) #f))) (del! before (sub1 ls)))))
+  (unkeep!)
   ;; an escaped character's hidden backslash goes with it (and a hard break's with its line break)
   (for ([p (in-list (hash-keys del))])
     (when (and (> p 0) (not (span-at p)) (span-at (sub1 p)) (char=? (ch (sub1 p)) #\\))
@@ -191,7 +220,9 @@
   ;; where typed text goes: the first deleted position, else from
   (define at (if (positive? (hash-count del)) (apply min (hash-keys del)) from))
   (define typing? (and typed (positive? (string-length typed))))
-  (define (holds-typed? x) (and typing? (< (md:inline-start x) at (md:inline-end x))))
+  ;; a paragraph break typed into a span splits the span (below); an emptied span never keeps one
+  (define split? (and typing? (regexp-match? #px"\n[ \t]*\n" typed)))
+  (define (holds-typed? x) (and typing? (not split?) (< (md:inline-start x) at (md:inline-end x))))
   ;; a span whose visible characters are all deleted goes whole, its delimiters too (one pass: an
   ;; inner span's visible characters are its outer span's, so no deletion here changes another's test)
   (for ([x (in-list nodes)] #:unless (holds-typed? x))
@@ -200,39 +231,53 @@
     (when (and (pair? visible) (andmap (lambda (p) (hash-ref del p #f)) visible))
       (del! a b)))
   ;; spaces at a surviving span's edges move out of its delimiters, innermost span first, so a space
-  ;; moved out of an inner span is seen at its outer span's edge and moves on
-  (define ins (make-hasheqv))                ; position -> list of moved spaces' old positions
-  (define moved (make-hasheqv))              ; old position of a moved space -> #t
+  ;; moved out of an inner span is seen at its outer span's edge and moves on. The typed text's
+  ;; characters are units too: a typed space or line break at an edge moves out as well.
+  ;; A unit's key: an old position, or (tkey i) for the typed text's character i.
+  (define (tkey i) (- -1 i))
+  (define (uch q) (if (< q 0) (string-ref typed (- -1 q)) (ch q)))
+  (define ins (make-hasheqv))                ; position -> list of moved units' keys
+  (define moved (make-hasheqv))              ; key of a moved unit -> #t
+  (define typed-out (make-hasheqv))          ; index of a typed character moved out -> #t
   (define (blank? c) (or (char=? c #\space) (char=? c #\tab)))
+  (define (typed-blank? c) (or (blank? c) (char=? c #\newline)))
+  (define (size x) (- (md:inline-end x) (md:inline-start x)))
   (define edged
     (sort (filter (lambda (x) (and (or (md:emph? x) (md:strong? x) (md:strike? x))
                                    (not (hash-ref del (md:inline-start x) #f))))
                   nodes)
-          < #:key (lambda (x) (- (md:inline-end x) (md:inline-start x)))))
+          < #:key size))
   (for ([x (in-list edged)])
     (define a (md:inline-start x)) (define b (md:inline-end x))
     (define-values (open close) (node-delimiters t x))
     (define cs (+ a (string-length open))) (define ce (- b (string-length close)))
-    ;; what shows of the content, in order: (cons 'moved q) a space moved to here, (cons 'char p) a
-    ;; surviving visible character, 'typed the typed text
+    ;; what shows of the content, in order: (cons 'moved q) a unit moved to here, (cons 'typed i) a
+    ;; typed character, (cons 'char p) a surviving visible character
     (define units
       (for*/list ([p (in-range cs (add1 ce))]
                   [u (in-list (append (map (lambda (q) (cons 'moved q)) (hash-ref ins p '()))
-                                      (if (and typing? (= p at)) '(typed) '())
+                                      (cond [(not (and typing? (= p at))) '()]
+                                            [split? '((fixed . #f))]      ; the split text: never at an edge
+                                            [else (for/list ([i (in-range (string-length typed))] #:unless (hash-ref typed-out i #f))
+                                                    (cons 'typed i))])
                                       (if (and (< p ce) (not (hash-ref del p #f)) (not (span-at p)))
                                           (list (cons 'char p))
                                           '())))])
         (cons p u)))
     (define (blank-unit? pu)
       (define u (cdr pu))
-      (and (pair? u) (blank? (ch (cdr u)))))
+      (case (car u)
+        [(typed) (typed-blank? (string-ref typed (cdr u)))]
+        [(moved) (if (< (cdr u) 0) (typed-blank? (uch (cdr u))) (blank? (uch (cdr u))))]
+        [(fixed) #f]
+        [else (blank? (ch (cdr u)))]))
     (define (take-blanks l) (let loop ([l l] [acc '()]) (if (and (pair? l) (blank-unit? (car l))) (loop (cdr l) (cons (car l) acc)) (reverse acc))))
-    (define (unmove! pu)                       ; take a unit out of where it is now
+    (define (unmove! pu)                       ; take a unit out of where it is now: its key
       (define u (cdr pu))
-      (if (eq? (car u) 'moved)
-          (hash-set! ins (car pu) (remv (cdr u) (hash-ref ins (car pu) '())))
-          (hash-set! del (cdr u) #t))
-      (cdr u))
+      (case (car u)
+        [(moved) (hash-set! ins (car pu) (remv (cdr u) (hash-ref ins (car pu) '()))) (cdr u)]
+        [(typed) (hash-set! typed-out (cdr u) #t) (tkey (cdr u))]
+        [else (hash-set! del (cdr u) #t) (cdr u)]))
     (cond
       [(null? units) (void)]
       [(andmap blank-unit? units)
@@ -249,13 +294,105 @@
          (define qs (reverse (map unmove! trail)))
          (for ([q (in-list qs)]) (hash-set! moved q #t))
          (hash-set! ins b (append qs (hash-ref ins b '()))))]))
+  (define extra (make-hasheqv))              ; position -> a string put before it (an escape's `\`)
+  (define (escape! p) (hash-set! extra p (string-append (hash-ref extra p "") "\\")))
+  (define rep (make-hasheqv))                ; position -> the string that replaces it
+  ;; a span's `_` delimiters made `*` (below): a literal `*` in what was read is escaped then, so the
+  ;; new `*` cannot pair with it (`2*3*c*`). One that shows (no hidden span), is not escaped, not in code.
+  (define escaped-stars? #f)
+  (define (to-stars! x)
+    (define-values (o c) (node-delimiters t x))
+    (define a (md:inline-start x)) (define b (md:inline-end x))
+    (for ([p (in-range a (+ a (string-length o)))] #:unless (hash-ref del p #f)) (hash-set! del p #t) (hash-set! rep p "*"))
+    (for ([p (in-range (- b (string-length c)) b)] #:unless (hash-ref del p #f)) (hash-set! del p #t) (hash-set! rep p "*"))
+    (unless escaped-stars?
+      (set! escaped-stars? #t)
+      (define code (for/list ([y (in-list (styled-inlines doc lo hi))]
+                              #:when (or (md:code-span? y) (and (md:link? y) (eq? (md:link-kind y) 'literal))))
+                     (cons (md:inline-start y) (md:inline-end y))))
+      (for ([p (in-range lo (min hi len))]
+            #:when (and (char=? (ch p) #\*) (not (span-at p)) (not (hash-ref del p #f))
+                        (not (and (> p 0) (char=? (ch (sub1 p)) #\\) (span-at (sub1 p))))
+                        (not (for/or ([r (in-list code)]) (<= (car r) p (sub1 (cdr r)))))))
+        (escape! p))))
+  (define (underscores? x) (let-values ([(o c) (node-delimiters t x)]) (regexp-match? #rx"^_+$" o)))
+  ;; what goes where the text was typed. A paragraph break in it, inside a span, closes the span
+  ;; before the break and opens it again after (`**bQ**\n\n**Rd**`); a span with nothing that shows on
+  ;; one side of the break takes its delimiter across instead, so no span is left empty.
+  (define typed-text
+    (cond
+      [(not typing?) ""]
+      [(not split?) (list->string (for/list ([c (in-string typed)] [i (in-naturals)] #:unless (hash-ref typed-out i #f)) c))]
+      [else
+       (define breaks (regexp-match-positions* #px"\n[ \t]*(?=\n)" typed))
+       (define (non-blank-edge str from dir)   ; the paragraph break's edge, its spaces taken in
+         (let loop ([i from]) (if (and (if (< dir 0) (> i 0) (< i (string-length str)))
+                                       (typed-blank? (string-ref str (if (< dir 0) (sub1 i) i))))
+                                  (loop (+ i dir)) i)))
+       (define j0 (non-blank-edge typed (car (car breaks)) -1))
+       (define j1 (non-blank-edge typed (add1 (cdr (last breaks))) 1))
+       (define head (substring typed 0 j0)) (define tail (substring typed j1))
+       (define (kept-visible? lo hi) (for/or ([p (in-range lo hi)]) (and (not (hash-ref del p #f)) (not (span-at p)) (not (blank? (ch p))))))
+       (define around (sort (filter (lambda (x) (and (< (md:inline-start x) at (md:inline-end x)) (not (hash-ref del (md:inline-start x) #f))))
+                                    nodes)
+                            < #:key size))
+       (define-values (closes opens)          ; innermost first
+         (for/fold ([closes '()] [opens '()] #:result (values (reverse closes) (reverse opens))) ([x (in-list around)])
+           (define a (md:inline-start x)) (define b (md:inline-end x))
+           (define-values (o c) (node-delimiters t x))
+           (define cs (+ a (string-length o))) (define ce (- b (string-length c)))
+           (define before? (or (positive? (string-length head)) (kept-visible? cs at)))
+           (define after? (or (positive? (string-length tail)) (kept-visible? at ce)))
+           ;; a `_` span split takes `*`: one half may touch a letter, where `_` cannot close or open
+           (define u? (underscores? x))
+           (define (star str) (if u? (make-string (string-length str) #\*) str))
+           (begin0
+             (cond [(and before? after?) (values (cons (star c) closes) (cons (star o) opens))]
+                   [before? (del! ce b) (values (cons (star c) closes) opens)]
+                   [after? (del! a cs) (values closes (cons (star o) opens))]
+                   [else (del! a cs) (del! ce b) (values closes opens)])
+             (when u? (to-stars! x)))))
+       (string-append head (apply string-append closes) (substring typed j0 j1)
+                      (apply string-append (reverse opens)) tail)]))
+  (define (typed-at p) (and typing? (= p at) (positive? (string-length typed-text)) typed-text))
+  ;; two spans of a kind with the same delimiters that the edit leaves touching (`**a**` `**b**`, the
+  ;; space between deleted) become one, as two bold runs that meet are one bold run: the first's
+  ;; closing and the second's opening delimiters go (`**a****b**` would show its stars). Again for
+  ;; the spans inside them, which then touch too (`***a***` `***b***`).
+  (define joined (make-hasheq))              ; a span -> the span joined to its end
+  (define (delimiters x) (call-with-values (lambda () (node-delimiters t x)) cons))
+  (define (gone? p q)                        ; nothing of old [p, q) is left, nothing put there
+    (and (for/and ([i (in-range p q)]) (hash-ref del i #f))
+         (for/and ([i (in-range p (add1 q))]) (and (null? (hash-ref ins i '())) (not (typed-at i))))))
+  ;; the spans of the lines read, not only those meeting the deletion: an inner span (`***a***`'s
+  ;; `**a**`) ends before the deleted space
+  (define joinable
+    (filter (lambda (x) (and (or (md:emph? x) (md:strong? x) (md:strike? x)) (not (hash-ref del (md:inline-start x) #f))))
+            (if (null? edged) '() (styled-inlines doc lo hi))))   ; none meets the deletion: none can join
+  (let loop ()
+    (define pair
+      (for*/first ([x (in-list joinable)] #:unless (or (hash-ref joined x #f) (hash-ref del (md:inline-start x) #f))
+                   [y (in-list joinable)] #:unless (or (eq? x y) (hash-ref del (md:inline-start y) #f))
+                   #:when (and (eq? (vector-ref (struct->vector x) 0) (vector-ref (struct->vector y) 0))
+                               (<= (md:inline-end x) (md:inline-start y))
+                               (gone? (md:inline-end x) (md:inline-start y))
+                               (equal? (delimiters x) (delimiters y))))
+        (cons x y)))
+    (when pair
+      (define x (car pair)) (define y (cdr pair))
+      (define-values (xo xc) (node-delimiters t x))
+      (define-values (yo yc) (node-delimiters t y))
+      (del! (- (md:inline-end x) (string-length xc)) (md:inline-end x))
+      (del! (md:inline-start y) (+ (md:inline-start y) (string-length yo)))
+      (hash-set! joined x y)
+      (loop)))
+  (define (joined-end x) (let ([y (hash-ref joined x #f)]) (if y (joined-end y) x)))
+  (define joined-into (for/hasheq ([(x y) (in-hash joined)]) (values y x)))
   ;; `_` cannot open after or close before a letter or digit (`_c_e` is not emphasis): a span with `_`
-  ;; delimiters that the edit leaves touching one takes `*` instead, which can
-  (define rep (make-hasheqv))                ; position -> the character that replaces it
-  (define (typed-at p) (and typing? (= p at) typed))
+  ;; delimiters that the edit leaves touching one takes `*` instead, which can (to-stars!)
   (define (char-after p)                     ; the first character of the new text at or after old p
     (let loop ([p p])
-      (cond [(pair? (hash-ref ins p '())) #\space]
+      (cond [(pair? (hash-ref ins p '())) (uch (car (hash-ref ins p)))]
             [(typed-at p) => (lambda (s) (string-ref s 0))]
             [(>= p len) #f]
             [(hash-ref del p #f) (loop (add1 p))]
@@ -263,23 +400,52 @@
   (define (char-before p)                    ; the last character of the new text before old p
     (let loop ([p p])
       (cond [(typed-at p) => (lambda (s) (string-ref s (sub1 (string-length s))))]
-            [(pair? (hash-ref ins p '())) #\space]
+            [(pair? (hash-ref ins p '())) (uch (last (hash-ref ins p)))]
             [(<= p 0) #f]
             [(hash-ref del (sub1 p) #f) (loop (sub1 p))]
             [else (ch (sub1 p))])))
   (define (word-char? c) (and c (or (char-alphabetic? c) (char-numeric? c))))
-  (for ([x (in-list edged)] #:unless (hash-ref del (md:inline-start x) #f))
-    (define a (md:inline-start x)) (define b (md:inline-end x))
-    (define-values (open close) (node-delimiters t x))
-    (when (and (regexp-match? #rx"^_+$" open) (regexp-match? #rx"^_+$" close)
+  (for ([x (in-list edged)] #:unless (or (hash-ref del (md:inline-start x) #f) (hash-ref joined-into x #f)))
+    (define z (joined-end x))
+    (define a (md:inline-start x)) (define b (md:inline-end z))
+    (when (and (underscores? x) (underscores? z)
                (or (word-char? (char-before a)) (word-char? (char-after b))))
-      (for ([p (in-range a (+ a (string-length open)))]) (hash-set! del p #t) (hash-set! rep p #\*))
-      (for ([p (in-range (- b (string-length close)) b)]) (hash-set! del p #t) (hash-set! rep p #\*))))
-  ;; the edits: runs of deleted positions, with what is inserted at each position (moved spaces, then
-  ;; the typed text, then a replacing character) in the run that holds it
-  (define where (make-hasheqv))              ; inserted thing (a moved space's q, or 'typed) -> (cons edit-start offset)
+      (to-stars! x)
+      (unless (eq? z x) (to-stars! z))))
+  ;; a line whose first characters are deleted never begins a block it did not (`Revenue - 2026` less
+  ;; `Revenue ` is not a bullet; `x\tcode` less `x` is not code): what would begin one is escaped, as
+  ;; pasted text is (escape-line), and an indent of four columns is made of no-break spaces
+  (when (and (< at len) (not (typed-at at)))
+    (define ls (text-line->offset t (text-offset->line t at)))
+    (define pe (prefix-end s doc t ls))
+    (when (and (>= at pe)
+               (for/and ([p (in-range pe at)]) (hash-ref del p #f))
+               (not (regexp-match? #px"#[ \t]*$" (text-ref-string t ls pe)))    ; a heading's text is never a block
+               (not (in-code? doc t pe)))
+      ;; the new line from pe: (cons char key), key the old position, or #f for a character put there
+      (define head
+        (let loop ([p pe] [acc '()])
+          (define put (append (for/list ([q (in-list (hash-ref ins p '()))]) (cons (uch q) #f))
+                              (for/list ([c (in-string (or (typed-at p) ""))]) (cons c #f))
+                              (for/list ([c (in-string (hash-ref rep p ""))]) (cons c #f))))
+          (define acc* (append (reverse put) acc))
+          (cond [(>= p len) (reverse acc*)]
+                [(hash-ref del p #f) (loop (add1 p) acc*)]
+                [(char=? (ch p) #\newline) (reverse acc*)]
+                [else (loop (add1 p) (cons (cons (ch p) p) acc*))])))
+      (define fix (line-start-fix (list->string (map car head))))
+      (cond
+        [(pair? fix) (let ([k (cdr (list-ref head (cdr fix)))]) (when k (escape! k)))]
+        [(eq? fix 'indent)
+         (for ([u (in-list head)] #:break (not (memv (car u) '(#\space #\tab))))
+           (when (cdr u)
+             (hash-set! del (cdr u) #t)
+             (hash-set! rep (cdr u) (if (char=? (car u) #\tab) "\u00A0\u00A0\u00A0\u00A0" "\u00A0"))))])))
+  ;; the edits: runs of deleted positions, with what is put at each position (moved units, then the
+  ;; typed text, then an escape, then a replacing string) in the run that holds it
+  (define where (make-hasheqv))              ; inserted thing (a moved unit's key, or 'typed) -> (cons edit-start offset)
   (define edits
-    (let loop ([ps (sort (remove-duplicates (append (hash-keys del) (hash-keys ins) (if typing? (list at) '()))) <)]
+    (let loop ([ps (sort (remove-duplicates (append (hash-keys del) (hash-keys ins) (hash-keys extra) (if typing? (list at) '()))) <)]
                [acc '()])
       (cond
         [(null? ps)
@@ -292,11 +458,12 @@
          (define o (vector-ref cur 2))
          (for ([q (in-list (hash-ref ins p '()))])
            (hash-set! where q (cons (vector-ref cur 0) (file-position o)))
-           (write-char (ch q) o))
+           (write-char (uch q) o))
          (when (and typing? (= p at))
            (hash-set! where 'typed (cons (vector-ref cur 0) (file-position o)))
-           (write-string typed o))
-         (cond [(hash-ref rep p #f) => (lambda (c) (write-char c o))])
+           (write-string typed-text o))
+         (write-string (hash-ref extra p "") o)
+         (write-string (hash-ref rep p "") o)
          (when (hash-ref del p #f) (vector-set! cur 1 (add1 p)))
          (loop (cdr ps) (if (eq? cur (and (pair? acc) (car acc))) acc (cons cur acc)))])))
   ;; the new position of an edit's start
@@ -314,7 +481,11 @@
             [else (loop (+ q dir))])))
   (define caret
     (cond
-      [typing? (+ (new-of 'typed) (string-length typed))]
+      [typing?
+       (define last-i (sub1 (string-length typed)))
+       (if (hash-ref typed-out last-i #f)
+           (add1 (new-of (tkey last-i)))
+           (+ (new-of 'typed) (string-length typed-text)))]
       [(let ([l (neighbour caret0 -1)]) (and l (eq? (car l) 'moved) l)) => (lambda (l) (add1 (new-of (cdr l))))]
       [(let ([r (neighbour caret0 1)]) (and r (eq? (car r) 'moved) r)) => (lambda (r) (new-of (cdr r)))]
       [else (map-through edits caret0)]))
@@ -327,6 +498,35 @@
     (cond [(<= b p) (+ q (- n (- b a)))]
           [(< a p) (- q (- p a))]
           [else q])))
+
+;; The positions a deletion of [from, to) keeps in a fenced code block it holds only part of: the
+;; fence lines and the line breaks before and after each.
+(define (fence-keep doc t from to)
+  (define len (text-length t))
+  (define (newline-at? p) (and (<= 0 p) (< p len) (char=? (text-char-ref t p) #\newline)))
+  (append*
+   (for/list ([cb (in-list (fenced-blocks doc from to))])
+     (define bs (text-line->offset t (text-offset->line t (md:block-start cb))))
+     (define be (md:block-end cb))
+     (cond
+       [(and (<= from bs) (>= to be)) '()]                 ; all of it: it goes as a whole
+       [else
+        (define-values (o oe c cs) (fence-lines t cb))
+        (append (if (newline-at? (sub1 bs)) (list (sub1 bs)) '())
+                (range bs (min len (add1 oe)))
+                (if (< cs be) (range (max 0 (sub1 cs)) be) '())
+                (if (newline-at? be) (list be) '()))]))))
+;; The fenced code blocks meeting [from, to].
+(define (fenced-blocks doc from to)
+  (let walk ([b doc])
+    (cond
+      [(not (and (<= (md:block-start b) to) (>= (md:block-end b) from))) '()]
+      [(md:code-block? b) (if (md:code-block-fenced? b) (list b) '())]
+      [(md:document? b) (append-map walk (md:document-children b))]
+      [(md:block-quote? b) (append-map walk (md:block-quote-children b))]
+      [(md:list-block? b) (append-map walk (md:list-block-children b))]
+      [(md:list-item? b) (append-map walk (md:list-item-children b))]
+      [else '()])))
 
 ;; ---- the planner -----------------------------------------------------------------------------------
 
@@ -410,32 +610,18 @@
   (define t (editor-state-text s))
   (for/or ([v (in-list (line-spans doc t ls))]) (eq? (vector-ref v 2) 'rule)))
 
-;; Typing str at the caret (from = to): a space at a styled word's edge goes outside its delimiters.
-;; Over a selection: the visible deletion, then str where the selection started.
+;; Typing str at the caret (from = to), or over a selection (the visible deletion, then str where
+;; the selection started): a space or a line break at a styled word's edge goes outside its
+;; delimiters, before the opening or after the closing ones, as visible-deletion moves it. One
+;; ordinary character typed is the view's own insert (#f): the planner is not on that path.
 (define (plan-insert s doc from to str)
   (cond
-    [(< from to)
-     ;; the text goes where the first visible character deleted was, inside the span holding it
-     ;; (typing over a bold word types bold); other spans emptied go whole
+    [(and (= from to) (or (zero? (string-length str))
+                          (and (= (string-length str) 1) (not (char-whitespace? (string-ref str 0))))))
+     #f]
+    [else
      (define-values (es caret) (visible-deletion s doc from to from #:typed str))
-     (cons es caret)]
-    [(and (positive? (string-length str)) (char-whitespace? (string-ref str 0)))
-     (define-values (a b) (hidden-cluster s from))
-     (define t (editor-state-text s))
-     (define len (text-length t))
-     (define (visible-char? p) (and (>= p 0) (< p len) (not (char-whitespace? (text-char-ref t p))) (not (hidden-at s p))))
-     (define inline? (and a (for/or ([v (in-list (line-spans doc t from))])
-                              (and (eq? (vector-ref v 2) 'inline) (< (vector-ref v 0) b) (> (vector-ref v 1) a)))))
-     (cond
-       [(not inline?) #f]
-       ;; inside a closing delimiter: after it
-       [(and (= from a) (visible-char? (sub1 a)) (not (visible-char? b)))
-        (cons (list (list b b str)) (+ b (string-length str)))]
-       ;; inside an opening delimiter: before it
-       [(and (= from b) (visible-char? b) (not (visible-char? (sub1 a))))
-        (cons (list (list a a str)) (+ a (string-length str)))]
-       [else #f])]
-    [else #f]))
+     (cons es caret)]))
 
 ;; ---- what shows: Find and Copy ------------------------------------------------------------------
 
@@ -586,8 +772,32 @@
      (define p (if (< from to) (let ([q (visible-after s from)]) (if (< q to) q from)) from))
      (cond
        [(in-code? doc (editor-state-text s) p) str]                                 ; into code: the characters themselves
-       [(own-markdown str) => (lambda (md) (fit-markdown doc p md))]
-       [else (escape-pasted str (line-start? s p))])]))
+       [(own-markdown str) => (lambda (md) (fit-block s doc p (fit-markdown doc p md)))]
+       [else (escape-pasted str (text-start? s doc p))])]))
+
+;; Whether p starts its line's text: after the line's hidden prefix and any spaces that show.
+(define (text-start? s doc p)
+  (define t (editor-state-text s))
+  (define ls (text-line->offset t (text-offset->line t p)))
+  (define pe (prefix-end s doc t ls))
+  (or (line-start? s p) (and (>= p pe) (regexp-match? #px"^[ \t]*$" (text-ref-string t pe p)))))
+
+;; Rackmac's own Markdown pasted inside a line: its first line joins the line, so the block prefix it
+;; carries (`# `, `> `) goes, as Word's first pasted paragraph takes the paragraph it goes into; a code
+;; fence it begins or ends with goes on a line of its own (`pa```` would show its backticks).
+(define (fit-block s doc p md)
+  (define t (editor-state-text s))
+  (define ln (text-offset->line t p))
+  (define before? (> p (text-line->offset t ln)))
+  (define after? (< p (text-line-end t ln)))
+  (define lines (regexp-split #rx"\n" md))
+  (define (fence? l) (regexp-match? #px"^[ \t]*(?:```|~~~)" l))
+  (string-append
+   (if (and before? (fence? (car lines))) "\n" "")
+   (if (and before? (not (fence? (car lines)))) (regexp-replace block-prefix-rx md "") md)
+   (if (and after? (pair? (cdr lines)) (fence? (last lines))) "\n" "")))
+(define block-prefix-rx
+  #px"^(?:[ \t]{0,3}(?:>[ \t]?|[-+*][ \t]+|[0-9]{1,9}[.)][ \t]+)(?:\\[[ xX]\\][ \t]+)?)*(?:[ \t]{0,3}#{1,6}[ \t]+)?")
 
 ;; Whether p is inside code: a code block's lines or a code span. At the text's very end p is after
 ;; every block, so there it is code when it ends a fence that is never closed, or an indented block's
@@ -637,25 +847,49 @@
                         (escape-line l (or (> i 0) first-at-line-start?)))
                       "\n")))
 (define (escape-line l line-start?)
-  (define lead (car (regexp-match #px"^[ \t]*" l)))
-  (define body
-    (regexp-replace* #px"&(?=#?[A-Za-z0-9]+;)"
-                     (regexp-replace* #px"[\\\\*_`~\\[\\]<|#]" (substring l (string-length lead))
-                                      (lambda (m) (string-append "\\" m)))
-                     "\\\\&"))
+  (define fix (and line-start? (line-start-fix l)))
   (cond
-    [(not line-start?) (string-append lead body)]
-    [else
-     (define lead* (if (or (regexp-match? #rx"\t" lead) (>= (string-length lead) 4))
-                       (apply string-append (for/list ([c (in-string lead)]) (if (char=? c #\tab) "\u00A0\u00A0\u00A0\u00A0" "\u00A0")))
-                       lead))
-     (string-append
-      lead*
-      (cond
-        [(regexp-match? #px"^[>+=-]" body) (string-append "\\" body)]     ; a quote, a bullet, an underline
-        [(regexp-match #px"^([0-9]{1,9})([.)])(.*)$" body)                ; a numbered item
-         => (lambda (m) (string-append (cadr m) "\\" (caddr m) (cadddr m)))]
-        [else body]))]))
+    [(eq? fix 'indent)
+     (define lead (car (regexp-match #px"^[ \t]*" l)))
+     (string-append (apply string-append (for/list ([c (in-string lead)]) (if (char=? c #\tab) "\u00A0\u00A0\u00A0\u00A0" "\u00A0")))
+                    (escape-inline (substring l (string-length lead))))]
+    [(pair? fix)
+     (define i (cdr fix))
+     (string-append (escape-inline (substring l 0 i))
+                    (if (regexp-match? inline-active (string (string-ref l i))) "" "\\")   ; else escaped inline
+                    (escape-inline (substring l i)))]
+    [else (escape-inline l)]))
+
+;; What would make str, at a line's start, begin a block: (cons 'escape i), a `\` to put before its
+;; character i (a quote's `>`, a bullet, a heading's `#`, a numbered item's `.`, a rule, an underline, a
+;; fence); 'indent, an indent of four columns, which would make a code block; or #f.
+(define (line-start-fix str)
+  (define lead (car (regexp-match #px"^[ \t]*" str)))
+  (define n (string-length lead))
+  (define body (substring str n))
+  (define cols (for/fold ([c 0]) ([ch (in-string lead)]) (if (char=? ch #\tab) (* 4 (add1 (quotient c 4))) (add1 c))))
+  (cond
+    [(string=? body "") #f]
+    [(>= cols 4) 'indent]
+    [(regexp-match? #px"^(?:>|[-+*](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$|`{3,}|~{3,})" body)
+     (cons 'escape n)]
+    [(regexp-match #px"^[0-9]{1,9}(?=[.)](?:[ \t]|$))" body) => (lambda (m) (cons 'escape (+ n (string-length (car m)))))]
+    [else #f]))
+
+;; Every Markdown-active character escaped, but in a web address (`https://x.y/a_b#sec`, `www.x.y`),
+;; which stays as it is so it is still recognized as one (decided 2026-12-18).
+(define inline-active #px"[\\\\*_`~\\[\\]<|#]")
+(define url-rx #px"(?:https?://|www\\.)[^\\s<>]+")
+(define (escape-inline str)
+  (define (escape-chars str)
+    (regexp-replace* #px"&(?=#?[A-Za-z0-9]+;)"
+                     (regexp-replace* inline-active str (lambda (m) (string-append "\\" m)))
+                     "\\\\&"))
+  (let loop ([i 0] [acc '()])
+    (define m (regexp-match-positions url-rx str i))
+    (if m
+        (loop (cdar m) (list* (substring str (caar m) (cdar m)) (escape-chars (substring str i (caar m))) acc))
+        (apply string-append (reverse (cons (escape-chars (substring str i)) acc))))))
 
 (set-view-delete-planner! md-plan)
 (set-view-clipboard-filters! md-copy-filter md-paste-text md-copied!)

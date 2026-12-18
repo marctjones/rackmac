@@ -87,6 +87,14 @@
   (check-equal? (text b) "x  y\n\n\n" "a `****` alone on a line would be a rule")
   (hide-find-bar!))
 
+(test-case "Replace All of the spaces between bold words makes one bold word (HM2-review.md 1)"
+  (define b (note "**a** **b** **c**\n"))
+  (show-find-bar! #t)
+  (set-find-options! " " #:replace "")
+  (replace-all!)
+  (check-equal? (text b) "**abc**\n")
+  (hide-find-bar!))
+
 ;; ---- Copy and Paste ---------------------------------------------------------------------------------
 
 (test-case "Copy: what shows goes to the clipboard; the Markdown comes back on Paste into a note"
