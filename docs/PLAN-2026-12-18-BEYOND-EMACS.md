@@ -549,7 +549,8 @@ Owner's standing rules that touch these pieces:
     3. **A direct call runs the wraps too.** A wrap on Save must hold when another command calls `(save)` from its
        body. That is the hole (1) closes for redefinition. A direct call still runs no hooks and records nothing, and
        is not recent. `run-command*` and the trampoline call the same composed function, kept up to date when a wrap
-       is added or removed, so the two paths cannot drift.
+       is added or removed, and when the command is registered or its undo restores the old one, so the two paths
+       cannot drift.
     4. **Order.** Higher `#:priority` is outermost. At equal priority, the wrap added last is outermost. A wrap is
        `(lambda (next . args) …)`: it gets every filled argument, `the-selection`'s included, and may call `next` with
        other ones, which are not re-checked against the specs, as a direct call's are not. It may also not call `next`
@@ -569,7 +570,8 @@ Owner's standing rules that touch these pieces:
        extension, command and interval. A built-in's wrap is not timed. `extension-budget.rkt` needs no change.
     7. **Identity and live eval.** A wrap is known by its command, its extension and an optional `#:name` symbol.
        Wrapping again with the same three replaces the old wrap in place. That is how re-evaluating a wrap in live
-       eval, where no extension is loading and `register-undo!` does nothing, replaces it rather than adding a second.
+       eval replaces it rather than adding a second: there, as far as the lead read `eval-string`, no extension is
+       loading and `register-undo!` does nothing (confirm).
        With no `#:name` it is known by its procedure (`eq?`), as hooks are. A live-eval wrap stays until Rackmac
        quits or the same wrap is given again. `api.rkt`'s comment says so. No `unwrap-command!`.
     8. **Recording** is unchanged. The step stores the asked values as `fill-arguments` gave them, not what a wrap
@@ -580,9 +582,12 @@ Owner's standing rules that touch these pieces:
       table, the composed function per command, `register-undo! 'wrap` removing exactly that wrap, and a reader for
       help, `(command-wraps name)`, giving each wrap's extension name (or `#f`), priority and site, outermost
       first.
-    - `api.rkt`: one export, `wrap-command!`, a `define-site-alias` macro over a function under a contract (`bind-key!`'s
-      pattern), so a call records its file and line, and R3 stays 58. A comment shows the shape: `(lambda (next . args)
-      (apply next args))`.
+    - `api.rkt`: one export, `wrap-command!`, a `define-site-alias` macro as `bind-key!` is, so a call records its
+      file and line. **Unlike `bind-key!*`, which is a bare function, the function behind it has a contract:** define
+      it in `api.rkt` with `define/contract` (name a symbol, the wrap a procedure, `#:priority` a real,
+      `#:name` a symbol or `#f`). CONTRACT-LIST counts any macro as a macro, so R3 stays 58 either way; check that
+      its test still passes and what it prints under "macros". A comment shows the shape:
+      `(lambda (next . args) (apply next args))`.
     - **What a person sees**, in plain words with no "wrap" or "advice" (the owner may reword it):
       - Explain a Command gains one line per wrap, outermost first: `Changed by Deadlines (ext/deadlines.rkt, line
         12)`, or `Changed by live code` for one with no extension.
@@ -593,7 +598,9 @@ Owner's standing rules that touch these pieces:
     - **Before you hand back**, list every command name defined by `define-command` in two modules (on `f3c5ce5`:
       `quick-open` in `commands.rkt` and `library/folders.rkt`; `insert-date` in `commands.rkt` and
       `insert-date.rkt`). Grep each name's direct callers. After the trampoline, a direct call runs whichever
-      definition registered last. Say what you found in the As-built note. On `f3c5ce5` neither has a direct caller.
+      definition registered last. Say what you found in the As-built note. On `f3c5ce5` neither has a direct caller
+      in `rackmac/` or `tests/`: the tests reach both by name (`run-command`, `find-command`), which already gives the
+      last registered.
     - Write `tests/command-wrap-test.rkt` (new), with no GUI where it can:
       - a command redefined through `eval-string` changes what a direct caller in the test module runs. An
         extension's redefinition, unloaded, gives the first body back to that caller;
