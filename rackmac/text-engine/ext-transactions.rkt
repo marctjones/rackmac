@@ -31,7 +31,8 @@
 ;; budget is reported by its extension's name. Reports go through `extension-reporter` (buffer-api.rkt
 ;; sends them to Messages), at most once per extension, item and kind per report interval, so a slow
 ;; filter does not write a line per keystroke.
-(require racket/list "../text-lib.rkt" "engine-extensions.rkt" (only-in "../owner.rkt" register-undo! current-extension extension-name))
+(require racket/list "../text-lib.rkt" "engine-extensions.rkt" "../extension-budget.rkt"
+         (only-in "../owner.rkt" register-undo! current-extension extension-name))
 (provide ext-transactions-extension ext-filter-names ext-listener-names ext-field-names
          register-ext-filter! unregister-ext-filter! register-ext-listener! unregister-ext-listener!
          register-ext-field! ext-field? ext-field-name state-ext-field-value set-field-effect has-ext-fields?
@@ -41,38 +42,8 @@
          report-interval-ms set-report-interval-ms! reset-report-throttle! report-extension-problem!)
 
 ;; ---- reporting --------------------------------------------------------------------------------------
-
-;; (kind who item text) -> any. kind: 'error, 'slow, 'refused (a filter's reason, for the status bar)
-;; or 'unsupported (a tab that cannot honour them). who: the extension's name; item: the filter's,
-;; listener's or field's name.
-(define reporter (lambda (kind who item text) (log-warning "rackmac extensions: ~a" text)))
-(define (extension-reporter) reporter)
-(define (set-extension-reporter! f) (set! reporter f))
-
-;; The time the extensions' filters together, or listeners together, may take for one transaction.
-;; A keystroke has about 16 ms to be drawn; the extensions get a few of them.
-(define budget-ms 4.0)
-(define (transaction-budget-ms) budget-ms)
-(define (set-transaction-budget-ms! ms) (set! budget-ms ms))
-
-(define interval-ms 60000.0)
-(define (report-interval-ms) interval-ms)
-(define (set-report-interval-ms! ms) (set! interval-ms ms))
-(define last-reported (make-hash))   ; (list kind who item) -> monotonic ms
-(define (reset-report-throttle!) (hash-clear! last-reported))
-
-(define (now) (current-inexact-monotonic-milliseconds))
-
-;; Reports unless the same kind, extension and item was reported within the interval. 'refused is
-;; never throttled: it answers what the person just did.
-(define (report-extension-problem! kind who item text)
-  (define key (list kind who item))
-  (define t (now))
-  (define last (hash-ref last-reported key #f))
-  (when (or (eq? kind 'refused) (not last) (>= (- t last) interval-ms))
-    (hash-set! last-reported key t)
-    (with-handlers ([exn:fail? (lambda (e) (log-error "rackmac extensions: reporting failed: ~a" (exn-message e)))])
-      (reporter kind who item text))))
+;; The reporter, the budget (4 ms) and the once-per-interval throttle are in ../extension-budget.rkt, which
+;; hook.rkt (and later WRAP and VIEW-API) report through too. They are re-exported here, so no caller changed.
 
 ;; ---- the registry -----------------------------------------------------------------------------------
 
@@ -136,13 +107,13 @@
 ;; Over budget: the slowest is named.
 (define (check-budget! kind timings)
   (define total (for/sum ([t (in-list timings)]) (cdr t)))
-  (when (and (pair? timings) (> total budget-ms))
+  (when (and (pair? timings) (> total (transaction-budget-ms)))
     (define slow (argmax cdr timings))
     (define e (car slow))
     (report-extension-problem!
      'slow (who-of e) (entry-name e)
      (format "~a: its ~a ~a took ~a ms of one edit (the budget is ~a ms for every extension's ~as together), so typing is slower."
-             (who-of e) kind (entry-name e) (real->decimal-string (cdr slow) 1) (real->decimal-string budget-ms 1) kind))))
+             (who-of e) kind (entry-name e) (real->decimal-string (cdr slow) 1) (real->decimal-string (transaction-budget-ms) 1) kind))))
 
 (define (report-raise! kind e exn)
   (report-extension-problem! 'error (who-of e) (entry-name e)
@@ -159,10 +130,10 @@
          [(null? es) (check-budget! "filter" timings) tr]
          [else
           (define e (car es))
-          (define t0 (now))
+          (define t0 (monotonic-ms))
           (define r (with-handlers ([exn:fail? (lambda (x) (report-raise! "filter" e x) #t)])
                       ((entry-proc e) s tr)))
-          (define timings* (cons (cons e (- (now) t0)) timings))
+          (define timings* (cons (cons e (- (monotonic-ms) t0)) timings))
           (cond
             [(or (not r) (string? r))
              (check-budget! "filter" timings*)
@@ -193,10 +164,10 @@
   (when (and (pair? listeners) (transaction-doc-changed? tr))
     (define timings
       (for/list ([e (in-list listeners)])
-        (define t0 (now))
+        (define t0 (monotonic-ms))
         (with-handlers ([exn:fail? (lambda (x) (report-raise! "listener" e x))])
           ((entry-proc e) old new tr))
-        (cons e (- (now) t0))))
+        (cons e (- (monotonic-ms) t0))))
     (check-budget! "listener" timings)))
 
 ;; ---- the one field: an immutable hasheq, ext-field -> value ------------------------------------------
