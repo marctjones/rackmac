@@ -11,11 +11,11 @@
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
          "../rackmac/insert-date.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length)
-         (only-in "../rackmac/buffer-caret.rkt" text-model-document))
+         (only-in "../rackmac/buffer-caret.rkt" text-model-document)
+         "engine-test-language.rkt")
 
-;; The text a test edits: a tab's engine document (plain-text tabs the app makes are engine tabs, G2),
-;; else the tab itself (the test Languages below have no engine).
-(define (ed b) (or (text-model-document b) b))
+;; The text a test edits: a tab's engine document (the tabs the app makes are engine tabs, G2).
+(define (ed b) (text-model-document b))
 
 (setting-set! 'author-name "Pat Lee")
 (define clock 1790000000)               ; a fixed moment, so times are known
@@ -159,7 +159,9 @@
 ;; ---- providers ------------------------------------------------------------------------------
 
 (register-mode! 'annot-parent-mode #:parent 'text-mode #:label "Annotated")
+(engine-test-language! 'annot-parent-mode)
 (register-mode! 'annot-child-mode #:parent 'annot-parent-mode #:label "Annotated Child")
+(engine-test-language! 'annot-child-mode)
 
 (define (read-only-provider reason)
   (define store (make-session-store))
@@ -280,6 +282,7 @@
                             #:ids-at-selection ids))
 
 (register-mode! 'annot-caps-mode #:parent 'text-mode #:label "Comments without threads")
+(engine-test-language! 'annot-caps-mode)
 (test-case "capabilities: a format that stores only comments refuses replies and resolving"
   (register-annotation-provider! 'annot-caps-mode (limited-provider '(add edit delete)))
   (define b (new-buffer! "Docling" #:mode 'annot-caps-mode #:shown? #f))
@@ -303,6 +306,7 @@
   (send (ed b) set-position 16)
   (check-equal? (annotation-ids-at-selection b) '())
   (register-mode! 'annot-ids-mode #:parent 'text-mode #:label "Own selection")
+  (engine-test-language! 'annot-ids-mode)
   (register-annotation-provider! 'annot-ids-mode (limited-provider annotation-capabilities #:ids (lambda (d) '("w:3"))))
   (define m (new-buffer! "Model" #:mode 'annot-ids-mode #:shown? #f))
   (check-equal? (annotation-ids-at-selection m) '("w:3")))
@@ -313,7 +317,7 @@
   (define (fresh) (list (make-annotation #:id "c" #:anchor (make-anchor b (cons 0 8)) #:text "x")))
   (session-store-set! store b (fresh))
   (define text (send (ed b) document-text))
-  (send (ed b) delete 0 (buffer-length b))       ; the whole text% replaced, as a re-render does
+  (send (ed b) delete 0 (buffer-length b))       ; the whole text replaced, as a re-render does
   (send (ed b) insert text 0)
   (check-equal? (annotation-state (car ((annotation-provider-list store) b))) 'outdated)
   (define runs 0)
