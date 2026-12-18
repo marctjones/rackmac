@@ -223,20 +223,34 @@
     ;; lang-plain-text.rkt's kind hook). The document stays: its state is reconfigured to the new kind's
     ;; extensions (rackmac-text's state-reconfigure), which keeps every field both kinds have (the undo
     ;; history, the folds, Find's matches, the misspellings, extensions' decorations, the structure) and
-    ;; the text and selection, and starts the new kind's own (Markdown's styles, code's colors). Not a
-    ;; transaction: no text changes, so no undo step, nothing modified, no 'text-changed, and the
-    ;; history (changes and selections only) stays valid in either kind. Every view stays (the scroll,
-    ;; a split's panes, frame.rkt's view for the document), restyled: decorated or not, the face, the
-    ;; wrapping (wrap?: the new Language's). A pane that is not active drops a Markdown view of its own.
+    ;; the text and selection, and starts the new kind's own (Markdown's styles, code's colors). Not an
+    ;; edit: no text changes, so no undo step, nothing modified, no 'text-changed, and the history
+    ;; (changes and selections only) stays valid in either kind. The change ends the undo step typing
+    ;; may still join (history-boundary-transaction), so Undo never takes back typing from both sides.
+    ;; Every view stays (the scroll, a split's panes, frame.rkt's view for the document), restyled:
+    ;; decorated or not, the face, the wrapping (wrap?: the new Language's), the folder for images.
+    ;; An inactive pane keeps its own selection, and derives its state as the new kind's panes do
+    ;; (Markdown's: its own Formatted or Source and inline markup; deactivate-view!).
+    ;; Inside an edit group (begin-edit-sequence), the group stays open: its start and its pending
+    ;; state are both reconfigured, and its end commits its edits on the new kind's state as usual.
     (define/public (set-kind! k #:wrap? [w? wrap?])
-      (end-group-now!)
-      (define s (state-reconfigure (shared-doc-state sd) (kind-extensions k)))
+      (define exts (kind-extensions k))
+      (define s0 (state-reconfigure (shared-doc-state sd) exts))
+      (define s (apply-transaction s0 (history-boundary-transaction s0)))
       (set! kind k)
       (set! wrap? (and w? #t))
+      (when pending
+        (set! group-start s)
+        (set! pending (state-reconfigure pending exts)))
       (set-shared-doc-state! sd s)
       (hash-clear! view-modes)
       (for ([v (in-list views)])
-        (unless (eq? v view) (send v set-derive! #f))      ; first: the old one reads the old kind's fields
+        ;; first: an inactive pane's old deriver reads the old kind's fields
+        (unless (eq? v view)
+          (define own (or (send v get-own-selection) (editor-state-selection s)))
+          (define mode (view-mode-of s))
+          (hash-set! view-modes v mode)
+          (send v deactivate! own (and mode (markdown-deriver mode))))
         (send v set-resource-dir! (let ([p (send tab get-path)]) (and p (path-only p))))   ; Save As moved it
         (send v set-decorated! (not (eq? kind 'plain-text)))
         (send v set-font! (view-font))

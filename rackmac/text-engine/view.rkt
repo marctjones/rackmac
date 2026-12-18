@@ -511,12 +511,9 @@
          (when (and d0 (eq? runs-of d0))
            (keep-runs! d0 d1 (make-transaction d0 #:changes (if (null? cs) '() (changes-compose* (editor-state-length d0) cs)))))
          d1]))
-    ;; Another way to derive an inactive pane's state (#f: the shared one), its own selection kept:
-    ;; the document's kind changed (engine-document%'s set-kind!), and Markdown's views went with it.
-    (define/public (set-derive! derive*)
-      (set! derive derive*) (set! derived-of #f) (set! derived #f) (set! since-derived '())
-      (invalidate!) (unless fixed-size (refresh)))
     (define/public (active?) (not own-sel))
+    (define/public (get-own-selection) own-sel)     ; an inactive pane's own selection, or #f
+    (define/public (get-decorated?) decorated?)
     (define/public (get-view-state) (view-state))   ; the state this view draws (tests)
     ;; The view becomes inactive, keeping sel (a selection) as its own and drawing (derive s sel).
     (define/public (deactivate! sel [derive* #f])

@@ -43,7 +43,8 @@
          "text-engine/code-colors.rkt" "text-engine/code-colorers.rkt" "text-engine/code-worker.rkt"
          "text-lib.rkt")
 (provide code-engine-mode-of code-engine-mode? code-colors-idle? code-color-spans code-color-job
-         code-colors-schedule! code-colors-request!)
+         code-colors-schedule! code-colors-request!
+         code-colors-job-of code-colors-deliver!)           ; tests: a document's job, a batch delivered
 
 ;; ---- the engine Languages, one per code Language ------------------------------------------------------
 
@@ -240,6 +241,10 @@
              (when job (cancel-code-job! job) (hash-remove! jobs d))))
 
 ;; ---- for tests ---------------------------------------------------------------------------------------
+
+;; The job in flight for engine document d (whatever its kind now), or #f; a worker's batch, delivered.
+(define (code-colors-job-of d) (hash-ref jobs d #f))
+(define (code-colors-deliver! d token set windows final?) (deliver! d token set windows final?))
 
 ;; Nothing in flight and nothing left to color (a tab that is not a code document: #t).
 (define (code-colors-idle? b)

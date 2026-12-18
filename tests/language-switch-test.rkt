@@ -10,12 +10,14 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
          "../rackmac/modes.rkt" "../rackmac/md-view.rkt"
-         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of)
+         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt" code-engine-mode-of code-colors-request!
+                  code-colors-job-of code-colors-deliver!)
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-engine-mode-name)
          (only-in "../rackmac/theme.rkt" prose-face mono-face)
-         (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors?)
-         (only-in "../rackmac/text-engine/layout.rkt" state-folds)
-         (only-in "../rackmac-text/main.rkt" state-decorations)
+         (only-in "../rackmac/text-engine/code-colors.rkt" state-has-code-colors? state-code-in-flight)
+         (only-in "../rackmac/text-engine/layout.rkt" state-folds lay-font lay-styles)
+         (only-in "../rackmac-text/main.rkt" state-decorations editor-state-selection selection-main
+                  sel-range-from sel-range-to)
          "../rackmac/text-engine/document.rkt")
 
 (define f (make-main-frame))                ; hidden: show is never called
@@ -49,10 +51,23 @@
   (check-eq? (kind-of b) want-kind "the document's kind follows the Language")
   (check-equal? (send d text-selection) (cons 2 4) "the selection stays")
   (check-true (send b is-modified?))
+  (define mode (send b get-mode))
+  (define face (face-of b))
+  (define decorated? (send v get-decorated?))
+  (check-equal? decorated? (not (eq? want-kind 'plain-text)) "styled as the new Language's documents are")
+  ;; an edit typed after the change is undone first, then the one before it
+  (type-at! b 0 "Two. ")
+  (send d undo)
+  (check-equal? (text-of b) (string-append "One. " text) "Undo takes back the edit made after the change")
   (send d undo)
   (pump)
   (check-equal? (text-of b) text "Undo takes back the edit made before the change")
   (check-false (send b is-modified?) "back at the step the tab opened with")
+  ;; intended: Undo changes the text only, never the Language: the tab stays the new Language's
+  (check-eq? (send b get-mode) mode "Undo does not change the Language back")
+  (check-eq? (kind-of b) want-kind)
+  (check-equal? (face-of b) face)
+  (check-equal? (send v get-decorated?) decorated?)
   (send d redo)
   (check-equal? (text-of b) (string-append "One. " text))
   (send b set-modified #f)
@@ -102,6 +117,7 @@
   (check-eq? (doc-of b) d "the same document")
   (check-eq? (kind-of b) 'markdown)
   (check-false (send b is-modified?) "saved")
+  (check-equal? (file->bytes p2) #"# Heading\nbody more\n" "the bytes written")
   (send d undo)
   (check-equal? (text-of b) "# Heading\nbody\n")
   (check-true (send b is-modified?) "undone past the save: modified again")
@@ -128,18 +144,76 @@
   (check-equal? (send (doc-of b) find-mark-ranges) (list (cons 0 3) (cons 8 11)))
   (kill-buffer! b))
 
-(test-case "a split Markdown tab changed to Plain Text: both panes still draw"
-  (define b (fresh markdown-engine-mode-name "# Head\n*body*\n"))
+(test-case "a split Markdown tab changed to Plain Text and back: the second pane keeps its own selection"
+  (define b (fresh markdown-engine-mode-name "# Head\n*body* and *more*\n"))
   (define d (doc-of b))
+  (define v1 (send d current-view))
+  (send d set-position 9)                     ; inside "body"
   (define holder (new frame% [label "split"] [width 400] [height 300]))
-  (define v2 (send d make-view holder))      ; a second pane, inactive
+  (define v2 (send d make-view holder))      ; a second pane, inactive, with the caret in "body"
   (pump)
+  (send d set-position 20)                    ; the active pane's caret moves into "more"
+  (define (sel-of v) (let ([m (selection-main (editor-state-selection (send v get-view-state)))])
+                       (cons (sel-range-from m) (sel-range-to m))))
+  (check-equal? (sel-of v2) (cons 9 9) "the second pane's own caret")
   (send b set-mode! plain-text-engine-mode-name)
   (pump)
   (check-eq? (kind-of b) 'plain-text)
-  (check-not-exn (lambda () (send v2 get-view-state) (send v2 current-layout)))
-  (check-not-exn (lambda () (send (send d current-view) current-layout)))
+  (check-false (send v2 get-decorated?) "the second pane is plain too")
+  (check-false (send v1 get-decorated?))
+  (check-not-exn (lambda () (send v2 current-layout) (send v1 current-layout)))
+  (check-equal? (let ([m (selection-main (send v2 get-own-selection))]) (cons (sel-range-from m) (sel-range-to m)))
+                (cons 9 9) "it keeps its own caret (Plain Text's panes draw the shared state with it)")
+  (send b set-mode! markdown-engine-mode-name)
+  (pump)
+  (check-true (send v2 get-decorated?))
+  (check-equal? (sel-of v2) (cons 9 9)
+                "Markdown again: the pane draws its own caret's state (its inline markup), not the active pane's")
+  (check-equal? (sel-of v1) (cons 20 20))
+  (check-not-exn (lambda () (send v2 current-layout)))
   (send d release-one-view! v2)
+  (send b set-modified #f)
+  (kill-buffer! b))
+
+(test-case "a Language change ends the undo step: typing just before and just after it are two steps"
+  (define b (fresh plain-text-engine-mode-name ""))
+  (define d (doc-of b))
+  (define v (send d current-view))
+  (for ([c "ab"]) (send v handle-key! c))
+  (send b set-mode! markdown-engine-mode-name)
+  (for ([c "cd"]) (send v handle-key! c))     ; well within 500 ms of "ab"
+  (check-equal? (text-of b) "abcd")
+  (send d undo)
+  (check-equal? (text-of b) "ab" "only the typing after the change is undone")
+  (send b set-modified #f)
+  (kill-buffer! b))
+
+(test-case "Markdown to a code Language restyles the view: the code face, its layout made again"
+  (define b (fresh markdown-engine-mode-name "# Head\nbody\n"))
+  (define v (send (doc-of b) current-view))
+  (define before (send v current-layout))
+  (send b set-mode! racket-engine)
+  (define after (send v current-layout))
+  (check-false (eq? before after) "a new layout")
+  (check-equal? (send (lay-font after) get-face) mono-face)
+  (check-false (equal? (lay-styles before) (lay-styles after)) "Markdown's heading style is gone")
+  (send b set-mode! markdown-engine-mode-name)
+  (check-equal? (send (lay-font (send v current-layout)) get-face) prose-face)
+  (kill-buffer! b))
+
+(test-case "leaving a code Language drops its color job, and a batch arriving after is ignored"
+  ;; not pumped before the request: the timer's own request would start (and maybe finish) a job first
+  (define b (new-buffer! "code" #:mode racket-engine
+                         #:text (apply string-append (for/list ([i 20000]) (format "(define x~a ~a)\n" i i)))))
+  (define d (doc-of b))
+  (check-not-false (code-colors-request! b))
+  (define token (state-code-in-flight (send d get-state)))
+  (check-not-false (code-colors-job-of d) "a job in flight")
+  (send b set-mode! plain-text-engine-mode-name)
+  (check-false (code-colors-job-of d) "dropped")
+  (check-not-exn (lambda () (code-colors-deliver! d token #f '() #t)) "a late batch: nothing to color")
+  (pump 20)
+  (check-false (state-has-code-colors? (send d get-state)))
   (kill-buffer! b))
 
 (test-case "a closed front matter does not stay hidden once the note is Plain Text"
@@ -155,4 +229,21 @@
   (define s (send d get-state))
   (check-false (assq 'md-folds (state-decorations s)) "Markdown's folds go with Markdown")
   (check-equal? (vector-length (state-folds s)) 0 "nothing else hides the text")
+  (kill-buffer! b))
+
+(test-case "a Language change inside an edit group leaves the group open: its edits stay one undo step"
+  (define b (fresh plain-text-engine-mode-name "text\n"))
+  (define d (doc-of b))
+  (send d begin-edit-sequence)
+  (send d insert "x" 0 0)
+  (send b set-mode! markdown-engine-mode-name)
+  (check-true (send d in-edit-group?) "the caller's group is still open")
+  (send d insert "y" 1 1)
+  (send d end-edit-sequence)
+  (pump)
+  (check-equal? (text-of b) "xytext\n")
+  (check-eq? (kind-of b) 'markdown)
+  (send d undo)
+  (check-equal? (text-of b) "text\n" "the group's two edits are one step")
+  (send b set-modified #f)
   (kill-buffer! b))
