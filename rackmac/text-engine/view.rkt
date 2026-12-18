@@ -319,7 +319,8 @@
     (if decorated?
         (let-values ([(folds specs) (state-replaces s)])
           (make-lay t folds font #:wrap ww #:specs specs #:styles (state-text-styles s) #:widgets (state-widgets s)
-                    #:lines lines #:ctx (hasheq 'resource-dir resource-dir 'font font)))
+                    #:lines lines #:line-layouts (state-line-layout-sets s)
+                    #:ctx (hasheq 'resource-dir resource-dir 'font font)))
         (make-lay t (state-folds s) font #:wrap ww)))
   (define ink (token 'text))
   (define quiet (token 'text-2))
@@ -668,6 +669,7 @@
         (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths #:font-widths font-widths
                           #:spacing spacing
                           #:specs specs #:styles styles #:widgets wids #:lines lines
+                          #:line-layouts (state-line-layout-sets s)
                           #:ctx (hasheq 'resource-dir resource-dir 'font font)))
         (set! L-key (vector t (cons folds styles) w sets visible ww)))
       L)

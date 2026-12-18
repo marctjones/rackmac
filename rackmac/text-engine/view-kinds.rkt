@@ -115,7 +115,8 @@
 ;;             coordinates, or 'all: where it restyled (a provider that reads a change report)
 ;; A provider never registered is swept whole whenever its set changes.
 ;; #:kinds, if given, lists the decoration kinds the provider ever holds ('mark 'replace 'widget
-;; 'line): the layout then skips its set when it gathers the kinds it lacks (a provider of ~45k
+;; 'line, or 'line-layout: line decorations that are all line-layouts, which the layout looks up a
+;; line at a time instead of gathering them): the layout then skips its set when it gathers the kinds it lacks (a provider of ~45k
 ;; marks is not walked for replaces, widgets and lines on every keystroke).
 (define style-sources (make-hasheq))
 (define source-kinds (make-hasheq))

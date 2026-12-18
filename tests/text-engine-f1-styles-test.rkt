@@ -176,21 +176,43 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP (#575): md-engine-styles.rkt cannot draw list and quote indents (it needs `line` decorations, F0b): there is
-;; no line-layout for Markdown yet, so a quote and a list item start at the same x as a paragraph.
-(gap-test-case "quotes and list items are indented; items hang their marker"
-               "#575: list and quote indents: no line-layout for Markdown"
+;; Was an engine gap (#575): md-engine-styles.rkt's indents field gives each line inside quotes and list items a
+;; line-layout/px (view-kinds.rkt). Where text starts is the view's position-x (a pointer left of a row's text
+;; reads the row's start, so a scan for the first x that reads pos finds 0 on every line).
+(test-case "quotes and list items are indented; items hang their marker"
   (define sample "The client agrees.\n\n> Quoted from the hearing.\n\n- first item that is long enough\n  to continue on a lazy line\n- second\n  - nested\n")
   (define hidden (new frame% [label "indent"]))
   (define v (new text-view% [parent hidden] [doc (make-shared-doc (md-state sample))] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons 700 500)]))
   (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
-  ;; the smallest x at which the pointer reads position pos: where its text starts
-  (define (text-x pos)
-    (or (for*/first ([x (in-range 0 700 1)] [y (in-range 0 500 3)] #:when (= (send v position-at x y) pos)) x)
-        (error 'text-x "no point for ~a" pos)))
+  ;; where pos's character starts
+  (define (text-x pos) (send v position-x pos))
   (define plain (text-x (index-of "The client")))
   (check-= (- (text-x (index-of "> Quoted")) plain) indent-step 0)
   (check-= (- (text-x (index-of "- first item")) plain) (- indent-step hang-indent) 0 "the item's first line hangs")
   (check-= (- (text-x (index-of "  to continue")) plain) indent-step 0 "its lazy line aligns with the text")
   (send v detach!))
+
+;; The indents are kept as the marks are (mapped, read again over the change report's lines): after edits that
+;; make, unmake and deepen lists and quotes, and type inside them, the field holds what a fresh build gives.
+(define (indents-of s)
+  (sort (for/list ([d (in-list (decoration-set->list (cdr (assq 'md-indents (state-decorations s)))))])
+          (list (decoration-from d) (decoration-spec d)))
+        < #:key car))
+(define (text-of s) (text-ref-string (editor-state-text s) 0 (editor-state-length s)))
+(test-case "list and quote indents after edits are a fresh build's"
+  (define start "Intro.\n\n- one\n- two\n  lazy\n\n> quote\n\n```\ncode\n```\n\nEnd.\n")
+  (define edits   ; (from to insert), applied in turn
+    '((8 8 "x") (0 0 "- ") (24 24 "\n  - deeper") (40 40 ">") (51 51 "- ") (64 64 "\n- three") (0 2 "") (60 61 "")))
+  (for/fold ([s (md-state start)]) ([e (in-list edits)])
+    (define len (editor-state-length s))
+    (define from (min len (car e))) (define to (min len (cadr e)))
+    (define s* (apply-transaction s (make-transaction s #:changes (list (list from to (caddr e))))))
+    (check-equal? (indents-of s*) (indents-of (md-state (text-of s*))) (format "after ~s: ~s" e (text-of s*)))
+    s*)
+  (void))
+(test-case "indents in a big note after typing: a fresh build's"
+  (define s0 (md-state big))
+  (define s (for/fold ([s s0]) ([p (in-list (list (prose-position big 30) (prose-position big 60)))]) (typed s p)))
+  (check-true (> (length (indents-of s0)) 50) "the generated notes have lists and quotes")
+  (check-equal? (indents-of s) (indents-of (md-state (text-of s)))))

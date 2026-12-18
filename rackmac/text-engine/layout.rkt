@@ -32,7 +32,7 @@
          state-replaces state-text-styles state-widgets lay-font-metrics seg-ascent
          lay-replace-spec widget-gap
          ;; F0b
-         text-style-runs-update state-line-decorations line-margins label-font label-width margin-gap
+         text-style-runs-update state-line-decorations state-line-layout-sets line-margins label-font label-width margin-gap
          row-index-drop!)
 
 ;; ---- folds as rackmac-text decorations --------------------------------------------------------
@@ -280,6 +280,15 @@
                (vector (decoration-from d) (decoration-spec d))))
   (list->vector (sort ls < #:key (lambda (v) (vector-ref v 0)))))
 
+;; The sets of the providers whose line decorations only place rows (register-style-source!'s
+;; #:kinds '(line-layout): line-layouts, no gutter, label or space above), e.g. Markdown's indents.
+;; Not gathered (a note has thousands, and their set is new after every edit): the layout looks up
+;; the line it lays out in each (line-layout-at), in O(log n).
+(define (state-line-layout-sets s)
+  (for/list ([p (in-list (state-decorations s))]
+             #:when (let ([ks (style-source-kinds (car p))]) (and ks (memq 'line-layout ks))))
+    (cdr p)))
+
 ;; The labels' font: smaller than the text's, plain.
 (define (label-font font) (style-font font (text-style 0.8 #f #f #f #f)))
 (define margin-gap 8)
@@ -319,12 +328,13 @@
 ;; spacing: px added to a row's text height (text%'s line spacing: UI-DESIGN's prose 4, code 1), or
 ;; #f for the leading (a multiple of the text's height).
 (struct lay (text folds font wrap visible line-h text-dy fold-w widths g ascii
-                  specs styles widgets ctx fw metrics leading base wsizes lines spacing))
+                  specs styles widgets ctx fw metrics leading base wsizes lines spacing line-sets))
 
 (define (make-lay text folds font #:wrap [wrap #f] #:visible [visible 4000] #:widths [widths (make-hasheqv)]
                   #:leading [leading 1.25] #:spacing [spacing #f]
                   #:specs [specs (hasheqv)] #:styles [styles (vector)] #:widgets [widgets (vector)]
-                  #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)] #:lines [lines (vector)])
+                  #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)] #:lines [lines (vector)]
+                  #:line-layouts [line-sets '()])
   (define g (measure-gfx))
   (define-values (w h d a) (text-extent g "Xg" font))
   ;; whole pixels, with leading enough that no row's ink reaches into the next (descenders run
@@ -334,7 +344,7 @@
   (define metrics (make-hasheq))
   (hash-set! metrics font (vector h d (- h d)))
   (define L0 (lay text folds font wrap visible lh text-dy (text-width g " … " font) widths g #f
-                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash) lines spacing))
+                  specs styles widgets ctx fw metrics leading (+ text-dy (- h d)) (make-hash) lines spacing line-sets))
   ;; the widths of ASCII characters in a vector, read without a hash lookup
   (struct-copy lay L0 [ascii (for/vector #:length 128 ([i 128]) (char-width L0 (integer->char i)))]))
 
@@ -398,11 +408,13 @@
        (hash-ref (lay-wsizes L) (list 'replace-h (seg-font s) (seg-w s)) #f)))
 
 ;; F5: the line-layout of the line holding pos and that line's start: (values spec-or-#f start).
+;; From the gathered line decorations, else from the line-layout providers' sets (state-line-layout-sets).
 (define (line-layout-at L pos)
   (define v (lay-lines L))
   (define n (vector-length v))
+  (define sets (lay-line-sets L))
   (cond
-    [(zero? n) (values #f 0)]
+    [(and (zero? n) (null? sets)) (values #f 0)]
     [else
      (define t (lay-text L))
      (define ln (text-offset->line t pos))
@@ -413,10 +425,15 @@
                       (let ([mid (quotient (+ lo hi) 2)])
                         (if (>= (vector-ref (vector-ref v mid) 0) ls) (loop lo mid) (loop (add1 mid) hi)))
                       lo)))
-     (values (for/first ([i (in-range i0 n)]
-                         #:break (> (vector-ref (vector-ref v i) 0) le)
-                         #:when (line-layout? (vector-ref (vector-ref v i) 1)))
-               (vector-ref (vector-ref v i) 1))
+     (values (or (for/first ([i (in-range i0 n)]
+                             #:break (> (vector-ref (vector-ref v i) 0) le)
+                             #:when (line-layout? (vector-ref (vector-ref v i) 1)))
+                   (vector-ref (vector-ref v i) 1))
+                 (for*/first ([set (in-list sets)]
+                              [d (in-list (decorations-in set ls (add1 le)))]
+                              #:when (and (eq? (decoration-kind d) 'line) (<= ls (decoration-from d) le)
+                                          (line-layout? (decoration-spec d))))
+                   (decoration-spec d)))
              ls)]))
 
 ;; F5: where the row starting at pos begins (px) under the line-layout ll of the line starting at ls.

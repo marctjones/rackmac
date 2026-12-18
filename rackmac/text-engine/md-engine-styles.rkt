@@ -28,8 +28,9 @@
 ;; lines, not the parse, so it never forces an inline tree. Only the view's set is built.
 ;;
 ;; `~~` is a mark-style 'strike, which F0b's view draws (before F0b the view draws it as a wave).
-;; What this file cannot draw (F1's as-built note, "asked of the core"): list and quote indents
-;; (`line` decorations, F0b), and Source's uncentered measure (the view centers every decorated view).
+;; List and quote indents are `line` decorations in a field of their own (the end of this file);
+;; Source's uncentered measure and code line spacing are the view's, asked through view-kinds.rkt's
+;; page look (register-page-look! below).
 (require racket/list racket/string
          "../text-lib.rkt" "view-kinds.rkt" "mark-style.rkt" "engine-extensions.rkt" "structure.rkt"
          "line-decorations.rkt"
@@ -399,3 +400,94 @@
     (if (or (not keys) (memq '#:kinds keys))
         (keyword-apply register '(#:kinds) '((mark)) (list 'md-styles md-styles-dirty))
         (register 'md-styles md-styles-dirty))))
+
+;; ---- list and quote indents --------------------------------------------------------------------
+;; The Formatted view's paragraph margins (UI-DESIGN §2.2, md-style.rkt's indent-step and hang-indent,
+;; as the earlier editor set them with set-paragraph-margins): every line of a block inside quotes and
+;; list items is indented indent-step px per level; the line holding a list item's marker starts
+;; hang-indent px further left, so the marker sits in the margin and the rows it wraps to align with
+;; the text after it. One `line` decoration (view-kinds.rkt's line-layout/px) per such line, at its
+;; start, in a field of their own, declared line-layouts only (view-kinds.rkt's #:kinds), which the
+;; layout looks up a line at a time rather than gathering them all after every edit. Kept as the marks are: mapped through an edit, read again
+;; over the lines of the change report's ranges and blocks (each block's "paragraph layout (margins,
+;; kind, depth, marker)", rackmac-markdown's parser.rkt). Nothing in Markdown Source.
+(define indent-step 24)
+(define hang-indent 16)
+
+;; The indents of the lines from the one holding `from` to the one holding `to`, of doc over text t.
+(define (indent-decorations doc t from to)
+  (define (meets? b) (and (<= (md:block-start b) to) (>= (md:block-end b) from)))
+  (define acc '())
+  (define (line! pos indent hang)
+    (when (<= from pos to) (set! acc (cons (decoration-line pos (line-layout/px indent hang 'left)) acc))))
+  ;; a leaf at depth d (quotes and items around it); item: the list item it is the first block of, or #f
+  (define (leaf! b depth item)
+    (when (> depth 0)
+      (define left (* indent-step depth))
+      (define l0 (text-offset->line t (md:block-start b)))
+      (define marker-line (and item (text-offset->line t (md:block-start item))))
+      (for ([l (in-range (max l0 (text-offset->line t from)) (add1 (min (text-offset->line t (md:block-end b)) (text-offset->line t to))))])
+        (if (eqv? l marker-line)
+            (line! (text-line->offset t l) (max 0 (- left hang-indent)) hang-indent)
+            (line! (text-line->offset t l) left 0)))))
+  (let walk ([bs (md:document-children doc)] [depth 0] [item #f])
+    (for ([b (in-list bs)] [i (in-naturals)] #:when (meets? b))
+      (define first-of (and (= i 0) item))
+      (cond
+        [(md:block-quote? b) (walk (md:block-quote-children b) (add1 depth) #f)]
+        [(md:list-block? b) (walk (md:list-block-children b) depth #f)]
+        [(md:list-item? b)
+         (if (null? (md:list-item-children b))
+             (leaf! b (add1 depth) b)             ; an empty item: its marker hangs as any item's
+             (walk (md:list-item-children b) (add1 depth) b))]
+        [else (leaf! b depth first-of)])))
+  (reverse acc))
+
+(define md-indents-field
+  (state-field 'md-indents
+               #:init (lambda (s) (indents-build (markdown-doc s) (editor-state-text s)))
+               #:update (lambda (v tr s) (indents-update v tr s))))
+(define (indents-build doc t)
+  (styles (if doc (decoration-set (indent-decorations doc t 0 (text-length t))) (decoration-set)) doc 'formatted))
+(define (indents-update v tr s)
+  (define doc (markdown-doc s))
+  (define t (editor-state-text s))
+  (define st (and doc (state-structure s)))
+  (define rep (and st (structure-report-detail (structure-last-report st))))
+  (cond
+    [(eq? doc (md-styles-doc v)) v]
+    [(or (not doc) (not (md-styles-doc v)) (not (transaction-doc-changed? tr)) (not (md:change-report? rep)))
+     (indents-build doc t)]
+    [else
+     (define c (transaction-changes tr))
+     (define len (text-length t))
+     (define mapped (decoration-set-map (md-styles-set v) c))
+     ;; whole lines: a decoration sits at its line's start
+     (define (lines r)
+       (cons (text-line->offset t (text-offset->line t (min len (car r))))
+             (text-line-end t (text-offset->line t (min len (cdr r))))))
+     (define regions
+       (map lines (append (md:change-report-ranges rep)
+                          (for/list ([b (in-list (md:change-report-blocks rep))]) (cons (md:block-start b) (md:block-end b)))
+                          (touched-lines c t))))
+     (define-values (set where) (restyle mapped regions (lambda (from to) (indent-decorations doc t from to)) len))
+     (styles set doc 'formatted #:from v #:regions where)]))
+
+(define no-indents (decoration-set))
+(define md-indents-extension
+  (list md-indents-field
+        (decoration-provider 'md-indents (lambda (s) (if (state-source-view? s) no-indents (md-styles-set (state-field-ref s md-indents-field)))))))
+(register-engine-extension! 'markdown 'md-indents md-indents-extension #:priority 205)
+;; What an update moved beyond the touched lines, so the view drops its rows there (a fence closed
+;; far below: the indents of the lines it took in). A switch to or from Source changes the provider's
+;; set whole: 'all, as for md-styles.
+(define (md-indents-dirty old new tr)
+  (define o (state-field-ref old md-indents-field))
+  (define n (state-field-ref new md-indents-field))
+  (cond
+    [(not (eq? (state-source-view? old) (state-source-view? new))) 'all]
+    [(eq? o n) '()]
+    [(eqv? (md-styles-base n) (md-styles-gen o)) (md-styles-regions n)]
+    [else 'all]))
+;; line-layouts only: the layout looks a line's up in the set instead of gathering thousands each edit
+(register-style-source! 'md-indents md-indents-dirty #:kinds '(line-layout))
