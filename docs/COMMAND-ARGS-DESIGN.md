@@ -1,7 +1,8 @@
 # Commands that ask for what they need (ARGS, written 2026-12-18)
 
 _Piece ARGS of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§4 wave 6, §10's brief). Read on `main` at `b4b540d`.
-A design note before the code: the lead reads it first. The owner decided three things: (1) prompts live in the palette's
+A design note before the code: the lead read it and approved it on 2026-12-18, with conditions (a) to (h), which are
+folded in below and marked "(lead, a)" and so on. The owner decided three things: (1) prompts live in the palette's
 own field ("Go to Line: "), one argument after another; (2) Escape cancels the whole command; (3) no Repeat command here._
 
 ## 1. What a person sees
@@ -36,17 +37,20 @@ and `command-asks-for` returns the "a line number, a matter" string.
 | `(ask-text prompt)` | a string; empty text is refused unless `#:allow-empty? #t` | `#:initial`, `#:allow-empty?`, `#:describe` | "text" |
 | `(ask-number prompt)` | an exact integer, or a real with `#:integer? #f` | `#:min`, `#:max`, `#:integer?` (default `#t`), `#:initial`, `#:describe` | "a whole number" / "a number" |
 | `(ask-choice prompt items)` | the chosen item's value; with `#:allow-new? #t`, also any typed text (trimmed, not empty) | `#:allow-new?`, `#:describe` | "a choice" |
-| `(ask-file prompt)` | a complete path, **as a string** | `#:must-exist?` (default `#t`), `#:describe` | "a file" |
+| `(ask-file prompt)` | a complete path, **as a string** | `#:describe` | "a file" |
 | `(ask-note prompt)` | a Library note's complete path, as a string | `#:describe` | "a note" |
 | `(the-selection)` | the main selection's text, a string ("" when nothing is selected) | none | (not listed) |
 
+- **Things that change over time take a thunk** (lead, c): `items`, and `#:initial`, `#:min` and `#:max`, may each
+  be a value or a thunk called each time the spec asks (Go to Line's "1 to 340" depends on the document).
 - `items` is a list, or a thunk returning one, called each time the spec asks. An item is a string (the label and
   the value), `(list label value)`, or `(list label detail value)` as `pick` takes it. **Values must be strings,
-  symbols, numbers or booleans** (the contract says so), because a recording `write`s them and reads them back (§6).
+  symbols, numbers or `#t`** (the contract says so; `#f` is refused, because an answer of `#f` means cancel: lead, d), because a recording `write`s them and reads them back (§6).
   That is also why `ask-file` and `ask-note` give strings: a Racket path writes as `#<path:…>`, which does not read.
-- `ask-file`, in the field, lists the folder of what is typed: it starts at the current document's folder, or at
-  home. Return on a folder row moves into it. Return on a file row, or on typed text naming a file, answers. It
-  needs no new dialog.
+- `ask-file` asks a person with **the system Open panel** that Open already uses (`get-file`), not a folder list in
+  the field (lead, g: office users expect the Finder panel, and a typed-path list reads like an IDE). At a file stage
+  the palette hides and the panel opens; cancelling the panel cancels the whole command; a later stage brings the
+  palette back. Under `current-answers` it opens nothing.
 - `ask-note` lists the Library's notes by title (`library-index-notes`), with the folder as the detail. An empty
   Library says so in the empty-state row.
 - `the-selection` is **never asked**. It is read when the command runs, from a reader the app sets, and it is
@@ -94,7 +98,13 @@ and `command-asks-for` returns the "a line number, a matter" string.
    - the **outermost** `run-command` catches it and returns quietly. A new parameter, `inside-command?`, marks the
      nested ones.
    - So a command whose body runs another command that is cancelled stops as a whole, which is what "Escape
-     cancels the whole command" means. Its `after-command` hook does not run, as after an error today.
+     cancels the whole command" means.
+   - **When the cancel comes after an outer body has started** (a nested command was cancelled), that body may
+     already have changed the document, so the outermost `run-command` **still runs `after-command`** for itself,
+     and the frame's refresh of the toolbar and status happens (lead, a). It is not recorded and not made recent.
+     A cancel before any body has started runs nothing at all.
+   - `inside-command?` is bound **around the body only**, not around the asking (lead, b): a command being asked
+     for is not yet inside anything.
 4. `before-command`, then the recorder is consulted with `(name asked-values)`. Its shape changes from
    `name -> thunk` to `name values -> thunk`. Both ends are mine (`command.rkt`, `record-actions.rkt`).
 5. `(apply proc args)`, then the recorder's commit, `note-recent!` (which now also remembers the values) and
@@ -122,19 +132,24 @@ nullary command expands exactly as today.
   in the same dialog**. When it returns `#f`, the dialog closes and `pick-stages` returns every stage's value.
 - Escape returns `#f` from any stage.
 - `pick`'s signature and behaviour do not change (Quick Open, Language, Line Endings and the rest).
-- **The field's label.** `text-field-control%` takes its label only at construction, and
-  `ui/controls/text-field.rkt` is outside my row. **Default:** replace the field with a new one carrying the new
-  label (`change-children`, then focus), which needs no edit there. **Cleaner, if the lead agrees:** a four-line
-  `set-label` method on `text-field-control%`.
+- **The field's label.** `text-field-control%` takes its label only at construction, so it gains a small
+  `set-label` method (`ui/controls/text-field.rkt`, the lead agreed, in its own commit). Replacing the field at each
+  stage would risk losing focus.
+- **A stage may be outside the dialog** (the Open panel, lead g): `pick-stages` hides the dialog, runs it, and shows
+  the dialog again for the next stage.
 - **`pick` answers from `current-answers` too.** When it is a list, `pick` takes the next answer and opens nothing.
   Every existing `pick` prompt then becomes testable without a dialog, as PLATFORM §9.2 M4 asked. The palette's
-  own choice of command is answered the same way, which is how the "palette with answers" test runs.
+  own choice of command is answered the same way, which is how the "palette with answers" test runs. An answer
+  that matches no item's value raises, as a spec's wrong answer does (lead, e). The test helper
+  `call-with-answers` also fails when answers are left over.
 
 ## 6. Recording, and the last command
 
 - **The step format.** A nullary command, or one whose arguments are all `the-selection`, is recorded as today:
   `'name`, or `(list 'extend-selection 'name)`. A command with asked values is recorded as
-  `(list 'run 'name v …)`, holding only the asked values, in order.
+  `(list 'run 'name v …)`, holding only the asked values, in order. With Shift held it is
+  `(list 'extend-selection (list 'run 'name v …))` (lead, f): `extend-selection` wraps any step, of which the old
+  `(list 'extend-selection 'name)` is the case with no values.
   - Old saved steps still read.
   - `step-command` handles all three forms, and a new `step-values` gives `'()` or the values.
 - **Replay** is `(apply run-command name values)` (with `extending-selection?` as today). Given values fill exactly
@@ -201,7 +216,7 @@ nullary command expands exactly as today.
   - `command.rkt`, `record-actions.rkt`, `picker.rkt`, `ui/palette.rkt`, `api.rkt`, `ext/matters.rkt`;
   - `tests/command-args-test.rkt` (new), `tests/command-prompt-lint-test.rkt` (new);
   - this note.
-- **Outside it, and asked for here:**
+- **Outside it, and agreed by the lead (2026-12-18):**
   1. `commands.rkt`, about 5 lines:
      - the Command Palette's body becomes
        `(define choice (palette-pick … #:ask-arguments? #t)) … (when choice (apply run-command/safe choice))`;
@@ -209,7 +224,7 @@ nullary command expands exactly as today.
 
      Without the first change, the palette has to close before the arguments are asked, which is a second dialog.
   2. `tests/matters-test.rkt`, the answer helper only (§8).
-  3. Optional: `set-label` on `ui/controls/text-field.rkt` (§5). If the lead says no, I use the default.
+  3. `set-label` on `ui/controls/text-field.rkt` (§5), its own commit.
 - **The new test** runs a two-argument command three ways, with no dialog: the palette with answers, `run-command`
   with values, and a replayed recording. It also covers cancel (no hook, no step, no recent entry), a nested cancel
   stopping the outer command, wrong answers, `the-selection` re-read on replay, "Asks for:", and a nullary command
