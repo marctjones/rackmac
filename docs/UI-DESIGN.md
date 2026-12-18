@@ -405,7 +405,8 @@ Both edit the same `text%`; the file never changes shape.
   untitled documents follow the setting until first saved.
 - **Editing in Formatted view.** _Changed 2026-12-18:_ the markup is hidden, and editing follows a word
   processor's rules: the caret never stops inside hidden markup, Backspace never deletes half a delimiter, Enter
-  continues lists and quotes. The full rule set is §5.3, "Hidden markup in Formatted".
+  continues lists and quotes. Text pasted from another app appears exactly as pasted (its Markdown characters are
+  escaped); only Rackmac's own copy brings its formatting. The full rule set is §5.3, "Hidden markup in Formatted".
   - **Bold, Italic, Link, Headings, lists** are the same commands in both views (§2.4): they edit the source
     (`**` around the selection or the word at the caret; a `## ` prefix on the line; `- [ ] ` on the line) and the
     region restyle renders the result at once. Toggling again removes the markup. In Source view the same keys
@@ -954,11 +955,20 @@ incremental style runs (`md-engine-styles.rkt` `hidden-spans`); margin drawings 
   before its `**`, so typing continues bold; a space typed at a styled word's edge goes outside the delimiters
   (so the next word is plain). Typing `**` literally becomes formatting once it is closed, as in Source.
 - **Backspace and Delete** delete one visible character, never part of a delimiter; a span whose last visible
-  character goes is removed whole, delimiters included. Backspace just after a line's prefix removes its
+  character goes is removed whole, delimiters included. An escaped character goes with its hidden `\`.
+  Command-Backspace deletes to the line's text start and keeps its prefix (`## `, `- `). Backspace just after a line's prefix removes its
   innermost piece (`> - [ ] task` → `> - task` → `> task` → `task`); a rule goes whole; next to a fence or a
   setext underline the caret moves without deleting. A deleted line break takes the next line's prefix.
-- **A selection** deleted, cut or typed over takes only what shows; spans keep their markup when typed over
-  (typing over a bold word types bold). The result is always valid Markdown.
+- **A selection** deleted, cut or typed over takes only what shows. When typed over, the span the new text goes
+  into keeps its markup (typing over a bold word types bold); other spans the selection empties go whole, and
+  replacing with nothing keeps none. The result is always valid Markdown.
+- **A space at a span's edge moves outside its markers** (_2026-12-18_). Bold, italic or strikethrough text
+  cannot begin or end with a space (`** word**` would show its stars), so a space that a deletion leaves at a
+  span's edge moves just outside it (` **word**`). What shows does not change, and the caret stays on the same
+  side of the space.
+- **A `_` span touching a letter becomes `*`** (_2026-12-18_). Underscores cannot mark emphasis next to a letter
+  or digit (`_c_e` shows its underscores), so when an edit leaves a `_` span touching one, its markers become `*`,
+  which can. What shows does not change.
 - **Enter**: at the end of a list item a new item; on an empty item the list ends; in a quote the new line stays in
   the quote and Enter on an empty quote line ends it; at a heading's text start an empty paragraph goes above, in
   its middle the heading splits in two, at its end a plain paragraph follows.
@@ -967,7 +977,17 @@ incremental style runs (`md-engine-styles.rkt` `hidden-spans`); margin drawings 
 - **Undo** is one step per action (a planned deletion or insertion is one transaction).
 - **Find** matches what shows (`bold text` across `**bold** text`; a hidden URL is not searched); **Replace** goes
   through the same planner as typing over a selection, so the markup stays valid; Replace All is one undo step.
-- **Copy** gives the clipboard what shows and keeps the Markdown for Paste into a note (§2.2.1).
+- **Copy** gives the clipboard what shows and keeps the Markdown for Paste into a note (§2.2.1). The kept Markdown
+  is balanced: spans the selection cuts are closed again, and a code fence it cuts is opened or closed again. It is
+  used only while the clipboard still holds that copy: once anything else is copied, even the same words from
+  another app, Paste is plain. Rackmac's own Markdown pasted into a span of its kind merges with it (bold into bold).
+- **Paste from another app appears exactly as pasted** (the owner's decision, 2026-12-18, as Word keeps pasted
+  text as text): characters that would turn into formatting are escaped (`*`, `_`, a backtick, `~`, `[`, `]`, `<`,
+  `|`, `#`, `\`, an entity's `&`, and at a line's start `>`, `-`, `+`, `=`, `1.`). Into a code block or code span,
+  and in Source, the text goes in as it is. Three choices made with it are **for the owner to confirm**: an indent
+  of four columns or a tab (which would make a code block) arrives as no-break spaces; dates and web addresses in
+  pasted text are still recognized (they come from plain text, not markup characters); and a copy from a
+  Markdown note's Source view counts as Rackmac's own Markdown.
 - **Spelling** sets aside words that start in hidden markup.
 
 ### 5.4 Headless testing
