@@ -29,6 +29,8 @@
          active-kind
          (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!])
          bind-key! unbind-key!
+         ;; changing what a command does, reversibly (below)
+         wrap-command!
          declare-extension! (rename-out [api-version rackmac-api-version])
          ;; toolbar, status bar and UI helpers
          add-toolbar-item! add-status-segment! add-context-item!
@@ -222,6 +224,28 @@
   ;; the same site by the keys parsed, so "Mod-b" and "Cmd-b" find it (rackmac/shortcuts-file.rkt)
   (record-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name) site))
 (define-site-alias bind-key! bind-key!*)
+
+
+;; (wrap-command! 'save (lambda (next . args) (apply next args)) #:priority 0 #:name 'my-check)
+;; changes what one command does: the function runs around the command, from the menu, a key, the palette
+;; and from another command's body alike, gets the command's arguments (the ones it asked for, filled), and
+;; calls next to run the rest. It may pass next other arguments, or not call it at all, which is how it stops
+;; the command: raising does not stop it, since a function that fails is reported and skipped, and the
+;; command runs as if it were not there. Higher #:priority runs outside; at equal priority the one added last
+;; does. Only commands can be changed this way: edits have filters and listeners.
+;; Help lists each change and where it was written ("Changed by …"). It is undone when its extension unloads.
+;; In live code it stays until Rackmac quits: give it a #:name, so evaluating it again replaces it (without
+;; one, the same function replaces itself, but a new lambda adds a second change).
+;; A macro like bind-key!, so a call records its file and line; as a value it is the plain function. Its
+;; contract blames the caller, as contract-out's would.
+(define (wrap-procedure? p)    ; takes next and the command's arguments: at least one argument
+  (and (procedure? p) (not (zero? (bitwise-and (procedure-arity-mask p) -2)))))
+(define-module-boundary-contract wrap-command!/c wrap-command!*
+  (->* (symbol? (flat-named-contract "a function taking next and the command's arguments" wrap-procedure?))
+       (#:priority real? #:name (or/c symbol? #f) #:site (or/c srcloc? #f))
+       void?)
+  #:name-for-blame wrap-command!)
+(define-site-alias wrap-command! wrap-command!/c)
 
 (define (setting-set!* name val #:document [doc #f] #:language [lang #f] #:site [site #f])
   (settings:setting-set! name val #:document doc #:language lang #:save? #f)

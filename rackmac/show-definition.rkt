@@ -7,10 +7,11 @@
 ;; executable (rackmac/eval.rkt): "Built into Rackmac (rackmac/commands.rkt, line 479)", never an
 ;; error.
 (require racket/class racket/path racket/string
-         "definition-site.rkt" "editor.rkt" "platform.rkt"
+         "definition-site.rkt" "editor.rkt" "platform.rkt" (only-in "command.rkt" command-wraps)
          (only-in "buffer-api.rkt" buffer-length buffer-substring buffer-line-count buffer-line-start
                   set-buffer-selection!))
-(provide site-label show-definition! show-definition-of rackmac-source?)
+(provide site-label show-definition! show-definition-of rackmac-source?
+         command-change-labels command-changes-sentence)
 
 ;; Rackmac's own folder: this module's directory when it is a file on disk (a checkout or an
 ;; installation), else #f (the built app, whose modules are embedded). Not a define-runtime-path:
@@ -60,14 +61,16 @@
 
 ;; Opens loc's file at its line, the definition selected; returns the document, or #f (and says
 ;; where it is) when the file is not on disk.
-(define (show-definition! loc)
+;; also: #f, or a sentence said after the definition opens, or after "Built into Rackmac (…)." in the same
+;; message (Show Definition of a Command's "Also changed by …").
+(define (show-definition! loc #:also [also #f])
   (define p (site-path loc))
   (cond
     [(and p (file-exists? p) (open-file! p))   ; #f: Rackmac can't open the file, and said so
-     => (lambda (b) (show-definition-in! b p loc))]
+     => (lambda (b) (begin0 (show-definition-in! b p loc) (when also (message "~a" also))))]
     [(and p (file-exists? p)) #f]
     [else
-     (message "Built into Rackmac (~a)." (site-label loc))
+     (message "Built into Rackmac (~a).~a" (site-label loc) (if also (string-append " " also) ""))
      #f]))
 (define (show-definition-in! b p loc)
   (set-current-buffer! b)
@@ -86,10 +89,31 @@
   b)
 
 ;; Show Definition for kind/name: the recorded site, or a sentence saying none is known.
-(define (show-definition-of kind name)
+(define (show-definition-of kind name #:also [also #f])
   (define loc (definition-site kind name))
   (if loc
-      (show-definition! loc)
-      (begin (message "Rackmac does not know where ~a was defined." name) #f)))
+      (show-definition! loc #:also also)
+      (begin (message "Rackmac does not know where ~a was defined.~a" name (if also (string-append " " also) ""))
+             #f)))
+
+;; What changed a command (wrap-command!), outermost first, in the words help uses: "Deadlines
+;; (ext/deadlines.rkt, line 12)", "Rackmac (rackmac/x.rkt, line 3)" for Rackmac's own, "live code" for
+;; one evaluated with no extension and no file.
+(define (command-change-labels name)
+  (for/list ([w (in-list (command-wraps name))])
+    (define who (car w))
+    (define loc (caddr w))
+    (define by (cond [who who]
+                     [(and loc (rackmac-source? (site-path loc))) "Rackmac"]
+                     [else "live code"]))
+    (if loc (format "~a (~a)" by (site-label loc)) by)))
+
+;; Show Definition's sentence for a command something changed, or #f when nothing did.
+(define (command-changes-sentence name)
+  (define ls (command-change-labels name))
+  (and (pair? ls)
+       (format "Also changed by ~a~a; Explain a Command lists every change."
+               (car ls)
+               (if (null? (cdr ls)) "" (format " and ~a more" (length (cdr ls)))))))
 
 (definition-opener show-definition!)

@@ -518,9 +518,11 @@ TEMPLATE
                    (extension-path e)
                    (or (hash-ref info 'requires-api #f) "unspecified")
                    (let ([c (extension-counts e)])
-                     (format "~a command(s), ~a key binding(s), ~a hook(s), ~a mode(s)"
+                     (format "~a command(s), ~a key binding(s), ~a hook(s), ~a mode(s)~a"
                              (hash-ref c 'command 0) (hash-ref c 'key 0)
-                             (hash-ref c 'hook 0) (hash-ref c 'mode 0)))
+                             (hash-ref c 'hook 0) (hash-ref c 'mode 0)
+                             (let ([w (hash-ref c 'wrap 0)])
+                               (if (zero? w) "" (format ", ~a command change(s)" w)))))
                    (let ([d (hash-ref info 'doc "")]) (if (string=? d "") "" (format "  ~a\n" d)))))
          "\n")
         "\n"))))
@@ -1154,6 +1156,7 @@ TEMPLATE
    (format "Shortcut: ~a\n" (or (command-shortcut name) "none"))
    (let ([asks (command-asks-for c)]) (if (string=? asks "") "" (format "Asks for: ~a\n" asks)))
    (let ([loc (definition-site 'command name)]) (if loc (format "Defined in ~a\n" (site-label loc)) ""))
+   (string-append* (for/list ([l (in-list (command-change-labels name))]) (format "Changed by ~a\n" l)))
    (if (string=? (command-doc c) "") "" (string-append "\n" (command-doc c) "\n"))))
 
 ;; The palette's footer names where the highlighted command was defined (ui/palette.rkt).
@@ -1176,7 +1179,7 @@ TEMPLATE
   #:help "Open the file a command was defined in, at its line."
   #:title "Show Definition of a Command…" #:menu #f
   (define choice (palette-pick "Show Definition" (palette-items #:all? #t)))
-  (when choice (show-definition-of 'command choice)))
+  (when choice (show-definition-of 'command choice #:also (command-changes-sentence choice))))
 
 (define-command (about)
   #:icon "info"

@@ -3,13 +3,16 @@
 ;; help all read from it. Pure (no GUI).
 (require (for-syntax racket/base syntax/parse "keymap.rkt")
          racket/list racket/string syntax/location
-         "keymap.rkt" "hook.rkt" "platform.rkt" "owner.rkt" "definition-site.rkt")
+         "keymap.rkt" "hook.rkt" "platform.rkt" "owner.rkt" "definition-site.rkt"
+         (only-in "extension-budget.rkt" report-extension-problem! transaction-budget-ms monotonic-ms))
 (provide (struct-out command) define-command register-command!
          find-command all-commands run-command run-command/safe
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
          default-key-strings command-menu-label
          set-command-recorder!
+         ;; changing a command (WRAP, docs/PLAN-2026-12-18-BEYOND-EMACS.md §10)
+         wrap-command!* command-wraps
          ;; arguments (docs/COMMAND-ARGS-DESIGN.md)
          arg-spec? arg-spec-kind arg-spec-prompt arg-spec-description arg-spec-option arg-spec-items
          ask-text ask-number ask-choice ask-file ask-note the-selection
@@ -74,11 +77,13 @@
              (command name title doc category menu
                       (or menu-order (* 1000 (hash-ref definition-order name)))
                       proc aliases help icon when-thunk checked checked-title checked-icon arguments))
+  (refresh-composed! name)
   (define old-site (set-site! 'command name site))
   (register-undo! 'command
                   (lambda ()
                     (restore-site! 'command name old-site)
                     (if old (hash-set! registry name old) (hash-remove! registry name))
+                    (refresh-composed! name)
                     (run-hook 'command-registered name)))
   ;; The declared keys are always recorded for display (cheat sheet, README, the palette's
   ;; shortcut column) even when #:key-keymap sends the real binding somewhere other than
@@ -135,9 +140,17 @@
      #:do [(check-key-strings! (attribute keys))
            (check-key-strings! (attribute keys/mac))
            (check-key-strings! (attribute keys/win))]
+     ;; The body is registered under a fresh name; `name` itself runs whatever the registry holds
+     ;; for 'name now, its wraps included (WRAP), so a command redefined by an extension or in live
+     ;; code changes for direct callers too. With no entry (its extension unloaded) it runs its own
+     ;; body. Registering `name` itself would call itself forever.
+     #:with (own) (generate-temporaries #'(name))
+     #:with own-lambda (syntax-property #'(lambda (arg ...) body ...) 'inferred-name (syntax-e #'name))
      #`(begin
-         (define (name arg ...) body ...)
-         (register-command! 'name name
+         (define own own-lambda)
+         (define (name arg ...)
+           (let ([f (hash-ref composed 'name #f)]) (if f (f arg ...) (own arg ...))))
+         (register-command! 'name own
                             #:arguments (list spec ...)
                             #:site (quote-srcloc #,stx)
                             #:title (~? title (default-title 'name))
@@ -215,10 +228,13 @@
   (run-hook 'before-command name)
   (define commit (and command-recorder (not (inside-recorded-command?)) (command-recorder name asked)))
   (when started (set-box! started #t))
+  ;; The wraps run inside the body: after the asking and before-command, under inside-command?,
+  ;; so a wrap's own run-command calls are nested ones, as a body's are.
+  (define proc (or (hash-ref composed name #f) (command-proc c)))
   (parameterize ([inside-command? #t])
-    (cond [commit (parameterize ([inside-recorded-command? #t]) (apply (command-proc c) args))
+    (cond [commit (parameterize ([inside-recorded-command? #t]) (apply proc args))
                   (commit)]
-          [else (apply (command-proc c) args)]))
+          [else (apply proc args)]))
   (note-recent! name asked)
   (run-hook 'after-command name))
 
@@ -423,3 +439,129 @@
                                             (command-title c)))
                                  (loop (cdr ss) as))]))
              asked)]))
+
+;; ---- changing a command (WRAP, docs/PLAN-2026-12-18-BEYOND-EMACS.md §10) ------------------------------
+;; (wrap-command!* 'save (lambda (next . args) ... (apply next args) ...)): the wrap runs around the
+;; command, with every filled argument (the-selection's included), and may call next with other ones
+;; (not checked again, as a direct call's are not) or not at all, which stops the command. Only commands
+;; can be changed this way: edits have filters and listeners.
+;;
+;; Wraps live in their own table, keyed by the command's name, never in the `command` struct: a wrap
+;; survives the command's redefinition and its redefiner's unload, and may be added before the command
+;; exists (extensions load in no promised order); it applies once the command is registered.
+;; `composed` holds, per registered command, the one function run-command* and a direct call (the
+;; trampoline define-command binds) both run, so the two cannot drift. With no wraps it is the body
+;; itself, so a direct call costs one table lookup more than the body.
+
+;; ext: the extension loading when the wrap was added, or #f (live code, or Rackmac's own).
+;; name: the #:name symbol or #f. seq: the order added (kept when a wrap is replaced). site: a srcloc or #f.
+(struct wrap-entry (proc priority seq ext name site))
+(define wraps (make-hasheq))      ; command name -> list of wrap-entry, outermost first
+(define composed (make-hasheq))   ; command name -> procedure, for registered commands only
+(define wrap-counter 0)
+
+(define (refresh-composed! name)
+  (define c (hash-ref registry name #f))
+  (if c
+      (hash-set! composed name
+                 (for/fold ([f (command-proc c)]) ([w (in-list (reverse (hash-ref wraps name '())))])
+                   (wrap-layer name w f)))
+      (hash-remove! composed name)))
+
+(define (set-wraps! name ws)
+  (if (null? ws)
+      (hash-remove! wraps name)
+      (hash-set! wraps name (sort ws (lambda (a b)
+                                       (or (> (wrap-entry-priority a) (wrap-entry-priority b))
+                                           (and (= (wrap-entry-priority a) (wrap-entry-priority b))
+                                                (> (wrap-entry-seq a) (wrap-entry-seq b))))))))
+  (refresh-composed! name))
+
+;; A wrap is known by its command, its extension and its #:name; with no #:name, by its procedure (eq?),
+;; as hooks are. Wrapping again with the same ones replaces the old wrap in place (its order is kept).
+(define (wrap-command!* name proc #:priority [priority 0] #:name [wname #f] #:site [site #f])
+  (define ext (current-extension))
+  (define loc (let ([s (or site (extension-site))]) (and s (srcloc-source s) s)))   ; a typed form has no source
+  (define (same? w)
+    (and (eq? (wrap-entry-ext w) ext)
+         (if wname
+             (eq? (wrap-entry-name w) wname)
+             (and (not (wrap-entry-name w)) (eq? (wrap-entry-proc w) proc)))))
+  (define ws (hash-ref wraps name '()))
+  (define old (findf same? ws))
+  (define seq (if old (wrap-entry-seq old) (begin (set! wrap-counter (add1 wrap-counter)) wrap-counter)))
+  (define entry (wrap-entry proc priority seq ext wname loc))
+  (set-wraps! name (cons entry (remq old ws)))
+  (register-undo! 'wrap (lambda () (set-wraps! name (remq entry (hash-ref wraps name '())))))
+  (void))
+
+;; For help, outermost first: (list extension-name priority site) for each wrap; the name is the one
+;; the extension declared (extension-info), else its file's, else #f (no extension); read now, since
+;; extension-info may run after the wrap was added.
+(define (command-wraps name)
+  (for/list ([w (in-list (hash-ref wraps name '()))])
+    (define e (wrap-entry-ext w))
+    (list (and e (let ([n (hash-ref (extension-meta e) 'name #f)]) (if n (format "~a" n) (extension-who e))))
+          (wrap-entry-priority w)
+          (wrap-entry-site w))))
+
+(define (extension-who e) (let ([n (extension-name e)]) (if (string? n) n (format "~a" n))))
+
+(define (command-title-of name)
+  (define c (hash-ref registry name #f))
+  (if c (command-title c) (symbol->string name)))
+
+;; One wrap around `inner`. A failure of the wrap's own code (an exn:fail) is reported and skipped:
+;; raised before it called next, the rest runs with the arguments it was given; raised after next
+;; returned, next's result is the result. A failure inside next (the body's, or an inner wrap's) passes
+;; through untouched, even when the wrap catches and re-raises it, or raises something else after it,
+;; and the wrap is not blamed. A cancel is not an exn and passes through every wrap. An extension's wrap
+;; is timed by its own work (its time minus the time inside next) and named when over the budget.
+(define (wrap-layer cmd w inner)
+  (define proc (wrap-entry-proc w))
+  (define ext (wrap-entry-ext w))
+  (define who (and ext (extension-who ext)))
+  (lambda args
+    (define t0 (and who (monotonic-ms)))
+    (define inner-ms 0.0)
+    (define raised-inside '())   ; every value next let escape
+    (define last-next #f)        ; #f (not called), 'returned or 'raised
+    (define results '())         ; what next last returned
+    (define (next . as)
+      (define t1 (and who (monotonic-ms)))
+      (define (done!) (when t1 (set! inner-ms (+ inner-ms (- (monotonic-ms) t1)))))
+      (call-with-values
+       (lambda ()
+         (with-handlers ([(lambda (v) (not (exn:break? v)))
+                          (lambda (v) (done!) (set! last-next 'raised) (set! raised-inside (cons v raised-inside)) (raise v))])
+           (apply inner as)))
+       (lambda vs (done!) (set! last-next 'returned) (set! results vs) (apply values vs))))
+    (define (own-time) (- (monotonic-ms) t0 inner-ms))
+    (define outcome   ; (cons 'ok values), (cons 'raise v), (cons 'skip #f)
+      (with-handlers ([exn:fail?
+                       (lambda (e)
+                         (cond
+                           [(memq e raised-inside) (cons 'raise e)]                  ; re-raised from next
+                           [(eq? last-next 'raised) (cons 'raise (car raised-inside))] ; next failed: that wins
+                           [else (report-wrap-failure! cmd who e) (cons 'skip #f)]))])
+        (call-with-values (lambda () (apply proc next args)) (lambda vs (cons 'ok vs)))))
+    (when who (report-slow-wrap! cmd who (own-time)))
+    (case (car outcome)
+      [(ok) (apply values (cdr outcome))]
+      [(raise) (raise (cdr outcome))]
+      [else (if (eq? last-next 'returned) (apply values results) (apply inner args))])))
+
+(define (report-wrap-failure! cmd who e)
+  (if who
+      (report-extension-problem!
+       'error who (format "wrap ~a" cmd)
+       (format "~a: its change to ~a failed and was skipped: ~a" who (command-title-of cmd) (exn-message e)))
+      (report-error! cmd e)))
+
+(define (report-slow-wrap! cmd who ms)
+  (when (> ms (transaction-budget-ms))
+    (report-extension-problem!
+     'slow who (format "wrap ~a" cmd)
+     (format "~a: its change to ~a took ~a ms (the budget is ~a ms), so Rackmac waits for it."
+             who (command-title-of cmd) (real->decimal-string ms 1)
+             (real->decimal-string (transaction-budget-ms) 1)))))
