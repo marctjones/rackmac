@@ -154,12 +154,9 @@
   (begin (void (lambda () body ...))
          (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
 
-;; ENGINE GAP (G6 entry point 5, the mode-changed fallbacks): Save As under a Markdown name hands the text
-;; to the earlier editor's tab (get-mode is 'markdown-mode and the tab holds the text), not to the Markdown
-;; engine Language's document. The case says what it should do: the text goes into the Markdown engine
-;; document, losing nothing.
-(gap-test-case "Save As under a name another Language claims puts the text into that Language's engine document, losing nothing"
-               "mode-changed fallbacks put the text into the tab's earlier editor"
+;; G6 entry point 5, closed by K: Save As under a Markdown name moves the text into the Markdown engine
+;; Language's document, losing nothing.
+(test-case "Save As under a name another Language claims puts the text into that Language's engine document, losing nothing"
   (define p (write-file! "to-md.txt" "# Heading\nbody\n"))
   (define b (open! p))
   (define d (doc-of b))
