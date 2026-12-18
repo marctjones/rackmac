@@ -5,6 +5,7 @@
 ;; joins and every other kind of paragraph cannot be typed over; and a saved edit reads back as
 ;; the page that was edited.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
@@ -189,7 +190,7 @@
   (call-with-output-file p #:exists 'truncate (lambda (o) (write-string "{\"schema_name\": \"DoclingDocument\", " o)))
   (define b (open-file! p))
   (check-eq? (send b get-mode) 'docling-mode)
-  (send b insert "}\n" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) "}\n" b)
   (check-equal? (page-string b) "{\"schema_name\": \"DoclingDocument\", }\n"))
 
 ;; ---- the rest of the Language follows the edits -------------------------------------------

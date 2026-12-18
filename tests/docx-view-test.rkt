@@ -52,7 +52,6 @@
   (check-false (command-enabled? (find-command 'paste)) "Paste is off")
   (check-false (command-enabled? (find-command 'undo)) "nothing to undo yet")
   (check-equal? (buffer-text b) (send d document-text) "buffer-text is the document's text")
-  (check-equal? (send b get-text) "" "the tab's own text% holds no copy")
   (check-regexp-match #rx"^Settlement Term Sheet\n" (send d document-text))
   (check-false (send b is-modified?))
   (check-true (> (word-count b) 20) "word count reads the document's words")

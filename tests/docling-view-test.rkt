@@ -6,6 +6,7 @@
 ;; pictures, comments, page lines, furniture; and that a newer schema is read-only. Editing is
 ;; tested in docling-edit-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "../rackmac/commands.rkt" (only-in "../rackmac/command.rkt" run-command))
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
          "../rackmac/editor.rkt" "../rackmac/annotations.rkt" "../rackmac/definition-site.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
@@ -302,13 +303,14 @@
 (test-case "after switching to Plain Text, Undo does not bring the page back"
   (define b (open "docx_comments.docx.json"))
   (send b set-mode! 'text-mode)
-  (send (pg b) undo)
+  (set-current-buffer! b)
+  (run-command 'undo)                            ; the command reaches the tab's document, whatever holds it
   (check-equal? (page-string b) (original "docx_comments.docx.json")))
 
 (test-case "a document too long to color still opens as a page, and still saves its JSON"
   (parameterize ([large-file-threshold 100])     ; every fixture's page is longer than this
     (define b (open "text_document_01.odt.json"))
-    ;; the engine draws the page whatever its length (text%'s coloring limit, large?, is not in its way)
+    ;; the engine draws the page whatever its length (a coloring limit, large?, is not in its way)
     (check-not-false (page-document b) "opens as a page")
     (check-false (send b read-only-reason))
     (check-equal? (send b file-bytes) (original-bytes "text_document_01.odt.json"))))

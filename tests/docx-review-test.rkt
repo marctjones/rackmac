@@ -126,7 +126,6 @@
   (check-not-false (change-at d) "the selection moved on to the next change")
   (check-true (send b is-modified?) "the tab is modified, so Save is on")
   (check-equal? (buffer-text b) (send d document-text) "buffer-text follows the document")
-  (check-equal? (send b get-text) "" "the tab's own text% holds no copy")
   (run! 'undo)
   (check-equal? (send d document-text) before "Undo puts the change back")
   (check-equal? (length (docx-changes d)) n)

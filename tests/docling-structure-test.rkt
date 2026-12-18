@@ -230,13 +230,13 @@
   (send (pg b) set-position (+ (pos-of b first-par) 4))
   (check-false (command-enabled? (find-command 'docling-backspace))))
 
-;; The key itself, through the dispatcher: mid-paragraph the event is not consumed, so text% deletes
+;; The key itself, through the dispatcher: mid-paragraph the event is not consumed, so the view deletes
 ;; the character as always; at a paragraph's start the command takes it.
 (define (backspace) (new key-event% [key-code #\backspace]))
 (test-case "the Backspace key falls through in a paragraph and is the command at its start"
   (define b (open comments))
   (send (pg b) set-position (+ (pos-of b first-par) 4))
-  (check-false (dispatch-key-event b (backspace)) "not consumed: text% handles it")
+  (check-false (dispatch-key-event b (backspace)) "not consumed: the view handles it")
   (check-equal? (send b file-bytes) (original-bytes comments))
   (send (pg b) set-position (pos-of b "This second paragraph"))
   (check-true (dispatch-key-event b (backspace)) "consumed: the paragraphs are joined")

@@ -26,7 +26,7 @@
   (define f (build-path dir "blob.bin"))
   (call-with-output-file f (lambda (o) (write-bytes #"\0\1\2abc" o)))
   (define b (open-file! f))
-  (check-true (send b is-locked?))
+  (check-true (string? (send b read-only-reason)))
   (check-exn exn:fail:rackmac-encoding? (lambda () (send b save-to! f)))
   (check-equal? (file->bytes f) #"\0\1\2abc" "file untouched"))
 

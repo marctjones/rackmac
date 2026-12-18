@@ -142,8 +142,7 @@
 (test-case "a binary file opens read-only, and says why"
   (define b (new-buffer! "bin"))
   (send b load-path! (write-file "blob.dat" (bytes 1 2 0 3 4)))
-  (check-true (string? (send b read-only-reason)))
-  (check-true (send b is-locked?)))
+  (check-true (string? (send b read-only-reason))))
 
 (test-case "read-only with a reason refuses edits; clearing it lets them through"
   (define b (new-buffer! "ro" #:text "fixed"))
