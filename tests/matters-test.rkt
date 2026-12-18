@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Matters, the first first-party extension (rackmac/ext/matters.rkt; docs/PLATFORM-DESIGN.md,
 ;; "Findings from Matters"): loaded through the normal loader, headless, on temp files. No dialog is
-;; shown: the matter prompt is a parameter the test answers.
+;; shown: the commands ask for a matter, and the test answers through current-answers.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path racket/string
@@ -33,8 +33,7 @@
 (check-equal? (map extension-name (loaded-extensions)) '("matters.rkt" "tags.rkt"))
 
 (define (ext-ref name) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require matters-file name)))
-(define (answer-with name thunk)
-  (parameterize ([(ext-ref 'current-matter-prompt) (lambda (existing title) name)]) (thunk)))
+(define (answer-with name thunk) (call-with-answers (list name) thunk))
 
 (test-case "its commands, panel and setting register, with plain-word titles"
   (for ([c '(show-matters hide-matters new-note-for-matter set-matter)])

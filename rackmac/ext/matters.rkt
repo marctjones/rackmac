@@ -10,14 +10,12 @@
 ;; checks the imports too). Where the API could not do what was needed, the workaround is
 ;; marked "API gap M<n>" and recorded in docs/PLATFORM-DESIGN.md, "Findings from Matters".
 (require racket/list racket/string racket/file racket/path
-         (only-in racket/gui/base get-text-from-user)
          "../api.rkt")                        ; an outside extension writes (require rackmac/api)
 
 (provide matter-field
          note-matter note-title scan-matters matter-names
          set-matter-text new-note-text
-         set-matter! new-note-for-matter!
-         current-matter-prompt)
+         set-matter! new-note-for-matter!)
 
 (declare-extension! #:name "Matters" #:version "0.1" #:requires-api 1
                     #:doc "Group notes by the matter: field in their front matter.")
@@ -144,24 +142,13 @@
 (define (new-note-text name [field (matter-field)])
   (string-append "---\n" field ": " (yaml-value name) "\n---\n\n"))
 
-;; ---- asking for a matter (API gap M4: no text prompt in rackmac/api) ----------------------------
+;; ---- asking for a matter ------------------------------------------------------------------------
+;; API gap M4 is closed (docs/COMMAND-ARGS-DESIGN.md): the commands declare what they ask for, the
+;; palette asks for it in its own field, and a headless test answers through current-answers.
 
-;; existing-names title -> a matter name, or #f. A parameter so a headless test answers for the person.
-(define current-matter-prompt
-  (make-parameter
-   (lambda (existing title)
-     ;; `pick` returns only a listed value, so a name that is not listed is asked for with the
-     ;; GUI toolkit's own text prompt.
-     (define items (append (for/list ([m (in-list existing)]) (list m "" m))
-                           (list (list "New matter…" "" 'new))))
-     (define choice (pick title items #:detail-heading ""))
-     (cond [(eq? choice 'new) (get-text-from-user title "Matter name:" (ui-parent))]
-           [else choice]))))
-
-(define (ask-matter title)
-  (define existing (matter-names))
-  (define answer ((current-matter-prompt) existing title))
-  (and answer (clean-matter answer)))
+;; One of the Library's matters, or a new name (cleaned in the command's body).
+(define (matter-spec)
+  (ask-choice "Matter" (lambda () (matter-names)) #:allow-new? #t #:describe "a matter"))
 
 ;; ---- commands ---------------------------------------------------------------------------------
 
@@ -199,22 +186,22 @@
   #:when (lambda () (panel-shown? 'matters))
   (set-panel-shown! 'matters #f))
 
-(define-command (new-note-for-matter)
+(define-command (new-note-for-matter [answer (matter-spec)])
   #:title "New Note for Matter"
   #:aliases ("new matter note" "new client note")
   #:category "Matters"
   #:help "Start a note in your Library for a matter, new or existing."
   #:doc "Choose one of your matters, or name a new one, and start a note in your Library that belongs to it."
-  (define name (ask-matter "New Note for Matter"))
+  (define name (clean-matter answer))
   (when name (new-note-for-matter! name)))
 
-(define-command (set-matter)
+(define-command (set-matter [answer (matter-spec)])
   #:title "Set Matter for This Note"
   #:aliases ("assign matter" "change matter" "file under matter")
   #:category "Matters"
   #:help "Put this note under a matter."
   #:doc "Choose one of your matters, or name a new one, and write it into this note's front matter. Undo takes it back."
-  (define name (ask-matter "Set Matter for This Note"))
+  (define name (clean-matter answer))
   (when name
     (when (set-matter! name) (message "This note is now under ~a" name))))
 
