@@ -7,7 +7,7 @@
 (provide current-buffer set-current-buffer! current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
-         new-buffer! new-text%-tab! register-tab-engine! generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
+         new-buffer! register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
          message log-message messages-buffer show-messages!
          ui-parent set-ui-parent!
          buffer-string selection-string buffer-modified?
@@ -27,21 +27,16 @@
     (define candidate (if (= n 1) base (format "~a<~a>" base n)))
     (if (for/or ([b buffers]) (equal? (send b get-name) candidate)) (loop (add1 n)) candidate)))
 
-;; A tab with nothing in it yet; registered first: hooks fired by set-mode! (e.g. the status bar) call
-;; `current-buffer`, which must find this buffer instead of creating another placeholder forever.
+;; A tab with an empty plain-text document in it; registered first: hooks fired by set-mode! (e.g. the
+;; status bar) call `current-buffer`, which must find this buffer instead of creating another
+;; placeholder forever. Every tab has a document from here on (wave 3, K): a Language's codec or
+;; set-mode! replaces this one.
 (define (make-tab! name)
   (define b (new buffer% [name (unique-name name)]))
   (set! buffers (append buffers (list b)))
-  b)
-
-;; A tab whose text is its own text%, never the engine's: ONLY the fixture of the tests of text%'s own
-;; features (its canvas, snips, styles, Markdown's decorations), which go when text% does (Wave G).
-;; Nothing in the app makes one: new-buffer! below is what makes tabs.
-(define (new-text%-tab! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t])
-  (define b (make-tab! name))
-  (send b set-mode! mode)
-  (send b set-shown! shown?)
-  (run-hook 'buffers-changed)
+  (define plain (tab-engine-for 'text-mode))
+  ((cdr plain) b "")
+  (send b set-mode! (car plain))
   b)
 
 ;; The tabs the app makes itself (Compare, notes, Messages, Open as Document, a backup with no file,
@@ -63,6 +58,9 @@
 (define tab-engines-loaded? #f)
 ;; The Language a tab new-buffer! makes for mode ends up in: its engine's, or mode itself.
 (define (generated-tab-mode mode) (let ([e (tab-engine-for mode)]) (if e (car e) mode)))
+;; How a tab of Language mode is made: (cons engine-mode attach). A Language neither registered nor
+;; claimed (an extension's child of text-mode or markdown-mode) opens as its nearest ancestor does, so
+;; every Language has one: text-mode, the root, is plain text's (entry point 8, wave 3).
 (define (tab-engine-for mode)
   (case tab-engines-loaded?
     [(#f) (set! tab-engines-loaded? 'loading)
@@ -73,21 +71,35 @@
             (error 'new-buffer! "the text engine's Languages did not register (lang-plain-text.rkt)"))]
     [(loading) (error 'new-buffer! "a tab was made while the text engine was loading")]
     [else (void)])
-  (or (hash-ref tab-engines mode #f)
-      (let ([claimed (claimed-engine-mode #f mode)])
-        (and claimed
-             (or (hash-ref tab-engines claimed #f)
-                 (error 'new-buffer! "~a claims ~a's files but registered no way to make its tabs"
-                        claimed mode))))))
+  (let loop ([mode mode])
+    (or (hash-ref tab-engines mode #f)
+        (let ([claimed (claimed-engine-mode #f mode)])
+          (and claimed
+               (or (hash-ref tab-engines claimed #f)
+                   (error 'new-buffer! "~a claims ~a's files but registered no way to make its tabs"
+                          claimed mode))))
+        (let ([m (find-mode mode)])
+          (and m (mode-parent m) (loop (mode-parent m))))
+        (and (not (eq? mode 'text-mode)) (loop 'text-mode)))))
+
+;; A Language with no codec of its own (an old name, markdown-mode or racket-mode, or an extension's
+;; Language that registered no engine) is never a tab's: the tab takes the engine Language it resolves
+;; to, as new-buffer! and Save As do (wave 3, K, item 5). Runs first of the 'mode-changed listeners
+;; (this module loads before the Languages'), so they see the engine Language.
+(add-hook! 'mode-changed
+           (lambda (b)
+             (define mode (send b get-mode))
+             (unless (mode-codec mode)
+               (define e (tab-engine-for mode))
+               (when (and e (not (eq? (car e) mode)))
+                 (send b set-mode! (car e))))))
 
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])
   (define b (make-tab! name))
   (define engine (tab-engine-for mode))
-  (cond
-    [engine (send b set-mode! (car engine))
-            ((cdr engine) b text)]
-    [else (error 'new-buffer! "PROBE: ~a has no engine Language to make its tab" mode)])
+  (send b set-mode! (car engine))
+  ((cdr engine) b text)
   (send b set-shown! shown?)
   (run-hook 'buffers-changed)
   b)
@@ -134,7 +146,6 @@
   (or (find-buffer-by-path p)
       ;; a file's tab: load-path! (or the Language of a new file) decides its engine
       (let ([b (make-tab! (let-values ([(base name dir?) (split-path p)]) (path->string name)))])
-        (send b set-mode! 'text-mode)
         (send b set-shown! #t)
         (run-hook 'buffers-changed)
         (cond [(file-exists? p)
@@ -148,10 +159,9 @@
               [else
                ;; a new file still gets its Language, in the engine when a file of it would open there
                (define mode0 (or (mode-for-path p) 'text-mode))
-               (define engine (let ([m (claimed-engine-mode p mode0)]) (and m (tab-engine-for m))))
-               (cond [engine (send b set-mode! (car engine))
-                             ((cdr engine) b "")]
-                     [else (send b set-mode! mode0)])])
+               (define engine (tab-engine-for (or (claimed-engine-mode p mode0) mode0)))
+               (send b set-mode! (car engine))
+               ((cdr engine) b "")])
         (send b set-path! p)
         (run-hook 'after-open-file b)          ; recents.rkt (#274) records path/time/cursor here
         b)))
@@ -164,12 +174,10 @@
     [(not (and p (file-exists? p))) #f]
     [else
      ;; the caret of whichever engine the tab is in, before and after (load-path! may change it)
-     (define pos (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) (send b get-start-position))))
+     (define pos (let ([sel (buffer-selection-or-false b)]) (if sel (car sel) 0)))
      (send b load-path! p)
      (define d (text-model-document b))
-     (if d
-         (send d set-position (min pos (send d text-length)))
-         (send b set-position (min pos (send b last-position))))
+     (when d (send d set-position (min pos (send d text-length))))
      (run-hook 'after-reload b)             ; external-change.rkt (#79) notes the file's new state
      (run-hook 'buffers-changed)
      #t]))
@@ -234,11 +242,7 @@
   messages)
 
 (define (append-line! mb line)
-  (define d (text-model-document mb))
-  (cond
-    [d (send d append-text! line)]
-    [else (send mb insert line (send mb last-position))
-          (send mb set-modified #f)]))
+  (send (text-model-document mb) append-text! line))
 
 (define (message fmt . args)
   (define s (apply log-message* fmt args))
@@ -269,12 +273,10 @@
 ;; ---- helpers for scripts --------------------------------------------------
 
 ;; buffer-string is position-aligned (find reports offsets into it); selection-string is the
-;; selection as the file holds it (#292). A tab in the new engine holds no text% copy: both read its
-;; document (buffer-caret.rkt).
+;; selection as the file holds it (#292). Both read the tab's document (buffer-caret.rkt).
 (define (buffer-string [b (current-buffer)])
-  (if (text-model-document b) (buffer-text b) (send b document-text #:keep-positions? #t)))
+  (if (text-model-document b) (buffer-text b) (send (buffer-document b) document-text)))
 (define (selection-string [b (current-buffer)])
-  (cond
-    [(text-model-document b) (define sel (buffer-selection-or-false b)) (buffer-text b (car sel) (cdr sel))]
-    [else (send b document-text (send b get-start-position) (send b get-end-position))]))
+  (define sel (buffer-selection-or-false b))
+  (if sel (buffer-text b (car sel) (cdr sel)) ""))
 (define (buffer-modified? [b (current-buffer)]) (send b is-modified?))

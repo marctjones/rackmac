@@ -46,7 +46,7 @@
     find-string                                          ; find
     copy                                                 ; copy
     document-text                                        ; the visible text (word count, copy, find)
-    file-bytes save-to!                                  ; save: what the file holds, and writing it
+    file-bytes                                           ; save: what the file holds (the tab writes it)
     is-modified? set-modified                            ; modified state
     take-focus!                                          ; focus
     edit-version                                         ; changes with every edit (anchors)

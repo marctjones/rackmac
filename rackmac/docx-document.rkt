@@ -100,10 +100,8 @@
       (set! state st)
       (note-modified!))
     (define (note-modified!)
-      (when (object-method-arity-includes? tab 'set-modified 1)
-        (set! mirroring? #t)
-        (send tab set-modified (is-modified?))
-        (set! mirroring? #f))
+      (when (object-method-arity-includes? tab 'modified-changed! 0)   ; the tab runs its hook
+        (send tab modified-changed!))
       (run-hook 'status-changed))
     ;; Applies op, `state -> (values state changes)`, a core operation, to the document: one undo step in
     ;; the core's log. When the document changed, projects it again, refreshes the view and the panels, and returns #t; a refusal from the core is said, and changes nothing.
@@ -144,8 +142,6 @@
     ;; A document restored from a backup is modified though its state is as fresh as the file's: the tab
     ;; says so (recovery.rkt) and lang-docx.rkt tells the document, which keeps saying so until Save.
     (define forced-modified? #f)
-    (define mirroring? #f)             ; the tab's modified state is being set from the document: not the person's doing
-    (define/public (mark-modified-by-tab!) (unless mirroring? (set! forced-modified? #t)))
     ;; Why Save must not write the file, or #f.
     (define/public (save-refusal) ((docx-save-check) this))
     (define/public (get-projection) proj)
@@ -313,7 +309,6 @@
     (define/public (document-text [start 0] [end 'eof] #:keep-positions? [keep? #f])
       (substring text start (if (eq? end 'eof) (string-length text) end)))
     (define/public (file-bytes) (docx->bytes (edit-state-docx state)))
-    (define/public (save-to! p) (call-with-output-file p (lambda (o) (write-bytes (file-bytes) o)) #:exists 'truncate))
     (define/public (is-modified?) (or forced-modified? (not (= (edit-state-version state) saved-version))))
     (define/public (set-modified m) (when (not m) (note-saved!)))
     (define/public (edit-version) (edit-state-version state))

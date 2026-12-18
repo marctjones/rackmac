@@ -135,11 +135,6 @@
                           (not (docx-owner-file-reason p)))
                  (send b set-read-only! #f)
                  (send d refresh-typing!)))))
-;; A tab marked modified from outside (a restore from a backup, recovery.rkt) makes its document say so too.
-(add-hook! 'buffer-modified-changed
-           (lambda (b)
-             (define d (docx-document-of b))
-             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
 
 ;; The Outline (headings are a Language capability, headings.rkt): the paragraphs whose style gives them
 ;; an outline level, as Word's Navigation pane lists them (Heading 1 is level 0 there, 1 here; a Title

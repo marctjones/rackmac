@@ -3,7 +3,8 @@
 ;; its Language attached. It is not a text% and not a document (wave 3, K).
 (require racket/class racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt")
-(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-mode)
+(provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-mode
+         (struct-out exn:fail:cannot-open))
 
 ;; Which Language opens a file that would open as plain text (no Language claims it, so text-mode),
 ;; or #f to keep text-mode: (path -> mode name or #f). The new engine's Language sets it while its
@@ -22,6 +23,14 @@
 ;; what editor.rkt's open-file! asks for a file that does not exist yet.
 (define (claimed-engine-mode path mode0)
   (if (eq? mode0 'text-mode) (plain-text-claimer path) (engine-claimer path mode0)))
+;; The same, asked of mode0 and then of its ancestors: a Language no engine claims (an extension's
+;; child of text-mode) opens as its nearest ancestor does (entry point 8, wave 3).
+(define (claimed-engine-mode/ancestors path mode0)
+  (for/or ([m (in-list (mode-chain mode0))]) (claimed-engine-mode path (mode-name m))))
+
+;; Raised by load-path! for a file Rackmac cannot show (a binary file): open-file! closes the tab it
+;; made and says so; nothing shows the file's bytes (the owner's answer, wave 3).
+(struct exn:fail:cannot-open exn:fail:user ())
 
 ;; Documents longer than this many characters open without syntax coloring (it re-lexes the
 ;; whole document after edits, which gets slow). A parameter so tests can lower it.
@@ -29,17 +38,22 @@
 
 ;; The first line of a document's text (capped: a huge one-line file must not cost anything), used to
 ;; pick a Language from a `#lang` line.
+(define (file-name-string p)
+  (define-values (base fname dir?) (split-path p))
+  (path->string fname))
+
 (define (first-line-of text)
   (car (regexp-match #rx"^[^\r\n]*" (if (> (string-length text) 200) (substring text 0 200) text))))
 
-;; PROBE CUT (wave 3, K): buffer% is a plain object. The modified flag is a boolean here for the
-;; probe only; K moves it into the document. Where text used to go into the tab's text%, this
-;; raises instead, so a path not yet on the engine fails loudly.
+;; A tab (wave 3, K): its name, file, Language and locals, and its document, which editor.rkt's
+;; make-tab! attaches at once and a Language's codec or set-mode! replaces (document-view.rkt's
+;; attach-document!). The tab is not a document and holds no text; the document owns the text, the
+;; selection, undo and the modified flag.
 (define buffer%
   (class object%
     (init [name "untitled"] [path #f])
     (field [buf-name name] [buf-path path] [major 'text-mode] [minors '()]
-           [locals (make-hasheq)] [shown? #t] [modified? #f] [read-only-why #f])
+           [locals (make-hasheq)] [shown? #t] [read-only-why #f] [loading? #f])
     (super-new)
 
     ;; ---- identity --------------------------------------------------------
@@ -80,6 +94,9 @@
     (define/public (local-remove! var) (hash-remove! locals var))
 
     (define (document) (local-ref 'document #f))
+    ;; True while load-path! reads a file: set-mode!'s listeners leave the document alone, since the
+    ;; codec's load half is about to replace it.
+    (define/public (loading-file?) loading?)
 
     ;; ---- the file, backups, read-only (DESIGN.md §1, Shared foundations) --
     ;; What Save and Save As write: the Language's codec makes the bytes from its document.
@@ -102,11 +119,12 @@
       (set! read-only-why reason)
       (run-hook 'read-only-changed this))
 
-    ;; ---- modified (PROBE: a boolean; K moves it into the document) ---------
-    (define/public (is-modified?) modified?)
-    (define/public (set-modified m)
-      (set! modified? (and m #t))
-      (run-hook 'buffer-modified-changed this))
+    ;; ---- modified: the document owns it (Fable §2.1) ------------------------
+    ;; The tab asks its document; the document tells the tab when it changes, and the tab runs
+    ;; 'buffer-modified-changed (the tab's dot, the title, Save's state).
+    (define/public (is-modified?) (let ([d (document)]) (and d (send d is-modified?) #t)))
+    (define/public (set-modified m) (let ([d (document)]) (when d (send d set-modified m))))
+    (define/public (modified-changed!) (run-hook 'buffer-modified-changed this))
 
     ;; ---- files -----------------------------------------------------------
     ;; The file's first bytes go to the Languages' `#:sniff` (and its name to `#:files`) before
@@ -125,25 +143,31 @@
       (define c (and claimed (mode-codec claimed)))
       (define-values (text enc eol note) (if c (values #f 'utf-8 "\n" #f) (decode-file bs)))
       (define mode0 (or (if c claimed (mode-for-path p (first-line-of text) head)) 'text-mode))
-      (define taken (and (not c) (not (eq? enc 'binary))
-                         (let ([m (claimed-engine-mode p mode0)])
+      (when (and (not c) (eq? enc 'binary))
+        (raise (exn:fail:cannot-open
+                (format "Rackmac can't open “~a”: it is not a text file Rackmac can show." (file-name-string p))
+                (current-continuation-marks))))
+      (define taken (and (not c)
+                         (let ([m (claimed-engine-mode/ancestors p mode0)])
                            (and m (mode-codec m) m))))
       (unless (or c taken)
-        (error 'load-path! "PROBE: ~a (~a, ~a) has no engine Language to take it" p mode0 enc))
+        (error 'load-path! "no Language with a codec takes ~a (~a)" p mode0))
       (define mode (or taken mode0))
       (define c* (or c (mode-codec taken)))
       (local-set! 'encoding enc)
       (local-set! 'eol eol)
       (local-set! 'file-note note)
       (set! read-only-why #f)
+      (set! loading? #t)
       (set! buf-path p)
       (define-values (base fname dir?) (split-path p))
       (set! buf-name (path->string fname))
       ;; the document that read the old file goes (its codec, if the file is still for it, attaches
       ;; a new one), so a Language change below never mistakes it for this file
       (let ([d (local-ref 'document #f)]) (when (is-a? d text-model<%>) (local-remove! 'document)))
-      (set-mode! mode)
-      ((codec-load c*) this bs)
+      (dynamic-wind void
+                    (lambda () (set-mode! mode) ((codec-load c*) this bs))
+                    (lambda () (set! loading? #f)))
       (set-modified #f))
     ;; Encodes first, so an unsavable character aborts the save before anything is written;
     ;; then writes through a temp file and a rename, so a failed save leaves the original.

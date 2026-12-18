@@ -1,51 +1,32 @@
 #lang racket/base
-;; Plain text in the new text engine, behind a preference (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3;
-;; PLATFORM-DESIGN §10.3): with `text-engine-plain-text` on, a file that would open as plain text
-;; (no Language claims it, and it is not binary) opens in this Language instead, whose codec reads
-;; the bytes into a rackmac-text state (text-engine/document.rkt) shown in the engine's own view.
-;; The tab's text% stays empty and locked: there is no second copy of the text.
+;; Plain text in the text engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; PLATFORM-DESIGN §10.3): a
+;; file that would open as plain text (no Language claims it, and it is not binary) opens in this
+;; Language, whose codec reads the bytes into a rackmac-text state (text-engine/document.rkt) shown in
+;; the engine's own view. Every tab starts with an empty one (editor.rkt's make-tab!).
 ;;
-;; The preference is a setting with no control of its own (the Settings window lists every
-;; setting, so it shows there as a checkbox; it can also be set in the settings file). It decides
-;; how a file opens; a tab already open keeps its engine until it is closed and opened again.
-;;
-;; Leaving the Language (Save As under a name another Language claims, or choosing another
-;; Language for the tab) puts the text into the tab's text% first and lets the document go, so
-;; nothing is lost and the new Language sees the text as usual.
+;; This module is also where a tab's text moves between the engine's Languages (wave 3, K): changing
+;; Language (Save As under a name another Language claims, or choosing one) gives the text, the
+;; selection and the modified state to a document of the new Language's kind (move-into-engine!).
 (require racket/class
-         "mode.rkt" "settings.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
+         "mode.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
          (only-in "buffer.rkt" set-plain-text-claimer!)
          (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt")                            ; text-mode, the parent, is defined there
          "text-engine/document.rkt")
 (provide plain-text-engine-mode-name engine-load! engine-save engine-restore! engine-new-tab!
-         register-engine-mode! engine-mode-name? engine-default)
+         register-engine-mode! engine-mode-name? move-into-engine!)
 
 (define plain-text-engine-mode-name 'plain-text-engine-mode)
 
-;; The Languages whose tabs hold an engine document (this one; Markdown in the engine,
-;; lang-markdown-engine.rkt): leaving one for a Language not in this list puts the text back into
-;; the tab's text% (the 'mode-changed hook below).
-(define engine-modes (list plain-text-engine-mode-name))
-(define (register-engine-mode! name) (unless (memq name engine-modes) (set! engine-modes (cons name engine-modes))))
-(define (engine-mode-name? name) (and (memq name engine-modes) #t))
+;; The Languages whose tabs hold an engine document, each with the kind of document it wants
+;; (engine-document%'s kind: 'plain-text, 'markdown, 'code, 'docling). A tab set to one of them whose
+;; document is of another kind gets one of its kind (the 'mode-changed hook below).
+(define engine-modes (make-hasheq (list (cons plain-text-engine-mode-name 'plain-text))))
+(define (register-engine-mode! name #:kind [kind 'plain-text]) (hash-set! engine-modes name kind))
+(define (engine-mode-name? name) (hash-has-key? engine-modes name))
 
-;; On by default since 2026-12-16 (owner: switch each kind of file to the engine as soon as it is
-;; usable and fix what turns up; no long trial, no keeping text% for compatibility; PLAN-2026-12-13
-;; "Priority path"). RACKMAC_TEXT_ENGINE=0 turns the default off, for a sweep of what is left on
-;; text% (tools/sweep.rkt --text%); a settings file or a test that sets it wins.
-(define (engine-default)
-  (define v (getenv "RACKMAC_TEXT_ENGINE"))
-  (not (and v (member v '("" "0")) #t)))
-
-(define-setting text-engine-plain-text
-  #:contract boolean? #:default (engine-default) #:category "Experimental"
-  #:label "Open plain text in the new text engine"
-  #:doc "Opens plain-text files in Rackmac's own text engine instead of the system's text view (on by default). Applies to files opened after it is changed.")
-
-;; Which Language opens plain text: this one while the preference is on.
-(set-plain-text-claimer!
- (lambda (path) (and (setting-ref 'text-engine-plain-text) plain-text-engine-mode-name)))
+;; Which Language opens plain text: this one.
+(set-plain-text-claimer! (lambda (path) plain-text-engine-mode-name))
 
 ;; ---- the codec ----------------------------------------------------------------------------------
 
@@ -73,28 +54,24 @@
      (define c (max 0 (min caret (string-length text))))
      (attach-state! b (make-engine-state text #:caret c #:kind kind) enc eol #f kind)]))
 
-;; With the setting off, recovery.rkt restores such a backup as an ordinary plain-text tab.
-(register-backup-restorer! plain-text-engine-mode-name engine-restore!
-                           #:enabled? (lambda () (setting-ref 'text-engine-plain-text)))
+(register-backup-restorer! plain-text-engine-mode-name engine-restore!)
 
 (define (attach-state! b state enc eol note [kind 'plain-text])
   (send b local-set! 'encoding enc)
   (send b local-set! 'eol eol)
   (send b local-set! 'file-note note)
-  (detach-document! b)
   (define d (new engine-document% [tab b] [state state] [kind kind]
                  [wrap? (and (mode-local (send b get-mode) 'wrap-lines #t) #t)]))
   (attach-document! b d))
 
 (define (engine-save b)
   (define d (engine-document-of b))
-  (if d
-      (send d file-bytes)
-      (encode-text (send b document-text) (send b local-ref 'encoding 'utf-8) (send b local-ref 'eol "\n"))))
+  (unless d (error 'engine-save "~a holds no engine document" (send b get-name)))
+  (send d file-bytes))
 
 ;; A tab the app makes (editor.rkt's new-buffer!: Compare, notes, Messages, a backup with no file):
 ;; born holding text, unmodified, the caret at the start, saved as UTF-8 with \n line endings. For
-;; every such tab, whatever the setting above says (G2: generated tabs have no text% fallback).
+;; every such tab (G2).
 (define (engine-new-tab! b text #:kind [kind 'plain-text])
   (attach-state! b (make-engine-state text #:kind kind) 'utf-8 "\n" #f kind))
 (register-tab-engine! 'text-mode plain-text-engine-mode-name engine-new-tab!)
@@ -107,38 +84,37 @@
            (lambda (b)
              (define d (engine-document-of b))
              (when d (send d note-saved!))))
-;; A tab marked modified from outside (a backup restored, recovery.rkt) makes its document say so.
-(add-hook! 'buffer-modified-changed
-           (lambda (b)
-             (define d (engine-document-of b))
-             (when (and d (send b is-modified?)) (send d mark-modified-by-tab!))))
-;; The tab left this Language with its document still attached: the text goes into the tab's
-;; text%, the modified state with it, and the document goes. Nothing is in the text% to lose.
+;; The text, the selection and the modified state, into a new document of the tab's Language (its
+;; engine's, as new-buffer! makes it; a Language with none takes plain text's), the file's encoding and
+;; line endings kept. What a tab leaving a Language does with what it held (wave 3, K: no text% to put
+;; it in): the table's grid, a Word or Docling document, another engine Language's document.
+(define (move-into-engine! b text #:selection [sel #f] #:modified? [modified? #f])
+  (define enc (send b local-ref 'encoding 'utf-8))
+  (define eol (send b local-ref 'eol "\n"))
+  ((cdr (tab-engine-for (send b get-mode))) b text)
+  (send b local-set! 'encoding enc)
+  (send b local-set! 'eol eol)
+  (define d (engine-document-of b))
+  (when sel
+    (define n (string-length text))
+    (send d set-position (min (car sel) n) (min (cdr sel) n)))
+  (when modified? (send d set-modified #t))
+  (run-hook 'buffers-changed))                      ; frame.rkt shows the new document's view
+
+;; The tab was given an engine Language whose kind of document it does not hold (Plain Text chosen for
+;; a note, Markdown for a code file, Save As to a .md name): the text moves into one of that kind.
+;; Not while a file is being read: the codec's load half is about to replace the document.
 (add-hook! 'mode-changed
            (lambda (b)
+             (define mode (send b get-mode))
+             (define want (hash-ref engine-modes mode #f))
              (define d (engine-document-of b))
-             (cond
-               ;; Plain Text chosen for a plain-text tab in the engine: it stays there, Plain Text in
-               ;; the engine (G2; plain text has no text% to go back to)
-               [(and d (eq? (send b get-mode) 'text-mode) (eq? (get-field kind d) 'plain-text))
-                (send b set-mode! plain-text-engine-mode-name)]
-               [(and d (not (engine-mode-name? (send b get-mode))))
-               (define text (send d document-text))
-               (define sel (send d text-selection))
-               (define modified? (send d is-modified?))
-               (detach-document! b)
-               (send b call-with-write-access
-                     (lambda ()
-                       (send b begin-edit-sequence #f)
-                       (send b erase)
-                       (send b insert text 0)
-                       (send b end-edit-sequence)))
-               (unless (send b read-only-reason) (send b lock #f))
-               (send b clear-undos)
-               (send b rehighlight!)                 ; the new Language colored the empty text% first
-               (send b set-position (car sel) (cdr sel))
-               (send b set-modified modified?)
-               (run-hook 'buffers-changed)])))      ; frame.rkt shows the canvas in the view's place
+             (when (and want d (not (send b loading-file?))
+                        (not (eq? (get-field kind d) want))
+                        (let ([e (tab-engine-for mode)]) (and e (eq? (car e) mode))))
+               (move-into-engine! b (send d document-text)
+                                  #:selection (send d text-selection)
+                                  #:modified? (send d is-modified?)))))
 
 ;; ---- the Language -------------------------------------------------------------------------------
 
@@ -146,4 +122,4 @@
   #:label "Plain Text"
   #:parent 'text-mode
   #:codec (codec engine-load! engine-save)
-  #:doc "Plain text in Rackmac's own text engine (experimental). Chosen for plain-text files when the setting text-engine-plain-text is on.")
+  #:doc "Plain text in Rackmac's own text engine.")

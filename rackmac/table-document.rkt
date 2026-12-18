@@ -89,7 +89,6 @@
     (set! text #f)                     ; the state holds it now
     (define saved-node (history-current (state-history (shared-doc-state sd))))
     (define forced-modified? #f)
-    (define mirroring? #f)             ; the tab's flag is being set from here: not the person's doing
     (define version 0)
     (define view #f)
     (define header? #t)
@@ -418,23 +417,18 @@
     ;; (backups call it too).
     (define/public (file-bytes) (table-file-bytes (text->string (txt)) enc))
     (define/public (file-encoding) enc)
-    (define/public (save-to! p)
-      (call-with-output-file p (lambda (o) (write-bytes (file-bytes) o)) #:exists 'truncate))
     ;; After a save: what is on disk is this state. The modified state is the history's position, so
     ;; undoing back to the saved step clears the tab's dot.
     (define/public (note-saved!)
       (set! saved-node (history-current (state-history (st))))
       (set! forced-modified? #f)
       (note-modified!))
-    (define/public (mark-modified-by-tab!) (unless mirroring? (set! forced-modified? #t)))
     (define/public (is-modified?)
       (or forced-modified? (not (eqv? (history-current (state-history (st))) saved-node))))
     (define/public (set-modified m) (if m (set! forced-modified? #t) (note-saved!)) (note-modified!))
     (define (note-modified!)
-      (when (object-method-arity-includes? tab 'set-modified 1)
-        (set! mirroring? #t)
-        (send tab set-modified (is-modified?))
-        (set! mirroring? #f))
+      (when (object-method-arity-includes? tab 'modified-changed! 0)   ; the tab runs its hook
+        (send tab modified-changed!))
       (run-hook 'status-changed))
     (define/public (edit-version) version)
     (define/public (read-only-reason) (send tab read-only-reason))
