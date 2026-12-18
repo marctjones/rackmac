@@ -348,8 +348,9 @@ merged with the owner's yes; the combined `main` swept 200 of 200, and both scri
      the controls, `annotations` and `headings`; `document.rkt` reaching `theme` and `input`; and `index-facts` reaching
      `headings`.
    - Re-read §10's briefs against R's names before starting any of them.
-2. **MOVE: done** (`a2b9382`). **Now:** BUNDLE, BUDGET, ARGS and SEAMS side by side (the owner's yes covers the first three), each in its own
-   worktree. The lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge.
+2. **MOVE: done** (`a2b9382`). **Running:** BUNDLE, BUDGET, ARGS and SEAMS side by side (the owner's yes covers all four), each fresh in its own
+   worktree from `b4b540d`; sessions and prompts in `docs/TRACKS.md`. SEAMS takes `pick` through `rackmac/api`, which
+   already exports it, so it leaves `api.rkt` (ARGS's) alone. The lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge.
 3. **After ARGS:** WRAP; Repeat as a small follow-up (§6, question 6); ARGS-SWEEP by R4's list. Focus starts beside
    wave 7 (question 1).
 

@@ -13,10 +13,13 @@ owner, and how the sessions work together._
     lead's notes folder; known limits in its PLAN-2026-12-13 row, for a follow-up) and MOVE (`a2b9382`, format code
     out of `text-engine/`). The combined `main` swept 200 of 200. R2 = 25. The push is done from `local_df37695d…`
     (the owner's "push main once the combined sweep is clean").
-  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9, briefs §10):** BUNDLE, BUDGET and ARGS side by side (the
-    owner's yes), each in its own worktree; SEAMS (LINT's 10 "no piece" entries) beside them if the owner says yes.
-    Then WRAP, Repeat, ARGS-SWEEP; Focus beside wave 7. This session cannot start sessions while the owner is on
-    Remote Control (it is a side session): starts go through `local_df37695d…`.
+  - **Running (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9, briefs §10), each fresh in its own worktree from `b4b540d`,
+    reporting to the wave 5 lead (`local_81b457c7…`):** BUNDLE (`local_cc24b86d…`), BUDGET (`local_7f136ecf…`), ARGS
+    (`local_da9df511…`; writes `docs/COMMAND-ARGS-DESIGN.md` first and waits for the lead) and SEAMS
+    (`local_255c24ab…`), all four with the owner's yes. Prompts: `wave5-prompts.md` in the lead's notes folder. The
+    lead reviews each branch, reruns its checks, sweeps, and asks the owner before each merge. Then WRAP, Repeat,
+    ARGS-SWEEP; Focus beside wave 7. The lead cannot start sessions while the owner is on Remote Control (it is a
+    side session): starts go through `local_df37695d…`.
   - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms.
   - Owner's open questions: the plan's §6 2, 3, 7 and 8. Nothing merges without the owner's yes.
   - The main checkout's compiled files can be stale (other branches built there): compile before running a tool.
