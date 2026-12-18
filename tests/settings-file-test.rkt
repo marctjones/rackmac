@@ -7,7 +7,11 @@
 ;; is kept, an unreadable file is never written, a bad value is reported at its line, and an
 ;; open settings.rkt tab is patched as one undo step (saved at once only when it was clean).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-caret.rkt" buffer-text))
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!)
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 (require rackunit racket/class racket/file racket/string racket/list
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt" "../rackmac/platform.rkt"
          "../rackmac/editor.rkt" "../rackmac/ui/settings-dialog.rkt")
@@ -119,14 +123,14 @@
   (setting-set! 'sf-tab 2)
   (define b (open-file! (settings-file-path)))
   (setting-set! 'sf-tab 3)
-  (check-regexp-match #rx"[(]sf-tab 3[)]" (send b document-text))
+  (check-regexp-match #rx"[(]sf-tab 3[)]" (buffer-text b))
   (check-false (send b is-modified?) "a clean tab is saved at once")
   (check-regexp-match #rx"[(]sf-tab 3[)]" (file-text))
-  (send b insert ";; my note\n" (send b last-position))
+  (replace-range! (buffer-length b) (buffer-length b) ";; my note\n" b)
   (setting-set! 'sf-tab 4)
-  (check-regexp-match #rx"[(]sf-tab 4[)]\n;; my note\n" (send b document-text) "patched around the person's edit")
+  (check-regexp-match #rx"[(]sf-tab 4[)]\n;; my note\n" (buffer-text b) "patched around the person's edit")
   (check-true (send b is-modified?) "a tab with unsaved edits stays unsaved")
   (check-regexp-match #rx"[(]sf-tab 3[)]" (file-text) "the file waits for the person's Save")
-  (send b undo)
-  (check-regexp-match #rx"[(]sf-tab 3[)]" (send b document-text) "the patch is one undo step")
+  (send (engine-document-of b) undo)
+  (check-regexp-match #rx"[(]sf-tab 3[)]" (buffer-text b) "the patch is one undo step")
   (kill-buffer! b))

@@ -16,13 +16,12 @@
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-selection-tools~a" 'directory))))
 
 
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown), so the test drives
-;; it through rackmac/api; undo and the modified flag go to the engine's document when it has one.
-(define (ed b) (or (engine-document-of b) b))
+;; A note opens in the text engine, so the test drives it through rackmac/api; undo and the modified
+;; flag go to its document.
+(define (ed b) (engine-document-of b))
 (define (doc text [start 0] [end start])
   (define b (new-buffer! "sel-tools" #:mode 'markdown-mode))
   (insert-text text b)
-  (unless (engine-document-of b) (send b clear-undos))
   (set-buffer-selection! start end b)
   (set-current-buffer! b)
   b)

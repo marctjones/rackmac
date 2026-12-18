@@ -149,7 +149,7 @@
   (define custom (car (scan-templates)))
   (parameterize ([ask-template-title (lambda (name) "New Case")] [current-clock (lambda () fixed)])
     (create-note-from-template! custom))
-  (check-equal? (send (current-buffer) get-text) "# New Case\n\nMatter: {{matter}}\n"))
+  (check-equal? (buffer-text (current-buffer)) "# New Case\n\nMatter: {{matter}}\n"))
 
 (test-case "a canceled title dialog creates nothing"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))

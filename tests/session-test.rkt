@@ -3,6 +3,7 @@
 ;; read again from disk), then restore. Covers cursors, tab order, the front tab, a file that
 ;; disappeared meanwhile, a changed Library folder, the off switch, and files named on launch.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/file racket/class racket/list racket/path
          "../rackmac/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt"
          "../rackmac/library/folders.rkt"   ; defines the library-folders setting

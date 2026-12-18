@@ -5,6 +5,7 @@
 ;; Emacs vocabulary does not belong in this file's aliases or expectations: the default
 ;; product's default is checked here and in tests/no-emacs-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
@@ -137,7 +138,7 @@
 (test-case "recents come first when the box is empty"
   (define b (new-buffer! "vocab"))
   (set-current-buffer! b)
-  (send b insert "x")
+  (insert-text "x" b)
   (run-command 'select-all)
   (run-command 'copy)
   (run-command 'select-all)                 ; repeated: moves to the front, no duplicates

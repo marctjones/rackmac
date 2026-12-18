@@ -4,6 +4,7 @@
 ;; and nothing runs on open or on save (docs/PUBLISHING-DESIGN.md principle 4). The asking
 ;; dialog is a parameter, answered here. No window is created, no browser opened.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
          "../rackmac/scribble-preview.rkt" "../rackmac/scribble-build.rkt"

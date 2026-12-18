@@ -20,15 +20,13 @@
 (define (doc text [pos (string-length text)] #:mode [mode 'markdown-mode])
   (define b (new-buffer! "paste-table" #:mode mode))
   (insert-text text b)
-  (unless (text-model-document b) (send b clear-undos))   ; an engine tab (G2) keeps its own history
   (sel! b pos)
   (set-current-buffer! b)
   b)
 (define (txt b) (buffer-string b))
-;; A note opens in the text engine or in text% (Settings' text-engine-markdown): the selection
-;; through rackmac/api, Undo to the engine's document when it has one.
+;; A note opens in the text engine: the selection through rackmac/api, Undo to its document.
 (define (sel! b s [e s]) (set-buffer-selection! s e b))
-(define (undo! b) (send (or (text-model-document b) b) undo))
+(define (undo! b) (send (text-model-document b) undo))
 
 ;; Pastes into `b` with `plain` as the clipboard's text and `html` (or nothing) as its HTML.
 (define (paste! b plain #:html [html #f])

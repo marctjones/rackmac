@@ -9,6 +9,7 @@
 ;; tested. No window is created, and no dialog: `with-pollen` fails any test that is asked without
 ;; answering.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
          "../rackmac/pollen-server.rkt" "../rackmac/pollen-detect.rkt" "../rackmac/lang-pollen.rkt"
@@ -145,7 +146,7 @@
       (define p (file! (build-path lib "s2") "a.pmd" "x"))
       (define b (open-file! p))
       (set-current-buffer! b)
-      (send b insert "edited")
+      (insert-text "edited" b)
       (save-buffer! b)
       (reload-buffer! b))
     (check-equal? spawns 0)
