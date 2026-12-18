@@ -16,7 +16,8 @@ owner, and how the sessions work together._
     what is not verified). `f3c5ce5` is pushed; later docs commits wait for the owner's yes to push.
   - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 steps 3 and 4):** WRAP (brief in §10, prompt
     `wave6-wrap-prompt.md` in the notes folder, ready on the owner's word); then Repeat, then CONTEXT (all own
-    `command.rkt`); ARGS-SWEEP in two batches, the 12 outside `commands.rkt` possibly beside WRAP; Focus beside
+    `command.rkt`); ARGS-SWEEP in two batches: batch 1 (10 commands outside `commands.rkt`, brief in §10, prompt
+    `wave6-args-sweep-1-prompt.md`) beside WRAP on the owner's word, batch 2 after WRAP; Focus beside
     wave 7. **WRAP is running** (`local_99a8fe0a…`, Opus, from `e6d43d7`, started 2026-12-18 on the owner's word);
     the rest are not started. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
     It is a side session and cannot start sessions while the owner is on Remote Control: starts go through

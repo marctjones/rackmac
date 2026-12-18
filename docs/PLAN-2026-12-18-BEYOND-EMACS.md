@@ -375,12 +375,13 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
    notes folder. **WRAP is running** (`local_99a8fe0a…`, Opus, from `e6d43d7`, started on the owner's word); it
    replies on the eight points before code.
    - **Order from here:** WRAP, then Repeat, then CONTEXT, one after another (all own `command.rkt`).
-   - **ARGS-SWEEP in two batches.** R4's 17 are 5 in `commands.rkt` (`quick-open`, `set-line-endings`, `find`,
-     `goto-line`, `set-language`) and 12 in nine other files (`annotation-panel`, `lang-docling`,
-     `library/folders` ×2, `library/sidebar` ×2, `md-format`, `office`, `saved-searches` ×2, `templates`,
-     `toolbar-file`). WRAP edits three places in `commands.rkt`, so batch 1 (the 12) may run beside WRAP if it
-     needs no `command.rkt` change. Batch 2 (the 5) follows WRAP's merge. Both batches shrink the lint's allow-list;
-     the second to merge resolves those adjacent lines.
+   - **ARGS-SWEEP in two batches** (the owner said to run batch 1 beside WRAP, 2026-12-18). R4's 17 are 5 in
+     `commands.rkt` (`quick-open`, `set-line-endings`, `find`, `goto-line`, `set-language`) and 12 in nine other
+     files. WRAP edits three places in `commands.rkt`, so **batch 1** is the 10 of those 12 that need nothing new
+     from `command.rkt` (brief in §10): 7 clean conversions and 3 the piece judges. **Batch 2** follows WRAP's
+     merge: the 5 in `commands.rkt`, plus `library/folders.rkt`'s `quick-open` (it needs a `#:rank` option) and
+     `office.rkt`'s `import-word` (it needs a file-type filter on `ask-file`). Both batches shrink the lint's
+     allow-list; the second to merge resolves those adjacent lines.
    - **The lead's tools (from wave 5's lead):** sweeps run in the detached worktree
      `/Users/marc/Documents/GitHub/rackmac-sweep-stage0` (`raco make -j 4` on everything, then
      `racket tools/sweep.rkt --log <dir> tests/*-test.rkt`; a LOG result fails). §4's rows sit on adjacent lines
@@ -653,3 +654,79 @@ Owner's standing rules that touch these pieces:
     - every command test passes unchanged;
     - R2 stays 15, R3 stays 58 and R4 stays 17;
     - the As-built note in WRAP's row of §4 says what each of the eight points became.
+
+- **ARGS-SWEEP, batch 1 (M, Sonnet; beside WRAP; written 2026-12-18 by wave 6's lead on `7d48df5`).** Commands
+  outside `commands.rkt` that open a prompt from their body move to argument specs. The batch is 10 of R4's 17. The
+  other two outside `commands.rkt` go to batch 2 with its five, because each needs a new option in `command.rkt`,
+  which WRAP owns now.
+  - **Read first:**
+    - `docs/COMMAND-ARGS-DESIGN.md` §2 (the six spec forms, their options, thunks for what changes over time,
+      which values a choice may give), §4 (`#:when` sees no arguments; asking comes before the body) and §7
+      (`current-answers`, `call-with-answers`).
+    - `rackmac/ext/matters.rkt`'s Set Matter and New Note for Matter, and `tests/matters-test.rkt`: the one
+      conversion already done, and how its test answers.
+    - `tests/command-prompt-lint-test.rkt`: run it to see each command's path to its prompt.
+    - Each command below, its prompt helper or prompt parameter, and that command's tests.
+  - **The batch, by the lead's reading on `7d48df5`:**
+    - **Clean conversions (7):**
+      - `annotation-panel.rkt` `new-comment`: `(ask-text "Comment")`. Today a blank answer does nothing; keep that.
+      - `lang-docling.rkt` `docling-go-to-page`: `(ask-number "Page" #:min 1 #:describe "a page number")`.
+      - `library/folders.rkt` `remove-library-folder`: `ask-choice` over the folders, label, status and path
+        string as `pick-folder-to-remove` builds them.
+      - `library/sidebar.rkt` `new-library-folder`: `(ask-text "Name" #:initial <thunk>)`, the thunk giving today's
+        unique "New Folder" name.
+      - `library/sidebar.rkt` `rename-library-item`: `(ask-text "New name" #:initial <thunk>)`. **Check first** that
+        the sidebar's target survives the palette opening and closing: the body reads `target-kind` "now",
+        because a refresh clears it. If the target is gone by the time the body runs, it stays on the list, with
+        that reason.
+      - `saved-searches.rkt` `save-search`: two `ask-text` arguments, the search and then its name, in today's order.
+        The example ("#smith TODO or due:week") goes in `#:describe` or the prompt.
+      - `toolbar-file.rkt` `add-to-toolbar`: `ask-choice` over the titled commands, values their names (symbols).
+    - **Your judgement, then convert or name (3).** Convert each only if nothing a person sees is lost.
+      Otherwise leave it on the list with its reason:
+      - `saved-searches.rkt` `saved-searches`: the saved search is an argument (`ask-choice`, values the search's
+        name as a string, the struct looked up after). Its second list is the search's results, which is not an
+        argument and may stay a `pick`. Today an empty list says "No saved searches yet. Choose Save Search… to add
+        one"; with a spec it would say "Nothing to choose from".
+      - `templates.rkt` `new-from-template`: the same empty-list sentence ("No templates yet…"). The title it then
+        asks for (`ask-template-title`, also used by File > New from Template) defaults to the chosen template's
+        name, which a spec cannot see.
+      - `md-format.rkt` `insert-link`: it asks only in the Formatted view, and offers the current link's address.
+        A declared argument would be asked in every view.
+    - **Batch 2, not yours:** `library/folders.rkt` `quick-open` (its `pick` takes `#:rank`, and it falls back to
+      `commands.rkt`'s Quick Open) and `office.rkt` `import-word` (`ask-file` has no `.docx` filter). Both need a new
+      option in `command.rkt` after WRAP.
+  - **Do:**
+    - Convert each command with a declared argument. The body takes the value and asks nothing. Keep every check
+      and message the body has (a blank name, "There is already something named…", the sanitizing).
+    - **Drop a prompt parameter when its last user is converted:** `docling-page-prompt`, `pick-folder-to-remove`,
+      `ask-library-name`, `ask-new-search`, `ask-toolbar-command`, and `ask-comment-text` if nothing else reads it
+      (`ask-reply-text` and `ask-edit-text` stay). Their tests answer through `call-with-answers` instead, as
+      `matters-test` does.
+    - Each converted command gets a test case that answers it, and one that answers `#f` (Escape): nothing runs.
+      Where the old test checked a blank or wrong answer, check it again; a wrong number is now refused by the spec.
+    - `tests/command-prompt-lint-test.rkt`: take each converted command off the allow-list. Give every entry left a
+      one-line comment, either "batch 2: needs <the option>" or the reason it stays.
+  - **Not:**
+    - No edit to `command.rkt`, `picker.rkt`, `ui/palette.rkt`, `api.rkt`, `record-actions.rkt` or `commands.rkt`
+      (WRAP's, or batch 2's).
+    - If a conversion needs a spec option that does not exist, it goes to batch 2: say which option.
+    - No other clean-ups in these files. No change to `#:when`, titles, keys or menus.
+    - What a person sees changes in one way only: a native text dialog or a `pick` becomes the palette's own field
+      (the owner's question 5). Every sentence a person read before is still there.
+  - **Owns:** the ten commands and their prompt helpers or parameters, in `annotation-panel.rkt`,
+    `lang-docling.rkt`, `library/folders.rkt` (Remove Folder only), `library/sidebar.rkt`, `saved-searches.rkt`,
+    `templates.rkt`, `md-format.rkt` and `toolbar-file.rkt`; their tests' answers; the lint's allow-list.
+  - **Tests:**
+    - every test that runs one of the ten or names a dropped parameter: `annotation-panel`, `docx-comments-edit`,
+      `docling-reading`, `lib-folders`, `lib-sidebar`, `saved-searches`, `templates`, `lib-start-screen`,
+      `md-format`, `toolbar-layout` (grep again);
+    - `command-args`, `command-prompt-lint`, `menu-kinds`, `palette`, `matters`;
+    - the four lints: `layer-lint`, `api-contract-lint`, `textpct-lint`, `platform-lint`.
+  - **Done when:**
+    - R4 falls from 17 to at most 10: the seven clean ones off the list, or each one left named with its reason;
+    - every entry left on the list has its comment;
+    - the tests above pass, with no LOG;
+    - R2 stays 15 and R3 stays 58;
+    - the As-built note in ARGS-SWEEP's row of §4 lists what was converted, what stays and why, and batch 2's list
+      with the option each needs.
