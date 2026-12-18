@@ -155,7 +155,7 @@
 (test-case "unsaved changes: the saved file is built, and the message says so"
   (define b (open-file! (doc! lib "edited.scrbl" good)))
   (set-current-buffer! b)
-  (insert-text "more" b)                    ; engine or text%, as the file opens (G2)
+  (insert-text "more" b)
   (define mark (string-length (activity)))
   (parameterize ([confirm-run-untrusted-preview never-ask]) (preview-and-wait! b))
   (define log (activity-since mark))

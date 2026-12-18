@@ -7,7 +7,6 @@
 (require rackunit racket/file racket/class racket/list racket/path
          "../rackmac/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt"
          "../rackmac/library/folders.rkt"   ; defines the library-folders setting
-         ;; engine or text%, as the file opens (G2)
          (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! buffer-selection-start))
 
 (define dir (make-temporary-file "rackmac-session~a" 'directory))

@@ -74,8 +74,7 @@
   (check-true (sidebar-shown?))
   (check-eq? (car (send (main-body) get-children)) (panel))
   (check-true (is-a? (folders) bench-list%) "Folders is a painted list on the bench (#331 a)")
-  (check-true (is-a? (recent) bench-list%) "and so is Recent")
-  (check-false (is-a? (folders) editor-canvas%) "painted, not mrlib/hierlist: its selection and arrows are the OS's blue"))
+  (check-true (is-a? (recent) bench-list%) "and so is Recent (painted, not mrlib/hierlist: its selection and arrows are the OS's blue)"))
 
 (test-case "Show Library toggles it, and the hidden state persists"
   (run-command 'toggle-library)

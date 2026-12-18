@@ -6,7 +6,7 @@
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          "../rackmac/platform.rkt" "../rackmac/fileio.rkt"
-         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))   ; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length))
 
 ;; ---- files through the editor --------------------------------------------------
 

@@ -53,7 +53,7 @@
   (for ([r rows])
     (define w (for/sum ([sg (row-segs r)]) (seg-w sg)))
     (define text (row-string L r))
-    ;; a row fits, not counting the space it ends on (spaces hang past the edge, as in text%)
+    ;; a row fits, not counting the space it ends on (spaces hang past the edge)
     (check-true (<= (- w (if (string-suffix? text " ") (char-width L #\space) 0)) (+ w-wide 0.001))
                 (format "row ~s fits: ~a > ~a" text w w-wide))
     (unless (row-hard? r)

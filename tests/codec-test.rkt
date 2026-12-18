@@ -153,8 +153,8 @@
   (send b set-read-only! #f)
   (check-true (replace-range! 0 0 "typed " b))
   (check-equal? (buffer-text b) "typed fixed"))
-;; (A Language re-rendering a read-only text% through call-with-write-access has no engine form: it
-;; sets the text with set-buffer-text!, which makes a read-only page; text-engine-seam-test.)
+;; (A Language re-rendering a read-only document sets its text with set-buffer-text!, which makes a
+;; read-only page; the seam's engine test holds that.)
 
 ;; Markdown's ~~strike~~ reaching the painter, in the formatted view and drawn one segment per line
 ;; when it wraps, is the engine's: text-engine-f1-styles-test ("~~ strikes its text in the text's

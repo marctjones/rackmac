@@ -10,18 +10,7 @@
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle?))
 
-;; A document as the window draws it: in the new engine, its view's frame (a tab there has no text%
-;; to print), once a code tab's colors, worked out off the GUI thread (E1), have arrived; on text%,
-;; the editor printing itself (ui-harness.rkt's render-document).
-(define (render-tab text mode #:scale scale)
-  (define b (new-buffer! "harness" #:mode mode #:text text))
-  (define d (text-model-document b))
-  (cond
-    [d (define v (send d make-view (new frame% [label "harness"])))   ; never shown
-       (let loop ([n 0])
-         (unless (or (code-colors-idle? b) (> n 4000)) (sleep/yield 0.005) (loop (add1 n))))
-       (send v render-frame 640 240 scale)]
-    [else (kill-buffer! b) (render-document text mode #:scale scale)]))
+;; A document as the window draws it: in the engine, its view's frame (ui-harness.rkt's render-tab).
 (define (render-note text #:scale scale) (render-tab text 'markdown-mode #:scale scale))
 
 (define (name-of what app scale) (format "~a-~a-~ax" what app (inexact->exact scale)))

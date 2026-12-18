@@ -8,7 +8,7 @@
          "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/external-change.rkt"
          (only-in "../rackmac/ui/controls/main.rkt" focus-order)
-         (only-in "../rackmac/buffer-api.rkt" replace-range!))   ; engine or text%, as the file opens (G2)
+         (only-in "../rackmac/buffer-api.rkt" replace-range!))
 
 (define dir (make-temporary-file "rackmac-banner~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))

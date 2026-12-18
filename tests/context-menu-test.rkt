@@ -170,7 +170,7 @@
   (check-false (context-click-event? (new mouse-event% [event-type 'left-down]))))
 
 ;; Double- and triple-click (RM-069), and the right-click that pops the menu up after its event is
-;; handled, are the engine view's: text-engine-plain-text-test ("the mouse: a click places the caret,
+;; handled, are the engine view's: the plain-text engine test ("the mouse: a click places the caret,
 ;; a drag selects, a double click a word") and text-engine-spell-test ("a right-click pops the menu up
 ;; after its event is handled, never inside it").
 
