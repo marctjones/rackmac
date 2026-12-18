@@ -88,6 +88,44 @@
   (run-command 'markdown-enter)
   (check-equal? (text b) "> - one\n> - "))
 
+;; Formatted hides `## ` and `> `: Enter there works as in a word processor (md-lists.rkt's formatted-enter-edits)
+(test-case "Formatted: Enter at a heading's text start puts an empty paragraph above; in the middle it splits the heading; at its end a paragraph"
+  (define b (note "## Head"))
+  (sel! b 3)
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "\n## Head")
+  (check-equal? (sel b) '(4 . 4) "the caret stays at the heading's text")
+  (define b2 (note "## Heading"))
+  (sel! b2 5)
+  (run-command 'markdown-enter)
+  (check-equal? (text b2) "## He\n## ading")
+  (check-equal? (sel b2) '(9 . 9))
+  (define b3 (note "## Head"))
+  (sel! b3 (end-of b3))
+  (run-command 'markdown-enter)
+  (check-equal? (text b3) "## Head\n" "at the end: a plain new line"))
+
+(test-case "Formatted: Enter in a quote continues it; on an empty quote line it ends the quote; one undo step"
+  (define b (note "> said"))
+  (sel! b (end-of b))
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "> said\n> ")
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "> said\n" "Enter again on the empty quote line ends the quote")
+  (undo! b)
+  (check-equal? (text b) "> said\n> ")
+  (define b2 (note "> > deep"))
+  (sel! b2 (end-of b2))
+  (run-command 'markdown-enter)
+  (check-equal? (text b2) "> > deep\n> > "))
+
+(test-case "Source: Enter after a heading or in a quote is the plain Newline"
+  (define b (note "> said"))
+  (set-markdown-view! b 'source)
+  (sel! b (end-of b))
+  (run-command 'markdown-enter)
+  (check-equal? (text b) "> said\n"))
+
 (test-case "lists: Enter with a selection falls through to plain Newline and Indent"
   (define b (note "- one"))
   (sel! b 2 5)
