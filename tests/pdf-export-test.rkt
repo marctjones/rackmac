@@ -55,78 +55,57 @@
    "> a quoted line\n\n"))
 (define (note-of n) (string-append "# Harbor Street lease\n\n" (string-join (for/list ([i n]) section) "")))
 
+;; The document as the app exports it: a tab of that Language holding the text, in the engine.
+(define (export! text mode out #:paper [paper (export-paper)])
+  (define b (new-buffer! "export" #:mode mode #:text text))
+  (begin0 (export-document-pdf! b out #:paper paper)
+          (kill-buffer! b)))
+
 (define (index-of-text s sub) (caar (regexp-match-positions (regexp-quote sub) s)))
 
 ;; ---- tests ----------------------------------------------------------------------------------
 
 (test-case "a short note writes a one-page PDF on the chosen paper"
   (define out (build-path dir "short.pdf"))
-  (check-equal? (export-pdf! (note-of 1) 'markdown-mode out #:paper 'letter) 1)
+  (check-equal? (export! (note-of 1) 'markdown-mode out #:paper 'letter) 1)
   (check-true (regexp-match? #rx#"^%PDF-" (file->bytes out)))
   (check-equal? (pdf-page-count out) 1)
   (check-equal? (pdf-media-box out) '(612 792))
   (define a4 (build-path dir "short-a4.pdf"))
-  (export-pdf! (note-of 1) 'markdown-mode a4 #:paper 'a4)
+  (export! (note-of 1) 'markdown-mode a4 #:paper 'a4)
   (check-equal? (pdf-media-box a4) '(595 842)))
 
 (test-case "a long note paginates: the file's page count matches the pages drawn"
   (define out (build-path dir "long.pdf"))
-  (define pages (export-pdf! (note-of 30) 'markdown-mode out #:paper 'letter))
+  (define pages (export! (note-of 30) 'markdown-mode out #:paper 'letter))
   (check-true (> pages 5) (format "~a pages" pages))
   (check-equal? (pdf-page-count out) pages)
   (check-true (>= (pdf-text-streams out) pages) "every page has text on it")
   ;; A4 is taller and narrower: a different count, still read back exactly
   (define a4 (build-path dir "long-a4.pdf"))
-  (define a4-pages (export-pdf! (note-of 30) 'markdown-mode a4 #:paper 'a4))
+  (define a4-pages (export! (note-of 30) 'markdown-mode a4 #:paper 'a4))
   (check-equal? (pdf-page-count a4) a4-pages))
 
-(test-case "headings, lists and links are styled as the Formatted view styles them, in light"
-  (define text (note-of 1))
-  (with-appearance 'dark
-    (lambda ()
-      (call-with-print-look
-       (lambda ()
-         (define b (prepare-export-buffer text 'markdown-mode #:width 468))
-         (define (style-at pos) (send (send b find-snip pos 'after) get-style))
-         (define (x-of pos) (let ([x (box 0)]) (send b position-location pos x #f) (unbox x)))
-         (define h1 (index-of-text text "Harbor"))
-         (define h2 (index-of-text text "Open points"))
-         (define body (index-of-text text "A paragraph"))
-         (define link (index-of-text text "the lease"))
-         (define item (index-of-text text "first bullet"))
-         (define nested (index-of-text text "nested item"))
-         (check-equal? (current-theme-name) 'light "printed in the light appearance")
-         (check-equal? (send (send (style-at h1) get-font) get-weight) 'bold)
-         (check-true (> (send (style-at h1) get-size) (send (style-at h2) get-size) (send (style-at body) get-size))
-                     "Heading 1 > Heading 2 > body")
-         (check-equal? (send (style-at body) get-size) (add1 print-font-size) "body text is 12 pt")
-         (check-equal? (color->hex (send (style-at h1) get-foreground)) (token-hex 'heading))
-         (check-true (send (send (style-at link) get-font) get-underlined) "links are underlined")
-         (check-equal? (color->hex (send (style-at link) get-foreground)) (token-hex 'accent))
-         (check-true (> (x-of item) (x-of body)) "list items are indented")
-         (check-true (> (x-of nested) (x-of item)) "nested items are indented further")
-         (check-= (send b get-max-width) 468 0.001 "wrapped at the page's measure, not the window's")
-         (check-false (send b is-modified?) "the copy is never modified, so never autosaved")))
-      ;; the screen is dark again, heading styles included
-      (check-equal? (current-theme-name) 'dark)
-      (define h (send editor-style-list find-named-style "Heading 1"))
-      (check-equal? (color->hex (send h get-foreground)) (token-hex 'heading)))))
+;; Headings, lists and links styled as the Formatted view styles them, printed in the light appearance
+;; whatever the screen's, with the screen's put back: the engine's export is text-engine-print-zoom-test's
+;; ("a Markdown engine tab exports its headings larger than its body", "the pages are dark ink whatever
+;; the screen's appearance, and the screen's is put back").
 
 (test-case "the zoom level is put back after an export"
   (define before font-size)
   (set-font-size! 20)
-  (export-pdf! "# Zoomed\n\ntext\n" 'markdown-mode (build-path dir "zoom.pdf") #:paper 'letter)
+  (export! "# Zoomed\n\ntext\n" 'markdown-mode (build-path dir "zoom.pdf") #:paper 'letter)
   (check-equal? font-size 20)
   (set-font-size! before))
 
 (test-case "code and plain text documents export too"
   (define code (build-path dir "code.pdf"))
-  (check-equal? (export-pdf! (string-append "(define (f x)\n  " (make-string 400 #\a) ")\n") 'racket-mode code
+  (check-equal? (export! (string-append "(define (f x)\n  " (make-string 400 #\a) ")\n") 'racket-mode code
                              #:paper 'letter)
                 1)
   (check-equal? (pdf-page-count code) 1)
   (define plain (build-path dir "plain.pdf"))
-  (check-equal? (export-pdf! "Plain words.\n" 'text-mode plain #:paper 'a4) 1))
+  (check-equal? (export! "Plain words.\n" 'text-mode plain #:paper 'a4) 1))
 
 (test-case "the footer carries the page number in the bottom margin"
   (define bm (render-bitmap 612 792 (lambda (dc) (draw-footer dc 7 612 792)) #:background (make-color 255 255 255)))
@@ -155,7 +134,7 @@
   (define text (note-of 92))
   (define out (build-path dir "forty.pdf"))
   (define t0 (current-process-milliseconds))
-  (define pages (export-pdf! text 'markdown-mode out #:paper 'letter))
+  (define pages (export! text 'markdown-mode out #:paper 'letter))
   (define ms (- (current-process-milliseconds) t0))
   (printf "pdf-export-test: ~a pages in ~a ms CPU\n" pages ms)
   (check-true (>= pages 40) (format "~a pages" pages))
@@ -165,8 +144,7 @@
 (test-case "Export as PDF asks where, writes the file, says so and reveals it"
   (make-main-frame)                           ; hidden: its hooks hear the private copy too
   (define errors '())
-  (define b (new-buffer! "Exported note.md" #:mode 'markdown-mode))
-  (send b insert (note-of 2))
+  (define b (new-buffer! "Exported note.md" #:mode 'markdown-mode #:text (note-of 2)))
   (set-current-buffer! b)
   (define said '())
   (add-hook! 'echo (lambda (s) (set! said (cons s said))))
