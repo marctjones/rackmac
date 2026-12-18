@@ -13,9 +13,10 @@ owner, and how the sessions work together._
   at `e70d2e4`, local `main` ahead (not pushed); no sweep running (`rackmac-sweep-stage0` idle at `0d2fff7`); #577 was checked by the owner
   on stage 3. **Next (the owner's answers 5 and 6, PLAN-2026-12-13 after the Wave 3 table):** HM2 (hide-markup's
   review fixes, from `14a0fbe`; paste appears exactly as pasted), U, R and G9 side by side, each in its own worktree,
-  briefs in `wave3-rest-briefs.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`). Not started
-  yet: the app blocked starting them from another session's message, so they wait for the owner's "start" in the
-  lead's session. Merge order: HM2, U, R (re-runs its script), G9, then beyond-Emacs wave 4.
+  briefs in `wave3-rest-briefs.md` in the lead's notes folder (`side-session-notes/local_df37695d…/`). **Running
+  (2026-12-18, the owner's "start all four now", started from `local_df37695d…`):** HM2 `local_994e7085…` (from the
+  hide-markup branch), U `local_1208d5ad…`, R `local_f6461478…`, G9 `local_be7bc5cd…` (from `main`); each reports
+  to the lead by message. Merge order: HM2, U, R (re-runs its script), G9, then beyond-Emacs wave 4.
 - **Beyond Emacs, wave 4 built (2026-12-18, owner's start): `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9.** SEL-MODEL
   merged (`509efde`). LINT (R2 = 36), BACKLOG (R1 = 56, stacked on LINT) and CONTRACT-LIST (R3 = 58) are reviewed on
   their branches and **merge just after R** (the lead's call, §6). Waves 5 to 8 start from the `main` that has R's
