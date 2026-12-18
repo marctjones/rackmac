@@ -6,17 +6,17 @@
 ;; this file covers find-highlight.rkt directly: its state and its pure drawing.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base
-         "../rackmac/find-highlight.rkt" "../rackmac/editor.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
+         "../rackmac/find-highlight.rkt" "../rackmac/ui/tokens.rkt"
          "ui-harness.rkt")
 
 ;; ---- state: set / get / clear -----------------------------------------------------------
 
 (test-case "a fresh object has no highlights"
-  (define b (new text%))
+  (define b (new object%))
   (check-equal? (find-highlight-ranges b) '()))
 
 (test-case "set-find-highlights! replaces the ranges; clear-find-highlights! empties them"
-  (define b (new text%))
+  (define b (new object%))
   (set-find-highlights! b (list (cons 0 3) (cons 4 7)))
   (check-equal? (find-highlight-ranges b) (list (cons 0 3) (cons 4 7)))
   (set-find-highlights! b (list (cons 10 12)))
@@ -25,7 +25,7 @@
   (check-equal? (find-highlight-ranges b) '()))
 
 (test-case "highlights are tracked per object; clearing one leaves another alone"
-  (define a (new text%)) (define b (new text%))
+  (define a (new object%)) (define b (new object%))
   (set-find-highlights! a (list (cons 0 1)))
   (set-find-highlights! b (list (cons 2 3)))
   (clear-find-highlights! a)
@@ -57,43 +57,4 @@
   (check-equal? (bitmap-pixel-hex bm 5 10) (token-hex 'match-current) "the border")
   (check-equal? (bitmap-pixel-hex bm 15 10) (token-hex 'surface) "the inside is left unfilled"))
 
-;; ---- end to end: painted on a real document, over buffer.rkt's paint hook ----------------
-
-;; A document drawn by the editor itself (print-to-dc, as ui-harness's render-document does),
-;; after `set-find-highlights!` -- so the whole path (buffer.rkt's on-paint -> find-highlight.rkt's
-;; hook -> paint-match-wash!) runs, not just the pure drawing function above.
-(define (render text ranges #:select [sel #f])
-  (define b (new-text%-tab! "find-highlight-test"))   ; text%'s paint hook (the engine's marks: window-test)
-  (send b insert text)
-  (send b clear-undos)
-  (send b set-modified #f)
-  (when sel (send b set-position (car sel) (cdr sel)))
-  (set-find-highlights! b ranges)
-  (new editor-canvas% [parent (new frame% [label "find-highlight"])] [editor b])   ; never shown
-  (send b set-max-width 400)
-  (values b (render-bitmap 440 80 (lambda (dc) (send b print-to-dc dc 1)) #:background (token 'surface))))
-
-(test-case "every match is washed, not just one, and painting is never an edit"
-  (for ([app (in-list appearances)])
-    (with-appearance app
-      (lambda ()
-        (define-values (b bm) (render "cat cat cat" (list (cons 0 3) (cons 4 7) (cons 8 11))))
-        (write-tour-png! (format "find-highlight-all-~a" app) bm)
-        (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'match))
-                    (format "~a: the match wash is drawn" app))
-        (check-false (send b is-modified?))
-        (check-false (send b can-do-edit-operation? 'undo) "painting added no undo step")))))
-
-(test-case "the active match (the current selection) gets the stronger match-current wash"
-  (with-appearance 'light
-    (lambda ()
-      (define-values (b bm) (render "cat cat cat" (list (cons 0 3) (cons 4 7) (cons 8 11)) #:select (cons 4 7)))
-      (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'match)) "the other two matches")
-      (check-true (hash-has-key? (bitmap-colors bm) (token-hex 'match-current)) "the active one"))))
-
-(test-case "clearing the highlights leaves nothing painted"
-  (with-appearance 'light
-    (lambda ()
-      (define-values (b bm) (render "cat cat cat" '()))
-      (check-false (hash-has-key? (bitmap-colors bm) (token-hex 'match)))
-      (check-false (hash-has-key? (bitmap-colors bm) (token-hex 'match-current))))))
+;; The washes on a real document: the engine paints them as marks, tests/text-engine-find-marks-test.rkt.
