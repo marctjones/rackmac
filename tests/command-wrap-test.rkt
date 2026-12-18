@@ -78,15 +78,21 @@
   (cw-ext-redef 2)
   (check-equal? (log/take!) '((second 1) (first 2))))
 
-(test-case "with no registry entry (its extension unloaded) the trampoline runs its own body"
+(test-case "with no registry entry (its extension unloaded) the trampoline runs its own body, with no wraps"
   (fresh!)
-  (define-command (cw-orphan) (log! 'orphan))
   (define e (make-extension "orphan-owner"))
-  (loading e (lambda () (register-command! 'cw-orphan-2 (lambda () (log! 'registered)))))
+  (define cw-orphan (parameterize ([current-extension e])
+                      (define-command (cw-orphan) (log! 'orphan) 'own)
+                      cw-orphan))
+  (define w (make-extension "orphan-watcher"))
+  (loading w (lambda () (wrap-command!* 'cw-orphan (lambda (next) (log! 'wrapped) (next)))))
+  (check-equal? (cw-orphan) 'own)
+  (check-equal? (log/take!) '(wrapped orphan) "registered: through its wraps")
   (unload-extension! e)
-  (check-false (find-command 'cw-orphan-2))
-  (cw-orphan)
-  (check-equal? (log/take!) '(orphan)))
+  (check-false (find-command 'cw-orphan))
+  (check-equal? (cw-orphan) 'own)
+  (check-equal? (log/take!) '(orphan) "unregistered: its own body, and the wrap waiting for the name does not run")
+  (unload-extension! w))
 
 ;; ---- wraps from extensions ---------------------------------------------------------------------
 
@@ -264,8 +270,8 @@
 (test-case "a cancel passes through every wrap; the outermost run-command still runs after-command"
   (fresh!)
   (define e (make-extension "canceller"))
-  (define afters 0)
-  (define (after! name) (when (eq? name 'cw-cancels) (set! afters (add1 afters))))
+  (define afters '())
+  (define (after! name) (when (memq name '(cw-cancels cw-order)) (set! afters (cons name afters))))
   (add-hook! 'after-command after!)
   (loading e (lambda ()
                (wrap-command!* 'cw-cancels (lambda (next) (log! 'outer) (next) (log! 'never)))
@@ -274,7 +280,8 @@
   (run-command 'cw-order)
   (remove-hook! 'after-command after!)
   (check-equal? (log/take!) '(outer body cancel-here))
-  (check-equal? afters 1)
+  (check-equal? (reverse afters) '(cw-cancels cw-order)
+                "after-command ran once for each, whether the body or a wrap cancelled")
   (check-equal? (reports-of 'error) '() "a cancel is not a failure")
   (unload-extension! e))
 
@@ -289,6 +296,43 @@
   ;; no unwrap-command!: re-wrapping with the same #:name replaces it, here with one that passes through
   (wrap-command!* 'cw-fail (lambda (next n) (next n)) #:name 'cw-builtin-fails)
   (check-equal? (length (command-wraps 'cw-fail)) 1))
+
+;; ---- where the wraps run in run-command (the lead's addition to point 8) ---------------------------
+
+(define-command (cw-inner) #:title "Cw Inner" (log! 'inner))
+(define-command (cw-outer-body) (log! 'outer-body) (run-command 'cw-inner))
+
+(test-case "a wrap's own run-command calls are nested ones, as a body's are: not recorded, recent the same way"
+  (fresh!)
+  (define e (make-extension "caller"))
+  (loading e (lambda () (wrap-command!* 'cw-order (lambda (next) (run-command 'cw-inner) (next)))))
+  (run-command 'start-recording)
+  (run-command 'cw-order)
+  (run-command 'stop-recording)
+  (check-equal? (last-recording) '(cw-order) "one step: the wrap's call is not recorded again")
+  (check-equal? (log/take!) '(inner body))
+  (define via-wrap (take (recent-commands) 3))
+  (define via-wrap-last (last-command-run))
+  (run-command 'cw-outer-body)
+  (check-equal? (log/take!) '(outer-body inner))
+  (check-equal? (list (take (recent-commands) 2) (last-command-run))
+                (list '(cw-outer-body cw-inner) 'cw-outer-body))
+  (check-equal? (list via-wrap via-wrap-last) (list '(stop-recording cw-order cw-inner) 'stop-recording)
+                "the wrap's nested call is noted as a body's is, before the command that ran it")
+  (unload-extension! e))
+
+(test-case "asking comes before any wrap: a command cancelled while asked runs no wrap and no before-command"
+  (fresh!)
+  (define e (make-extension "asker"))
+  (define befores 0)
+  (define (before! name) (when (eq? name 'cw-args) (set! befores (add1 befores))))
+  (add-hook! 'before-command before!)
+  (loading e (lambda () (wrap-command!* 'cw-args (lambda (next n sel) (log! 'wrapped) (next n sel)))))
+  (call-with-answers '(#f) (lambda () (run-command 'cw-args)))
+  (remove-hook! 'before-command before!)
+  (check-equal? (log/take!) '())
+  (check-equal? befores 0)
+  (unload-extension! e))
 
 ;; ---- before the command exists; identity ---------------------------------------------------------
 
