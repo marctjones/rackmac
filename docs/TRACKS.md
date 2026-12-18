@@ -18,8 +18,10 @@ owner, and how the sessions work together._
     review and sweep, and the merge on the owner's go ("merge HM2 once the review is clean"). Its merge runs R's
     script on its branch and adds `text-engine/md-engine-edit.rkt` to the layer lint's list. The owner kept HM2's four
     paste choices as built; the lead records them as decided at the merge.
-  - **Next:** MOVE (wave 5) with the owner's yes ("Start MOVE once wave 4 is merged"), beside HM2 only (MOVE's Needs,
-    `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §4); then BUNDLE, BUDGET, ARGS (owner's yes) and SEAMS (new: LINT's 10
+  - **MOVE is running** (wave 5; the owner's "Start MOVE now from the lead's prompt"): session `local_5c656730…`
+    ("Wave 5 · MOVE: format code leaves text-engine/"), Sonnet, in its own worktree from `main` `5a72f34`, prompt
+    `MOVE-prompt.md` in the lead's notes folder. It runs beside HM2 only (MOVE's Needs,
+    `docs/PLAN-2026-12-18-BEYOND-EMACS.md` §4) and reports its tip to the lead. **Next:** after MOVE merges, BUNDLE, BUDGET, ARGS (owner's yes) and SEAMS (new: LINT's 10
     "no piece" entries) side by side. Briefs: the plan's §10 and `wave3-rest-briefs.md`. This session cannot start
     sessions while the owner is on Remote Control (it is a side session): starts go through `local_df37695d…`.
   - Owner's open questions: the plan's §6 2, 3, 7 and 8. Nothing merges without the owner's yes.
