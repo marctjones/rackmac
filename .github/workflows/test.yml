@@ -25,11 +25,14 @@ permissions:
 
 env:
   RACKET_VERSION: '9.3'
-  # Everything `raco make` has to compile, as before. tests/ and tools/ are included so the shards
-  # and the app build start from compiled files.
+  # Everything `raco make` has to compile. tests/ and tools/ are included so the shards and the app build
+  # start from compiled files. Every folder under rackmac/ is listed by pattern (#569): rackmac/ext and
+  # rackmac/text-engine were left out, because nothing in tests/ requires them statically (extensions and
+  # app.rkt load through dynamic-require), so a broken or stale one was never compiled here. A new folder
+  # under rackmac/ is covered without editing this list, down to two levels.
   COMPILE_GLOBS: >-
-    rackmac/*.rkt rackmac/ui/*.rkt rackmac/ui/controls/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt
-    rackmac/table/*.rkt tests/*.rkt main.rkt tools/*.rkt
+    rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/app.rkt
+    tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
   build:
@@ -206,8 +209,7 @@ jobs:
       # compiling rackmac/*.rkt alone leaves them stale).
       - name: Compile
         run: |
-          raco make -v $COMPILE_GLOBS rackmac/ext/*.rkt rackmac/text-engine/*.rkt rackmac/settings/*.rkt \
-            rackmac/settings/lang/*.rkt rackmac/keymap/*.rkt rackmac/keymap/lang/*.rkt \
+          raco make -v $COMPILE_GLOBS \
             rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt
       - name: Library tests
         run: |

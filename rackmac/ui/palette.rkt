@@ -168,7 +168,7 @@
 (set-argument-asker! ask-in-palette)
 (set-selection-reader! selection-text)
 
-;; Every default shortcut on both platforms, grouped by category (shortcut-rows is already
+;; Every default shortcut on both platforms (then the keys a text region binds, under where they apply), grouped by category (shortcut-rows is already
 ;; menu-ranked) and filterable by typing; Enter runs the selected command (RM-039).
 (define (cheat-sheet-items)
   (for/list ([row (shortcut-rows)])
@@ -176,6 +176,11 @@
     (define mac (caddr row)) (define win (cadddr row))
     (define c (for/first ([cc (all-commands)] #:when (string=? (command-title cc) title)) cc))
     (list title menu (and c (command-name c)) (if c (command-aliases c) '()) mac win)))
+(define (region-cheat-sheet-items)   ; keys that apply only inside a range of text ("In a list")
+  (for/list ([row (region-shortcut-rows)])
+    (define c (find-command (list-ref row 4)))
+    (list (cadr row) (car row) (and c (command-name c)) (if c (command-aliases c) '())
+          (caddr row) (cadddr row))))
 
 (define (cheat-sheet-footer it q)
   (cond
@@ -185,7 +190,7 @@
      (string-append hint "   " (if c (command-help c) ""))]))
 
 (define (cheat-sheet-pick)
-  (pick "Keyboard Shortcuts" (cheat-sheet-items)
+  (pick "Keyboard Shortcuts" (append (cheat-sheet-items) (region-cheat-sheet-items))
         #:columns cheat-sheet-columns
         #:cells (lambda (it) (list (cadr it) (list-ref it 4) (list-ref it 5)))  ; Category, macOS, Windows
         #:style (palette-dialog-style)

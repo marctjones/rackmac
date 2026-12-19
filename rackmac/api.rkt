@@ -233,7 +233,7 @@
   (unless (or (not region) (symbol? region)) (raise-argument-error 'bind-key! "(or/c symbol? #f)" region))
   (cond
     [region
-     ;; a region's keys (buffer.rkt): the shortcuts file and its dialog do not list them yet
+     ;; a region's keys (buffer.rkt): the Keyboard Shortcuts dialog lists them, under where they apply (cheatsheet.rkt)
      (keymap-bind! (region-keymap region mode-name) seq cmd)
      (record-code-site! 'region-binding (list seq mode-name region) site)]
     [else

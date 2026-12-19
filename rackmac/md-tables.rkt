@@ -5,8 +5,8 @@
 ;; command outside one -- and Insert/Delete Row/Column and Sort Table by Column are `#:when`-
 ;; gated commands for the palette and the Format menu. rackmac/modes.rkt's markdown-keymap binds
 ;; "Tab"/"Shift-Tab"/"Enter" to this module's `table-tab`/`table-shift-tab`/`table-enter` instead
-;; of md-lists.rkt's `markdown-indent`/`markdown-outdent`/`markdown-enter` directly, the same
-;; by-name wiring md-lists.rkt itself already uses ahead of the plain editor commands -- so a list
+;; of md-lists.rkt's `markdown-indent`/`markdown-outdent`/`markdown-enter`, which md-lists.rkt binds
+;; to a list-item region's keymap (a key there applies only inside a list item), so a list
 ;; inside a table cell is not a scenario this has to handle (GFM table cells hold inline content
 ;; only), but a table elsewhere in a Markdown document still falls through to list behavior
 ;; exactly as before.
@@ -24,7 +24,7 @@
 ;; note in the text engine (G3).
 (require racket/list "buffer-api.rkt"
          "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-table-model.rkt"
-         "md-lists.rkt"                  ; registers the fallbacks table-tab/-shift-tab/-enter run by name
+         "md-lists.rkt"                  ; binds the list-item region's keys, which table-tab/-shift-tab/-enter fall through to by name
          "../rackmac-markdown/main.rkt")
 
 ;; ---- shared glue ------------------------------------------------------------------------------

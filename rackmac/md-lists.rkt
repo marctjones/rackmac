@@ -16,7 +16,7 @@
 ;; engine (G3).
 (require "buffer-api.rkt" "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt"
          (only-in "md-view.rkt" markdown-view)
-         (only-in "buffer.rkt" region-keymap)
+         (only-in "buffer.rkt" region-keymap set-region-label!)
          (only-in "keymap.rkt" keymap-bind!)
          "../rackmac-markdown/main.rkt")
 
@@ -82,6 +82,7 @@
     [else #f]))
 
 (register-region-provider! 'list-item list-item-range #:mode 'markdown-mode)
+(set-region-label! 'list-item "In a list")   ; the Keyboard Shortcuts dialog's heading for these keys
 (let ([km (region-keymap 'list-item 'markdown-mode)])
   (keymap-bind! km "Enter" 'markdown-enter)
   (keymap-bind! km "Tab" 'markdown-indent)
