@@ -22,25 +22,35 @@
 
 (define prompt-callees '(pick get-text-from-user get-file get-choices-from-user))
 
-;; (file command) for every command that opens a prompt from its body, 2026-12-18, after ARGS.
+;; (file command) for every command that opens a prompt from its body. Today's list, after ARGS-SWEEP's
+;; batch 1 (2026-12-18): it only shrinks, and every entry says why it is still here.
 (define allowed
-  '(("rackmac/annotation-panel.rkt" new-comment)
+  '(;; batch 2: these five are in commands.rkt, which WRAP edited; batch 2 converts them after it
     ("rackmac/commands.rkt" quick-open)
     ("rackmac/commands.rkt" set-line-endings)
     ("rackmac/commands.rkt" find)
     ("rackmac/commands.rkt" goto-line)
     ("rackmac/commands.rkt" set-language)
-    ("rackmac/lang-docling.rkt" docling-go-to-page)
-    ("rackmac/library/folders.rkt" remove-library-folder)
+    ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open
     ("rackmac/library/folders.rkt" quick-open)
+    ;; stays: the body reads the sidebar's target after asking, and a refresh while the palette is up (the
+    ;; window coming back to the front runs refresh-all!) moves the target to the open document
+    ;; (tests/lib-sidebar-test.rkt "the sidebar's target does not survive a refresh"); needs the target
+    ;; kept or captured when asking starts
     ("rackmac/library/sidebar.rkt" new-library-folder)
     ("rackmac/library/sidebar.rkt" rename-library-item)
+    ;; stays: asks only in the Formatted view and offers the current link's address; a declared argument is asked in
+    ;; every view, and the default cannot depend on the caret (needs a conditional ask and a thunk #:initial that reads the link)
     ("rackmac/md-format.rkt" insert-link)
+    ;; batch 2: needs a file-type filter on ask-file (.docx)
     ("rackmac/office.rkt" import-word)
+    ;; stays: the empty list says "No saved searches yet. Choose Save Search… to add one." and ask-choice says
+    ;; "Nothing to choose from." (needs an empty-state option); and the search's results, a second list, stay a pick
     ("rackmac/saved-searches.rkt" saved-searches)
-    ("rackmac/saved-searches.rkt" save-search)
-    ("rackmac/templates.rkt" new-from-template)
-    ("rackmac/toolbar-file.rkt" add-to-toolbar)))
+    ;; stays: the empty list says "No templates yet…" (the same empty-state option); the title it asks next
+    ;; defaults to the chosen template's name, which a spec cannot see (needs an #:initial that reads an earlier
+    ;; answer); and create-note-from-template! asks it, also for File > New from Template
+    ("rackmac/templates.rkt" new-from-template)))
 
 ;; ---- the walker -----------------------------------------------------------------------------------
 

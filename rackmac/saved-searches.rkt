@@ -29,7 +29,7 @@
 (provide (struct-out saved-search) parse-saved-searches saved-search-edits
          parse-query (struct-out query-term) query-problem
          run-query saved-searches-path saved-searches-header saved-search-now
-         ask-saved-search ask-search-result ask-new-search)
+         ask-saved-search ask-search-result)
 
 ;; ---- the note (pure) --------------------------------------------------------------------------
 
@@ -184,12 +184,6 @@
   (make-parameter (lambda (title paths)
                     (pick title (for/list ([p paths]) (list (path->string (file-name-from-path* p)) p p))
                           #:detail-heading "Where"))))
-(define ask-new-search
-  (make-parameter (lambda ()
-                    (define q (get-text-from-user "Save Search" "Search, for example #smith TODO or due:week:" (ui-parent) ""))
-                    (define n (and q (not (string=? (string-trim q) ""))
-                                   (get-text-from-user "Save Search" "Name:" (ui-parent) "")))
-                    (and n (not (string=? (string-trim n) "")) (cons (string-trim n) (string-trim q))))))
 
 (define (file-name-from-path* p) (let-values ([(base name dir?) (split-path p)]) name))
 
@@ -216,23 +210,26 @@
     [else (define s ((ask-saved-search) ss))
           (when s (open-saved-search! s))]))
 
-(define-command (save-search)
+(define-command (save-search
+                 [query (ask-text "Search, for example #smith TODO or due:week" #:describe "a search")]
+                 [name (ask-text "Name" #:describe "a name")])
   #:aliases ("add saved search" "new saved search")
   #:help "Add a search to your Saved searches note."
   #:title "Save Search…" #:menu #f
-  (define n+q ((ask-new-search)))
-  (when n+q
-    (define why (query-problem (cdr n+q)))
+  (define q (string-trim query))
+  (define n (string-trim name))
+  (unless (or (string=? q "") (string=? n ""))       ; a blank search or name saves nothing
+    (define why (query-problem q))
     (cond
       [why (message "~a" why)]
       [else
        (define path (saved-searches-path))
        (define text (note-text))
-       (define es (saved-search-edits text (car n+q) (cdr n+q)))
+       (define es (saved-search-edits text n q))
        (unless (null? es)
-         (make-directory* (let-values ([(base name dir?) (split-path path)]) base))
+         (make-directory* (let-values ([(base dir-name dir?) (split-path path)]) base))
          (text-first-write! path (apply-edits text es) es))
-       (message "Saved “~a”." (car n+q))])))
+       (message "Saved “~a”." n)])))
 
 (define-command (edit-saved-searches)
   #:aliases ("open saved searches")

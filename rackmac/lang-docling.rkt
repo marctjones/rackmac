@@ -14,7 +14,7 @@
          (only-in "text-engine/structure.rkt" structure-heading)
          (only-in "lang-plain-text.rkt" register-engine-language!)
          (only-in "recovery.rkt" register-backup-restorer!))
-(provide docling-page-prompt docling-open-source-page docling-shown?)
+(provide docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
 ;; "Newline and Indent".
@@ -164,17 +164,13 @@
 (add-hook! 'docling-show-source-page (lambda (b) (set-current-buffer! b) ((docling-open-source-page) b)))
 
 ;; Go to Page (§11.3): a document converted from pages is long, and its page numbers are its landmarks.
-(define docling-page-prompt
-  (make-parameter (lambda () (get-text-from-user "Go to Page" "Page number:" #f ""))))
 (define (docling-paged-shown?) (and (docling-shown?) (docling-paged? (current-buffer))))
-(define-command (docling-go-to-page)
+(define-command (docling-go-to-page [n (ask-number "Page number" #:min 1 #:describe "a page number")])
   #:title "Go to Page…" #:aliases ("go to page" "page number" "jump to page")
   #:help "Move to the first paragraph that came from a page of the source PDF."
   #:when docling-paged-shown?
-  (define answer ((docling-page-prompt)))
-  (define n (and answer (string->number (string-trim answer))))
-  (cond [(not n) (void)]
-        [(not (docling-go-to-page! (current-buffer) n)) (message "No paragraph came from page ~a." n)]))
+  (unless (docling-go-to-page! (current-buffer) n)
+    (message "No paragraph came from page ~a." n)))
 
 ;; Check Conversion (§11.5): marks of likely conversion errors, shown in Structure, each with its fix.
 (define (structure-on!)

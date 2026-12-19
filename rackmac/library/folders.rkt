@@ -21,7 +21,7 @@
          selected-library-folder library-target-folder candidate-library-folders
          skip-library-dirs
          library-folder-status library-folder-hint
-         pick-folder-directory pick-folder-to-remove
+         pick-folder-directory
          library-files library-file-title rank-library-files)
 
 (define-setting library-folders
@@ -101,25 +101,21 @@
 (define (library-folder-hint p)
   (case (library-folder-status p) [(missing) "not found -- check that it is connected"] [else ""]))
 
-;; A parameter, like pick-folder-directory above, so tests never have to drive the real modal
-;; `pick` dialog (rackmac/picker.rkt) just to prove Remove Folder works.
-(define pick-folder-to-remove
-  (make-parameter
-   (lambda ()
-     (define items (for/list ([p (library-folder-paths)]) (list p (library-folder-hint p) p)))
-     (pick "Remove Folder" items #:detail-heading "Status"))))
+;; Remove Folder asks for the folder as an argument: each row is the folder's path, with its status
+;; ("not found -- check that it is connected") beside it, as the list always showed.
+(define (library-folder-rows)
+  (for/list ([p (library-folder-paths)]) (list p (library-folder-hint p) p)))
 
-(define-command (remove-library-folder)
+(define-command (remove-library-folder
+                 [choice (ask-choice "Folder" library-folder-rows #:describe "a Library folder")])
   #:when (lambda () (pair? (library-folder-paths)))
   #:icon "book"
   #:aliases ("remove folder" "remove library folder" "delete library folder")
   #:help "Remove a folder from your Library (its files are not touched)."
   #:title "Remove Folder…" #:menu "File" #:menu-order 16
   #:doc "Choose one of your Library folders to remove. The folder and its files are left alone on disk."
-  (define choice ((pick-folder-to-remove)))
-  (when choice
-    (remove-library-folder-path! choice)
-    (message "Removed ~a from your Library." choice)))
+  (remove-library-folder-path! choice)
+  (message "Removed ~a from your Library." choice))
 
 ;; ---- lib-quick-open (#290): every note the Library holds, and its title -------------------
 ;; The same file kinds the Folders tree will show (docs/UI-DESIGN.md S2.1); the same directory

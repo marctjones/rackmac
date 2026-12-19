@@ -448,8 +448,16 @@
   (check-equal? (page-string b (page-caret b) (paragraph-end b (position-paragraph b (page-caret b))))
                 "On page two")
   (check-false (docling-go-to-page! b 9) "no paragraph came from page 9")
-  (parameterize ([docling-page-prompt (lambda () "1")]) (run-command 'docling-go-to-page))
+  (check-equal? (command-asks-for (find-command 'docling-go-to-page)) "a page number")
+  (call-with-answers '(1) (lambda () (run-command 'docling-go-to-page)))
   (check-equal? (position-paragraph b (page-caret b)) 0)
+  (run-command 'docling-go-to-page 2)      ; a given page is asked nothing
+  (define on-page-two (page-caret b))
+  (check-equal? (page-string b on-page-two (paragraph-end b (position-paragraph b on-page-two))) "On page two")
+  (call-with-answers '(#f) (lambda () (run-command 'docling-go-to-page)))      ; Escape: the caret stays
+  (check-equal? (page-caret b) on-page-two)
+  (check-exn exn:fail? (lambda () (run-command 'docling-go-to-page 0)) "a page below 1 is refused by the spec")
+  (check-exn exn:fail? (lambda () (run-command 'docling-go-to-page "two")) "so is text")
   (kill-buffer! b))
 
 (test-case "flowing documents have no page breaks; a file with no origin but pages is paged"
