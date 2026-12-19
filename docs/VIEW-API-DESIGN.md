@@ -106,7 +106,8 @@ Public, in `buffer-api.rkt`'s new view section, re-exported by `api.rkt`, under 
   field object it holds must be the one in the state. The door therefore cannot wrap a field after the extension made
   it. `make-engine-field` builds the field with its init and update already guarded and timed, named by the extension
   loading when it was made. A raised update keeps the old value, as `ext-transactions.rkt` does. `register-engine-
-  extension!`'s contract refuses a raw text-api `state-field`, so every extension field is timed. A decoration
+  extension!`'s contract refuses a raw text-api `state-field`, so every extension field is timed (as built: on a
+  keystroke; an init and an effect-only update are guarded, not timed: docs/pieces/VIEW-API-A.md). A decoration
   provider's procedure is wrapped by the door (only the provider's name matters to the view). MD-1's change is one
   line: `(state-field 'md-inline …)` becomes `(make-engine-field 'md-inline …)`. (Q5: or accept raw fields untimed.)
 - **Which open states change.** On a registration or its undo, `engine-extensions.rkt` calls its change notifier

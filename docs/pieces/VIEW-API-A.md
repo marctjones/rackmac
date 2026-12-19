@@ -18,9 +18,11 @@ which is cut from this branch.
 33 names, every one under `contract-out` in `buffer-api.rkt`: R3 stays 58. A replace kind's `#:click` is
 `(tab spec from to)`. Every procedure an extension gives (draw, width, size, click, a field's init and update, a
 provider, a handler) is guarded and timed through `extension-budget.rkt`: one that raises is reported by the
-extension's name and skipped; one over 4 ms is named. A field's init, and its update on a transaction that changes no
-text, are guarded only, not timed: the budget is a keystroke's, and a field's first build when it loads into an open
-300 KB note (md-inline: 4.4 ms) or a caret move is not one. R5 does not rise. Built-in kinds register in `view-kinds.rkt`
+extension's name and skipped; one over 4 ms is named. **One exception, for the lead to confirm:** a field's init,
+and its update on a transaction that changes neither the text nor the selection (an effect alone: the structure's
+provider switched), are guarded only, not timed. The budget is a keystroke's (typing, an arrow key, a click are all
+timed), and a field's first build when it loads into an open 300 KB note (md-inline: 4.4 ms, reported before this
+rule) is not a keystroke. R5 does not rise. Built-in kinds register in `view-kinds.rkt`
 directly and pay nothing.
 
 **One name beyond the note:** `make-engine-provider` (with `engine-provider?`). `rackmac-text` exports no accessors for
@@ -40,7 +42,8 @@ engine providers. Its refusal names `make-engine-field` and `make-engine-provide
   it is, a removed one is dropped. Nothing is looked up per transaction. **Not `set-kind!`** as the note said: on the
   same kind it ends the undo step and gives every inactive pane the active one's Formatted or Source. The narrow
   method reconfigures the state and an open edit group's two states, keeps each pane's own view and selection, and
-  adds no history boundary. Every engine document's state is made from its own kind's extensions (Docling's
+  adds no history boundary (`set-kind!` adds one: right for a Language change, not for a load). An open edit group's
+  start becomes the reconfigured shared state, as in `set-kind!`. Every engine document's state is made from its own kind's extensions (Docling's
   `[kind 'docling]`, the JSON and plain views' `'plain-text`), so the reconfigure drops nothing it did not add.
 - **Clicks get the view.** `click-replace!` and `click-gutter!` pass the view. A click that does not take it is adapted
   once, at registration (folds' clicks unchanged). The public door turns the view into the tab (`view-buffer`).
@@ -66,9 +69,9 @@ engine providers. Its refusal names `make-engine-field` and `make-engine-provide
 `lang`, `api-contract-lint`, `layer-lint`, `platform-lint`, `textpct-lint`, `command-prompt-lint`, and, because the inactive
 pane and the handlers changed, `split-view`, `region-keymap`, `md-hide-markup`, `md-view`. Everything compiles (the shared
 rules' `raco make` of all of `rackmac-text/`, `rackmac/`, `tools/`, `tests/`). Ratchets: R1 51, R2 15, R3 58, R4 12 (the
-lints hold them), R5 not raised (every extension procedure is timed).
+lints hold them), R5 not raised (every extension procedure on a keystroke is timed; the exception above).
 
-`extension-view-api-test`, nine cases:
+`extension-view-api-test`, ten cases:
 - an extension's replace kind, widget kind, style source and engine extension draw, checked by pixels, in a Markdown tab
   opened before it loaded. The open state has its field (reconfigured). Unload: the registries are empty, the field
   has left the open state, and the frame equals the one before. Reload: drawn again.
@@ -82,7 +85,11 @@ lints hold them), R5 not raised (every extension procedure is timed).
   source alone draws the same and goes with its extension;
 - with one pane in Source and the other Formatted, loading and unloading keep both, and one Undo takes back what it
   takes back without the extension. With `set-kind!` put back, this case fails ("the inactive pane is still
-  Formatted").
+  Formatted"). The Undo half does not tell a boundary from none: two `insert-text` calls are two undo steps
+  with or without the extension, so it shows only that Undo is unchanged.
+- an extension loaded inside an edit group and unloaded inside another: both groups commit their edits, the field is
+  in and then out of the committed state, and one Undo takes back each group whole. (It passes with the group's start
+  reconfigured separately too; it checks the commit, not that identity.)
 - a file that requires only `rackmac/api` loads through `eval.rkt` and registers kinds, a field and a handler.
   Unloading removes them.
 
@@ -99,9 +106,10 @@ lints hold them), R5 not raised (every extension procedure is timed).
 
   Nothing on the keystroke path changed. The figures show only that the branch is not slower.
 - **A registry change on an open 300 KB tab** (the lead's question): the 300 KB note in the Formatted view,
-  1100 × 800 at scale 2, medians of 21 rounds, load about 9. The registration call is 0.001 ms. The next frame
-  is one relayout: 6.1 ms after one registration and 5.5 ms after five in a row (one relayout, not five), against
-  3.2 ms for a frame with nothing changed and 5.2 ms for a keystroke. An **engine extension** registered on an open tab
+  1100 × 800 at scale 2, medians of 21 rounds, load about 6 (rerun at `engine-extensions-changed!`; the `set-kind!` path
+  gave the same within 0.3 ms). The registration call is 0.001 ms. The next frame is one relayout: 6.4 ms after one
+  registration and 5.7 ms after five in a row (one relayout, not five), against 3.4 ms for a frame with nothing
+  changed and 5.4 ms for a keystroke. An **engine extension** registered on an open tab
   adds one build of its new field: 5.2 ms for `md-inline` on the 292 KB note (state only; `docs/VIEW-API-DESIGN.md`
   §7). A reconfigure that adds nothing is 0.002 ms.
 - **The door's guard** on a field's update is within the A/A spread on a keystroke (0.620 ms against 0.611/0.619;

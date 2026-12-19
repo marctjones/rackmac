@@ -48,7 +48,8 @@
                   [add-view-hover-handler! v:add-hover!] [remove-view-hover-handler! v:remove-hover!])
          (prefix-in g: "ui/gfx.rkt")
          (only-in "ui/tokens.rkt" [token tk:token])
-         (prefix-in t: (only-in "text-lib.rkt" state-field decoration-provider decoration-set? empty-decoration-set transaction-doc-changed?))
+         (prefix-in t: (only-in "text-lib.rkt" state-field decoration-provider decoration-set? empty-decoration-set transaction-doc-changed?
+                                               transaction-selection))
          (only-in "mode.rkt" mode-local mode-chain mode-name)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
@@ -954,10 +955,10 @@
 
 ;; Engine fields and providers: made here, so the field object the extension reads with state-field-ref
 ;; (rackmac/text-api) is the one in the state, already guarded and timed. R5 is extension time on a
-;; keystroke, so a field's update is timed only for a transaction that changes the text; its init (a new
-;; tab, an extension loaded with the tab open) and an update for an effect alone (the structure's provider
-;; switched: a whole-note build, about 5 ms for Markdown's checkboxes on a 300 KB note) are guarded, not
-;; timed, as opening a file is not a keystroke.
+;; keystroke, so a field's update is timed for a transaction that changes the text or the selection (typing,
+;; an arrow key, a click); its init (a new tab, an extension loaded with the tab open) and an update for an
+;; effect alone (the structure's provider switched: a whole-note build, about 5 ms for Markdown's
+;; checkboxes on a 300 KB note) are guarded, not timed, as opening a file is not a keystroke.
 (define (guarded-call who item what thunk default)
   (with-handlers ([exn:fail? (lambda (e)
                                (report-extension-problem!
@@ -977,7 +978,7 @@
                                                                 (lambda () (init s)) (void)))
                                       init)
                            #:update (lambda (v tr s)
-                                      ((if (t:transaction-doc-changed? tr) timed-call guarded-call)
+                                      ((if (or (t:transaction-doc-changed? tr) (t:transaction-selection tr)) timed-call guarded-call)
                                        (or who "an extension") item (format "field ~a" name)
                                        (lambda () (update v tr s)) v))))
   (hash-set! engine-fields f #t)

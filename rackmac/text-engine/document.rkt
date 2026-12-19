@@ -109,14 +109,14 @@
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
     (hash-set! live-engine-docs this #t)
     ;; Not set-kind!: that one ends the undo step and gives every inactive pane the active one's
-    ;; Formatted or Source. Here each pane keeps its own view and selection, and typing on either
-    ;; side of the load still undoes as one step, as it would have without it.
+    ;; Formatted or Source. Here each pane keeps its own view and selection, and no undo boundary is
+    ;; added: Undo takes back what it would have without the load.
     (define/public (engine-extensions-changed! k)
       (when (or (eq? k kind) (eq? k 'plain-text))
         (define exts (kind-extensions kind))
         (define s (state-reconfigure (shared-doc-state sd) exts))
         (when pending
-          (set! group-start (state-reconfigure group-start exts))
+          (set! group-start s)
           (set! pending (state-reconfigure pending exts)))
         (set-shared-doc-state! sd s)
         (for ([v (in-list views)])
