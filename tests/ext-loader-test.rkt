@@ -2,7 +2,7 @@
 ;; EXT-LOADER (docs/EXT-LOADER-DESIGN.md): an extension may be a folder; the built-in list writes itself (and
 ;; `raco make` of the app compiles every built-in); tests load built-ins through the real loader.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/system
+(require rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names)
          (only-in "../tools/layers.rkt" edge-rule)
@@ -77,16 +77,31 @@
                   ("zeta.rkt" "ext/zeta.rkt" 100 #f)))
   (delete-directory/files dir))
 
-(test-case "raco make of the app compiles every built-in (app.rkt's compile-deps submodule)"
-  (define zo (build-path root "rackmac" "ext" "compiled" "tags_rkt.zo"))
-  (define dep (build-path root "rackmac" "ext" "compiled" "tags_rkt.dep"))
-  (when (file-exists? zo) (delete-file zo))
-  (when (file-exists? dep) (delete-file dep))
-  (define raco (or (find-executable-path (find-system-path 'exec-file))
-                   (build-path (find-system-path 'orig-dir) (find-system-path 'exec-file))))
-  (check-true (parameterize ([current-output-port (open-output-nowhere)])
-                (system* raco "-l-" "raco" "make" (path->string (build-path root "rackmac" "app.rkt")))))
-  (check-true (file-exists? zo) "ext/tags.rkt is compiled again"))
+(test-case "raco make of the app compiles every built-in: app.rkt's compile-deps submodule imports each"
+  ;; raco make follows a module's compiled imports, its submodules' included; reading app.rkt's .zo shows what it
+  ;; will reach, without deleting and rebuilding anything in the shared tree.
+  (define code (parameterize ([read-accept-compiled #t])
+                 (call-with-input-file (build-path root "rackmac" "compiled" "app_rkt.zo") read)))
+  (define deps (for/first ([s (in-list (append (module-compiled-submodules code #t) (module-compiled-submodules code #f)))]
+                           #:when (equal? (module-compiled-name s) '(app compile-deps)))
+                 s))
+  (check-not-false deps "app.rkt has a compile-deps submodule")
+  (define imported
+    (for*/list ([phase+mpis (in-list (module-compiled-imports deps))] [mpi (in-list (cdr phase+mpis))])
+      (let-values ([(name base) (module-path-index-split mpi)]) name)))
+  (for ([e (in-list (scan-extensions (build-path root "rackmac" "ext")))])
+    (check-not-false (member (cadr e) imported) (format "compile-deps imports ~a" (cadr e)))))
+
+(test-case "no built-in is declared or instantiated in the app's registry before the loader runs"
+  ;; compile-deps is a submodule nothing instantiates: requiring the app must not make a first instance of a
+  ;; built-in, or the loader's would be the second.
+  (define ns (make-base-empty-namespace))
+  (namespace-attach-module (current-namespace) 'racket/gui/base ns)
+  (parameterize ([current-namespace ns])
+    (dynamic-require (build-path root "rackmac" "app.rkt") #f)
+    (for ([e (in-list (scan-extensions (build-path root "rackmac" "ext")))])
+      (check-false (module-declared? (simplify-path (build-path root "rackmac" (cadr e))) #f)
+                   (format "~a is not in the app's registry" (cadr e))))))
 
 ;; ---- 4. the tests' helper --------------------------------------------------------------------------------------
 

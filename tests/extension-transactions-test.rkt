@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/string
          "../rackmac/api.rkt"
-         (only-in "../rackmac/eval.rkt" load-extension! eval-namespace)
+         (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          "../rackmac/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
