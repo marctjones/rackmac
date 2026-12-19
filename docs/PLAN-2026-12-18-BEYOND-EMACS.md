@@ -1430,3 +1430,48 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     the four lints, `command-prompt-lint`.
   - **Done when:** the tests pass with no LOG; R1w and R1 unchanged (no feature moved yet); R2 15, R3 58; the As-built
     note in §4's wave 9 table under SERVICES, with the list as built and what was left out.
+
+- **EXT-LOADER (S–M, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `494d555`, from the hard-parts plan §3.2;
+  starts after SERVICES merges, since both edit `eval.rkt`'s data lists; beside VIEW-API-A, which no longer touches
+  `eval.rkt`; MD-1 needs it).** Every Markdown move would otherwise edit the same four lines of plumbing; this piece
+  removes them first, and carries #407.
+  - **Read first:** hard-parts §3.2 (the table is the task); `eval.rkt` (the built-in list, MD-LIB's attached and
+    refused lists, the loader's sibling handling at ~201-203 on `main`), `tools/layers.rkt:253-256` (the rule that
+    refuses an extension a sibling), `owner.rkt`, `app.rkt:60-100` (nine `enable-*!` calls before `load-init!`),
+    `tests/matters-test.rkt` (loading a built-in through the real loader by hand), #407 and #155.
+  - **A short design note first** (`docs/EXT-LOADER-DESIGN.md`; send the lead its path; wait for the answer before
+    code), settling: the folder rule; how the built-in list is generated and ordered; what unload undoes and in what
+    order; the launch hook's name and when it runs; how a failed built-in is surfaced; and whether `raco exe` embeds a
+    folder extension's siblings (the first check: build the bundle with `tools/build-mac-app.rkt --smoke` on a toy
+    folder extension).
+  - **Do, one commit each:**
+    1. **A folder is an extension:** `ext/<name>/main.rkt` is the entry; its modules may require each other and nothing
+       else private. Only the lint's rule changes ("same extension folder"). One extension never requires another.
+    2. **The built-in list writes itself:** a macro lists `ext/*.rkt` and `ext/*/main.rkt` at compile time, each as a
+       `define-runtime-module-path-index` so the bundle still embeds them; order by a declared priority (as
+       `engine-extensions.rkt`). A move then edits no shared file.
+    3. **Unload and reload one extension (#407):** a custodian per extension; every `owner.rkt` undo runs, last
+       registered first; reload instantiates afresh. `load-init!` reloads the person's files without unloading the
+       built-ins. Enable/disable stays #155's.
+    4. **Tests' helper:** `(with-builtin-extensions '(name …) body …)` loads through the real loader; a test never also
+       requires the module statically (two instances). The 54 test files that require Markdown modules by path change
+       when those modules move, by a script, not now.
+    5. **A launch hook** (`hook-names.rkt`), run once in a real launch after the built-ins load, so an extension can
+       enable itself (`enable-markdown-view-memory!` moves to it in MD-3a). Load on first use stays LIFECYCLE's.
+    6. **A failed load:** a built-in that fails to load is named in a banner, not only the Activity log; built-ins
+       marked essential (Recovery, later; D3) are tried first.
+    7. **Baseline:** the launch time `load-builtin-extensions!` takes for Matters and Tags today (KEYSTROKE-AB's
+       `launch` mode if merged, else its method), written in the As-built note, so MD-1 starts from it against 50 ms.
+    8. **Instance identity:** one test that a decoration set built in an extension's namespace satisfies the core's
+       predicate, and that a module on the attached list is one instance on both sides.
+  - **Not:** `command.rkt`, `editor.rkt`, `frame.rkt`, `commands.rkt`, `view.rkt`; no Markdown module moves here.
+  - **Owns:** `eval.rkt`, `owner.rkt`, `tools/layers.rkt` (the folder rule), `app.rkt` (the launch hook's call only),
+    `hook-names.rkt`, a new `tests/` helper and `tests/ext-loader-test.rkt` (new), the note, README's extension guide
+    (folder extensions, unload).
+  - **Tests:** the new test (a folder extension of two files loads; one file requiring another extension is refused by
+    the lint; unload removes its commands, keys, kinds and hooks and reload restores them; a failing built-in shows the
+    banner; the launch hook runs once), `matters`, `lang`, `launch-extensions`, `extension-api`, `layers`, the
+    bundle smoke run, the four lints, `command-prompt-lint`.
+  - **Done when:** the tests pass with no LOG; adding `ext/x/main.rkt` needs no edit to any other file to be a built-in;
+    #407 closes on the unload/reload test; the bundle smoke run loads a folder extension; R1, R1w unchanged, R2 15,
+    R3 58; the As-built note in `docs/pieces/EXT-LOADER.md`.
