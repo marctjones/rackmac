@@ -30,6 +30,7 @@
     mode-chain mode-name mode-display-name find-mode mode-for-path
     decode-file decode-text encode-text safe-write-bytes!
     find-buffer-by-path no-document-open? current-document visible-buffers messages-buffer? placeholder-buffer?
+    document-open? editable-document? markdown-note? docx-document? table-document?
     reload-buffer! buffer-text large-file-threshold store-ref store-set!
     make-extension unload-extension! current-extension register-undo!))
 ;; the predicates and accessors an extension needs to use what those return
@@ -115,6 +116,11 @@
   (check-false (s:messages-buffer? b))
   (check-true (s:messages-buffer? (messages-buffer)))
   (check-false (s:no-document-open?))
+  (check-true (s:document-open?))
+  (check-false (s:markdown-note? b))
+  (check-false (s:docx-document? b))
+  (check-false (s:table-document? b))
+  (check-exn exn:fail:contract? (lambda () (s:markdown-note? "no")))
   (define e (s:make-extension 'probe))
   (check-true (s:extension? e))
   (check-eq? (s:extension-name e) 'probe)
