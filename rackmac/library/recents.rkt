@@ -10,11 +10,7 @@
 ;; module -- as every test that exercises it must -- never touches the real user's disk.
 (require racket/class racket/list racket/path
          "../hook.rkt" "../platform.rkt" "../store.rkt" "../buffer-caret.rkt"
-         (only-in "../text-engine/note-view.rkt" register-note-view-memory!)
-         ;; STAND-IN (ENGINE-CUT 6): wiki links ([[ completion, following [[Title]]) were loaded by md-links-open.rkt,
-         ;; which no longer requires the Library; app.rkt requires this module, so this loads them until the
-         ;; Library has an entry module (or app.rkt names wiki-ui.rkt itself). Not a dependency of the recents store.
-         (only-in "wiki-ui.rkt"))
+         (only-in "../text-engine/note-view.rkt" register-note-view-memory!))
 (provide (struct-out recent-entry) recent-entry-name
          recent-files-cap recents-file-path
          recent-entries find-recent reload-recents!

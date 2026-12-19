@@ -40,6 +40,7 @@
   (define in-flight? (dynamic-require (build-path here 'up 'up "rackmac" "recovery.rkt") 'autosave-in-flight?))
   (define setting-set! (dynamic-require (build-path here 'up 'up "rackmac" "settings.rkt") 'setting-set!))
   (dynamic-require (build-path here 'up 'up "rackmac" "lang-plain-text.rkt") #f)
+  (dynamic-require (build-path here 'up 'up "rackmac" "lang-markdown-engine.rkt") #f)   ; it opens a note: Markdown's Language
   (define engine-document-of (dynamic-require (build-path here 'up 'up "rackmac" "text-engine" "document.rkt") 'engine-document-of))
   (setting-set! 'autosave-interval 30 #:save? #f)
 

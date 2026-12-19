@@ -22,11 +22,21 @@
 ;;   (register-note-view-memory! #:ref ref #:set set)   ref: path -> view or #f; set: path view -> any
 ;;   (remembered-note-view path)          -> 'formatted, 'source or #f (none registered, or nothing kept)
 ;;   (remember-note-view! path view)      tells the registered memory, if any
+;;
+;; How a document kind's panes show its views (ENGINE-CUT commit 5; document.rkt asks, by its kind; Markdown
+;; registers 'markdown's in md-engine-view.rkt):
+;;   (register-kind-views! kind #:deriver d #:visible-text vt #:switched sw)
+;;     d:  view -> (state selection -> state): what an inactive pane in that view draws of the shared state
+;;     vt: (state start end) -> (cons string index) or #f: what shows of [start, end) when it is not the text
+;;     sw: (tab view) -> any: the tab's own record, after a pane taking focus switched the state's view
+;;         (document.rkt runs 'note-view-changed itself, after it)
+;;   (kind-views-ref kind) -> the registration or #f;  kind-views-deriver, -visible-text, -switched
 ;; Registrations made while an extension loads are undone when it unloads (owner.rkt's register-undo!).
 (require racket/class "../text-lib.rkt" "engine-extensions.rkt" (only-in "../owner.rkt" register-undo!))
 (provide note-view-effect note-view-transaction note-view-field state-note-view state-source-view?
          set-buffer-note-view! register-note-view-setter!
-         register-note-view-memory! remembered-note-view remember-note-view!)
+         register-note-view-memory! remembered-note-view remember-note-view!
+         register-kind-views! kind-views-ref kind-views-deriver kind-views-visible-text kind-views-switched)
 
 ;; value: 'formatted or 'source
 (define note-view-effect (effect-type 'md-view))
@@ -77,3 +87,15 @@
 
 (define (remember-note-view! path view)
   (when memory ((cdr memory) path view)))
+
+;; ---- how a kind's panes show its views ------------------------------------------------------------------
+(struct kind-views (deriver visible-text switched))
+(define kinds-views (make-hasheq))   ; kind -> kind-views
+
+(define (register-kind-views! kind #:deriver deriver #:visible-text visible-text #:switched switched)
+  (define old (hash-ref kinds-views kind #f))
+  (hash-set! kinds-views kind (kind-views deriver visible-text switched))
+  (register-undo! 'kind-views
+                  (lambda () (if old (hash-set! kinds-views kind old) (hash-remove! kinds-views kind)))))
+
+(define (kind-views-ref kind) (hash-ref kinds-views kind #f))

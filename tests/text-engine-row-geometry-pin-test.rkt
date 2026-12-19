@@ -14,6 +14,7 @@
 (require rackunit racket/class racket/gui/base racket/runtime-path
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt"
+         (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown's engine parts (document.rkt loads none)
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
          "../rackmac-text/main.rkt")
 

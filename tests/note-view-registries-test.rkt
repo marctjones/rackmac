@@ -107,3 +107,15 @@
     (check-equal? (names) '(t-a t-x t-b t-c)))
   (unload-extension! e)
   (check-equal? (names) '()))
+
+;; ---- Markdown's kind views (md-engine-view.rkt) -----------------------------------------------------------
+(require (only-in "../rackmac/text-engine/document.rkt" make-engine-state)
+         (only-in "../rackmac/text-engine/md-engine-view.rkt")
+         (only-in "../rackmac-text/main.rkt" editor-state-selection editor-state-text text->string))
+(test-case "Markdown's deriver asked of a state without its fields (they went while a pane kept it) does not raise"
+  (define kv (kind-views-ref 'markdown))
+  (check-not-false kv "md-engine-view.rkt registers 'markdown")
+  (define plain (make-engine-state "plain text"))
+  (define derived ((kind-views-deriver kv) 'source))
+  (check-not-exn (lambda () (derived plain (editor-state-selection plain))))
+  (check-false ((kind-views-visible-text kv) plain 0 5) "plain text: what shows is the text"))

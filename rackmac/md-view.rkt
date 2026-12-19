@@ -85,8 +85,7 @@
   (when (and d (not (eq? view (markdown-view b))) (set-engine-markdown-view! d view))
     (send b local-set! 'markdown-view view)
     (remember-markdown-view! b)
-    (run-hook 'markdown-view-changed b)     ; Markdown's own listeners (headings.rkt)
-    (run-hook 'note-view-changed b)))       ; the core's (frame.rkt: the status bar, the toolbar)
+    (run-hook 'note-view-changed b)))       ; the core's: frame.rkt (the status bar, the toolbar), headings.rkt
 
 ;; Templates and other features switch a note's view through the core (set-buffer-note-view!), without this module.
 (register-note-view-setter! 'markdown-mode set-markdown-view!)

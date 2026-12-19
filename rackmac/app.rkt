@@ -45,6 +45,7 @@
          "saved-searches.rkt"            ; Saved Searches…, a note of searches in the Library
          "library/drop-link.rkt"         ; #411: a file dropped into a note becomes a link
          "library/search-ui.rkt"         ; #306: Search Library… (⇧⌘F)
+         "library/wiki-ui.rkt"           ; #304: [[ offers notes; ⌘-click on [[Title]] (the core's link openers)
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main launch-documents!)
