@@ -219,8 +219,9 @@ by its extension and skipped; the next is asked.
 **`view.rkt`.**
 - `view-command-click-handler`, `set-view-command-click-handler!`, `view-hover-handler` and
   `set-view-hover-handler!` give way to `add-view-command-click-handler!` and `add-view-hover-handler!`.
-- Each records an `owner.rkt` undo that removes the handler, and each returns the handler, so a test can remove
-  it with `remove-view-…-handler!`.
+- Each records an `owner.rkt` undo that removes the handler. Each returns void (as built: returning the handler
+  printed it at a module's top level); a test keeps its own reference and removes it with
+  `remove-view-…-handler!`.
 - No compatibility setters (the owner's rule).
 - The view also asks the decoration regions at the position: it reads the extension-marks field, which is engine
   code.
@@ -254,6 +255,19 @@ range's click.
     finds no list item.
   - Recording what the key resolved to, so a replay resolves it again at the caret, would fix both. That is
     `record-actions.rkt` and `command.rkt` (CONTEXT's now): a follow-up, not done here.
+  - **Superseded by the lead's answer 5 (as built).** The owner decided Enter, Tab and Shift+Tab repeat as in Word,
+    so Repeat and a replayed recording behave as before regions:
+    - A command a region's key starts is kept as the key, `(list 'key "Tab")`, with the key spelled as `parse-key`
+      reads it on any platform. Every other step is unchanged; a list command run by name, from the palette or a
+      menu, is still kept by name.
+    - `replay-step!` and Repeat resolve a key step at the caret (`buffer%`'s `key-binding`) and run that command by
+      name, as `replay-step!` runs any step. The run stays a key step, so F4 after a Repeat that ran `table-tab`
+      on a plain line still indents a list item afterwards.
+    - In a list, Tab gives Indent List Item; on a plain line, an indent; in a table, the next cell: what
+      `table-tab` gave before.
+    - How the recorder knows: `buffer.rkt`'s parameter `region-key` is set while a region's key runs its command.
+      `input.rkt` sets it. The engine's key path, `text-engine/document.rkt`'s `route-key`, needs to call
+      `buffer%`'s `run-key-command` to set it: two lines, waiting for the lead.
 - **Rebinding.**
   - `bind-key! … #:region` works in init files and extensions.
   - The shortcuts file and the Keyboard Shortcuts dialog do not read or write region bindings yet: a follow-up.
