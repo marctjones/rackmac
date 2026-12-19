@@ -1,10 +1,11 @@
 #lang racket/base
 ;; The API backlog, found by a tool and not by guess (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4, BACKLOG).
 ;;
-;; An extension may require only `rackmac/api` and `rackmac/lang/*` (eval.rkt's rule, `public-module?`).
+;; Its rows are the extension map (tools/extension-map.rkt, below); private still means the old doors (api.rkt, the
+;; three *-api.rkt, lang/*: `door-module?`), though rule 1 made every core module public (layers.rkt `public-module?`).
 ;; A built-in feature that is not under `ext/` is held to no such rule: it requires whatever core module it
-;; likes. This tool says WHAT it takes. For every feature module (R1's patterns, plus the other file-format
-;; modules the layer table of tools/layers.rkt puts in `formats`), it lists each identifier that the module
+;; likes. This tool says WHAT it takes. For every feature module (the map moves it; see `r1-module?`),
+;; it lists each identifier that the module
 ;; uses and that comes from a private core module (a module of `rackmac/` other than api.rkt and lang/*),
 ;; grouped by the module it was required from, with the number of feature modules that use it. It prints
 ;; R1, the number of feature modules outside ext/, and the table.
@@ -36,39 +37,31 @@
 ;; lists them), and R1's tally counts them apart.
 (require racket/list racket/string racket/path racket/match racket/format
          compiler/cm
-         "layers.rkt")
+         "layers.rkt" "extension-map.rkt")
 
 (provide feature-modules r1-module? collect-backlog uses-of (struct-out use))
 
 ;; ---------------------------------------------------------------------------------------------
 ;; Which modules are features
 
-;; R1's patterns: `md-*`, `docling-*`, `docx-*`, `lang-*`, and text-engine/md-engine-* (an `md-` module too), as
-;; the plan words them, read the way tools/layers.rkt's `layer-of` reads them: the file or the directory
-;; right under rackmac/ or rackmac/text-engine/ starts with it (`docling.rkt`, `docling/` count: they are Docling's).
-(define r1-rx
-  #rx"^rackmac/(text-engine/)?(md-|docling|docx-|lang-)[^/]*([.]rkt|/.*)?$")
-
-;; Not under ext/, not a public module (lang/*, markdown-api), not a module a public one re-exports
-;; (tools/layers.rkt's `door-fronted-modules`), not a library: the modules R1 counts if they match.
+;; The rows are the fast path's extension map (tools/extension-map.rkt, GATE part 2): a feature module is a module of
+;; rackmac/ outside ext/ that the map moves to an extension (or to tests/). R1 counts them; migration-test's F1 is the
+;; same number. Every other module outside ext/ is in the map's core list, so R1's zero is reachable. (Until then the
+;; rows were R1's name patterns, md-*, docling-*, docx-*, lang-*, and the layer table's file formats: R1 = 51 and the
+;; wider R1w = 129, which counted the root Language, the document protocol and libraries that stay.)
+(define (door-module? rel)
+  (or (and (member rel '("rackmac/api.rkt" "rackmac/markdown-api.rkt" "rackmac/services-api.rkt" "rackmac/text-api.rkt")) #t)
+      (regexp-match? #rx"^rackmac/lang/" rel)))
 (define (r1-module? rel)
-  (and (regexp-match? r1-rx rel)
-       (not (public-module? rel))
-       (not (door-fronted-module? rel))
-       (not (eq? (layer-of rel) 'ext))
-       (not (memq (layer-of rel) '(text libs)))))
+  (define m (regexp-match #rx"^rackmac/(.*)$" rel))
+  (and m (not (regexp-match? #rx"^ext/" (cadr m)))
+       (let ([d (module-destination (cadr m))]) (and d (not (eq? d 'core))))))
 
-;; Feature modules, as relative paths: R1's, then the other format modules the table knows (the `formats`
-;; layer outside R1's patterns: tables, strike, doc-style; and the file formats still in text-engine/:
-;; code-*, csv-structure, docling-*). `ext/` and the public modules are never features.
+;; Feature modules, as relative paths ("rackmac/md-fold.rkt"): the map's, still outside ext/.
 (define (feature-modules)
   (for*/list ([p (in-list (source-files))]
               [rel (in-value (relative-to-root p))]
-             #:when (and (regexp-match? #rx"^rackmac/" rel)
-                         (or (r1-module? rel)
-                             (and (not (public-module? rel))
-                                  (or (eq? (layer-of rel) 'formats)
-                                      (and (misplaced rel) #t))))))
+              #:when (r1-module? rel))
     rel))
 
 ;; ---------------------------------------------------------------------------------------------
@@ -245,7 +238,7 @@
 ;; rackmac/ and is not api.rkt or lang/*.
 (define (private? u)
   (define n (use-nominal u))
-  (and (string? n) (regexp-match? #rx"^rackmac/" n) (not (public-module? n))
+  (and (string? n) (regexp-match? #rx"^rackmac/" n) (not (door-module? n))
        (not (eq? (layer-of n) 'ext))))
 
 ;; A use of one of the libraries (rackmac-text/, -markdown/, -docx/, -lens/) by its own path. These are
@@ -286,23 +279,19 @@
   (define (of-class c us) (filter (lambda (u) (eq? (use-class u features) c)) us))
 
   (define r1 (filter r1-module? features))
-  (define r1-pure (filter (lambda (m) (eq? (layer-of m) 'pure)) r1))
-  (define others (filter (lambda (m) (not (member m r1))) features))
   (define (modules-using us) (remove-duplicates (map use-from us)))
   (define (count-of us) (length (remove-duplicates (map (lambda (u) (cons (use-nominal u) (use-name u))) us))))
 
   (printf "API backlog: what the feature modules outside ext/ take from modules an extension may not require\n")
   (printf "(private = a module of rackmac/ other than api.rkt and lang/*; checked ~a)\n\n"
           (date->string* (current-date*)))
-  (printf "R1 = ~a   feature modules outside ext/ in R1's patterns: md-*, docling-*, docx-*, lang-*, text-engine/md-engine-*\n" (length r1))
-  (printf "          (~a of those are GUI-free modules headed \"Pure (no GUI)\"; MD-LIB makes the Markdown libraries public and they stop counting)\n"
-          (length r1-pure))
-  (let* ([fam (lambda (rx) (length (filter (lambda (m) (regexp-match? rx m)) r1)))]
-         [md (fam #rx"^rackmac/(text-engine/)?md-")])
-    (printf "          by family: Markdown ~a (md-*, md-engine-*; the plan's target for it is 0), Docling ~a, Word ~a, Languages ~a (lang-*)\n"
-            md (fam #rx"^rackmac/(text-engine/)?docling") (fam #rx"^rackmac/docx-") (fam #rx"^rackmac/lang-")))
-  (printf "Feature modules not under ext/: ~a   (R1's ~a, and ~a more that the layer table counts as file formats: tables, strike, doc-style, code-*, csv-structure)\n"
-          (length features) (length r1) (length others))
+  (printf "R1 = ~a   feature modules outside ext/: the modules tools/extension-map.rkt moves (migration-test's F1)\n" (length r1))
+  (printf "          by extension: ~a\n"
+          (string-join (for*/list ([row (in-list extension-map)]
+                                  [n (in-value (length (filter (lambda (m) (member (substring m 8) (cdr row))) r1)))]
+                                  #:when (> n 0))
+                         (format "~a ~a" (car row) n))
+                       ", "))
   (unless (null? skipped)
     (printf "  *** ~a module(s) would not expand and are NOT counted: ~a\n" (length skipped) (string-join skipped " ")))
   (printf "  ~a of them take at least one private identifier; ~a take one that api.rkt does not export\n"
@@ -376,7 +365,7 @@
          (for*/list ([r (in-list (module-requires p))]
                      #:when (checkout-file? r)
                      [to (in-value (relative-to-root r))]
-                     #:when (and (regexp-match? #rx"^rackmac/" to) (not (public-module? to))
+                     #:when (and (regexp-match? #rx"^rackmac/" to) (not (door-module? to))
                                  (not (eq? (layer-of to) 'ext))
                                  (not (equal? to rel))
                                  (not (member to taken))))

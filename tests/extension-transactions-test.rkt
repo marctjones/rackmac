@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/string
          "../rackmac/api.rkt"
-         (only-in "../rackmac/eval.rkt" load-extension! eval-namespace)
+         (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          "../rackmac/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
@@ -48,7 +48,7 @@
 (define early (tab "Early tab text."))
 
 (define ext (load-extension! example))
-(define (example-ref name) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require example name)))
+(define (example-ref name) (extension-ref ext name))   ; the loaded instance (EXT-LOADER: its own namespace)
 (define edit-log (example-ref 'edit-log))
 (define clear-edit-log! (example-ref 'clear-edit-log!))
 (define (example-protected-field) (example-ref 'protected))

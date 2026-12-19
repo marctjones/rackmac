@@ -10,7 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
-         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text)
+         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
 
@@ -62,21 +62,27 @@
   (findf (lambda (e) (equal? (extension-name e) name)) (loaded-extensions)))
 (define (registered e) (if e (for/sum ([n (in-hash-values (extension-counts e))]) n) 0))
 (define (check-builtins)
-  (define names (builtin-extension-names))
+  (define names (let ([w (builtins-wanted)])
+                  (filter (lambda (n) (not (or (and (pair? w) (member n (cdr w)))
+                                               (assoc n (left-out-builtin-extensions)))))   ; F5: dependents go too
+                          (builtin-extension-names))))
   (define (unloaded) (filter (lambda (n) (zero? (registered (builtin n)))) names))
   (with-handlers ([exn:fail? (lambda (e) (list "builtins" #f (exn-message e)))])
     (define missing (unloaded))
     (cond
       [(pair? missing) (list "builtins" #f (format "~a did not load: ~a" (car missing) (last-activity)))]
-      [(not (find-command 'show-matters)) (list "builtins" #f "Show Matters is not in the app's commands")]
-      [(not (find-panel 'tags)) (list "builtins" #f "the Tags panel is not in the app's panels")]
+      [(and (builtin "matters") (not (find-command 'show-matters))) (list "builtins" #f "Show Matters is not in the app's commands")]
+      [(and (builtin "tags") (not (find-panel 'tags))) (list "builtins" #f "the Tags panel is not in the app's panels")]
+      [(not (and (builtin "matters") (builtin "tags")))       ; F5, one left out: each wanted one loaded, nothing more
+       (list "builtins" #t (format "loaded: ~a (RACKMAC_BUILTINS=~a)" (string-join (map extension-name (loaded-extensions)) ", ")
+                                   (getenv "RACKMAC_BUILTINS")))]
       [else
        (define counts (string-join (for/list ([n names]) (format "~a (~a registered)" n (registered (builtin n)))) ", "))
        (run-command 'show-matters)
        (define shown? (panel-shown? 'matters))
        (when shown? (run-command 'hide-matters))
        (define rows ((view-rows (panel-view (find-panel 'tags)))))
-       (load-init!)
+       (for ([n (in-list names)]) (reload-extension! n))   ; a real reload of each (#407), not load-init!
        (define again (unloaded))
        (cond
          [(not shown?) (list "builtins" #f "Show Matters ran but the Matters panel is not shown")]
@@ -90,18 +96,55 @@
 ;; is refused, with the checkout's message. Inside Rackmac.app there are no core files to compare
 ;; with, only embedded module names (eval.rkt). Run last: the refusal is logged as a failure,
 ;; and last-activity reports the newest one.
-(define boundary-message "extensions may only use rackmac/api, not the private core module editor.rkt")
+;; Rule 1 (fast-path §2): every core module is public except the private list; app.rkt is on it.
+(define boundary-message "extensions may not require app.rkt: it is private to the app")
 (define (check-boundary)
   (define dir (make-temporary-directory "rackmac-boundary~a"))
   (define file (build-path dir "smoke-boundary.rkt"))
-  (display-to-file "#lang racket/base\n(require rackmac/editor)\n" file)
+  (display-to-file "#lang racket/base\n(require rackmac/app)\n" file)
   (define ext (load-extension! file))
   (define why (last-activity))
   (delete-directory/files dir #:must-exist? #f)
-  (cond [ext (list "boundary" #f "an extension requiring rackmac/editor loaded")]
+  (cond [ext (list "boundary" #f "an extension requiring rackmac/app loaded")]
         [(regexp-match? (regexp-quote boundary-message) why)
-         (list "boundary" #t "an extension requiring rackmac/editor is refused")]
+         (list "boundary" #t "an extension requiring rackmac/app is refused")]
         [else (list "boundary" #f (format "refused for another reason: ~a" why))]))
+
+;; Rule 2, one instance (fast-path §2): a person's extension requires core modules that are not doors, by collection
+;; path; what it gets is the app's own instance. pasteboard.rkt is outside the four doors' closure, so it is attached
+;; on first use (eval.rkt's extension-resolver) and not with the doors; command.rkt is a registry the extension
+;; writes and the app reads back. Inside Rackmac.app the names are embedded ones, a different path through eval.rkt.
+(define (check-instances)
+  (define dir (make-temporary-directory "rackmac-instances~a"))
+  (define file (build-path dir "smoke-instances.rkt"))
+  (display-to-file (string-append "#lang racket/base\n(require rackmac/pasteboard rackmac/command)\n"
+                                  "(provide reader)\n(define reader current-pasteboard-reader)\n"
+                                  "(define-command (smoke-instance-probe) #:menu #f (void))\n")
+                   file)
+  (define ext (load-extension! file))
+  (define result
+    (cond [(not ext) (list "instances" #f (format "the probe did not load: ~a" (last-activity)))]
+          [(not (eq? (extension-ref ext 'reader) current-pasteboard-reader))
+           (list "instances" #f "the extension got a second instance of pasteboard.rkt")]
+          [(not (find-command 'smoke-instance-probe))
+           (list "instances" #f "a command the extension registered through command.rkt is not in the app's")]
+          [else (list "instances" #t "pasteboard.rkt and command.rkt are the app's own instances in an extension")]))
+  (when ext (unload-extension! ext))
+  (delete-directory/files dir #:must-exist? #f)
+  result)
+
+;; Every folder built-in (rackmac/ext/<name>/, several modules) loaded and registered something: inside Rackmac.app
+;; its modules are embedded ones, reached by eval.rkt's import walk (GATE's risk 1, proved with a drawn two-module
+;; probe; text-tools is the first real one).
+(define (check-folder-builtin)
+  (define folders (filter (lambda (n) (let ([e (builtin n)])
+                                        (and e (regexp-match? #rx"main[.]rkt$" (path->string (extension-path e))))))
+                          (builtin-extension-names)))
+  (define bad (filter (lambda (n) (zero? (registered (builtin n)))) folders))
+  (cond [(pair? bad) (list "folder-builtin" #f (format "~a did not load: ~a" (car bad) (last-activity)))]
+        [else (list "folder-builtin" #t (format "~a folder built-in~a loaded~a" (length folders)
+                                                (if (= 1 (length folders)) "" "s")
+                                                (if (null? folders) "" (string-append ": " (string-join folders ", ")))))]))
 
 ;; pandoc by absolute path (a double-clicked app has no shell PATH).
 (define (check-pandoc)
@@ -140,11 +183,38 @@
   (define hidden? (not (send frame is-shown?)))
   (list "window" hidden? (if hidden? "built, not shown" "shown")))
 
+;; F4, the core alone (fast-path §1): with RACKMAC_BUILTINS=none a .txt opens and text is inserted, undone and saved
+;; through the buffer API, running no command (the commands move to ext/base/). Run in every mode.
+(define (check-core-alone)
+  (define dir (make-temporary-directory "rackmac-core~a"))
+  (define file (build-path dir "core.txt"))
+  (display-to-file "one\n" file)
+  (with-handlers ([exn:fail? (lambda (e) (delete-directory/files dir #:must-exist? #f)
+                               (list "core-alone" #f (exn-message e)))])
+    (define b (open-file! file))
+    (define doc (or (buffer-document b) b))
+    (insert-text "two " b)
+    (define inserted (buffer-text b))
+    (send doc undo)
+    (define undone (buffer-text b))
+    (insert-text "three " b)
+    (send b save-to! file)
+    (define saved (file->string file))
+    (delete-directory/files dir #:must-exist? #f)
+    (define ok? (and (regexp-match? #rx"two" inserted) (not (regexp-match? #rx"two" undone))
+                     (regexp-match? #rx"three" saved) (regexp-match? #rx"one" saved)))
+    (list "core-alone" ok?
+          (if ok? "a .txt opened, took an insert, an undo and a save through the buffer API"
+              (format "inserted ~s, undone ~s, saved ~s" inserted undone saved)))))
+
+;; What each RACKMAC_BUILTINS mode checks: "none" skips everything a built-in or a command provides (F4).
 (define (smoke-checks frame files)
-  (list (check-window frame) (check-files files) (check-init) (check-extensions)
-        (check-pandoc) (check-markdown)
-        (check-getting-started) (check-builtins)
-        (check-boundary)))
+  (define none? (eq? (builtins-wanted) 'none))
+  (append
+   (list (check-window frame) (check-files files) (check-init) (check-extensions)
+         (check-pandoc) (check-markdown))
+   (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
+   (list (check-core-alone) (check-instances) (check-boundary))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! frame files [out (current-output-port)])

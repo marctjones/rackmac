@@ -36,6 +36,10 @@
 (define api-main (build-path root "rackmac" "api.rkt"))
 ;; rackmac/api already exports these four, under contracts: a module requiring both would clash, so text-api leaves them out
 (define left-to-api '(editor-state? editor-state-length transaction? state-field?))
+;; Taken from text-lib.rkt directly, not through text-api: since GATE part 2 the feature modules are the extension map's
+;; (tools/extension-map.rkt), which adds recovery.rkt and text-engine/spell-marks.rkt. The doors are frozen (plan §5) and
+;; rule 1 lets an extension require text-lib.rkt by its own path.
+(define taken-directly '(text-byte-length sel-range-empty?))
 
 (test-case "every identifier a feature module takes from text-lib.rkt is exported"
   (define taken
@@ -45,7 +49,7 @@
        (use-name u))))
   (check-true (>= (length taken) 74) (format "BACKLOG lists ~a identifiers" (length taken)))
   (define api-names (exports-of api-main))
-  (check-equal? (filter (lambda (n) (not (or (hash-ref exported n #f) (memq n left-to-api)))) taken) '())
+  (check-equal? (filter (lambda (n) (not (or (hash-ref exported n #f) (memq n left-to-api) (memq n taken-directly)))) taken) '())
   (for ([n (in-list left-to-api)])
     (check-true (hash-ref api-names n #f) (format "~a is on rackmac/api" n))
     (check-false (hash-ref exported n #f) (format "~a is not duplicated here" n))))
@@ -143,9 +147,9 @@
   (check-equal? (t:decoration-set-count set) 2)
   (check-equal? (map t:decoration-kind (t:decoration-set->list set)) '(line widget)))
 
-(test-case "the layer table calls the module public, and the library behind it is refused by the loader's list"
+(test-case "the layer table calls the module public, and (rule 1) the library and its shim too"
   (check-true (public-module? "rackmac/text-api.rkt"))
-  (check-false (public-module? "rackmac/text-lib.rkt"))
+  (check-true (public-module? "rackmac/text-lib.rkt"))
   (check-equal? (core-name (build-path root "rackmac" "text-api.rkt")) "text-api.rkt"))
 
 (test-case "a module that requires rackmac/api and rackmac/text-api compiles: no name is in both"
@@ -156,21 +160,17 @@
        (expand `(module clash-check racket/base
                   (require racket/list racket/string racket/class (file ,api) (file ,(path->string api-file)))))))))
 
-;; ---- 4. rackmac-text/ is refused ---------------------------------------------------------------------------------------
+;; ---- 4. rackmac-text/ is public (rule 1) ---------------------------------------------------------------------------------------
 (define library-main (path->string (build-path root "rackmac-text" "main.rkt")))
 (define library-rope (path->string (build-path root "rackmac-text" "rope.rkt")))
 (define private-lib (path->string (build-path root "rackmac" "text-lib.rkt")))
 
-(test-case "rackmac-text/ is refused from an extension, and the message names the door"
-  (for ([lib (list library-main library-rope)])
+(test-case "rackmac-text/ and its shim load in an extension (rule 1: public by default)"
+  (for ([lib (list library-main library-rope private-lib)])
     (clean!)
-    (write-init! "#lang racket/base\n(require (file \"" lib "\"))\n(define-command (tapi-evil) (void))\n")
-    (check-regexp-match #rx"extensions may not require the library rackmac-text/ directly: use rackmac/text-api"
-                        (or (reload!) "") lib)
-    (check-false (find-command 'tapi-evil)))
-  (clean!)
-  (write-init! "#lang racket/base\n(require (file \"" private-lib "\"))\n")
-  (check-regexp-match #rx"private core module text-lib.rkt" (or (reload!) "") "the shim stays private")
+    (write-init! "#lang rackmac\n(require (file \"" lib "\"))\n(define-command (tapi-lib) (void))\n")
+    (check-regexp-match #rx"Loaded 1" (or (reload!) "") lib)
+    (check-not-false (find-command 'tapi-lib)))
   (clean!)
   (write-init! "#lang rackmac\n(require rackmac/text-api)\n(define-command (tapi-ok) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!) "the door itself loads, though it requires the library")
