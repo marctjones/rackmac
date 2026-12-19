@@ -3,7 +3,12 @@
 Lane: Tables, Comments, Docling, Word into `rackmac/ext/`. Prompts: `feature-moves-document-kinds-prompt.md` and
 `feature-moves-document-kinds-early-prompt.md` (side-session notes, coordinator `local_df37695d…`). Lead: lead fp.
 
-## Status: restacked onto `fp/feature-moves-base` (`bfe5f0f`), branch `fp/doc-kinds-restack`
+## Status: on `fp/feature-moves-base` v2 (`7e17aa3`), branch `fp/doc-kinds-v2`
+
+Restacked twice: first onto `bfe5f0f` (`fp/doc-kinds-restack`, superseded), then onto v2, rerunning each
+generated move (rule 7). On v2: `b9aa9cd` comments cut, `fd89e68` item 4 (F8 141 / 23,987 = v2's 140 / 23,929 + 1 / 58),
+`4ac42de` tables generated, `ef304b9` tables hand, `e44ff0f` comments generated, `2a22a0e` comments hand.
+The tool's exit code is 1 on both moves (step 6's known `"/main.rkt"` crash; an earlier "exit 0" was a pipe).
 
 The empty tables and docling cut commits were dropped at the restack (lead fp); this note is their record.
 Below, the early-cuts history.
@@ -134,7 +139,7 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
 ## tables (moved; branch `fp/doc-kinds-restack`)
 
 - **Cut:** none left (the empty cut commit was dropped; see "tables (cut …, empty)" above).
-- **Move (generated, `3eb44c9`):**
+- **Move (generated, `4ac42de` on v2):**
   `racket tools/move-feature.rkt --priority 40 tables lang-table.rkt paste-table.rkt table-codec.rkt table-document.rkt table-view.rkt table/csv-structure.rkt`
   6 files into `ext/tables/`, paths rewritten in 20 files (`tools/csv-structure-bench.rkt` included: the tool now
   covers `tools/`), `app.rkt`'s two requires deleted, `main.rkt` at load-order 40. Step 6 (old-path check) crashed on
@@ -143,16 +148,16 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
 - **Hand commit:** `platform-lint-test`'s `table-view` entry -> `rackmac/ext/tables/table-view.rkt`;
   `migration-test` F1 109 -> 103, F3-requires 54 -> 52. `main.rkt` unchanged (no lazy file, no launch function).
 - **F5/F6:** pass with `tables` among the built-ins (migration-test's F5/F6 cases). Rule 6: 0.
-- **Base issue (not this lane's):** `migration-test`'s F8 case fails on `bfe5f0f` itself: `extension-map.rkt` still
-  lists the deleted `lang-engines.rkt`, and F8-lines measure 23,827 on the base against 23,539 recorded. Sent to
-  lead fp2.
-- **Bundle smoke after `tables` (risk 1, second proof, ffi `table-view.rkt`):** not run yet; see the hand-over.
+- **Base issue (fixed by fp2's base v2 `7e17aa3`):** `migration-test`'s F8 failed on `bfe5f0f` (`lang-engines.rkt`
+  still listed; F8-lines under-recorded).
+- **Bundle smoke after `tables` (risk 1, second proof, ffi `table-view.rkt`): OWED.** Lead fp2 runs it in the train
+  once the screen is free (no app launch or `--smoke` from this lane until fp2 says; never against the real home).
 - **Live check:** open a `.csv` in `Rackmac.app` (no smoke-check registry in this base).
 
 ## comments (moved; branch `fp/doc-kinds-restack`)
 
 - **Cut:** `4e39fe4` (`annotation-panel.rkt` takes `date-time-string` from `date-text.rkt`, not `insert-date.rkt`).
-- **Move (generated, `7955b00`):** `racket tools/move-feature.rkt --priority 40 comments annotation-panel.rkt`.
+- **Move (generated, `e44ff0f` on v2):** `racket tools/move-feature.rkt --priority 40 comments annotation-panel.rkt`.
   Paths rewritten in 6 tests; `app.rkt`'s require deleted. Step 6 crashed (the known `"/main.rkt"` literal); checked
   by hand: only comments and the extension map name the old path.
 - **Hand commit:** `migration-test` F1 103 -> 102, F3-requires 52 -> 51. `main.rkt` unchanged.
