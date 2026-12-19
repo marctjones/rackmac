@@ -165,12 +165,8 @@
   (when b
     (define c (current-command-context))
     (when c (set-box! c b))
-    (focus-buffer! b)))
-
-;; Focus only: kill-buffer!'s re-focus, which must not move a running command's tab.
-(define (focus-buffer! b)
-  (set! current b)
-  (run-hook 'current-buffer-changed b))
+    (set! current b)
+    (run-hook 'current-buffer-changed b)))
 
 (define (find-buffer-by-path p)
   (for/first ([b buffers] #:when (and (send b get-path) (equal? (send b get-path) p))) b))
@@ -263,8 +259,7 @@
   (cond
     [(messages-buffer? b)
      (send b set-shown! #f)
-     (when (eq? b current) (set! current #f) (focus-buffer! (focused-buffer)))
-     (off-closed-tab! b)]
+     (off-closed-tab! b (eq? b current) #f)]
     [else
      (run-hook 'before-close-buffer b)         ; recents.rkt (#274) records the final cursor here
      (when (send b get-path) (set! closed (cons (send b get-path) (remove (send b get-path) closed))))
@@ -272,18 +267,22 @@
      (define i (or (index-of vs b) 0))
      (define rest (remq b vs))
      (set! buffers (remq b buffers))
-     (when (eq? b current)
-       (set! current (and (pair? rest) (list-ref rest (min i (sub1 (length rest))))))
-       (focus-buffer! (focused-buffer)))       ; falls back to the hidden placeholder if none are left
-     (off-closed-tab! b)])
+     ;; focus goes to the nearest neighbour; the hidden placeholder if none are left
+     (off-closed-tab! b (eq? b current) (and (pair? rest) (list-ref rest (min i (sub1 (length rest))))))])
   (run-hook 'buffers-changed))
 
-;; A command whose tab closes (Close Tab, or the close box while it waits) goes on in the tab focus
-;; went to, never in the closed one. Every bound context is seen, not only this one's: the close box
-;; steps out of the command it closes the tab of.
-(define (off-closed-tab! b)
-  (for ([c (in-list (command-contexts))] #:when (eq? (unbox c) b))
-    (set-box! c (focused-buffer))))
+;; Tab b has closed (or the Activity log was hidden). When it had focus, focus goes to next (#f: the
+;; first visible tab, else the placeholder). A command whose tab it was (Close Tab, or the close box
+;; while it waits) goes on in the tab focus went to, never in the closed one; every bound context is
+;; seen, not only this one's, as the close box steps out of the command it closes the tab of. Both
+;; happen before 'current-buffer-changed runs, so no handler reads the closed tab.
+(define (off-closed-tab! b focused? next)
+  (when focused? (set! current next))
+  (define held (for/list ([c (in-list (command-contexts))] #:when (eq? (unbox c) b)) c))
+  (when (or focused? (pair? held))
+    (define now (focused-buffer))
+    (for ([c (in-list held)]) (set-box! c now))
+    (when focused? (run-hook 'current-buffer-changed now))))
 
 (define (unsaved-buffers)
   (filter (lambda (b) (and (send b is-modified?) (send b is-shown?))) buffers))

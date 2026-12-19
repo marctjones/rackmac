@@ -213,6 +213,20 @@
   (check-equal? (text b) "bC")
   (close-all!))
 
+(test-case "while a command closes its own tab, a current-buffer-changed handler never sees the closed tab"
+  (define a (note "cc-ha2.md" "a"))
+  (define b (note "cc-hb2.md" "b"))
+  (set-current-buffer! a)
+  (define seen '())
+  (define (h tab) (set! seen (cons (current-buffer) seen)))
+  (add-hook! 'current-buffer-changed h)
+  (run-command 'cc-close-then-edit)
+  (remove-hook! 'current-buffer-changed h)
+  (check-not-false (pair? seen))
+  (check-false (memq a seen) "a handler read the closed tab")
+  (check-equal? (text b) "bC")
+  (close-all!))
+
 (test-case "the close box on the command's tab while it waits on a dialog: it goes on in the focused tab"
   (define a (note "cc-xa.md" "a"))
   (define b (note "cc-xb.md" "b"))

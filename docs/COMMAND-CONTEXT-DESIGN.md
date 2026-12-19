@@ -122,7 +122,11 @@ and change only the context.
 
 The callbacks of a dialog's controls are events, so they now step out. They read the focused tab and see no
 `current-answers`. A search of every `dialog%`, `get-file`, `put-file`, `message-box` and `get-text-from-user` in
-`rackmac/` finds no dialog callback that reads or edits the tab:
+`rackmac/` finds no dialog callback that reads the tab **directly**: no `current-buffer`, `current-document`,
+`(t)` or `(d)` in their code. Callbacks that call into feature code (a panel's or the picker's actions, given by the
+feature that opens it) may reach a seam function that defaults to `(current-buffer)`. Those were not checked one by
+one; they now get the focus.
+
 - The palette's stages (`ui/palette.rkt`): the first stage's items are built in `fill-arguments`, inside the
   command. A later stage's are built in `next`, from the field's key callback, so outside it. No item list reads
   the tab: `ask-choice`'s lists are the matters, the Library's folders and the toolbar's commands, and `ask-note`'s
@@ -175,8 +179,9 @@ bound box that holds the closed tab is given the tab focus goes to after the clo
 today, or the placeholder when none is left. So `current-buffer` never returns a closed tab, and stays pinned
 afterwards.
 
-Its own two re-focus calls (`editor.rkt` 241, 251) become a private focus-only move: set `current`, then run
-`'current-buffer-changed`. Today they call `(set-current-buffer! (current-buffer))`. Inside a command, if focus had
+Its own two re-focus calls (`editor.rkt` 241, 251) become one private step, `off-closed-tab!`. It sets `current`,
+moves the boxes, and only then runs `'current-buffer-changed`, so no handler reads the closed tab (a test fails if
+the hook runs first). Today they call `(set-current-buffer! (current-buffer))`. Inside a command, if focus had
 moved to the tab being closed, that call would move focus to the command's tab rather than to the neighbour.
 
 `open-file!`'s binary-file path does `(when (eq? current b) (set! current #f))` for a tab it has just made. That tab
@@ -231,7 +236,7 @@ A search of every `thread`, `timer%`, `queue-callback`, `yield` and worker callb
   `(eq? b (current-buffer))` (`library/wiki-ui.rkt:82`; it does nothing when focus has moved, and passes `b` to
   everything after). All read the focus, as they should.
 
-## 8. Tests as built (`tests/command-context-test.rkt`, 17 cases, hidden windows)
+## 8. Tests as built (`tests/command-context-test.rkt`, 18 cases, hidden windows)
 
 The first case runs before any window is made. The rest run with the dispatcher installed.
 1. With no window, an event that runs during a command's `yield` is still that command's, as before CONTEXT, and
@@ -247,7 +252,8 @@ The first case runs before any window is made. The rest run with the dispatcher 
 8. A nested command (the palette's pick) gets the outer command's tab, also after a click.
 9. A thread and a queued callback the command left behind read the focused tab once it returned.
 10. A command that fails, or is cancelled while it asks, leaves no context.
-11. A command that closes its own tab goes on in the tab focus went to.
+11. A command that closes its own tab goes on in the tab focus went to. While it does, a `current-buffer-changed`
+    handler never reads the closed tab: `kill-buffer!` moves the boxes before it runs the hook.
 12. The close box on the command's tab while it waits on a dialog (lead's e). The command's box moves to the
     neighbour, and the closed tab is not edited.
 13. The close box on another tab while a command waits closes that tab, not the command's.
