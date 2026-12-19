@@ -10,7 +10,7 @@
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
-(define private-editor (path->string (build-path root "rackmac" "editor.rkt")))
+(define private-app (path->string (build-path root "rackmac" "app.rkt")))   ; rule 1: app.rkt is on the private list
 
 (define dir (make-temporary-file "rackmac-lang~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -45,7 +45,7 @@
                "(+ 1 2)\n"                              ; a stray module-level value
                "(displayln rackmac-api-version)\n")
   (define out (with-output-to-string (lambda () (reload!))))
-  (check-equal? (names) '("init.rkt"))
+  (check-equal? (names) '("init"))
   (check-not-false (find-command 'lt-hello))
   (define e (car (user-extensions)))
   (check-equal? (hash-ref (extension-meta e) 'name) "Mine")
@@ -106,22 +106,26 @@
   (write-init! "#lang rackmac\n"
                "(define-command (lt-partial) #:keys (\"Ctrl-F2\") (void))\n"
                "(error 'init \"boom\")\n")
-  (check-regexp-match #rx"init.rkt failed: .*boom" (reload!))
+  (check-regexp-match #rx"init failed: .*boom" (reload!))
   (check-false (find-command 'lt-partial))
   (check-equal? (key-kind "Ctrl-F2") 'none))
 
-(test-case "extensions may use the public API but not private core modules"
+(test-case "extensions may use the core but not the private list (rule 1)"
   (clean!)
   (write-init! "#lang racket/base\n(require rackmac/api racket/list)\n(define-command (lt-ok) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!))
   (check-not-false (find-command 'lt-ok))
   (clean!)
-  (write-init! "#lang racket/base\n(require (file \"" private-editor "\"))\n(define-command (lt-sneaky) (void))\n")
-  (check-regexp-match #rx"private core module editor.rkt" (reload!))
+  (write-init! "#lang racket/base\n(require (file \"" private-app "\"))\n(define-command (lt-sneaky) (void))\n")
+  (check-regexp-match #rx"may not require app.rkt: it is private" (reload!))
   (check-false (find-command 'lt-sneaky))
   (clean!)
-  (write-init! "#lang racket/base\n(require rackmac/commands)\n")
-  (check-regexp-match #rx"private core module commands.rkt" (reload!)))
+  (write-init! "#lang racket/base\n(require rackmac/smoke)\n")
+  (check-regexp-match #rx"may not require smoke.rkt: it is private" (reload!))
+  (clean!)
+  (write-init! "#lang rackmac\n(require rackmac/commands rackmac/editor)\n(define-command (lt-public) (void))\n")
+  (check-regexp-match #rx"Loaded 1" (reload!) "rule 1: the rest of the core is public")
+  (check-not-false (find-command 'lt-public)))
 
 (test-case "ext/*.rkt loads after init.rkt, in name order, each as its own extension"
   (clean!)
@@ -130,10 +134,10 @@
   (write-ext! "a.rkt" "#lang rackmac\n(define-command (lt-a) (void))\n")
   (write-ext! "notes.txt" "not racket")
   (check-regexp-match #rx"Loaded 3 extension files" (reload!))
-  (check-equal? (names) '("init.rkt" "a.rkt" "b.rkt"))
+  (check-equal? (names) '("init" "a" "b"))
   (write-ext! "a.rkt" "#lang rackmac\n(error 'a \"broken\")\n")
   (reload!)
-  (check-equal? (names) '("init.rkt" "b.rkt") "one broken extension does not stop the rest")
+  (check-equal? (names) '("init" "b") "one broken extension does not stop the rest")
   (check-not-false (find-command 'lt-b)))
 
 (test-case "List Extensions describes what is loaded"
@@ -181,13 +185,13 @@
     (check-regexp-match #rx"Loaded 1" (reload!))
     (check-not-false (find-command 'lt-ondemand))
     (clean!)
-    (write-init! "#lang rackmac\n(require (file \"" private-editor "\"))\n")
-    (check-regexp-match #rx"private core module editor.rkt" (reload!))))
+    (write-init! "#lang rackmac\n(require (file \"" private-app "\"))\n")
+    (check-regexp-match #rx"may not require app.rkt: it is private" (reload!))))
 
 (test-case "the API check is not fooled by path spelling (case, .., symlink)"
-  (define editor-path (build-path root "rackmac" "editor.rkt"))
+  (define editor-path (build-path root "rackmac" "app.rkt"))
   (define upper (string-upcase (path->string (simplify-path editor-path))))   ; macOS: case-insensitive FS
-  (define dotted (path->string (build-path root "rackmac" "lang" 'up "editor.rkt")))
+  (define dotted (path->string (build-path root "rackmac" "lang" 'up "app.rkt")))
   (define link (build-path dir "sneaky-link.rkt"))
   (when (link-exists? link) (delete-file link))
   (make-file-or-directory-link (simplify-path editor-path) link)
@@ -195,7 +199,7 @@
     (clean!)
     (write-init! "#lang racket/base\n(require (file \"" spelling "\"))\n(define lt-evil 1)\n")
     (when (or (not (equal? spelling upper)) (file-exists? upper))    ; skip the case test on case-sensitive disks
-      (check-regexp-match #rx"private core module editor.rkt" (reload!) spelling))))
+      (check-regexp-match #rx"may not require app.rkt: it is private" (reload!) spelling))))
 
 (test-case "inside Rackmac.app the check reads raco exe's embedded names, with the same message"
   ;; In the bundle there are no files: rackmac/editor.rkt is the embedded module
@@ -213,18 +217,18 @@
     (check-false (cn "racket/list"))
     (check-equal? (core-name (list (string->symbol (string-append prefix "api:")) 'reader)) "api.rkt"
                   "a submodule has its module's name")
-    (for ([private '("editor" "commands" "text-engine/document")])
+    (for ([private '("app" "smoke" "eval")])
       (clean!)
       (write-init! "#lang racket/base\n(require (quote |" prefix private ":|))\n(define-command (lt-embedded) (void))\n")
-      (check-regexp-match (regexp (string-append "^require: extensions may only use rackmac/api, not the private core module "
-                                                 (regexp-quote private) "[.]rkt$"))
+      (check-regexp-match (regexp (string-append "^require: extensions may not require "
+                                                 (regexp-quote private) "[.]rkt: it is private"))
                           (let ([echo (reload!)]) (cadr (regexp-match #rx"failed: (.*)$" echo)))
                           private)
       (check-false (find-command 'lt-embedded)))
-    (for ([allowed '("api" "lang/rackmac" "ext/tags")])
+    (for ([allowed '("api" "lang/rackmac" "editor")])
       (clean!)
       (write-init! "#lang racket/base\n(require (quote |" prefix allowed ":|))\n")
-      (check-false (regexp-match? #rx"private core module" (or (reload!) "")) allowed)))
+      (check-false (regexp-match? #rx"private" (or (reload!) "")) allowed)))
   (check-false (core-name '|#%embedded:rackmac/editor:|) "a checkout has no embedded names"))
 
 (test-case "a raising #:when is reported, and the command stays enabled"

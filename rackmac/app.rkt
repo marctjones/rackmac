@@ -62,7 +62,16 @@
          )
 (provide main launch-documents!)
 
+;; Every built-in extension (rackmac/ext/), required here only so `raco make` of the app compiles them; never
+;; instantiated (the loader loads them, eval.rkt). Generated: a new ext/x.rkt or ext/x/main.rkt needs no edit here.
+(require (only-in "builtin-extensions.rkt" builtin-compile-deps))
+(builtin-compile-deps)
+
 (define (main args)
+  ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and menu-popper slots they fill.
+  ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
+  (load-builtin-extensions!)
+  (run-hook 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
   (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
@@ -80,23 +89,28 @@
   (application-about-handler (lambda () (run-command/safe 'about)))
   (application-preferences-handler (lambda () (run-command/safe 'open-settings)))
   (define f (make-main-frame))
-  (launch-documents! args)
+  (launch-documents! args #:launch-points? #t)
   (when (smoke-requested?) (exit (if (run-smoke! f args) 0 1)))
   (send f show #t)
   (focus-editor!)                    ; focus set while the window was hidden does not stick
   (refresh-appearance!)              ; #254: the system appearance is only reliable once the app is up
   (yield 'wait))
 
-;; The person's customizations, then the documents. Extensions load first, so a file whose Language
+;; The person's customizations, then the documents (#:launch-points? #t from main only: tests run no launch point,
+;; so no timer, watcher or spell checker starts in a test). Extensions load first, so a file whose Language
 ;; an extension defines (a document provider's, PLATFORM-DESIGN §10.3) opens in it when named at
 ;; launch, recovered or restored from the last session; before, those opened as plain text.
-(define (launch-documents! args)
+(define (launch-documents! args #:launch-points? [launch-points? #f])
+  (when launch-points? (run-hook 'launch-before-extensions))
   (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
   (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
   (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
+  ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
+  ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
+  (when launch-points? (run-hook 'launch-documents-opened args))
   (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.

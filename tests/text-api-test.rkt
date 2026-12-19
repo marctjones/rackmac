@@ -143,9 +143,9 @@
   (check-equal? (t:decoration-set-count set) 2)
   (check-equal? (map t:decoration-kind (t:decoration-set->list set)) '(line widget)))
 
-(test-case "the layer table calls the module public, and the library behind it is refused by the loader's list"
+(test-case "the layer table calls the module public, and (rule 1) the library and its shim too"
   (check-true (public-module? "rackmac/text-api.rkt"))
-  (check-false (public-module? "rackmac/text-lib.rkt"))
+  (check-true (public-module? "rackmac/text-lib.rkt"))
   (check-equal? (core-name (build-path root "rackmac" "text-api.rkt")) "text-api.rkt"))
 
 (test-case "a module that requires rackmac/api and rackmac/text-api compiles: no name is in both"
@@ -156,21 +156,17 @@
        (expand `(module clash-check racket/base
                   (require racket/list racket/string racket/class (file ,api) (file ,(path->string api-file)))))))))
 
-;; ---- 4. rackmac-text/ is refused ---------------------------------------------------------------------------------------
+;; ---- 4. rackmac-text/ is public (rule 1) ---------------------------------------------------------------------------------------
 (define library-main (path->string (build-path root "rackmac-text" "main.rkt")))
 (define library-rope (path->string (build-path root "rackmac-text" "rope.rkt")))
 (define private-lib (path->string (build-path root "rackmac" "text-lib.rkt")))
 
-(test-case "rackmac-text/ is refused from an extension, and the message names the door"
-  (for ([lib (list library-main library-rope)])
+(test-case "rackmac-text/ and its shim load in an extension (rule 1: public by default)"
+  (for ([lib (list library-main library-rope private-lib)])
     (clean!)
-    (write-init! "#lang racket/base\n(require (file \"" lib "\"))\n(define-command (tapi-evil) (void))\n")
-    (check-regexp-match #rx"extensions may not require the library rackmac-text/ directly: use rackmac/text-api"
-                        (or (reload!) "") lib)
-    (check-false (find-command 'tapi-evil)))
-  (clean!)
-  (write-init! "#lang racket/base\n(require (file \"" private-lib "\"))\n")
-  (check-regexp-match #rx"private core module text-lib.rkt" (or (reload!) "") "the shim stays private")
+    (write-init! "#lang rackmac\n(require (file \"" lib "\"))\n(define-command (tapi-lib) (void))\n")
+    (check-regexp-match #rx"Loaded 1" (or (reload!) "") lib)
+    (check-not-false (find-command 'tapi-lib)))
   (clean!)
   (write-init! "#lang rackmac\n(require rackmac/text-api)\n(define-command (tapi-ok) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!) "the door itself loads, though it requires the library")

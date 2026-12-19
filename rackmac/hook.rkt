@@ -4,10 +4,23 @@
 ;; and, if it took longer than the budget, named by its extension (extension-budget.rkt, once per
 ;; extension, hook and interval); built-in functions are not timed. Nothing is stopped or limited.
 (require racket/list "owner.rkt" "extension-budget.rkt")
-(provide add-hook! remove-hook! run-hook error-reporter report-error!)
+(provide add-hook! remove-hook! run-hook error-reporter report-error! launch-points failed-launch-handlers
+         set-launch-rank!)
+(module+ for-tests (provide run-launch-handlers-of))
 
 ;; who: the extension loading when the function was added (its name, as a string), or #f for a built-in.
-(struct hook-entry (priority proc who))
+;; ext: that extension's record, or #f. seq: when it was added (a count), for the launch points' order.
+(struct hook-entry (priority proc who ext seq))
+(define next-seq 0)
+
+;; The launch points (fast-path rule 5; hook-names.rkt). A function on one runs with its own extension current and
+;; under its custodian, so what it adds (hooks, keys, threads, timers: most enable-* functions start them only when
+;; run) is that extension's and goes when it unloads. Other hooks run as before (no parameterize per keystroke).
+(define launch-points '(launch-enable launch-before-extensions launch-documents-opened))
+;; A launch-point function that raised: (list extension-name hook message), oldest first. Launch goes on; the
+;; hook launch-handler-failed tells a banner (Safety's) which extension it was.
+(define failed-handlers '())
+(define (failed-launch-handlers) failed-handlers)
 (define hooks (make-hasheq))   ; name -> list of hook-entry, highest priority first
 
 (define error-reporter
@@ -23,13 +36,57 @@
 
 (define (add-hook! name proc #:priority [priority 0])
   (define others (filter (lambda (p) (not (eq? (hook-entry-proc p) proc))) (hash-ref hooks name '())))
-  (hash-set! hooks name (sort (cons (hook-entry priority proc (loading-extension-name)) others) > #:key hook-entry-priority))
+  (set! next-seq (add1 next-seq))
+  (hash-set! hooks name (sort (cons (hook-entry priority proc (loading-extension-name) (current-extension) next-seq) others)
+                              > #:key hook-entry-priority))
   (register-undo! 'hook (lambda () (remove-hook! name proc))))
 
 (define (remove-hook! name proc)
   (hash-set! hooks name (filter (lambda (p) (not (eq? (hook-entry-proc p) proc))) (hash-ref hooks name '()))))
 
 (define (run-hook name . args)
+  (if (memq name launch-points)
+      (for ([p (in-list (launch-order (hash-ref hooks name '())))]) (run-launch-entry name p args))
+      (run-entries name args)))
+
+;; A launch point's functions run in their extensions' load order (hook-names.rkt), then in the order they were added;
+;; the core's own (no extension) first. add-hook!'s list is newest first at equal priority, so it is sorted here, at
+;; launch, and not in add-hook! or run-hook (the keystroke path). The rank is the extension's place in the loader's
+;; load order, given by eval.rkt (set-launch-rank!); hook.rkt cannot require the loader.
+(define launch-rank (lambda (e) 0))
+(define (set-launch-rank! f) (set! launch-rank f))
+(define (launch-order entries)
+  (define (key p) (let ([e (hook-entry-ext p)]) (if e (add1 (launch-rank e)) 0)))
+  (sort entries (lambda (a b)
+                  (define ka (key a))
+                  (define kb (key b))
+                  (or (< ka kb) (and (= ka kb) (< (hook-entry-seq a) (hook-entry-seq b)))))))
+
+;; Tests run no launch point; an F6 test that must run one extension's launch functions before unloading it calls this
+;; (tests/with-builtin-extensions.rkt re-exports it): the functions extension `who` (its name) added to `name`, as
+;; main runs them (its extension current, its custodian, failures recorded, timed).
+(define (run-launch-handlers-of who name . args)
+  (define want (if (symbol? who) (symbol->string who) who))
+  (for ([p (in-list (launch-order (hash-ref hooks name '())))] #:when (equal? (hook-entry-who p) want))
+    (run-launch-entry name p args)))
+
+(define (run-launch-entry name p args)
+  (define e (hook-entry-ext p))
+  (unless (and e (not (extension-loaded? e)))            ; an unloaded extension's entry is already removed
+    (with-handlers ([exn:fail? (lambda (x)
+                                 (define who (or (hook-entry-who p) "the core"))
+                                 (set! failed-handlers (append failed-handlers (list (list who name (exn-message x)))))
+                                 (report-error! name x)
+                                 (run-hook 'launch-handler-failed who name (exn-message x)))])
+      (define who (hook-entry-who p))
+      (define t0 (and who (monotonic-ms)))
+      (parameterize ([current-extension e]
+                     [current-custodian (or (and e (extension-custodian e)) (current-custodian))])
+        (apply (hook-entry-proc p) args))
+      ;; timed as every extension's hook function is: launch is where the 50 ms budget is spent
+      (when who (report-slow-hook-function! who name (- (monotonic-ms) t0))))))
+
+(define (run-entries name args)
   (for ([p (in-list (hash-ref hooks name '()))])
     (define who (hook-entry-who p))
     (define t0 (and who (monotonic-ms)))

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The API backlog, found by a tool and not by guess (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4, BACKLOG).
 ;;
-;; An extension may require only `rackmac/api` and `rackmac/lang/*` (eval.rkt's rule, `public-module?`).
+;; Counted against the old doors (api.rkt, the three *-api.rkt, lang/*: `door-module?` below) until GATE's F1 rows
+;; replace them; the fast path's rule 1 made every core module public (tools/layers.rkt's `public-module?`).
 ;; A built-in feature that is not under `ext/` is held to no such rule: it requires whatever core module it
 ;; likes. This tool says WHAT it takes. For every feature module (R1's patterns, plus the other file-format
 ;; modules the layer table of tools/layers.rkt puts in `formats`), it lists each identifier that the module
@@ -51,9 +52,12 @@
 
 ;; Not under ext/, not a public module (lang/*, markdown-api), not a module a public one re-exports
 ;; (tools/layers.rkt's `door-fronted-modules`), not a library: the modules R1 counts if they match.
+(define (door-module? rel)
+  (or (and (member rel '("rackmac/api.rkt" "rackmac/markdown-api.rkt" "rackmac/services-api.rkt" "rackmac/text-api.rkt")) #t)
+      (regexp-match? #rx"^rackmac/lang/" rel)))
 (define (r1-module? rel)
   (and (regexp-match? r1-rx rel)
-       (not (public-module? rel))
+       (not (door-module? rel))
        (not (door-fronted-module? rel))
        (not (eq? (layer-of rel) 'ext))
        (not (memq (layer-of rel) '(text libs)))))
@@ -66,7 +70,7 @@
               [rel (in-value (relative-to-root p))]
              #:when (and (regexp-match? #rx"^rackmac/" rel)
                          (or (r1-module? rel)
-                             (and (not (public-module? rel))
+                             (and (not (door-module? rel))
                                   (or (eq? (layer-of rel) 'formats)
                                       (and (misplaced rel) #t))))))
     rel))
@@ -245,7 +249,7 @@
 ;; rackmac/ and is not api.rkt or lang/*.
 (define (private? u)
   (define n (use-nominal u))
-  (and (string? n) (regexp-match? #rx"^rackmac/" n) (not (public-module? n))
+  (and (string? n) (regexp-match? #rx"^rackmac/" n) (not (door-module? n))
        (not (eq? (layer-of n) 'ext))))
 
 ;; A use of one of the libraries (rackmac-text/, -markdown/, -docx/, -lens/) by its own path. These are
@@ -376,7 +380,7 @@
          (for*/list ([r (in-list (module-requires p))]
                      #:when (checkout-file? r)
                      [to (in-value (relative-to-root r))]
-                     #:when (and (regexp-match? #rx"^rackmac/" to) (not (public-module? to))
+                     #:when (and (regexp-match? #rx"^rackmac/" to) (not (door-module? to))
                                  (not (eq? (layer-of to) 'ext))
                                  (not (equal? to rel))
                                  (not (member to taken))))

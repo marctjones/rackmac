@@ -29,10 +29,10 @@
 ;; ---- loading through the normal loader --------------------------------------------------------
 
 (define loaded (load-builtin-extensions!))
-(check-equal? (map extension-name loaded) '("matters.rkt" "tags.rkt") "the built-in loads through load-extension!")
-(check-equal? (map extension-name (loaded-extensions)) '("matters.rkt" "tags.rkt"))
+(check-equal? (map extension-name loaded) '("matters" "tags") "the built-in loads through load-extension!")
+(check-equal? (map extension-name (loaded-extensions)) '("matters" "tags"))
 
-(define (ext-ref name) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require matters-file name)))
+(define (ext-ref name) (extension-ref "matters" name))   ; the loaded instance (EXT-LOADER: its own namespace)
 (define (answer-with name thunk) (call-with-answers (list name) thunk))
 
 (test-case "its commands, panel and setting register, with plain-word titles"
@@ -158,7 +158,7 @@
   (check-equal? (loaded-extensions) '())
   ;; the app's own startup and Reload Extensions (load-init!) bring it back, once, in a fresh namespace
   (load-init!)
-  (check-equal? (map extension-name (loaded-extensions)) '("matters.rkt" "tags.rkt"))
+  (check-equal? (map extension-name (loaded-extensions)) '("matters" "tags"))
   (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'matters)) (all-panels))) 1)
   (load-init!)
   (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'matters)) (all-panels))) 1 "a reload replaces")
