@@ -16,8 +16,13 @@
 
 ;; Never instantiated: it makes `raco make main.rkt` compile the app too, which is otherwise reached
 ;; only by the dynamic-require below (a stale rackmac/compiled/app_rkt.zo ran old code).
+;; The built-in extensions are loaded through runtime paths, so they are named here too, until
+;; EXT-LOADER's generated built-in list replaces this. tests/main-compile-deps-test.rkt fails
+;; when a rackmac/ext/*.rkt is not named.
 (module compile-deps racket/base
-  (require (only-in "rackmac/app.rkt")))
+  (require (only-in "rackmac/app.rkt")
+           (only-in "rackmac/ext/matters.rkt")
+           (only-in "rackmac/ext/tags.rkt")))
 
 ((dynamic-require (build-path here "rackmac" "app.rkt") 'main)
  (vector->list (current-command-line-arguments)))
