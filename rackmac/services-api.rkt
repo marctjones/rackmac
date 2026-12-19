@@ -15,6 +15,8 @@
 ;;  * file bytes: `decode-file`, `decode-text`, `encode-text`, `safe-write-bytes!`
 ;;  * tabs: `find-buffer-by-path`, `no-document-open?`, `current-document`, `visible-buffers`, `messages-buffer?`,
 ;;    `placeholder-buffer?`, `reload-buffer!`, `buffer-text`, `large-file-threshold`
+;;  * document kinds (document-kind.rkt, read-only): `document-open?`, `editable-document?`, `markdown-note?`,
+;;    `docx-document?`, `table-document?`
 ;;  * the preferences store: `store-ref`, `store-set!`
 ;;  * extension handles (owner.rkt): `make-extension`, `unload-extension!`, `current-extension`, `register-undo!`,
 ;;    `extension?`, `extension-name`
@@ -36,6 +38,7 @@
                   messages-buffer? placeholder-buffer? reload-buffer!)
          (only-in "buffer.rkt" large-file-threshold)
          (only-in "buffer-caret.rkt" buffer-text)
+         (only-in "document-kind.rkt" document-open? editable-document? markdown-note? docx-document? table-document?)
          (only-in "store.rkt" store-ref store-set!)
          (only-in "owner.rkt" extension? extension-name make-extension unload-extension! current-extension
                   register-undo!))
@@ -68,6 +71,11 @@
   [placeholder-buffer? (-> any/c any/c)]
   [reload-buffer! (-> object? any)]
   [buffer-text (->* (object?) (nat (or/c nat 'eof)) string?)]
+  [document-open? (-> boolean?)]
+  [editable-document? (-> boolean?)]
+  [markdown-note? (->* () (object?) boolean?)]
+  [docx-document? (->* () (object?) boolean?)]
+  [table-document? (->* () (object?) boolean?)]
   [store-ref (-> path/c any/c any/c any/c)]
   [store-set! (-> path/c any/c any/c any)]
   [make-extension (->* (any/c) (any/c) extension?)]

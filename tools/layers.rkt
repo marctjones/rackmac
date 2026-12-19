@@ -245,8 +245,8 @@
 (define public-modules
   '("rackmac/api.rkt"
     "rackmac/markdown-api.rkt"
-    "rackmac/text-api.rkt"
-    "rackmac/services-api.rkt"))
+    "rackmac/services-api.rkt"
+    "rackmac/text-api.rkt"))
 (define (public-module? rel)
   (or (and (member rel public-modules) #t) (regexp-match? #rx"^rackmac/lang/" rel)))
 

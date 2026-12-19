@@ -42,20 +42,20 @@
 (define public-core-modules
   '("api.rkt"
     "markdown-api.rkt"
-    "text-api.rkt"
-    "services-api.rkt"))
+    "services-api.rkt"
+    "text-api.rkt"))
 ;; 2. Attached modules: what `make-editor-namespace` attaches from the app, so an extension gets the app's own
 ;;    instance of each (and of everything they require). A public module should be here: left out, it is loaded
 ;;    again in the extension's namespace, a second instance of the door (markdown-api's `md-doc.rkt` too; what
 ;;    api.rkt's own closure holds is shared already). Found as api.rkt is, so `raco exe` embeds them.
 (define-runtime-module-path-index markdown-api-mpi "markdown-api.rkt")
-(define-runtime-module-path-index text-api-mpi "text-api.rkt")
 (define-runtime-module-path-index services-api-mpi "services-api.rkt")
+(define-runtime-module-path-index text-api-mpi "text-api.rkt")
 (define attached-core-modules
   (list api-mpi
         markdown-api-mpi
-        text-api-mpi
-        services-api-mpi))
+        services-api-mpi
+        text-api-mpi))
 ;; 3. Refused libraries: a library outside rackmac/ that a public module fronts. An extension may not require it
 ;;    directly: the public module is the contracted door (and a second instance of the library would not be the
 ;;    app's); the message names the door.
