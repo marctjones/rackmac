@@ -6,6 +6,10 @@ owner, and how the sessions work together._
 
 ## Start here (2026-12-13)
 
+- **Fast path, stopped 2026-12-19 evening: read `docs/HANDOFF-2026-12-19-FAST-PATH.md` first.** Every session is
+  stopped and archived; the final train `fp/train-2026-12-19` is unverified and not merged; lanes wait on their
+  branches with hand-over notes.
+
 - **Where things are (2026-12-18, wave 6's lead `local_40a7bd23…`, after `local_81b457c7…`, which led wave 3's rest and waves 4 and 5):**
   - **Wave 3, beyond-Emacs waves 4 and 5, ARGS and WRAP are merged**, each with the owner's yes: U (`c35d495`), G9
     (`50c0d80`), R (`373aecd`), LINT (`13b1033`), BACKLOG (`cfe8751`, R1 = 52), CONTRACT-LIST (`bfa17ca`), HM2
