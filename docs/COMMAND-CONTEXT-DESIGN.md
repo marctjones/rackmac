@@ -166,6 +166,15 @@ pass (§8).
   `current-command-context`, `call-with-command-context`, `call-outside-command` and `command-contexts`. None of
   these go in `rackmac/api`. `editor.rkt`'s `focused-buffer` (today's body of `current-buffer`) and `focus-buffer!`
   are private.
+- **A dead box counts as none** (the new lead's point). A thread made in a command inherits the parameter and may
+  outlive the command. After the command returns, its box is empty and out of the list of bound boxes. Both
+  `run-command` and `current-command-context` treat a box not in that list as no context. So `set-current-buffer!`
+  in such a thread cannot refill it and pin the thread to a tab that `kill-buffer!` would never move off, and a
+  `run-command` there makes a fresh context. The grep found no thread that calls `set-current-buffer!` or
+  `run-command`; a test covers the case anyway.
+- **Stepping out costs nothing at idle.** `call-outside-command` binds its four parameters only when one of them is
+  set, that is, only while a command runs or a test gives answers. An event while no command runs, which is every
+  keystroke, pays four parameter reads.
 - `current-buffer` costs one parameter read more: `(let ([c (current-command-context)]) (or (and c (unbox c))
   (focused)))`. `set-current-buffer!` fills the bound box, if there is one, then sets focus, then runs
   `'current-buffer-changed` as it does now. A top-level command costs a box, a `dynamic-wind` and a `parameterize`
@@ -236,7 +245,7 @@ A search of every `thread`, `timer%`, `queue-callback`, `yield` and worker callb
   `(eq? b (current-buffer))` (`library/wiki-ui.rkt:82`; it does nothing when focus has moved, and passes `b` to
   everything after). All read the focus, as they should.
 
-## 8. Tests as built (`tests/command-context-test.rkt`, 18 cases, hidden windows)
+## 8. Tests as built (`tests/command-context-test.rkt`, 19 cases, hidden windows)
 
 The first case runs before any window is made. The rest run with the dispatcher installed.
 1. With no window, an event that runs during a command's `yield` is still that command's, as before CONTEXT, and
@@ -251,7 +260,9 @@ The first case runs before any window is made. The rest run with the dispatcher 
 7. New Note's way: a command that makes a tab and switches to it edits the new tab.
 8. A nested command (the palette's pick) gets the outer command's tab, also after a click.
 9. A thread and a queued callback the command left behind read the focused tab once it returned.
-10. A command that fails, or is cancelled while it asks, leaves no context.
+10. A command that fails, or is cancelled while it asks, leaves no context. A thread the command made, run after it
+    returned (`call-with-parameterization` with the command's parameterization), cannot refill its dead box. It
+    sets tab B and closes it, and `current-buffer` there is not B. A command it runs makes its own context.
 11. A command that closes its own tab goes on in the tab focus went to. While it does, a `current-buffer-changed`
     handler never reads the closed tab: `kill-buffer!` moves the boxes before it runs the hook.
 12. The close box on the command's tab while it waits on a dialog (lead's e). The command's box moves to the
@@ -260,10 +271,14 @@ The first case runs before any window is made. The rest run with the dispatcher 
 14. A button's command during a wait (lead's 2) gets its own `before-command` and `after-command` and its own
     recording step, and acts on the tab the person chose.
 15. `call-with-current-buffer` runs a command against a tab that is not focused, and focus does not move.
-16. Cost. `current-buffer` takes 0.025 µs outside a command and 0.028 µs inside one, and a top-level command's
-    context adds 0.31 µs (medians of 31 rounds).
-17. Cost (lead's a). One event through the new dispatcher adds 0.45 µs (the median of 31 paired rounds of 2,000
-    events). All under 1 µs.
+16. Cost, as medians of 31 rounds. Three runs at a 1-minute load average of 18–20 (10 cores) measured these
+    ranges:
+    - `current-buffer` takes 0.027–0.028 µs outside a command and 0.031–0.033 µs inside one.
+    - A top-level command's context adds 0.30–0.35 µs.
+17. One event through the new dispatcher, while no command runs, adds −0.04 to 0.82 µs (lead's a). That is the
+    median of 31 paired rounds of 2,000 events; dispatch timing is noisy at that load. While a command waits, where
+    the event steps out, it adds 0.60–1.06 µs; that figure is reported, not held to a limit. The idle figure, the one
+    every keystroke pays, is held under 1 µs.
 
 Each mechanism was broken in turn, and each break failed at least one case. The six breaks: no dispatcher, no
 chrome step-out, no move off a closed tab, the box not emptied, `call-outside-command` leaving `inside-command?`

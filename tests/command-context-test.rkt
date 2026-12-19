@@ -20,8 +20,18 @@
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (append! b s) (set-buffer-selection! (buffer-length b) (buffer-length b) b) (insert-text s b))
-;; Runs every event waiting, as a dialog's loop or a yield in a command does.
-(define (drain!) (let loop () (when (yield) (loop))))
+;; An event queued as the person's: drain! waits until every one has run, so no case depends on when
+;; the event loop gets to a low-priority callback.
+(define pending 0)
+(define (queue! thunk)
+  (set! pending (add1 pending))
+  (queue-callback (lambda () (set! pending (sub1 pending)) (thunk)) #f))
+;; Runs every event waiting, as a dialog's loop or a yield in a command does: until the queued ones
+;; have run (5 s at most), then whatever else is ready.
+(define (drain!)
+  (define give-up (+ (current-inexact-milliseconds) 5000))
+  (let loop () (when (and (> pending 0) (< (current-inexact-milliseconds) give-up)) (sleep/yield 0.002) (loop)))
+  (let loop () (when (yield) (loop))))
 (define (tab-index b) (index-of (visible-buffers) b))
 ;; The person clicks b's tab: the tab strip's own path.
 (define (click-tab! b) (send (main-tabs) select-tab! (tab-index b)))
@@ -60,6 +70,9 @@
 (define-command (cc-leaves-work) #:help "Test."
   (set! later-thread (thread (lambda () (semaphore-wait later-sema) (set! seen-by-thread (current-buffer)))))
   (queue-callback (lambda () (set! seen-by-callback (current-buffer))) #f))
+;; Keeps its parameterization, as a thread it made would inherit it.
+(define kept-pz #f)
+(define-command (cc-keeps-pz) #:help "Test." (set! kept-pz (current-parameterization)))
 ;; Closes its own tab, then edits what it acts on.
 (define-command (cc-close-then-edit) #:help "Test." (run-command 'close-tab) (append! (current-buffer) "C"))
 ;; Keeps its context's box, then fails.
@@ -75,7 +88,7 @@
   (define a (note "cc-nowin-a.md" "a"))
   (define b (note "cc-nowin-b.md" "b"))
   (set-current-buffer! a)
-  (queue-callback (lambda () (set-current-buffer! b)) #f)
+  (queue! (lambda () (set-current-buffer! b)))
   (run-command 'cc-wait-edit)
   (check-equal? (text a) "a" "with no dispatcher the queued switch is the command's own")
   (check-equal? (text b) "bX")
@@ -106,7 +119,7 @@
   (define a (note "cc-a.md" "a"))
   (define b (note "cc-b.md" "b"))
   (set-current-buffer! a)
-  (queue-callback (lambda () (click-tab! b)) #f)          ; queued before the command, run by its yield
+  (queue! (lambda () (click-tab! b)))          ; queued before the command, run by its yield
   (run-command 'cc-wait-edit)
   (check-equal? (text a) "aX")
   (check-equal? (text b) "b")
@@ -134,9 +147,9 @@
   (define b (note "cc-cb.md" "b"))
   (set-current-buffer! a)
   (define during #f)
-  (queue-callback (lambda () (click-tab! b)) #f)
-  (queue-callback (lambda () (set! during (list (send (main-tabs) get-selection) (main-document-view)
-                                                 (send f get-label)))) #f)
+  (queue! (lambda () (click-tab! b)))
+  (queue! (lambda () (set! during (list (send (main-tabs) get-selection) (main-document-view)
+                                                 (send f get-label)))))
   (run-command 'cc-wait-edit)
   (check-equal? (car during) (tab-index b))
   (check-not-false (memq (cadr during) (send (engine-document-of b) get-views)))
@@ -171,7 +184,7 @@
   (define a (note "cc-pa.md" "a"))
   (define b (note "cc-pb.md" "b"))
   (set-current-buffer! a)
-  (queue-callback (lambda () (click-tab! b)) #f)
+  (queue! (lambda () (click-tab! b)))
   (run-command 'cc-outer)
   (check-equal? (text a) "aE")
   (check-equal? (text b) "b")
@@ -189,6 +202,24 @@
   (drain!)
   (check-eq? seen-by-thread b "the thread kept the box, which was emptied")
   (check-eq? seen-by-callback b)
+  (check-equal? (command-contexts) '())
+  (close-all!))
+
+(test-case "a thread the command made, run after it returned, cannot refill or reuse its dead context"
+  ;; call-with-parameterization runs on this thread with what a thread made in the command inherits
+  (define a (note "cc-ta.md" "a"))
+  (define b (note "cc-tb.md" "b"))
+  (define c (note "cc-tc.md" "c"))
+  (set-current-buffer! a)
+  (run-command 'cc-keeps-pz)
+  (define seen
+    (call-with-parameterization kept-pz
+      (lambda () (set-current-buffer! b) (kill-buffer! b) (current-buffer))))
+  (check-not-eq? seen b "current-buffer returned a closed tab")
+  (check-false (memq b (visible-buffers)))
+  (set-current-buffer! c)
+  (call-with-parameterization kept-pz (lambda () (run-command 'cc-edit)))
+  (check-equal? (text c) "cE" "a command run there makes its own context, on the focused tab")
   (check-equal? (command-contexts) '())
   (close-all!))
 
@@ -245,7 +276,7 @@
   (define b (note "cc-yb.md" "b"))
   (define c (note "cc-yc.md" "c"))
   (set-current-buffer! a)
-  (queue-callback (lambda () (close-box! b)) #f)
+  (queue! (lambda () (close-box! b)))
   (run-command 'cc-wait-edit)
   (check-false (memq b (visible-buffers)) "the clicked tab closed")
   (check-not-false (memq a (visible-buffers)))
@@ -265,7 +296,7 @@
   (add-hook! 'after-command after)
   (run-command 'start-recording)
   ;; the button: the person clicks b's tab, then a dialog's button runs a command
-  (queue-callback (lambda () (click-tab! b) (run-command/safe 'cc-edit)) #f)
+  (queue! (lambda () (click-tab! b) (run-command/safe 'cc-edit)))
   (run-command 'cc-wait-edit)
   (run-command 'stop-recording)
   (remove-hook! 'before-command before)
@@ -340,4 +371,12 @@
   (define diffs (for/list ([_ 31]) (- (µs-per-event installed-handler) (µs-per-event prior-handler))))
   (printf "command-context-test: the dispatcher adds ~a µs an event (median of 31 paired rounds of ~a)\n"
           (median diffs) n)
-  (check-true (< (median diffs) 1.0) (format "~a µs an event" (median diffs))))
+  (check-true (< (median diffs) 1.0) (format "~a µs an event" (median diffs)))
+  ;; the rarer path: an event while a command waits, which steps out (a parameterize); reported, not held
+  (define a (note "cc-cost3.md" "a"))
+  (define busy
+    (call-with-current-buffer a
+      (lambda () (for/list ([_ 31]) (- (µs-per-event installed-handler) (µs-per-event prior-handler))))))
+  (printf "command-context-test: while a command waits, the dispatcher adds ~a µs an event (median of 31)\n"
+          (median busy))
+  (close-all!))

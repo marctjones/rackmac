@@ -218,7 +218,7 @@
 (define (run-command name . given)
   (define c (find-command name))
   (unless c (error 'run-command "unknown command: ~a" name))
-  (if (command-context)
+  (if (live-context)
       (run-command/in-context c name given)
       (call-with-command-context (and context-capturer (context-capturer))
                                  (lambda () (run-command/in-context c name given)))))
@@ -242,7 +242,13 @@
 ;; the command returns (or fails, or is cancelled), so a thread it made reads the focus from then on.
 ;; Pure: no GUI; frame.rkt makes the event loop step out (call-outside-command).
 (define command-context (make-parameter #f))
-(define (current-command-context) (command-context))
+;; The bound box, if its command is still running. A thread made in a command inherits the parameter
+;; and outlives the command: its box is then dead (emptied, and out of live-contexts), and counts as
+;; none, so set-current-buffer! there cannot refill it and run-command there makes a fresh one.
+(define (live-context)
+  (define c (command-context))
+  (and c (memq c live-contexts) c))
+(define (current-command-context) (live-context))
 (define context-capturer #f)
 (define (set-command-context-capturer! f) (set! context-capturer f))
 ;; The boxes bound now, innermost first: one per command running, and one per
@@ -263,9 +269,11 @@
 ;; answers. frame.rkt runs every event the event loop dispatches under it, so what arrives while a
 ;; command waits on a dialog or a yield (a tab click, a timer, a callback) is not that command's.
 (define (call-outside-command thunk)
-  (parameterize ([command-context #f] [inside-command? #f] [inside-recorded-command? #f]
-                 [current-answers #f])
-    (thunk)))
+  (if (or (command-context) (inside-command?) (inside-recorded-command?) (current-answers))
+      (parameterize ([command-context #f] [inside-command? #f] [inside-recorded-command? #f]
+                     [current-answers #f])
+        (thunk))
+      (thunk)))            ; nothing to step out of: every event while no command runs (each keystroke)
 
 (define (run-command* c name given started)
   (define-values (args asked) (fill-arguments c given))
