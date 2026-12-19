@@ -1,0 +1,109 @@
+#lang racket/base
+;; One side of tools/keystroke-ab.rkt: the cost of a typed character in a 300 KB note, in one process,
+;; measured against the tree it is told to use (the tree's own modules are loaded by path, so the worker
+;; can come from a different tree than the code it measures).
+;;
+;;   racket tools/keystroke-ab-worker.rkt TREE MODE KEYS [N]
+;;     MODE plain      a view of the plain text note: insert, bring the caret into view, draw the frame
+;;     MODE formatted  the same in the Markdown note's Formatted view (styles, decorations)
+;;     MODE carets     N carets in the model alone: one multi-insert transaction applied (no view)
+;;
+;; Prints one line: "ok MEDIAN-MS MEAN-MS" for KEYS keystrokes after 5 unmeasured ones, or
+;; "unsupported REASON" when the tree has no such mode (a missing module or name).
+(require "../tests/no-front.rkt")   ; first: never take keyboard focus
+(require racket/class racket/gui/base racket/file racket/list racket/path)
+
+(define-values (tree mode keys n)
+  (let ([a (current-command-line-arguments)])
+    (values (path->complete-path (vector-ref a 0)) (string->symbol (vector-ref a 1))
+            (string->number (vector-ref a 2))
+            (if (> (vector-length a) 3) (string->number (vector-ref a 3)) 1))))
+(define (tree-ref rel name) (dynamic-require (build-path tree rel) name))
+(define note-path (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md"))
+
+(define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
+(define (report times)
+  (printf "ok ~a ~a\n" (real->decimal-string (median times) 4)
+          (real->decimal-string (/ (apply + times) (length times)) 4)))
+(define (unsupported why) (printf "unsupported ~a\n" why) (exit 0))
+
+;; A position a few characters into a paragraph, half way through the note.
+(define (prose-position str)
+  (let loop ([p (quotient (string-length str) 2)])
+    (if (and (> p 2) (char=? (string-ref str (- p 1)) #\newline) (char=? (string-ref str (- p 2)) #\newline)
+             (char-alphabetic? (string-ref str (+ p 3))))
+        (+ p 3)
+        (loop (add1 p)))))
+
+(define (time-ms thunk)
+  (collect-garbage 'minor)
+  (define t0 (current-inexact-milliseconds))
+  (thunk)
+  (- (current-inexact-milliseconds) t0))
+
+;; The fixture opens with a bare "---" line, which Markdown reads as the start of front matter that never
+;; closes; `front-matter-summary` (md-engine-folds.rkt) then takes `assoc` of #f and the Formatted state cannot
+;; be built (found 2026-12-19; a finding for MD-3, not fixed here). The first line is made a heading, so
+;; every mode types into the same text, one that builds.
+(define (note-text)
+  (define t (file->string note-path))
+  (if (regexp-match? #rx"^---\n" t) (string-append "# Notes" (substring t 3)) t))
+
+(define (run-view)
+  (define text (note-text))
+  (define-values (make-shared-doc text-view% make-engine-state sp-tr md-provider)
+    (values (tree-ref "rackmac/text-engine/view.rkt" 'make-shared-doc)
+            (tree-ref "rackmac/text-engine/view.rkt" 'text-view%)
+            (tree-ref "rackmac/text-engine/document.rkt" 'make-engine-state)
+            (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'structure-provider-transaction))
+            (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'markdown-structure-provider))))
+  (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
+  (when (eq? mode 'formatted)   ; these register Markdown's engine extensions (as the app's requires do)
+    (for ([m '("rackmac/lang-markdown-engine.rkt" "rackmac/text-engine/md-engine-folds.rkt"
+               "rackmac/text-engine/md-engine-styles.rkt")])
+      (dynamic-require (build-path tree m) #f)))
+  (define state
+    (if (eq? mode 'formatted)
+        (let ([s0 (make-engine-state text #:kind 'markdown)]) (apply-transaction s0 (sp-tr s0 md-provider)))
+        (make-engine-state text)))
+  (define frame (new frame% [label "keystroke-ab"]))   ; never shown
+  (define dir (make-temporary-file "keystroke-ab~a" 'directory))
+  (define v (new text-view% [parent frame] [doc (make-shared-doc state)] [prose? #t] [font ((tree-ref "rackmac/text-engine/document.rkt" 'engine-view-font))]
+                 [decorated? (eq? mode 'formatted)] [resource-dir dir] [fixed-size (cons 1100 800)]))
+  (send v render-frame 1100 800 2.0)
+  (send v set-caret! (prose-position text)) (send v show-caret!)
+  (define (key!) (send v insert-string! "x") (send v show-caret!) (send v render-frame 1100 800 2.0))
+  (for ([i 5]) (key!))
+  (define times (for/list ([i keys]) (time-ms key!)))
+  (delete-directory/files dir)
+  (report times))
+
+(define (run-carets)
+  (define text (note-text))
+  (define make-editor-state (tree-ref "rackmac-text/state.rkt" 'make-editor-state))
+  (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
+  (define multi-insert (tree-ref "rackmac-text/multi.rkt" 'multi-insert-transaction))
+  (define make-selection (tree-ref "rackmac-text/markers.rkt" 'make-selection))
+  (define caret (tree-ref "rackmac-text/markers.rkt" 'caret))
+  (define len (string-length text))
+  (define sel (make-selection (for/list ([i n]) (caret (quotient (* (+ i 1) len) (+ n 2)))) 0))
+  (define s0 (let ([s (make-editor-state text)])
+               (apply-transaction s ((tree-ref "rackmac-text/state.rkt" 'make-transaction) s #:selection sel))))
+  (define (key! s) (apply-transaction s (multi-insert s "x")))
+  (define s5 (for/fold ([s s0]) ([i 5]) (key! s)))
+  (define times
+    (let loop ([s s5] [i 0] [acc '()])
+      (if (= i keys)
+          (reverse acc)
+          (let* ([out #f] [ms (time-ms (lambda () (set! out (key! s))))])
+            (loop out (add1 i) (cons ms acc))))))
+  (report times))
+
+(with-handlers ([exn:fail? (lambda (e)
+                             (when (getenv "KAB_DEBUG") ((error-display-handler) (exn-message e) e))   ; the stack, for a new tree
+                             (unsupported (regexp-replace* #rx"[\r\n]+" (exn-message e) " ")))])
+  (unless (file-exists? note-path) (error 'keystroke-ab "no ~a" note-path))
+  (case mode
+    [(plain formatted) (run-view)]
+    [(carets) (run-carets)]
+    [else (error 'keystroke-ab "unknown mode ~a" mode)]))

@@ -2,7 +2,17 @@
 ;; The house sweep: every tests/*.rkt file one at a time, each under an alarm, the way the lead
 ;; session checks `main` before a push (docs/DEVELOPMENT.md, Tests; PLAN-2026-12-13 §1.5).
 ;;
-;;   racket tools/sweep.rkt [--timeout SECS] [--log DIR] [FILE ...]
+;;   racket tools/sweep.rkt [--timeout SECS] [--log DIR] [--jobs N] [--times FILE]
+;;                          [--affected] [--list] [FILE ...]
+;;
+;; --jobs N     run N files side by side (default 1: serial, as before). The files on `serial-files`
+;;              below (timing tests, the Scribble pair, pasteboard users) run alone, one at a time,
+;;              after the parallel part. Output lines and the tally are the same as a serial run's;
+;;              only their order differs (a line prints when its file finishes).
+;; --times FILE write each file's wall time, slowest first, then the total of the file times.
+;; --affected   the FILEs are source files that changed: run only the tests whose compiled
+;;              dependency closure (compiled/*_rkt.dep) includes one of them, or is one of them.
+;;              Needs the tree compiled. With --list, print those tests and run nothing.
 ;;
 ;; One way only, the engine (wave 3, 2026-12-17: the --text% and --engine runs are gone; the tests no
 ;; longer drive text%). Files run one at a time, so the two Scribble files never overlap (their worker
@@ -18,7 +28,45 @@
 
 (define-runtime-path tests-dir "../tests")
 
-(provide log-problems)
+;; Tests that must not overlap another test file, each with the reason. --jobs runs them alone,
+;; one at a time, after the parallel part. Found by grep on 2026-12-19: tests/timing.rkt's `budget`,
+;; assertions on elapsed ms or µs, the system clipboard (`the-clipboard`), and /bin/ps scans.
+(define serial-files
+  '(;; medians of many rounds, or a budget in ms: another test's load would move them
+    ("hook-budget-test.rkt"        . "median-of-rounds cost of the hook budget")
+    ("repeat-test.rkt"             . "the recorder must cost under 1 µs a command (paired rounds)")
+    ("command-wrap-test.rkt"       . "a wrapped command's cost: median of 41 rounds under 1 µs")
+    ("bench-table-test.rkt"        . "a thousand rows shown and painted under 1500 ms")
+    ("text-engine-f1-styles-test.rkt" . "ms per typed character against a budget")
+    ("text-engine-spell-test.rkt"  . "time budget")
+    ("md-view-test.rkt"            . "time budget (tests/timing.rkt)")
+    ("fileio-test.rkt"             . "time budget (tests/timing.rkt)")
+    ("lib-index-test.rkt"          . "time budgets (tests/timing.rkt)")
+    ("lib-search-test.rkt"          . "time budgets (tests/timing.rkt)")
+    ("lib-watch-test.rkt"          . "time budgets and file-watch latency")
+    ("workflow-test.rkt"           . "time budget, and the system clipboard")
+    ("docx-edit-test.rkt"          . "time budget")
+    ("docx-view-test.rkt"          . "time budget")
+    ("annotation-panel-test.rkt"   . "time budget")
+    ("pandoc-test.rkt"             . "time budget (a subprocess)")
+    ("pdf-export-test.rkt"         . "time budget (a subprocess)")
+    ("recovery-test.rkt"           . "time budget")
+    ;; the Scribble pair: the worker check scans the whole machine's processes (/bin/ps)
+    ("scribble-build-test.rkt"     . "scans every process for build workers")
+    ("scribble-preview-test.rkt"   . "scans every process for build workers")
+    ;; the system pasteboard is one per machine
+    ("clipboard-history-test.rkt"  . "system clipboard")
+    ("context-menu-test.rkt"       . "system clipboard")
+    ("lib-sidebar-test.rkt"        . "system clipboard")
+    ("md-copy-test.rkt"            . "system clipboard")
+    ("paste-table-test.rkt"        . "system clipboard")
+    ("task-heading-test.rkt"       . "system clipboard")))
+
+(define (serial-file? f)
+  (define-values (_d n _) (split-path f))
+  (and (assoc (path->string n) serial-files) #t))
+
+(provide log-problems serial-files serial-file? run-all affected-tests timeout log-dir)
 
 (define timeout (make-parameter 240))   ; parameters: main (a submodule) sets them
 (define log-dir (make-parameter (build-path (find-system-path (quote temp-dir)) "rackmac-sweep")))
@@ -71,34 +119,123 @@
           name
           problems))
 
+;; ---- affected-only: the compiled dependency closure -------------------------------------------
+
+;; The files a compiled module's .dep lists. A .dep is one s-expression
+;; (version vm (sha . sha) dependency ...); a dependency is a complete path as bytes, (indirect . bytes)
+;; for a path reached through another module, or (collects ...) for the installation (skipped).
+(define (dep-file src)
+  (define-values (dir name _) (split-path src))
+  (build-path dir "compiled" (path-add-extension (path-replace-extension name #"") #"_rkt.dep")))
+
+(define (direct-deps src)
+  (define dep (dep-file src))
+  (define d (and (file-exists? dep) (with-handlers ([void (lambda (_) #f)]) (call-with-input-file dep read))))
+  (if (and (pair? d) (list? d) (> (length d) 3))
+      (for*/list ([x (in-list (cdddr d))]
+                  [b (in-value (if (and (pair? x) (eq? (car x) 'indirect)) (cdr x) x))]
+                  #:when (bytes? b))
+        (simplify-path (bytes->path b)))
+      '()))
+
+;; All files `src` depends on, directly or not, among files with a .dep (the project's own).
+(define (closure src)
+  (define seen (make-hash))
+  (let loop ([f (simplify-path (path->complete-path src))])
+    (unless (hash-ref seen f #f)
+      (hash-set! seen f #t)
+      (for-each loop (direct-deps f))))
+  seen)
+
+;; The tests (paths) whose closure includes any of `changed` (or that is one of them).
+(define (affected-tests tests changed)
+  (define want (for/list ([c (in-list changed)]) (simplify-path (path->complete-path c))))
+  (for/list ([t (in-list tests)]
+             #:when (let ([cl (closure t)]) (for/or ([w (in-list want)]) (hash-ref cl w #f))))
+    t))
+
+;; ---- running a list of files ------------------------------------------------------------------
+
+(define racket-exe (let ([p (find-executable-path "racket")]) (and p (resolve-path p))))
+(define (racket-gone?) (and racket-exe (not (file-exists? racket-exe))))
+
+;; Runs `targets` with `jobs` at once (the serial-list ones alone afterwards when jobs > 1) and calls
+;; (report status secs name problems) as each finishes, under a lock so lines never interleave.
+;; Returns a list of (name status secs) in the order of `targets`.
+(define (run-all targets jobs report #:runner [runner run-one])
+  (define lock (make-semaphore 1))
+  (define (do-one f)
+    (define-values (status secs name problems) (runner f))
+    (call-with-semaphore lock
+      (lambda ()
+        (when (racket-gone?)
+          (eprintf "\nsweep: STOPPED: ~a no longer exists after ~a ran; that test (or something it ran) removed it\n"
+                   racket-exe name)
+          (exit 2))
+        (report status secs name problems)))
+    (list name status secs))
+  (define-values (alone parallel)
+    (if (> jobs 1) (partition serial-file? targets) (values '() targets)))
+  (define by-file (make-hash))
+  ;; a pool of `jobs` workers pulling from one queue, in the order given (slow ones are not sorted first)
+  (define queue (make-channel))
+  (define workers
+    (for/list ([_ (in-range (max 1 jobs))])
+      (thread (lambda ()
+                (let loop ()
+                  (define f (channel-get queue))
+                  (when f
+                    (hash-set! by-file f (do-one f))
+                    (loop)))))))
+  (for ([f (in-list parallel)]) (channel-put queue f))
+  (for ([_ workers]) (channel-put queue #f))
+  (for-each thread-wait workers)
+  (for ([f (in-list alone)]) (hash-set! by-file f (do-one f)))
+  (for/list ([f (in-list targets)]) (hash-ref by-file f)))
+
 (module+ main
+  (define jobs 1)
+  (define times-file #f)
+  (define affected? #f)
+  (define list-only? #f)
   (define files
     (command-line
      #:once-each
      [("--timeout") secs "Seconds per file (default 240)" (timeout (string->number secs))]
      [("--log") dir "Folder for each file's output" (log-dir (string->path dir))]
+     [("--jobs") n "Files side by side (default 1); the serial list still runs alone" (set! jobs (string->number n))]
+     [("--times") f "Write each file's wall time, slowest first" (set! times-file f)]
+     [("--affected") "The FILEs are changed sources: run only the tests that depend on them" (set! affected? #t)]
+     [("--list") "With --affected: print the tests and run nothing" (set! list-only? #t)]
      #:args fs fs))
   (make-directory* (log-dir))
-  (define targets (if (null? files) (all-test-files) (map string->path files)))
-  (printf "sweep: ~a files, timeout ~as, logs in ~a\n" (length targets) (timeout) (log-dir))
+  (define all (all-test-files))
+  (define targets
+    (cond [affected? (affected-tests all files)]
+          [(null? files) all]
+          [else (map string->path files)]))
+  (when list-only?
+    (for ([t (in-list targets)]) (displayln (path->string t)))
+    (exit 0))
+  (printf "sweep: ~a files, timeout ~as, logs in ~a~a\n" (length targets) (timeout) (log-dir)
+          (if (> jobs 1) (format ", ~a jobs" jobs) ""))
   ;; A tripwire: the racket executable has twice vanished mid-sweep (2026-12-16 16:57, 2026-12-17
   ;; 00:01; cause unknown). After each file the sweep checks it is still there, and stops naming the
   ;; file that just ran when it is not, so the next time says which test did it.
-  (define racket-exe (let ([p (find-executable-path "racket")]) (and p (resolve-path p))))
-  (define (racket-gone?) (and racket-exe (not (file-exists? racket-exe))))
   (define results
-    (for/list ([f (in-list targets)])
-      (define-values (status secs name problems) (run-one f))
-      (when (racket-gone?)
-        (eprintf "\nsweep: STOPPED: ~a no longer exists after ~a ran; that test (or something it ran) removed it\n"
-                 racket-exe name)
-        (exit 2))
-      (printf "~a ~a ~as\n" (case status [(pass) "ok     "] [(fail) "FAIL   "] [(log) "LOG    "] [else "TIMEOUT"])
-              name (real->decimal-string secs 1))
-      (for ([p (in-list problems)]) (printf "          no such method: ~a\n" p))
-      (flush-output)
-      (cons name status)))
-  (define bad (filter (lambda (r) (not (eq? (cdr r) 'pass))) results))
+    (run-all targets jobs
+             (lambda (status secs name problems)
+               (printf "~a ~a ~as\n" (case status [(pass) "ok     "] [(fail) "FAIL   "] [(log) "LOG    "] [else "TIMEOUT"])
+                       name (real->decimal-string secs 1))
+               (for ([p (in-list problems)]) (printf "          no such method: ~a\n" p))
+               (flush-output))))
+  (when times-file
+    (with-output-to-file times-file #:exists 'truncate
+      (lambda ()
+        (for ([r (in-list (sort results > #:key caddr))])
+          (printf "~a ~a\n" (real->decimal-string (caddr r) 1) (car r)))
+        (printf "total ~a (sum of file times)\n" (real->decimal-string (apply + (map caddr results)) 1)))))
+  (define bad (filter (lambda (r) (not (eq? (cadr r) 'pass))) results))
   (printf "\n~a of ~a files passed\n" (- (length results) (length bad)) (length results))
-  (for ([r (in-list bad)]) (printf "  ~a ~a\n" (cdr r) (car r)))
+  (for ([r (in-list bad)]) (printf "  ~a ~a\n" (cadr r) (car r)))
   (exit (if (null? bad) 0 1)))
