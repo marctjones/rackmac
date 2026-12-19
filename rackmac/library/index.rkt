@@ -103,7 +103,8 @@
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
          db/base db/sqlite3
          "../hook.rkt" "../platform.rkt" "../fileio.rkt" "../md-heading-state.rkt"
-         "folders.rkt" "watch.rkt" "index-facts.rkt")
+         "folders.rkt" "watch.rkt" "index-facts.rkt"
+         (only-in "../note-source.rkt" register-note-source!))
 (provide (struct-out index-note) (struct-out index-heading) (struct-out index-link)
          (struct-out index-task) (struct-out index-date) (struct-out index-hit)
          library-index-note library-index-notes library-index-headings
@@ -774,3 +775,7 @@
     (sync/timeout 10 worker)
     (set! worker #f))
   (when the-index (close-library-index the-index) (set! the-index #f)))
+
+;; The notes a command's ask-note lists in the palette (note-source.rkt): every note of the index.
+(register-note-source!
+ (lambda () (for/list ([n (in-list (library-index-notes))]) (cons (index-note-path n) (index-note-title n)))))
