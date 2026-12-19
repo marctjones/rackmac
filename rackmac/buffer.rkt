@@ -3,9 +3,10 @@
 ;; its Language attached. It is not a text% and not a document (wave 3, K).
 (require racket/class racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt"
+         (only-in "command.rkt" find-command command-enabled? run-command/safe)
          (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
-         region-keymap region-keymap-ref set-regions-at-caret!
+         region-keymap region-keymap-ref set-regions-at-caret! region-key
          claimed-engine-language/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
@@ -56,6 +57,18 @@
 ;; reads the tab's text and structure, installs it; until then, and for a tab that is not text, none.
 (define regions-at-caret (lambda (tab) '()))
 (define (set-regions-at-caret! f) (set! regions-at-caret f))
+;; While a command a region's key started runs: that key, as text ("Tab"); otherwise #f. Record Actions
+;; and Repeat keep such a command as the key (record-actions.rkt), so a replay resolves it again at the
+;; caret: in a list Tab indents the item, elsewhere it does what Tab does there, as before regions.
+(define region-key (make-parameter #f))
+;; A key as text parse-key reads back on any platform ("Shift-Tab", "Cmd-K"): key->string is for display
+;; (⇧⇥ on the Mac).
+(define (key->spec k)
+  (define b (key-base k))
+  (string-join (append (for/list ([m (in-list (key-mods k))])
+                         (case m [(ctrl) "Ctrl"] [(alt) "Alt"] [(shift) "Shift"] [(cmd) "Cmd"]))
+                       (list (if (char? b) (string b) (string-titlecase (symbol->string b)))))
+               "-"))
 
 ;; Raised by load-path! for a file Rackmac cannot show (a binary file): open-file! closes the tab it
 ;; made and says so; nothing shows the file's bytes (the owner's answer, wave 3).
@@ -118,6 +131,26 @@
     ;; major mode chain.
     (define/public (get-keymaps)
       (append (region-layer) (append-map mode-keymaps minors) (mode-keymaps major) (list global-keymap)))
+    ;; The command single key k runs here, and whether a region's keymap gave it.
+    (define/public (key-binding k)
+      (define regions (region-layer))
+      (define-values (kind name) (if (null? regions) (values #f #f) (lookup-key regions (list k))))
+      (if (eq? kind 'command)
+          (values name #t)
+          (let-values ([(kind name) (lookup-key (get-keymaps) (list k))])
+            (values (and (eq? kind 'command) name) #f))))
+    ;; The key k, as text, when a region's keymap binds it here to name; else #f.
+    (define/public (region-key-for k name)
+      (define-values (bound region?) (key-binding k))
+      (and region? (eq? bound name) (key->spec k)))
+    ;; Runs name, the command key k is bound to, as a key does: not when its #:when says it does not
+    ;; apply (#398); under region-key when a region gave the binding. The engine's key path
+    ;; (text-engine/document.rkt's route-key) calls it.
+    (define/public (run-key-command name k)
+      (define c (find-command name))
+      (when (and c (command-enabled? c))
+        (parameterize ([region-key (region-key-for k name)])
+          (run-command/safe name))))
     (define (region-layer)
       (if (zero? (hash-count region-keymaps))
           '()

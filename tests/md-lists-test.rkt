@@ -14,6 +14,7 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection! buffer-selection-start buffer-regions-at)
          (only-in "../rackmac/input.rkt" dispatch-key-event)
+         (only-in "../rackmac/record-actions.rkt" last-recording replay-step! repeat-step step-command)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define f (make-main-frame))
@@ -196,3 +197,80 @@
     (sel! b2 0)
     (key! b2 (kev #\tab))
     (check-equal? (text b2) "  plain" "outside a list, Tab still inserts an indent")))
+
+;; ---- Record Actions and Repeat: a list key is kept as the key ---------------------------------------
+;; docs/REGION-KEYMAP-DESIGN.md §7: Enter, Tab and Shift+Tab in a list item reach the list commands through
+;; the list-item region; a recording and Repeat keep them as the key, resolved again where they are
+;; replayed, so they do what the key does there, as before regions (when Tab in a list ran table-tab).
+
+;; the frame's key path (input.rkt), which tells the recorder a region's key started the command
+(define (frame-key! b ev) (dispatch-key-event b ev) (pump))
+
+(define (record thunk)
+  (run-command 'start-recording)
+  (thunk)
+  (run-command 'stop-recording)
+  (last-recording))
+
+(test-case "a recording keeps Enter, Tab and Shift+Tab in a list as keys, and replays them by key"
+  (parameterize ([current-platform 'mac])
+    (define b (note "- one\n- two"))
+    (define steps
+      (record (lambda ()
+                (sel! b 11)                       ; end of "two"
+                (frame-key! b (kev #\tab))        ; "- one\n  - two"
+                (frame-key! b (kev #\tab #:shift #t))
+                (sel! b (buffer-length b))
+                (frame-key! b (kev #\return)))))
+    (check-equal? (text b) "- one\n- two\n- ")
+    (check-equal? steps '((key "Tab") (key "Shift-Tab") (key "Enter")))
+    ;; #123: a recording is saved with write and read back with read
+    (define back (read (open-input-string (format "~s" steps))))
+    (check-equal? back steps)
+    ;; replayed in a list: the list commands
+    (define l (note "- a\n- b"))
+    (sel! l 7)
+    (check-eq? (step-command (car back)) 'markdown-indent "Tab in a list item runs Indent List Item")
+    (replay-step! (car back))
+    (check-equal? (text l) "- a\n  - b")
+    ;; replayed on a plain line: what Tab does there
+    (define p (note "plain"))
+    (sel! p 0)
+    (check-eq? (step-command (car back)) 'table-tab)
+    (replay-step! (car back))
+    (check-equal? (text p) "  plain" "an indent, as a recorded Tab gave before regions")
+    ;; replayed in a table: the next cell, as table-tab (what Tab recorded before regions) gives
+    (define table "| a | b |\n|---|---|\n| 1 | 2 |\n")
+    (define t (note table))
+    (sel! t 2)
+    (replay-step! (car back))
+    (define t0 (note table))
+    (sel! t0 2)
+    (run-command 'table-tab)
+    (check-equal? (text t) (text t0))
+    (check-equal? (buffer-selection-start t) (buffer-selection-start t0) "Tab in a table moves to the next cell")))
+
+(test-case "a list command run by name, from the palette or a menu, is still recorded by name"
+  (define b (note "- one\n- two"))
+  (sel! b 8)
+  (check-equal? (record (lambda () (run-command 'markdown-indent))) '(markdown-indent))
+  (check-equal? (text b) "- one\n  - two"))
+
+(test-case "Repeat after Tab in a list does what Tab does where it repeats, as before regions"
+  (parameterize ([current-platform 'mac])
+    (define b (note "- a\n- b\n- c\n\nplain"))
+    (sel! b 7)                                    ; in "b"
+    (frame-key! b (kev #\tab))
+    (check-equal? (text b) "- a\n  - b\n- c\n\nplain")
+    (check-equal? (repeat-step) '(key "Tab"))
+    (sel! b 13)                                   ; end of "c"
+    (run-command 'repeat)
+    (check-equal? (text b) "- a\n  - b\n  - c\n\nplain" "in a list: Indent List Item")
+    (sel! b 17)                                   ; start of "plain"
+    (run-command 'repeat)
+    (check-equal? (text b) "- a\n  - b\n  - c\n\n  plain" "on a plain line: an indent")
+    (check-equal? (repeat-step) '(key "Tab") "still the key after a Repeat that ran table-tab")
+    (sel! b 2)                                    ; back in "a"
+    (run-command 'repeat)
+    (check-equal? (text b) "- a\n  - b\n  - c\n\n  plain"
+                  "on the list's first item: nothing to indent under, as before")))
