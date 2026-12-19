@@ -10,6 +10,7 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/input.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
+         "../rackmac/md-lists.rkt" "../rackmac/md-tables.rkt"
          "../rackmac/record-actions.rkt" "../rackmac/ui/palette.rkt"
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
@@ -353,3 +354,25 @@
   (sel! b 0 4)
   (run-command 'toggle-bold)
   (check-equal? (repeat-step) 'toggle-bold "the recorder is back"))
+
+;; ---- Enter and Tab are commands -------------------------------------------------------------------
+
+;; Pinned as built (for the lead and the owner to decide): Enter and Tab run commands (in a note, Enter is
+;; table-enter, which runs Markdown Enter outside a table), which change the document, so each becomes the step, as
+;; it would in Word, where F4 after Enter adds another paragraph. Typed characters are not commands and
+;; dim Repeat instead.
+(test-case "Enter after Bold becomes the step, and Repeat then adds a line"
+  (define b (note "bold then enter"))
+  (sel! b 0 4)
+  (run-command 'toggle-bold)
+  (sel! b (buffer-length b))
+  ;; the command Enter is bound to in a note, run as the key dispatcher runs it (input.rkt)
+  (define-values (kind enter) (lookup-key (send b get-keymaps) (list (parse-key "Enter"))))
+  (check-eq? kind 'command)
+  (check-equal? enter 'table-enter "outside a table it runs Markdown Enter, nested")
+  (run-command/safe enter)
+  (check-equal? (repeat-step) 'table-enter "Enter ran a command that changed the note")
+  (check-true (repeat-on?))
+  (define lines (length (regexp-match* #rx"\n" (text b))))
+  (repeat!)
+  (check-equal? (length (regexp-match* #rx"\n" (text b))) (add1 lines) "Repeat ran Enter again"))
