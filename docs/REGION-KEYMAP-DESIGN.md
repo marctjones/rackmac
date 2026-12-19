@@ -308,3 +308,40 @@ range's click.
 3. **Command-click:** innermost first until one takes it (my pick, §5), or every handler on every click?
 4. **R5 for view handlers:** time and name a slow one here, or leave that to VIEW-API?
 5. **The Repeat and Record Actions change in §7:** accept, with the key-level recording as a follow-up?
+
+## 10. Addendum (the lead's (d) and (e), 2026-12-19; the brief in §10 of the plan at `9549192`)
+
+**(d) Where Indent and Outdent List Item now dim.**
+- Their `#:when` narrows from "editable Markdown" to "editable Markdown, and the selection's start is in list
+  text".
+- I searched for `markdown-indent`, `markdown-outdent` and their titles across `rackmac/`, `README.md` and
+  `docs/`. **No menu, toolbar file, context-menu default or README line names them.**
+  - The cheat sheet (`cheatsheet.rkt`) lists only commands with a default key, and they have none (`modes.rkt`
+    binds Tab and Shift+Tab to the table commands).
+  - The only by-name callers are `md-tables.rkt:80, 91`, which this piece changes to the core commands.
+- So a person sees two changes, both outside a list:
+  1. **The command palette** (`commands.rkt:1022-1031`) lists Indent List Item and Outdent List Item with the
+     commands that do not apply here, after the ones that do. Today they are listed as applying, and running one
+     inserts or removes an indent.
+  2. **Repeat** (`record-actions.rkt:138`) would say "Indent List Item does not apply here". The lead's answer 5
+     replaces this: a step reached through a region key is recorded as the key, and Repeat and replay resolve it
+     again at the caret. So F4 after Tab indents anywhere, as today.
+- Tab and Shift+Tab themselves are unchanged everywhere: outside a list they reach `table-tab` and
+  `table-shift-tab` through the Language, then the core commands.
+
+**(e) What clears the lookup cache.**
+- **The cache.** `buffer-api.rkt`'s `regions-at` keeps one entry:
+  - the key is the state (`eq?`, held weakly), the position, the tab's Language, and `region-generation`;
+  - the value is the region names, innermost first.
+  - It holds **names, not bindings**. `buffer.rkt`'s `get-keymaps` reads the region keymaps afresh on every lookup.
+- **Binding and unbinding a key** (`bind-key!` or `unbind-key!` with `#:region`, or their undo on unload) change a
+  keymap and nothing cached. The next lookup sees the change; nothing needs clearing.
+- **A provider registers, or is unregistered** by its extension's unload: `region-generation` goes up, so every
+  cached key misses.
+- **A decoration set is set, changed or cleared** (by `set-buffer-decorations!`, an edit mapping it, or unload
+  clearing it in every tab). Sets live in the state (the extension-marks field), so any such change is a new
+  state, and the `eq?` test misses.
+- **The tab's Language changes:** the Language is in the key.
+- **The caret moves:** the position is in the key, and a selection-only transaction also makes a new state.
+- **Not covered:** a provider whose answer depends on anything but the structure, the nodes and the position. The
+  contract says a provider must read only those, as structure providers must be pure readers.
