@@ -28,6 +28,7 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "buffer.rkt" claimed-engine-language/ancestors)
          (only-in "backup-restorers.rkt" backup-restorer-ref)
+         (only-in "eval.rkt" failed-builtin-extensions builtins-wanted)
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
@@ -462,7 +463,6 @@
   ;; (plain text -> plain text in the engine), keeps it: setting lang there would take the tab out of
   ;; the engine
   (unless (memq (send b get-mode) (list lang (generated-tab-mode lang))) (send b set-mode! lang))
-  (hash-set! ids b (snapshot-id s))          ; keep autosaving to the file it came from
   (define restore
     (cond
       [(engine-document-of b)
@@ -485,6 +485,9 @@
      (send b restore-backup! (snapshot-text s))  ; through the Language's codec
      (define d (text-model-document b))
      (when d (send d set-position (min (snapshot-cursor s) (send d text-length))))])
+  ;; Only now, once the text is back: a restore that raised leaves a tab that does not own the backup, so closing it
+  ;; unmodified (before-close-buffer) or autosaving it cannot delete or overwrite the file a kept backup lives in.
+  (hash-set! ids b (snapshot-id s))          ; keep autosaving to the file it came from
   (send b set-modified #t)
   (set-current-buffer! b)
   (if why
@@ -553,8 +556,28 @@
 (add-hook! 'launch-enable (lambda () (enable-autosave-recovery!)))
 (add-hook! 'launch-documents-opened (lambda (args) (recover-on-launch!)))
 
+;; A launch where some built-in extension failed to load or was left out (RACKMAC_BUILTINS): the Language a backup was
+;; written in may be missing only for now. On such a launch, and only on such a launch, a backup whose Language cannot
+;; restore it is kept and not offered (it would come back as plain text, and closing that tab or choosing Discard
+;; would delete a backup the next good launch restores properly), and a restore that raises keeps its file.
+(define (some-built-in-missing?)
+  (or (pair? (failed-builtin-extensions)) (not (eq? (builtins-wanted) 'all))))
+
+;; Can this backup come back in its own Language now? A payload backup needs its restorer; an older one, the Language.
+(define (restorable-now? s)
+  (if (snapshot-format s)
+      (and (restorer-for (snapshot-mode s)) #t)
+      (and (find-mode (snapshot-mode s)) #t)))
+
 (define (recover-on-launch!)
-  (define-values (live snaps) (partition owned-by-running-instance? (list-snapshots)))
+  (define missing? (some-built-in-missing?))
+  (define-values (live found) (partition owned-by-running-instance? (list-snapshots)))
+  (define-values (snaps kept) (if missing?
+                                  (partition restorable-now? found)
+                                  (values found '())))
+  (when (pair? kept)
+    (message "~a automatic backup~a left alone: ~a Language did not start this time, and will be offered when it does."
+             (length kept) (if (= (length kept) 1) "" "s") (if (= (length kept) 1) "its" "their")))
   (when (pair? live)
     (log-message "Left ~a automatic backup~a alone: ~a to another copy of Rackmac that is still running."
                  (length live) (if (= (length live) 1) "" "s") (if (= (length live) 1) "it belongs" "they belong")))
@@ -563,8 +586,13 @@
     ;; One snapshot that cannot be restored is moved aside and reported; the rest still are.
     (for ([s (in-list snaps)])
       (with-handlers ([exn:fail? (lambda (e)
-                                   (quarantine! (snapshot-file-path (snapshot-id s))
-                                                (format "could not be restored (~a)" (exn-message e))))])
+                                   (if missing?
+                                       (report-error! 'recovery
+                                                      (format "~a could not be restored (~a); kept for the next launch"
+                                                              (path->string (snapshot-file-path (snapshot-id s)))
+                                                              (exn-message e)))
+                                       (quarantine! (snapshot-file-path (snapshot-id s))
+                                                    (format "could not be restored (~a)" (exn-message e)))))])
         (case (cond [(assoc (snapshot-id s) decisions) => cdr] [else 'discard])
           [(restore) (restore-snapshot! s)]
           [(discard) (delete-snapshot! (snapshot-id s))])))))
