@@ -21,19 +21,41 @@ come after the restack onto `fp/feature-moves-base`.
   unload becoming one-shot when `lang-pollen.rkt` re-uses its extension object); GATE part 2 fixes it.
 - `migration-test.rkt` does not exist on this base: the F8 line for the new core module waits for the restack.
 
-## 1. The `dirty->regions` cut (in progress)
+## 1. The `dirty->regions` cut — done, `3e30b26` + follow-up `f5cee23`
 
 - New core module `rackmac/text-engine/dirty-regions.rkt` (pure): `dirty->regions`, with its own `merge-ranges`
-  (the two copies in `code/colors.rkt:98` and `spell-marks.rkt:95` stay where they are, each used by its own field).
-- `code/colors.rkt:27` requires it in place of `(only-in "../text-engine/spell-marks.rkt" dirty->regions)`: Code
-  requires nothing of Spelling.
-- **Held:** `spell-marks.rkt` keeps its own `dirty->regions` until ENGINE-CUT releases the file; then it requires
-  the core module, drops its copy and its provide; `spell-engine.rkt:105` (also held) and `text-engine-spell-test`
-  take it from the core module.
-- Tests so far (colors switch only): `code-engine-test`, `run-code-only-test`, `lang-scribble-test`,
-  `text-engine-spell-test`, `spell-test`, the layer, API and platform lints pass; `lang-pollen-test` as on the base.
+  (the copies in `code/colors.rkt:98` and `spell-marks.rkt:95` stay, each used by its own field).
+- `3e30b26`: `code/colors.rkt:27` requires it in place of `(only-in "../text-engine/spell-marks.rkt" dirty->regions)`.
+  Code requires nothing of Spelling, so leaving Spelling out leaves code colored (F5).
+- `f5cee23` (after the lead's go on the four files; a follow-up, not an amend, so `ac84309` stays stable):
+  `spell-marks.rkt` drops its copy and its provide; `spell-engine.rkt` and `tests/text-engine-spell-test.rkt`
+  require the core module. **`spell-marks.rkt`'s own `(register-style-source! 'spelling 'none #:kinds '(mark))`
+  stays in it** (ENGINE-CUT's warning: moving it to the entry module sends a 5 MB code keystroke to ~170 ms); the same
+  holds for `find-marks.rkt` at the moves.
+- Side effect: `lang-code-engine.rkt` no longer loads `spell-marks.rkt` at all (it came in only through
+  `code/colors.rkt`). `run-code-only-test` and `code-engine-test` show nothing changed.
+- Tests: `code-engine-test`, `text-engine-spell-test`, `spell-test`, `run-code-only-test`, `lang-scribble-test`,
+  `find-highlight-test`, `text-engine-find-marks-test`, `bar-slot-test`, `status-bar-test`, `ext-loader-test` and
+  the platform, layer, API, command-prompt and text% lints. `lang-pollen-test` fails as on the base.
+  `code-engine-test`'s 5 MB check fails as on the base: paired with a `d12f671` tree, both fail every round (3), with
+  medians while coloring base 16/17/22 ms, branch 14/15/21 ms; once colored base 26/22/22, branch 23/21/26. No
+  move toward 170 ms.
+- **Keystroke A/B** (`tools/keystroke-ab.rkt`, A = `d12f671` tree, B = this branch at `f5cee23`): plain 9 rounds
+  B 5.707 ms, A' 5.716, B − A 0.033 (spread 0.113): no slower. Formatted 9 rounds B − A 0.243 (spread 0.244), on the
+  edge, so rerun with 15 rounds: B 13.6, A' 13.8, B − A −0.246 (spread 0.277): no slower. Load 28–47 throughout.
 - F8 line (`migration-test`, at the restack): `text-engine/dirty-regions.rkt`.
-- Keystroke A/B: after the whole step, both trees at the same moment.
+
+## 2. Find's cut — empty (confirmed after the release; no commit)
+
+Outside Find's own three files, the only require into Find is `app.rkt:21` (`ui/find-bar.rkt`), which the move tool
+deletes. The core names Find only by symbol (`context-defaults.rkt:9` `'find`, the toolbar). `search.rkt` and
+`list-search.rkt` stay core. `find-highlight.rkt` requires `find-marks.rkt`. Hand fixes at the move: `tools/`
+`structure-bench.rkt:13`, `keystroke-ab-worker.rkt:63`, `window-render.rkt:38`.
+
+**Rule-6 scan for Find and Spelling (this base):** 24 tests require a Find or Spelling file by path. Four also name
+`unload-extension!` (`bar-slot-test`, `context-menu-test`, `text-engine-spell-test`, `toolbar-test`), but only on
+extension objects they make themselves; none calls the loader (`load-extension!`, `load-init!`, `load-builtin…`).
+So neither move has a rule-6 case yet. Rerun on the restacked base.
 
 ## Plan for steps 2–3 (written while the four files are held; no edits yet)
 
