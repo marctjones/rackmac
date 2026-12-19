@@ -382,4 +382,32 @@
   (check-equal? (send (current-document) cell-text 1 1) "Open")
   (kill-buffer! b))
 
+
+;; CONTEXT: a key's command is queued and runs after the key handler returns; it runs in the tab that got the
+;; key, so moving the focus to another tab in between does not send it there.
+(test-case "a key queued for one table runs there after the focus moves to another"
+  (define a (open! (write-file! "ctx-a.csv" csv)))
+  (define da (current-document))
+  (define va (main-document-view))
+  (define b (open! (write-file! "ctx-b.csv" csv)))
+  (define db (current-document))
+  (set-current-buffer! a)
+  (pump)
+  (define (call-sel d) (call-with-values (lambda () (send d selection-range)) list))
+  (define before-a (call-sel da))
+  (define before-b (call-sel db))
+  (define ev
+    (tell (cls "NSEvent") keyEventWithType: #:type _uint64 10 location: #:type _NSPoint (make-NSPoint 0.0 0.0)
+          modifierFlags: #:type _uint64 (arithmetic-shift 1 20) timestamp: #:type _double 0.0
+          windowNumber: #:type _long 0 context: #f
+          characters: (ns "a") charactersIgnoringModifiers: (ns "a")
+          isARepeat: #:type _BOOL #f keyCode: #:type _uint16 0))
+  (check-true (send va key-down! ev) "⌘A queued")
+  (set-current-buffer! b)                 ; focus moves before the queued key runs
+  (pump)
+  (check-not-equal? (call-sel da) before-a "the table that got ⌘A selected all")
+  (check-equal? (call-sel db) before-b "the focused table is untouched")
+  (kill-buffer! a)
+  (kill-buffer! b))
+
 (delete-directory/files dir)
