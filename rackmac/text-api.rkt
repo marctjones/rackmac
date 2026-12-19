@@ -103,7 +103,9 @@
   [decoration-replace (->* (nat nat) (any/c) decoration?)]
   [decoration-widget (->* (nat any/c) (#:side side/c) decoration?)]
   [decoration-line (-> nat any/c decoration?)]
-  [decoration-set (->* () ((listof decoration?)) decoration-set?)]
+  ;; `list?`, not `(listof decoration?)`: that would walk a whole note's decorations a second time, and the
+  ;; constructor already refuses a member that is not a decoration
+  [decoration-set (->* () (list?) decoration-set?)]
   [decoration-set-add (->* (decoration-set?) #:rest (listof decoration?) decoration-set?)]
   [decoration-set->list (-> decoration-set? (listof decoration?))]
   [decoration-set-count (-> decoration-set? nat)]
