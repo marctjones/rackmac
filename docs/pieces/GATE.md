@@ -130,6 +130,21 @@ app does not require before the loader. About 25 ms is the first `namespace-atta
 moves off the launch path (instantiate the api modules lazily, or attach fewer modules) is the lead's call. Each
 extension then costs 5–20 ms; text-tools (18 registrations) is the dearest.
 
+**Ruling (lead fp2):** 142 ms is accepted for now. The 50 ms budget is not met and stays open, a **known miss**; the
+budget number is not loosened, and the timing stays an A/B check. Hardening item: the ~80 ms first call of
+`make-editor-namespace` (the api modules' first instantiation, the first attach walk), to look at with load on first use.
+
+## The real home is refused to smokes and tests
+
+`config-dir` (`rackmac/platform.rkt`) raises when `RACKMAC_SMOKE` or `RACKMAC_TEST` is set and `RACKMAC_HOME` is not,
+instead of using the person's real `~/.config/rackmac` (part 2's smoke runs once rewrote the owner's session and recents
+that way). Every smoke launcher already sets `RACKMAC_HOME` (`build-mac-app.rkt --smoke`, `keystroke-ab.rkt`,
+migration-test's F4/F5). `tests/isolated-home.rkt` sets `RACKMAC_TEST` too, so a subprocess a test starts without
+`RACKMAC_HOME` is refused. `tests/real-home-guard-test.rkt` checks it in fresh processes. Open: `RACKMAC_TEST` is opt-in.
+155 of 224 test files do not require `isolated-home.rkt`, and 67 of those load `settings.rkt`, `eval.rkt` or `app.rkt`,
+so they read the person's real settings today. Once they all require it, `tools/sweep.rkt` can set `RACKMAC_TEST` for
+every test.
+
 ## F1–F8 today (`tests/migration-test.rkt`, part 2, after the two proof moves and the merge of `main` `4fee2b6`)
 
 | Check | Ratchet | How it is measured |
