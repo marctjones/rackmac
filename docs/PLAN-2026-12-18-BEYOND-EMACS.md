@@ -512,9 +512,10 @@ briefs go in §10 as each design note is answered.
   MD-1; H5 after VIEW-API and ARGS-SWEEP batch 2 (`office.rkt`), not beside MD-2 (`md-toolbar.rkt`); VERSIONS if
   question 3 is yes; CONTRACTS last; DOCS after question 8. Then wave 9 from INVENTORY.
 - **Row corrections (read on `da839df`):** REGIONS replaces three single slots (`view.rkt:138-155`: context,
-  Command-click, hover), set in `ui/context-menu.rkt`, `md-engine-inline.rkt` and `md-engine-folds.rkt`; its proof
-  is Tab's and Shift+Tab's four fall-throughs, since Enter also does Formatted headings and quotes and reaches the
-  list commands through `table-enter` by name. MD-LIB stays out of `md-engine-inline.rkt` (REGIONS is in it). MD-2
+  Command-click, hover), set in `ui/context-menu.rkt`, `md-engine-inline.rkt` and `md-engine-folds.rkt`. Enter also
+  does Formatted headings and quotes and reaches the list commands through `table-enter` by name, so REGIONS' note
+  adds a rule (a binding whose `#:when` is false passes the key down) and a table region; with them all six
+  fall-throughs go (its brief, below in §10). MD-LIB stays out of `md-engine-inline.rkt` (REGIONS is in it). MD-2
   and MD-3 share an edge (MD-2's modules read `markdown-view` from MD-3's `md-view.rkt`), settled before MD-1's
   brief. BACKLOG on `da839df`: **R1 = 53** (Markdown 18: HM2's `md-engine-edit`).
 - **Issues folded:** #571 and #435 into REGIONS; #407 into VIEW-API for unload and reload only (#155 keeps
@@ -1147,3 +1148,54 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     its own reader is gone; every identifier `md-engine-inline` takes from `markdown-lib.rkt` and `md-links.rkt` is
     exported (a test, from BACKLOG's `uses-of`); an extension requiring `rackmac-markdown/` is refused; R1 stays
     53, R2 15, R3 58, R4 as on `main`; the As-built note goes in MD-LIB's row of §4.
+
+- **REGIONS (L, Opus; `local_cb833dd9…`, branch `claude/wave7-regions-dcae47`; answered 2026-12-19 on its note
+  `docs/REGION-KEYMAP-DESIGN.md`, `a5b6fb0`).** A range of text carries keys and click and hover actions. The note
+  is agreed: a region is a name, its ranges are structure nodes of that kind (read at the caret, nothing kept up to
+  date) or an extension's decoration set whose style names it; keys by `bind-key! … #:region` (undone by
+  `keymap-bind!`'s own undo); `#:click`, `#:command-click`, `#:hover` in the decoration style, given the tab and a
+  position, never `current-buffer`; lookup inside `get-keymaps` (regions at the selection start innermost first,
+  minors, the Language chain, global), cached per state and caret; the view's two slots become
+  `add-view-command-click-handler!` and `add-view-hover-handler!` with an `owner.rkt` undo (#571); every
+  Command-click handler runs, the click is taken if one returns `#t`; every hover handler is called, the first
+  cursor wins; a raising handler is reported and skipped. #435 is covered by `#:click`.
+  - **Two halves.** First, now: the registry (#571), the region model, `bind-key! #:region`, the lookup and cache,
+    the style actions, `tests/region-keymap-test.rkt`. Second, after the lead answers the note's addendum (a)–(e):
+    the pass-down rule, the proof in `md-lists`, `md-tables` and `modes.rkt`, the test rewrites.
+  - **The addendum, before the second half:** (a) every key bound in more than one layer, in every Language, with
+    its `#:when` and what the key does before and after pass-down (Docling's and Scribble's Enter above all);
+    (b) which tab `#:when` sees during lookup, agreed with wave 6's lead because of CONTEXT; (c) `docx-view` and
+    `table-view` through `key-binding` too, or why not; (d) the six commands' callers by name outside the tests
+    (menus, toolbar files, context defaults, cheat sheet, README) and every change a person sees (Indent List Item
+    dims outside a list); (e) what clears the lookup cache on bind, unbind, unload and a decoration-set change.
+  - **Answers to the note's §9:** (1) yes: the nine by-name fall-through tests become key presses with the same
+    text, through both `input.rkt` and `route-key`, and one by-name case per command pins its body outside its
+    `#:when`; `workflow-test:540`, `repeat-test:370-374` and `md-tables-test:266-270` follow. (2) yes:
+    `md-tables.rkt` (the table region, its three by-name fall-throughs out) and `modes.rkt` (three pairs out).
+    (3) yes: one line in `text-engine/document.rkt`'s `route-key`. (4) yes. (5) `#:menu` is deferred, an open ask
+    in `docs/EXTENSION-API-BACKLOG.md`; `ui/context-menu.rkt` is untouched. (6) a binary search in `structure.rkt`
+    only if `structure-at`'s median at a 300 KB note's end is over 100 µs, as its own commit, with a test against
+    the linear walk. (7) the public style actions are timed here through `extension-budget.rkt` (R5 must not
+    rise); the engine-internal `add-view-…` handlers wait for VIEW-API. (8) **not accepted as written:** the
+    owner decided Enter and Tab repeat as in Word (§9 step 4). Done-when gains "Repeat and a replayed recording
+    behave as today for Enter, Tab and Shift+Tab". Likely by recording a region key as a key step that replay and
+    Repeat resolve again at the caret, in `record-actions.rkt` (then in Owns) with `input.rkt` and `route-key`; if
+    it needs `command.rkt` (CONTEXT's) or changes recordings beyond region keys, the piece stops and the lead puts
+    the choice to the owner.
+  - **Owns:** `buffer.rkt`, `input.rkt`, `text-engine/view.rkt` (the click and hover paths and the registry),
+    `buffer-api.rkt` (the decoration style), `api.rkt` (`bind-key!`/`unbind-key!` `#:region`), `md-lists.rkt`,
+    `md-tables.rkt` and `modes.rkt` (as above), `text-engine/document.rkt` (`route-key`'s line),
+    `text-engine/structure.rkt` (only per answer 6), `record-actions.rkt` (only per answer 8),
+    `md-engine-inline.rkt` and `md-engine-folds.rkt` (the handler registrations only), `docs/REGION-KEYMAP-DESIGN.md`,
+    `docs/EXTENSION-API-BACKLOG.md` (the open asks), `tests/region-keymap-test.rkt` (new) and the tests named
+    above plus `text-engine-f0b-core-test`, `text-engine-f0-view-test`. Not `command.rkt`, `editor.rkt`,
+    `frame.rkt` (CONTEXT), `commands.rkt` (batch 2), `ui/context-menu.rkt`.
+  - **Tests:** the new test (a key bound on a range from an extension, seen only there; two extensions'
+    Command-click handlers both run; unloading one leaves the other's handler and keys; a raising handler is
+    skipped; a slow style action is named), every list, table, Markdown-command, keymap, input, view (F0 to F3),
+    Repeat, Record Actions, workflow, Docling, Scribble, docx and table-view test, `extension-api`,
+    `launch-extensions`, the four lints and `command-prompt-lint`. Cost: the note's §3 measurements, before and
+    after, in the As-built note.
+  - **Done when:** the tests pass with no LOG; all six fall-throughs are gone from `md-lists.rkt`; Repeat and
+    replay as today for Enter, Tab and Shift+Tab; R2 15, R3 58, R4 12, R5 not raised; the As-built note in
+    REGIONS' row of §4 lists every change a person sees and what no test drove in the running app.
