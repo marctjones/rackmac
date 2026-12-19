@@ -8,9 +8,13 @@
 ;; No editor.rkt here: modes.rkt requires this module, and editor.rkt requires modes.rkt. The
 ;; command, the status segment and the per-document memory's hooks are in md-view-commands.rkt.
 (require racket/class
-         "hook.rkt" "settings.rkt" "library/recents.rkt"
+         "hook.rkt" "settings.rkt"
          ;; a note in the engine: its view is a field of its state (md-engine-styles.rkt)
-         "text-engine/md-engine-view.rkt" (only-in "text-engine/note-view.rkt" state-note-view)
+         "text-engine/md-engine-view.rkt"
+         ;; the core's view registries: the setter Templates calls, the hook, and "view for this path" (the
+         ;; Library's recents answers it; with the Library left out nothing is remembered)
+         (only-in "text-engine/note-view.rkt" state-note-view register-note-view-setter!
+                  remembered-note-view remember-note-view!)
          (only-in "buffer.rkt" large-file-threshold))
 (provide markdown-view set-markdown-view! markdown-view-label
          enable-markdown-view-memory! remember-markdown-view!
@@ -25,21 +29,20 @@
   #:choices '((formatted . "Formatted") (source . "Markdown Source"))
   #:doc "How Markdown notes open: formatted like a page, or as plain Markdown source.")
 
-;; ---- per-document memory (recents.rktd) -----------------------------------------------------
+;; ---- per-document memory ("view for this path", text-engine/note-view.rkt) --------------------
 ;; Off until the app turns it on (app.rkt), like recent-files tracking, so tests that open notes
-;; never read or write the real recents store.
+;; never read or write the real recents store. The memory itself is whoever registered it (the Library's
+;; recents.rktd, library/recents.rkt).
 (define memory? #f)
 (define (enable-markdown-view-memory! [on? #t]) (set! memory? (and on? #t)))
 
 (define (remembered-view b)
   (define p (and memory? (send b get-path)))
-  (define e (and p (find-recent p)))
-  (define v (and e (recent-entry-view e)))
-  (and (memq v views) v))
+  (and p (remembered-note-view p)))
 
 (define (remember-markdown-view! b)
   (define p (and memory? (send b get-path)))
-  (when p (set-recent-view! p (markdown-view b))))
+  (when p (remember-note-view! p (markdown-view b))))
 
 ;; ---- the view -------------------------------------------------------------------------------
 
@@ -82,4 +85,8 @@
   (when (and d (not (eq? view (markdown-view b))) (set-engine-markdown-view! d view))
     (send b local-set! 'markdown-view view)
     (remember-markdown-view! b)
-    (run-hook 'markdown-view-changed b)))
+    (run-hook 'markdown-view-changed b)     ; Markdown's own listeners (headings.rkt)
+    (run-hook 'note-view-changed b)))       ; the core's (frame.rkt: the status bar, the toolbar)
+
+;; Templates and other features switch a note's view through the core (set-buffer-note-view!), without this module.
+(register-note-view-setter! 'markdown-mode set-markdown-view!)

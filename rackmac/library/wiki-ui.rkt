@@ -4,12 +4,13 @@
 ;; two notes share the name, and offering to create the note when none does. The matching is
 ;; wiki.rkt's (the Library index); the questions are parameters, so tests answer them.
 ;;
-;; md-links-open.rkt hands wiki targets to `follow-wiki!`; requiring that module loads this one, so
-;; the typing hook below is installed wherever links are.
+;; Following joins the core's link openers (text-engine/link-openers.rkt), which md-links-open.rkt asks
+;; first on ⌘-click: `follow-wiki!` answers every "[[...]]" target. Markdown requires nothing here.
 (require racket/class "../buffer-api.rkt"
          racket/gui/base racket/list racket/string racket/path racket/file
          "wiki.rkt" "index.rkt" "folders.rkt" "new-note.rkt"
-         "../editor.rkt" "../hook.rkt" "../picker.rkt" "../owner.rkt" "../md-links.rkt")
+         "../editor.rkt" "../hook.rkt" "../picker.rkt" "../owner.rkt" "../md-links.rkt"
+         (only-in "../text-engine/link-openers.rkt" register-link-opener!))
 (provide follow-wiki! offer-wiki-completions! choose-wiki-note choose-wiki-completion
          confirm-create-wiki-note)
 
@@ -58,6 +59,10 @@
      (define-values (kind where) (resolve-link (string-append "[[" name "]]") (send b get-path)))
      (if (eq? kind 'note) (open-note! where) (offer-to-create! b name))])
   #t)
+
+;; ⌘-click on a "[[...]]" target (md-links-open.rkt asks the core's openers first).
+(register-link-opener! 'library-wiki
+  (lambda (b target) (and (regexp-match? #rx"^\\[\\[" target) (follow-wiki! b target))))
 
 (define (offer-to-create! b name)
   (define here (let ([p (send b get-path)]) (and p (let-values ([(base n d?) (split-path p)]) (and (path? base) base)))))

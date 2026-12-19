@@ -9,7 +9,12 @@
 ;; `enable-recent-tracking!` is called (app.rkt does this at startup) so merely requiring this
 ;; module -- as every test that exercises it must -- never touches the real user's disk.
 (require racket/class racket/list racket/path
-         "../hook.rkt" "../platform.rkt" "../store.rkt" "../buffer-caret.rkt")
+         "../hook.rkt" "../platform.rkt" "../store.rkt" "../buffer-caret.rkt"
+         (only-in "../text-engine/note-view.rkt" register-note-view-memory!)
+         ;; STAND-IN (ENGINE-CUT 6): wiki links ([[ completion, following [[Title]]) were loaded by md-links-open.rkt,
+         ;; which no longer requires the Library; app.rkt requires this module, so this loads them until the
+         ;; Library has an entry module (or app.rkt names wiki-ui.rkt itself). Not a dependency of the recents store.
+         (only-in "wiki-ui.rkt"))
 (provide (struct-out recent-entry) recent-entry-name
          recent-files-cap recents-file-path
          recent-entries find-recent reload-recents!
@@ -103,6 +108,12 @@
     (set! entries (for/list ([e (in-list entries)])
                     (if (equal? (recent-entry-path e) p) (struct-copy recent-entry e [view view]) e)))
     (save!)))
+
+;; "view for this path" (text-engine/note-view.rkt): a note's Formatted / Source view is kept with its entry
+;; (#269). Registering reads and writes nothing: md-view.rkt asks only once the app enabled its memory.
+(register-note-view-memory!
+ #:ref (lambda (path) (define e (find-recent path)) (and e (recent-entry-view e)))
+ #:set set-recent-view!)
 
 (define (clear-recent-files!)
   (ensure-loaded!)

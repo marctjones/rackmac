@@ -89,6 +89,49 @@ pass (`status-bar-test` stalled once under `--jobs 3` at load 14, 7 s alone).
   plain B 5.534, A' 5.581, B−A −0.035 ms, spread 0.111; formatted B 12.5, A' 12.7, B−A −0.131 ms, spread 0.279.
   Both no slower.
 
+## Commit 6: Markdown's cross edges go through core registries (part 2; built before commit 5)
+
+Built before commit 5 (the Fable re-plan's order: the Library lane waits on it). Word's Bold/Italic/Strike/Link went to
+the Document kinds lane and is not here.
+
+- **Link openers** (`text-engine/link-openers.rkt`, new, engine, no GUI): `register-link-opener! name open
+  #:priority`, `unregister-link-opener!`, `link-opener-names`, `open-link-by-openers b target`. Owner undo; a name
+  registered again replaces the old one and the undo restores it. `md-links-open.rkt` asks the openers first and opens
+  the link itself when none answers; it no longer requires `library/wiki-ui.rkt`. `wiki-ui.rkt` registers
+  `'library-wiki` (every `[[...]]` target, by the Library's titles). With the Library left out, `[[Title]]` opens a
+  note of that name beside this one (`md-links.rkt`'s `resolve-link`, as before for a note outside the Library).
+- **A tab's view** (`text-engine/note-view.rkt`): `set-buffer-note-view! b view` goes through the setter its mode
+  registered (`register-note-view-setter!`; Markdown's is `md-view.rkt`'s `set-markdown-view!`), #f for a mode with
+  none. `templates.rkt` calls it and no longer requires `md-view.rkt`.
+- **"View for this path"** (`note-view.rkt`): `register-note-view-memory! #:ref #:set`, `remembered-note-view path`,
+  `remember-note-view! path view`. `library/recents.rkt` registers its entries' view; `md-view.rkt` asks and tells it
+  (still gated by `enable-markdown-view-memory!`, which `app.rkt` calls) and no longer requires `library/recents.rkt`.
+  Both ask and tell, not a hook alone: the view is written on a switch and on a note's first save (`md-view-commands`'
+  `remember-on-save`), and read at open.
+- **Hook `note-view-changed`** (core; `hook-names.rkt` gains one line; `markdown-view-changed` kept for
+  `headings.rkt`): run once per switch beside `markdown-view-changed`, by `md-view.rkt`'s `set-markdown-view!` and by
+  `document.rkt`'s `set-active-view!` (a pane taking focus in another view). `frame.rkt`'s four listeners (status bar,
+  toolbar, menus) listen to it.
+- **The status segment** `'markdown-view` moved from `status-defaults.rkt` to `md-view-commands.rkt` (Markdown's).
+  Segments draw in the order they were added, so `status.rkt`'s `add-status-segment!` gained `#:after name`: the
+  segment sits right after its anchor once both are there, whichever loaded first. Markdown's is `#:after 'language`
+  (as before: after the Language, before the zoom). `status-defaults.rkt` requires no Markdown module.
+- **Docling:** no `md-engine-styles` require left (only two comments name it). Nothing to do.
+- **Layer lint:** two allow-list entries gone with their edges (`md-links-open.rkt -> library/wiki-ui.rkt`,
+  `md-view.rkt -> library/recents.rkt`).
+- **Stand-in:** nothing else in `app.rkt`'s closure loaded `library/wiki-ui.rkt` (the `[[` picker and wiki
+  following). Until the Library has an entry module, `library/recents.rkt` (which `app.rkt` requires) requires it,
+  marked STAND-IN. Moving it to `app.rkt` or the Library's entry module is one line.
+- Tests: new `tests/note-view-registries-test.rkt` (7 cases: closure of `md-view`/`md-links-open`/`md-view-commands`
+  has no `library/` module; Templates and status-defaults require no Markdown view module; openers by priority,
+  replace and undo, none answering; the setter per mode; the memory; `#:after`). `tests/layer-lint-test.rkt`: the two
+  entries above deleted.
+- Ran: `sweep --affected --list` of the 12 changed sources (177) ∪ the Markdown set ∪ the five lints ∪ seam-test (195
+  files), then the status-segment tests again after `#:after`. All pass but timing: `md-view-test` failed on the
+  segment order (fixed by `#:after`); `repeat-test`'s <1 µs check fails on both trees at this load (A/B, 3 paired
+  rounds at load ~40: main 2.30/2.34/2.15 µs, branch 2.80/2.41/2.11: no slower within noise); `command-context-test`
+  failed once under load, passes alone; `outline-engines-test` timed out at 240 s in the sweep, passes alone (224 s).
+
 ## Notes for the reviewers and the next commits
 
 - **Fable rule 1 (edit-group code):** commit 3 generalized `end-group-now!`'s Find-only carry to every mark kind (the
