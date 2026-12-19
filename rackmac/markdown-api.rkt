@@ -8,8 +8,8 @@
 ;; format edits, heading keywords, links and front matter. It is a library, not a feature: the code stays in
 ;; rackmac-markdown/ and in md-doc.rkt, md-links.rkt and md-heading-state.rkt, and this module only RE-EXPORTS.
 ;; Nothing is defined here but two wrappers (`edit`, `run`) that give a constructor a contract. eval.rkt lists
-;; it as public and attaches the app's own instance to every extension (a second copy would make `document?` reject
-;; the documents the app's engine parsed), and it refuses an extension that requires rackmac-markdown/ directly.
+;; it as public and attaches the app's own instance to every extension (one instance of the door), and it refuses an
+;; extension that requires rackmac-markdown/ directly: the contracted door stays the only way in.
 ;;
 ;; Every export is exactly one of:
 ;;  * a function under a contract (`contract-out` here, or already so in rackmac-markdown/main.rkt and re-exported

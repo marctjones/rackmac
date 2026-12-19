@@ -44,18 +44,21 @@
 (define (missing rel) (filter (lambda (n) (not (or (hash-ref exported n #f) (hash-ref left-out n #f)))) (wanted rel)))
 
 (test-case "every identifier md-engine-inline takes from markdown-lib.rkt and md-links.rkt is exported (the done-when)"
-  ;; MD-1 moves this file to ext/markdown-inline.rkt; the check then reads that one
-  (define rel (if (file-exists? (build-path root "rackmac" "text-engine" "md-engine-inline.rkt"))
-                  "rackmac/text-engine/md-engine-inline.rkt"
-                  "rackmac/ext/markdown-inline.rkt"))
-  (define ids (wanted rel))
-  (check-true (>= (length ids) 37) (format "md-engine-inline takes ~a identifiers from the library and md-links.rkt" (length ids)))
-  (check-not-false (member 'link-target-at ids))
-  (check-equal? (missing rel) '()))
+  ;; MD-1 moves this file to ext/markdown-inline.rkt, which takes the same names from markdown-api.rkt: the check then
+  ;; has nothing left to say about the old sources, and MD-1 retires it (its job is done when no feature module
+  ;; takes the library by a private path)
+  (define rel "rackmac/text-engine/md-engine-inline.rkt")
+  (cond
+    [(file-exists? (build-path root "rackmac" "text-engine" "md-engine-inline.rkt"))
+     (define ids (wanted rel))
+     (check-true (>= (length ids) 37) (format "md-engine-inline takes ~a identifiers from the library and md-links.rkt" (length ids)))
+     (check-not-false (member 'link-target-at ids))
+     (check-equal? (missing rel) '())]
+    [else (printf "markdown-api-test: md-engine-inline.rkt has moved (MD-1); this check is retired\n")]))
 
 (test-case "everything the Markdown feature modules take from the library's five sources is exported, or left out on purpose"
+  ;; MD-1, MD-2 and MD-3 move these modules into ext/, one by one, so the list shrinks; each one still here is checked
   (define mods (filter (lambda (m) (regexp-match? #rx"/(md-|lang-markdown)" m)) (feature-modules)))
-  (check-true (>= (length mods) 12) "the Markdown feature modules were found")
   (for ([m (in-list mods)])
     (check-equal? (missing m) '() m)))
 

@@ -193,7 +193,7 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
   `front-matter-field` and `front-matter-field-edit` for a field of a note's front matter (`ext/matters.rkt` reads
   and sets `matter:` with them). Its functions are under contracts; the node readers are plain struct accessors, kept
   bare because a view calls them hundreds of thousands of times over a long note. Requiring `rackmac-markdown/`
-  itself is refused (it would load a second copy of the parser): use this module.
+  itself is refused: this module is the way in.
 - **Quiet modules.** Module-level values are not printed (plain `#lang racket/base` would print them).
 - **Plain Racket works too.** `#lang racket/base` with `(require rackmac/api)` is loaded the same way;
   `#lang rackmac` adds the conveniences above.
