@@ -65,17 +65,25 @@ built-in in its registry.
 
 ## Rules 4–7 in the loader (steps 5–7)
 
-- **A core module instantiated on an extension's first use** is loaded with no `current-extension` and under the
-  app's custodian, so what it registers and starts is the app's and survives the extension's unload (advisor's
-  review; `share-from-app!`).
+- **A core module instantiated on an extension's first use** is loaded with no `current-extension`, under the
+  app's custodian and with the app's own resolver (`app-resolver`), so what it registers and starts is the app's and
+  survives the extension's unload. **Part 2 found this broken until `ee92937`:** `share-from-app!` asked the app to
+  declare a *resolved* name, which declares nothing and answers `#f`, so a module the app had not loaded was loaded
+  again as the extension's (`annotation-panel.rkt`: 5 commands, 2 hooks, a key, a panel counted as the extension's).
+  Part 1's test used `rackmac/editor`, already loaded. It now goes by module path; ext-loader-test's first-use test
+  picks, when it runs, a core module nobody has declared that defines a command at its top level.
 - **Rule 4:** the resolver refuses another extension's module unless it is `api.rkt`. It takes that `api.rkt` from
   the owner's namespace and records the requirer as a dependent. While the owner is not loaded it raises
-  `exn:needs-extension` (wrong order, failed, or left out). The lint checks the same edges. Not built: the lint's
-  priority check (that a depended-on built-in has the lower `load-order`) belongs with `migration-test`'s F7 in
-  step 8. No built-in has an `api.rkt` yet, so the dependents test fakes the edge with `add-dependent!`. **Rule 4's success path has never
-  run, in a checkout or the bundle:** it needs a throwaway pair (`ext/a/api.rkt`, `ext/b` requiring it) checked as
-  gate-probe was (it loads; the wrong order is refused; `-a` leaves `b` out; reloading `a` brings `b` back), in the
-  bundle too, before lane B relies on it.
+  `exn:needs-extension` (wrong order, failed, or left out). The lint checks the same edges. The lint's priority
+  check (a depended-on built-in has the lower `load-order`) is `migration-test`'s F7. **Proved in part 2
+  (`ee92937`, a throwaway pair `ext/rule4-a/{main,api}.rkt` and `ext/rule4-b/main.rkt`, deleted in the next
+  commit)**, in a checkout and in Rackmac.app (bundle smoke ok; the built app with `RACKMAC_BUILTINS=-rule4-a` ok):
+  it loads, `api.rkt`'s registrations are the owner's, the dependent alone is refused ("needs the extension
+  rule4-a"), `reload-extension! "rule4-a"` brings both back with a new `api.rkt` instance, and `-rule4-a` leaves
+  `rule4-b` out without recording it as failed (`left-out-builtin-extensions`). Two bugs were on the way: the
+  resolver answered the owner's own require of its `api.rkt` by calling `share-from-extension!` again, forever; and
+  in the bundle an `api.rkt` the owner's `main.rkt` does not import was unknown in the owner's namespace (now
+  declared with the entry's import walk). **An owner's `main.rkt` need not import its `api.rkt`.**
 - **Order at launch:** `main` loads the built-ins, runs `launch-enable`, then the nine enables, then makes the frame,
   then `launch-documents! #:launch-points? #t`: `launch-before-extensions`, shortcuts and toolbar files, `load-init!`
   (the person's files), the named files, `launch-documents-opened` (args), recover, restore session, skip start

@@ -146,41 +146,6 @@
                                                 (if (= 1 (length folders)) "" "s")
                                                 (if (null? folders) "" (string-append ": " (string-join folders ", ")))))]))
 
-;; THROWAWAY (GATE part 2, step 1): rule 4's success path with ext/rule4-a (api.rkt, not imported by its main.rkt)
-;; and ext/rule4-b (requires it). Deleted with the pair.
-(define (check-rule4)
-  (define w (builtins-wanted))
-  (define (names l) (map extension-name l))
-  (with-handlers ([exn:fail? (lambda (e) (list "rule4" #f (exn-message e)))])
-    (cond
-      [(and (pair? w) (member "rule4-a" (cdr w)))
-       (cond [(builtin "rule4-b") (list "rule4" #f "rule4-b loaded with rule4-a left out")]
-             [(assoc "rule4-b" (failed-builtin-extensions)) (list "rule4" #f "rule4-b recorded as failed, not left out")]
-             [else (list "rule4" #t "rule4-a left out, and rule4-b with it (not recorded as failed)")])]
-      [(not (and (builtin "rule4-a") (builtin "rule4-b")))
-       (list "rule4" #f (format "the pair did not load: ~a" (last-activity)))]
-      [else
-       (define a (builtin "rule4-a"))
-       (define deps (names (extension-dependents a)))
-       (define a-commands (hash-ref (extension-counts a) 'command 0))
-       (define token (extension-ref "rule4-b" 'token))
-       (define again (names (reload-extension! "rule4-a")))
-       (define token2 (extension-ref "rule4-b" 'token))
-       (unload-extension/dependents! (builtin "rule4-a"))
-       (define alone (load-builtin-extensions! #:only '("rule4-b")))
-       (define refusal (assoc "rule4-b" (failed-builtin-extensions)))
-       (define back (names (load-builtin-extensions! #:only '("rule4-a" "rule4-b"))))
-       (cond
-         [(not (equal? deps '("rule4-b"))) (list "rule4" #f (format "rule4-a's dependents: ~s" deps))]
-         [(not (= a-commands 2)) (list "rule4" #f (format "rule4-a registered ~a commands, not 2 (api.rkt's is its)" a-commands))]
-         [(not (equal? again '("rule4-a" "rule4-b"))) (list "rule4" #f (format "reload-extension! gave ~s" again))]
-         [(eq? token token2) (list "rule4" #f "after the reload rule4-b still holds the old api.rkt instance")]
-         [(pair? alone) (list "rule4" #f "rule4-b loaded without rule4-a")]
-         [(not (and refusal (regexp-match? #rx"needs the extension rule4-a" (cadr refusal))))
-          (list "rule4" #f (format "rule4-b alone was not refused for rule4-a: ~s" refusal))]
-         [(not (equal? back '("rule4-a" "rule4-b"))) (list "rule4" #f (format "loading the pair again gave ~s" back))]
-         [else (list "rule4" #t "rule4-b loaded on rule4-a's api.rkt (a's instance), was refused alone, came back with a reload of rule4-a")])])))
-
 ;; pandoc by absolute path (a double-clicked app has no shell PATH).
 (define (check-pandoc)
   (define s (pandoc-status))
@@ -248,7 +213,7 @@
   (append
    (list (check-window frame) (check-files files) (check-init) (check-extensions)
          (check-pandoc) (check-markdown))
-   (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin) (check-rule4)))
+   (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
    (list (check-core-alone) (check-instances) (check-boundary))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
