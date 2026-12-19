@@ -306,11 +306,12 @@
 
 (test-case "the hover handler hears the position under the pointer and the keys held, and sets the cursor"
   (define heard '())
-  (set-view-hover-handler! (lambda (view pos mods)
+  (define h (lambda (view pos mods)
                              (set! heard (cons (cons pos mods) heard))
                              (cond [(and pos (memq 'command mods)) 'hand]
                                    [(and pos (< pos 3)) 'arrow]
                                    [else #f])))
+  (add-view-hover-handler! h)
   (define v (view-of (state-of text3)))
   (define lh (lay-line-h (send v current-layout)))
   (define xi (send v get-x-inset))
@@ -340,7 +341,7 @@
   (define m (length heard))
   (move! p 40 20)
   (check-equal? (length heard) m "only decorated views")
-  (set-view-hover-handler! #f))
+  (remove-view-hover-handler! h))
 
 (test-case "over the gutter the pointer is an arrow"
   (define v (view-of (state-of text3 (cons (+ second 2) (list 'test-disclosure 'fold)))))
@@ -348,7 +349,10 @@
   (move! v gx gy)
   (check-eq? (send v get-pointer-cursor) 'arrow)
   (move! v (+ (send v get-x-inset) 5) gy)
-  (check-eq? (send v get-pointer-cursor) 'ibeam))
+  (check-eq? (send v get-pointer-cursor) 'ibeam)
+  ;; F3's and F2's hover handlers stay added (#571), so the view polls Command while the pointer is in
+  ;; it: leave, or the poll keeps Racket from exiting
+  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1])))
 
 (test-case "a provider declared marks-only is not gathered for replaces, widgets or lines; others are, once per set"
   (define e (effect-type 'test-kinds-add))

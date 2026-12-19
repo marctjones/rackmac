@@ -297,7 +297,7 @@
   (define b (and target (view-tab view)))
   (and b (begin (run-hook 'follow-link b target) #t)))
 
-(set-view-command-click-handler! engine-follow-link!)
+(add-view-command-click-handler! engine-follow-link!)
 
 ;; Hover (md-links.rkt's link-hover-at! on text%): the status line names the link under the pointer,
 ;; once per link, and clears when the pointer leaves it; with Command held (Ctrl off the Mac) the
@@ -310,4 +310,4 @@
     (run-hook 'echo (if target (format "~a  (~a to open)" target (if (mac?) "⌘-click" "Ctrl+click")) "")))
   (and target (memq (if (mac?) 'command 'control) mods) 'hand))
 
-(set-view-hover-handler! engine-link-hover)
+(add-view-hover-handler! engine-link-hover)

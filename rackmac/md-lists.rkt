@@ -1,16 +1,23 @@
 #lang racket/base
 ;; Enter, Tab and Shift+Tab in Markdown lists (#337, docs/UI-DESIGN.md §2.2 and §2.4): Enter
 ;; continues the current bullet, number (renumbering) or checklist item, and ends the list on an
-;; empty item; Tab and Shift+Tab indent and outdent a list item. Bound ahead of the global
-;; "Enter"/"Tab"/"Shift-Tab" commands by markdown-mode's own keymap (modes.rkt binds these
-;; command NAMES, so it never needs to require this module -- see its comment), so outside a
-;; list item, and outside Markdown altogether, they fall through to the existing commands
-;; (`newline-and-indent`, `indent-or-insert`, `outdent-lines`) unchanged.
+;; empty item; Tab and Shift+Tab indent and outdent a list item.
+;;
+;; A list item's text is a region (docs/REGION-KEYMAP-DESIGN.md §4): this module provides the
+;; `list-item` region's ranges and binds Enter, Tab and Shift+Tab on it, in markdown-mode, so in
+;; a list those keys reach these commands ahead of the Language's own (`table-enter`, `table-tab`,
+;; `table-shift-tab`, which modes.rkt binds by NAME). Outside a list the Language's commands run,
+;; and fall through to the core ones (`newline-and-indent`, `indent-or-insert`, `outdent-lines`).
+;; `markdown-indent` and `markdown-outdent` apply only in list text (their #:when), so the palette
+;; dims them elsewhere; `markdown-enter` also serves Enter in Formatted headings and quotes, through
+;; `table-enter`, so it keeps its fall-through to the plain Newline.
 ;;
 ;; They read the note through rackmac/api (md-doc.rkt), so they work on a note in the text
-;; engine (G3), whose Language binds the same keys (lang-markdown-engine.rkt).
+;; engine (G3).
 (require "buffer-api.rkt" "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt"
          (only-in "md-view.rkt" markdown-view)
+         (only-in "buffer.rkt" region-keymap)
+         (only-in "keymap.rkt" keymap-bind!)
          "../rackmac-markdown/main.rkt")
 
 ;; Enter in Formatted, where a heading's `## ` and a quote's `> ` are hidden (UI-DESIGN §5.3), as a
@@ -51,6 +58,35 @@
   (define-values (edits caret) (list-enter-edits doc pos))
   (and edits #t))
 
+;; Tab's and Shift+Tab's #:when: an editable note whose selection starts in a list item's text.
+(define (markdown-list-editable?)
+  (and (markdown-text-editable?)
+       (let ([b (current-buffer)])
+         (define-values (s e) (selection-range b))
+         (in-list-item? (current-md-document b) s))))
+
+;; ---- the list-item region ----------------------------------------------------------------------
+;; The range of the list item whose text holds the caret, by list-enter-edits' rule: the innermost
+;; block is a list item, or a paragraph or heading directly in one. Not a code block, table or quote
+;; inside an item: Enter, Tab and Shift+Tab there keep their own meaning (tests/md-lists-test.rkt
+;; checks this against in-list-item? at every position of a set of notes).
+(define (list-item-range st nodes pos)
+  (define (kind n) (structure-node-kind st n))
+  (cond
+    [(null? nodes) #f]
+    [(eq? (kind (car nodes)) 'list-item) (structure-node-range st (car nodes))]
+    [(and (memq (kind (car nodes)) '(paragraph heading))
+          (pair? (cdr nodes))
+          (eq? (kind (cadr nodes)) 'list-item))
+     (structure-node-range st (cadr nodes))]
+    [else #f]))
+
+(register-region-provider! 'list-item list-item-range #:mode 'markdown-mode)
+(let ([km (region-keymap 'list-item 'markdown-mode)])
+  (keymap-bind! km "Enter" 'markdown-enter)
+  (keymap-bind! km "Tab" 'markdown-indent)
+  (keymap-bind! km "Shift-Tab" 'markdown-outdent))
+
 (define-command (markdown-enter)
   #:title "Continue List" #:aliases ("list enter" "continue list" "end list")
   #:help "Continue the current list item; on an empty item, end the list."
@@ -72,38 +108,26 @@
 
 (define-command (markdown-indent)
   #:title "Indent List Item" #:aliases ("indent list item" "demote list item")
-  #:help "Indent the selected list items one level, or the editor's normal Tab elsewhere."
-  #:when markdown-text-editable?
-  (define b (current-buffer))
-  (cond
-    [(not (markdown-text? b)) (run-command 'indent-or-insert)]
-    [else
-     (define-values (s e) (selection-range b))
-     (define doc (current-md-document b))
-     (cond
-       [(in-list-item? doc s)
-        (define edits (indent-list-edits doc s e))
-        (when (pair? edits)
-          (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
-          (apply-md-edits! b edits)
-          (set-buffer-selection! ns ne b))]
-       [else (run-command 'indent-or-insert)])]))
+  #:help "Indent the selected list items one level."
+  #:when markdown-list-editable?
+  (shift-list-items! indent-list-edits))
 
 (define-command (markdown-outdent)
   #:title "Outdent List Item" #:aliases ("outdent list item" "promote list item")
-  #:help "Outdent the selected list items one level, or the editor's normal Shift+Tab elsewhere."
-  #:when markdown-text-editable?
+  #:help "Outdent the selected list items one level."
+  #:when markdown-list-editable?
+  (shift-list-items! outdent-list-edits))
+
+;; Indent or outdent the list items the selection touches; nothing outside list text (run by name
+;; there, as a recording replayed elsewhere does, it leaves the note as it is).
+(define (shift-list-items! list-edits)
   (define b (current-buffer))
-  (cond
-    [(not (markdown-text? b)) (run-command 'outdent-lines)]
-    [else
-     (define-values (s e) (selection-range b))
-     (define doc (current-md-document b))
-     (cond
-       [(in-list-item? doc s)
-        (define edits (outdent-list-edits doc s e))
-        (when (pair? edits)
-          (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
-          (apply-md-edits! b edits)
-          (set-buffer-selection! ns ne b))]
-       [else (run-command 'outdent-lines)])]))
+  (when (markdown-text? b)
+    (define-values (s e) (selection-range b))
+    (define doc (current-md-document b))
+    (when (in-list-item? doc s)
+      (define edits (list-edits doc s e))
+      (when (pair? edits)
+        (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
+        (apply-md-edits! b edits)
+        (set-buffer-selection! ns ne b)))))

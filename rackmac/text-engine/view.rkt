@@ -38,13 +38,15 @@
          (only-in "spell-marks.rkt" spell-marks-extension)
          (only-in "live-docs.rkt" register-live-doc!)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
+         (only-in "../owner.rkt" register-undo!)
          "../text-lib.rkt")
 (provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
          open-state string->state
          text-view% view-font view-context-handler set-view-context-handler!
          paint-state-pages!   ; Print and Export as PDF (G1)
-         view-command-click-handler set-view-command-click-handler!
-         view-hover-handler set-view-hover-handler!   ; F0b, for F3's links and checkboxes
+         ;; F0b, for F3's links and checkboxes; several, each undone with its extension (#571, REGIONS)
+         add-view-command-click-handler! remove-view-command-click-handler!
+         add-view-hover-handler! remove-view-hover-handler!
          view-clipboard-writer view-clipboard-reader view-clipboard-owner word-boundary
          view-delete-planner set-view-delete-planner! view-copy-filter view-paste-filter view-copied!
          set-view-clipboard-filters!
@@ -138,21 +140,48 @@
 (define context-handler #f)
 (define (view-context-handler) context-handler)
 (define (set-view-context-handler! f) (set! context-handler f))
-;; What a Command-click does in a decorated view (F3's links: md-engine-inline.rkt sets it): (view
-;; pos) -> boolean, #t when it took the click (the caret then stays); #f, or a handler that
-;; returns #f, and the click places the caret as any click does. Set once, at load.
-(define command-click-handler #f)
-(define (view-command-click-handler) command-click-handler)
-(define (set-view-command-click-handler! f) (set! command-click-handler f))
+;; What a Command-click does in a decorated view (F3's links: md-engine-inline.rkt adds one): (view
+;; pos) -> boolean, #t when it took the click (the caret then stays). Several may be added (#571): a
+;; Command-click asks the actions of the ranges under it first (an extension's decoration style,
+;; rackmac/api: `region-actions` below), innermost first, then these in the order they were added,
+;; until one takes the click; when none does, the click places the caret as any click does.
+;; Each add records an owner.rkt undo, so a handler goes with the extension that added it.
+(define command-click-handlers '())
 ;; F0b: what the pointer is over in a decorated view (F3: a link's target in the status line, a
 ;; pointing hand over a link while Command is held, an arrow over a checkbox): (view pos mods) ->
 ;; a cursor, 'hand, 'arrow or 'ibeam, or #f for the I-beam. pos is the position under the pointer,
 ;; or #f when it left the view; mods, the modifier keys held, a list of 'command 'control 'shift
 ;; 'option. Called on mouse motion (not while dragging a selection), when the pointer leaves, and
-;; when a modifier key is pressed or released with the pointer still. Set once, at load.
-(define hover-handler #f)
-(define (view-hover-handler) hover-handler)
-(define (set-view-hover-handler! f) (set! hover-handler f))
+;; when a modifier key is pressed or released with the pointer still. Every handler is called (each
+;; may act: F2's fold triangle, F3's status line), the ranges' own hover actions first, then these
+;; in the order added; the first cursor that is not #f wins (#571).
+(define hover-handlers '())
+(define-syntax-rule (define-handler-list add! remove! var kind)
+  (begin
+    (define (add! f)
+      (set! var (append var (list f)))
+      (register-undo! kind (lambda () (remove! f))))
+    (define (remove! f) (set! var (remq f var)) (void))))
+(define-handler-list add-view-command-click-handler! remove-view-command-click-handler! command-click-handlers 'view-command-click)
+(define-handler-list add-view-hover-handler! remove-view-hover-handler! hover-handlers 'view-hover)
+;; Calls a handler; one that raises is logged and counts as declining, so the others still run.
+(define (call-handler who f . args)
+  (with-handlers ([exn:fail? (lambda (e) (log-error "rackmac view: a ~a handler failed: ~a" who (exn-message e)) #f)])
+    (apply f args)))
+
+;; The actions under `key` ('click, 'command-click, 'hover) of the extension decorations holding pos
+;; in state s, innermost (shortest) range first. A range holds pos when from <= pos <= to, both ends
+;; counted, as for a region's keys (docs/REGION-KEYMAP-DESIGN.md §3). An action is the procedure
+;; buffer-api.rkt put in the decoration's style (a mark's spec): (view pos) or (view pos mods).
+(define (region-actions s pos key)
+  (define ds
+    (for/list ([d (in-list (state-decorations-in s (max 0 (sub1 pos)) (add1 pos)))]
+               #:when (and (eq? (decoration-kind d) 'mark)
+                           (<= (decoration-from d) pos (decoration-to d))
+                           (let ([sp (decoration-spec d)]) (and (hash? sp) (hash-ref sp key #f) #t))))
+      d))
+  (for/list ([d (in-list (sort ds < #:key (lambda (d) (- (decoration-to d) (decoration-from d)))))])
+    (hash-ref (decoration-spec d) key)))
 ;; The modifier keys an event (mouse or key) holds, as the hover handler gets them.
 (define (event-mods e)
   (append (if (send e get-meta-down) '(command) '()) (if (send e get-control-down) '(control) '())
@@ -1313,13 +1342,22 @@
         (set! shown-cursor sym)
         (send this set-cursor (hash-ref! cursors sym (lambda () (make-object cursor% sym))))))
     (define hover-xy #f) (define hover-mods '())
+    (define region-hovers '())   ; the hover actions of the ranges the pointer was last over
     (define (hover! xy mods)
       (set! hover-xy xy) (set! hover-mods mods)
       ;; an inactive view (a split's other pane) asks no hover handler: a handler may dispatch (a
       ;; heading's triangle), and an inactive view never does
-      (if (and xy decorated? hover-handler (not own-sel)) (start-mods-timer!) (stop-mods-timer!))
-      (define c (and decorated? hover-handler (not own-sel)
-                     (hover-handler this (and xy (position-at (car xy) (cdr xy))) mods)))
+      (define pos (and xy (not own-sel) (position-at (car xy) (cdr xy))))
+      (define regions (if pos (region-actions (shared-doc-state doc) pos 'hover) '()))
+      (define handlers (if (and decorated? (not own-sel)) hover-handlers '()))
+      ;; a range the pointer has left hears #f, as every handler does when the pointer leaves the view
+      (for ([f (in-list region-hovers)] #:unless (memq f regions)) (call-handler "hover" f this #f mods))
+      (set! region-hovers regions)
+      (if (and xy (or (pair? regions) (pair? handlers))) (start-mods-timer!) (stop-mods-timer!))
+      ;; every one is called; the first cursor wins
+      (define c (for/fold ([c #f]) ([f (in-list (append regions handlers))])
+                  (define r (call-handler "hover" f this pos mods))
+                  (or c r)))
       (define-values (gsp gpos) (if xy (gutter-at (car xy) (cdr xy)) (values #f #f)))
       (show-cursor! (cond [(memq c '(hand arrow ibeam)) c] [gsp 'arrow] [else 'ibeam])))
     ;; Cocoa reports no key event when Command alone is pressed or released (racket/gui's
@@ -1392,6 +1430,17 @@
       (define k (gutter-kind-of sp))
       (define s (shared-doc-state doc))
       (dispatch-click-result! s (and k (gutter-kind-click k) ((gutter-kind-click k) sp pos s))))
+    ;; A Command-click at p: the ranges' actions there, innermost first, then (in a decorated view)
+    ;; the handlers added, until one takes it. #t if one did.
+    (define/public (command-click! p)
+      (for/or ([f (in-list (append (region-actions (shared-doc-state doc) p 'command-click)
+                                   (if decorated? command-click-handlers '())))])
+        (and (call-handler "Command-click" f this p) #t)))
+    ;; A plain click at p on ranges whose style takes clicks: their actions, innermost first, until one
+    ;; takes it. #t if one did (the caret then stays).
+    (define/public (region-click! p)
+      (for/or ([f (in-list (region-actions (shared-doc-state doc) p 'click))])
+        (and (call-handler "click" f this p) #t)))
     ;; A click result (view-kinds.rkt) made on state s, dispatched: #t if it was one.
     (define (dispatch-click-result! s result)
       (define tr (click-result->transaction s result (main-range)))
@@ -1462,7 +1511,9 @@
             (set! drag-anchor #f)]
            [(and hit (not (send e get-shift-down)) (click-replace! hit))
             (set! drag-anchor #f)]
-           [(and decorated? command-click-handler (command-down? e) (command-click-handler this p))
+           [(and (command-down? e) (command-click! p))
+            (set! drag-anchor #f)]
+           [(and (not (send e get-shift-down)) (region-click! p))
             (set! drag-anchor #f)]
            [(and (send e get-shift-down) (eq? drag-unit 'char))
             (set! drag-anchor (sel-range-anchor (main-range)))

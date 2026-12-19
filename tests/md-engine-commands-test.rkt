@@ -163,14 +163,15 @@
   (check-false (modified? b)))
 
 (test-case "lists: Tab and Shift+Tab outside a list keep Insert Indent and Outdent Lines"
-  (define b (note "plain"))
-  (sel! b 0)
-  (run-command 'markdown-indent)
-  (check-equal? (text b) "  plain")
-  (define b2 (note "  plain"))
-  (sel! b2 2)
-  (run-command 'markdown-outdent)
-  (check-equal? (text b2) "plain"))
+  (parameterize ([current-platform 'mac])
+    (define b (note "plain"))
+    (sel! b 0)
+    (key! b (kev #\tab))
+    (check-equal? (text b) "  plain")
+    (define b2 (note "  plain"))
+    (sel! b2 2)
+    (key! b2 (kev #\tab #:shift #t))
+    (check-equal? (text b2) "plain")))
 
 (test-case "lists: Enter and Tab dispatch through the engine Language's keymap"
   (parameterize ([current-platform 'mac])
@@ -339,12 +340,13 @@
 
 (test-case "tables: outside a table, Tab/Enter fall through to the list commands; the rest are dimmed"
   (define b (note "- one\n- two"))
-  (sel! b 5)
-  (run-command 'table-enter)
-  (check-equal? (text b) "- one\n- \n- two")
-  (sel! b 8)
-  (run-command 'table-tab)
-  (check-equal? (text b) "- one\n  - \n- two")
+  (parameterize ([current-platform 'mac])
+    (sel! b 5)
+    (key! b (kev #\return))
+    (check-equal? (text b) "- one\n- \n- two")
+    (sel! b 8)
+    (key! b (kev #\tab))                ; in a list item: the list-item region's Tab
+    (check-equal? (text b) "- one\n  - \n- two"))
   (define b1 (note "plain"))
   (sel! b1 0)
   (run-command 'table-tab)

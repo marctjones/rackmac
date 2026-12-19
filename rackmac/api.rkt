@@ -9,7 +9,7 @@
          (only-in "document-kind.rkt" active-kind)
          (only-in "document-view.rkt" document-view<%> [attach-document! core:attach-document!]
                   [detach-document! core:detach-document!] [buffer-document core:buffer-document])
-         (only-in "buffer.rkt" buffer%)
+         (only-in "buffer.rkt" buffer% region-keymap region-keymap-ref)
          "basic-document.rkt"
          (only-in "hook-names.rkt" hook-names hook-description hook-public?)
          "library/index-api.rkt"
@@ -88,6 +88,11 @@
          structure-heading-to structure-heading-text
          structure-provider? make-structure-provider register-structure-provider! structure-provider-for
          paragraph-structure-provider markdown-structure-provider
+         ;; regions (buffer-api.rkt; docs/REGION-KEYMAP-DESIGN.md): behaviour on ranges of text. A region is a
+         ;; name; its ranges come from a provider asked at the caret from the tab's structure, or from a
+         ;; decoration set whose style names it (decoration-style #:region, with #:click, #:command-click
+         ;; and #:hover). Keys bind to it with bind-key! #:region. Contracts are in buffer-api.rkt.
+         register-region-provider! buffer-regions-at
          ;; document providers (PLATFORM-DESIGN §10.3): a Language's codec attaches a document to a tab,
          ;; whose view frame.rkt shows in the editor's place. The interfaces state all core sends (#560:
          ;; the edit sequences, can-do-edit-operation? and document-outline included); a provider starts
@@ -213,16 +218,29 @@
 
 ;; (bind-key! "Mod-Shift-i" 'insert-date)                    ; everywhere
 ;; (bind-key! "Mod-b" 'my-command #:mode 'racket-mode)       ; only in one mode
+;; (bind-key! "Enter" 'my-command #:region 'clause)          ; only with the caret in a range of region
+;;                                                           ; 'clause (with #:mode, only in that Language's tabs)
 ;; bind-key! and setting-set! are macros over the functions below (definition-site.rkt): a call
 ;; records where it was written, so the Settings dialog and Keyboard Shortcuts can say "Set by
 ;; init.rkt, line 12"; used as a value (map, apply) each is still the plain function. A value code
 ;; sets holds for the session (init.rkt sets it again at each launch) and shows read-only in the
 ;; dialog; setting-save! is for a script that means to change the settings file itself.
-(define (bind-key!* seq cmd #:mode [mode-name #f] #:site [site #f])
-  (keymap-bind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq cmd)
-  (record-code-site! 'binding (cons seq mode-name) site)
-  ;; the same site by the keys parsed, so "Mod-b" and "Cmd-b" find it (rackmac/shortcuts-file.rkt)
-  (record-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name) site))
+;; A right-click in a range whose decoration style has #:menu shows its commands (buffer-api.rkt), through
+;; the context menu's providers (#351), as spelling's suggestions do.
+(add-context-provider! region-menu-groups)
+
+(define (bind-key!* seq cmd #:mode [mode-name #f] #:region [region #f] #:site [site #f])
+  (unless (or (not region) (symbol? region)) (raise-argument-error 'bind-key! "(or/c symbol? #f)" region))
+  (cond
+    [region
+     ;; a region's keys (buffer.rkt): the shortcuts file and its dialog do not list them yet
+     (keymap-bind! (region-keymap region mode-name) seq cmd)
+     (record-code-site! 'region-binding (list seq mode-name region) site)]
+    [else
+     (keymap-bind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq cmd)
+     (record-code-site! 'binding (cons seq mode-name) site)
+     ;; the same site by the keys parsed, so "Mod-b" and "Cmd-b" find it (rackmac/shortcuts-file.rkt)
+     (record-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name) site)]))
 (define-site-alias bind-key! bind-key!*)
 
 
@@ -261,7 +279,14 @@
 (define (record-code-site! kind name site #:then [then void])
   (define old (set-site! kind name (or site (extension-site))))
   (register-undo! 'site (lambda () (restore-site! kind name old) (then))))
-(define (unbind-key! seq #:mode [mode-name #f])
+(define (unbind-key! seq #:mode [mode-name #f] #:region [region #f])
+  (cond
+    [region
+     (define km (region-keymap-ref region mode-name))
+     (when km (keymap-unbind! km seq))
+     (clear-code-site! 'region-binding (list seq mode-name region))]
+    [else (unbind-key!/keymap seq mode-name)]))
+(define (unbind-key!/keymap seq mode-name)
   (keymap-unbind! (if mode-name (mode-user-keymap mode-name) global-keymap) seq)
   ;; the key no longer says "Set by init.rkt"; unloading the extension puts the sites back
   (clear-code-site! 'binding (cons seq mode-name))
