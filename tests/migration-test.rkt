@@ -26,9 +26,9 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules          109  ; modules the map moves that are still outside ext/ (target 0)
+  (hash 'F1-modules          103  ; modules the map moves that are still outside ext/ (target 0)
         'F2-requires           7  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          54  ; app.rkt's requires of modules the map moves (target 0)
+        'F3-requires          52  ; app.rkt's requires of modules the map moves (target 0)
         'F3-launch-calls      14  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
         'F8-modules          141  ; modules outside ext/ named in core-modules (target: at most 135); base v2: + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + inline-format.rkt (Document kinds lane)

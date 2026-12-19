@@ -130,3 +130,21 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
   Bold must survive that extension's unload. Test then: Markdown and Word loaded, unload `markdown`, Bold still
   applies in a `.docx`. Fallback if needed: one require of `inline-format.rkt` in `app.rkt` (lead fp2 allows it;
   say which was used).
+
+## tables (moved; branch `fp/doc-kinds-restack`)
+
+- **Cut:** none left (the empty cut commit was dropped; see "tables (cut …, empty)" above).
+- **Move (generated, `3eb44c9`):**
+  `racket tools/move-feature.rkt --priority 40 tables lang-table.rkt paste-table.rkt table-codec.rkt table-document.rkt table-view.rkt table/csv-structure.rkt`
+  6 files into `ext/tables/`, paths rewritten in 20 files (`tools/csv-structure-bench.rkt` included: the tool now
+  covers `tools/`), `app.rkt`'s two requires deleted, `main.rkt` at load-order 40. Step 6 (old-path check) crashed on
+  a `"/main.rkt"` string literal (known; GATE part 2 fixing); checked by hand: only comments, the extension map's
+  names and `platform-lint-test`'s string name the old paths.
+- **Hand commit:** `platform-lint-test`'s `table-view` entry -> `rackmac/ext/tables/table-view.rkt`;
+  `migration-test` F1 109 -> 103, F3-requires 54 -> 52. `main.rkt` unchanged (no lazy file, no launch function).
+- **F5/F6:** pass with `tables` among the built-ins (migration-test's F5/F6 cases). Rule 6: 0.
+- **Base issue (not this lane's):** `migration-test`'s F8 case fails on `bfe5f0f` itself: `extension-map.rkt` still
+  lists the deleted `lang-engines.rkt`, and F8-lines measure 23,827 on the base against 23,539 recorded. Sent to
+  lead fp2.
+- **Bundle smoke after `tables` (risk 1, second proof, ffi `table-view.rkt`):** not run yet; see the hand-over.
+- **Live check:** open a `.csv` in `Rackmac.app` (no smoke-check registry in this base).
