@@ -285,7 +285,7 @@
   (for ([name '("scribble-common.js" "manual-racket.js" "figure.js")])
     (define h (bytes->hex-string (sha256-bytes (file->bytes (standard-script name)))))
     (check-equal? (hash-ref reviewed-scripts h #f) name
-                  (format "~a has changed (sha256 ~a): review it and update reviewed-scripts in rackmac/preview-sanitize.rkt" name h))))
+                  (format "~a has changed (sha256 ~a): review it and update reviewed-scripts in rackmac/ext/publishing/preview-sanitize.rkt" name h))))
 
 ;; ---- the folder --------------------------------------------------------------------------------
 
