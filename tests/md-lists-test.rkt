@@ -15,6 +15,7 @@
                   set-buffer-selection! buffer-selection-start buffer-regions-at)
          (only-in "../rackmac/input.rkt" dispatch-key-event)
          (only-in "../rackmac/record-actions.rkt" last-recording replay-step! repeat-step step-command)
+         (only-in "../rackmac/buffer.rkt" call-with-region-key)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define f (make-main-frame))
@@ -274,3 +275,25 @@
     (run-command 'repeat)
     (check-equal? (text b) "- a\n  - b\n  - c\n\n  plain"
                   "on the list's first item: nothing to indent under, as before")))
+
+(test-case "only the command a region's key started is kept as the key"
+  (define b (note "- one\n  - two"))
+  (sel! b 12)
+  ;; as if a nested event loop ran another command while Tab's was running
+  (check-equal? (record (lambda ()
+                          (call-with-region-key (cons "Tab" 'markdown-indent)
+                                                (lambda () (run-command 'markdown-outdent)))))
+                '(markdown-outdent)))
+
+;; Before regions the step was table-tab, which does not apply outside Markdown, so F4 in a code tab
+;; said so; the key step is Tab, which applies there, so F4 indents the code line as Tab would.
+(test-case "Repeat after Tab in a list, in a code tab: Tab's own meaning there"
+  (parameterize ([current-platform 'mac])
+    (define b (note "- a\n- b"))
+    (sel! b 7)
+    (frame-key! b (kev #\tab))
+    (define r (new-buffer! "repeat.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
+    (set-current-buffer! r)
+    (sel! r 0)
+    (run-command 'repeat)
+    (check-equal? (text r) "  (+ 1 2)")))

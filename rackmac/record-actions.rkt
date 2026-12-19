@@ -61,7 +61,7 @@
 ;; recording, if one is on, and is kept for Repeat if the document moved).
 (require racket/class "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt" "document-view.rkt"
          (only-in "keymap.rkt" parse-key key->string)
-         (only-in "buffer.rkt" region-key))
+         (only-in "buffer.rkt" region-key call-with-region-key))
 (provide recording? recording-steps last-recording
          step-command step-values step-extends-selection? replay-step!
          exclude-from-recording! excluded-from-recording?
@@ -105,7 +105,7 @@
     [(key-step? s)
      (define name (key-step-command s))
      (if name
-         (parameterize ([region-key (cadr s)]) (run-command name))
+         (call-with-region-key (cons (cadr s) name) (lambda () (run-command name)))
          (message "~a does nothing here" (key-step-label s)))]
     [else
      (parameterize ([extending-selection? (step-extends-selection? s)])
@@ -139,7 +139,8 @@
   (and (not (excluded-from-recording? name))
        (let*-values ([(base) (if (null? asked) name (list* 'run name asked))]
                      [(step) (cond
-                               [(and (region-key) (null? asked) (not (extending-selection?))) (list 'key (region-key))]
+                               [(and (region-key) (eq? (cdr (region-key)) name) (null? asked) (not (extending-selection?)))
+                                (list 'key (car (region-key)))]
                                [(extending-selection?) (list 'extend-selection base)]
                                [else base])]
                      [(this) session]

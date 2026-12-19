@@ -6,7 +6,7 @@
          (only-in "command.rkt" find-command command-enabled? run-command/safe)
          (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
-         region-keymap region-keymap-ref set-regions-at-caret! region-key
+         region-keymap region-keymap-ref set-regions-at-caret! region-key call-with-region-key
          claimed-engine-language/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
@@ -57,10 +57,20 @@
 ;; reads the tab's text and structure, installs it; until then, and for a tab that is not text, none.
 (define regions-at-caret (lambda (tab) '()))
 (define (set-regions-at-caret! f) (set! regions-at-caret f))
-;; While a command a region's key started runs: that key, as text ("Tab"); otherwise #f. Record Actions
+;; While a command a region's key started runs: (cons key command), the key as text ("Tab") and the
+;; command it started, so only that command, not one a nested event loop starts, is kept as the key;
+;; otherwise #f. Record Actions
 ;; and Repeat keep such a command as the key (record-actions.rkt), so a replay resolves it again at the
 ;; caret: in a list Tab indents the item, elsewhere it does what Tab does there, as before regions.
-(define region-key (make-parameter #f))
+;; A plain variable, set around the command and restored after (not a parameter: the recorder reads it on
+;; every command, within repeat-test's 1 µs).
+(define current-region-key #f)
+(define (region-key) current-region-key)
+(define (call-with-region-key v thunk)
+  (define old current-region-key)
+  (dynamic-wind (lambda () (set! current-region-key v))
+                thunk
+                (lambda () (set! current-region-key old))))
 ;; A key as text parse-key reads back on any platform ("Shift-Tab", "Cmd-K"): key->string is for display
 ;; (⇧⇥ on the Mac).
 (define (key->spec k)
@@ -139,18 +149,17 @@
           (values name #t)
           (let-values ([(kind name) (lookup-key (get-keymaps) (list k))])
             (values (and (eq? kind 'command) name) #f))))
-    ;; The key k, as text, when a region's keymap binds it here to name; else #f.
+    ;; region-key's value for key k running name: when a region's keymap binds k here to name; else #f.
     (define/public (region-key-for k name)
       (define-values (bound region?) (key-binding k))
-      (and region? (eq? bound name) (key->spec k)))
+      (and region? (eq? bound name) (cons (key->spec k) name)))
     ;; Runs name, the command key k is bound to, as a key does: not when its #:when says it does not
-    ;; apply (#398); under region-key when a region gave the binding. The engine's key path
+    ;; apply (#398); with region-key set when a region gave the binding. The engine's key path
     ;; (text-engine/document.rkt's route-key) calls it.
     (define/public (run-key-command name k)
       (define c (find-command name))
       (when (and c (command-enabled? c))
-        (parameterize ([region-key (region-key-for k name)])
-          (run-command/safe name))))
+        (call-with-region-key (region-key-for k name) (lambda () (run-command/safe name)))))
     (define (region-layer)
       (if (zero? (hash-count region-keymaps))
           '()
