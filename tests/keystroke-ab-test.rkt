@@ -9,11 +9,13 @@
 
 (test-case "the spread is A against A again, with a floor of 2% of A"
   (define-values (ma mb ma2 spread raw) (summarize '(10 10 10) '(10.5 10.5 10.5) '(10.4 10.4 10.4)))
-  (check-equal? (list ma mb ma2) '(10 10.5 10.4))
+  (check-equal? (list ma mb ma2) '(10.4 10.5 10.4) "A is A and A' pooled (the median of six)")
   (check-= raw 0.4 1e-9)
   (check-= spread 0.4 1e-9 "the A/A difference when it is above the floor")
   (define-values (_a _b _c spread2 raw2) (summarize '(10 10 10) '(10 10 10) '(10.01 10.01 10.01)))
-  (check-= spread2 0.2 1e-9 "the floor, 2% of 10")
+  (check-= spread2 0.2002 1e-9 "the floor, 2% of the pooled baseline")
+  (let-values ([(_a _b _c s _r) (summarize '(10 10 10) '(10 10 10) '(10.01 10.01 10.01) #:floor 0.05)])
+    (check-= s 0.5005 1e-9 "launch's floor is 5%"))
   (check-= raw2 0.01 1e-9))
 
 (test-case "B is no slower than A beyond the spread, or it is not"

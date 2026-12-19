@@ -16,9 +16,9 @@
 ;;
 ;; The rounds alternate, so both trees meet the same load: each round runs A, B and A again (A'), starting
 ;; with a different one of the three each round. A measurement is the median of K keystrokes (default 40,
-;; after 5 not counted); a side's figure is the median of its rounds. The A/A spread is |median A - median A'|:
+;; after 5 not counted); a side's figure is the median of its rounds, A's being A and A' pooled. The A/A spread is |median A - median A'|:
 ;; the same tree measured twice, so the noise the comparison has to beat. Verdict: B is "no slower than A beyond
-;; the A/A spread" when median B - median A is at most the spread (or 2% of A, whichever is larger: a lucky
+;; the A/A spread" when median B - median A is at most the spread (or 2% of A, 5% for launch, whichever is larger: a lucky
 ;; spread near zero is not a gate). Exit 0 for that verdict, 1 for the other, 2 when a tree does not support the mode.
 (require racket/list racket/string racket/port racket/file racket/system racket/runtime-path racket/cmdline)
 
@@ -28,11 +28,14 @@
 
 (define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
 
-;; (values medA medB medA' spread-used raw-spread) from the three lists of round figures
-(define (summarize as bs a2s)
-  (define ma (median as)) (define mb (median bs)) (define ma2 (median a2s))
-  (define raw (abs (- ma ma2)))
-  (values ma mb ma2 (max raw (* 0.02 ma)) raw))
+;; (values baseline medB medA' spread-used raw-spread): the baseline is A and A' pooled (twice the rounds
+;; for the side B is held to), the raw spread is |median A - median A'|, and the spread used is that or
+;; `floor` (a fraction of the baseline: 2% for a keystroke, 5% for a launch, which the machine moves more),
+;; whichever is larger, so a lucky near-zero spread is not a gate.
+(define (summarize as bs a2s #:floor [floor 0.02])
+  (define ma (median (append as a2s))) (define mb (median bs)) (define ma2 (median a2s))
+  (define raw (abs (- (median as) ma2)))
+  (values ma mb ma2 (max raw (* floor ma)) raw))
 
 ;; 'ok when B is no slower than A beyond the spread
 (define (verdict-for ma mb spread) (if (<= (- mb ma) spread) 'ok 'slower))
@@ -125,12 +128,13 @@
      (printf "mode ~a: not supported on this tree (~a: ~a)\n" label (car unsupported) (cadr unsupported))
      (exit 2)]
     [else
-     (define-values (ma mb ma2 spread raw) (summarize (hash-ref results 'A) (hash-ref results 'B) (hash-ref results 'A2)))
+     (define-values (ma mb ma2 spread raw) (summarize (hash-ref results 'A) (hash-ref results 'B) (hash-ref results 'A2)
+                                                           #:floor (if (eq? mode 'launch) 0.05 0.02)))
      (define verdict (verdict-for ma mb spread))
      (define unit (if (eq? mode 'launch) "ms per launch" "ms per keystroke"))
      (printf "mode ~a, ~a rounds~a, ~a\n" label rounds (if (eq? mode 'launch) "" (format " of ~a keystrokes" keys)) unit)
-     (printf "A  ~a\nB  ~a\nA' ~a  (A again)\n" (fmt ma) (fmt mb) (fmt ma2))
-     (printf "A/A spread ~a (raw ~a; floor 2% of A = ~a)\nB - A      ~a\n" (fmt spread) (fmt raw) (fmt (* 0.02 ma)) (fmt (- mb ma)))
+     (printf "A  ~a  (A and A' pooled)\nB  ~a\nA' ~a  (A again, alone)\n" (fmt ma) (fmt mb) (fmt ma2))
+     (printf "A/A spread ~a (raw ~a; floor ~a% of A)\nB - A      ~a\n" (fmt spread) (fmt raw) (if (eq? mode 'launch) 5 2) (fmt (- mb ma)))
      (printf "load average before ~a, after ~a\n" load-before (load-average))
      (printf "verdict: ~a\n" (if (eq? verdict 'ok)
                                  "B no slower than A beyond the A/A spread"
