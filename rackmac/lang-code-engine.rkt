@@ -30,12 +30,11 @@
 (require racket/class racket/gui/base
          syntax-color/racket-lexer
          "mode.rkt" "hook.rkt" "lang-plain-text.rkt"
-         (only-in "services-api.rkt" [register-engine-language! register-engine-language/undo!]
-                  [register-backup-restorer! register-backup-restorer/undo!])
+         (only-in "backup-restorers.rkt" register-backup-restorer!)
          (only-in "highlight.rkt" racket-token-key)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
-                  (only-in "modes.rkt" code-keymap)                ; racket-mode is defined there too
+         (only-in "modes.rkt" code-keymap)                ; racket-mode is defined there too
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          "code/colors.rkt" "code/colorers.rkt" "code/worker.rkt"
@@ -58,9 +57,9 @@
 ;; (current-extension is still its), so it is forgotten when that Language goes.
 (define (adopt! name)
   (hash-set! code-languages name #t)
-  (register-engine-language/undo! name #:kind 'code)
+  (register-engine-language! name #:kind 'code)
   (register-tab-engine! name name new-tab!)
-  (register-backup-restorer/undo! name restore!))
+  (register-backup-restorer! name restore!))
 
 ;; A file (or a generated tab, with no path) of a code Language opens in the engine, in its own Language.
 ;; One with no colorer (an extension's that registers none) opens there too, uncolored, and says so once

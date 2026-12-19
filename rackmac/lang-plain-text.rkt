@@ -15,16 +15,14 @@
          "mode.rkt" "hook.rkt" "fileio.rkt" "editor.rkt" "document-view.rkt"
          (only-in "ui/layout.rkt" prose-measure)
          (only-in "buffer.rkt" set-plain-text-claimer! old-name?)
-         (only-in "recovery.rkt" register-backup-restorer!)
-         "text-engine/document.rkt"
-         (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!))
-;; The engine holds no editor (tools/layers.rkt): what it asks of the app it asks through two callbacks, set once
-;; here, the Activity log's `message` (document.rkt) and the tabs, `all-buffers` (md-engine-inline.rkt, to
-;; find the tab of a view). It is set here because this is the first module that has both editor.rkt and the
-;; engine: editor.rkt loads lang-engines.rkt lazily, by a runtime module path (so it cannot require the engine),
-;; and this module loads before the first tab. Tests that load the engine alone keep the defaults (log, no tabs).
+         (only-in "backup-restorers.rkt" register-backup-restorer!)
+         (only-in "owner.rkt" register-undo!)
+         "text-engine/document.rkt")
+;; The engine holds no editor (tools/layers.rkt): what it asks of the app it asks through callbacks. The Activity
+;; log's `message` (document.rkt) is set here, because this is the first module that has both editor.rkt and the
+;; engine: editor.rkt loads this module lazily, by a runtime module path (so it cannot require the engine), before
+;; it makes the first tab. Tests that load the engine alone keep the default (the log).
 (set-engine-message! message)
-(set-all-buffers! all-buffers)
 
 (provide text-mode-name engine-load! engine-save engine-restore! engine-new-tab!
          register-engine-language! unregister-engine-language! engine-mode-name? move-into-engine!)
@@ -38,10 +36,13 @@
 ;; below), as the Language's own new-tab! finishes a document it makes (Markdown's Formatted or Source).
 (define engine-modes (make-hasheq (list (cons text-mode-name 'plain-text))))
 (define entered-procs (make-hasheq))
+;; Registered while an extension loads, it is undone when the extension unloads (register-undo! is a no-op outside a
+;; load, so the app's own Languages stay).
 (define (register-engine-language! name #:kind [kind 'plain-text] #:entered [entered #f])
   (hash-set! engine-modes name kind)
-  (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name)))
-;; An extension's Language going away (services-api's wrapper records this as its undo). text-mode is the root and stays.
+  (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name))
+  (register-undo! 'engine-language (lambda () (unregister-engine-language! name))))
+;; An extension's Language going away. text-mode is the root and stays.
 (define (unregister-engine-language! name)
   (unless (eq? name text-mode-name)
     (hash-remove! engine-modes name)

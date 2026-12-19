@@ -11,8 +11,6 @@
 ;;
 ;;  * platform: `mac?`, `windows?`, `config-dir`, `current-platform`
 ;;  * errors and commands: `report-error!`, `run-command/safe`
-;;  * Languages (ENGINE-LANGUAGE-lite): `register-engine-language!`, `register-backup-restorer!` (each undone when the
-;;    extension unloads), `engine-mode-name?`
 ;;  * modes: `mode-chain`, `mode-name`, `mode-display-name`, `find-mode`, `mode-for-path`
 ;;  * file bytes: `decode-file`, `decode-text`, `encode-text`, `safe-write-bytes!`
 ;;  * tabs: `find-buffer-by-path`, `no-document-open?`, `current-document`, `visible-buffers`, `messages-buffer?`,
@@ -42,23 +40,11 @@
          (only-in "buffer-caret.rkt" buffer-text)
          (only-in "document-kind.rkt" document-open? editable-document? markdown-note? docx-document? table-document?)
          (only-in "store.rkt" store-ref store-set!)
-         (only-in "lang-plain-text.rkt" [register-engine-language! base:register-engine-language!]
-                  unregister-engine-language! engine-mode-name?)
-         (only-in "recovery.rkt" [register-backup-restorer! base:register-backup-restorer!] unregister-backup-restorer!)
          (only-in "owner.rkt" extension? extension-name make-extension unload-extension! current-extension
                   register-undo!))
 
 (define nat exact-nonnegative-integer?)
 (define path/c (or/c path? path-string?))
-
-;; The two registries a Language needs, each recording its unregister as an undo under the extension loading
-;; (register-undo! is a no-op outside a load, so the app's own Languages are never undone).
-(define (register-engine-language! name #:kind [kind 'plain-text] #:entered [entered #f])
-  (base:register-engine-language! name #:kind kind #:entered entered)
-  (register-undo! 'engine-language (lambda () (unregister-engine-language! name))))
-(define (register-backup-restorer! mode restore)
-  (base:register-backup-restorer! mode restore)
-  (register-undo! 'backup-restorer (lambda () (unregister-backup-restorer! mode))))
 
 (provide
  ;; ---- bare: struct predicates and accessors, and parameters (values) ---------------------------------------
@@ -67,9 +53,6 @@
   [mac? (-> boolean?)]
   [windows? (-> boolean?)]
   [config-dir (-> path?)]
-  [register-backup-restorer! (-> symbol? (-> object? string? symbol? string? exact-nonnegative-integer? any) any)]
-  [register-engine-language! (->* (symbol?) (#:kind symbol? #:entered (or/c (-> object? any) #f)) any)]
-  [engine-mode-name? (-> any/c boolean?)]
   [report-error! (-> any/c any/c any)]
   [run-command/safe (->* (symbol?) #:rest list? any)]
   [mode-display-name (-> symbol? string?)]

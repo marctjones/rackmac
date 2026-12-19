@@ -14,6 +14,7 @@
 ;; The process has its own throwaway RACKMAC_HOME (isolated-home.rkt, required before any
 ;; rackmac module, so even settings read at load time never see ~/.config/rackmac).
 (require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/list racket/path
          "timing.rkt"

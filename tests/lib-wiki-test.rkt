@@ -3,6 +3,7 @@
 ;; notes asks), what `[[` offers, how a link reads after export, and the typing and ⌘-click paths
 ;; through a note, with the questions answered by parameters.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/library/index.rkt" "../rackmac/library/wiki.rkt" "../rackmac/library/wiki-ui.rkt"
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"

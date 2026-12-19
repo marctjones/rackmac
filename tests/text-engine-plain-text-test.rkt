@@ -8,6 +8,7 @@
 ;; a sideways scroll when unwrapped, a light or dark change) is driven through its handlers, never by a
 ;; keystroke to the window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
          racket/runtime-path

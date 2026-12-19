@@ -5,6 +5,7 @@
 ;; typing or Undo after it turns Repeat off; a command picked in the palette is the step, not the palette.
 ;; Notes in a hidden window (record-actions.rkt's header says what Repeat repeats and what it does not).
 (require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")   ; second: Save writes a file, and settings must not be the person's
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"

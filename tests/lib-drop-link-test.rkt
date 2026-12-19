@@ -3,7 +3,7 @@
 ;; relative link, an image is left to #354, anything not a Markdown note falls through to opening,
 ;; and the insert is one undo step. Driven through the drop handler with a temporary Library.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/buffer-api.rkt" insert-text text-engine-buffer? set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
