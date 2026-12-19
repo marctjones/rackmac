@@ -10,9 +10,9 @@
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/tools-menu.rkt"
-         "../rackmac/md-view-commands.rkt" "../rackmac/pdf-export.rkt" "../rackmac/spell.rkt"
+         "../rackmac/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/spell.rkt"
          "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
-         "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/lang-scribble.rkt"
+         "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
          "../rackmac/lang-docling.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          racket/runtime-path)
@@ -21,9 +21,9 @@
 ;; take in the feature commands too.
 (define-runtime-path library-sidebar "../rackmac/library/sidebar.rkt")
 (define-runtime-path feature-templates "../rackmac/templates.rkt")     ; #353
-(define-runtime-path feature-preview "../rackmac/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
-(define-runtime-path feature-pollen "../rackmac/lang-pollen.rkt")      ; #428
-(define-runtime-path feature-pollen-server "../rackmac/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
+(define-runtime-path feature-preview "../rackmac/ext/publishing/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
+(define-runtime-path feature-pollen "../rackmac/ext/publishing/lang-pollen.rkt")      ; #428
+(define-runtime-path feature-pollen-server "../rackmac/ext/publishing/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
 (define-runtime-path feature-status "../rackmac/status-defaults.rkt")    ; Tools > Word Count
 (define-runtime-path feature-comments "../rackmac/annotation-panel.rkt")  ; Shared foundations item 6
 (define-runtime-path feature-table "../rackmac/lang-table.rkt")          ; the Table menu

@@ -26,13 +26,13 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules          105  ; modules the map moves that are still outside ext/ (target 0)
-        'F2-requires           7  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          50  ; app.rkt's requires of modules the map moves (target 0)
+  (hash 'F1-modules           94  ; modules the map moves that are still outside ext/ (target 0)
+        'F2-requires           5  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
+        'F3-requires          43  ; app.rkt's requires of modules the map moves (target 0)
         'F3-launch-calls      13  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
-        'F8-modules          140  ; modules outside ext/ named in core-modules (target: at most 135); base v3: GATE's 139 + link-openers
-        'F8-lines          23929  ; their lines (target: at most 23,000); base v3, measured below
+        'F8-modules          142  ; modules outside ext/ named in core-modules (target: at most 135); train 2026-12-19, measured: base v3 (GATE p2 ce94b15) + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + the Library lane's two approved core modules, smoke-registry.rkt and quick-open.rkt (lead fp2)
+        'F8-lines          24018  ; their lines (target: at most 23,000); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.

@@ -34,13 +34,13 @@
 ;; Pollen to color it. The coloring here is a plain scan of the text, in the style of
 ;; rackmac/lang-scribble.rkt, and is a pure function so it is tested without a window.
 (require racket/class
-         "mode.rkt" "command.rkt" "editor.rkt" "owner.rkt"
+         "../../mode.rkt" "../../command.rkt" "../../editor.rkt" "../../owner.rkt"
          "pollen-detect.rkt"
-         (only-in "buffer-api.rkt" set-buffer-text!)
-         (only-in "code/colorers.rkt" register-code-colorer! whole-text-colorer)
+         (only-in "../../buffer-api.rkt" set-buffer-text!)
+         (only-in "../../code/colorers.rkt" register-code-colorer! whole-text-colorer)
          ;; loaded first, so Pollen's engine Language is made as Pollen's is registered, under Pollen's
          ;; bookkeeping (below), and goes when it goes
-         (only-in "lang-code-engine.rkt"))
+         (only-in "../../lang-code-engine.rkt"))
 (provide pollen-spans pollen-lang-line-rx pollen-file-globs
          refresh-pollen-languages! pollen-languages-registered? pollen-note-text)
 

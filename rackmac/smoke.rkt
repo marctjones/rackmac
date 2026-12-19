@@ -9,7 +9,7 @@
 ;; Run it with a throwaway RACKMAC_HOME: the Getting Started check writes that note into the
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string racket/file
-         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
+         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt"
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
@@ -62,11 +62,15 @@
 (define (builtin name)
   (findf (lambda (e) (equal? (extension-name e) name)) (loaded-extensions)))
 (define (registered e) (if e (for/sum ([n (in-hash-values (extension-counts e))]) n) 0))
+(define (wanted-builtin-names)                           ; RACKMAC_BUILTINS's choice, less their dependents
+  (define w (builtins-wanted))
+  (if (eq? w 'none)
+      '()
+      (filter (lambda (n) (not (or (and (pair? w) (member n (cdr w)))
+                                   (assoc n (left-out-builtin-extensions)))))   ; F5: dependents go too
+              (builtin-extension-names))))
 (define (check-builtins)
-  (define names (let ([w (builtins-wanted)])
-                  (filter (lambda (n) (not (or (and (pair? w) (member n (cdr w)))
-                                               (assoc n (left-out-builtin-extensions)))))   ; F5: dependents go too
-                          (builtin-extension-names))))
+  (define names (wanted-builtin-names))
   (define (unloaded) (filter (lambda (n) (zero? (registered (builtin n)))) names))
   (with-handlers ([exn:fail? (lambda (e) (list "builtins" #f (exn-message e)))])
     (define missing (unloaded))
@@ -166,14 +170,17 @@
   (delete-directory/files dir #:must-exist? #f)
   result)
 
-;; pandoc by absolute path (a double-clicked app has no shell PATH).
-(define (check-pandoc)
-  (define s (pandoc-status))
-  (case (car s)
-    [(ok) (list "pandoc" (absolute-path? (cadr s))
-                (format "~a (version ~a)" (cadr s) (string-join (map number->string (caddr s)) ".")))]
-    [(too-old) (list "pandoc" #f (format "~a is too old" (cadr s)))]
-    [else (list "pandoc" #f "not found")]))
+;; The checks features registered (smoke-registry.rkt): smoke.rkt is private, so a feature that has something a
+;; bundled app needs at runtime adds its check there. Export's pandoc.rkt adds "pandoc" (by absolute path: a
+;; double-clicked app has no shell PATH). When Export is wanted and its check is missing, that fails: a bundle
+;; where Export did not load must not pass with one line fewer. With export left out (RACKMAC_BUILTINS=-export,
+;; or none), no pandoc line is expected.
+(define (check-registered)
+  (define want-export? (and (member "export" (wanted-builtin-names)) #t))
+  (append (run-registered-smoke-checks)
+          (if (and want-export? (not (smoke-check-registered? "pandoc")))
+              (list (list "pandoc" #f "no pandoc check registered: the export extension did not load"))
+              '())))
 
 ;; The Markdown library is present and parses.
 (define (check-markdown)
@@ -243,9 +250,10 @@
   (define none? (eq? (builtins-wanted) 'none))
   (append
    (list (check-window frame) (check-files files) (check-init) (check-extensions)
-         (check-pandoc) (check-markdown))
+         (check-markdown))
    (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
    (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
+   (check-registered)
    (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
 
 ;; Prints the report to `out` and returns #t when every check passed.

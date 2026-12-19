@@ -10,8 +10,8 @@
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/hook.rkt"
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
-         "../rackmac/pollen-detect.rkt" "../rackmac/scribble-build.rkt"
-         "../rackmac/lang-pollen.rkt" "../rackmac/lang-scribble.rkt"
+         "../rackmac/ext/publishing/pollen-detect.rkt" "../rackmac/ext/publishing/scribble-build.rkt"
+         "../rackmac/ext/publishing/lang-pollen.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring
                   set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)

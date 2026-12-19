@@ -9,7 +9,7 @@
 ;; Every test's processes are gone when it ends; the last test checks with ps.
 (require rackunit racket/file racket/list racket/path racket/port racket/string racket/system
          racket/os
-         "../rackmac/scribble-build.rkt")
+         "../rackmac/ext/publishing/scribble-build.rkt")
 
 (define root (make-temporary-directory "rackmac-scribble-test-~a"))
 (define docs (build-path root "docs"))        ; the documents' folder: readable, not writable
