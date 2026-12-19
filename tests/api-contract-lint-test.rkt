@@ -89,7 +89,8 @@
   (define f (explode-path file))
   (and (>= (length f) (length d)) (equal? (take f (length d)) d)))
 
-(define-values (exports racket-class-names)
+;; The exports of the module in `api-file`, sorted, and the names of racket/class.
+(define (read-exports api-file)
   (parameterize ([current-namespace (make-base-empty-namespace)])
     (module-declared? api-file #t)   ; declare (compiled .zo) without instantiating
     (define-values (vars stxs) (module->exports api-file))
@@ -117,6 +118,7 @@
     (define-values (cv cs) (module->exports 'racket/class))
     (values es (for*/hasheq ([l (in-list (list cv cs))] [ph (in-list l)] [e (in-list (cdr ph))])
                  (values (car e) #t)))))
+(define-values (exports racket-class-names) (read-exports api-file))
 
 (define (by-name n) (for/first ([e (in-list exports)] #:when (eq? (export-name e) n)) e))
 (define (kind-count k) (count (lambda (e) (eq? (export-kind e) k)) exports))
@@ -186,3 +188,66 @@
 (test-case "everything on the list that is still exported has a reason"
   (for ([e (in-list own-bare-found)])
     (check-true (non-empty-string? (hash-ref reason-of (export-name e))) (symbol->string (export-name e)))))
+
+;; ==== the public library modules: rackmac/markdown-api (MD-LIB; docs/MARKDOWN-API-DESIGN.md §4) =========
+;; A second target, sorted by the same compiled-module method, with a RULE and no name list. Every export of
+;; the module must be (a) a function under a contract (`contract-out`, here or in the library it re-exports,
+;; which is not wrapped twice), (b) a macro, (c) a struct accessor or predicate, checked on the VALUE with
+;; `struct-accessor-procedure?` / `struct-predicate-procedure?`, or (d) one of the `extension-set` values below,
+;; each named with its reason. Anything else fails: a struct CONSTRUCTOR, a bare function, a new value.
+;; Why (c) is bare: a reader such as `block-start` is called 386 000 times in one walk of a 312 KB note, and a
+;; contract wrapper costs about 35 ns a call whatever it checks (6 ms bare, 18 to 23 ms contracted: the design
+;; note's §4, 61 interleaved rounds); the struct already raises on a wrong argument. R3 (above) is `rackmac/api`'s
+;; count and does not include these. To try another public module, add it to `library-modules`.
+(define library-modules (list "../rackmac/markdown-api.rkt"))
+(define library-values
+  (hasheq 'all-extensions "a value (the extension set with every extension on), not a function"
+          'no-extensions "a value (the extension set with none on), not a function"
+          'gfm-extensions "a value (GitHub Flavored Markdown's extension set), not a function"))
+
+;; The module's value for an export: the DEFINING module's instance (a pure library file: no app, no GUI).
+(define (defined-value e)
+  (parameterize ([current-namespace (make-base-namespace)])
+    (dynamic-require (export-source-file e) (export-source-name e))))
+;; Why an export of a library module is not allowed, or #f.
+(define (library-export-problem e)
+  (case (export-kind e)
+    [(contracted macro) #f]
+    [else
+     (cond
+       [(hash-ref library-values (export-name e) #f) #f]
+       [(not (export-source-file e)) "bare, and from a primitive module"]
+       [else
+        (define v (defined-value e))
+        (cond [(struct-accessor-procedure? v) #f]
+              [(struct-predicate-procedure? v) #f]
+              [(struct-constructor-procedure? v) "a struct constructor, bare: put it under a contract"]
+              [(procedure? v) "a function with no contract"]
+              [else "a value that is not one of the extension sets"])])]))
+
+(for ([rel (in-list library-modules)])
+  (define file (simplify-path (path->complete-path (build-path (path-only api-file) rel))))
+  (define-values (es _classes) (read-exports file))
+  (define problems
+    (for*/list ([e (in-list es)] [why (in-value (library-export-problem e))] #:when why)
+      (format "~a: ~a" (export-name e) why)))
+  (define (struct-name? e)
+    (and (eq? (export-kind e) 'bare) (not (hash-ref library-values (export-name e) #f))
+         (not (library-export-problem e))))
+  (define (count-kind k) (count (lambda (e) (eq? (export-kind e) k)) es))
+  (printf "== ~a: ~a exports: ~a under a contract, ~a macros, ~a struct accessors and predicates, ~a extension-set values, ~a other ==\n"
+          (path->string (find-relative-path rackmac-dir file)) (length es) (count-kind 'contracted) (count-kind 'macro)
+          (count struct-name? es) (count (lambda (e) (hash-ref library-values (export-name e) #f)) es)
+          (length problems))
+  (test-case (format "every export of ~a is under a contract, a macro, a struct accessor or predicate, or a named value"
+                     (path->string (find-relative-path rackmac-dir file)))
+    (check-equal? problems '()))
+  (test-case (format "~a: the sorting works (canaries)" (path->string (find-relative-path rackmac-dir file)))
+    (define (kind n) (let ([e (for/first ([e (in-list es)] #:when (eq? (export-name e) n)) e)]) (and e (export-kind e))))
+    (check-eq? (kind 'parse-document) 'contracted "a library function under contract-out, re-exported as it is")
+    (check-eq? (kind 'leaf-block?) 'contracted "a library function this module wraps")
+    (check-eq? (kind 'link-target-at) 'contracted "a core function this module wraps")
+    (check-eq? (kind 'edit) 'contracted "a constructor under a contract")
+    (check-eq? (kind 'block-start) 'bare "a struct accessor, bare on purpose")
+    (check-eq? (kind 'all-extensions) 'bare "a value")
+    (check-true (> (length es) 100) "the exports were found")))

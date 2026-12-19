@@ -40,7 +40,7 @@
          source-files module-requires
          (struct-out layer) layers layer-of rank-of
          pure-header? pure-labelled pure-support
-         gui-library? checkout-file? public-module?
+         gui-library? checkout-file? public-module? door-fronted-module? door-fronted-modules
          edge-allowed? edge-rule misplaced engine-format? gui-chain violations header-text
          lib-roots)
 
@@ -239,9 +239,19 @@
   (unless labelled-cache (set! labelled-cache (pure-labelled)))
   labelled-cache)
 
-;; The modules an extension may require: the public API and the module languages.
+;; The modules an extension may require: the public API, the public library modules (markdown-api) and the module
+;; languages. A new public module is one more name here and in eval.rkt's `public-core-modules`.
 (define (public-module? rel)
-  (or (equal? rel "rackmac/api.rkt") (regexp-match? #rx"^rackmac/lang/" rel)))
+  (or (and (member rel '("rackmac/api.rkt" "rackmac/markdown-api.rkt")) #t) (regexp-match? #rx"^rackmac/lang/" rel)))
+
+;; Pure modules a public module re-exports, so the extension API already carries them: md-outline and
+;; md-table-model reach an extension through rackmac/markdown-api (MD-LIB), with the contracts on that provide.
+;; They are NOT `public-module?`: an extension still may not require them by their own path (eval.rkt refuses
+;; it), so the layer lint must not call them requirable. The backlog tool (R1) stops counting them as features
+;; to move: nothing is left to move for a module that is already a public door's content.
+;; tests/markdown-api-test.rkt holds this list to markdown-api.rkt's requires.
+(define door-fronted-modules '("rackmac/md-outline.rkt" "rackmac/md-table-model.rkt"))
+(define (door-fronted-module? rel) (and (member rel door-fronted-modules) #t))
 
 ;; ---------------------------------------------------------------------------------------------
 ;; The rule
