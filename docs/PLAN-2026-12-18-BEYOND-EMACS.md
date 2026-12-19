@@ -1731,3 +1731,28 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   Markdown module. Tests: the hide-markup edit tests, CURSORS' multi-range edit test, copy/paste with hidden markup,
   generated test commit; KEYSTROKE-AB as 3b. **Done when:** R1 for Markdown is 0 (BACKLOG's run), the row's Done when,
   and the live check after MD-3c and CURSORS (hard-parts §3.8) has its script.
+
+- **TWINS (M, Sonnet; one session, one commit per twin, one sweep; brief by lead w7c, 2026-12-19; starts from trial
+  `c11f3aa` (SERVICES reformatted `eval.rkt`'s lists one per line) when a build slot is free; merges alone).** The
+  libraries Word, Docling, Tables, Comments and Library use become public, each one re-export module on MD-LIB's mould
+  (`docs/pieces/MD-LIB.md`), so wave 9's moves (M2, M4, M7) need no private require. Libraries stay in core (not R1).
+  - **Read first:** INVENTORY's "LIBRARY TWINS" row and the table rows for Word, Docling, Tables, Comments, Library;
+    `wave9-send-survey.md` (notes folder) lines 47-80; `rackmac/markdown-api.rkt` and `services-api.rkt` (the pattern:
+    struct readers bare, functions contracted, one alphabetical line each in `eval.rkt`'s public and attached lists,
+    `layers.rkt`'s public rule and `api-contract-lint-test`'s targets).
+  - **Do, one commit each, in this order:** `annotations-api.rkt`; `table-api.rkt` (`table/model`, `ops`, `delimited`,
+    `formats`, `markdown`, `csv-structure`, `table-codec`); `docling-api.rkt` (the eight `docling/*` modules, plus a
+    public `local-remove!` for a tab: SEND-SURVEY's pair); `docx-api.rkt` (the 94 identifiers `docx-lib` gives the Word
+    feature modules); `library-api.rkt` (`folders`, `recents`, `wiki`, `search`, `index-facts`, and "a tab now points
+    at this path": `set-path!`/`set-name!` as one contracted call; exactly what Library pieces 2 and 3 import from
+    piece 1, so the three Library pieces can later run side by side). Each list is computed by `tools/api-backlog.rkt`'s
+    `uses-of` over the feature modules, not by hand; each module's header says so, and its test holds the list to the
+    backlog as `text-api-test` does.
+  - **Not:** moving any feature module; `api.rkt` (R3); `frame.rkt`, `command.rkt`, `editor.rkt`; EXT-LOADER's part of
+    `eval.rkt` (the built-in list).
+  - **Owns:** the five new modules, their tests (`tests/<twin>-test.rkt`), the four lists' lines, README's extension
+    guide (one paragraph per twin).
+  - **Tests:** the five new tests, `extension-api`, `launch-extensions`, `api-contract-lint`, `layers`, the four lints,
+    `command-prompt-lint`; each twin required together with `rackmac/api`, `text-api`, `markdown-api`, `services-api`
+    in one module with no clash (TEXT-API's three-module check).
+  - **Done when:** pass, no LOG; R1, R1w, R2 15, R3 58 unchanged; As-built in `docs/pieces/TWINS.md` with each twin's count.
