@@ -183,3 +183,20 @@
   (check-not-false (find-command 'quit) "the core's own commands stay after the extension's load")
   (clean!) (load-init!)
   (check-not-false (find-command 'quit) "and after its unload"))
+
+(test-case "a launch-point function runs as its extension: what it adds goes when the extension unloads"
+  (clean!) (unload-all-extensions!)
+  (write! "ext/late/main.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'launch-enable (lambda () (add-hook! 'elt-late (lambda (b) (set-box! b 'late)))))\n")
+  (write! "ext/bad.rkt" "#lang racket/base\n(require rackmac/hook)\n(add-hook! 'launch-enable (lambda () (error 'bad \"boom\")))\n")
+  (load-init!)
+  (run-hook 'launch-enable)                              ; as main does; tests otherwise run no launch point
+  (define b (box #f))
+  (run-hook 'elt-late b)
+  (check-equal? (unbox b) 'late "the handler ran and added its hook")
+  (check-not-false (findf (lambda (f) (equal? (car f) "bad")) (failed-launch-handlers))
+                   "a raising handler is recorded with its extension")
+  (clean!) (load-init!)                                   ; unloads late and bad
+  (define b2 (box #f))
+  (run-hook 'elt-late b2)
+  (check-false (unbox b2) "the hook the launch handler added went with its extension"))

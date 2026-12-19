@@ -114,3 +114,54 @@ F7's priority check), `api-backlog`'s rows redefined to the extension map, §4's
 `text-tools` and `clipboard-history`, and `smoke.rkt` checking `text-tools` by name. The generated test module
 (`tests/builtins.rkt` in rule 6) does not exist yet. The WIP's `tests/with-builtin-extensions.rkt` is the loader
 helper, not that module.
+
+## For the stage-2 lanes (asked by lead fp)
+
+**Launch points** (`hook-names.rkt`): `launch-enable` (the built-ins have loaded, before the window),
+`launch-before-extensions` (before the person's init.rkt and ext/), `launch-documents-opened` (args: the named
+files are open). Only `app.rkt`'s `main` runs them, in that order. A function on a launch point runs **with its own
+extension current and under its custodian** (`hook.rkt` `run-launch-entry`). So the hooks, keys, threads and timers
+an `enable-*` adds when it runs belong to the extension and go when it unloads (test: ext-loader-test, "a
+launch-point function runs as its extension"). Other hooks are unchanged: no parameterize per keystroke. **F6 tests:**
+load the extension, then `(run-hook 'launch-enable)` (or the point it uses), then unload, and compare the counts.
+
+**Failures, for Safety's banner.**
+- A built-in that fails to load is listed in `failed-builtin-extensions` (`eval.rkt`), as `(name message)`, logged
+  in Activity, and runs the hook `extension-load-failed (name message)`.
+- A launch-point function that raises is listed in `failed-launch-handlers` (`hook.rkt`), as
+  `(extension-name hook message)`, and runs `launch-handler-failed (name hook message)`.
+- Launch goes on in both cases. Neither hook is public.
+- `essential?` is already read from `load-order` and sorts essential built-ins first (`builtin-extensions.rkt`). It is
+  not yet carried into the failure record. Two ways for the Safety lane: look the name up, or add the flag to
+  `load-builtin!`'s record (one line in `eval.rkt`, which is now free to edit).
+- `RACKMAC_BUILTINS=-name` leaves out any built-in, essential or not, as asked.
+
+**The generated test module:** not written yet (step 8). Its name will be `tests/builtins.rkt` (rule 6): it requires
+every built-in's `main.rkt` statically. Don't confuse it with `tests/with-builtin-extensions.rkt` (the WIP's
+helper), which loads named built-ins through the real loader and unloads them after.
+
+**`move-feature`, as step 8 is to build it** (not written yet; this is the contract):
+
+    racket tools/move-feature.rkt <name> [--priority N] <file>[:<dest>] ...
+
+- `<file>` is relative to `rackmac/`. `<dest>` is relative to `rackmac/ext/<name>/` and defaults to the file's base
+  name, so a file keeps a subfolder by naming one: `ui/outline.rkt:ui/outline.rkt` → `ext/library/ui/outline.rkt`.
+  Two files with the same base name must each name a `<dest>`.
+- It writes `ext/<name>/main.rkt` requiring each moved file (unless one of them is `main.rkt`), with a `load-order`
+  submodule (`--priority`, default 100).
+- It deletes the moved files' lines from `app.rkt` and rewrites every require and runtime path (rule 7). It deletes
+  `rackmac/compiled/eval_rkt.*` and `app_rkt.*`: the compiled built-in list is stale otherwise.
+- It ends with the old-path grep, and is safe to run twice.
+
+**Where things go relative to rule 7's two commits:**
+
+1. **Cut (by hand), while the files are still in the core:**
+   - break the inbound and cross edges;
+   - turn the feature's `enable-*!` call in `main` into `(add-hook! 'launch-enable enable-…!)` at its module's top
+     level, and delete the direct call;
+   - do the same for the launch steps (`launch-before-extensions`, `launch-documents-opened`).
+
+   This works before the move, because the core runs the launch points too.
+2. **Move (generated):** `move-feature` does the `git mv`, writes `main.rkt` and `load-order`, and rewrites the paths.
+   Once moved, the handler's `add-hook!` runs while the extension loads, so it is recorded as the extension's and
+   runs as it.

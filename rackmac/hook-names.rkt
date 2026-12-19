@@ -46,6 +46,7 @@
     (launch-before-extensions () #t "launch: before the person's init.rkt and ext/ load (their code wins)")
     (launch-documents-opened (args) #t "launch: the files named on the command line are open (args: their paths)")
     (extension-load-failed (name message) #f "a built-in extension failed to load; launch goes on")
+    (launch-handler-failed (name hook message) #f "a launch-point function raised (name: its extension, or \"the core\"); launch goes on")
     ;; how the core's parts talk to each other
     (context-menu-changed () #f "the context menu registry changed")
     (docling-show-source-page (editor) #f "Show Source Page should follow the caret")
