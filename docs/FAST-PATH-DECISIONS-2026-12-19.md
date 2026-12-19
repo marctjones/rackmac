@@ -109,3 +109,26 @@ Read on `main` at `e6c7bc8`. The three reviews themselves went to lead w7c by me
 | §3 ENGINE-CUT: silent on who loads what the cut orphans | `document.rkt` is the only requirer of `find-marks.rkt` and `md-engine-edit.rkt` | Each feature's entry module requires its parts (`lang-markdown-engine.rkt`, `find-highlight.rkt`, `spell-engine.rkt`) |
 | §3 ENGINE-CUT: "the 116 Markdown test files unchanged" | 18 tests require `lang-engines.rkt`; about 44 more open a `.md` file and get Markdown only through `editor.rkt`'s lazy load or `document.rkt`'s requires (rough grep) | Such a test gets one explicit require of the feature's entry module. No lazy load comes back |
 | §5: "ENGINE-CUT adds two Language lines to `app.rkt`" (the lead's addition) | `app.rkt:45-46` already requires both | ENGINE-CUT does not touch `app.rkt` |
+
+## 7. Feature moves (stage 2): corrections from the lane-prompt reviews (lead fp and the Fable gate, 2026-12-19)
+
+The owner renamed the stages and lanes: stage 1 is **Core cut**, stage 2 is **Feature moves**, and stage 3 is
+**Closing** (Base and close, then the Live check). Lanes A to D are the **Writing tools**, **Library**,
+**Document kinds** and **Safety** lanes. The four lane prompts and their shared file
+(`feature-moves-*.md`) and the gate's four reviews live in the session notes, not in the repository. The changes to the
+plan:
+
+| Where the plan is wrong | What changes |
+|---|---|
+| §3 stage 2, §6: features within a lane move in the listed order, and the depended-on feature goes first | **A feature moves only when no module still outside `ext/` still requires it.** Dependents move first: a moved extension may require an unmoved feature by path (rules 1, 2(a)). The depended-on feature's cut makes its `api.rkt` where its files sit, and repoints the dependents that have already moved. Library lane: `export`, `publishing`, `templates`, then `library`. Writing tools lane: the `dirty->regions` cut, `find`, `spelling`, `markdown`, then `code-languages` (after `publishing`) |
+| §6: lanes B, C, D start from ENGINE-CUT's commit 3 | They start then, but `library`, `templates` and `word` move only after commit 6 (`md-view.rkt` → `library/recents`, `md-links-open.rkt` → `library/wiki-ui`, `templates.rkt` → `md-view`, `docx-format.rkt` → `md-format`) |
+| §4: Code → `spell-marks` is "a Language property Spelling reads" | It is one generic helper, `dirty->regions` (`code/colors.rkt:27` from `spell-marks.rkt:225`), which moves to a core text-engine module |
+| §4: Comments → `insert-date` belongs to lane C | Right, and it must land before `templates` moves (`annotation-panel.rkt:16` → `date-text.rkt`) |
+| §1: Find is 4 modules with `search.rkt` | `search.rkt` (the matcher) stays core: `library/search-ui.rkt` requires it too |
+| §1: `safety` is 6 modules | 5. `recovery-worker.rkt` is a test driver; it moves to `tests/` (it requires `no-front.rkt`, private) |
+| §2 rule 8: Word's banner is a bar-slot user | `docx-banner%` is a child of `docx-view`, not a bar above the document |
+| (new) `smoke.rkt` is private, so Export cannot register its pandoc check | A core registry of smoke checks; the default smoke fails without the pandoc check |
+| (new) `quick-open-fallback!`, `reveal-argv` in `commands.rkt` are required by Library and Templates | They move to core in the Library lane, so `base` has no dependents at Closing |
+| (new) Tests that require a feature by path and call the loader | Each breaks rule 6 when its file moves. Each lane names them and fixes them in the hand commit after the generated one |
+| (new) Launch handlers add hooks, timers and threads | They must run with their extension current, or unload leaves what they added (asked of GATE) |
+| Decision B, applied | A backup whose restorer did not load is kept and not offered that launch. The failure banner shows whenever Safety is not running in a real run |

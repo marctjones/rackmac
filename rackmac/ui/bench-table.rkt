@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The painted table for the bench (docs/TEXT-FIRST-SURFACES-DESIGN.md §6): how a panel
 ;; description's rows are drawn where a native list-box% would draw the OS's light table on the
-;; dark Library sidebar (rackmac/ui/sidebar.rkt:3-4). One renderer for the three row views: a
+;; dark Library sidebar (its painted list is rackmac/ui/bench-list.rkt). One renderer for the three row views: a
 ;; list is one column without a header, a table and a tree have headed columns, and a tree's
 ;; children are indented under their parent.
 ;;
@@ -19,7 +19,7 @@
 ;; Only the rows inside the viewport are measured for truncation and painted, so a list of
 ;; hundreds of comments or tracked changes builds nothing per row but its cells' strings.
 (require racket/class racket/gui/base racket/list racket/string racket/math
-         "tokens.rkt" "layout.rkt" "sidebar.rkt" "../panel.rkt" "../projection.rkt"
+         "tokens.rkt" "layout.rkt" "bench-list.rkt" "../panel.rkt" "../projection.rkt"
          (except-in "gfx.rkt" text-width))
 (provide fit-column-widths draw-table-cell draw-bench-table table-row-at
          table-row-height table-cell-pad

@@ -4,7 +4,7 @@
 ;; person or CI with a display; see issue "Verify real keystrokes".)
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/string racket/list racket/file
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt"
          "../rackmac/find-highlight.rkt"

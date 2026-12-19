@@ -10,10 +10,7 @@
 (require racket/class racket/string racket/path racket/gui/base
          "../command.rkt" "../editor.rkt" "../picker.rkt" "../cheatsheet.rkt"
          (only-in "../buffer-api.rkt" text-buffer? buffer-selection buffer-substring)
- racket/lazy-require)
-;; The Library's index requires, through the Library, commands.rkt, which requires this module: so it
-;; is loaded when an ask-note first asks, not when this module loads.
-(lazy-require ["../library/index-api.rkt" (library-index-notes index-note-path index-note-title)])
+         "../note-source.rkt")   ; the notes an ask-note lists: the Library registers its index there
 (provide dialog-placement command-palette-columns cheat-sheet-columns
          palette-pick cheat-sheet-pick command-site-label
          ask-in-palette argument-stage)
@@ -135,10 +132,10 @@
                  #:empty (if new? (format "Type a new ~a, then press Return." (arg-spec-prompt s)) "Nothing to choose from."))]
     [(note)
      (make-stage #:label label
-                 #:items (for/list ([n (in-list (library-index-notes))])
-                           (define p (index-note-path n))
+                 #:items (for/list ([n (in-list (note-source-notes))])
+                           (define p (car n))
                            (define dir (let-values ([(d f _) (split-path p)]) d))
-                           (list (index-note-title n) (if (path? dir) (path->string dir) "") (path->string* p)))
+                           (list (cdr n) (if (path? dir) (path->string dir) "") (path->string* p)))
                  #:columns (list "Note" "Folder") #:footer footer
                  #:no-match (lambda (q) (format "No notes match '~a'" q))
                  #:empty "There are no notes in your Library.")]

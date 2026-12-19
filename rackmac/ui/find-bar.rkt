@@ -11,18 +11,30 @@
 ;; The keyboard. Only the two fields take focus (the buttons and checkboxes are clicked, as on macOS
 ;; without Full Keyboard Access, so a click never takes the keyboard from the field), and Tab moves
 ;; between them. In a field, Return steps forward, Shift-Return back, Escape closes the row and the
-;; document gets the keyboard back (frame.rkt's hide-find-bar!). Command keys: the field's own --
+;; document gets the keyboard back (hide-find-bar!, below). Command keys: the field's own --
 ;; Select All, Copy, Cut, Paste, Undo, Redo and the Command arrows -- act on the field, because the
 ;; menu bar has no shortcuts of its own (frame.rkt) and so gui-lib hands the key to the focused
 ;; canvas (§8 says how that was settled); any other Command key the field does not use is sent to
 ;; the document's keymap, as the Library sidebar does, so Command-F, Command-G and Command-S work
 ;; from the field.
+;;
+;; Find's half of the window (fast path §3, SHELL-CUT): the bar registers itself in the window's
+;; bar list (frame.rkt's register-bar!, below the document), and Find's four commands -- Find,
+;; Find and Replace, Find Next, Find Previous -- live here with it. A list with the keyboard is
+;; searched instead (list-search.rkt, core), so Base's commands and Find's need each other not.
 (require racket/class racket/gui/base
          "../search.rkt" "../editor.rkt" "../find-highlight.rkt" "../hook.rkt"
          (only-in "../input.rkt" dispatch-key-event)
          (only-in "../document.rkt" document-supports? text-model<%>)
+         (only-in "../frame.rkt" register-bar! main-bar set-bar-shown!)
+         (only-in "../command.rkt" define-command)
+         (only-in "../document-kind.rkt" document-open? editable-document?)
+         (only-in "../projection.rkt" list-projection<%>)
+         "../list-search.rkt"
          "controls/main.rkt" "layout.rkt" "status-bar.rkt")
-(provide find-bar% find-field%)
+(provide find-bar% find-field%
+         show-find-bar! hide-find-bar! main-find-bar
+         find! replace-current! replace-all! set-find-options! ask-find-in-list)
 
 ;; The find row's field: Return and Shift-Return (step) and Escape (close) are taken in
 ;; on-subwindow-char, before the field's own keys, as the native field's were; a Command key the
@@ -340,3 +352,81 @@
     (define/public (replace-shown?) repl-shown?)
     (define/public (count-text) current-count-text)
     (define/public (match-count) (if (find-error? matches) #f (length matches)))))
+
+;; ---- the bar in the window -------------------------------------------------------------------
+;; One per window (frame.rkt builds it in each), below the document; these act on the current
+;; window's.
+
+(register-bar! 'find (lambda (parent) (new find-bar% [parent parent] [on-close (lambda () (hide-find-bar!))]))
+               #:where 'below)
+
+(define (main-find-bar) (main-bar 'find))
+
+(define (show-find-bar! [replace? #f])
+  (send (main-find-bar) show! replace?)
+  (set-bar-shown! 'find #t))
+
+(define (hide-find-bar!)
+  (define fb (main-find-bar))
+  (when fb (send fb hide!))   ; clears the highlight-all wash (#109)
+  (set-bar-shown! 'find #f)
+  (run-hook 'focus-editor))
+
+(define (find! dir #:from-start? [from-start? #f]) (send (main-find-bar) find! dir #:from-start? from-start?))
+(define (replace-current!) (send (main-find-bar) replace-current!))
+(define (replace-all!) (send (main-find-bar) replace-all!))
+
+;; Set what the find bar searches for without the UI (tests, and recorded actions later).
+(define (set-find-options! query #:replace [replacement #f] #:match-case? [case? #f]
+                            #:whole-word? [word? #f] #:regex? [regex? #f] #:in-selection? [in-selection? #f])
+  (send (main-find-bar) set-options! query replacement case? word? regex? in-selection?))
+
+;; ---- Find's commands ---------------------------------------------------------------------------
+
+;; Find in a list asks for the words (a parameter, so tests answer it).
+(define ask-find-in-list
+  (make-parameter (lambda (title) (get-text-from-user "Find" (format "Find in ~a:" title) (ui-parent) ""))))
+
+;; A document may be editable yet refuse typing (a .docx, its `typing-refusal`); Replace types, so
+;; it asks. The same test as commands.rkt's.
+(define (typing-allowed?)
+  (define doc (current-document))
+  (not (and (object-method-arity-includes? doc 'typing-refusal 0) (send doc typing-refusal))))
+
+(define-command (find)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
+  #:icon "find"
+  #:aliases ("search" "find in document")
+  #:help "Search for text in this document."
+  #:title "Find…" #:menu "Edit" #:menu-order 30 #:keys ("Mod-f")
+  (define p ((projection-in-focus)))
+  (cond [(not p) (show-find-bar! #f)]
+        [(is-a? p list-projection<%>)
+         (define q ((ask-find-in-list) (send p projection-title)))
+         (when (and q (not (string=? q "")))
+           (unless (search-list! p q) (message "No rows match \"~a\"." q)))]
+        [else (message "This list cannot be searched.")]))
+(define-command (replace)
+  #:when (lambda () (and (editable-document?) (typing-allowed?) (not ((projection-in-focus)))))
+  #:icon "replace"
+  #:aliases ("find and replace" "substitute")
+  #:help "Find text and replace it with something else."
+  #:title "Find and Replace…" #:menu "Edit" #:menu-order 31
+  #:keys/mac ("Mod-Alt-f") #:keys/windows ("Ctrl-h")
+  (show-find-bar! #t))
+(define-command (find-next)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
+  #:icon "arrow-down"
+  #:aliases ("next match" "search again")
+  #:help "Jump to the next match."
+  #:title "Find Next" #:menu "Edit" #:menu-order 32 #:keys/mac ("Mod-g") #:keys/windows ("F3")
+  (unless (find-in-list! 'forward) (find! 'forward)))
+(define-command (find-previous)
+  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
+  #:icon "arrow-up"
+  #:aliases ("previous match")
+  #:help "Jump to the previous match."
+  #:title "Find Previous" #:menu "Edit" #:menu-order 33
+  #:keys/mac ("Mod-Shift-g") #:keys/windows ("Shift-F3")
+  (unless (find-in-list! 'backward) (find! 'backward)))
+

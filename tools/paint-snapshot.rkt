@@ -12,7 +12,7 @@
 ;; Every public entry point is called the way callers outside the module call it (tests pass a
 ;; bitmap-dc%), so the same script runs against the code before and after the move.
 (require racket/class racket/gui/base racket/file racket/list file/sha1
-         "../rackmac/ui/status-bar.rkt" "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-table.rkt"
+         "../rackmac/ui/status-bar.rkt" "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/bench-table.rkt"
          "../rackmac/ui/outline.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
          "../rackmac/panel.rkt")
 
