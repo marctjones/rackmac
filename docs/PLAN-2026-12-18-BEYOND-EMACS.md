@@ -607,6 +607,27 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
        lets the click through at all; a second window (no command opens one today: `make-main-frame` is called
        only in `app.rkt`); Finder's Open With during a dialog; whether macOS paints go through the dispatcher;
        Settings' "Customize with Code" button, now a top-level command.
+   - **The first live check ran (2026-12-19, `local_dfcb1cb9…`, on `main` `5f43ed6`; report
+     `live-check-w6-w7-result.md` in the notes folder).**
+     - **CONTEXT passes.** With Go to Line's modal dialog up in `a.py`, macOS does not deliver a click on the
+       window's tab strip, and the caret went to line 12 of `a.py`. A person cannot open a second window (no File >
+       New Window). Open With during a dialog was skipped.
+     - **Not a bug:** "no line and column in a code tab". The `.py` tab showed "Plain Text", a prose Language,
+       which hides Ln/Col by design (#339). It opened as Plain Text most likely because the main checkout's compiled
+       files were stale: `raco make main.rkt` does not compile `rackmac/app.rkt` or the extensions, and `tags.rkt`
+       showed "instantiate-linklet: mismatch". **Before the next live check, compile the main checkout with the
+       sweep's full `raco make` line.**
+     - **For REGIONS (sent to its lead):** F4 after Tab in a list, then in another tab, inserted a tab character
+       there (that tab was Plain Text; possibly Word's behaviour); Indent and Outdent List Item looked lit in the
+       palette outside a list. Passed: Tab and Shift+Tab nest and un-nest; Command-click opens a link.
+     - **MD-LIB:** Set Matter works. Show Matters was inconclusive (the scratch note was unsaved and outside the
+       Library).
+     - **Still to run:** Python loaded in a code tab; Repeat's menu entry and ⌘Y; WRAP's Explain a Command; batch
+       1's commands; hover; the key's-tab check; Matters on a saved Library note; Open With during a dialog.
+   - **ARGS-SWEEP batch 2 moved to lead w7c** (`local_1bc44f13…`, 2026-12-19). Its train `0e93076` (REGIONS'
+     train plus batch 2 `d34108d`) swept 209 of 210: `workflow-test`'s mouse-drag case ("xy-of: no pixel of the
+     engine's view is over position 6") fails every run with batch 2 and passes without it. Its worker is fixing
+     it. Hand-over `wave6-lead-2-handover.md`.
    - **Follow-ups worth issues** (from the first lead's hand-over): a "Repeat Bold" title (menus have no dynamic
      titles); `DESIGN.md` still promises `define-advisable` with before, after and around (lines 159 and 391; for
      DOCS and question 8); the sidebar's target does not survive a refresh, which keeps New Folder and Rename on
