@@ -1,9 +1,19 @@
 # A command edits the tab it started in (CONTEXT, written 2026-12-19)
 
 _Piece CONTEXT of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§4 wave 8's row, §10's brief). Read on `main` at `da839df`.
-A design note before the code, for wave 6's lead to agree or change. It finishes PLAN-2026-12-13 §2.5 item 4 for
-commands, and it is the "later" TEXT-ENGINE-DESIGN §5.1 point 1 left for `call-with-current-view`. Nothing here
-changes what a person sees._
+It finishes PLAN-2026-12-13 §2.5 item 4 for commands, and it is the "later" that TEXT-ENGINE-DESIGN §5.1 point 1
+left for `call-with-current-view`. Nothing here changes what a person sees._
+
+**Decided (wave 6's lead, 2026-12-19): one setter, with the event dispatcher and the chrome hooks stepping out.**
+This replaces the brief's two setters and behaves the same for a person, as the brief's point 1 allowed ("if the
+code shows a simpler way, say so"):
+- `set-current-buffer!` and `current-buffer` keep their names and meaning. There is no focus-only setter or reader.
+- `frame.rkt` installs an `event-dispatch-handler` once, with the first window, and chains to the one before. Every
+  event it dispatches runs outside any command (`call-outside-command`). The frame's chrome hooks do the same
+  (`add-chrome-hook!`, §2).
+- A command an event starts while another waits is a top-level one of its own (the lead's yes to question 2).
+- The lead's conditions are folded in below: (a) the dispatcher's cost, §8; (b) dialogs and the palette's answers,
+  §2a; (c) this paragraph; (d) the chrome hooks named, §2; (e) the close box while a command waits on a dialog, §8.
 
 ## 0. The checks this rests on (two `racket/gui` scripts, 2026-12-19)
 
@@ -89,10 +99,49 @@ and change only the context.
   `after-command`, and a `mode-changed` or `current-buffer-changed` its body causes. Those run inside the context.
   After a focus move during the command, the frame's handlers would then draw the command's tab. So the handlers
   `make-main-frame` adds also run under `call-outside-command`, through one local helper (`add-chrome-hook!`). That
-  covers `buffers-changed`, `current-buffer-changed`, `after-command`, `mode-changed`, the status bar's, the
-  toolbar's and the banner's. After the command, the tab strip, the shown tab, the title, the banner, the status bar,
+  covers every `add-hook!` call in `make-main-frame`: 26 calls, three of them loops (lead's d).
+  - the tab strip, the start screen and the views: `buffers-changed` (3);
+  - the tab strip, the shown tab, the status bar, the banner and the toolbar's mode: `current-buffer-changed` (4);
+  - the banner: `external-change-changed`;
+  - the tab strip and the status bar: `buffer-modified-changed`;
+  - the status bar: `status-changed`, `mode-changed`, `markdown-view-changed`, `status-segments-changed`,
+    `text-changed`, `echo`;
+  - the menus: `command-registered` and `mode-changed`;
+  - the menus' shape, then the toolbar's mode (one loop each): `after-command`, `markdown-view-changed`,
+    `read-only-changed`, `window-activated`;
+  - the toolbar's lit buttons (one loop): `after-command`, `status-changed`, `buffer-modified-changed`,
+    `current-buffer-changed`, `read-only-changed`, `markdown-view-changed`, `window-activated`; also
+    `keyboard-focus-changed`;
+  - the toolbar's mode: `mode-changed`;
+  - `focus-editor`;
+  - every window's canvas, status bar and toolbar: `theme-changed` (2) and `toolbar-changed`. After the command, the tab strip, the shown tab, the title, the banner, the status bar,
   the toolbar and the menus' shape show the focus. When no focus move happened, focus and context are the same tab,
   so nothing changes.
+
+## 2a. Dialogs a command opens, and the palette's answers (lead's b)
+
+The callbacks of a dialog's controls are events, so they now step out. They read the focused tab and see no
+`current-answers`. A search of every `dialog%`, `get-file`, `put-file`, `message-box` and `get-text-from-user` in
+`rackmac/` finds no dialog callback that reads or edits the tab:
+- The palette's stages (`ui/palette.rkt`): the first stage's items are built in `fill-arguments`, inside the
+  command. A later stage's are built in `next`, from the field's key callback, so outside it. No item list reads
+  the tab: `ask-choice`'s lists are the matters, the Library's folders and the toolbar's commands, and `ask-note`'s
+  is the Library's notes. The selection (`the-selection`) is read in `fill-arguments`, inside the command.
+- The picker (`picker.rkt`), the Library's search dialog, a panel shown as a dialog (`panels.rkt`), Settings
+  (`ui/settings-dialog.rkt`) and the recovery dialog (at launch) read no tab in their callbacks. Settings' "Customize
+  with Code" button runs a command, which is now a top-level one (§1).
+- `ui/panel-view.rkt:45` sends a key to `(current-buffer)` only when its panel is not in a dialog
+  (`sends-command-keys?`).
+- The native dialogs (Open, Save, a message box) have no Racket callbacks.
+
+A modal dialog keeps the focused tab the same unless a timer or a queued callback moves it, so the focus these
+callbacks now read is the command's tab in practice.
+
+**The palette's answers.** `current-answers` is read only in `fill-arguments` (`take-answer!`) and in
+`palette-pick`'s test path. That path never opens the dialog when `current-answers` is a list. Both run in a
+command's body or its asking, never in a dialog's callback. The real palette's staged asking takes no answers: it
+asks the person. So stepping out loses nothing. `command-args-test` (its six real-palette cases) and `palette-test`
+pass (§8).
 
 ## 3. The mechanism
 
@@ -109,8 +158,10 @@ and change only the context.
   and an empty box reads the focus. After that, a thread made during the command reads the focus, as today. A
   callback queued during it runs after it, outside it (§0). Either must close over its tab to keep it. Both are
   tested.
-- `command.rkt` keeps the boxes now bound in a list (for §4) and exports `current-command-context`,
-  `call-with-command-context`, `call-outside-command` and `command-contexts`. None of these go in `rackmac/api`.
+- `command.rkt` keeps the boxes now bound in a list (for §4) and exports `set-command-context-capturer!`,
+  `current-command-context`, `call-with-command-context`, `call-outside-command` and `command-contexts`. None of
+  these go in `rackmac/api`. `editor.rkt`'s `focused-buffer` (today's body of `current-buffer`) and `focus-buffer!`
+  are private.
 - `current-buffer` costs one parameter read more: `(let ([c (current-command-context)]) (or (and c (unbox c))
   (focused)))`. `set-current-buffer!` fills the bound box, if there is one, then sets focus, then runs
   `'current-buffer-changed` as it does now. A top-level command costs a box, a `dynamic-wind` and a `parameterize`
@@ -180,27 +231,37 @@ A search of every `thread`, `timer%`, `queue-callback`, `yield` and worker callb
   `(eq? b (current-buffer))` (`library/wiki-ui.rkt:82`; it does nothing when focus has moved, and passes `b` to
   everything after). All read the focus, as they should.
 
-## 8. Test plan (`tests/command-context-test.rkt`, hidden windows, the dispatcher installed)
+## 8. Tests as built (`tests/command-context-test.rkt`, 17 cases, hidden windows)
 
-1. Tab A is focused and a command starts in A. During a `yield` in its body, a callback queued before the command
-   runs the frame's tab-click path to B. The edit lands in A, and after the command the tab strip's selection, the
-   shown view and the title are B's.
-2. The same with a `timer%` firing during a modal dialog the body opens and a timer closes.
-3. A hook that calls `set-current-buffer!` during the command (the command's own code) moves the command's tab with
-   it.
-4. A command that switches tabs itself (New Note's way: `set-current-buffer!` of a new tab) edits the new tab.
-5. A nested command, run from the body as the palette runs its pick, gets the outer command's tab, also after
-   focus moved the event loop's way.
-6. After the command returns, a thread it started and a callback it queued read the focused tab.
-7. The command's tab is closed during it, by the command itself and by the frame's close box from a queued
-   callback. `current-buffer` is then the tab focus went to, never the closed one. The close box's Close Tab closes
-   the clicked tab, runs as an outermost command (its own `after-command`), and is not nested in the waiting one.
-8. `call-with-current-buffer` runs a command against a tab that is not focused, and focus does not move.
-9. After a command that fails, and one cancelled while it asks, the box is empty.
-10. Cost, BUDGET's way (the median of many rounds): `current-buffer` outside a command and inside one, and a
-    top-level command with and without the context. Under 1 µs added.
+The first case runs before any window is made. The rest run with the dispatcher installed.
+1. With no window, an event that runs during a command's `yield` is still that command's, as before CONTEXT, and
+   no dispatcher is installed.
+2. The dispatcher is installed once, with the first window. A second window installs nothing more, and the handler
+   that was there before still dispatches.
+3. The row's test. A tab click is queued before a command and runs during its `yield`. The edit lands in the
+   first tab, and the tab strip, the shown view and the title follow the click.
+4. The same, from a timer firing in a modal dialog the command opened.
+5. While the command waits, the tab strip, the shown view and the title already show the focused tab (lead's d).
+6. A hook the command runs that switches tabs carries the command.
+7. New Note's way: a command that makes a tab and switches to it edits the new tab.
+8. A nested command (the palette's pick) gets the outer command's tab, also after a click.
+9. A thread and a queued callback the command left behind read the focused tab once it returned.
+10. A command that fails, or is cancelled while it asks, leaves no context.
+11. A command that closes its own tab goes on in the tab focus went to.
+12. The close box on the command's tab while it waits on a dialog (lead's e). The command's box moves to the
+    neighbour, and the closed tab is not edited.
+13. The close box on another tab while a command waits closes that tab, not the command's.
+14. A button's command during a wait (lead's 2) gets its own `before-command` and `after-command` and its own
+    recording step, and acts on the tab the person chose.
+15. `call-with-current-buffer` runs a command against a tab that is not focused, and focus does not move.
+16. Cost. `current-buffer` takes 0.025 µs outside a command and 0.028 µs inside one, and a top-level command's
+    context adds 0.31 µs (medians of 31 rounds).
+17. Cost (lead's a). One event through the new dispatcher adds 0.45 µs (the median of 31 paired rounds of 2,000
+    events). All under 1 µs.
 
-Then `repeat-test` unchanged, and the brief's sweep list.
+Each mechanism was broken in turn, and each break failed at least one case. The six breaks: no dispatcher, no
+chrome step-out, no move off a closed tab, the box not emptied, `call-outside-command` leaving `inside-command?`
+alone, and `kill-buffer!`'s old re-focus.
 
 ## 9. Not verified here (no test drives the running app)
 
