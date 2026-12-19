@@ -199,7 +199,8 @@
 ;; contract wrapper costs about 35 ns a call whatever it checks (6 ms bare, 18 to 23 ms contracted: the design
 ;; note's §4, 61 interleaved rounds); the struct already raises on a wrong argument. R3 (above) is `rackmac/api`'s
 ;; count and does not include these. To try another public module, add it to `library-modules`.
-(define library-modules (list "../rackmac/markdown-api.rkt" "../rackmac/text-api.rkt"))
+(define library-modules (list "../rackmac/markdown-api.rkt" "../rackmac/text-api.rkt"
+                             "../rackmac/services-api.rkt"))
 (define library-values
   (hasheq 'all-extensions "a value (the extension set with every extension on), not a function"
           'no-extensions "a value (the extension set with none on), not a function"
@@ -212,6 +213,10 @@
           'empty-decoration-set "a value (the decoration set with nothing in it), not a function"
           'user-event-annotation "an annotation type (a value a transaction is tagged with), not a function"
           'add-to-history-annotation "an annotation type (a value a transaction is tagged with), not a function"
+          ;; rackmac/services-api (SERVICES): parameters, which an extension reads or parameterizes; a contract would wrap the parameter
+          'current-platform "a parameter (the platform symbol), not a function"
+          'current-extension "a parameter (the extension being loaded), not a function"
+          'large-file-threshold "a parameter (the syntax-coloring cutoff), not a function"
           'time-annotation "an annotation type (a value a transaction is tagged with), not a function"))
 
 ;; The module's value for an export: the DEFINING module's instance (a pure library file: no app, no GUI).
@@ -274,3 +279,16 @@
     (check-eq? (kind 'text?) 'bare "a predicate, bare on purpose")
     (check-eq? (kind 'empty-decoration-set) 'bare "a value")
     (check-true (> (length es) 80) "the exports were found")))
+
+;; rackmac/services-api's own canaries (SERVICES)
+(let ()
+  (define file (simplify-path (path->complete-path (build-path (path-only api-file) "../rackmac/services-api.rkt"))))
+  (define-values (es _classes) (read-exports file))
+  (define (kind n) (let ([e (for/first ([e (in-list es)] #:when (eq? (export-name e) n)) e)]) (and e (export-kind e))))
+  (test-case "services-api: the sorting works (canaries)"
+    (check-eq? (kind 'mac?) 'contracted "a function under contract-out")
+    (check-eq? (kind 'find-buffer-by-path) 'contracted "an editor lookup under contract-out")
+    (check-eq? (kind 'mode-name) 'bare "a struct accessor, bare on purpose")
+    (check-eq? (kind 'extension?) 'bare "a struct predicate, bare on purpose")
+    (check-eq? (kind 'current-platform) 'bare "a parameter, a named value")
+    (check-true (>= (length es) 30) "the exports were found")))
