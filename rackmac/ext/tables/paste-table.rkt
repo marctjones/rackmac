@@ -14,9 +14,9 @@
 ;;   tabs. Text copied inside Rackmac itself is never converted.
 ;; The conversion is done here rather than through pandoc: it needs no install, and pandoc's
 ;; GFM writer falls back to raw HTML for tables it considers complex.
-(require racket/class "buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/gui/base racket/list racket/string
-         "paste-dispatch.rkt" "pasteboard.rkt" "hook.rkt" "mode.rkt")
+         "../../paste-dispatch.rkt" "../../pasteboard.rkt" "../../hook.rkt" "../../mode.rkt")
 (provide html->table-rows tsv->table-rows table-rows->markdown markdown-table-cell
          spreadsheet-paste-text paste-table-converter)
 

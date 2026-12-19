@@ -17,11 +17,11 @@
 ;; edit of the text through the document, one undo step; the keys are the ones the grid does not take
 ;; itself (Alt-Up, Alt-Down move rows, as Move Line and Move Section do).
 (require racket/class racket/file racket/list racket/string
-         "mode.rkt" "document-view.rkt" "table-document.rkt" "table-view.rkt" "table-codec.rkt"
-         "hook.rkt" "command.rkt" "keymap.rkt" "editor.rkt" "status.rkt" "frame.rkt"
-         "fileio.rkt" (only-in "lang-plain-text.rkt" engine-new-tab! move-into-engine!)
-         "table/csv-structure.rkt"   ; registers this Language's structure provider (D5b part 1, #557)
-         (only-in "document-kind.rkt" table-document?))
+         "../../mode.rkt" "../../document-view.rkt" "table-document.rkt" "table-view.rkt" "table-codec.rkt"
+         "../../hook.rkt" "../../command.rkt" "../../keymap.rkt" "../../editor.rkt" "../../status.rkt" "../../frame.rkt"
+         "../../fileio.rkt" (only-in "../../lang-plain-text.rkt" engine-new-tab! move-into-engine!)
+         "csv-structure.rkt"   ; registers this Language's structure provider (D5b part 1, #557)
+         (only-in "../../document-kind.rkt" table-document?))
 (provide table-keymap table-too-large? table-edit-limit)
 
 ;; Larger than this (bytes) the grid opens read-only (§3.3 proposed 256 MB; tab-bench sets the real number).

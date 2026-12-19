@@ -26,7 +26,7 @@
 (define-runtime-path feature-pollen-server "../rackmac/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
 (define-runtime-path feature-status "../rackmac/status-defaults.rkt")    ; Tools > Word Count
 (define-runtime-path feature-comments "../rackmac/annotation-panel.rkt")  ; Shared foundations item 6
-(define-runtime-path feature-table "../rackmac/lang-table.rkt")          ; the Table menu
+(define-runtime-path feature-table "../rackmac/ext/tables/lang-table.rkt")          ; the Table menu
 (define-runtime-path feature-projection "../rackmac/projection-commands.rkt") ; Open as Document
 
 (define golden-names

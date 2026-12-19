@@ -4,7 +4,7 @@
 ;; history; copy and paste are Excel's; Find and word count read the file's text; Save writes that text.
 (require "no-front.rkt")
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/table-document.rkt" "../rackmac/document.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/tables/table-document.rkt" "../rackmac/document.rkt" "../rackmac/editor.rkt"
          "../rackmac/text-lib.rkt"
          (only-in "../rackmac/text-engine/view.rkt" doc-dispatch! shared-doc-state))
 
