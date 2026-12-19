@@ -55,7 +55,18 @@ list**: fix it by hand at Find's move with the other two. `library/search-ui.rkt
 - At the move (later): `tools/structure-bench.rkt:13` Find line, `keystroke-ab-worker.rkt:63` Find path,
   `window-render.rkt:38`; F8 line for `search.rkt`; F5 (no Base module requires Find; ⌘F does nothing) and F6 checks.
 
-### 3. Spelling's cut
+### 3. Spelling's cut — done, `ac84309` (before step 1's remainder, by the lead's word)
+- As built: `(add-hook! 'launch-enable enable-spell-checking!)` at `spell.rkt`'s top level, below the definition;
+  `app.rkt`'s direct call deleted; `spell.rkt`'s header says where it is turned on. No held file touched.
+- Tests: `spell-test`, `text-engine-spell-test`, `ext-loader-test` (confirmed unaffected), `platform-lint-test`,
+  `status-bar-test`, the layer, API, command-prompt and text% lints pass. `code-engine-test`'s 5 MB timing check
+  failed at load 52–58; its static closure has neither `spell.rkt` nor `app.rkt`. Paired A/B against the base
+  (`d12f671` tree, both at the same moment, 3 rounds, load 27–47): **both trees fail it every round**; once colored,
+  keystroke median base 25/21/26 ms, branch 22/23/23 ms. Load, not this lane.
+- Restack: `app.rkt`'s `enable-clipboard-history!` line (GATE part 2's proof move deletes it) sits beside the deleted
+  line: keep both deletions.
+
+Plan as written before the cut:
 - `spell.rkt`: `(add-hook! 'launch-enable enable-spell-checking!)` at module top level, below the definition (it
   already requires `hook.rkt`). Delete `app.rkt:81`'s direct call. `spell.rkt` is not one of the four held files;
   `spell-engine.rkt` and `spell-marks.rkt` are touched only by step 1's remainder.
