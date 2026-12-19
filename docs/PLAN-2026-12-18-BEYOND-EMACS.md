@@ -393,6 +393,12 @@ part of SEL-MODEL; whether any session other than those in TRACKS edits `rackmac
 
 ## 9. Status and next steps (wave 4's lead, then wave 5's, 2026-12-18)
 
+> **Superseded (lead w7c, 2026-12-19).** The owner adopted the fast path: `docs/FAST-PATH-PLAN-2026-12-19.md`
+> (decisions A and B yes). Stage 0 is done (trains 1 and 2 merged, `e6c7bc8`). Stage 1 is GATE, ENGINE-CUT and
+> SHELL-CUT; their prompts are in the notes folder (`stage1-*-prompt.md`), each under Fable's review. The waves and
+> briefs below are history; MD-1, MD-2, MD-3a/b/c and VIEW-API-B are ENGINE-CUT's checklist. TWINS is dropped;
+> CURSORS and MULTI-REPARSE are parked until the migration is done.
+
 **Wave 4 is merged** (`bfa17ca`, 2026-12-18). Each branch was reviewed and its check rerun by the lead; the three
 last were rebased onto `main` after U, G9 and R (`373aecd`) and swept together, 198 of 198.
 
