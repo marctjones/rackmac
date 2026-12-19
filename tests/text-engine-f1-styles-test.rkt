@@ -17,7 +17,7 @@
          (only-in "../rackmac/ui/tokens.rkt" token)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
-         "../rackmac/text-engine/md-engine-styles.rkt" "../rackmac/text-engine/view.rkt"
+         (except-in "../rackmac/text-engine/md-engine-styles.rkt" stack->fx fx->text-style fx->mark-style) (only-in "../rackmac/markdown-api.rkt" stack->fx fx->text-style fx->mark-style) "../rackmac/text-engine/view.rkt"
          "../rackmac-markdown/tests/notes-gen.rkt" "../rackmac-markdown/tests/reparse-check.rkt"
          (prefix-in md: "../rackmac/markdown-lib.rkt")
          "../rackmac-text/main.rkt")
