@@ -551,6 +551,45 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      one-line change to `excluded` (which would also keep them out of recordings) or a separate list for
      Repeat. **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y in a real window, and the dim/lit state
      as the menu opens (the tests drive a hidden window and send key events to the dispatcher).
+   - **CONTEXT is merged (2026-12-19, `aafdb8c`), by the coordinator on a clean sweep** (the owner's "merge on a
+     clean sweep"). Wave 6's second lead (from `local_40a7bd23…`, which retired at 60%) reviewed
+     `claude/wave6-context-9b45b4` (`65dd0aa`, five commits) and swept it in the merge train `1963d3d`: `main`
+     `9d24342`, then MD-LIB `86b2fc0`, then CONTEXT. **208 of 208** with the log gate. `main`'s code equals the
+     train's. **R2 = 15, R3 = 58, R4 = 12**, and nothing in `api.rkt`. Hand-over `CONTEXT-handover.md`; As-built
+     in its §4 row; the design in `docs/COMMAND-CONTEXT-DESIGN.md`.
+     - **Built:** one setter, not the brief's two. `frame.rkt` installs an `event-dispatch-handler` once, which runs
+       every event outside any command (`call-outside-command`); the chrome's 26 hooks step out the same way. A
+       box per outermost `run-command` is filled before asking and emptied on exit. `live-context` makes a box
+       left in a thread that outlived its command count as none: the lead's review point, with a test.
+       `kill-buffer!` moves boxes off a closed tab before `'current-buffer-changed` runs.
+     - **Cost** (medians of 31 rounds, under load): `current-buffer` 0.03 µs; a command's context 0.3 µs; an idle
+       event 0.0–0.8 µs. `repeat-test`'s recorder case ran 0.61–1.63 µs under load on `main` and on the branch
+       alike, so its margin is thin.
+     - **Fixed with no edit of their own:** Finder's Open With (`app.rkt`) and a Docling conversion finishing
+       (`docling-open.rkt`) no longer land in the wrong tab during another command's dialog.
+     - **Follow-ups:** REGIONS, merging after CONTEXT, wraps its `run-key-command` (`buffer.rkt`) in
+       `call-with-command-context`, so a queued key runs in the tab that got it (agreed with the waves 7–9 lead,
+       with a test). The `.docx` and table key routers (`docx-view.rkt`, `table-view.rkt`) want the same, later.
+       Panel and picker callbacks were not traced one by one; they read the focus.
+   - **ARGS-SWEEP batch 2** started early (coordinator, 2026-12-19, `local_395c198a…`, Sonnet), from `1963d3d`,
+     whose code equals `aafdb8c`. It reports to wave 6's lead.
+   - **The live-check list (wave 6; what no test drove in the running app).** The first live-check session's
+     prompt is `wave6-live-check-context-prompt.md` in the notes folder. Wave 7's items join the same session, so
+     the screen is taken once.
+     - WRAP: Explain a Command's "Changed by" lines, Show Definition's "Also changed by …" message, the
+       Extensions list's "N command change(s)".
+     - Batch 1: its five commands in the palette; Remove Folder's and Add to Toolbar's lost headings (batch 2
+       restores them); Save Search asking a name after a blank search.
+     - Repeat: F4 (Fn+F4 on a Mac keyboard) and ⌘Y in a real window; the Edit menu's entry and its dim/lit
+       state.
+     - CONTEXT: a real modal dialog (Go to Line…) with a click on another tab while it is up, and whether macOS
+       lets the click through at all; a second window (no command opens one today: `make-main-frame` is called
+       only in `app.rkt`); Finder's Open With during a dialog; whether macOS paints go through the dispatcher;
+       Settings' "Customize with Code" button, now a top-level command.
+   - **Follow-ups worth issues** (from the first lead's hand-over): a "Repeat Bold" title (menus have no dynamic
+     titles); `DESIGN.md` still promises `define-advisable` with before, after and around (lines 159 and 391; for
+     DOCS and question 8); the sidebar's target does not survive a refresh, which keeps New Folder and Rename on
+     R4's list.
 
 **Wave 7 and 8's lead (started by `local_df37695d…`, from 2026-12-19, on `da839df`).** The order, each
 piece's owned files and the changes to REGIONS' and MD-LIB's rows are in `lead-w7-order.md` in the notes folder; the
