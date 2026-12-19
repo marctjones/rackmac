@@ -36,7 +36,9 @@
                "docling/check.rkt" "docling/floats.rkt" "docling/format.rkt" "docling/json.rkt" "docling/markers.rkt"
                "docling/model.rkt" "docling/structure.rkt" "docling/sync.rkt" "table/docling.rkt")
     ("word" "docx-banner.rkt" "docx-comments.rkt" "docx-document.rkt" "docx-format.rkt" "docx-render.rkt"
-            "docx-review.rkt" "docx-theme.rkt" "docx-view.rkt" "lang-docx.rkt")
+            "docx-review.rkt" "docx-theme.rkt" "docx-view.rkt" "lang-docx.rkt"
+            ;; the rackmac-docx shim (Parser ruling: formats are extensions); rackmac-docx/ stays Word's library
+            "docx-lib.rkt")
     ("comments" "annotation-panel.rkt")
     ("text-tools" "selection-tools.rkt" "record-actions.rkt" "tools-menu.rkt")
     ("clipboard-history" "clipboard-history.rkt")
@@ -70,7 +72,6 @@
     "document-kind.rkt"                   ; what the active tab is, for the menus (registry: hardening item 1)
     "document-view.rkt"                   ; documents shown in a view of their own
     "document.rkt"                        ; the names every document kind shares
-    "docx-lib.rkt"                        ; leaves by F9 when its format goes: Word (§10)
     "editor.rkt"                          ; global editor state: tabs, current tab, echo area
     "eval.rkt"                            ; the loader and live evaluation
     "loader-info.rkt"                     ; the loader's safe reads and actions for core code (eval.rkt is private)
