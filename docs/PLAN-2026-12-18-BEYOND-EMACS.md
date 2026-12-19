@@ -388,8 +388,12 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
    - **Order from here:** Repeat's brief (§10, on `6ac2768`; prompt `wave6-repeat-prompt.md`) keeps it in
      `record-actions.rkt` and leaves `command.rkt` alone, so CONTEXT may run beside it. The second of the two to
      merge sweeps `repeat-test` stacked on the first: Repeat's hooks read the current document, which CONTEXT
-     changes during a command. Repeat's reading of "last" is the lead's, not the owner's words: the last command
-     that changed the document, since motions are commands; Windows `Ctrl-y` stays Redo.
+     changes during a command. Repeat's reading of "last" was the lead's: the last command that changed the
+     document, since motions are commands; F4 everywhere and ⌘Y on the Mac, Windows `Ctrl-y` staying Redo. **The
+     owner accepted both** ("Yes", to the parent session's question listing them, 2026-12-18).
+   - **Started 2026-12-18, both from `8cbeeff`:** Repeat in `local_5f9e2208…` (Opus) and ARGS-SWEEP batch 1 in
+     `local_a90bab33…` (Sonnet). Repeat's branch keeps R4 at 17; batch 1 lowers it on its own branch. CONTEXT has no
+     brief yet.
    - **ARGS-SWEEP in two batches** (the owner said to run batch 1 beside WRAP, 2026-12-18). R4's 17 are 5 in
      `commands.rkt` (`quick-open`, `set-line-endings`, `find`, `goto-line`, `set-language`) and 12 in nine other
      files. WRAP edits three places in `commands.rkt`, so **batch 1** is the 10 of those 12 that need nothing new
