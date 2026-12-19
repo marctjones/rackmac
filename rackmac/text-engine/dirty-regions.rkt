@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The regions a background pass over the text reads: the whole lines that hold every dirty range
-;; (ranges still to check or color), merged, so no word or token is cut at a region's edge.
-;; Spell check (spell-marks.rkt, spell-engine.rkt) and code coloring (code/colors.rkt) both use it,
-;; so neither requires the other. Pure: no GUI.
+;; (ranges still to check or to recolor), merged, so no word or token is cut at a region's edge.
+;; A generic helper for any state field that works through its text line by line on a worker
+;; thread; it names no field, Language or setting. Pure: no GUI.
 (require "../text-lib.rkt")
 (provide dirty->regions)
 

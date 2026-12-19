@@ -134,6 +134,7 @@
     "table/ops.rkt"
     "text-api.rkt"
     "text-engine/caret-stops.rkt"
+    "text-engine/dirty-regions.rkt"            ; generic dirty-range helper shared by spell marks and code colors
     "text-engine/document.rkt"
     "text-engine/edit-planners.rkt"
     "text-engine/engine-extensions.rkt"
