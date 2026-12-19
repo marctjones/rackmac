@@ -180,3 +180,32 @@ against its ratchet 140** (the two new core modules; F8-lines still passes, sinc
 - **F5/F6:** `migration-test`'s F5 and F6 pass with `publishing` as a built-in (no exception listed).
 - **Live check:** Preview a `.scrbl` in Rackmac.app (the worker is started as a subprocess by path; the bundle smoke
   does not reach it). Pollen's Language appears only with Pollen installed; Start/Stop Pollen Server.
+
+## Export's move
+
+- **Cut 1, `714cbc5`, and cut 2, `876c552`:** `smoke.rkt` no longer requires `pandoc.rkt`. Export registers its
+  pandoc check through `smoke-registry.rkt` (core, pure, owner undo). `smoke.rkt` runs every registered check, and
+  if the export built-in was wanted but registered none, it reports `smoke: pandoc FAIL no pandoc check
+  registered: the export extension did not load`. The pandoc lines are word for word what they were (checked by a
+  probe before and after: `ok …/pandoc (version 3.1.2)`, `FAIL not found`).
+- **Move (generated), `69c51d9`:**
+  `racket tools/move-feature.rkt --priority 50 export office.rkt pandoc.rkt pdf-export.rkt`
+  3 moved, 14 files rewritten. Step 6 crashed as before. Grep shows only comments, the map's rows and the lints'
+  path strings.
+- **Hand commit after it:**
+  - `command-prompt-lint-test` and `platform-lint-test`: the paths of `office.rkt` and `pdf-export.rkt` now
+    point into `ext/export/`.
+  - `menu-snapshot-test` and `menu-kinds-test` also require `ext/export/main.rkt` by path, as for Publishing.
+  - **Rule 6, `settings-provenance-test`:** it no longer requires `pdf-export.rkt` statically. `load-init!` loads
+    it, so the test is loader only.
+  - **Rule 6, `smoke-test`:** it no longer requires `pandoc.rkt` statically. It reaches the loaded instance with
+    `dynamic-require` in `eval-namespace`, so `pandoc-candidates` parameterizes the instance the smoke check
+    uses. New case: with the export built-in unloaded, the default smoke fails on `no pandoc check registered`;
+    the case then reloads it with `load-init!`.
+  - Ratchets: F1 101 → 98, F2 6 → 5, F3-requires 49 → 47. rule-6 0, F7 0.
+  - Tests: 30 files, every test that names an Export module or the smoke, plus the lints, the menu tests and
+    `migration-test`. All pass but the base's (`smoke-test` :58/:76, which were :53/:71 on the base,
+    `lang-pollen-test` :162) and F8 (141 against 140; the two new core modules are `quick-open.rkt` and
+    `smoke-registry.rkt`; raising the ratchet is the lead's call).
+- **Live check:** Export as PDF and Word, and Import Word, in Rackmac.app. In the bundle smoke, the pandoc line is
+  unchanged.

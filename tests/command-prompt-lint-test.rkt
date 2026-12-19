@@ -46,7 +46,7 @@
     ;; every view, and the default cannot depend on the caret (needs a conditional ask and a thunk #:initial that reads the link)
     ("rackmac/md-format.rkt" insert-link)
     ;; batch 2: needs a file-type filter on ask-file (.docx)
-    ("rackmac/office.rkt" import-word)
+    ("rackmac/ext/export/office.rkt" import-word)
     ;; stays: the empty list says "No saved searches yet. Choose Save Search… to add one." and ask-choice says
     ;; "Nothing to choose from." (needs an empty-state option); and the search's results, a second list, stay a pick
     ("rackmac/saved-searches.rkt" saved-searches)

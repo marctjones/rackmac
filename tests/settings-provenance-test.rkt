@@ -10,7 +10,9 @@
 (require rackunit racket/class racket/file racket/gui/base racket/runtime-path racket/list
          "../rackmac/settings.rkt" "../rackmac/eval.rkt" "../rackmac/platform.rkt"
          "../rackmac/definition-site.rkt" "../rackmac/show-definition.rkt" "../rackmac/editor.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/selection-tools.rkt" "../rackmac/ext/export/pdf-export.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/selection-tools.rkt")
+;; pdf-paper-size is the export extension's setting: load-init! loads it as a built-in (fast path rule 6: the
+;; loader, so no static require of ext/export/pdf-export.rkt here).
 
 ;; So `#lang rackmac` resolves as a collection, the way init-test.rkt sets it up.
 (define-runtime-path checkout "..")
