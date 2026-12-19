@@ -167,7 +167,7 @@ brief takes it, the lead's call once the branch has merged and its uses are read
 | **CURSORS** | Several selections in the view, at the size Word has them: Command-click adds a caret or a selection; Find gets "Select All Matches"; typing, Backspace, paste and the Format commands act on every range as one undo step; Escape returns to one. No column selection, no "add caret above" keys (owner's question 4). The API gains `buffer-selections` and `set-buffer-selections!` | `text-engine/view.rkt` (drawing and input for several ranges), `buffer-api.rkt`, `api.rkt`, `ui/find-bar.rkt`, `tests/multi-selection-test.rkt` (new) | the test selects three matches, types, and undoes in one step; a split's other pane keeps its own single selection; a keystroke with 100 carets in a 300 KB note stays under 16 ms | L, Opus | SEL-MODEL, REGIONS merged |
 | **VERSIONS** | Only if the owner says yes (question 3). The undo tree's branches as a plain list, "Earlier versions from this session": a time, a few words of what changed, a preview, Restore. Built as an extension panel over a new read-only `buffer-history` API, so it is also a test of wave 7. Pure queries first (branch tips, the path to a node, a transaction that goes there) in `rackmac-text/history.rkt` | `rackmac-text/history.rkt` and its test, `buffer-api.rkt`, `api.rkt`, `rackmac/ext/versions.rkt` (new), its test | type, undo, type again: the list shows the undone text and Restore brings it back as one undo step; nothing in the UI says "tree", "branch" or "node" | M, Sonnet | MD-1 merged (the panel pattern); the owner's yes |
 | **CONTRACTS** | R3 to zero: contracts on the bare exports CONTRACT-LIST names; a tab argument is `buffer?`, not `any/c`; `add-hook!` warns once in the Activity log for a name not in `hook-names.rkt` (PLATFORM §9.2 M7's other half). This is the cheap part of the old H6 | `api.rkt`, `buffer-api.rkt` (contracts only), `hook.rkt`, CONTRACT-LIST's lists | CONTRACT-LIST's bare list is empty or each entry has a reason; `launch-extensions-test` and `extension-api-test` pass; app launch is no slower (measure) | S, Sonnet | VIEW-API, CURSORS merged (they add exports) |
-| **CONTEXT** | Commands stop reading a global. `run-command` captures the window, tab and view when a command starts, and `current-buffer`/`current-view` answer from that while it runs, so a command started in one window and finishing after focus moved still edits its own document. The global stays for code outside a command. A design note first; it finishes PLAN-2026-12-13 §2.5 item 4 | `command.rkt`, `editor.rkt` (`current-buffer`, `current-view`), `tests/command-context-test.rkt` (new) | the test starts a command, changes the focused tab from a hook, and the command's edit lands in the first tab; `frame-windows-test` passes | M, Opus | WRAP merged; not beside another `command.rkt` piece |
+| **CONTEXT** | Commands stop reading a global. `run-command` captures the window, tab and view when a command starts, and `current-buffer`/`current-view` answer from that while it runs, so a command started in one window and finishing after focus moved still edits its own document. The global stays for code outside a command. A design note first; it finishes PLAN-2026-12-13 §2.5 item 4 | `command.rkt`, `editor.rkt` (`current-buffer`, `current-view`), `tests/command-context-test.rkt` (new); and `frame.rkt`'s focus setters and chrome readers, and `docs/COMMAND-CONTEXT-DESIGN.md` (new) (added by wave 6's lead with §10's brief: the focus paths are in `frame.rkt`) | the test starts a command, changes the focused tab from a hook, and the command's edit lands in the first tab; `frame-windows-test` passes | M, Opus | WRAP merged; not beside another `command.rkt` piece |
 | **DOCS** | The stale texts, proposed for the owner to approve (PLAN-2026-12-13 Part 3 question 3, still open): DESIGN.md's status header (it still says the editor runs "on top of Racket's `text%`") and §1; §5.1 rewritten to ARGS as built; the handoff table's new rows (§5 here) | a patch in `docs/` for the owner; DESIGN.md only with the owner's yes | the owner has the proposed wording | S, Sonnet | waves 6 and 7 merged |
 
 **Carried, not replanned:** PLAN-2026-12-13's H5 (export registry) fits after VIEW-API and is worth doing for this
@@ -392,8 +392,12 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      document, since motions are commands; F4 everywhere and ⌘Y on the Mac, Windows `Ctrl-y` staying Redo. **The
      owner accepted both** ("Yes", to the parent session's question listing them, 2026-12-18).
    - **Started 2026-12-18, both from `8cbeeff`:** Repeat in `local_5f9e2208…` (Opus) and ARGS-SWEEP batch 1 in
-     `local_a90bab33…` (Sonnet). Repeat's branch keeps R4 at 17; batch 1 lowers it on its own branch. CONTEXT has no
-     brief yet.
+     `local_a90bab33…` (Sonnet). Repeat's branch keeps R4 at 17; batch 1 lowers it on its own branch. Both are
+     merged (below).
+   - **CONTEXT's brief is in §10 (2026-12-19, on `de583c4`; prompt `wave6-context-prompt.md`).** It runs alone:
+     it owns `command.rkt`, `editor.rkt` and `frame.rkt`'s focus paths. ARGS-SWEEP batch 2 needs new options in
+     `command.rkt`, so it waits for CONTEXT's merge. The lead's reading of the row (two setters: a command's own
+     tab switch carries the command, the frame's focus moves do not) is the lead's, not the owner's words.
    - **ARGS-SWEEP batch 1 is merged (2026-12-18, `dc5a650`), with the owner's yes** ("Merge batch 1 once the sweep
      passes"). The lead reviewed `claude/wave6-args-sweep-1-07f082` (`11733ce`) and swept it stacked on `main`
      `a839b31` (trial `9e43dd2`): **205 of 205** with the log gate; the merged tree equals the trial's. **R4 = 12**,
@@ -478,7 +482,7 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      Repeat. **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y in a real window, and the dim/lit state
      as the menu opens (the tests drive a hidden window and send key events to the dispatcher).
 
-## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`)
+## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`)
 
 **For every piece.** File names and line numbers here are as of `ce131c9`, before U and R (MOVE's re-checked on `bfa17ca`, after both: its seven files, its two callbacks, `api.rkt`'s require and its 13 lint entries are as written). Re-read every file
 named after R merges, and grep, never trust a count below. Start from `main` in your own worktree. Read §1, your row
@@ -903,3 +907,96 @@ Owner's standing rules that touch these pieces:
     - the grep's findings are reported;
     - an As-built note goes in §9 under step 4 (Repeat has no row in §4: it is outside the count), with what is
       not verified by hand.
+- **CONTEXT (M, Opus; after WRAP and Repeat, alone in `command.rkt`; written 2026-12-19 by wave 6's lead on
+  `de583c4`).** A command edits the tab it started in, even when focus moves while it runs. It finishes
+  PLAN-2026-12-13 §2.5 item 4 ("No global current buffer; the focused view decides") for commands. A design note
+  first, agreed with the lead before code, as ARGS's was.
+  - **Read first:**
+    - The row in §4, and PLAN-2026-12-13 §2.5.
+    - `docs/TEXT-ENGINE-DESIGN.md` §5.1 whole: the call-site count by kind (document, view, focus, mode), and its
+      recommendation. Point 1 rejected a parameter for `current-view` (timers and queued callbacks run outside the
+      `parameterize`) and proposed `(call-with-current-view v thunk)` over a private parameter consulted first. E2
+      left that wrapper and the names "for later" (its As-built note in PLAN-2026-12-13's table, row 4): this
+      piece is that later.
+    - `editor.rkt`: `current-buffer` (the global `current`, the placeholder fallback), `current-document`,
+      `current-view`, `set-current-buffer!` and `'current-buffer-changed`.
+    - `command.rkt`: `run-command`, `run-command*` and their order (asking, `before-command`, the recorder's ask,
+      the body under `inside-command?`, the recorder's commit, `note-recent!`, `after-command`). Its comment on
+      `command-recorder` ("#f unless a recording is on, so the idle cost is one variable read") is stale since
+      Repeat: Record Actions' recorder is always installed. Fix it.
+    - `frame.rkt`: the tab strip's three `set-current-buffer!` calls (grep), `select-main-frame!` and
+      `enter-window!` (two windows share one current tab, each with its own view of it), the
+      `'current-buffer-changed` and `after-command` handlers, `ui-parent`.
+    - `record-actions.rkt`'s `document-now` (Repeat reads the current document when a command starts and when it
+      commits), and `tests/frame-windows-test.rkt`, `tests/split-view-test.rkt`.
+    - `tools/layers.rkt` and `tests/layer-lint-test.rkt`: `command.rkt` is pure and may not require `editor.rkt`.
+  - **What the lead checked (2026-12-19, a small `racket/gui` script):** a callback queued and a `timer%` set
+    *before* a `parameterize`, then run during a `yield` inside it (a modal dialog's loop), both see the inner
+    value. So an event that arrives while a command waits on a dialog (a tab click, a window coming forward, a
+    timer) runs inside the command's `parameterize`. A thread made inside it keeps the value for good. Rerun this
+    yourself; the note rests on it.
+  - **The lead's reading, for the design note to confirm or change.** Send it to the lead and wait:
+    1. **Two setters.** A command's own switch must carry it: New Note, Open and Close Tab call
+       `set-current-buffer!` and then keep reading `current-buffer`. A focus move by the person must not: the tab
+       strip, a window coming forward. One setter cannot tell them apart, since the second runs inside the first's
+       `parameterize` when it arrives during a dialog. So: `set-current-buffer!` keeps its name and its meaning in
+       code, and sets the command's tab as well as the focused one; the frame's focus paths call a new
+       focus-only setter. The row's test is read that way: focus moves the frame's way while a command runs, and
+       the command's edit lands in its first tab. (The row says "from a hook"; a hook that calls
+       `set-current-buffer!` is the command's own code, as above.) Classify the 51 `set-current-buffer!` calls (29
+       files; grep) as command or focus before the note, and list them in it.
+    2. **Two readers.** `current-buffer` answers the command's tab while one runs, else the focused one. The chrome
+       (the tab strip, the window's shown tab, the title, the status bar, the toolbar) needs the focused tab, even
+       while a command waits on a dialog. Say which `frame.rkt` readers switch to a focus-only reader, and which of
+       `before-command`, the recorder's ask and commit, `note-recent!` and `after-command` run inside the command's
+       context. Repeat must see the command's document both times.
+    3. **The mechanism.** `editor.rkt` sets a callback in `command.rkt` (as ARGS's asker and Repeat's recorder are
+       set), so the layer rule holds. The outermost `run-command` captures the tab **before** `fill-arguments`, since
+       focus may move while the palette asks; nested commands share it, so the palette's pick gets the tab from
+       before the palette opened. The context **dies when the outermost command returns**: a thread or a callback
+       that runs later reads the focus again, as today, and must close over its tab. Say how it dies (a box
+       cleared on exit, say) and test both a thread and a queued callback.
+    4. **A tab that closes during the command** (Close Tab, or the person): `current-buffer` must not return a
+       closed tab. Say what it returns.
+    5. **View and window.** Pinning the tab pins its document and that document's active view, which is shared by
+       both windows, not the window. `ui-parent` (the dialog's parent) stays the focused window. Say this in the
+       note and test only what it claims.
+    6. **The wrapper.** `(call-with-current-buffer b thunk)` in `editor.rkt`, for tests and for running a command
+       against a tab, over the same context. Not exported to `rackmac/api` in this piece; if you export anything,
+       it gets a contract.
+    7. **Not covered: commands that finish later.** Grep for commands that hand work to a thread, a timer or
+       `queue-callback` (Docling conversion, export, external change) and report whether each closes over its
+       tab. Fix none unless it edits the wrong tab today and the fix is one line.
+  - **Do:**
+    - The note as `docs/COMMAND-CONTEXT-DESIGN.md` (short: the readings above as decided, the call-site list, the
+      test plan), agreed with the lead before code.
+    - Build what it settles.
+  - **Not:**
+    - No rename of `current-buffer`, `current-view` or `current-document`; no change to what a person sees.
+    - No `'current-view-changed` hook; no per-window current tab; no change to how splits pick the active view.
+    - No edit to `commands.rkt` (ARGS-SWEEP batch 2's next), `record-actions.rkt` (Repeat's, merged) beyond what
+      the readers need, or `api.rkt`.
+  - **Owns:** `command.rkt`, `editor.rkt`, `frame.rkt` (the focus setters and the chrome's readers only),
+    `docs/COMMAND-CONTEXT-DESIGN.md` (new), `tests/command-context-test.rkt` (new). The row's Owns lacked `frame.rkt`;
+    the lead added it with this brief, since the focus paths are there. Ask before any other file.
+  - **Tests:** the new test, in a hidden window:
+    - a command starts in tab A; while it runs, focus moves to tab B the frame's way (from a hook, and from an
+      event queued before it and run during a `yield`); its edit lands in A, and the tab strip and the shown tab
+      are B's;
+    - a command that switches tabs itself (New Note's way) keeps working on the new tab;
+    - a nested command (the palette's pick) gets the outer command's tab;
+    - after the command returns, a thread and a queued callback it started read the focused tab;
+    - a tab closed during the command;
+    - Repeat still repeats in the document the command changed (`repeat-test` passes);
+    - cost: `current-buffer` outside a command and inside one, median of many rounds, BUDGET's way; under 1 µs
+      added.
+    - Sweep: the new test, `repeat`, `record-actions`, `split-view`, `frame-windows`, `command-args`,
+      `command-wrap`, `palette`, `menu-kinds`, `status-bar`, `session`, `workflow`, every test that calls
+      `set-current-buffer!` or runs New Note, Open or Close Tab (grep), and the four lints plus
+      `command-prompt-lint`.
+  - **Done when:**
+    - the note is agreed, and the tests above pass with no LOG;
+    - R2 stays 15, R3 stays 58, R4 stays 12;
+    - the grep's findings (point 7) are reported;
+    - the As-built note goes in CONTEXT's row of §4, with what is not verified by hand (a real dialog and a real
+      second window).
