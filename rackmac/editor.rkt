@@ -3,9 +3,11 @@
 ;; Activity log (Emacs: *Messages*), plus small text helpers that user code can call.
 (require racket/class racket/list racket/string racket/path racket/runtime-path
          "buffer.rkt" "hook.rkt" "mode.rkt" "modes.rkt" "document-view.rkt"
+         (only-in "command.rkt" set-command-context-capturer! current-command-context command-contexts
+                  call-with-command-context)
          (only-in "document.rkt" text-model<%>)
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
-(provide current-buffer set-current-buffer! current-document current-view all-buffers visible-buffers messages-buffer?
+(provide current-buffer set-current-buffer! call-with-current-buffer current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
          new-buffer! register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
@@ -120,13 +122,28 @@
 (define (placeholder-buffer? b) (hash-ref placeholders b #f))
 (define (no-document-open?) (null? (visible-buffers)))
 
+;; While a command runs, the tab it started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md): command.rkt
+;; binds a box around the command, filled from `current` when it starts (the capturer below) and by
+;; set-current-buffer! in it, so a focus moved meanwhile by the person (the event loop steps out of
+;; the command, frame.rkt) does not move it. Otherwise, and once the box is empty, the focused tab.
 (define (current-buffer)
+  (define c (current-command-context))
+  (or (and c (unbox c)) (focused-buffer)))
+
+(define (focused-buffer)
   (unless current
     (set! current (or (let ([vs (visible-buffers)]) (and (pair? vs) (car vs)))
                       (let ([b (new-buffer! "untitled" #:shown? #f)])
                         (hash-set! placeholders b #t)
                         b))))
   current)
+
+;; The focused tab as it is, #f when none was chosen yet: capturing must not make the placeholder.
+(set-command-context-capturer! (lambda () current))
+
+;; Runs thunk with b as the tab commands in it act on (current-buffer), whatever is focused, and
+;; leaves focus where it is. For tests, and for running a command against a tab.
+(define (call-with-current-buffer b thunk) (call-with-command-context b thunk))
 
 ;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document
 ;; (document-view.rkt): the engine's, or one a model owns.
@@ -142,8 +159,12 @@
   (and (object? d) (object-method-arity-includes? d 'current-view 0) (send d current-view)))
 
 ;; b #f: open-file! made no tab (a binary file), so the current tab stays.
+;; Inside a command it moves the command's tab too: a command's own switch (New Note, Open) carries
+;; it. The person's focus moves come through the event loop, which steps out of any command first.
 (define (set-current-buffer! b)
   (when b
+    (define c (current-command-context))
+    (when c (set-box! c b))
     (set! current b)
     (run-hook 'current-buffer-changed b)))
 
@@ -238,7 +259,7 @@
   (cond
     [(messages-buffer? b)
      (send b set-shown! #f)
-     (when (eq? b current) (set! current #f) (set-current-buffer! (current-buffer)))]
+     (off-closed-tab! b (eq? b current) #f)]
     [else
      (run-hook 'before-close-buffer b)         ; recents.rkt (#274) records the final cursor here
      (when (send b get-path) (set! closed (cons (send b get-path) (remove (send b get-path) closed))))
@@ -246,10 +267,22 @@
      (define i (or (index-of vs b) 0))
      (define rest (remq b vs))
      (set! buffers (remq b buffers))
-     (when (eq? b current)
-       (set! current (and (pair? rest) (list-ref rest (min i (sub1 (length rest))))))
-       (set-current-buffer! (current-buffer)))])       ; falls back to the hidden placeholder if none are left
+     ;; focus goes to the nearest neighbour; the hidden placeholder if none are left
+     (off-closed-tab! b (eq? b current) (and (pair? rest) (list-ref rest (min i (sub1 (length rest))))))])
   (run-hook 'buffers-changed))
+
+;; Tab b has closed (or the Activity log was hidden). When it had focus, focus goes to next (#f: the
+;; first visible tab, else the placeholder). A command whose tab it was (Close Tab, or the close box
+;; while it waits) goes on in the tab focus went to, never in the closed one; every bound context is
+;; seen, not only this one's, as the close box steps out of the command it closes the tab of. Both
+;; happen before 'current-buffer-changed runs, so no handler reads the closed tab.
+(define (off-closed-tab! b focused? next)
+  (when focused? (set! current next))
+  (define held (for/list ([c (in-list (command-contexts))] #:when (eq? (unbox c) b)) c))
+  (when (or focused? (pair? held))
+    (define now (focused-buffer))
+    (for ([c (in-list held)]) (set-box! c now))
+    (when focused? (run-hook 'current-buffer-changed now))))
 
 (define (unsaved-buffers)
   (filter (lambda (b) (and (send b is-modified?) (send b is-shown?))) buffers))

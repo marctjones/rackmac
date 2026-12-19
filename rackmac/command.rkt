@@ -11,6 +11,9 @@
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
          default-key-strings command-menu-label
          set-command-recorder!
+         ;; the tab a command started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md)
+         set-command-context-capturer! current-command-context command-contexts
+         call-with-command-context call-outside-command
          ;; changing a command (WRAP, docs/PLAN-2026-12-18-BEYOND-EMACS.md §10)
          wrap-command!* command-wraps
          ;; arguments (docs/COMMAND-ARGS-DESIGN.md)
@@ -190,9 +193,9 @@
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
 
 ;; #121 Record Actions: the one place every command passes through, so the recorder
-;; (record-actions.rkt) watches here. `command-recorder` is #f unless a recording is on, so
-;; the idle cost is one variable read; nothing is allocated and no parameter is consulted.
-;; While recording it is (name asked-values -> (or/c #f (-> any))): given a command about to run at
+;; (record-actions.rkt) watches here. record-actions.rkt installs it when it loads, and keeps it
+;; for good (Repeat reads every top-level command); #f only where that module is not loaded.
+;; It is (name asked-values -> (or/c #f (-> any))): given a command about to run at
 ;; the top level and the values it asked for, it returns #f (not recorded) or a thunk that commits
 ;; the step. The step is
 ;; committed only if the command returns normally, and the commands a recorded command runs
@@ -215,6 +218,12 @@
 (define (run-command name . given)
   (define c (find-command name))
   (unless c (error 'run-command "unknown command: ~a" name))
+  (if (live-context)
+      (run-command/in-context c name given)
+      (call-with-command-context (and context-capturer (context-capturer))
+                                 (lambda () (run-command/in-context c name given)))))
+
+(define (run-command/in-context c name given)
   (cond
     [(inside-command?) (run-command* c name given #f)]
     [else
@@ -222,6 +231,49 @@
      (with-handlers ([command-cancelled?
                       (lambda (_) (when (unbox started) (run-hook 'after-command name)) (void))])
        (run-command* c name given started))]))
+
+;; ---- the tab a command started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md) ----------------
+;; A command edits the tab it started in, even when focus moves while it waits on a dialog. The
+;; context is a box, opaque here: editor.rkt's current-buffer reads it, set-current-buffer! fills
+;; it, and kill-buffer! moves it off a tab it closes (through command-contexts). A run-command with
+;; no context bound makes one, holding what the capturer returns (editor.rkt: the focused tab, raw),
+;; before it asks, so the palette's pick gets the tab from before the palette opened; a nested
+;; command, or one under call-with-command-context, uses the one bound. The box is emptied when
+;; the command returns (or fails, or is cancelled), so a thread it made reads the focus from then on.
+;; Pure: no GUI; frame.rkt makes the event loop step out (call-outside-command).
+(define command-context (make-parameter #f))
+;; The bound box, if its command is still running. A thread made in a command inherits the parameter
+;; and outlives the command: its box is then dead (emptied, and out of live-contexts), and counts as
+;; none, so set-current-buffer! there cannot refill it and run-command there makes a fresh one.
+(define (live-context)
+  (define c (command-context))
+  (and c (memq c live-contexts) c))
+(define (current-command-context) (live-context))
+(define context-capturer #f)
+(define (set-command-context-capturer! f) (set! context-capturer f))
+;; The boxes bound now, innermost first: one per command running, and one per
+;; call-with-command-context.
+(define live-contexts '())
+(define (command-contexts) live-contexts)
+
+;; Runs thunk with a fresh context holding v (a tab, or #f for "the focus"), emptied afterwards.
+(define (call-with-command-context v thunk)
+  (define bx (box v))
+  (dynamic-wind
+   (lambda () (set! live-contexts (cons bx live-contexts)))
+   (lambda () (parameterize ([command-context bx]) (thunk)))
+   (lambda () (set-box! bx #f) (set! live-contexts (remq bx live-contexts)))))
+
+;; Runs thunk as no command's: no context (current-buffer is the focus), not inside any command
+;; (a command it runs is a top-level one: its own hooks, cancel and recording), and no test's
+;; answers. frame.rkt runs every event the event loop dispatches under it, so what arrives while a
+;; command waits on a dialog or a yield (a tab click, a timer, a callback) is not that command's.
+(define (call-outside-command thunk)
+  (if (or (command-context) (inside-command?) (inside-recorded-command?) (current-answers))
+      (parameterize ([command-context #f] [inside-command? #f] [inside-recorded-command? #f]
+                     [current-answers #f])
+        (thunk))
+      (thunk)))            ; nothing to step out of: every event while no command runs (each keystroke)
 
 (define (run-command* c name given started)
   (define-values (args asked) (fill-arguments c given))
