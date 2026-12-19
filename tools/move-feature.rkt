@@ -230,7 +230,9 @@
   (define old-collections (map collection-name olds))
   (define errors '())
   (define by-hand '())
-  (for ([f (in-list (files-to-rewrite))])
+  (for ([f (in-list (files-to-rewrite))]
+        ;; the map's rows name files by their place before the move, on purpose
+        #:unless (equal? (file-name-from-path f) (string->path "extension-map.rkt")))
     (define text (file->string f))
     (define dir (path-only f))
     (for ([seg (in-list (segments text))] #:unless (eq? (car seg) 'comment))
@@ -241,8 +243,10 @@
       (when (eq? (car seg) 'string)
         (define inner (substring piece 1 (sub1 (string-length piece))))
         (when (regexp-match? #rx"[.]rkt$" inner)
-          (define t (simplify-path (build-path dir inner)))
+          (define t (with-handlers ([exn:fail? (lambda (e) #f)])
+                      (simplify-path (if (absolute-path? inner) inner (build-path dir inner)))))
           (cond
+            [(not t) (void)]
             [(member t olds) (set! errors (cons (format "~a: ~s" (rel-to-root f) inner) errors))]
             [(and (not (file-exists? t))
                   (for/or ([r (in-list old-rels)]) (or (equal? inner r) (string-suffix? inner (string-append "/" r)))))
