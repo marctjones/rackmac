@@ -362,3 +362,17 @@
   (define b (note "- one\n- two"))
   (sel! b 8)
   (check-equal? (record (lambda () (run-command 'markdown-indent))) '(markdown-indent)))
+
+;; CONTEXT (docs/COMMAND-CONTEXT-DESIGN.md): the view queues a key's command, which runs after the key's
+;; callback returns; route-key gives it to the tab that got the key (run-key-command), so a focus change
+;; in between does not send it to another tab.
+(test-case "a key queued for one note runs there after the focus moves to another"
+  (parameterize ([current-platform 'mac])
+    (define other (note "plain"))
+    (define a (note "- a\n- b"))
+    (sel! a 7)
+    (send (send (engine-document-of a) current-view) on-char (kev #\tab))   ; queued, not run yet
+    (set-current-buffer! other)
+    (pump)
+    (check-equal? (text a) "- a\n  - b" "the note that got Tab is indented")
+    (check-equal? (text other) "plain" "the focused note is untouched")))

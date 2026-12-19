@@ -3,7 +3,7 @@
 ;; its Language attached. It is not a text% and not a document (wave 3, K).
 (require racket/class racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt"
-         (only-in "command.rkt" find-command command-enabled? run-command/safe)
+         (only-in "command.rkt" find-command command-enabled? run-command/safe call-with-command-context)
          (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
          region-keymap region-keymap-ref set-regions-at-caret! region-key call-with-region-key
@@ -153,13 +153,18 @@
     (define/public (region-key-for k name)
       (define-values (bound region?) (key-binding k))
       (and region? (eq? bound name) (cons (key->spec k) name)))
-    ;; Runs name, the command key k is bound to, as a key does: not when its #:when says it does not
-    ;; apply (#398); with region-key set when a region gave the binding. The engine's key path
+    ;; Runs name, the command key k is bound to, as a key does, in this tab, the one that got the key
+    ;; (CONTEXT: the check and the command read this tab even if the focus moved since the key was
+    ;; queued; the command is still a top-level one): not when its #:when says it does not apply
+    ;; (#398); with region-key set when a region gave the binding. The engine's key path
     ;; (text-engine/document.rkt's route-key) calls it.
     (define/public (run-key-command name k)
-      (define c (find-command name))
-      (when (and c (command-enabled? c))
-        (call-with-region-key (region-key-for k name) (lambda () (run-command/safe name)))))
+      (call-with-command-context
+       this
+       (lambda ()
+         (define c (find-command name))
+         (when (and c (command-enabled? c))
+           (call-with-region-key (region-key-for k name) (lambda () (run-command/safe name)))))))
     (define (region-layer)
       (if (zero? (hash-count region-keymaps))
           '()
