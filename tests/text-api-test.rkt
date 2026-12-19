@@ -232,3 +232,14 @@
   (define b (new-buffer! "plain.txt"))
   (check-false (t:buffer-note-view b))
   (kill-buffer! b))
+
+(test-case "one module requires rackmac/api, rackmac/markdown-api and rackmac/text-api: no name is in two of them"
+  ;; the Markdown inline-text predicate is `md-text?` so that `text?` is the immutable text's alone
+  ;; (rackmac/services-api joins this check in the train that merges it)
+  (define (path-of . parts) (path->string (apply build-path root parts)))
+  (check-not-exn
+   (lambda ()
+     (parameterize ([current-namespace (make-base-namespace)])
+       (expand `(module clash-check3 racket/base
+                  (require (file ,(path-of "rackmac" "api.rkt")) (file ,(path-of "rackmac" "markdown-api.rkt"))
+                           (file ,(path-of "rackmac" "text-api.rkt")))))))))

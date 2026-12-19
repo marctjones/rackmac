@@ -39,9 +39,11 @@
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
           'heading-keywords "the library's parameter: `sync-heading-keywords!` owns it, and the setting `heading-state-keywords` is the knob"
           'selection-range "an alias of `buffer-selection`, which rackmac/api has"))
+;; taken under one name and exported under another, so that rackmac/text-api's `text?` (the immutable text) is free
+(define renamed (hasheq 'text? 'md-text?))
 (define (wanted rel)
   (for/list ([u (in-list (uses-of rel))] #:when (member (use-nominal u) sources)) (use-name u)))
-(define (missing rel) (filter (lambda (n) (not (or (hash-ref exported n #f) (hash-ref left-out n #f)))) (wanted rel)))
+(define (missing rel) (filter (lambda (n) (not (or (hash-ref exported (hash-ref renamed n n) #f) (hash-ref left-out n #f)))) (wanted rel)))
 
 (test-case "every identifier md-engine-inline takes from markdown-lib.rkt and md-links.rkt is exported (the done-when)"
   ;; MD-1 moves this file to ext/markdown-inline.rkt, which takes the same names from markdown-api.rkt: the check then
