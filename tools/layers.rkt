@@ -239,9 +239,10 @@
   (unless labelled-cache (set! labelled-cache (pure-labelled)))
   labelled-cache)
 
-;; The modules an extension may require: the public API and the module languages.
+;; The modules an extension may require: the public API, the public library modules (markdown-api) and the module
+;; languages. A new public module is one more name here and in eval.rkt's `public-core-modules`.
 (define (public-module? rel)
-  (or (equal? rel "rackmac/api.rkt") (regexp-match? #rx"^rackmac/lang/" rel)))
+  (or (and (member rel '("rackmac/api.rkt" "rackmac/markdown-api.rkt")) #t) (regexp-match? #rx"^rackmac/lang/" rel)))
 
 ;; ---------------------------------------------------------------------------------------------
 ;; The rule

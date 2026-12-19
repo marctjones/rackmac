@@ -6,7 +6,8 @@
 ;; Extension files: <config>/init.rkt, then every <config>/ext/*.rkt in name order. Each
 ;; is loaded as its own "extension" so everything it registers can be unloaded again, and a
 ;; reload replaces rather than duplicates. While an extension loads, `require` is restricted
-;; to the public API (rackmac/api and rackmac/lang/*): private core modules are refused.
+;; to the public API (rackmac/api, rackmac/markdown-api and rackmac/lang/*): private core modules, and the
+;; libraries a public module fronts (rackmac-markdown/), are refused.
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          "editor.rkt" "platform.rkt" "owner.rkt")
 (provide eval-string load-init! load-extension! unload-all-extensions!
@@ -27,10 +28,28 @@
 ;; rackmac/api as this module's own sibling, however the app was started (checkout, installed
 ;; package, or the app bundle, where a built file path would name nothing). Not 'rackmac/api
 ;; by collection: a checkout run must never pick up an installed copy (two registries).
+;; A module as `require` and `dynamic-require` name it: a file, or an embedded module's symbol name.
+(define (mpi->module-spec mpi)
+  (let ([n (resolved-module-path-name (module-path-index-resolve mpi))])
+    (if (path? n) n (list 'quote n))))
 (define-runtime-module-path-index api-mpi "api.rkt")
-(define api-module
-  (let ([n (resolved-module-path-name (module-path-index-resolve api-mpi))])
-    (if (path? n) n (list 'quote n))))        ; a file, or an embedded module's symbol name
+(define api-module (mpi->module-spec api-mpi))
+
+;; THE TWO LISTS A PUBLIC MODULE ADDS ITSELF TO (one entry each; TEXT-API adds text-api.rkt and rackmac-text/).
+;;
+;; 1. Public core modules (core names, as `core-name` gives them): an extension may require these; every other
+;;    module of rackmac/ is private. api.rkt and lang/* are public too (lang/ by its directory, below).
+(define public-core-modules '("api.rkt" "markdown-api.rkt"))
+;; 2. Attached modules: what `make-editor-namespace` attaches from the app, so an extension gets the app's own
+;;    instance. A public module that holds state or struct types MUST be here, or the extension loads a second
+;;    copy (markdown-api: `document?` would reject the app's documents, and md-heading-state would register its
+;;    setting and hook twice). Found as api.rkt is, so `raco exe` embeds them.
+(define-runtime-module-path-index markdown-api-mpi "markdown-api.rkt")
+(define attached-core-modules (list api-mpi markdown-api-mpi))
+;; 3. Refused libraries: a library outside rackmac/ that a public module fronts. An extension may not require it
+;;    (it would load a second instance, and skip the contracts); the message names the door.
+;;    (directory of the library beside rackmac/, the public module to use instead)
+(define refused-libraries '(("rackmac-markdown" "rackmac/markdown-api")))
 
 ;; ---- the app bundle's embedded libraries ----------------------------------------------------
 ;; In Rackmac.app every library (racket/base, rackmac/api, rackmac/lang/reader, ...) is embedded
@@ -101,7 +120,8 @@
   (define ns (make-empty-namespace))
   ;; #f (instantiate), not (void) (visit only): attaching an uninstantiated module leaves
   ;; the extension with a second, empty copy of the registries.
-  (for ([m (list 'racket/base 'racket/class 'racket/gui/base 'racket/list 'racket/string api-module)])
+  (for ([m (append (list 'racket/base 'racket/class 'racket/gui/base 'racket/list 'racket/string)
+                   (map mpi->module-spec attached-core-modules))])
     (parameterize ([current-namespace src]) (dynamic-require m #f))
     (namespace-attach-module src m ns))
   (parameterize ([current-namespace ns])
@@ -183,7 +203,7 @@
    (let ([n (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference)))])
      (and (symbol? n)
           (let ([m (regexp-match #rx"^(.*/)eval:$" (symbol->string n))]) (and m (cadr m)))))))
-(module+ for-tests (provide embedded-prefix core-name))
+(module+ for-tests (provide embedded-prefix core-name library-of))
 
 ;; The core name of a resolved module name (a path, a symbol, or either with a submodule), or #f.
 (define (core-name n)
@@ -203,7 +223,34 @@
   (and c (not (string-prefix? c "ext/"))))
 (define (private-core-module? n)
   (define c (core-name n))
-  (and (core-module? n) (not (equal? c "api.rkt")) (not (string-prefix? c "lang/"))))
+  (and (core-module? n) (not (member c public-core-modules)) (not (string-prefix? c "lang/"))))
+
+;; ---- the refused libraries ------------------------------------------------------------------
+;; The library a module belongs to ("rackmac-markdown"), or #f. In a checkout: a .rkt file under the directory
+;; beside rackmac/, by file identity as `core-names-on-disk` does. In the app bundle: raco exe names a library's
+;; modules by collection path, `#%embedded:rackmac-markdown/main:`, the same form as the core's
+;; `#%embedded:rackmac/editor:` (the bundle's names for these libraries have not been looked at in a built
+;; app: tests/markdown-api-test.rkt feeds this the name, and MD-1's bundle smoke run checks it).
+(define library-names-on-disk
+  (if here
+      (for*/hash ([lib (in-list refused-libraries)]
+                  [dir (in-value (simplify-path (build-path here 'up (car lib))))]
+                  #:when (directory-exists? dir)
+                  [p (in-directory dir)] #:when (rkt-file? p))
+        (values (identity p) (car lib)))
+      (hash)))
+(define (library-of n)
+  (let ([n (if (pair? n) (car n) n)])
+    (cond
+      [(path? n) (hash-ref library-names-on-disk (identity n) #f)]
+      [(and (symbol? n) (embedded-prefix))
+       (define s (symbol->string n))
+       (define head (cadr (regexp-match #rx"^(.*:)[^:]*/$" (embedded-prefix))))
+       (for/first ([lib (in-list refused-libraries)]
+                   #:when (string-prefix? s (string-append head (car lib) "/")))
+         (car lib))]
+      [else #f])))
+(define (library-door lib) (cadr (assoc lib refused-libraries)))
 
 (define (module-name->path r)
   (define n (and (resolved-module-path? r) (resolved-module-path-name r)))
@@ -227,6 +274,12 @@
      (when (and (private-core-module? target) (not (core-module? from)))
        (error 'require "extensions may only use rackmac/api, not the private core module ~a"
               (core-name target)))
+     ;; a library is reached through its public module: refused from an extension, fine from the core and
+     ;; from the library's own files
+     (let ([lib (library-of target)])
+       (when (and lib (not (core-module? from)) (not (library-of from)))
+         (error 'require "extensions may not require the library ~a/ directly: use ~a"
+                lib (library-door lib))))
      (if load? (orig mp rel stx #t) resolved)]))
 
 ;; ---- extensions ----------------------------------------------------------

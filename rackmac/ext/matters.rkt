@@ -5,12 +5,13 @@
 ;; note's YAML front matter. This extension lists the matters and the notes under each in a
 ;; panel, starts a new note for a matter, and sets the matter of the open note.
 ;;
-;; Written the way an outside author would write it: it requires rackmac/api and Racket's own
-;; libraries and nothing else (the loader refuses any other rackmac module, and tests/matters-test.rkt
+;; Written the way an outside author would write it: it requires rackmac/api, rackmac/markdown-api (the front
+;; matter) and Racket's own libraries and nothing else (the loader refuses any other rackmac module, and tests/matters-test.rkt
 ;; checks the imports too). Where the API could not do what was needed, the workaround is
 ;; marked "API gap M<n>" and recorded in docs/PLATFORM-DESIGN.md, "Findings from Matters".
 (require racket/list racket/string racket/file racket/path
-         "../api.rkt")                        ; an outside extension writes (require rackmac/api)
+         "../api.rkt"                         ; an outside extension writes (require rackmac/api)
+         "../markdown-api.rkt")               ; ... and (require rackmac/markdown-api)
 
 (provide matter-field
          note-matter note-title scan-matters matter-names
@@ -31,35 +32,13 @@
 
 (define (matter-field) (setting-ref 'matters-field))
 
-;; ---- reading front matter (API gap M2: no front-matter reader in rackmac/api) ----------------
+;; ---- reading front matter (API gap M2, closed: rackmac/markdown-api) ----------------------------------
 
 (define (lines-of text) (regexp-split #rx"\r?\n" text))
 
-;; The front-matter lines of `text` (between the opening and closing "---"), or #f.
-(define (front-matter-lines text)
-  (define ls (lines-of text))
-  (and (pair? ls) (regexp-match? #px"^---[ \t]*$" (car ls))
-       (let loop ([rest (cdr ls)] [acc '()])
-         (cond [(null? rest) #f]
-               [(regexp-match? #px"^(---|\\.\\.\\.)[ \t]*$" (car rest)) (reverse acc)]
-               [else (loop (cdr rest) (cons (car rest) acc))]))))
-
-(define (unquote-value v)
-  (define s (string-trim v))
-  (cond [(regexp-match #px"^\"(.*)\"$" s)
-         => (lambda (m) (regexp-replace* #px"\\\\([\"\\\\])" (cadr m) "\\1"))]
-        [(regexp-match #px"^'(.*)'$" s) => (lambda (m) (regexp-replace* #rx"''" (cadr m) "'"))]
-        [else s]))
-
-(define (field-line-rx field) (pregexp (string-append "^" (regexp-quote field) "[ \t]*:[ \t]*(.*)$")))
-
 ;; The matter a note's text names, or #f.
 (define (note-matter text [field (matter-field)])
-  (define fm (front-matter-lines text))
-  (define v (and fm (for/or ([l (in-list fm)])
-                      (define m (regexp-match (field-line-rx field) l))
-                      (and m (unquote-value (cadr m))))))
-  (and v (not (string=? v "")) v))
+  (front-matter-field text field))
 
 ;; The first heading, else the file name without its extension.
 (define (note-title text path)
@@ -108,11 +87,6 @@
 
 ;; ---- writing front matter -----------------------------------------------------------------------
 
-(define (yaml-value v)
-  (if (regexp-match? #px"^[\"'#&*!|>%@`\\[\\]{},-]|[:#]\\s|\\s$|^\\s" v)
-      (string-append "\"" (regexp-replace* #px"([\"\\\\])" v "\\\\\\1") "\"")
-      v))
-
 (define (clean-matter s)
   (define t (string-trim (regexp-replace* #px"\\s+" s " ")))
   (and (not (string=? t "")) t))
@@ -121,26 +95,12 @@
 ;; positions. Pure. A folded front-matter block is no obstacle: its text is in `buffer-string` and
 ;; editing inside it keeps the fold (M3 did not hold; tests/seam-test.rkt).
 (define (set-matter-text text name [field (matter-field)])
-  (define nl (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
-  (define new-line (string-append field ": " (yaml-value name)))
-  (cond
-    [(front-matter-lines text)
-     ;; walk the lines with their positions
-     (let loop ([pos 0] [ls (lines-of text)] [i 0])
-       (define l (car ls))
-       (define next (+ pos (string-length l) (string-length nl)))
-       (cond
-         [(= i 0) (loop next (cdr ls) 1)]
-         [(regexp-match? (field-line-rx field) l)
-          (list pos (+ pos (string-length l)) new-line)]
-         [(regexp-match? #px"^(---|\\.\\.\\.)[ \t]*$" l)          ; the closing fence: add the field before it
-          (list pos pos (string-append new-line nl))]
-         [else (loop next (cdr ls) (add1 i))]))]
-    [else (list 0 0 (string-append "---" nl new-line nl "---" nl))]))
+  (define e (front-matter-field-edit text field name))
+  (list (edit-start e) (edit-end e) (edit-text e)))
 
-;; The text a new note for `name` starts with.
+;; The text a new note for `name` starts with: the front matter, then a blank line.
 (define (new-note-text name [field (matter-field)])
-  (string-append "---\n" field ": " (yaml-value name) "\n---\n\n"))
+  (string-append (apply-edits "" (list (front-matter-field-edit "" field name))) "\n"))
 
 ;; ---- asking for a matter ------------------------------------------------------------------------
 ;; API gap M4 is closed (docs/COMMAND-ARGS-DESIGN.md): the commands declare what they ask for, the

@@ -50,13 +50,13 @@
   (for ([c (all-commands)] #:when (regexp-match? #rx"matter" (symbol->string (command-name c))))
     (check-false (regexp-match? #rx"(?i:emacs)" (string-append (command-title c) (command-help c) (command-doc c))))))
 
-(test-case "it reads only the public API"
+(test-case "it reads only the public API (rackmac/api and rackmac/markdown-api)"
   (define forms (call-with-input-file matters-file
                   (lambda (in) (parameterize ([read-accept-reader #t]) (read in)))))
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (equal? s "../api.rkt")]
+    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt")) #t)]   ; rackmac/api and rackmac/markdown-api
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))
