@@ -424,8 +424,8 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      the owner had also said "Yes, continue" to the coordinating session, on Enter and Tab staying repeatable as in
      Word). The lead reviewed `claude/wave6-repeat-a83eb0` (`6b3c003`) and swept it stacked on `main` `287f481`
      (trial `2889233`): **206 of 206** with the log gate, the cost test included; the merged tree equals the
-     trial's. R2 = 15, R3 = 58, R4 = 12 (batch 1's). The merge commit was made by another session before the
-     owner's yes reached the lead; its tree is the swept one. Outside Owns, accepted: `README.md`'s shortcut row.
+     trial's. R2 = 15, R3 = 58, R4 = 12 (batch 1's). The coordinating session (`local_df37695d…`) made the merge
+     commit, on the owner's "Merge Repeat here yourself" there; its tree is the swept one. Outside Owns, accepted: `README.md`'s shortcut row.
      **For CONTEXT:** `command.rkt`'s comment on `command-recorder` ("#f unless a recording is on, so the idle cost
      is one variable read") is stale: Record Actions' recorder is now always installed. Hand-over
      `REPEAT-handover.md`.
