@@ -55,7 +55,7 @@
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
     ;; Edit follows the HIG's order (Undo | Clipboard | Find | Spelling), then the groups a note
     ;; writer uses; the code editor's line commands come last, dimmed in a note (#:when code).
-    ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
+    ("Edit" "Undo" "Redo" "Repeat" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "Search Library…" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
      ;; (Edit > Track Changes, group 60, is a .docx's own: absent here, docs/UI-DESIGN.md §2.10.1)
@@ -87,7 +87,7 @@
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
-    ("Edit" "Undo" "Redo" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
+    ("Edit" "Undo" "Redo" "Repeat" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "Search Library…" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
      ;; (Edit > Track Changes, group 60, is a .docx's own: absent here, docs/UI-DESIGN.md §2.10.1)

@@ -23,6 +23,7 @@
 ;; - Commands that another command runs (Markdown Enter runs Newline): replaying the outer
 ;;   command runs them again.
 ;; - Commands that fail: replaying them would fail too.
+;; - Repeat: the command it runs is recorded instead, with its values, as the palette's pick is.
 ;; Other extensions (the Play command of #122) exclude their own commands with
 ;; `exclude-from-recording!`.
 ;;
@@ -30,14 +31,39 @@
 ;; what it asks for (Set Matter) is recorded with its answers; one that still opens a prompt from
 ;; its body (Go to Line, Set Language, Find, until ARGS-SWEEP) is recorded by name and asks again on
 ;; replay. Commands an init file or extension runs while recording are recorded like any other.
-(require "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt")
+;;
+;; Repeat (Edit > Repeat; F4, and Cmd-Y on the Mac; Windows keeps Ctrl-Y for Redo) runs again
+;; the last command that changed the document, among those Record Actions would record, with
+;; the values it was given, as a step: it asks nothing and re-reads the selection. So:
+;; - "Changed the document": the document current when the command started has a new
+;;   edit-version when it returns. Motions, Save, a tab switch, a setting, a comment or a matter
+;;   do not move it, so they are never the step: Bold, then Shift-Option-Right, then Repeat is Bold.
+;; - "Would record": the outermost command that is not excluded below. The command picked in the
+;;   palette or the Keyboard Shortcuts list is the step, never the dialog; a command another
+;;   command runs is not; one that is cancelled or fails keeps nothing. Undo, Redo and Repeat are
+;;   excluded, so they are never the step: Repeat's own run makes the command it ran the step again,
+;;   with the document it changed.
+;; - Repeat applies until that document has another edit: typing (not a command, and never
+;;   repeated), Undo, a paste with the mouse. In another document it still applies while that
+;;   one is unchanged. It is also off while the step's command is gone (its extension unloaded)
+;;   or does not apply now (its own #:when); its body then says why and changes nothing.
+;; Limits: a command an extension excludes with exclude-from-recording! is never repeated, but the
+;; commands it runs are, as for recording. A Play command (#122, not built) that is excluded and
+;; replays its steps from its body leaves as the step its last step that changed the document.
+;;
+;; How: the recorder below is installed once, when this module loads, and is never removed;
+;; recording is `session` alone. command.rkt asks it about every top-level command it does not
+;; decline, and runs its commit only when that command returns normally (the step goes to the
+;; recording, if one is on, and is kept for Repeat if the document moved).
+(require racket/class "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt" "document-view.rkt")
 (provide recording? recording-steps last-recording
          step-command step-values step-extends-selection? replay-step!
-         exclude-from-recording! excluded-from-recording?)
+         exclude-from-recording! excluded-from-recording?
+         repeat-step steps-recorder)
 
 (define excluded
   (make-hasheq (map (lambda (n) (cons n #t))
-                    '(start-recording stop-recording command-palette show-cheat-sheet undo redo))))
+                    '(start-recording stop-recording command-palette show-cheat-sheet undo redo repeat))))
 
 (define (exclude-from-recording! name)
   (define was (hash-ref excluded name #f))
@@ -64,14 +90,63 @@
 (define (recording-steps) (if session (reverse (unbox session)) '()))
 (define (last-recording) last-steps)
 
-(define ((recorder this) name asked)
+;; Repeat's step: a step, the document it changed (held weakly, so a closed tab is not kept) and
+;; that document's edit-version just after. #f before any.
+(struct repeat-mark (step doc version))
+(define kept #f)
+(define (repeat-step) (and kept (repeat-mark-step kept)))
+
+;; The current document, if one is open; #f otherwise (every document has edit-version: document.rkt's
+;; document<%>). With no document open,
+;; current-buffer would make the hidden placeholder, so it is not called. (Not no-document-open?: it
+;; lists every shown tab, about 0.7 µs with 20 tabs, on every command; this stops at the first.)
+(define (document-now)
+  (and (for/or ([b (in-list (all-buffers))]) (send b is-shown?))
+       (let ([d (buffer-document (current-buffer))])
+         (and (object? d) d))))
+
+(define (steps-recorder name asked)
   (and (not (excluded-from-recording? name))
-       (let* ([base (if (null? asked) name (list* 'run name asked))]
-              [step (if (extending-selection?) (list 'extend-selection base) base)])
+       (let*-values ([(base) (if (null? asked) name (list* 'run name asked))]
+                     [(step) (if (extending-selection?) (list 'extend-selection base) base)]
+                     [(this) session]
+                     ;; a failure here is reported, never raised into the command about to run
+                     [(d v) (with-handlers ([exn:fail? (lambda (e) (report-error! 'repeat e) (values #f #f))])
+                              (let ([d (document-now)]) (values d (and d (send d edit-version)))))])
          (lambda ()
-           (when (eq? session this)
+           (when (and this (eq? session this))
              (set-box! this (cons step (unbox this)))
-             (run-hook 'recording-changed))))))
+             (run-hook 'recording-changed))
+           ;; d answered edit-version just before the body, so it is not guarded again (BUDGET: under 1 µs)
+           (when d
+             (define now (send d edit-version))
+             (unless (eqv? now v)
+               (set! kept (repeat-mark step (make-weak-box d) now))))))))
+(set-command-recorder! steps-recorder)
+
+;; #f when Repeat applies now, else why not, for its message.
+(define (repeat-refusal)
+  (define m kept)
+  (define d (and m (weak-box-value (repeat-mark-doc m))))
+  (define c (and m (find-command (step-command (repeat-mark-step m)))))
+  (cond
+    [(not m) "Nothing to repeat yet"]
+    ;; a document that is gone (its tab closed and collected) had no other edit
+    [(and d (not (eqv? (send d edit-version) (repeat-mark-version m))))
+     "Nothing to repeat: the document changed after the last command"]
+    [(not c) "Nothing to repeat: the last command is no longer available"]
+    [(not (command-enabled? c)) (format "~a does not apply here" (command-title c))]
+    [else #f]))
+
+(define-command (repeat)
+  #:icon "run-all"
+  #:aliases ("do again" "again" "repeat last action")
+  #:help "Run the last command that changed the document again, with the same choices."
+  #:title "Repeat" #:menu "Edit" #:menu-order 12
+  #:keys ("F4") #:keys/mac ("Mod-y")
+  #:when (lambda () (not (repeat-refusal)))
+  (define why (repeat-refusal))
+  (if why (message "~a" why) (replay-step! (repeat-mark-step kept))))
 
 (define-command (start-recording)
   #:icon "history"   ; the drawn set has no record/stop glyphs yet (#124 adds buttons)
@@ -84,7 +159,6 @@
     [else
      (define this (box '()))
      (set! session this)
-     (set-command-recorder! (recorder this))
      (message "Recording: run the commands to repeat, then choose Stop Recording")
      (run-hook 'recording-changed)]))
 
@@ -99,7 +173,6 @@
     [else
      (define steps (recording-steps))
      (set! session #f)
-     (set-command-recorder! #f)
      ;; An empty recording (Stop right after Start) keeps the previous one.
      (cond [(null? steps) (message "Nothing was recorded")]
            [else (set! last-steps steps)

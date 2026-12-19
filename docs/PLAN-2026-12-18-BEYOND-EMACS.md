@@ -420,6 +420,54 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      `racket tools/sweep.rkt --log <dir> tests/*-test.rkt`; a LOG result fails). §4's rows sit on adjacent lines
      and conflict at merge; `resolve-rows.py` in the notes folder resolves a diff3 conflict by keeping each side's
      own row.
+   - **As-built (2026-12-18, Repeat, branch `claude/wave6-repeat-a83eb0`, `e80b629`; outside the plan's count, so
+     no row in §4).** Edit > Repeat (menu order 12, after Redo; F4 on both platforms, ⌘Y on the Mac; Windows
+     keeps Ctrl-Y for Redo; help "Run the last command that changed the document again, with the same choices.").
+     **The rule:** the last command that changed the document, among those Record Actions would record, with the
+     values it was given, run as a step (`replay-step!`): it asks nothing and re-reads the selection. The lead
+     agreed to one change from §10's reading: no hooks. `inside-command?` is not exported, and the palette and
+     the Keyboard Shortcuts list run the picked command nested in their own bodies, so the top-level hooks would
+     never see Bold picked in the palette. Instead `record-actions.rkt`'s recorder is installed once, when the
+     module loads (`set-command-recorder!`, already exported), and recording is the session alone (the lead's
+     condition a). The recorder notes the current document (weakly) and its `edit-version` before the body. Its
+     commit runs only when the outermost command it does not decline returns normally. It appends the step to a
+     recording when one is on, and keeps it for Repeat when that document's version moved. So the command
+     picked in a dispatcher is the step, a nested command never is, and a cancel or a failure keeps nothing.
+     Undo, Redo and Repeat are excluded, so they are never the step, and Repeat's own run makes the command it
+     ran the step again, with the document it changed. Repeat dims, and its body says why and changes nothing,
+     in four cases: no step yet; that document has had another edit (typing, Undo, a mouse paste); the step's
+     command is gone (an extension unloaded); or its `#:when` does not hold now. In another document it applies
+     while the first is unchanged. With no document open, no document is noted (the placeholder is not made).
+     **Limits:** a command an extension excludes with `exclude-from-recording!` is never repeated, though the
+     commands it runs are. Play (#122) is not built. If it is excluded and replays its steps from its body,
+     Repeat keeps its last step that changed the document; if not excluded, Repeat runs Play again. Motions,
+     Save, a tab switch and the restyle or reparse of every open note do not move `edit-version` (tested), so
+     they are never the step. Set Matter writes front matter, so it can be. Whether adding a comment or changing
+     a setting moves it was not checked. No title names the command ("Repeat Bold"): menus have no dynamic titles; a
+     follow-up. **Cost:** the always-on recorder adds 0.5–0.8 µs to a top-level command (median of 31
+     paired rounds; the test allows under 1 µs, condition c; ten runs beside a compile gave up to 0.99 µs,
+     so the margin is thin under load). It costs 0.3–0.4 µs on its own; the rest is
+     `command.rkt`'s parameterize and commit. `command.rkt` is untouched. Its comment that the recorder "is #f
+     unless a recording is on" is now stale (condition e: for CONTEXT's brief). No other code installs a
+     recorder (condition b); the cost test removes it and puts back the same one. **Grep (top-level
+     `run-command` not from a person):** only `smoke.rkt`'s checks (smoke mode, no edit). The app menu's Quit,
+     About and Settings and the context menus are a person's. The rest are inside command bodies. No timer
+     or hook runs a command; a person's init file may, at launch. Nothing fixed. **Files:** `record-actions.rkt`;
+     `tests/repeat-test.rkt` (new, 21 cases); `tests/menu-snapshot-test.rkt` and `tests/menu-kinds-test.rkt`
+     (Repeat in Edit; environmental, as Undo and Redo); `README.md`'s shortcut table, regenerated from
+     `cheatsheet.rkt` (one row, which `shortcuts-test` checks). **Swept on the tip, one run: 31 of 31, no LOG:**
+     the new test, `record-actions`, `command-args`, `command-wrap`, `matters`, `palette`, every menu, key and
+     cheat-sheet test (`menu-kinds`, `menu-registry`, `menu-snapshot`, `context-menu`, `docling-menu`,
+     `shortcuts`, `shortcuts-file`, `engine-child-keymap`, `icons`, `vocab`, `no-emacs`, `run-code-only`,
+     `toolbar-kinds`, `toolbar`), the other tests that walk every command (`document-surface`,
+     `extension-api`, `text-engine-plain-text`), `frame-windows`, `workflow`, `md-format` and the four lints
+     plus `command-prompt-lint`. **R2 = 15, R3 = 58, R4 = 17.** **For the lead and the owner:** Enter and Tab
+     are commands here (in a note Enter is `table-enter`, which runs Markdown Enter outside a table), and they
+     change the document, so Bold, Enter, a new selection and F4 gives a new line, not Bold, and Repeat stays
+     lit. That is Word's behaviour (F4 after Enter adds a paragraph); the test pins it. Excluding them is a
+     one-line change to `excluded` (which would also keep them out of recordings) or a separate list for
+     Repeat. **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y in a real window, and the dim/lit state
+     as the menu opens (the tests drive a hidden window and send key events to the dispatcher).
 
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`)
 
