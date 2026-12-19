@@ -10,7 +10,8 @@
 (require racket/class
          "hook.rkt" "settings.rkt" "library/recents.rkt"
          ;; a note in the engine: its view is a field of its state (md-engine-styles.rkt)
-         "text-engine/md-engine-view.rkt" (only-in "buffer.rkt" large-file-threshold))
+         "text-engine/md-engine-view.rkt" (only-in "text-engine/note-view.rkt" state-note-view)
+         (only-in "buffer.rkt" large-file-threshold))
 (provide markdown-view set-markdown-view! markdown-view-label
          enable-markdown-view-memory! remember-markdown-view!
          markdown-engine-view-open! markdown-long-note?)
@@ -42,7 +43,12 @@
 
 ;; ---- the view -------------------------------------------------------------------------------
 
-(define (markdown-view b) (send b local-ref 'markdown-view 'formatted))
+;; The state's view field answers (text-engine/note-view.rkt, TEXT-API); the tab's own record is only for a tab
+;; with no engine document yet.
+(define (markdown-view b)
+  (define d (engine-markdown-note b))
+  (or (and d (state-note-view (send d get-state)))
+      (send b local-ref 'markdown-view 'formatted)))
 
 ;; What the status segment shows: #f for documents that are not Markdown.
 (define (markdown-view-label b)

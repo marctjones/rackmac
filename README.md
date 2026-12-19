@@ -182,7 +182,7 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
   `#:keys ("Mod-Bogus")` is a syntax error pointing at that string. `(extension-info #:requires-api N)`
   is checked against the API version (currently 1) at compile time as well.
 - **Public API only.** While an extension loads, `require` is limited to `rackmac/api`, `rackmac/markdown-api`,
-  `rackmac/lang/*` and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
+  `rackmac/text-api`, `rackmac/services-api`, `rackmac/lang/*` and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
   is refused with an error naming the module, however the path is spelled (files are compared by identity).
   This keeps the API the contract; it is *not* a security sandbox. Extension code runs with the editor's
   full privileges, so only load extensions you trust.
@@ -194,6 +194,20 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
   and sets `matter:` with them). Its functions are under contracts; the node readers are plain struct accessors, kept
   bare because a view calls them hundreds of thousands of times over a long note. Requiring `rackmac-markdown/`
   itself is refused: this module is the way in.
+- **The text model.** `(require rackmac/text-api)` gives an extension what a view is built from: the immutable text
+  (`text-length`, `text-ref-string`, `text-offset->line`, ...), change sets and `changes-map-pos`, selections,
+  decorations (`decoration-mark`, `decoration-replace`, `decoration-widget`, `decoration-line`) and decoration sets,
+  `state-field` and `decoration-provider`, and the transaction vocabulary (effects, annotations, `make-transaction`,
+  `apply-transaction`, the undo tree's reads). A struct's constructors are under contracts and its readers bare, as in
+  `markdown-api`. `editor-state?`, `editor-state-length`, `transaction?` and `state-field?` come from `rackmac/api`.
+  Requiring `rackmac-text/` itself is refused: this module is the way in.
+- **The app's services.** `(require rackmac/services-api)` gives an extension what features share from the shell:
+  the platform (`mac?`, `windows?`, `config-dir`), `report-error!` and `run-command/safe`, the mode readers
+  (`mode-chain`, `find-mode`, `mode-for-path`, `mode-display-name`), file bytes (`decode-file`, `encode-text`,
+  `safe-write-bytes!`), tab lookups (`find-buffer-by-path`, `visible-buffers`, `buffer-text`, `reload-buffer!`, ...),
+  the preferences store (`store-ref`, `store-set!`) and the extension handles (`make-extension`, `unload-extension!`,
+  `register-undo!`). `edit`, `apply-edits` and `map-position` stay in `rackmac/markdown-api`. Functions are under
+  contracts; setters of the shell's globals are not exported.
 - **Quiet modules.** Module-level values are not printed (plain `#lang racket/base` would print them).
 - **Plain Racket works too.** `#lang racket/base` with `(require rackmac/api)` is loaded the same way;
   `#lang rackmac` adds the conveniences above.
