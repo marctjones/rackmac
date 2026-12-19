@@ -110,7 +110,7 @@
   (check-equal? (log/take!) '(deadlines filing body deadlines filing body))
   ;; help: one line per wrap, outermost first, with the declared name, the file and the line
   (define text (command-description 'cw-target))
-  (check-regexp-match #rx"Changed by Deadlines [(]ext/deadlines[.]rkt, line 4[)]\nChanged by filing[.]rkt [(]ext/filing[.]rkt, line 3[)]\n" text)
+  (check-regexp-match #rx"Changed by Deadlines [(]ext/deadlines[.]rkt, line 4[)]\nChanged by filing [(]ext/filing[.]rkt, line 3[)]\n" text)
   (check-false (regexp-match? #rx"(?i:wrap|advice)" (string-replace text "command-wrap-test.rkt" ""))
                "help says 'changed by', never 'wrap'")
   ;; the Extensions list counts them
@@ -121,7 +121,7 @@
   (unload-extension! a)
   (run-command 'cw-target)
   (check-equal? (log/take!) '(filing body) "Deadlines' wrap is gone, Filing's stays")
-  (check-equal? (map car (command-wraps 'cw-target)) '("filing.rkt"))
+  (check-equal? (map car (command-wraps 'cw-target)) '("filing"))
   (unload-extension! bb)
   (check-equal? (command-wraps 'cw-target) '())
   (run-command 'cw-target)

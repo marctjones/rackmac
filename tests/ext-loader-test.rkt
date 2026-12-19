@@ -332,3 +332,10 @@
   (clean!) (load-init!)
   (sync/timeout 1 (thread-dead-evt (unbox b)))
   (check-true (thread-dead? (unbox b)) "its owner going does"))
+
+(test-case "text-tools: unloading it clears command.rkt's single recorder slot (rule 8)"
+  (clean!) (unload-all-extensions!)
+  (check-false (command-recorder-set?) "no recorder with nothing loaded")
+  (with-builtin-extensions '(text-tools)
+    (check-true (command-recorder-set?) "Record Actions installed its recorder"))
+  (check-false (command-recorder-set?) "its unload took it out"))

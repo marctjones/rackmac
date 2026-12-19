@@ -29,8 +29,10 @@
 ;; ---- loading through the normal loader --------------------------------------------------------
 
 (define loaded (load-builtin-extensions!))
-(check-equal? (map extension-name loaded) '("matters" "tags") "the built-in loads through load-extension!")
-(check-equal? (map extension-name (loaded-extensions)) '("matters" "tags"))
+;; matters and tags, in that order; the other built-ins (text-tools, ...) are not this test's subject
+(define (ours exts) (filter (lambda (n) (member n '("matters" "tags"))) (map extension-name exts)))
+(check-equal? (ours loaded) '("matters" "tags") "the built-in loads through load-extension!")
+(check-equal? (ours (loaded-extensions)) '("matters" "tags"))
 
 (define (ext-ref name) (extension-ref "matters" name))   ; the loaded instance (EXT-LOADER: its own namespace)
 (define (answer-with name thunk) (call-with-answers (list name) thunk))
@@ -158,7 +160,7 @@
   (check-equal? (loaded-extensions) '())
   ;; the app's own startup and Reload Extensions (load-init!) bring it back, once, in a fresh namespace
   (load-init!)
-  (check-equal? (map extension-name (loaded-extensions)) '("matters" "tags"))
+  (check-equal? (ours (loaded-extensions)) '("matters" "tags"))
   (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'matters)) (all-panels))) 1)
   (load-init!)
   (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'matters)) (all-panels))) 1 "a reload replaces")

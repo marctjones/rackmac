@@ -146,6 +146,25 @@
                                                 (if (= 1 (length folders)) "" "s")
                                                 (if (null? folders) "" (string-append ": " (string-join folders ", ")))))]))
 
+;; text-tools, the first feature moved into an extension (GATE part 2): loaded as a built-in, its command registered
+;; as its own, and it runs (Change Case on a scratch .txt). Inside Rackmac.app its three modules are embedded ones.
+(define (check-text-tools)
+  (define e (builtin "text-tools"))
+  (define dir (make-temporary-directory "rackmac-tt~a"))
+  (define file (build-path dir "case.txt"))
+  (display-to-file "smoke\n" file)
+  (define result
+    (with-handlers ([exn:fail? (lambda (x) (list "text-tools" #f (exn-message x)))])
+      (cond
+        [(not e) (list "text-tools" #f (format "not loaded: ~a" (last-activity)))]
+        [(not (find-command 'change-case-upper)) (list "text-tools" #f "Change Case is not in the app's commands")]
+        [else
+         (set-current-buffer! (open-file! file))
+         (run-command 'change-case-upper)
+         (list "text-tools" #t (format "loaded (~a registered); Change Case ran" (registered e)))])))
+  (delete-directory/files dir #:must-exist? #f)
+  result)
+
 ;; pandoc by absolute path (a double-clicked app has no shell PATH).
 (define (check-pandoc)
   (define s (pandoc-status))
@@ -214,6 +233,7 @@
    (list (check-window frame) (check-files files) (check-init) (check-extensions)
          (check-pandoc) (check-markdown))
    (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
+   (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
    (list (check-core-alone) (check-instances) (check-boundary))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
