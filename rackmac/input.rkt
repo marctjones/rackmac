@@ -3,7 +3,8 @@
 ;; buffer's keymap layers. Uses only `send` on the event object (no GUI import),
 ;; so it can be exercised with synthetic key events in tests.
 (require racket/class racket/list
-         "keymap.rkt" "command.rkt" "hook.rkt" "platform.rkt" "event-key.rkt")
+         "keymap.rkt" "command.rkt" "hook.rkt" "platform.rkt" "event-key.rkt"
+         (only-in "buffer.rkt" call-with-region-key))
 (provide event->key dispatch-key-event request-describe-key! pending-keys)
 
 ;; `event->key` (a GUI key event as a normalized key) lives in event-key.rkt, below the text engine,
@@ -76,7 +77,13 @@
         ;; #398: a command whose #:when says it does not apply here is not run by its key
         ;; (menus and the palette already dim it); the key then behaves as unbound.
         (define c (find-command name))
-        (cond [(or (not c) (command-enabled? c)) (run-command/safe name) #t]
+        (cond [(or (not c) (command-enabled? c))
+               ;; a region's key: Record Actions and Repeat keep it as the key (buffer.rkt's region-key)
+               (call-with-region-key (and (null? (cdr ks))
+                                          (object-method-arity-includes? buf 'region-key-for 2)
+                                          (send buf region-key-for k name))
+                                     (lambda () (run-command/safe name)))
+               #t]
               [else (swallow-unbound? k)])]
        [(prefix) (set-pending! (cons k pending)) #t]
        [else

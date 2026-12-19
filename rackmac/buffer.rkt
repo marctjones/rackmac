@@ -3,8 +3,10 @@
 ;; its Language attached. It is not a text% and not a document (wave 3, K).
 (require racket/class racket/string racket/list racket/file
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt"
+         (only-in "command.rkt" find-command command-enabled? run-command/safe call-with-command-context)
          (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
+         region-keymap region-keymap-ref set-regions-at-caret! region-key call-with-region-key
          claimed-engine-language/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
@@ -40,6 +42,43 @@
 (define (tab-codec mode)
   (or (mode-codec mode)
       (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (mode-codec e)))))
+
+;; ---- regions (docs/REGION-KEYMAP-DESIGN.md) ----------------------------------------------------------
+;; A region is a name for ranges of text: a structure node a region provider names, or an extension's
+;; decoration set (buffer-api.rkt). Keys bound to a region apply while the caret is in one of its ranges,
+;; ahead of the minors and the Language chain. Each region has a keymap per Language (bind-key! #:region
+;; #:mode) and one for every Language (#f), made when the first key is bound to it; binding records an
+;; owner.rkt undo (keymap.rkt), so an extension's region keys go when it unloads.
+(define region-keymaps (make-hash))   ; (cons region language-or-#f) -> keymap
+(define (region-keymap region [lang #f])
+  (hash-ref! region-keymaps (cons region lang) (lambda () (make-keymap region))))
+(define (region-keymap-ref region [lang #f]) (hash-ref region-keymaps (cons region lang) #f))
+;; The regions holding a tab's caret, innermost first: (tab -> (listof symbol)). buffer-api.rkt, which
+;; reads the tab's text and structure, installs it; until then, and for a tab that is not text, none.
+(define regions-at-caret (lambda (tab) '()))
+(define (set-regions-at-caret! f) (set! regions-at-caret f))
+;; While a command a region's key started runs: (cons key command), the key as text ("Tab") and the
+;; command it started, so only that command, not one a nested event loop starts, is kept as the key;
+;; otherwise #f. Record Actions
+;; and Repeat keep such a command as the key (record-actions.rkt), so a replay resolves it again at the
+;; caret: in a list Tab indents the item, elsewhere it does what Tab does there, as before regions.
+;; A plain variable, set around the command and restored after (not a parameter: the recorder reads it on
+;; every command, within repeat-test's 1 µs).
+(define current-region-key #f)
+(define (region-key) current-region-key)
+(define (call-with-region-key v thunk)
+  (define old current-region-key)
+  (dynamic-wind (lambda () (set! current-region-key v))
+                thunk
+                (lambda () (set! current-region-key old))))
+;; A key as text parse-key reads back on any platform ("Shift-Tab", "Cmd-K"): key->string is for display
+;; (⇧⇥ on the Mac).
+(define (key->spec k)
+  (define b (key-base k))
+  (string-join (append (for/list ([m (in-list (key-mods k))])
+                         (case m [(ctrl) "Ctrl"] [(alt) "Alt"] [(shift) "Shift"] [(cmd) "Cmd"]))
+                       (list (if (char? b) (string b) (string-titlecase (symbol->string b)))))
+               "-"))
 
 ;; Raised by load-path! for a file Rackmac cannot show (a binary file): open-file! closes the tab it
 ;; made and says so; nothing shows the file's bytes (the owner's answer, wave 3).
@@ -97,9 +136,44 @@
         (set! minors (remq name minors))
         (let ([m (find-mode name)]) (when (and m (mode-on-disable m)) ((mode-on-disable m) this)))
         (run-hook 'mode-changed this)))
-    ;; Keymap layers, highest priority first: minor modes, then the major mode chain.
+    ;; Keymap layers, highest priority first: the regions at the caret (innermost first; for each,
+    ;; its keymap for the Language chain, then its keymap for every Language), minor modes, then the
+    ;; major mode chain.
     (define/public (get-keymaps)
-      (append (append-map mode-keymaps minors) (mode-keymaps major) (list global-keymap)))
+      (append (region-layer) (append-map mode-keymaps minors) (mode-keymaps major) (list global-keymap)))
+    ;; The command single key k runs here, and whether a region's keymap gave it.
+    (define/public (key-binding k)
+      (define regions (region-layer))
+      (define-values (kind name) (if (null? regions) (values #f #f) (lookup-key regions (list k))))
+      (if (eq? kind 'command)
+          (values name #t)
+          (let-values ([(kind name) (lookup-key (get-keymaps) (list k))])
+            (values (and (eq? kind 'command) name) #f))))
+    ;; region-key's value for key k running name: when a region's keymap binds k here to name; else #f.
+    (define/public (region-key-for k name)
+      (define-values (bound region?) (key-binding k))
+      (and region? (eq? bound name) (cons (key->spec k) name)))
+    ;; Runs name, the command key k is bound to, as a key does, in this tab, the one that got the key
+    ;; (CONTEXT: the check and the command read this tab even if the focus moved since the key was
+    ;; queued; the command is still a top-level one): not when its #:when says it does not apply
+    ;; (#398); with region-key set when a region gave the binding. The engine's key path
+    ;; (text-engine/document.rkt's route-key) calls it.
+    (define/public (run-key-command name k)
+      (call-with-command-context
+       this
+       (lambda ()
+         (define c (find-command name))
+         (when (and c (command-enabled? c))
+           (call-with-region-key (region-key-for k name) (lambda () (run-command/safe name)))))))
+    (define (region-layer)
+      (if (zero? (hash-count region-keymaps))
+          '()
+          (let ([langs (append (map mode-name (mode-chain major)) '(#f))])
+            (for*/list ([r (in-list (regions-at-caret this))]
+                        [l (in-list langs)]
+                        [km (in-value (hash-ref region-keymaps (cons r l) #f))]
+                        #:when km)
+              km))))
     (define/public (local-ref var [default #f])
       (hash-ref locals var (lambda () (mode-local major var default))))
     (define/public (local-set! var val) (hash-set! locals var val))

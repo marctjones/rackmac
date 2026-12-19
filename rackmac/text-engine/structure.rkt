@@ -379,6 +379,12 @@
 ;; The nodes holding position pos, innermost first, the root last. A child holds pos when
 ;; from <= pos < to, or pos = to (a caret just after a node's last character is in it) when no
 ;; sibling starts there.
+;;
+;; A node with many children (a long note's document, a CSV's records) is searched by bisection over
+;; a vector of its children's ranges, built once per node and kept while the node lives (trees are
+;; immutable, so a node's children never change). The vector is made only when the children are in
+;; order and do not overlap; otherwise, and for short lists, the walk is linear. Both give the same
+;; node (tests/structure-at-search-test.rkt).
 (define (structure-at st pos)
   (define p (structure-provider st))
   (define range (provider-range p))
@@ -386,6 +392,80 @@
   (let loop ([n (structure-root st)] [acc '()])
     (define kids (children n))
     (define next
-      (or (for/first ([k (in-list kids)] #:when (let ([r (range k)]) (and (<= (car r) pos) (< pos (cdr r))))) k)
-          (for/first ([k (in-list kids)] #:when (= pos (cdr (range k)))) k)))
+      (if (and (pair? kids) (>= (length-at-least kids bisect-threshold) bisect-threshold))
+          (let ([index (child-index n kids range)])
+            (if index (bisect-child index pos) (linear-child kids range pos)))
+          (linear-child kids range pos)))
     (if next (loop next (cons n acc)) (cons n acc))))
+
+(define (linear-child kids range pos)
+  (or (for/first ([k (in-list kids)] #:when (let ([r (range k)]) (and (<= (car r) pos) (< pos (cdr r))))) k)
+      (for/first ([k (in-list kids)] #:when (= pos (cdr (range k)))) k)))
+
+(define bisect-threshold 32)
+
+;; how many of lst's first `limit` elements exist (no full length walk for a short check)
+(define (length-at-least lst limit)
+  (let loop ([l lst] [i 0]) (if (or (null? l) (= i limit)) i (loop (cdr l) (add1 i)))))
+
+;; node -> (vector kids froms tos); 'linear when the children are out of order or overlap; 'seen after
+;; the first search. The index is built on a node's second search: a provider that makes its nodes on
+;; demand (CSV's) gives a new node each time and keeps the linear walk, which stops at the match,
+;; instead of paying for an index of every child on every call.
+(define child-indexes (make-ephemeron-hasheq))
+
+(define (child-index n kids range)
+  (define v (hash-ref child-indexes n #f))
+  (cond
+    [(vector? v) v]
+    [(eq? v 'seen)
+     (define built (build-child-index kids range))
+     (hash-set! child-indexes n built)
+     (and (vector? built) built)]
+    [(not v) (hash-set! child-indexes n 'seen) #f]
+    [else #f]))
+
+(define (build-child-index kids range)
+  (define count (length kids))
+  (define ks (make-vector count))
+  (define froms (make-vector count))
+  (define tos (make-vector count))
+  (let loop ([l kids] [i 0] [last-to -inf.0])
+    (cond
+      [(null? l) (vector ks froms tos)]
+      [else
+       (define r (range (car l)))
+       (define from (car r))
+       (define to (cdr r))
+       (cond
+         [(or (< from last-to) (< to from)) 'linear]
+         [else
+          (vector-set! ks i (car l))
+          (vector-set! froms i from)
+          (vector-set! tos i to)
+          (loop (cdr l) (add1 i) to)])])))
+
+;; The linear walk's answer, from the index: the child with from <= pos < to, else the first child
+;; whose to is pos. Children are in order and disjoint, so only the last child starting at or before
+;; pos can hold pos; the children ending at pos sit just before it.
+(define (bisect-child index pos)
+  (define ks (vector-ref index 0))
+  (define froms (vector-ref index 1))
+  (define tos (vector-ref index 2))
+  ;; last i with froms[i] <= pos, or -1
+  (define i
+    (let search ([lo 0] [hi (vector-length froms)])
+      (if (= lo hi)
+          (sub1 lo)
+          (let ([mid (quotient (+ lo hi) 2)])
+            (if (<= (vector-ref froms mid) pos) (search (add1 mid) hi) (search lo mid))))))
+  (cond
+    [(< i 0) #f]
+    [(< pos (vector-ref tos i)) (vector-ref ks i)]
+    [else
+     ;; the first child ending at pos: walk back over the children that end at or after pos
+     (let back ([j i] [found #f])
+       (cond
+         [(or (< j 0) (< (vector-ref tos j) pos)) (and found (vector-ref ks found))]
+         [(= (vector-ref tos j) pos) (back (sub1 j) j)]
+         [else (back (sub1 j) found)]))]))

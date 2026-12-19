@@ -77,7 +77,7 @@
              (define ncols (length header)) (define R (length rows))
              (define-values (tr tc grow?) (tab-target ncols R row col 1))
              (values header (if grow? (append rows (list (blank-row ncols))) rows) aligns tr tc)))
-    (run-command 'markdown-indent)))
+    (run-command 'indent-or-insert)))   ; in a list item's text the list-item region's Tab runs first (md-lists.rkt)
 
 (define-command (table-shift-tab)
   #:title "Previous Table Cell" #:aliases ("previous table cell" "table shift tab")
@@ -88,7 +88,7 @@
              (define ncols (length header)) (define R (length rows))
              (define-values (tr tc grow?) (tab-target ncols R row col -1))
              (values header rows aligns tr tc)))
-    (run-command 'markdown-outdent)))
+    (run-command 'outdent-lines)))
 
 (define-command (table-enter)
   #:title "New Table Row" #:aliases ("new table row" "table enter")

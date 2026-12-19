@@ -11,6 +11,10 @@
 ;;   (list 'run 'name v ...)          run it with the values it asked for (docs/COMMAND-ARGS-DESIGN.md §6):
 ;;                                    strings, symbols, numbers, #t; the selection is never stored
 ;;   (list 'extend-selection step)    either of those with Shift held: a motion that extends the selection
+;;   (list 'key "Tab")                a command a region's key ran (docs/REGION-KEYMAP-DESIGN.md §7): the
+;;                                    key, resolved again at the caret when replayed, so Tab in a list
+;;                                    replayed elsewhere does what Tab does there (a table's next cell,
+;;                                    an indent), as before regions. The only steps kept by key.
 ;; To replay one step (#122): (replay-step! s). It asks for nothing and re-reads the selection.
 ;;
 ;; What is not recorded, and why:
@@ -55,7 +59,9 @@
 ;; recording is `session` alone. command.rkt asks it about every top-level command it does not
 ;; decline, and runs its commit only when that command returns normally (the step goes to the
 ;; recording, if one is on, and is kept for Repeat if the document moved).
-(require racket/class "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt" "document-view.rkt")
+(require racket/class "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt" "document-view.rkt"
+         (only-in "keymap.rkt" parse-key key->string)
+         (only-in "buffer.rkt" region-key call-with-region-key))
 (provide recording? recording-steps last-recording
          step-command step-values step-extends-selection? replay-step!
          exclude-from-recording! excluded-from-recording?
@@ -74,12 +80,36 @@
 
 (define (step-extends-selection? s) (and (pair? s) (eq? (car s) 'extend-selection)))
 (define (step-base s) (if (step-extends-selection? s) (cadr s) s))
-(define (step-command s) (let ([b (step-base s)]) (if (symbol? b) b (cadr b))))
-(define (step-values s) (let ([b (step-base s)]) (if (symbol? b) '() (cddr b))))
+(define (key-step? s) (and (pair? s) (eq? (car s) 'key)))
+;; A key step's command is the one its key runs now, in the current tab: #f when none.
+(define (step-command s)
+  (cond
+    [(key-step? s) (key-step-command s)]
+    [else (let ([b (step-base s)]) (if (symbol? b) b (cadr b)))]))
+(define (step-values s) (let ([b (step-base s)]) (if (or (symbol? b) (key-step? b)) '() (cddr b))))
 
+(define (key-step-command s)
+  (and (document-now)
+       (let ([b (current-buffer)] [k (with-handlers ([exn:fail? (lambda (e) #f)]) (parse-key (cadr s)))])
+         (and k (object-method-arity-includes? b 'key-binding 1)
+              (let-values ([(name region?) (send b key-binding k)]) name)))))
+
+;; The key as a person reads it (⇥ on the Mac, Tab elsewhere).
+(define (key-step-label s)
+  (with-handlers ([exn:fail? (lambda (e) (cadr s))]) (key->string (parse-key (cadr s)))))
+
+;; A key step runs, by name, the command its key runs here, kept again as the key (region-key) so the
+;; next Repeat resolves it again too; one whose key runs nothing here says so.
 (define (replay-step! s)
-  (parameterize ([extending-selection? (step-extends-selection? s)])
-    (apply run-command (step-command s) (step-values s))))
+  (cond
+    [(key-step? s)
+     (define name (key-step-command s))
+     (if name
+         (call-with-region-key (cons (cadr s) name) (lambda () (run-command name)))
+         (message "~a does nothing here" (key-step-label s)))]
+    [else
+     (parameterize ([extending-selection? (step-extends-selection? s)])
+       (apply run-command (step-command s) (step-values s)))]))
 
 ;; The recording in progress: its steps, newest first. A fresh box per recording, so a step
 ;; that commits after Stop (a command that stopped the recording itself) cannot land in it.
@@ -108,7 +138,11 @@
 (define (steps-recorder name asked)
   (and (not (excluded-from-recording? name))
        (let*-values ([(base) (if (null? asked) name (list* 'run name asked))]
-                     [(step) (if (extending-selection?) (list 'extend-selection base) base)]
+                     [(step) (cond
+                               [(and (region-key) (eq? (cdr (region-key)) name) (null? asked) (not (extending-selection?)))
+                                (list 'key (car (region-key)))]
+                               [(extending-selection?) (list 'extend-selection base)]
+                               [else base])]
                      [(this) session]
                      ;; a failure here is reported, never raised into the command about to run
                      [(d v) (with-handlers ([exn:fail? (lambda (e) (report-error! 'repeat e) (values #f #f))])
@@ -128,9 +162,10 @@
 (define (repeat-refusal)
   (define m kept)
   (define d (and m (weak-box-value (repeat-mark-doc m))))
-  (define c (and m (find-command (step-command (repeat-mark-step m)))))
+  (define c (and m (let ([name (step-command (repeat-mark-step m))]) (and name (find-command name)))))
   (cond
     [(not m) "Nothing to repeat yet"]
+    [(and (key-step? (repeat-mark-step m)) (not c)) (format "~a does nothing here" (key-step-label (repeat-mark-step m)))]
     ;; a document that is gone (its tab closed and collected) had no other edit
     [(and d (not (eqv? (send d edit-version) (repeat-mark-version m))))
      "Nothing to repeat: the document changed after the last command"]

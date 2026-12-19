@@ -747,6 +747,12 @@
       (define-values (kind name) (if k (lookup-key (send tab get-keymaps) (list k)) (values #f #f)))
       (cond
         [(eq? kind 'command)
-         (queue-callback (lambda () (define c (find-command name)) (when (and c (command-enabled? c)) (run-command/safe name))))
+         ;; the tab that got the key runs it (buffer.rkt's run-key-command: #398, and a region's key kept
+         ;; as the key by Record Actions and Repeat)
+         (queue-callback
+          (lambda ()
+            (if (object-method-arity-includes? tab 'run-key-command 2)
+                (send tab run-key-command name k)
+                (let ([c (find-command name)]) (when (and c (command-enabled? c)) (run-command/safe name))))))
          #t]
         [else #f]))))

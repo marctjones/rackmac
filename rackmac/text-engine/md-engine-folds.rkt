@@ -22,7 +22,7 @@
 ;; The field's decorations are mapped through every change like any `replace`: a fold survives an
 ;; edit inside it, and Undo and Redo map it as any edit does.
 (require racket/class racket/list racket/string
-         "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch! shared-doc-state view-hover-handler set-view-hover-handler!)
+         "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
          ;; first, so its hover handler is set before this file wraps it (the hover, below)
          (only-in "md-engine-inline.rkt") "engine-extensions.rkt" "structure.rkt"
          "../ui/gfx.rkt" "../ui/tokens.rkt"
@@ -425,9 +425,4 @@
     (define h (heading-hover-at s pos))
     (unless (eqv? h (state-section-hover s))
       (doc-dispatch! doc (make-transaction s #:effects (list (effect section-hover-effect h)))))))
-(let ([prev (view-hover-handler)])
-  (set-view-hover-handler!
-   (lambda (view pos mods)
-     (define c (and prev (prev view pos mods)))
-     (section-hover! view pos)
-     c)))
+(add-view-hover-handler! (lambda (view pos mods) (section-hover! view pos) #f))   ; beside F3's, not wrapping it (#571)
