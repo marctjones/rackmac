@@ -63,9 +63,9 @@ list**: fix it by hand at Find's move with the other two. `library/search-ui.rkt
   `enable-recent-tracking!` … `enable-clipboard-history!` instead of after them. `enable-spell-checking!` only sets
   `current-spell-checker` and resets the engine's spelling for open notes (none yet). No order dependence found. It
   does not depend on GATE part 2's load-order sorting or timing: as a no-extension entry it runs first, in the order added.
-- **Expected `ext-loader-test` effect:** the test requires `app.rkt` (`:102`), which requires `spell.rkt`, so the
-  handler is added; its `(run-hook 'launch-enable)` (`:193`) will then run it, and on a Mac with the system checker
-  available that sets the real checker in the test. To check after the cut and report to the lead (the fix is GATE
-  part 2's one-extension helper; GATE's file).
+- **`ext-loader-test`, checked before the cut: expected no effect.** The test's `app.rkt` load (`:102`) is in a fresh
+  `make-base-empty-namespace` (only `racket/gui/base` attached), so the handler goes onto that namespace's own
+  `hook.rkt` instance. After the whole test runs, `spell.rkt` is not declared in the test's namespace, so `:193`'s
+  `(run-hook 'launch-enable)` cannot reach it. Rerun `ext-loader-test` after the cut to confirm.
 - Tests: `spell-test`, `text-engine-spell-test`, `platform-lint-test`, `ext-loader-test`, the lints. Live-check list:
   a misspelled word is underlined in the app (the handler is now the only thing that turns on the system checker).
