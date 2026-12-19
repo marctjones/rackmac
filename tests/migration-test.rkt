@@ -31,8 +31,8 @@
         'F3-requires          54  ; app.rkt's requires of modules the map moves (target 0)
         'F3-launch-calls      14  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
-        'F8-modules          135  ; modules outside ext/ named in core-modules (target: at most 135)
-        'F8-lines          23199  ; their lines (target: at most 23,000)
+        'F8-modules          140  ; modules outside ext/ named in core-modules (target: at most 135); 135 + ENGINE-CUT's five at fp/feature-moves-base
+        'F8-lines          23539  ; their lines (target: at most 23,000); 23199 + ENGINE-CUT's five core modules at fp/feature-moves-base
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
