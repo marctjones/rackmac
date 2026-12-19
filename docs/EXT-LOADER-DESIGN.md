@@ -46,6 +46,17 @@ of its own ahead of me.
   `ext/x/` existed lists only the old ones. In a checkout (`here` is a directory) the loader therefore also reads
   `ext/` at run time and loads what is on disk; the compile-time list is what the bundle uses (its build compiles
   fresh, `build-mac-app.rkt` installs copies into a new add-on directory). The test checks both agree in a checkout.
+- **`raco make` compiles every built-in** (lead w7c: the live check found `raco make main.rkt` leaves the built-ins
+  stale, "instantiate-linklet: mismatch"). The listing macro lives in a small compile-time module
+  (`rackmac/builtin-list.rkt`, `for-syntax` only), used twice: by `eval.rkt` for the runtime list, and by a
+  `compile-deps` submodule that requires each built-in `(only-in ...)` and is never instantiated. **Not in
+  `eval.rkt`:** `api.rkt`'s closure reaches `eval.rkt`, so a submodule there that requires `ext/matters.rkt` is a
+  cycle (checked: "standard-module-name-resolver: cycle in loading"). **In `app.rkt`:** checked by hand: with
+  `(module compile-deps racket/base (require (only-in "ext/matters.rkt") (only-in "ext/tags.rkt")))` there,
+  deleting `ext/compiled/matters_rkt.zo` and running `raco make rackmac/app.rkt` brings it back and both load;
+  without it, it does not come back. With FIX-LIVE-1's submodule in `main.rkt` for `app.rkt`, `raco make main.rkt`
+  then reaches the built-ins. `ext-loader-test` repeats the check on a copy (delete, `raco make`, the `.zo` is there).
+  **Lead:** this is one more line in `app.rkt` beyond the launch hook's call; OK?
 - **Order:** essential first, then by priority, then by name. An extension declares both, optionally, in a
   submodule:
 
