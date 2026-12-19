@@ -1297,3 +1297,51 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Done when:** the tests pass with no LOG; an extension builds decorations from `rackmac/text-api` alone; an
     extension requiring `rackmac-text/` is refused; `state-source-view?` and `markdown-view` answer from the core
     field; R1 stays 51, R2 15, R3 58; the As-built note goes in VIEW-API's row of §4 under "TEXT-API".
+
+- **VIEW-API (L, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `68473c6`; starts after REGIONS merges, because
+  both own `view.rkt`; TEXT-API's text vocabulary and the view-a-state-is-shown-in read are no longer in this row).**
+  What Markdown's view side draws with becomes `rackmac/api`, with contracts, unload and an `owner.rkt` undo each.
+  - **Read first:** the row in §4 (without its (a) and (b)); `docs/EXTENSION-API-BACKLOG.md` §"What this means for wave 7"
+    and its top-10 core table (items 2, 3, 5, 10); REGIONS' As-built note and `docs/REGION-KEYMAP-DESIGN.md` (the
+    registry pattern for the view's click and hover handlers, which this piece copies for kinds); `text-engine/view-kinds.rkt`
+    (the header comment is the spec), `engine-extensions.rkt`, `ext-transactions.rkt:6-10` (the dispatcher pattern),
+    `ui/gfx.rkt`, `ui/tokens.rkt`.
+  - **Do, in this order, one commit each:**
+    1. **A design note first** (`docs/VIEW-API-DESIGN.md`; send the lead its path, wait for the answer before code on
+       2 to 5): per registry, what the dispatcher is and what a registry change asks the open views to do (lay out
+       again: through which call), the exact names exported, and the cost of the extra indirection on a keystroke in a
+       300 KB note (median of many rounds, the load recorded).
+    2. **Kinds under the dispatcher pattern:** `register-replace-kind!`, `register-widget-kind!`,
+       `register-gutter-kind!`, `register-style-source!`, `register-page-look!` and `register-engine-extension!`,
+       each behind one dispatcher that is in every state and tab from the start and consults its registry when it runs,
+       so an extension loaded or unloaded while tabs are open (or after the files given at launch) takes effect at once;
+       a registry change asks open views to lay out again. Each registration records an `owner.rkt` undo, so unloading
+       the extension removes its kinds and a tab shows the text plain. `register-engine-extension!` on an open tab:
+       say in the note what can be done for a state that already exists (add or remove a field by a reconfigure
+       transaction) and what only applies to new states; the test shows whichever is true.
+    3. **A replace kind's and a gutter kind's click is given the tab** (`view.rkt:1378` `click-replace!` and
+       `gutter-at`'s caller): `docling-kinds` stops reading `current-buffer` (MOVE left this step here).
+    4. **Drawing vocabulary:** `text-style`, `line-style`, `line-layout`, `line-layout/px`, `style-font`, and the
+       `ui/gfx.rkt` drawing subset the kinds use (`draw-text!`, `fill-rect!`, `stroke-line!`, rounded rectangles,
+       clip, path: BACKLOG's list), and `ui/tokens.rkt`'s `token` as a public `theme-token`. Drawing is through
+       `ui/gfx.rkt` inside the rectangle the layout gives (owner's question 2: yes). Only what BACKLOG's table
+       asks for; nothing else is exported.
+    5. **#407, scoped:** unload and reload an extension in a running app (a custodian per extension; `eval.rkt` and
+       `owner.rkt` only as far as unload needs). #155 (enable/disable) stays its own issue; if #407 turns out more
+       than a fifth of the piece, stop and tell the lead (it becomes an S piece after this one).
+    6. **README:** the extension guide's view section (what a replace kind is, a worked example that draws a box).
+  - **Not:** `command.rkt`, `editor.rkt`, `frame.rkt`, `commands.rkt`, the Markdown feature files (MD-1 moves them),
+    `rackmac/text-api.rkt` beyond requiring it in the test. `view.rkt` only at the registry and click paths; CURSORS
+    comes after this piece, never beside it.
+  - **Owns:** `api.rkt` and `buffer-api.rkt` (a new view section, under contracts), `text-engine/view-kinds.rkt`,
+    `text-engine/engine-extensions.rkt`, `text-engine/view.rkt` (the click call and the relayout hook only),
+    `ui/gfx.rkt` and `ui/tokens.rkt` (exports only), `rackmac/ext/` docling-kinds' reading of `current-buffer`
+    (`docling-kinds.rkt`, that line only), `eval.rkt` and `owner.rkt` (item 5), README, `docs/VIEW-API-DESIGN.md`,
+    `tests/extension-view-api-test.rkt` (new), `tests/api-contract-lint-test.rkt` (no new bare names).
+  - **Tests:** the new test; the F0 to F3 view tests, `text-engine-extensions-test`, the Docling kind tests,
+    `extension-api`, `launch-extensions`, `lang`, `api-contract-lint`, the four lints, `command-prompt-lint`.
+  - **Done when:** the tests pass with no LOG; an extension in the test registers a replace kind and a widget kind,
+    they draw (checked by pixels, as `52f2d06` did) in a tab that was open before the extension loaded, and after
+    unload that tab shows the text plain; a gutter kind's and a replace kind's click gets the tab; CONTRACT-LIST
+    passes with no new bare names; a keystroke in a 300 KB note is within 5% of before (median); R2 15, R3 58, R4 12,
+    R5 not raised; the As-built note goes in VIEW-API's row of §4.
