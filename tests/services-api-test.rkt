@@ -15,6 +15,9 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          (only-in (submod "../rackmac/eval.rkt" for-tests) core-name)
          (prefix-in s: "../rackmac/services-api.rkt")
+         (only-in "../rackmac/lang-plain-text.rkt" unregister-engine-language!)
+         (only-in "../rackmac/owner.rkt" extension-counts)
+         (only-in "../rackmac/recovery.rkt" backup-restorer-registered?)
          (only-in "../tools/layers.rkt" public-module?))
 
 (define-runtime-path root "..")
@@ -32,7 +35,8 @@
     find-buffer-by-path no-document-open? current-document visible-buffers messages-buffer? placeholder-buffer?
     document-open? editable-document? markdown-note? docx-document? table-document?
     reload-buffer! buffer-text large-file-threshold store-ref store-set!
-    make-extension unload-extension! current-extension register-undo!))
+    make-extension unload-extension! current-extension register-undo!
+    register-engine-language! register-backup-restorer! engine-mode-name?))
 ;; the predicates and accessors an extension needs to use what those return
 (define extra '(mode? extension? extension-name))
 ;; taken from rackmac/markdown-api, which exports them already
@@ -130,6 +134,29 @@
   (check-equal? undone 1 "the undo registered under the extension ran on unload")
   (check-exn exn:fail:contract? (lambda () (s:unload-extension! 'not-an-extension)))
   (kill-buffer! b))
+
+;; ---- 3b. Languages (ENGINE-LANGUAGE-lite) ---------------------------------------------------------------------------
+(test-case "an extension registers a Language and a backup restorer; unload removes both; the app's own stay"
+  (define e (s:make-extension 'lang-probe))
+  (check-true (s:engine-mode-name? 'text-mode))
+  (check-false (s:engine-mode-name? 'probe-lang-mode))
+  (define (restore b text enc eol caret) (void))
+  (parameterize ([s:current-extension e])
+    (s:register-engine-language! 'probe-lang-mode #:kind 'markdown #:entered (lambda (b) (void)))
+    (s:register-backup-restorer! 'probe-lang-mode restore))
+  (check-true (s:engine-mode-name? 'probe-lang-mode))
+  (check-true (and (hash-ref (extension-counts e) 'engine-language #f) (hash-ref (extension-counts e) 'backup-restorer #f) #t))
+  (s:unload-extension! e)
+  (check-false (s:engine-mode-name? 'probe-lang-mode) "the Language went with the extension")
+  (check-false (backup-restorer-registered? 'probe-lang-mode) "the restorer went with the extension")
+  ;; outside a load nothing is recorded (the app's own Languages are never undone), and text-mode stays regardless
+  (s:register-engine-language! 'probe-builtin-mode)
+  (check-true (s:engine-mode-name? 'probe-builtin-mode))
+  (unregister-engine-language! 'text-mode)
+  (check-true (s:engine-mode-name? 'text-mode))
+  (unregister-engine-language! 'probe-builtin-mode)
+  (check-exn exn:fail:contract? (lambda () (s:register-engine-language! "no")))
+  (check-exn exn:fail:contract? (lambda () (s:register-backup-restorer! 'x 5))))
 
 ;; ---- 4. layers -----------------------------------------------------------------------------------------------------
 (test-case "the layer table calls the module public"

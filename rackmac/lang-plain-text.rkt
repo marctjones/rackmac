@@ -27,7 +27,7 @@
 (set-all-buffers! all-buffers)
 
 (provide text-mode-name engine-load! engine-save engine-restore! engine-new-tab!
-         register-engine-language! engine-mode-name? move-into-engine!)
+         register-engine-language! unregister-engine-language! engine-mode-name? move-into-engine!)
 
 (define text-mode-name 'text-mode)
 
@@ -41,6 +41,11 @@
 (define (register-engine-language! name #:kind [kind 'plain-text] #:entered [entered #f])
   (hash-set! engine-modes name kind)
   (if entered (hash-set! entered-procs name entered) (hash-remove! entered-procs name)))
+;; An extension's Language going away (services-api's wrapper records this as its undo). text-mode is the root and stays.
+(define (unregister-engine-language! name)
+  (unless (eq? name text-mode-name)
+    (hash-remove! engine-modes name)
+    (hash-remove! entered-procs name)))
 (define (engine-mode-name? name) (hash-has-key? engine-modes name))
 
 ;; Which Language opens plain text: this one.
