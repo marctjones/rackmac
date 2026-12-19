@@ -7,6 +7,7 @@
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?
                   extension-resolver embedded-prefix)
          "../rackmac/hook.rkt" (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
+         "../rackmac/commands.rkt"   ; the core's own commands (Quit), checked below: rackmac/api no longer brings them in
          (only-in "../tools/layers.rkt" edge-rule)
          (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")

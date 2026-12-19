@@ -20,7 +20,9 @@
 
 (define-runtime-path root "..")
 
-(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user))
+;; quick-open-fallback! (quick-open.rkt) is Quick Open's project picker, moved out of commands.rkt so the Library
+;; needs nothing of it (fast path §4); it is named here so moving it does not hide the prompt from R4.
+(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user quick-open-fallback!))
 
 ;; (file command) for every command that opens a prompt from its body. Today's list, after ARGS-SWEEP's
 ;; batch 1 (2026-12-18): it only shrinks, and every entry says why it is still here.

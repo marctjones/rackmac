@@ -21,7 +21,7 @@ Three failed on the base; a cut is judged by "the same failures, same messages":
   twice alone), not timing. Counted against Publishing; not debugged.
 - `code-engine-test` :476: timing (median 20.0 ms against a 20 ms budget, load about 30). A/B rule.
 
-## 1. Export's cut, part 1: the smoke-check registry (`<step-1 hash>`)
+## 1. Export's cut, part 1: the smoke-check registry (`f6ce148`)
 
 - **New core module `rackmac/smoke-registry.rkt`** (Pure, owner undo): `register-smoke-check! name thunk`,
   `smoke-check-names`, `smoke-check-registered?`, `run-registered-smoke-checks`. A thunk returns `(list ok?
@@ -53,3 +53,91 @@ requires that leave the feature: `scribble-preview.rkt` → `library/folders.rkt
 `library/api.rkt`), and `lang-pollen.rkt` → `code/colorers.rkt`, `lang-code-engine.rkt`, `lang-scribble.rkt` →
 `code/colorers.rkt` (the Writing tools lane's `code-languages` cut repoints those). No launch calls. No commit.
 Base failure carried by this feature: `lang-pollen-test` :162 (step 0).
+
+## 3. Library's cut, part 1 (commit "LIBRARY-CUT 1")
+
+The pieces that touch no ENGINE-CUT commit 6 line. Files stay where they are; the tool moves them later.
+
+- **`rackmac/library/api.rkt` (new): the Library's door** (rule 4). It exports only what the five dependents
+  compile against: everything `library/index-api.rkt` exports, with its contracts (the index queries,
+  `library-folders`, `new-note!`; Tags, Matters, a person's `init.rkt`), `library-folder-paths` (Matters, Scribble
+  preview), `selected-library-folder`, `confirm-add-folder-first?` and `sanitize-note-filename` (Templates, so part
+  2 adds nothing), and `wiki-export-text` (Export). **Not** recents' or wiki links' names: their only outside users,
+  `md-view.rkt:11` and `md-links-open.rkt:8`, go through core registries in ENGINE-CUT's commit 6.
+- **Repointed to it:** `office.rkt` (`wiki-export-text`, was `library/wiki.rkt`), `scribble-preview.rkt`
+  (`library-folder-paths`, was `library/folders.rkt`), `ext/tags.rkt` and `ext/matters.rkt` (both keep
+  `rackmac/api` for the rest). Their "as an outside author would" comments and the import checks in
+  `tags-ext-test` and `matters-test` now allow `../library/api.rkt`. **`templates.rkt:18` is left for part 2**
+  (ENGINE-CUT edits that file now).
+- **Matters is a real dependent of Library:** it calls `library-folder-paths` instead of `(setting-ref
+  'library-folders)` (`:58`, `:201`), which closes its "API gap M1". With Library left out it will fail to load
+  instead of logging "unknown setting".
+- **`api.rkt` no longer exports the Library index** (its require of `library/index-api.rkt` and the
+  `(all-from-out …)` with its comment). `api-contract-lint`'s bare list loses the Library's struct-accessor group (R3
+  falls by those 39). `extension-api-test` requires `library/api.rkt` statically for the index checks (it already
+  required `library/index.rkt`; at Library's move it goes "loader only", lane prompt's table), and gains a check
+  that an extension writing `(require rackmac/library/api)` loads through `load-extension!` and gets the app's own
+  index (the same binding, the open index's notes).
+  **For Closing's README rewrite:** a person's `init.rkt` or extension that used `library-index-*`,
+  `index-note-*` (etc.), `library-folders` or `new-note!` from `rackmac/api` now adds `(require
+  rackmac/library/api)`. Docs that describe them as `rackmac/api`'s: `docs/PLATFORM-DESIGN.md`,
+  `docs/COMMAND-ARGS-DESIGN.md`, `docs/PROFESSIONAL-TOOLS-DESIGN.md` (README names none).
+- **`quick-open-fallback!` moved to a new core module `rackmac/quick-open.rkt`** with `project-root` and its
+  skip list, gone from `commands.rkt` with no re-export. `commands.rkt`'s Quick Open and `library/folders.rkt`'s
+  both call it there. **No Library or Templates file requires `commands.rkt` now.** `folders.rkt` used that require
+  also to load after `commands.rkt`, so its `quick-open` redefinition wins and `builtin-command-names` stays clean;
+  `app.rkt` requires `commands.rkt` before every Library file, and once Library is an extension the loader runs
+  after the core. New `tests/quick-open-test.rkt` requires `app.rkt` first and checks the Library's Quick Open is
+  the live one, and `project-root`.
+  **For `migration-test`'s F8 list: `rackmac/quick-open.rkt`.** (Features layer by default; it needs no
+  `tools/layers.rkt` entry.)
+- **The three single slots have owner undo** (`frame.rkt`): `register-sidebar!`, `register-start-screen!`,
+  `set-file-drop-handler!`. One an extension fills while it loads goes back to the earlier value when it unloads,
+  and only if nothing replaced it since (a reload's fresh registration is never wiped). None of the three is in
+  `recents.rkt` or `wiki-ui.rkt`, so none is left for part 2. A `for-test` submodule reads the slots; new
+  `tests/frame-slots-test.rkt`. Reloading Library into an already-built frame is still F6's question at the move
+  (the frame reads the sidebar slot once).
+
+**Tests changed with it:**
+- `rackmac/api` and `library/folders.rkt` no longer bring `commands.rkt` in, so three tests that check its commands
+  without requiring it now require it, first, as `app.rkt` does: `ext-loader-test` (Quit), `matters-test` (Undo),
+  `lib-sidebar-test` (Show Toolbar, Save All).
+- `command-prompt-lint` names `quick-open-fallback!` among the prompting callees. The lint follows calls within a
+  module only, so moving the picker out of `commands.rkt` would otherwise have dropped `commands.rkt`'s Quick Open
+  from R4 while it still prompts from its body. **R4 stays at 12.** (The lint's "quick-open" entries stay too.)
+- R3 (`api-contract-lint`): 58 named bare exports on the base, 19 now.
+- Results: the step-3 run (158 files: step 0's 70, every test whose compiled closure has a changed module, the new
+  ones) and a rerun of the 16 touched files. Failing, all as on the base: `smoke-test`, `lang-pollen-test`,
+  `code-engine-test` (timing), and three found by this wider run and checked on a clean `d12f671`:
+  `init-test` :38 and `command-wrap-test` :114, :144, :160 (both fail at the same locations on a clean
+  `d12f671`; :114 and :38 read as GATE part 1's names, `filing` for `filing.rkt`; :160's leftover wraps were not
+  looked into), `repeat-test` :352 (timing: A/B at the same moment, base 1.79 and 1.63 µs, branch 2.10 and
+  1.63 µs; both over the 1 µs budget at load about 30).
+
+**Found, for GATE (not fixed here):** `smoke-test`'s base failure line now reads `matters (12 registered)` where
+the base said 6. The 6 more are not Matters' own: in a process that has not loaded the Library index (that test
+requires `library/start-screen.rkt`, not `index.rkt`), Matters' require of `library/api.rkt` is the first use of
+`library/index.rkt` and its siblings. The resolver instantiates them as the app's, but while Matters is the current
+extension, so their registrations (the note source, settings, commands, keys) are counted as Matters', and
+unloading Matters would undo them. Through the door `rackmac/api` they were instantiated outside any extension. In
+the app nothing changes: `app.rkt` loads `office.rkt`, hence `library/api.rkt` and the index, before the built-ins.
+`ext-loader-test`'s "a core module first required by an extension is the app's" probes `rackmac/editor`, which
+registers nothing, so it does not cover this.
+
+**Rule-6 list at Library's move, added by this commit:** `tests/quick-open-test.rkt` requires `app.rkt` and
+checks that the Library's Quick Open is live, which needs the Library loaded once `app.rkt` drops it (loader, or
+check through the built-in); `extension-api-test`'s new static `library/api.rkt` require goes "loader only" with
+the rest of it.
+
+**Left for part 2 (needs ENGINE-CUT commit 6, or the move):** `templates.rkt:18` → `library/api.rkt`; the
+registries commit 6 makes for recents and wiki links, joined with owner undo; Library's four launch calls
+(`app.rkt:75` `enable-recent-tracking!` is in `recents.rkt`; `:82`, `:83`, `:112`) to launch handlers, and
+`enable-markdown-view-memory!` if commit 6 leaves it to Library; `tools/paint-snapshot.rkt:15-16` and
+`tools/window-render.rkt:41` by hand at the move; the rule-6 tests.
+
+## What no test covered (for the live check)
+
+Nothing a person sees changes. Worth a look at the live check: Quick Open (⇧⌘O) with no Library folder searches
+the project folder; with one, the Library. Word export of a note with `[[links]]`. Preview of a `.scrbl` inside a
+Library folder runs without asking. The Matters panel with no Library folder says "Add a Library folder to see its
+matters."

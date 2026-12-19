@@ -88,6 +88,6 @@
 (test-case "with no Library folder, quick-open falls back without needing a Library at all"
   (setting-set! 'library-folders '())
   ;; Not exercised interactively here (that would show the real dialog); this only proves the
-  ;; branch commands.rkt's own quick-open-fallback! is reachable and the command still resolves.
+  ;; branch (the core's quick-open-fallback!, quick-open.rkt) is reachable and the command still resolves.
   (check-not-false (find-command 'quick-open))
   (add-library-folder-path! lib))

@@ -7,6 +7,7 @@
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path racket/string
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
+         "../rackmac/commands.rkt"   ; Undo (library/folders.rkt no longer brings commands.rkt in), loaded first as app.rkt does
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-length))
 
@@ -50,13 +51,13 @@
   (for ([c (all-commands)] #:when (regexp-match? #rx"matter" (symbol->string (command-name c))))
     (check-false (regexp-match? #rx"(?i:emacs)" (string-append (command-title c) (command-help c) (command-doc c))))))
 
-(test-case "it reads only the public API (rackmac/api and rackmac/markdown-api)"
+(test-case "it reads only the public API (rackmac/api, rackmac/markdown-api and the Library's door)"
   (define forms (call-with-input-file matters-file
                   (lambda (in) (parameterize ([read-accept-reader #t]) (read in)))))
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt")) #t)]   ; rackmac/api and rackmac/markdown-api
+    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt" "../library/api.rkt")) #t)]   ; rackmac/api, rackmac/markdown-api, rackmac/library/api
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))

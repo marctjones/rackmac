@@ -12,7 +12,6 @@
          (only-in "buffer.rkt" buffer% region-keymap region-keymap-ref)
          "basic-document.rkt"
          (only-in "hook-names.rkt" hook-names hook-description hook-public?)
-         "library/index-api.rkt"
          (prefix-in cc: (only-in "code/colorers.rkt" register-code-colorer! lexer-colorer
                                  whole-text-colorer token-type-key)))
 ;; An answer a recording can `write` and read back; #f is refused, since an answer of #f means cancel.
@@ -113,11 +112,6 @@
          ;; from basic-document% (basic-document.rkt) and overrides what it does. attach-document! refuses
          ;; a document that is not a document-view<%>, naming the methods it lacks.
          document<%> document-view<%> basic-document%
-         ;; the Library (library/index-api.rkt, which has the contracts; PLATFORM-DESIGN §3 G3): the Library
-         ;; folders, and read-only queries of the Library index -- every note, a note's headings, tags,
-         ;; front-matter fields and links, notes by tag or field, tasks, dates, backlinks and search --
-         ;; plus new-note!, which creates a note. Refresh on the hook 'library-index-changed (paths).
-         (all-from-out "library/index-api.rkt")
          ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
          hook-names hook-description hook-public?
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the

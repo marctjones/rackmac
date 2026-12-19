@@ -14,7 +14,7 @@
 ;;     (a `for-label` require, which loads declarations only) returns the module and the name an export
 ;;     was DEFINED under, and `contract-out` defines the wrapped value under a generated name
 ;;     `contract-out/contract-id-<name>.N`, in whichever module wrote the `contract-out` (api.rkt,
-;;     buffer-api.rkt, library/index-api.rkt), which also covers a contracted re-export. That name
+;;     buffer-api.rkt), which also covers a contracted re-export. That name
 ;;     is how this test tells "contracted" from a true macro (`define-command`, `pick`, ...).
 ;;     The check is a prefix test on a name Racket's contract library generates, so the test first checks
 ;;     two canaries (a function contracted in api.rkt, and one re-exported from buffer-api.rkt) and
@@ -63,18 +63,7 @@
    (bare "checks its argument by hand (`raise-argument-error`) instead of by contract"
          'set-theme! 'toggle-theme!)
    (bare "a class or interface value; a contract would not guard it (methods are checked where sent)"
-         'basic-document% 'document<%> 'document-view<%>)
-   (bare "accessors and predicates of the Library's result structs (index-api.rkt exports no constructors); the struct rejects a wrong argument, but index-api.rkt's header says its exports carry contracts and these do not"
-         'index-note? 'index-note-path 'index-note-title 'index-note-name
-         'index-heading? 'index-heading-path 'index-heading-level 'index-heading-text 'index-heading-pos
-         'index-heading-line
-         'index-link? 'index-link-path 'index-link-kind 'index-link-target 'index-link-heading
-         'index-link-resolved 'index-link-pos 'index-link-line 'index-link-context
-         'index-task? 'index-task-path 'index-task-kind 'index-task-state 'index-task-keyword
-         'index-task-text 'index-task-due 'index-task-pos 'index-task-line
-         'index-date? 'index-date-path 'index-date-date 'index-date-keyword 'index-date-pos
-         'index-date-line 'index-date-context
-         'index-hit? 'index-hit-path 'index-hit-title 'index-hit-snippet)))
+         'basic-document% 'document<%> 'document-view<%>)))
 
 (define reason-of (make-hasheq))
 (for* ([g (in-list own-bare)] [n (in-list (bare-group-names g))])

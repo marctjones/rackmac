@@ -14,7 +14,7 @@
 ;; For now Preview applies to any document whose file ends in .scrbl; the Scribble Language
 ;; (#419) will be how people reach it.
 (require racket/class racket/gui/base racket/path racket/file racket/string
-         "command.rkt" "editor.rkt" "hook.rkt" "library/folders.rkt" "scribble-build.rkt")
+         "command.rkt" "editor.rkt" "hook.rkt" (only-in "library/api.rkt" library-folder-paths) "scribble-build.rkt")
 (provide preview-document! confirm-run-untrusted-preview preview-building?
          enclosing-library-folder forget-preview-approvals! format-preview-failure)
 

@@ -4,15 +4,16 @@
 ;; docs/examples/ are loaded the way Rackmac loads any extension (eval.rkt's load-extension!, through
 ;; the public `rackmac/api` collection), and every body that reads or edits text runs on a plain-text
 ;; file, which opens in Rackmac's text engine.
-;; Also the Library in rackmac/api (PLATFORM-DESIGN §3 G3): the read-only index queries over a small
-;; Library, their contracts, and new-note!.
+;; Also the Library's door, rackmac/library/api (PLATFORM-DESIGN §3 G3; rackmac/api exported it until the
+;; fast path's Library cut): the read-only index queries over a small Library, their contracts, and new-note!.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          ;; VIEW-API-A's handler names: this test uses view.rkt's own (view pos) forms, required below
          (except-in "../rackmac/api.rkt" setting-set! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
-         (only-in "../rackmac/eval.rkt" load-extension!)
+         (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
+         "../rackmac/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/commands.rkt"
          (only-in "../rackmac/command.rkt" command-checked?)
@@ -696,6 +697,23 @@ EOS
 (setting-set! 'library-folders (list (path->string lib-dir)))
 (enable-library-index! #:file 'memory)
 (check-true (library-index-wait!))
+
+(test-case "an extension that requires rackmac/library/api gets the app's own index, not a second one"
+  (define d (make-temporary-file "ext-api-libdoor-~a" 'directory))
+  (define f (build-path d "library-door-probe.rkt"))
+  (display-to-file (string-append "#lang racket/base\n(require rackmac/library/api)\n"
+                                  "(provide note? titles)\n(define note? index-note?)\n"
+                                  "(define (titles) (map index-note-title (library-index-notes)))\n")
+                   f)
+  (define ext (load-extension! f))
+  (check-not-false ext "it loads")
+  ;; index-note? has no contract, so it is one value however often it is imported (a contracted export is
+  ;; wrapped per importing module, so library-index-notes itself is not eq? across modules)
+  (check-eq? (extension-ref ext 'note?) index-note? "the same instance of the Library's modules as the app's")
+  (check-equal? ((extension-ref ext 'titles)) (map index-note-title (library-index-notes)))
+  (check-equal? ((extension-ref ext 'titles)) '("Letter" "Plain.txt" "Smith v. Jones") "it reads the open index")
+  (unload-extension! ext)
+  (delete-directory/files d))
 
 (test-case "Library notes: every note, one by path, the Library folders"
   (check-true (library-index-ready?))
