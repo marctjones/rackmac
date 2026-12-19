@@ -7,7 +7,7 @@
 ;; shape in tests/recents-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/gui/base
-         "../rackmac/clipboard-history.rkt" "../rackmac/settings.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/clipboard-history/clipboard-history.rkt" "../rackmac/settings.rkt" "../rackmac/hook.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring

@@ -104,28 +104,49 @@ built-in in its registry.
   `document undo` and `save-to!`, running no command. In the `none` mode, smoke skips Getting Started, the built-ins
   and the folder check.
 
-## Launch A/B (owner's budget: 50 ms in all): the loader's cost is not measured yet
+## Launch A/B (owner's budget: 50 ms in all): the loader is over it, 142 ms
 
-`tools/keystroke-ab.rkt --mode launch`, `main` against this branch at the same load: the branch was ~1 s faster
-(A 3038 ms, B 2056, A/A spread 152). That number measures the change in the smoke run, not the loader: main's reload
-check recompiles the person's init.rkt, and this branch's does not. The isolated timing (`load-builtin-extensions!`
-in fresh processes, median of 20, both trees) is still to do.
+`load-builtin-extensions!` alone: a fresh process instantiates `rackmac/app.rkt` (as `main.rkt` does, without
+`main`), with a fresh `RACKMAC_HOME`, and times the one call. 20 rounds, this branch and `main` alternating, load
+60–110 (not waited on). The script is `time-loader.rkt` in part 2's scratchpad, as given in `GATE-2-handover.md`.
 
-## F1–F8 today (`tests/migration-test.rkt`, part 2, on `main` `ca39c38` merged)
+| Tree | Built-ins | Median | Range |
+|---|---|---|---|
+| this branch (`fb3022f`) | clipboard-history, text-tools, matters, tags | **142 ms** | 110–165 |
+| `main` `dd5da95` | matters, tags | 1922 ms | 1788–2238 |
+
+Read both ways, since the owner's budget is "50 ms in all":
+- In absolute terms the loader costs 142 ms here, which is over the budget. Even `none` costs 80 ms. These runs were
+  at load about 100; an idle machine will be lower.
+- As a delta, this branch is about 1.8 s faster than `main`. The cause of `main`'s 1.9 s was not profiled. Likely it is
+  the second instance, each batch namespace instantiating its own copy of the core, which rule 2 removes. The `main`
+  tree was compiled with `raco make main.rkt` only, though, so in-memory compiles of modules that only the built-ins
+  reach cannot be ruled out. On this branch, 7 runs each: all four built-ins 120 ms, `RACKMAC_BUILTINS=none` 80 ms, without text-tools 99 ms,
+without clipboard-history 117, without matters 109, without tags 114. **The fixed 80 ms is the budget's problem**, not
+the extensions. The profile puts it in `make-editor-namespace` (`eval.rkt`), first call in the process. About 43 ms is
+the first instantiation of `api.rkt` (26 ms), `markdown-api`, `services-api` and `text-api` (5–6 ms each), which the
+app does not require before the loader. About 25 ms is the first `namespace-attach-module` walk of `racket/class` and
+`racket/gui/base`. A second namespace in the same process costs about 9 ms in all. Not changed here: which of these
+moves off the launch path (instantiate the api modules lazily, or attach fewer modules) is the lead's call. Each
+extension then costs 5–20 ms; text-tools (18 registrations) is the dearest.
+
+## F1–F8 today (`tests/migration-test.rkt`, part 2, after the two proof moves and the merge of `main` `4fee2b6`)
 
 | Check | Ratchet | How it is measured |
 |---|---|---|
-| F1 | 109 | modules `tools/extension-map.rkt` moves that are still outside `ext/` (= api-backlog's R1) |
-| F2 | 14 | requires from a core-list module (not `app.rkt`) into a moving module or `ext/`; the test prints each edge |
-| F3 | 54 and 14 | `app.rkt`'s requires of moving modules; its direct launch calls (`launch-calls`: 9 enables, 5 steps) |
+| F1 | 105 | modules `tools/extension-map.rkt` moves that are still outside `ext/` (= api-backlog's R1) |
+| F2 | 7 | requires from a core-list module (not `app.rkt`) into a moving module or `ext/`; the test prints each edge |
+| F3 | 50 and 13 | `app.rkt`'s requires of moving modules; its direct launch calls (`launch-calls`: 8 enables, 5 steps; a moved name stays on the list, so a call put back counts) |
 | F4 | passes | the real app's smoke with `RACKMAC_BUILTINS=none`, in a fresh process |
 | F5 | passes | the smoke with each built-in left out (`-name`), one fresh process each (about 10 s each) |
 | F6 | passes | per built-in: a warm-up load and unload (the core's first use is the app's), then load, run its launch functions on all three points, unload, and every registry's size is back (commands, keys, Languages, panels, settings, status items, toolbar, context menu, hooks, submenus, menu scopes; not yet view kinds and engine extensions, which have no read-only count and are ENGINE-CUT's files); then load again |
 | F7 | 0 | the layer lint's violations from `ext/`, plus rule 4's order: an extension that requires another's `api.rkt` must load after it |
-| F8 | 135 modules, 23,199 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
+| F8 | 139 modules, 23,892 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
 | rule 6 | 0 | a test file whose `require` names `rackmac/ext/` or `builtins.rkt` and that calls the loader |
 
-The plan's F2 of 25 predates SHELL-CUT. F8's target is "at most 135": the list is exactly 135 today, and includes
+After the merge of `main` `4fee2b6`, F2 fell to 7 and F8 rose to 139 modules / 23,892 lines: ENGINE-CUT's five new core
+modules (`backup-restorers.rkt`, `text-engine/{edit-planners,role-styles,state-kind,style-sources}.rkt`) were added in
+order, and `lang-engines.rkt` is gone. The plan's F2 of 25 predates SHELL-CUT. F8's target is "at most 135": the list is exactly 135 today, and includes
 SHELL-CUT's `list-search.rkt`, `note-source.rkt`, `ui/bench-list.rkt` and §1's "stays core" modules (`search.rkt`,
 `docx-lib.rkt`, `text-lib.rkt`, `paste-dispatch.rkt`, `show-definition.rkt`, `definition-site.rkt`,
 `ui/definition-menu.rkt`, `cheatsheet.rkt`, `date-text.rkt`). `lang-engines.rkt` is still on it until ENGINE-CUT's
@@ -149,6 +170,26 @@ files are open). Only `app.rkt`'s `main` runs them, in that order. **As built in
   when the point runs, not in `add-hook!` or `run-hook`'s other hooks (the keystroke path). Before this, equal
   priorities ran newest first, i.e. in *reverse* load order. Tested with two folder extensions, one adding its
   function later from a `launch-enable` handler.
+- **Core entries first (lead fp's ruling):** a function added with no extension loading (a cut commit's, while the
+  feature is still core; Safety's recover and restore) runs before every extension's, in the order added. Tested:
+  two core functions added after an extension's still run first.
+- **Points passed, and re-runs:** `main` runs each point through `run-launch-point!` (`hook.rkt`), which records it
+  and its arguments. An extension that loads after a point has passed (a reload, Reload Extensions, the person's
+  extensions loaded by `load-init!` after `launch-enable`) has its functions for the passed points run right after it
+  loads (`load-extension!` calls `run-passed-launch-points!`), in point order, with the recorded arguments. A plain
+  `run-hook` of a launch point (a test) records nothing. `launch-points-passed` reads the list. Tested: clipboard-history,
+  reloaded after `launch-enable`, is enabled again; a late load runs only the points that passed.
+- **`launch-finished?` / `set-launch-finished!`** (`hook.rkt`, core, never reset): `main` sets it right after the
+  first `launch-documents-opened`. A function that must act only at the real launch (restore the session, skip the
+  start screen) returns early when it is already set on entry: the re-run after a reload calls it again, and a flag in
+  its own module starts over on reload. ext-loader-test checks the placement in `app.rkt` and that a reload keeps it set.
+- **Owner records are one-shot:** `register-undo!` under an unloaded record raises (`owner.rkt`). `lang-pollen.rkt`
+  re-used one record across its off/on toggle, so its second unload did nothing (lang-pollen-test:162); it now makes
+  a fresh record each time it registers. Any feature with an on/off toggle does the same: `make-extension` again.
+- **F8-lines re-based 23,229 → 23,278** for these core additions (points passed, launch-finished, the smoke check,
+  the owner guard).
+- **The smoke fails when a launch function raised** (`check-launch-handlers`, last, so the built-ins' reload re-runs
+  are in): it names the extension, the point and the message, as a built-in that did not load is named.
 - **Timing:** a launch function of an extension is timed and reported as a slow hook function is
   (`report-slow-hook-function!`, budget and throttle as for any hook). One that raises is recorded, not timed.
 - **The tests' helper:** `(run-launch-handlers-of 'safety 'launch-enable)` runs the functions one loaded extension
@@ -225,3 +266,39 @@ the default 100 (they depend on `library`, 30). Within a rank the name decides.
 3. **Hand, after it**: edits to the generated `main.rkt`, `migration-test`'s lowered ratchets and F5/F6 lines, rule-6
    test fixes, `platform-lint-test`'s strings, `smoke.rkt`, docs. A restack drops commit 2, reruns the tool and
    replays commit 3.
+
+## The proof moves (step 9)
+
+| Feature | Cut | Generated | Hand |
+|---|---|---|---|
+| text-tools | `f0f63ec`: `record-actions` registers an undo that clears `command.rkt`'s recorder slot; `command-recorder-set?` (read-only). No inbound edge: only `app.rkt` required its files | `c87ef72`: `racket tools/move-feature.rkt --priority 40 text-tools selection-tools.rkt record-actions.rkt tools-menu.rkt` | `8b626d9` |
+| clipboard-history | `24d0ceb`: `(add-hook! 'launch-enable enable-clipboard-history!)`; the direct call leaves `app.rkt` | `f3abc79`: `racket tools/move-feature.rkt --priority 40 clipboard-history clipboard-history.rkt` | `fb3022f` |
+
+(`61efa55`, between text-tools' cut and its move, fixes the tool: an absolute path string, such as `"/main.rkt"`,
+made its old-path check raise.)
+
+The hand commits:
+- `smoke.rkt`'s text-tools check: loaded, and Change Case runs on a scratch `.txt`. It is skipped with `none` or `-text-tools`.
+- The ratchets: F1 109 → 105, F3 54/14 → 50/13. F8-lines was re-based once, 23,199 → 23,231, in text-tools' hand
+  commit, for the smoke check and the accessor, then fell to 23,229.
+- Rule 6's loader pattern leaves out `load-extension!`.
+- `settings-provenance-test` reaches selection-tools only through the loader.
+- `matters-test` checks matters and tags among the built-ins, not the whole list.
+- `command-wrap-test` expects the names without `.rkt`. Part 1 changed them, and this was its last failure.
+- `ext-loader-test`:
+  - the recorder is cleared on unload;
+  - it compiles `tests/builtins.rkt` before reading its `.zo`, which move-feature deletes and nothing requires.
+
+The named sweep at the tip covers 37 files: part 1's, the moved features' tests, and every test that loads
+built-ins. 35 pass, with no LOG. The two failures are µs timing budgets under load: `command-context` (1.4 µs against
+1) passed on its own at load ~120, and `repeat` is the A/B below. F5 and F6 hold for both moves, with no exceptions. Checkout smoke and bundle smoke are ok with all built-ins.
+`-clipboard-history` and `none` were also checked in the checkout. `repeat-test`'s 1 µs recorder budget fails under
+load on both sides of the move: an A/B with the cut commit, same load, gave 1.28/2.55/2.05 µs before and
+1.37/2.91/2.41 after.
+
+**For the live check (nothing a person sees changes):**
+- text-tools' commands work as before: UPPERCASE / lowercase / Title Case, Sort Lines, Swap Words / Lines, Wrap
+  to Width, Trim Trailing Whitespace, Start / Stop Recording and Repeat, Scratch Pad.
+- With `RACKMAC_BUILTINS=-text-tools`, those commands are gone and nothing else is.
+- clipboard-history has nothing a person sees yet: #119's picker is not built. Its check is
+  `clipboard-history-test`'s Copy/Cut round trip, plus the smoke's 3 registrations.

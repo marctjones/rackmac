@@ -10,7 +10,8 @@
 (require rackunit racket/class racket/file racket/gui/base racket/runtime-path racket/list
          "../rackmac/settings.rkt" "../rackmac/eval.rkt" "../rackmac/platform.rkt"
          "../rackmac/definition-site.rkt" "../rackmac/show-definition.rkt" "../rackmac/editor.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/selection-tools.rkt" "../rackmac/pdf-export.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/pdf-export.rkt")
+;; wrap-width is text-tools' setting: the built-in loads with load-init! below (rule 6: the loader, not a static require)
 
 ;; So `#lang rackmac` resolves as a collection, the way init-test.rkt sets it up.
 (define-runtime-path checkout "..")

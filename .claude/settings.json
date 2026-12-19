@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "rackmac-tools": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/marc/Documents/GitHub/rackmac/.claude/marketplace"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "racket-lsp@rackmac-tools": true
+  }
+}

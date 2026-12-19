@@ -3,7 +3,7 @@
 ;; rackmac/api read and change text, keep one undo step, refuse what the document refuses, and move
 ;; markers through every edit, a random sequence checked against a plain-string model included; a
 ;; document is asked
-;; by capability, not by class; and the table of core hooks matches every `run-hook` in rackmac/.
+;; by capability, not by class; and the table of core hooks matches every `run-hook` (and `run-launch-point!`) in rackmac/.
 ;;
 ;; The seam functions come from rackmac/api only. Tabs are the engine's (G2).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
@@ -303,7 +303,7 @@
      (for*/list ([p (in-directory core-dir)]
                  #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                  #:unless (regexp-match? #rx"/compiled/" (path->string p))
-                 [m (in-list (regexp-match* #px"\\(run-hook '([a-z!?-]+)" (file->string p) #:match-select cadr))])
+                 [m (in-list (regexp-match* #px"\\(run-(?:hook|launch-point!) '([a-z!?-]+)" (file->string p) #:match-select cadr))])
        (string->symbol m))))
   (for ([h (in-list ran)])
     (check-not-false (memq h (hook-names)) (format "~a is run by the core but not in rackmac/hook-names.rkt" h)))

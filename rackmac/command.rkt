@@ -10,7 +10,7 @@
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
          default-key-strings command-menu-label
-         set-command-recorder!
+         set-command-recorder! command-recorder-set?
          ;; the tab a command started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md)
          set-command-context-capturer! current-command-context command-contexts
          call-with-command-context call-outside-command
@@ -204,6 +204,7 @@
 ;; inner calls, which is how the command picked in the palette is the one recorded.
 (define command-recorder #f)
 (define (set-command-recorder! r) (set! command-recorder r))
+(define (command-recorder-set?) (and command-recorder #t))   ; read-only, for F6 (a single slot cleared on unload)
 (define inside-recorded-command? (make-parameter #f))
 
 ;; (run-command name v ...): the values fill the arguments that are asked for (every spec but

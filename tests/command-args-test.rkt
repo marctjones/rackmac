@@ -7,7 +7,7 @@
 (require rackunit racket/class racket/gui/base racket/list racket/port syntax/macro-testing
          "../rackmac/ui/controls/main.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/picker.rkt"
-         "../rackmac/record-actions.rkt" "../rackmac/commands.rkt" "../rackmac/ui/palette.rkt"
+         "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/commands.rkt" "../rackmac/ui/palette.rkt"
          "../rackmac/note-source.rkt" "../rackmac/owner.rkt"
          (prefix-in api: (only-in "../rackmac/api.rkt" ask-choice)))
 

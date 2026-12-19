@@ -8,6 +8,30 @@ merged and stays. Numbers marked **(m)** I counted today with a require-graph sc
 **(q)** are quoted. The owner's words: "moves everything to the new architecture quickly instead of a step at a
 time with no regard for backwards compatibility"._
 
+## Current state (lead fp2, 2026-12-19, late afternoon): read this first
+
+**`docs/FAST-PATH-DECISIONS-2026-12-19.md` §7–§10 override the body below wherever they differ.** The body is the
+morning's plan and is not rewritten.
+
+- **The rule for the core** (§10): the core is what every document needs whatever its format, plus what must work with
+  every extension left out (open a window, show, type, undo, save, back up, quit, load extensions). Anything that
+  knows one file format, or that a person could switch off, is an extension. A parser is a library with an owner;
+  no core module requires it.
+- **Formats are extensions:** Word takes `docx-lib.rkt`; Docling takes `docling/*` and `table/docling.rkt`;
+  `rackmac-docx/` and `rackmac-markdown/` stay sibling libraries. Markdown's helpers leave the core in a
+  **Markdown out-of-core session** of its own (after ENGINE-CUT commit 5).
+- **Crash recovery is core** (owner: "keep crash recovery in core and make the rest an extension"). Session restore,
+  file changes and Compare are one ordinary extension, `session-and-file-changes`. No essential extensions, no
+  unload refusal, no failure banner.
+- **Names:** stage 1 **Core cut** (GATE, ENGINE-CUT, SHELL-CUT), stage 2 **Feature moves** (the **Writing tools**,
+  **Library**, **Document kinds**, **Session and file changes** and **Base** lanes, plus Markdown out-of-core),
+  stage 3 **Closing** (ratchets, docs, the Live check). No letter names.
+- **Ratchets:** F1–F8 as below, plus **F9** (no core module requires a format library or a format's module) and
+  **F10** (no core module names a feature's mode, setting, hook or command). F8's core list gives a reason per module.
+- **Pace:** at most **five working sessions** build at once (owner); parked ones do not count. Lanes cut from
+  `fp/feature-moves-base` and run the move tool (`tools/move-feature.rkt`).
+- **After the moves:** the hardening order in §10.
+
 ## 0. Summary
 
 1. **The move was never the slow part; the rule was.** An extension may `require` only a hand-made door (`api.rkt`

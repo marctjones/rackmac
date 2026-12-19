@@ -19,9 +19,7 @@
          "session.rkt"                   ; #89: reopen the tabs and cursors of the last session
          "external-change.rkt"           ; #79-#81: a file changed, deleted or renamed behind an open document
          "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
-         "clipboard-history.rkt"          ; #118: records every Copy/Cut, off until enabled below
          "ui/settings-dialog.rkt"
-         "tools-menu.rkt"
          "insert-date.rkt"
          "md-view.rkt"
          "md-view-commands.rkt"
@@ -35,8 +33,6 @@
          "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
          "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
          "templates.rkt"                 ; #353: File > New from Template, Tools > Edit Templates
-         "record-actions.rkt"            ; #121: Tools > Start Recording, Stop Recording
-         "selection-tools.rkt"           ; #125-#129: Change Case, Sort Lines, Swap, Wrap, Trim
          "paste-table.rkt"               ; #416: a copied spreadsheet range pastes as a Markdown table
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-scribble.rkt"             ; #419: Scribble as a Language (.scrbl or a #lang scribble line)
@@ -71,13 +67,12 @@
   ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and menu-popper slots they fill.
   ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
   (load-builtin-extensions!)
-  (run-hook 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
+  (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
   (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
   (enable-session-saving!)           ; #89: the open documents, written as tabs change and at quit
   (enable-external-change-detection!) ; #79: compare each file's stamp when the window comes to the front
-  (enable-clipboard-history!)        ; #118: off until a real run asks for it
   (enable-spell-checking!)           ; #351: the system spell checker; tests use a fake one
   (enable-library-watching!)         ; #303: a watcher thread per Library folder, following the setting
   (enable-library-index!)            ; #302: opens (or rebuilds) the index, then a startup pass in a thread
@@ -101,7 +96,7 @@
 ;; an extension defines (a document provider's, PLATFORM-DESIGN §10.3) opens in it when named at
 ;; launch, recovered or restored from the last session; before, those opened as plain text.
 (define (launch-documents! args #:launch-points? [launch-points? #f])
-  (when launch-points? (run-hook 'launch-before-extensions))
+  (when launch-points? (run-launch-point! 'launch-before-extensions))
   (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
@@ -110,7 +105,9 @@
   (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
   ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
   ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
-  (when launch-points? (run-hook 'launch-documents-opened args))
+  (when launch-points?
+    (run-launch-point! 'launch-documents-opened args)
+    (set-launch-finished!))          ; hook.rkt: the real launch is over; a reload's re-run sees it set
   (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.

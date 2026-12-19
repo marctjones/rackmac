@@ -26,20 +26,21 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules          109  ; modules the map moves that are still outside ext/ (target 0)
+  (hash 'F1-modules          105  ; modules the map moves that are still outside ext/ (target 0)
         'F2-requires           7  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          54  ; app.rkt's requires of modules the map moves (target 0)
-        'F3-launch-calls      14  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
+        'F3-requires          50  ; app.rkt's requires of modules the map moves (target 0)
+        'F3-launch-calls      13  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
-        'F8-modules          140  ; modules outside ext/ named in core-modules (target: at most 135); base v2: + ENGINE-CUT's six (5 + link-openers), lang-engines gone
-        'F8-lines          23929  ; their lines (target: at most 23,000); base v2 with ENGINE-CUT commit 6
+        'F8-modules          140  ; modules outside ext/ named in core-modules (target: at most 135); base v3: GATE's 139 + link-openers
+        'F8-lines          23929  ; their lines (target: at most 23,000); base v3, measured below
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
 (define f5-exceptions '())
 (define f6-exceptions '())
 
-;; F3: the direct launch calls app.rkt makes today; each goes when its feature moves (its handler on a launch point).
+;; F3: the direct launch calls app.rkt made; each goes when its feature moves (its handler on a launch point). A name stays
+;; here after its call is gone (enable-clipboard-history! now), so a call put back is counted.
 (define launch-calls
   '("enable-recent-tracking!" "enable-markdown-view-memory!" "enable-autosave-recovery!" "enable-session-saving!"
     "enable-external-change-detection!" "enable-clipboard-history!" "enable-spell-checking!" "enable-library-watching!"
@@ -139,8 +140,9 @@
   (check-ratchet 'F7-violations (+ (length ext-violations) (length (remove-duplicates order-violations)))))
 
 ;; ---- rule 6: a test requires an ext/ module statically, or loads it through the loader, never both ----------------
+;; The calls that load built-ins (load-extension! of a person's file loads none, so it is not one).
 (define loader-call-rx
-  #px"[(](load-builtin-extensions!|with-builtin-extensions|call-with-builtin-extensions|load-init!|load-extension!|reload-extension!)[\\s)]")
+  #px"[(](load-builtin-extensions!|with-builtin-extensions|call-with-builtin-extensions|load-init!|reload-extension!)[\\s)]")
 ;; A require form's strings that name ext/ (by path or as rackmac/ext/...), or tests/builtins.rkt.
 (define (static-ext-require? text)
   (for/or ([form (in-list (regexp-match* #px"[(]require\\s(?:[^()]|[(][^()]*[)])*[)]" text))])

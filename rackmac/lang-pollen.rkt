@@ -127,6 +127,7 @@
   (define want? (pollen-available?))
   (cond
     [(and want? (not registered?))
+     (set! pollen-ext (make-extension 'pollen-languages))   ; a fresh record each time: an unloaded one is spent (owner.rkt)
      (parameterize ([current-extension pollen-ext])
        (register-mode! 'pollen-mode
                        #:label "Pollen"

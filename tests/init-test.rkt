@@ -35,7 +35,7 @@
   (define echoed #f)
   (add-hook! 'echo (lambda (s) (set! echoed s)))
   (load-init!)
-  (check-regexp-match #rx"init.rkt failed" echoed))
+  (check-regexp-match #rx"init failed" echoed))   ; names without .rkt (GATE part 1)
 
 (test-case "eval-string shares state and the API"
   (check-equal? (eval-string "(+ 1 2)") "3")
