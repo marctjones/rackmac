@@ -1,9 +1,10 @@
 #lang racket/base
 ;; tools/move-feature.rkt on a fixture checkout (a temporary git repository): what rule 7's generated commit does, and
 ;; that a second run changes nothing.
-(require rackunit racket/file racket/port racket/system racket/string
+(require rackunit racket/file racket/port racket/system racket/string racket/runtime-path
          (only-in "../tools/move-feature.rkt" move-feature! root))
 
+(define-runtime-path tool-file "../tools/move-feature.rkt")
 (define dir (make-temporary-directory "move-feature~a"))
 (define (put! rel . lines) (make-parent-directory* (build-path dir rel))
   (display-to-file (string-join lines "\n") (build-path dir rel) #:exists 'truncate))
@@ -41,7 +42,8 @@
       "(require racket/runtime-path \"../rackmac/a.rkt\" rackmac/b)"
       "(define-runtime-path w \"../rackmac/a-worker.rkt\")"
       "(define allowed '(\"code/colorers.rkt\"))"
-      "(define ext-text \"(require rackmac/b)\")")
+      "(define ext-text \"(require rackmac/b)\")"
+      "(define top \"/main.rkt\")   ; an absolute .rkt string: the old-path check must not raise on it")
 (put! "tools/bench.rkt" "#lang racket/base" "(require \"../rackmac/code/colorers.rkt\")")
 (void (git "init" "-q") (git "add" "-A") (git "-c" "user.name=t" "-c" "user.email=t@t" "commit" "-qm" "fixture"))
 
@@ -106,5 +108,12 @@
                (move-feature! "feat" '("a.rkt" "b.rkt" "a-worker.rkt" "code/colorers.rkt"))))
   (check-true ok "rewritten on this run, so nothing is left")
   (check-regexp-match #rx"fix by hand[^\n]*code/colorers.rkt" (get-output-string out)))
+
+(test-case "the command line exits non-zero when a step raises"
+  (define tool (path->string tool-file))
+  (define err (open-output-string))
+  (define code (parameterize ([current-output-port (open-output-nowhere)] [current-error-port err])
+                 (system*/exit-code (find-executable-path "racket") tool "--root" (path->string dir) "feat" "no-such-file.rkt")))
+  (check-not-equal? code 0 (get-output-string err)))
 
 (delete-directory/files dir)

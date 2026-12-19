@@ -301,6 +301,12 @@
      #:args (name . files)
      (values name files)))
   (when (null? specs) (raise-user-error 'move-feature "no files named"))
-  (exit (if (move-feature! name specs) 0 1)))
+  ;; Any step that raises ends the run with a non-zero status and says so, so a lane never takes a crash for success
+  ;; (a pipe such as `| tail` hides the status: check the last line instead).
+  (define ok? (with-handlers ([exn:fail? (lambda (e)
+                                           (eprintf "move-feature: FAILED, a step raised: ~a\n" (exn-message e))
+                                           (exit 2))])
+                (move-feature! name specs)))
+  (exit (if ok? 0 1)))
 
 (provide move-feature! segments root)
