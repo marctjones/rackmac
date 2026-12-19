@@ -74,7 +74,6 @@
   (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
   (enable-session-saving!)           ; #89: the open documents, written as tabs change and at quit
   (enable-external-change-detection!) ; #79: compare each file's stamp when the window comes to the front
-  (enable-clipboard-history!)        ; #118: off until a real run asks for it
   (enable-spell-checking!)           ; #351: the system spell checker; tests use a fake one
   (enable-library-watching!)         ; #303: a watcher thread per Library folder, following the setting
   (enable-library-index!)            ; #302: opens (or rebuilds) the index, then a startup pass in a thread

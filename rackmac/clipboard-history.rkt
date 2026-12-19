@@ -9,9 +9,9 @@
 ;; put on the system clipboard, and this module just listens in, like recents.rkt listens to
 ;; `after-open-file`/`after-save`/`before-close-buffer`.
 ;;
-;; Pure data plus hook wiring: requiring this module does nothing until `enable-clipboard-history!`
-;; is called (app.rkt does this at startup), so tests that only want the data structure never
-;; wire the real hook.
+;; Pure data plus hook wiring: requiring this module records nothing until `enable-clipboard-history!`
+;; is called (the `launch-enable` launch point does this at startup, fast-path rule 5), so tests that only
+;; want the data structure never wire the real hook.
 (require racket/list "hook.rkt" "settings.rkt")
 (provide (struct-out clip-entry)
          clipboard-history-entries clipboard-history-ref clipboard-history-count
@@ -73,3 +73,6 @@
 (define (on-text-copied buf text) (record-clipboard-text! text))
 
 (define (enable-clipboard-history!) (add-hook! 'text-copied on-text-copied))
+
+;; Rule 5: the app runs this at launch (it was a direct call in app.rkt's main).
+(add-hook! 'launch-enable enable-clipboard-history!)
