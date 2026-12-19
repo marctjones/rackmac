@@ -28,7 +28,7 @@ pass (`status-bar-test` stalled once under `--jobs 3` at load 14, 7 s alone).
   tab made while an extension loads does not record the root Language's registrations as that extension's.
 - **`lang-plain-text.rkt`** requires no feature: `set-all-buffers!` (Markdown's inline field) is handed over by
   `lang-markdown-engine.rkt`.
-- **Tests that lost a Language:** the 18 that required `lang-engines.rkt`, and 31 more found as the tests whose
+- **Tests that lost a Language:** the 18 that required `lang-engines.rkt`, and 28 more found as the tests whose
   compiled closure includes `editor.rkt` but not `lang-markdown-engine.rkt` or `lang-code-engine.rkt` (152
   candidates run). Each got one explicit require of the Language it uses.
 
@@ -88,3 +88,24 @@ pass (`status-bar-test` stalled once under `--jobs 3` at load 14, 7 s alone).
 - **Tests:** 196 files pass but `repeat-test`'s timing check (load). **Keystroke A/B, 15 rounds, at load 44–56:**
   plain B 5.534, A' 5.581, B−A −0.035 ms, spread 0.111; formatted B 12.5, A' 12.7, B−A −0.131 ms, spread 0.279.
   Both no slower.
+
+## Notes for the reviewers and the next commits
+
+- **Fable rule 1 (edit-group code):** commit 3 generalized `end-group-now!`'s Find-only carry to every mark kind (the
+  same logic). Commit 4 also touched `set-kind!`'s edit-group branch: `group-start` and `pending` get the
+  `state-kind-effect`, an effect-only transaction with no change, so no undo step. Both go beyond the narrowest reading
+  of "what registering the mark kinds needs".
+- **Fable rule 2 (`#:map`):** no new effect type holds positions (`state-kind-effect` holds a symbol).
+  `register-mark-kind!`'s `#:set-effect` is a new path by which a feature's effect reaches `end-group-now!`.
+  `find-marks-effect` (ranges) has no `#:map`, as on `main`; it was not reshaped, only registered. Whether that counts
+  is the reviewers' call.
+- **The planner's reach:** before, the one global planner ran wherever a state had Markdown's structure and was not
+  in Source. Now it runs where the state's kind is `'markdown`. The app installs Markdown's structure only on
+  Markdown tabs, which are of kind `'markdown`. The one case that differs: an extension installing
+  `markdown-structure-provider` (exported by `rackmac/api`) on a plain-text tab no longer gets Markdown's planner.
+- **For CURSORS:** `plan-edit`'s raw edit for a range no planner answered does nothing for `'backward` and `'forward`,
+  whose range is empty. It is reachable only with several ranges.
+- **F8:** the new core modules need lines in GATE's `migration-test` list: `rackmac/backup-restorers.rkt`,
+  `text-engine/style-sources.rkt`, `text-engine/edit-planners.rkt`, `text-engine/state-kind.rkt`.
+- **Not checked:** `tools/autosave-measure.rkt` and `tools/docling-render.rkt` open files through `editor.rkt` with no
+  Language but plain text's loaded. A note or code file they open would now open as plain text; neither is a test.
