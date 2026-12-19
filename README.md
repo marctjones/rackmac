@@ -194,6 +194,44 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
   and sets `matter:` with them). Its functions are under contracts; the node readers are plain struct accessors, kept
   bare because a view calls them hundreds of thousands of times over a long note. Requiring `rackmac-markdown/`
   itself is refused: this module is the way in.
+- **Drawing inside a note** (text engine; `docs/VIEW-API-DESIGN.md`). A *decoration* is a range of the text with a
+  spec, a list headed by a kind's name. A **replace kind** draws in place of its range (a checkbox drawn over `[ ]`); a
+  **widget kind** draws a block below the row holding its position (a picture's preview). The text stays the text:
+  Copy and Save see `[ ]`, not the drawing. A document's state carries the decorations: an **engine field**
+  (`make-engine-field`, a value kept up to date on every edit) and an **engine provider** (`make-engine-provider`,
+  the decorations read from the state), registered for a document kind with `register-engine-extension!`.
+  `register-style-source!` tells the view what your provider never holds, so typing does not sweep it.
+  A kind draws with `g` and the drawing words (`fill-rect!`, `fill-rounded-rect!`, `stroke-line!`,
+  `stroke-rounded-rect!`, `draw-text!`, `make-path` and `fill-path!`, `call-with-clip`, `draw-image-scaled!`) in
+  colors from `theme-token`, so it follows light and dark. **Draw only inside the box `(x y w h)` the view gives
+  you**: the rule is not enforced, but nothing else is yours. `ctx` holds `'font`, `'resource-dir` (the note's
+  folder), and while painting `'ink` and `'quiet`. A click on a replaced range calls `#:click` with the tab, the
+  spec and the range. It returns edits `(list from to string)`, applied as one undo step. Command-click and the
+  pointer over the text reach `add-view-command-click-handler!` and `add-view-hover-handler!`, also with the tab.
+  All of it goes when the extension unloads, and every open note shows the change at once. A procedure that
+  fails or is slow is named in the Activity log and skipped. A box over every "TODO" in a Markdown note:
+
+  ```racket
+  #lang racket/base
+  (require rackmac/api rackmac/text-api)
+  (define (todos s)                       ; one replace decoration per "TODO"
+    (decoration-set (for/list ([m (regexp-match-positions* #rx"TODO" (text->string (editor-state-text s)))])
+                      (decoration-replace (car m) (cdr m) (list 'todo-box)))))
+  (register-replace-kind! 'todo-box
+    #:width (lambda (spec font) 44)
+    #:draw (lambda (g spec x y w h ctx)
+             (fill-rounded-rect! g (theme-token 'warning) x (+ y 2) (- w 4) (- h 4) 4)
+             (draw-text! g "TODO" (+ x 6) (+ y 3) (hash-ref ctx 'font) (theme-token 'surface)))
+    #:click (lambda (tab spec from to) (list (list from to "DONE"))))
+  (register-style-source! 'todos 'none #:kinds '(replace))
+  (define todo-field (make-engine-field 'todos #:init todos #:update (lambda (v tr s) (todos s))))
+  (register-engine-extension! 'markdown 'todos
+    (list todo-field (make-engine-provider 'todos (lambda (s) (state-field-ref s todo-field))))
+    #:priority 300)
+  ```
+
+  (This reads the whole note on every edit, which is fine for an example. A real extension reads again only what
+  an edit touched: `structure-last-report` and `structure-report-ranges` say where.)
 - **Quiet modules.** Module-level values are not printed (plain `#lang racket/base` would print them).
 - **Plain Racket works too.** `#lang racket/base` with `(require rackmac/api)` is loaded the same way;
   `#lang rackmac` adds the conveniences above.
