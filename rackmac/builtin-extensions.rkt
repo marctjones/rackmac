@@ -28,10 +28,9 @@
 
   (define default-priority 100)
 
-  ;; The extension a file under ext/ is: "matters.rkt" for a single file (the name kept from before folders), the
-  ;; folder's name for <name>/main.rkt.
-  (define (extension-entry-name rel)        ; rel: "matters.rkt" or "markdown-inline/main.rkt", under ext/
-    (car (string-split rel "/")))
+  ;; The extension a file under ext/ is: "matters" for matters.rkt, the folder's name for <name>/main.rkt. No ".rkt".
+  (define (extension-entry-name rel)        ; rel: "matters.rkt" or "text-tools/main.rkt", under ext/
+    (regexp-replace #rx"[.]rkt$" (car (string-split rel "/")) ""))
 
   ;; (values priority essential?) from a source file's `load-order` submodule; the defaults when it has none or
   ;; cannot be read (a file that does not read fails later, at load, with its own message).
@@ -91,7 +90,7 @@
 
 (require 'scan (for-syntax 'scan))
 
-;; name: "matters.rkt" or "markdown-inline"; rel: "ext/matters.rkt" (beside the module using the macro);
+;; name: "matters" or "text-tools"; rel: "ext/matters.rkt" (beside the module using the macro);
 ;; mpi: its module path index (a file in a checkout, an embedded name in Rackmac.app).
 (struct builtin (name rel mpi priority essential?) #:transparent)
 

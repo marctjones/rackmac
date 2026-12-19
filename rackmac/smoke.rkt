@@ -10,7 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
-         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text)
+         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
 
@@ -90,18 +90,55 @@
 ;; is refused, with the checkout's message. Inside Rackmac.app there are no core files to compare
 ;; with, only embedded module names (eval.rkt). Run last: the refusal is logged as a failure,
 ;; and last-activity reports the newest one.
-(define boundary-message "extensions may only use rackmac/api, not the private core module editor.rkt")
+;; Rule 1 (fast-path §2): every core module is public except the private list; app.rkt is on it.
+(define boundary-message "extensions may not require app.rkt: it is private to the app")
 (define (check-boundary)
   (define dir (make-temporary-directory "rackmac-boundary~a"))
   (define file (build-path dir "smoke-boundary.rkt"))
-  (display-to-file "#lang racket/base\n(require rackmac/editor)\n" file)
+  (display-to-file "#lang racket/base\n(require rackmac/app)\n" file)
   (define ext (load-extension! file))
   (define why (last-activity))
   (delete-directory/files dir #:must-exist? #f)
-  (cond [ext (list "boundary" #f "an extension requiring rackmac/editor loaded")]
+  (cond [ext (list "boundary" #f "an extension requiring rackmac/app loaded")]
         [(regexp-match? (regexp-quote boundary-message) why)
-         (list "boundary" #t "an extension requiring rackmac/editor is refused")]
+         (list "boundary" #t "an extension requiring rackmac/app is refused")]
         [else (list "boundary" #f (format "refused for another reason: ~a" why))]))
+
+;; Rule 2, one instance (fast-path §2): a person's extension requires core modules that are not doors, by collection
+;; path; what it gets is the app's own instance. pasteboard.rkt is outside the four doors' closure, so it is attached
+;; on first use (eval.rkt's extension-resolver) and not with the doors; command.rkt is a registry the extension
+;; writes and the app reads back. Inside Rackmac.app the names are embedded ones, a different path through eval.rkt.
+(define (check-instances)
+  (define dir (make-temporary-directory "rackmac-instances~a"))
+  (define file (build-path dir "smoke-instances.rkt"))
+  (display-to-file (string-append "#lang racket/base\n(require rackmac/pasteboard rackmac/command)\n"
+                                  "(provide reader)\n(define reader current-pasteboard-reader)\n"
+                                  "(define-command (smoke-instance-probe) #:menu #f (void))\n")
+                   file)
+  (define ext (load-extension! file))
+  (define result
+    (cond [(not ext) (list "instances" #f (format "the probe did not load: ~a" (last-activity)))]
+          [(not (eq? (extension-ref ext 'reader) current-pasteboard-reader))
+           (list "instances" #f "the extension got a second instance of pasteboard.rkt")]
+          [(not (find-command 'smoke-instance-probe))
+           (list "instances" #f "a command the extension registered through command.rkt is not in the app's")]
+          [else (list "instances" #t "pasteboard.rkt and command.rkt are the app's own instances in an extension")]))
+  (when ext (unload-extension! ext))
+  (delete-directory/files dir #:must-exist? #f)
+  result)
+
+;; A folder built-in that draws (rackmac/ext/<name>/, several modules): it loaded, its sibling ran, it drew through
+;; the core's ui/gfx.rkt and holds the app's instance of a core module that is not a door. (GATE's risk 1.)
+(define (check-folder-builtin)
+  (define e (builtin "gate-probe"))
+  (with-handlers ([exn:fail? (lambda (x) (list "folder-builtin" #f (exn-message x)))])
+    (cond [(not e) (list "folder-builtin" #f (format "gate-probe did not load: ~a" (last-activity)))]
+          [(not (extension-ref e 'probe-drawn)) (list "folder-builtin" #f "gate-probe did not draw")]
+          [(not (eq? (extension-ref e 'probe-reader) current-pasteboard-reader))
+           (list "folder-builtin" #f "gate-probe has a second instance of pasteboard.rkt")]
+          [(not (find-command 'gate-probe-draw)) (list "folder-builtin" #f "gate-probe's command is not the app's")]
+          [else (run-command 'gate-probe-draw)
+                (list "folder-builtin" #t "gate-probe (2 modules) loaded, drew through ui/gfx.rkt, shares pasteboard.rkt")])))
 
 ;; pandoc by absolute path (a double-clicked app has no shell PATH).
 (define (check-pandoc)
@@ -143,7 +180,7 @@
 (define (smoke-checks frame files)
   (list (check-window frame) (check-files files) (check-init) (check-extensions)
         (check-pandoc) (check-markdown)
-        (check-getting-started) (check-builtins)
+        (check-getting-started) (check-builtins) (check-folder-builtin) (check-instances)
         (check-boundary)))
 
 ;; Prints the report to `out` and returns #t when every check passed.

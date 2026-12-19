@@ -4,11 +4,11 @@
 ;; defined in init.rkt lands in the running editor's registry.
 ;;
 ;; Extension files: <config>/init.rkt, then every <config>/ext/*.rkt and <config>/ext/*/main.rkt (a folder
-;; extension: main.rkt and the modules beside it) in name order. Each
-;; is loaded as its own "extension" so everything it registers can be unloaded again, and a
-;; reload replaces rather than duplicates. While an extension loads, `require` is restricted
-;; to the public API (rackmac/api, rackmac/markdown-api, rackmac/text-api, rackmac/services-api and rackmac/lang/*): private core modules, and the
-;; libraries a public module fronts (rackmac-markdown/, rackmac-text/), are refused.
+;; extension: main.rkt and the modules beside it) in name order; before them the built-ins (rackmac/ext/). Each is
+;; loaded as its own "extension" so everything it registers can be unloaded again, and a reload replaces rather than
+;; duplicates. While an extension loads, `require` follows the fast path's rules (docs/FAST-PATH-PLAN-2026-12-19.md
+;; §2): every core module is public except `private-modules` (rule 1), the core modules and libraries it requires
+;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
          (only-in (submod "owner.rkt" for-loader) undo-error-reporter))
@@ -37,19 +37,20 @@
 (define-runtime-module-path-index api-mpi "api.rkt")
 (define api-module (mpi->module-spec api-mpi))
 
-;; THE TWO LISTS A PUBLIC MODULE ADDS ITSELF TO (one entry each).
-;;
-;; 1. Public core modules (core names, as `core-name` gives them): an extension may require these; every other
-;;    module of rackmac/ is private. api.rkt and lang/* are public too (lang/ by its directory, below).
-(define public-core-modules
-  '("api.rkt"
-    "markdown-api.rkt"
-    "services-api.rkt"
-    "text-api.rkt"))
-;; 2. Attached modules: what `make-editor-namespace` attaches from the app, so an extension gets the app's own
-;;    instance of each (and of everything they require). A public module should be here: left out, it is loaded
-;;    again in the extension's namespace, a second instance of the door (markdown-api's `md-doc.rkt` too; what
-;;    api.rkt's own closure holds is shared already). Found as api.rkt is, so `raco exe` embeds them.
+;; Rule 1, public by default: an extension may require any module of rackmac/ outside ext/ except these (core
+;; names, as `core-name` gives them), the app's launch and the loader itself. One entry a line.
+(define private-modules
+  '("main.rkt"
+    "app.rkt"
+    "eval.rkt"
+    "smoke.rkt"
+    "no-front.rkt"
+    "builtin-extensions.rkt"))
+;; The libraries beside rackmac/ in the checkout (and embedded in Rackmac.app): public too, and shared (rule 2).
+(define sibling-libraries '("rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens"))
+;; Attached when a namespace is made (not only on first use): the doors Run Selection's namespace starts with, so
+;; `eval-string` and the tests that read through `eval-namespace` see the app's instances. Everything else an
+;; extension requires is attached on first use by `extension-resolver`. Found as api.rkt is, so raco exe embeds them.
 (define-runtime-module-path-index markdown-api-mpi "markdown-api.rkt")
 (define-runtime-module-path-index services-api-mpi "services-api.rkt")
 (define-runtime-module-path-index text-api-mpi "text-api.rkt")
@@ -58,13 +59,6 @@
         markdown-api-mpi
         services-api-mpi
         text-api-mpi))
-;; 3. Refused libraries: a library outside rackmac/ that a public module fronts. An extension may not require it
-;;    directly: the public module is the contracted door (and a second instance of the library would not be the
-;;    app's); the message names the door.
-;;    (directory of the library beside rackmac/, the public module to use instead)
-(define refused-libraries
-  '(("rackmac-markdown" "rackmac/markdown-api")
-    ("rackmac-text" "rackmac/text-api")))
 
 ;; ---- the app bundle's embedded libraries ----------------------------------------------------
 ;; In Rackmac.app every library (racket/base, rackmac/api, rackmac/lang/reader, ...) is embedded
@@ -99,7 +93,7 @@
             (or (library-path? mp) (embedded-name? rel))
             (with-handlers ([exn:fail? (lambda (e) #f)])
               (define r (parameterize ([current-namespace app-namespace]) (orig mp rel stx #f)))
-              (and (embedded-name? r) r))))
+              (and (embedded-name? r) (not (extension-module? (resolved-module-path-name r))) r))))
      (cond
        [from-app
         ;; A submodule the app lacks (the `reader` probe `#lang` makes) is left undeclared.
@@ -112,9 +106,6 @@
           (namespace-attach-module app-namespace from-app (current-namespace)))
         from-app]
        [else (orig mp rel stx load?)])]))
-
-(when embedded?
-  (current-module-name-resolver (share-embedded-libraries (current-module-name-resolver))))
 
 ;; The first-party extensions that ship inside the app: rackmac/ext/*.rkt and rackmac/ext/*/main.rkt, found when
 ;; this module compiles (builtin-extensions.rkt) and each made a define-runtime-module-path-index there, so the app
@@ -169,6 +160,7 @@
   (define out (open-output-string))
   (define vals
     (parameterize ([current-namespace (eval-namespace)]
+                   [current-module-name-resolver (extension-resolver (current-module-name-resolver) #:check? #f)]
                    [current-output-port out]
                    [current-error-port out])
       (define in (open-input-string str))
@@ -192,22 +184,21 @@
                  (for/list ([v (in-list vals)] #:unless (void? v)) (format "~v" v))))
    "\n"))
 
-;; ---- restricting what extensions may require -------------------------------
-;; This is hygiene, not a sandbox: it stops an extension from *requiring* private core
-;; modules (so the API stays the contract), but extension code runs with the editor's full
-;; privileges, and `eval-string` (Run Selection) is not restricted at all.
+;; ---- what an extension may require, and whose instance it gets ------------------------------------------
+;; Hygiene, not a sandbox: extension code runs with the editor's full privileges. The rules (fast-path §2):
+;; - rule 1: any module of rackmac/ outside ext/ and the sibling libraries are public; `private-modules` are refused;
+;; - rule 2: a core module, a sibling library or a collection library is the app's own instance, attached from the
+;;   app's registry on first use (instantiated there first if the app has not yet), never loaded a second time;
+;; - rule 4: another extension's modules are refused except its api.rkt, which is that extension's own instance and
+;;   only once that extension is loaded (a dependent loads after it, and goes when it goes).
 ;;
-;; One rule for a checkout and for the app bundle. A resolved module name is first turned into
-;; its core name, the module's path inside rackmac/ ("editor.rkt", "lang/reader.rkt",
-;; "ext/tags.rkt"), or #f for anything else (Racket's libraries, rackmac-text, an extension's
-;; own files). Then the core name alone decides: ext/ is not core (the first-party extensions
-;; are held to the public API like anyone's), api.rkt and lang/ are public, the rest is private.
-;; - In a checkout the name is a file, compared by identity (device + inode), not by path
-;;   text, so a different spelling, letter case or symlink of the same file is still recognised.
-;; - In Rackmac.app (`here` is #f) there are no files: raco exe names each embedded module
-;;   after its collection path, e.g. '|#%embedded:rackmac/editor:| for rackmac/editor.rkt, and
-;;   every spelling of a requirement (rackmac/editor, (lib "rackmac/editor.rkt"), the quoted
-;;   name itself) resolves to that one name. The prefix is read from this module's own name.
+;; One rule for a checkout and for the app bundle. A resolved module name is first turned into its core name, the
+;; module's path inside rackmac/ ("editor.rkt", "lang/reader.rkt", "ext/tags.rkt"), or #f for anything else.
+;; - In a checkout the name is a file, compared by identity (device + inode), not by path text, so a different
+;;   spelling, letter case or symlink of the same file is still recognised.
+;; - In Rackmac.app (`here` is #f) there are no files: raco exe names each embedded module after its collection
+;;   path, e.g. '|#%embedded:rackmac/editor:| for rackmac/editor.rkt, and every spelling of a requirement resolves
+;;   to that one name. The prefix is read from this module's own name.
 
 (define (rkt-file? p) (regexp-match? #rx"[.]rkt$" (path->string p)))
 (define (identity p) (with-handlers ([exn:fail? (lambda (e) #f)]) (file-or-directory-identity p)))
@@ -228,7 +219,8 @@
    (let ([n (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference)))])
      (and (symbol? n)
           (let ([m (regexp-match #rx"^(.*/)eval:$" (symbol->string n))]) (and m (cadr m)))))))
-(module+ for-tests (provide embedded-prefix core-name library-of restrict-to-public-api compiled-builtin-names))
+(module+ for-tests
+  (provide embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents))
 (define (compiled-builtin-names) (map builtin-name compiled-builtins))
 
 ;; The core name of a resolved module name (a path, a symbol, or either with a submodule), or #f.
@@ -240,30 +232,38 @@
        (define s (symbol->string n))
        (define prefix (embedded-prefix))
        (and (string-prefix? s prefix)
-            (let ([m (regexp-match #rx"^([^:]+):$" (substring s (string-length prefix)))])
+            ;; raco exe marks some names with a ">" before the colon (rackmac/app is '|#%embedded:rackmac/app>:|)
+            (let ([m (regexp-match #rx"^([^:>]+)>?:$" (substring s (string-length prefix)))])
               (and m (string-append (cadr m) ".rkt"))))]
       [else #f])))
 
 (define (core-module? n)
   (define c (core-name n))
   (and c (not (string-prefix? c "ext/"))))
-(define (private-core-module? n)
+(define (extension-module? n)
   (define c (core-name n))
-  (and (core-module? n) (not (member c public-core-modules)) (not (string-prefix? c "lang/"))))
+  (and c (string-prefix? c "ext/")))
+(define (private-module? n)
+  (define c (core-name n))
+  (and c (member c private-modules) #t))
+;; The built-in a core name under ext/ belongs to: "matters" for "ext/matters.rkt", "text-tools" for
+;; "ext/text-tools/selection-tools.rkt"; #f for anything else.
+(define (extension-of c)
+  (define m (and c (regexp-match #rx"^ext/([^/]+?)(?:[.]rkt)?(?:/|$)" c)))
+  (and m (cadr m)))
+(define (extension-api? c) (and c (regexp-match? #rx"^ext/[^/]+/api[.]rkt$" c)))
 
-;; ---- the refused libraries ------------------------------------------------------------------
+;; ---- the sibling libraries -----------------------------------------------------------------------------------
 ;; The library a module belongs to ("rackmac-markdown"), or #f. In a checkout: a .rkt file under the directory
 ;; beside rackmac/, by file identity as `core-names-on-disk` does. In the app bundle: raco exe names a library's
-;; modules by collection path, `#%embedded:rackmac-markdown/main:`, the same form as the core's
-;; `#%embedded:rackmac/editor:` (the bundle's names for these libraries have not been looked at in a built
-;; app: tests/markdown-api-test.rkt feeds this the name, and MD-1's bundle smoke run checks it).
+;; modules by collection path, `#%embedded:rackmac-markdown/main:`, the same form as the core's.
 (define library-names-on-disk
   (if here
-      (for*/hash ([lib (in-list refused-libraries)]
-                  [dir (in-value (simplify-path (build-path here 'up (car lib))))]
+      (for*/hash ([lib (in-list sibling-libraries)]
+                  [dir (in-value (simplify-path (build-path here 'up lib)))]
                   #:when (directory-exists? dir)
                   [p (in-directory dir)] #:when (rkt-file? p))
-        (values (identity p) (car lib)))
+        (values (identity p) lib))
       (hash)))
 (define (library-of n)
   (let ([n (if (pair? n) (car n) n)])
@@ -272,42 +272,90 @@
       [(and (symbol? n) (embedded-prefix))
        (define s (symbol->string n))
        (define head (cadr (regexp-match #rx"^(.*:)[^:]*/$" (embedded-prefix))))
-       (for/first ([lib (in-list refused-libraries)]
-                   #:when (string-prefix? s (string-append head (car lib) "/")))
-         (car lib))]
+       (for/first ([lib (in-list sibling-libraries)]
+                   #:when (string-prefix? s (string-append head lib "/")))
+         lib)]
       [else #f])))
-(define (library-door lib) (cadr (assoc lib refused-libraries)))
 
 (define (module-name->path r)
   (define n (and (resolved-module-path? r) (resolved-module-path-name r)))
   (if (pair? n) (car n) n))       ; (list path 'submodule)
 
-;; Wraps the module name resolver: a requirement that reaches a private core module from
-;; OUTSIDE the core (i.e. from an extension) is an error, raised before the module is
-;; loaded. Requirements core modules make of each other, including those introduced by
-;; macros from the public API, are fine.
-(define (restrict-to-public-api orig)
+;; Raises when `target` (a resolved name) may not be required by `from` (the requiring module's resolved name, or
+;; #f for the extension's entry, required by the loader). The core's own requires are never checked.
+(define (check-require! target from)
+  (define t (module-name->path target))
+  (define f (and from (module-name->path from)))
+  (unless (and f (core-module? f))
+    (when (private-module? t)
+      (error 'require "extensions may not require ~a: it is private to the app (main, app, eval, smoke, no-front, builtin-extensions)"
+             (core-name t)))
+    (define tc (core-name t))
+    (define owner (extension-of tc))
+    (when (and owner
+               (not (equal? owner (extension-of (and f (core-name f)))))
+               (not (extension-api? tc))
+               f)                          ; the loader's own require of an entry is not another extension's
+      (error 'require "~a belongs to the extension ~a: another extension may require only its api.rkt" tc owner))))
+
+;; Whether a module is answered from the app (rule 2): the core outside ext/, the sibling libraries, and Racket's
+;; collection libraries (by collection path). An extension's own files, the person's, are loaded fresh.
+(define (app-shared? mp target)
+  (define t (module-name->path target))
+  (or (core-module? t) (and (library-of t) #t) (library-path? mp)))
+
+;; Attach the app's instance of `r` (a resolved name) to the current namespace, instantiating it in the app first.
+;; #f when the app has no such module (a `reader` submodule probe a library lacks): the caller loads it as usual.
+(define (share-from-app! r)
+  (cond
+    [(module-declared? r #f) #t]
+    [(parameterize ([current-namespace app-namespace])
+       (with-handlers ([exn:fail? (lambda (e) #f)]) (module-declared? r #t)))
+     (parameterize ([current-namespace app-namespace]) (dynamic-require r #f))
+     (namespace-attach-module app-namespace r (current-namespace))
+     #t]
+    [else #f]))
+
+;; Rule 4: the extension `owner`'s api.rkt, `r`, from the namespace `owner` loaded in; the extension loading now is
+;; recorded as its dependent. Refused when `owner` is not loaded.
+(define (share-from-extension! owner r)
+  (define o (loaded-extension-named owner))
+  (unless o
+    (error 'require "~a needs the extension ~a, which is not loaded (left out, failed, or loads later: give it a lower load-order priority)"
+           (let ([me (current-extension)]) (if me (extension-name me) "this extension")) owner))
+  (define me (current-extension))
+  (when (and me (not (eq? me o))) (add-dependent! o me))
+  (define ons (car (hash-ref extension-modules o)))
+  (unless (module-declared? r #f)
+    (parameterize ([current-namespace ons] [current-extension o]) (dynamic-require r #f))
+    (unless (eq? (namespace-module-registry ons) (namespace-module-registry (current-namespace)))
+      (namespace-attach-module ons r (current-namespace)))))
+
+;; The resolver while an extension loads (and, with #:check? #f, for Run Selection): every rule above.
+(define (extension-resolver orig #:check? [check? #t])
   (case-lambda
     [(r ns) (orig r ns)]                                     ; notification form: pass through
     [(mp rel stx load?)
      (define resolved (orig mp rel stx #f))                  ; resolve only; do not load yet
      (define target (module-name->path resolved))
-     (define from (let ([p (module-name->path rel)])
-                    ;; A module still being compiled on demand (no .zo yet) is known to the
-                    ;; resolver by a generated name like 'rackmac[3]; the loader declares it
-                    ;; under its file. An embedded module's symbol is its own name: a core module's, or
-                    ;; (Rackmac.app) a fronted library's own, whose requires of each other are its own business.
-                    (if (or (path? p) (core-name p) (library-of p)) p (module-name->path (current-module-declare-name)))))
-     (when (and (private-core-module? target) (not (core-module? from)))
-       (error 'require "extensions may only use rackmac/api, not the private core module ~a"
-              (core-name target)))
-     ;; a library is reached through its public module: refused from an extension, fine from the core and
-     ;; from the library's own files
-     (let ([lib (library-of target)])
-       (when (and lib (not (core-module? from)) (not (library-of from)))
-         (error 'require "extensions may not require the library ~a/ directly: use ~a"
-                lib (library-door lib))))
-     (if load? (orig mp rel stx #t) resolved)]))
+     (when check?
+       ;; A module still being compiled on demand (no .zo yet) is known to the resolver by a generated name like
+       ;; 'rackmac[3]; the loader declares it under its file.
+       (define from (let ([p (module-name->path rel)])
+                      (if (or (path? p) (core-name p) (library-of p)) rel (current-module-declare-name))))
+       (check-require! resolved from))
+     (define tc (core-name target))
+     (cond
+       [(not load?) resolved]
+       [(and check? (extension-api? tc) (extension-of tc)
+             (not (equal? (extension-of tc) (extension-of (core-name (module-name->path rel))))))
+        (share-from-extension! (extension-of tc) resolved)
+        resolved]
+       [(and (app-shared? mp resolved) (share-from-app! resolved)) resolved]
+       [else (orig mp rel stx #t)])]))
+
+(when embedded?
+  (current-module-name-resolver (share-embedded-libraries (current-module-name-resolver))))
 
 ;; ---- extensions ----------------------------------------------------------
 
@@ -337,61 +385,110 @@
                                #f)])
     (parameterize ([current-namespace ens]
                    [current-extension ext]
-                   [current-module-name-resolver (restrict-to-public-api (current-module-name-resolver))])
+                   [current-module-name-resolver (extension-resolver (current-module-name-resolver))])
+      ;; known before it runs, so a dependent loading later in this batch finds it (rule 4)
+      (hash-set! extension-modules ext (cons ens spec))
       (when (embedded-module-spec? spec) (declare-from-app! spec))
       (dynamic-require spec #f))
-    (hash-set! extension-modules ext (cons ens spec))
     (set! loaded (append loaded (list ext)))
     ext))
 
-;; An extension's name from its file: "init.rkt", "notes.rkt", or a folder extension's folder ("markdown-inline")
-;; for its main.rkt.
+;; An extension's name from its file, without ".rkt": "init", "notes", or a folder extension's folder
+;; ("text-tools") for its main.rkt.
 (define (extension-name-of path)
   (define-values (dir file d?) (split-path path))
   (if (and (equal? (path->string file) "main.rkt") (path? dir))
       (let-values ([(up folder d?) (split-path dir)]) (path->string folder))
-      (path->string file)))
+      (regexp-replace #rx"[.]rkt$" (path->string file) "")))
+
+;; The loaded extension of that name (a string or symbol), or #f.
+(define (loaded-extension-named which)
+  (define want (if (symbol? which) (symbol->string which) which))
+  (findf (lambda (e) (equal? (extension-name e) want)) (loaded-extensions)))
+
+;; Rule 4: who requires whose api.rkt, recorded by the resolver as they load. ext -> its dependents, oldest first.
+(define dependents (make-weak-hasheq))
+(define (add-dependent! o me)
+  (define ds (hash-ref dependents o '()))
+  (unless (memq me ds) (hash-set! dependents o (append ds (list me)))))
+;; Every loaded extension that depends on `e`, directly or through another, in load order.
+(define (extension-dependents e)
+  (define found (make-hasheq))
+  (let walk ([e e])
+    (for ([d (in-list (hash-ref dependents e '()))] #:when (extension-loaded? d) #:unless (hash-ref found d #f))
+      (hash-set! found d #t)
+      (walk d)))
+  (filter (lambda (x) (hash-ref found x #f)) (loaded-extensions)))
 
 ;; ext -> (namespace . the spec it was required by): where its own instance lives, for `extension-ref`.
 (define extension-modules (make-weak-hasheq))
 
 ;; The value `sym` an extension's entry module exports, from that extension's own instance (requiring its file
-;; again from elsewhere would make a second instance). `which` is a loaded extension or its name ("matters.rkt",
-;; "markdown-inline", or the symbol 'matters).
+;; again from elsewhere would make a second instance). `which` is a loaded extension or its name ("matters",
+;; "text-tools", or the symbol 'matters).
 (define (extension-ref which sym)
   (define ext
     (if (extension? which)
         which
-        (let ([want (if (symbol? which) (symbol->string which) which)])
-          (or (for/first ([e (in-list loaded)]
-                          #:when (member (extension-name e) (list want (string-append want ".rkt"))))
-                e)
-              (error 'extension-ref "no loaded extension named ~a" which)))))
+        (or (loaded-extension-named which) (error 'extension-ref "no loaded extension named ~a" which))))
   (define m (hash-ref extension-modules ext (lambda () (error 'extension-ref "~a is not loaded" (extension-name ext)))))
   (parameterize ([current-namespace (car m)]) (dynamic-require (cdr m) sym)))
 
-;; Inside Rackmac.app a built-in is an embedded module, `(quote |#%embedded:rackmac/ext/...:|)`,
-;; and raco exe declares those in the app's own module registry only: the extensions' fresh
-;; registry has never seen it ("instantiate: unknown module"). Its declaration, not an instance,
-;; is attached from the app, so it is instantiated afresh here, and again after a reload drops
-;; the namespace. The modules it requires that this namespace already holds as the app's
-;; instances (rackmac/api and the core behind it, attached by make-editor-namespace) stay the
-;; app's. In a checkout `spec` is a file and none of this runs.
+;; Inside Rackmac.app a built-in is an embedded module, `(quote |#%embedded:rackmac/ext/...:|)`, and raco exe declares
+;; those in the app's own module registry only: the extensions' fresh registry has never seen it ("instantiate:
+;; unknown module"). Its declaration, not an instance, is attached from the app, so it is instantiated afresh here,
+;; and again after a reload. Attaching a declaration also declares everything it imports, *uninstantiated*: a core
+;; module would then be instantiated a second time when the extension runs (rule 2 broken without a word). So first
+;; its imports are walked in the app's registry: the extension's own modules are followed, another extension's
+;; api.rkt is taken from that extension (rule 4), and everything else is attached as the app's instance; only then
+;; is the declaration attached, and finds them there. In a checkout `spec` is a file and none of this runs: each
+;; require reaches `extension-resolver` as the module loads.
 (define (embedded-module-spec? spec)
   (and embedded? (pair? spec) (eq? (car spec) 'quote) (pair? (cdr spec)) (symbol? (cadr spec))))
 (define (declare-from-app! spec)
+  (define resolve (current-module-name-resolver))
+  ;; module->imports gives a collection path with no base (resolved from the top) and a relative one joined to the
+  ;; importing module's own (unresolved) index, so that one is resolved against `self` by name.
+  (define (import-name mpi self)
+    (define-values (p base) (module-path-index-split mpi))
+    (cond
+      [(not p) self]
+      [(not base) (module-path-index-resolve mpi)]
+      [(let-values ([(bp bb) (module-path-index-split base)]) (not bp)) (resolve p self #f #f)]
+      [else (module-path-index-resolve mpi)]))
+  (define seen (make-hash))
   (parameterize ([current-namespace app-namespace]) (module-declared? spec #t))
+  (define top (make-resolved-module-path (cadr spec)))
+  (let walk ([r top] [from #f])
+    (unless (hash-ref seen (resolved-module-path-name r) #f)
+      (hash-set! seen (resolved-module-path-name r) #t)
+      (check-require! r from)
+      (define c (core-name (resolved-module-path-name r)))
+      (cond
+        [(and (extension-api? c) from
+              (not (equal? (extension-of c) (extension-of (core-name (resolved-module-path-name from))))))
+         (share-from-extension! (extension-of c) r)]
+        [(extension-module? (resolved-module-path-name r))
+         (define imports (parameterize ([current-namespace app-namespace]) (module->imports r)))
+         (for* ([phase+mpis (in-list imports)] #:when (eqv? (car phase+mpis) 0)
+                [mpi (in-list (cdr phase+mpis))])
+           (walk (parameterize ([current-namespace app-namespace])
+                   (with-handlers ([exn:fail? (lambda (e)
+                                                (error 'load "~a's import ~s: ~a" (resolved-module-path-name r)
+                                                       (let-values ([(p b) (module-path-index-split mpi)]) p)
+                                                       (exn-message e)))])
+                     (import-name mpi r)))
+                 r))]
+        [else (share-from-app! r)])))
   (namespace-attach-module-declaration app-namespace spec (current-namespace)))
 
 ;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
 ;; failed one is reported and left out). Called by load-init!, before init.rkt. #:only, a list of names (strings
-;; or symbols, with or without ".rkt"), loads just those (tests/builtin-extensions.rkt).
+;; or symbols: "matters", 'text-tools), loads just those (tests/with-builtin-extensions.rkt).
 (define (load-builtin-extensions! #:only [only #f])
   (define (wanted? name)
     (or (not only)
-        (for/or ([w (in-list only)])
-          (define s (if (symbol? w) (symbol->string w) w))
-          (member name (list s (string-append s ".rkt"))))))
+        (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))))
   (define batch (make-editor-namespace))
   (for*/list ([b (in-list (builtin-extensions))]
               #:when (wanted? (car b))
