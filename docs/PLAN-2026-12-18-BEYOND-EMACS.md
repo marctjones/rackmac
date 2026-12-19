@@ -279,6 +279,19 @@ the rest about two weeks of sessions, not counting the owner's live checks.
   - **Merges: "Yes, merge on a clean sweep."** The coordinator merges each piece once the lead's stacked full sweep
     is clean and `main` matches the swept tree. Leads do not merge. Pushes wait for the owner's own word.
   - Still open: question 3 (Earlier Versions, before VERSIONS) and question 8 (DOCS).
+- **Decided 2026-12-19, later** (the coordinator under the owner's full-automation rule, on
+  `docs/HARD-PARTS-PLAN-2026-12-19.md` §6, merged `9d24342`):
+  - **D1, merge trains: adopted.** When several pieces are ready, the lead stacks them on `main` in merge order in one
+    trial and sweeps once; it sends the coordinator the trial, the order and each tip, and the coordinator merges them
+    in that order. A red train is split and only the failing part swept again. Each piece still merges only on a
+    clean full sweep stacked on `main`.
+  - **D2, Command-click: as Word on the Mac.** On a link (a region or handler that takes it) it opens the link;
+    anywhere else it adds a caret; Command-drag adds a selection. CURSORS' brief uses it.
+  - **D3, a failed Recovery load: a banner, and the recovered files stay** for the next launch; nothing starts
+    silently without crash recovery. M5's brief uses it.
+  - **The hard-parts plan's splits are adopted** and folded into §4/§10 as the briefs are written: VIEW-API-A
+    (merges in one train with MD-1) and VIEW-API-B (with MD-3a; adds the edit slots); EXT-LOADER before MD-1, taking
+    #407; MD-3 as 3a, 3b, 3c; STYLE-WORDS; SWEEP-FAST with KEYSTROKE-AB, and SEND-SURVEY (read-only), start now.
 
 1. **May this plan start, may wave 4 run beside U, R and G9, and where does it rank?** Recommended: yes for wave 4
    (new files and `rackmac-text/`; the lead times the two lint tests around R, §3), and the rest when wave 3 is
@@ -1298,8 +1311,19 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     extension requiring `rackmac-text/` is refused; `state-source-view?` and `markdown-view` answer from the core
     field; R1 stays 51, R2 15, R3 58; the As-built note goes in VIEW-API's row of §4 under "TEXT-API".
 
-- **VIEW-API (L, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `68473c6`; starts after REGIONS merges, because
-  both own `view.rkt`; TEXT-API's text vocabulary and the view-a-state-is-shown-in read are no longer in this row).**
+- **VIEW-API-A (L, Opus) and VIEW-API-B (M, Opus)** (brief by the wave 7–9 lead, 2026-12-19, on `main` `68473c6`; split
+  per the hard-parts plan §3.4, adopted `9d24342`). **A** starts after REGIONS merges (both own `view.rkt`) and is swept
+  and merged **in one train with MD-1**, which may change A's exports on its own branch until that train is green.
+  **A** is items 1 to 4 and 6 below for what `md-engine-inline` and `md-links-open` use: replace and widget kinds,
+  `register-engine-extension!` with reconfigure of open states, the click given the tab, the drawing words.
+  **B** starts after MD-1's train merges and merges in one train with MD-3a: gutter kinds, line styles, style
+  sources, page looks, and **the edit slots** (hard part 2): `view.rkt`'s single slots for the edit planner
+  (`delete-planner`) and the three clipboard filters (`view.rkt:166-185`, set by `md-engine-edit.rkt:1041-1042`)
+  become registries keyed by the state's view, with an `owner.rkt` undo, plus a public "what an inactive pane shows"
+  hook so `document.rkt:700-712` stops naming Markdown (`'md-inline`, `markdown-deriver`). B takes the same note
+  (a section of `docs/VIEW-API-DESIGN.md`) before code. **Item 5 (#407) moves to EXT-LOADER.** The keystroke gate
+  in both is KEYSTROKE-AB's: no slower than `main` beyond its A/A spread. The rest of this brief is A's, and B's
+  where it names B's registries:
   What Markdown's view side draws with becomes `rackmac/api`, with contracts, unload and an `owner.rkt` undo each.
   - **Read first:** the row in §4 (without its (a) and (b)); `docs/EXTENSION-API-BACKLOG.md` §"What this means for wave 7"
     and its top-10 core table (items 2, 3, 5, 10); REGIONS' As-built note and `docs/REGION-KEYMAP-DESIGN.md` (the
@@ -1326,9 +1350,7 @@ Each brief is the lead's answer to the piece's design note, with the row changes
        clip, path: BACKLOG's list), and `ui/tokens.rkt`'s `token` as a public `theme-token`. Drawing is through
        `ui/gfx.rkt` inside the rectangle the layout gives (owner's question 2: yes). Only what BACKLOG's table
        asks for; nothing else is exported.
-    5. **#407, scoped:** unload and reload an extension in a running app (a custodian per extension; `eval.rkt` and
-       `owner.rkt` only as far as unload needs). #155 (enable/disable) stays its own issue; if #407 turns out more
-       than a fifth of the piece, stop and tell the lead (it becomes an S piece after this one).
+    5. *(moved to EXT-LOADER, with #407.)*
     6. **README:** the extension guide's view section (what a replace kind is, a worked example that draws a box).
   - **Not:** `command.rkt`, `editor.rkt`, `frame.rkt`, `commands.rkt`, the Markdown feature files (MD-1 moves them),
     `rackmac/text-api.rkt` beyond requiring it in the test. `view.rkt` only at the registry and click paths; CURSORS
@@ -1336,27 +1358,34 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Owns:** `api.rkt` and `buffer-api.rkt` (a new view section, under contracts), `text-engine/view-kinds.rkt`,
     `text-engine/engine-extensions.rkt`, `text-engine/view.rkt` (the click call and the relayout hook only),
     `ui/gfx.rkt` and `ui/tokens.rkt` (exports only), `rackmac/ext/` docling-kinds' reading of `current-buffer`
-    (`docling-kinds.rkt`, that line only), `eval.rkt` and `owner.rkt` (item 5), README, `docs/VIEW-API-DESIGN.md`,
+    (`docling-kinds.rkt`, that line only), README, `docs/VIEW-API-DESIGN.md`,
     `tests/extension-view-api-test.rkt` (new), `tests/api-contract-lint-test.rkt` (no new bare names).
   - **Tests:** the new test; the F0 to F3 view tests, `text-engine-extensions-test`, the Docling kind tests,
     `extension-api`, `launch-extensions`, `lang`, `api-contract-lint`, the four lints, `command-prompt-lint`.
   - **Done when:** the tests pass with no LOG; an extension in the test registers a replace kind and a widget kind,
     they draw (checked by pixels, as `52f2d06` did) in a tab that was open before the extension loaded, and after
     unload that tab shows the text plain; a gutter kind's and a replace kind's click gets the tab; CONTRACT-LIST
-    passes with no new bare names; a keystroke in a 300 KB note is within 5% of before (median); R2 15, R3 58, R4 12,
-    R5 not raised; the As-built note goes in VIEW-API's row of §4.
+    passes with no new bare names; a keystroke in a 300 KB note is no slower than `main` beyond KEYSTROKE-AB's A/A spread;
+    R2 15, R3 58, R4 12, R5 not raised; the As-built note goes in `docs/pieces/VIEW-API-A.md` (or `-B`), and the row
+    keeps one line and a link.
 
-- **CURSORS (L, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `07576a3`; starts after REGIONS and VIEW-API have
-  both merged, since all three own `view.rkt`; never beside VIEW-API).** Several selections in the view at the size Word
+- **CURSORS (L, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `07576a3`; starts after REGIONS and VIEW-API-A have
+  both merged, since all three own `view.rkt`; never beside VIEW-API-A or -B; before MD-3c).** Several selections in the view at the size Word
   has them, over SEL-MODEL's `rackmac-text/multi.rkt` (merged; its As-built is in §4).
   - **Read first:** the row in §4 (wave 8); SEL-MODEL's As-built and `rackmac-text/multi.rkt`; REGIONS' As-built note
     and `docs/REGION-KEYMAP-DESIGN.md` §"Actions" (Command-click now goes to a region's `#:command-click`, then the
     view's handlers, until one takes it); VIEW-API's As-built; `ui/find-bar.rkt`; the owner's question 4 in §6.
+  - **Decided (D2, §6):** Command-click on a link (a region or handler takes it) opens it; anywhere else it adds a
+    caret; Command-drag adds a selection, as Word on the Mac. **The edit planner** (hidden markup in a Formatted note)
+    is asked once per range, last range first, and the edits join in one transaction (`multi-transaction`); if one
+    range's plan fails the whole edit is refused with a message and nothing half-applies. **CURSORS goes before
+    MD-3c**, so the per-range call exists when VIEW-API-B makes the planner a registry. Two slices, one commit each:
+    (1) typing, Backspace, paste and undo over N ranges, extra carets drawn as an ordinary mark decoration; first,
+    KEYSTROKE-AB with 100 carets on `main`'s model alone, to learn whether 16 ms is reachable; (2) the gestures,
+    Escape, Find's button (`select-all-matches` in `buffer-api.rkt`).
   - **A design note first** (`docs/MULTI-SELECTION-DESIGN.md`; send the lead its path and wait for the answer before
     code), settling:
-    1. **Command-click.** REGIONS gave it to links and other region actions. Proposed: a Command-click that a region
-       or handler takes stays theirs (a link opens, as in Word's Ctrl+click); one that nothing takes adds a caret, and
-       Command-drag adds a selection (Word's Ctrl+drag). Say what a person sees on a link they wanted a caret in.
+    1. **Command-click** as D2: what a person sees on a link they wanted a caret in (none: they click beside it).
     2. Which commands act on every range (typing, Backspace, Delete, paste, the Format commands, Indent/Outdent) and
        which collapse to the main range first (everything else); where that rule lives (a command flag, read by
        `run-command`, is `command.rkt`'s: if so, stop and ask the lead, since CONTEXT and batch 2 own it).
