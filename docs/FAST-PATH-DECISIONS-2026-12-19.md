@@ -95,3 +95,17 @@ module, so Command-B works in a Word document with Markdown left out.
 **SHELL-CUT:** touches no `md-*` file and not `api.rkt`. The bar slot is a list with owner undo and a two-bars test.
 `document-kind.rkt` names no feature when done. `launch!` leaves `commands.rkt`. `frame.rkt`'s four exported find
 functions are gone, not re-exported.
+
+## 6. Errors in the plan found while reviewing the stage-1 prompts (for the plan's §1, §3 and §4 on `main`)
+
+Read on `main` at `e6c7bc8`. The three reviews themselves went to lead w7c by message.
+
+| Where the plan is wrong | What is true (file and line) | What changes |
+|---|---|---|
+| §3 SHELL-CUT: "`bench-table.rkt` moves to `tools/`" | `ui/bench-table.rkt` is the painted table every panel is drawn with (`ui/panel-view.rkt:31` requires it). The edge is `bench-table.rkt:22` requiring `ui/sidebar.rkt`, which holds both Library's sidebar widgets and the generic painted list | SHELL-CUT splits `ui/sidebar.rkt`: the names `bench-table.rkt` and `ui/outline.rkt:21` take go to a core module under `ui/`. `bench-table.rkt` stays. §1's core list gains that module; `ui/sidebar.rkt` stays Library's |
+| §3 SHELL-CUT: "kind predicates as an open registry, so `document-kind.rkt` names no feature" | `document-kind.rkt:48-53` answers by mode symbol and requires no feature module. It is no F2 edge | The kind registry leaves stage 1 and joins hardening. No Language file is shared between the two cuts |
+| §3, §4: the find exports "become Find's" | Their callers are four commands in `commands.rkt:633-669`, which also call `find-in-list!` (`:568`) | The four commands move into Find's module in SHELL-CUT; the list search goes to a core module. Otherwise `base` depends on `find`. SHELL-CUT adds one line to `app.rkt`'s list for `ui/find-bar.rkt` |
+| §2 rule 5 and F3: one hook, 9 calls | `app.rkt:93-99` has five more feature calls in a fixed order around `load-init!` and the opening of files | GATE declares three launch points; F3 counts 14 calls |
+| §3 ENGINE-CUT: silent on who loads what the cut orphans | `document.rkt` is the only requirer of `find-marks.rkt` and `md-engine-edit.rkt` | Each feature's entry module requires its parts (`lang-markdown-engine.rkt`, `find-highlight.rkt`, `spell-engine.rkt`) |
+| §3 ENGINE-CUT: "the 116 Markdown test files unchanged" | 18 tests require `lang-engines.rkt`; about 44 more open a `.md` file and get Markdown only through `editor.rkt`'s lazy load or `document.rkt`'s requires (rough grep) | Such a test gets one explicit require of the feature's entry module. No lazy load comes back |
+| §5: "ENGINE-CUT adds two Language lines to `app.rkt`" (the lead's addition) | `app.rkt:45-46` already requires both | ENGINE-CUT does not touch `app.rkt` |
