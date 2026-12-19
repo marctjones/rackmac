@@ -15,7 +15,7 @@
 (require "engine-test-language.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
          "../rackmac/app.rkt")   ; every feature module, so every menu item that exists is on the bar

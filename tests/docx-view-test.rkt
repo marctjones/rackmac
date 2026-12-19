@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/math racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          "../rackmac/docx-view.rkt" "../rackmac/docx-banner.rkt" "../rackmac/docx-render.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/status-defaults.rkt" "../rackmac/headings.rkt"

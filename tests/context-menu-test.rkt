@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/context-menu.rkt" "../rackmac/context-defaults.rkt" "../rackmac/owner.rkt"
-         "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
+         "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
          (only-in "../rackmac/lang-engines.rkt")        ; text-mode, markdown-mode, prog-mode, as app.rkt loads them

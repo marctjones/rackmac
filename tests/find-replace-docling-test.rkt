@@ -7,7 +7,8 @@
          "isolated-home.rkt"
          (only-in "../rackmac/editor.rkt" set-current-buffer! open-file!)
          (only-in "../rackmac/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame show-find-bar! hide-find-bar! set-find-options! replace-all!)
+         (only-in "../rackmac/frame.rkt" make-main-frame)
+         (only-in "../rackmac/ui/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options! replace-all!)
          "../rackmac/hook.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt"
          "docling-page-util.rkt")
 

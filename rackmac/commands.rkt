@@ -4,7 +4,7 @@
 ;; and Windows differ (#:keys/mac, #:keys/windows).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/path
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "input.rkt"
-         "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
+         "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "list-search.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
          (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-language)
@@ -15,7 +15,7 @@
          (only-in "paste-dispatch.rkt" convert-paste)
          "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
-         confirm-discard-changes confirm-save-changes ask-find-in-list projection-in-focus
+         confirm-discard-changes confirm-save-changes
          builtin-command-names reveal-argv launch! quick-open-fallback!)
 
 (define (t) (current-buffer))
@@ -42,8 +42,7 @@
            (send doc can-do-edit-operation? op)      ; a .docx: Undo and Copy, never typing yet
            #t)))
 ;; The list with the keyboard, if any (Copy, Select All, Find and Save act on it first; see Copy
-;; below). A parameter so tests can stand in for the keyboard focus, which a hidden window never has.
-(define projection-in-focus (make-parameter focused-text-projection))
+;; below): list-search.rkt's `projection-in-focus`.
 
 ;; run-code-only (#288): a code Language is one whose chain includes prog-mode, the mirror of
 ;; status-defaults.rkt's `prose-mode?` (text-mode). Run Selection/Run Document, Toggle Comment
@@ -560,15 +559,7 @@ TEMPLATE
 (define (can-copy?)
   (define doc (d))
   (if (document-supports? doc 'text) (send doc can-do-edit-operation? 'copy) #t))
-(define ask-find-in-list
-  (make-parameter (lambda (title) (get-text-from-user "Find" (format "Find in ~a:" title) (ui-parent) ""))))
-(define list-query #f)
-;; Find Next/Previous in the focused list with the last words searched there; #f when no list has
-;; the keyboard (the find bar handles it).
-(define (find-in-list! dir)
-  (define p ((projection-in-focus)))
-  (and p (is-a? p list-projection<%>)
-       (begin (when list-query (send p projection-find! list-query dir)) #t)))
+;; Find, Find Next and Find Previous are Find's (ui/find-bar.rkt); the list half is list-search.rkt.
 (define list-save-note "A list is not a file. Use Open as Document to save a copy.")
 
 (define-command (cut)
@@ -629,44 +620,6 @@ TEMPLATE
   (define-values (p1 p2) (selected-lines b))
   (set-buffer-selection! (buffer-line-start p1 b)
                          (min (buffer-length b) (add1 (buffer-line-end p2 b))) b))
-
-(define-command (find)
-  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
-  #:icon "find"
-  #:aliases ("search" "find in document")
-  #:help "Search for text in this document."
-  #:title "Find…" #:menu "Edit" #:menu-order 30 #:keys ("Mod-f")
-  (define p ((projection-in-focus)))
-  (cond [(not p) (show-find-bar! #f)]
-        [(is-a? p list-projection<%>)
-         (define q ((ask-find-in-list) (send p projection-title)))
-         (when (and q (not (string=? q "")))
-           (set! list-query q)
-           (unless (send p projection-find! q 'forward) (message "No rows match \"~a\"." q)))]
-        [else (message "This list cannot be searched.")]))
-(define-command (replace)
-  #:when (lambda () (and (editable-document?) (typing-allowed?) (not ((projection-in-focus)))))
-  #:icon "replace"
-  #:aliases ("find and replace" "substitute")
-  #:help "Find text and replace it with something else."
-  #:title "Find and Replace…" #:menu "Edit" #:menu-order 31
-  #:keys/mac ("Mod-Alt-f") #:keys/windows ("Ctrl-h")
-  (show-find-bar! #t))
-(define-command (find-next)
-  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
-  #:icon "arrow-down"
-  #:aliases ("next match" "search again")
-  #:help "Jump to the next match."
-  #:title "Find Next" #:menu "Edit" #:menu-order 32 #:keys/mac ("Mod-g") #:keys/windows ("F3")
-  (unless (find-in-list! 'forward) (find! 'forward)))
-(define-command (find-previous)
-  #:when (lambda () (or (and ((projection-in-focus)) #t) (document-open?)))
-  #:icon "arrow-up"
-  #:aliases ("previous match")
-  #:help "Jump to the previous match."
-  #:title "Find Previous" #:menu "Edit" #:menu-order 33
-  #:keys/mac ("Mod-Shift-g") #:keys/windows ("Shift-F3")
-  (unless (find-in-list! 'backward) (find! 'backward)))
 
 ;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
 ;; bar's Ln/Col segment, which opens this, already shows for code documents only).

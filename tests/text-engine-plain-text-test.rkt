@@ -11,7 +11,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
          racket/runtime-path
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"

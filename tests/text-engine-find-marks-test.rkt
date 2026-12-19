@@ -12,7 +12,8 @@
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-selection buffer-substring buffer-length call-with-edit-group)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
          (only-in "../rackmac/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame show-find-bar! hide-find-bar! set-find-options!
+         (only-in "../rackmac/frame.rkt" make-main-frame)
+         (only-in "../rackmac/ui/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! main-find-bar)
                   (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/find-highlight.rkt" find-highlight-ranges set-find-highlights!)
