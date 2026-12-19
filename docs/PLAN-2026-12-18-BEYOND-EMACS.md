@@ -142,11 +142,11 @@ under about 300 changed lines, **M** one full session, **L** one session with a 
 **Owns, added by the lead:** `text-engine/document.rkt` (`route-key` only) and `record-actions.rkt`. `route-key`'s queued callback now calls `(send tab run-key-command name k)` (`buffer.rkt`), so the tab that got the key runs it: #398 there, and a region's key kept as the key. The marker is `buffer.rkt`'s `region-key`, a plain variable (not a parameter) set around the command and holding the key and the command it started, so only that command is kept as the key. **CONTEXT** (merged into this branch at `65dd0aa`, at wave 7's lead's request; REGIONS merges second): `run-key-command` runs its `#:when` check and the command inside `call-with-command-context` for its own tab. So a key `route-key` queued still edits the note that got it after the focus moves. The command stays a top-level one, with its own hooks and recording step. Tested in `md-lists-test`; the test failed before the fold.
 
 **Follow-ups:** an index of the structure kept across edits, so the first key after an edit is not a linear walk (the bisection helps only repeated searches of one tree). **Tight:** `repeat-test`'s 1 µs recorder check. It failed once in the last sweep (1.30 µs, load 18-28). Run alone, A/B against unmodified `main` (`c4171af`) at the same moment, at load 9-12: branch 0.594, 0.604, 0.565 µs; `main` 0.874, 0.688, 0.593 µs. So it is accepted, and it is tight for whichever of REGIONS and CONTEXT merges second. Six by-name tests became key presses (the brief named five; the sixth is `md-engine-commands-test`'s "tables: outside a table"). |
-| **VIEW-API** | **Now two pieces, VIEW-API-A and VIEW-API-B (§10; hard-parts §3.4); (a) and (b) below went to TEXT-API, #407 to EXT-LOADER.** What Markdown's view side uses goes into `rackmac/api`, with contracts and unload (a replace kind's click is given the tab, so `docling-kinds` stops reading `current-buffer`: MOVE left that step here): replace kinds, widget kinds, gutter kinds, line styles, style sources, and state extensions for a document kind. **They follow the pattern edits already use** (`ext-transactions.rkt:6-10`): one dispatcher per registry is in every state from the start and consults the registry when it runs, so an extension loaded or unloaded while tabs are open (or after the files given at launch opened) takes effect at once, and a registry change asks the open views to lay out again. Every registration records an `owner.rkt` undo. BACKLOG's table is the list; nothing is exported that the table does not ask for. Drawing is through `ui/gfx.rkt` inside the rectangle the layout gives (owner's question 2). **Also, BACKLOG's gaps 1 and 3 (folded 2026-12-18):** (a) the text vocabulary a view extension needs, which nothing public gives today: making decorations (`decoration-spec`, `-from`, `-to`, a decoration set), state fields, reading a state's text (`editor-state-text`, `text-ref-string`, `text-length`, offset to line and back) and mapping a position through a transaction's changes (`changes-map-pos`). It goes in one new public module, `rackmac/text-api.rkt`, re-exporting `rackmac-text/` through `text-lib.rkt` with contracts, on `eval.rkt`'s public list: MD-LIB's twin for the text model. The list is what BACKLOG's table, re-run after R, shows the Markdown feature modules take from `text-lib.rkt` (before R: 17 identifiers for `md-engine-inline`, 72 across 15 feature modules), and no more. (b) `state-source-view?` leaves `md-engine-styles.rkt` (MD-3's) for the engine core and becomes a public state read, so MD-1 and MD-3's folds read it without requiring MD-3's module. If (a) is more than this piece can carry, the lead splits it into its own S piece before VIEW-API when writing the brief | `api.rkt`, `buffer-api.rkt`, `text-engine/view-kinds.rkt`, `text-engine/engine-extensions.rkt`, `rackmac/text-api.rkt` (new), `md-engine-styles.rkt` (moving `state-source-view?` out only), `eval.rkt` (the public list, one line), `tools/layers.rkt`'s `public-module?` (one line, which BACKLOG reads too) and CONTRACT-LIST's test (it reads only `rackmac/api`), so the new module counts as public and its exports as API, `tests/extension-view-api-test.rkt` (new), README's extension guide | an extension in the test registers a replace kind and a widget kind, they draw (checked by pixels, as `52f2d06` did), in a tab that was open before the extension loaded, and after unload that tab shows the text plain; it builds its decorations from `rackmac/text-api.rkt` alone; CONTRACT-LIST passes with no new bare names | L, Opus | REGIONS merged |  **As-built (2026-12-19, TEXT-API; branch `claude/wave7-text-api-1f7db2`, design note `docs/TEXT-API-DESIGN.md`):** `rackmac/text-api.rkt` re-exports 85 names: 54 functions under `contract-out`, 27 struct accessors and predicates (bare), 4 named values (`empty-decoration-set`, the three annotation types). The list is BACKLOG's re-run on this base: 74 identifiers the feature modules take from `text-lib.rkt`, plus the predicates of the structs they read (`text?`, `changes?`, `decoration?`, `decoration-set?`, `effect?`, `effect-type?`, `annotation-type?`, `selection?`, ...) and the view reads. **Four names are left to `rackmac/api`** (`editor-state?`, `editor-state-length`, `transaction?`, `state-field?`: it already exports them contracted, and a module requiring both would clash); the test checks they are on api. The four struct constructors the features take (`effect`, `sel-range`, `decoration-provider`, `transaction-filter`) are wrapped here, never bare. `text-ref-string`, `text-line->offset` and `text-line-end` are **bare on purpose** (named with a reason in the lint's value list): they run per line in decoration builds. `eval.rkt` (`public-core-modules`, `attached-core-modules`, `refused-libraries`) and `tools/layers.rkt` (`public-modules`) are one entry a line, alphabetical; an extension requiring `rackmac-text/` is refused naming `rackmac/text-api`. The lint has a third target with a rule and no name list. **Cost** (a synthetic 3000-line note, 9000 calls, median of 41-61 rounds, load 14-26): all contracted +14% to +25% (bare about 25-40 ms); after leaving the three readers bare and `decoration-set` on `list?`, +11% to +17% (the 3 runs: 1.14, 1.11, 1.17). **Part 2:** new engine-core `text-engine/note-view.rkt` holds the effect, the state field (kind `'markdown`, priority 150), `state-note-view` and `state-source-view?`; `md-engine-styles.rkt` re-exports `state-source-view?` and its `md-view-effect` is the same effect (no caller's require changed); `md-view.rkt`'s `markdown-view` answers from the field (the tab local only for a tab with no engine document); `text-api.rkt` also holds `buffer-note-view` (its one definition beyond re-exports; it cannot live in `note-view.rkt`, which `document.rkt` would cycle through) and exports `state-note-view`, `state-source-view?` and `buffer-note-view`. `markdown-view` costs about 0.5 µs a call (was 0.05 µs), once per command. R1 51, R2 15, R3 58 unchanged by design (R1 not re-run). **Not checked:** no GUI was driven; the bundle's names for `rackmac-text/` (checked only with the embedded-name convention, as MD-LIB's).
+| **VIEW-API** | **Now two pieces, VIEW-API-A and VIEW-API-B (§10; hard-parts §3.4); (a) and (b) below went to TEXT-API, #407 to EXT-LOADER.** What Markdown's view side uses goes into `rackmac/api`, with contracts and unload (a replace kind's click is given the tab, so `docling-kinds` stops reading `current-buffer`: MOVE left that step here): replace kinds, widget kinds, gutter kinds, line styles, style sources, and state extensions for a document kind. **They follow the pattern edits already use** (`ext-transactions.rkt:6-10`): one dispatcher per registry is in every state from the start and consults the registry when it runs, so an extension loaded or unloaded while tabs are open (or after the files given at launch opened) takes effect at once, and a registry change asks the open views to lay out again. Every registration records an `owner.rkt` undo. BACKLOG's table is the list; nothing is exported that the table does not ask for. Drawing is through `ui/gfx.rkt` inside the rectangle the layout gives (owner's question 2). **Also, BACKLOG's gaps 1 and 3 (folded 2026-12-18):** (a) the text vocabulary a view extension needs, which nothing public gives today: making decorations (`decoration-spec`, `-from`, `-to`, a decoration set), state fields, reading a state's text (`editor-state-text`, `text-ref-string`, `text-length`, offset to line and back) and mapping a position through a transaction's changes (`changes-map-pos`). It goes in one new public module, `rackmac/text-api.rkt`, re-exporting `rackmac-text/` through `text-lib.rkt` with contracts, on `eval.rkt`'s public list: MD-LIB's twin for the text model. The list is what BACKLOG's table, re-run after R, shows the Markdown feature modules take from `text-lib.rkt` (before R: 17 identifiers for `md-engine-inline`, 72 across 15 feature modules), and no more. (b) `state-source-view?` leaves `md-engine-styles.rkt` (MD-3's) for the engine core and becomes a public state read, so MD-1 and MD-3's folds read it without requiring MD-3's module. If (a) is more than this piece can carry, the lead splits it into its own S piece before VIEW-API when writing the brief | `api.rkt`, `buffer-api.rkt`, `text-engine/view-kinds.rkt`, `text-engine/engine-extensions.rkt`, `rackmac/text-api.rkt` (new), `md-engine-styles.rkt` (moving `state-source-view?` out only), `eval.rkt` (the public list, one line), `tools/layers.rkt`'s `public-module?` (one line, which BACKLOG reads too) and CONTRACT-LIST's test (it reads only `rackmac/api`), so the new module counts as public and its exports as API, `tests/extension-view-api-test.rkt` (new), README's extension guide | an extension in the test registers a replace kind and a widget kind, they draw (checked by pixels, as `52f2d06` did), in a tab that was open before the extension loaded, and after unload that tab shows the text plain; it builds its decorations from `rackmac/text-api.rkt` alone; CONTRACT-LIST passes with no new bare names | L, Opus | REGIONS merged. **Now (§10): A after REGIONS, one train with MD-1; B after MD-1's train and CURSORS slice 1, one train with MD-3a** |  **As-built (2026-12-19, TEXT-API; branch `claude/wave7-text-api-1f7db2`, design note `docs/TEXT-API-DESIGN.md`):** `rackmac/text-api.rkt` re-exports 85 names: 54 functions under `contract-out`, 27 struct accessors and predicates (bare), 4 named values (`empty-decoration-set`, the three annotation types). The list is BACKLOG's re-run on this base: 74 identifiers the feature modules take from `text-lib.rkt`, plus the predicates of the structs they read (`text?`, `changes?`, `decoration?`, `decoration-set?`, `effect?`, `effect-type?`, `annotation-type?`, `selection?`, ...) and the view reads. **Four names are left to `rackmac/api`** (`editor-state?`, `editor-state-length`, `transaction?`, `state-field?`: it already exports them contracted, and a module requiring both would clash); the test checks they are on api. The four struct constructors the features take (`effect`, `sel-range`, `decoration-provider`, `transaction-filter`) are wrapped here, never bare. `text-ref-string`, `text-line->offset` and `text-line-end` are **bare on purpose** (named with a reason in the lint's value list): they run per line in decoration builds. `eval.rkt` (`public-core-modules`, `attached-core-modules`, `refused-libraries`) and `tools/layers.rkt` (`public-modules`) are one entry a line, alphabetical; an extension requiring `rackmac-text/` is refused naming `rackmac/text-api`. The lint has a third target with a rule and no name list. **Cost** (a synthetic 3000-line note, 9000 calls, median of 41-61 rounds, load 14-26): all contracted +14% to +25% (bare about 25-40 ms); after leaving the three readers bare and `decoration-set` on `list?`, +11% to +17% (the 3 runs: 1.14, 1.11, 1.17). **Part 2:** new engine-core `text-engine/note-view.rkt` holds the effect, the state field (kind `'markdown`, priority 150), `state-note-view` and `state-source-view?`; `md-engine-styles.rkt` re-exports `state-source-view?` and its `md-view-effect` is the same effect (no caller's require changed); `md-view.rkt`'s `markdown-view` answers from the field (the tab local only for a tab with no engine document); `text-api.rkt` also holds `buffer-note-view` (its one definition beyond re-exports; it cannot live in `note-view.rkt`, which `document.rkt` would cycle through) and exports `state-note-view`, `state-source-view?` and `buffer-note-view`. `markdown-view` costs about 0.5 µs a call (was 0.05 µs), once per command. R1 51, R2 15, R3 58 unchanged by design (R1 not re-run). **Not checked:** no GUI was driven; the bundle's names for `rackmac-text/` (checked only with the embedded-name convention, as MD-LIB's).
 | **MD-LIB** | Markdown's pure library is public, so features and firms' extensions share it: one module (`rackmac/markdown-api.rkt`) that re-exports, with contracts, what BACKLOG shows the features take from `md-doc.rkt`, `markdown-lib.rkt`, `md-heading-state.rkt` and `rackmac-markdown/` (the note's parsed document, list and format edits, front matter read and write: PLATFORM §9.2 M2's open half). `eval.rkt`'s public list gains it. Libraries are not features: they stay in core and do not count in R1. **Also, BACKLOG's gap 2 and its count (folded 2026-12-18):** `md-links.rkt`'s `link-target-at` and `resolve-link`, which no row named and MD-1 cannot leave without, and at least the 36 identifiers `md-engine-inline` takes from `markdown-lib.rkt` (the `block-*`, `inline-*` and `token-*` readers, the predicates, the `*-children` readers); the list comes from BACKLOG re-run after R. Six feature modules require `rackmac-markdown/main.rkt` by its own path (46 identifiers), which `eval.rkt` does not refuse: the brief says whether this module becomes the only door to it | the new module, `md-links.rkt` (only if a function must move to be re-exported), `eval.rkt` (the public list, one line), `tools/layers.rkt`'s `public-module?` and CONTRACT-LIST's test (as VIEW-API), its test | `ext/matters.rkt` reads and sets `matter:` through it and drops its own 40-line reader; `md-engine-inline`'s uses of `markdown-lib.rkt` and `md-links.rkt` are all on it | S, perhaps M; Sonnet | BACKLOG; wave 5 merged |  **As-built (2026-12-19, MD-LIB; branch `claude/wave7-md-lib-b11487`, design note `docs/MARKDOWN-API-DESIGN.md`):** `rackmac/markdown-api.rkt` re-exports 168 names: 52 functions under `contract-out` (those `rackmac-markdown/main.rkt` already contracts are re-exported as they are, not wrapped twice; the module wraps `edit`, `run`, `leaf-block?`, `current-md-document`, `apply-md-edits!`, the four heading-keyword functions, `link-target-at`, `resolve-link`; and, on this provide, the 20 functions of `md-outline` and `md-table-model`), 113 struct accessors and predicates (bare on purpose), 3 `extension-set` values. Measured: a full walk of a generated 312 KB note (386 000 reader calls) takes a median 6.2 ms with bare readers and 18 to 23 ms with any contract (about 35 ns a call, whatever the contract says; 61 interleaved rounds, on a loaded machine: the ratio holds, the absolute milliseconds are not evidence; not re-run, load under 20 was not available). `tests/api-contract-lint-test.rkt` has a second target, `markdown-api.rkt`, with a rule and no name list (contract, macro, a struct accessor or predicate checked on the instantiated value, or one of the three named values); R3 stays 58. The two front-matter functions (`front-matter-field`, `front-matter-field-edit`, text in, edit out) are in `rackmac-markdown/edits.rkt`, exported from `main.rkt` under contracts; their test (`rackmac-markdown/tests/front-matter-field-test.rkt`) was generated from `matters.rkt`'s reader and writer before the move, and `ext/matters.rkt` lost its 40-line reader (`note-matter`, `set-matter-text`, `new-note-text` are one-liners over the library; `matters-test` changed only in which imports it allows). `eval.rkt` holds three lists as data: `public-core-modules` (`api.rkt`, `markdown-api.rkt`), `attached-core-modules` (what `make-editor-namespace` attaches: `api.rkt`, `markdown-api.rkt`) and `refused-libraries` (`rackmac-markdown` with the door `rackmac/markdown-api`); an extension requiring a file under `rackmac-markdown/` is refused ("extensions may not require the library rackmac-markdown/ directly: use rackmac/markdown-api"), the library's own files and the core are not. **Attaching loads nothing new at launch:** after `app.rkt` loads, `markdown-api.rkt`'s closure (36 modules of the checkout) is declared except `markdown-api.rkt` itself. A correction to the note: `api.rkt`'s closure already shares `ast.rkt`, `md-links` and `md-heading-state` with an extension, so the attach adds `md-doc.rkt` and the module (tested: without the entry a second `md-doc` instance appears). `tests/markdown-api-test.rkt` checks, with BACKLOG's `uses-of`, that every identifier `md-engine-inline` takes from `markdown-lib.rkt` and `md-links.rkt` (36 and 1), and every one the other Markdown feature modules take from the five sources, is exported or named as left out (`document`, `heading-keywords`, `selection-range`); that an extension requires the module and its `document?` accepts the app's documents; and that nothing in it clashes with `rackmac/api`. `tools/layers.rkt`'s `public-module?` lists the module. **`md-outline` and `md-table-model` are re-exported through it** (the lead's second answer on point 3): the contracts are on markdown-api's provide, so neither file is touched and `md-tables`' own calls stay uncontracted; `eval.rkt` still refuses them by their own paths (the door stays one); they are NOT in `public-module?` (the layer lint would call them requirable) but in `tools/layers.rkt`'s `door-fronted-modules`, which `tools/api-backlog.rkt`'s `r1-module?` skips (one line), and the test holds that list to markdown-api's requires. **R1 53 → 51** (Markdown family 18 → 16), R2 15, R3 58. Open asks are in `docs/EXTENSION-API-BACKLOG.md`: `document-with-children` (MD-3), `document->html`/`->markdown` (H5). **Not checked:** the bundle's embedded names for `rackmac-markdown/` (the checkout test feeds `core-name`'s bundle rule the name `#%embedded:rackmac-markdown/main:`, raco exe's convention; MD-1's bundle smoke run is the proof); no GUI was driven. |
-| **MD-1** | **Needs now (§10): VIEW-API-A (one train with it), TEXT-API, MD-LIB, SERVICES, EXT-LOADER.** The pilot: checkboxes and links become a first-party extension that requires only `rackmac/api` and MD-LIB's module. `text-engine/md-engine-inline.rkt` and `md-links-open.rkt` become `rackmac/ext/markdown-inline.rkt`. Whatever it still cannot do through the API is added to BACKLOG's doc, not worked around | those two modules, the new `ext/` file, their tests | `eval.rkt`'s import check passes for it; the F3 inline tests pass; unloading it in a running app leaves `- [ ]` as text and reloading restores the boxes; R1 falls by two | M, Opus | VIEW-API, MD-LIB, BUNDLE merged |
-| **MD-2** | Lists, formatting commands, tables, the Markdown toolbar and the Language's own registration the same way (`md-lists`, `md-format`, `md-tables`, `md-toolbar`, `md-view-commands`, `document-kind.rkt`'s Markdown uses, `lang-markdown-engine.rkt` under R's name for it) | those modules and their `ext/` files | as MD-1; R1 falls by six | M, Sonnet | MD-1 merged |
-| **MD-3** | **Now MD-3a (folds, view switch), MD-3b (styles), MD-3c (`md-engine-edit`, 1,042 lines), after STYLE-WORDS and VIEW-API-B (hard-parts §3.4).** Folds, the Formatted styles and the view switch the same way (`md-engine-folds`, `md-engine-styles`, `md-engine-view`, `md-fold`, `md-view`), and the Formatted view's editing, `md-engine-edit` (HM2's, merged `d0173d4`; LINT's two MD-3 entries for it: its placement and `document.rkt`'s require). Styles are the hot path: measure a keystroke in a 300 KB note before and after | those modules and their `ext/` files | as MD-1; R1 for Markdown is 0 (BACKLOG's run: no Markdown feature module outside `ext/`); the keystroke is within 10% of before | L, Opus | MD-1 merged; beside MD-2 (different files) |
+| **MD-1** | **Needs now (§10): VIEW-API-A (one train with it), TEXT-API, MD-LIB, SERVICES, EXT-LOADER.** The pilot: checkboxes and links become a first-party extension that requires only `rackmac/api` and MD-LIB's module. `text-engine/md-engine-inline.rkt` and `md-links-open.rkt` become `rackmac/ext/markdown-inline.rkt`. Whatever it still cannot do through the API is added to BACKLOG's doc, not worked around | those two modules, the new `ext/` file, their tests | `eval.rkt`'s import check passes for it; the F3 inline tests pass; unloading it in a running app leaves `- [ ]` as text and reloading restores the boxes; R1 falls by two | M, Opus | VIEW-API, MD-LIB, BUNDLE merged. **Now: §10's MD-1 brief (VIEW-API-A, TEXT-API, SERVICES, EXT-LOADER)** |
+| **MD-2** | Lists, formatting commands, tables, the Markdown toolbar and the Language's own registration the same way (`md-lists`, `md-format`, `md-tables`, `md-toolbar`, `md-view-commands`, `document-kind.rkt`'s Markdown uses, `lang-markdown-engine.rkt` under R's name for it) | those modules and their `ext/` files | as MD-1; R1 falls by six | M, Sonnet | MD-1 merged. **Now: §10's MD-2 brief (MD-1's train, ENGINE-LANGUAGE-lite; the md-view seam with MD-3a)** |
+| **MD-3** | **Now MD-3a (folds, view switch), MD-3b (styles), MD-3c (`md-engine-edit`, 1,042 lines), after STYLE-WORDS and VIEW-API-B (hard-parts §3.4).** Folds, the Formatted styles and the view switch the same way (`md-engine-folds`, `md-engine-styles`, `md-engine-view`, `md-fold`, `md-view`), and the Formatted view's editing, `md-engine-edit` (HM2's, merged `d0173d4`; LINT's two MD-3 entries for it: its placement and `document.rkt`'s require). Styles are the hot path: measure a keystroke in a 300 KB note before and after | those modules and their `ext/` files | as MD-1; R1 for Markdown is 0 (BACKLOG's run: no Markdown feature module outside `ext/`); the keystroke is within 10% of before | L, Opus | MD-1 merged; beside MD-2 (different files). **Now: §10's MD-3a/b/c briefs (3a with VIEW-API-B, after MD-2; 3b after 3a; 3c after 3b and CURSORS slice 1)** |
 
 After MD-3, DESIGN.md principle 4 is true for the kind of document this product is for. `.docx` and Docling stay
 core document providers (§7).
@@ -177,7 +177,7 @@ brief takes it, the lead's call once the branch has merged and its uses are read
 |---|---|---|---|---|---|
 | **CURSORS** | **Slice 1 is cut from VIEW-API-A's built branch while MD-1 builds; before MD-3c (§10).** Several selections in the view, at the size Word has them: Command-click adds a caret or a selection; Find gets "Select All Matches"; typing, Backspace, paste and the Format commands act on every range as one undo step; Escape returns to one. No column selection, no "add caret above" keys (owner's question 4). The API gains `buffer-selections` and `set-buffer-selections!` | `text-engine/view.rkt` (drawing and input for several ranges), `buffer-api.rkt`, `api.rkt`, `ui/find-bar.rkt`, `tests/multi-selection-test.rkt` (new) | the test selects three matches, types, and undoes in one step; a split's other pane keeps its own single selection; a keystroke with 100 carets in a 300 KB note stays under 16 ms | L, Opus | SEL-MODEL, REGIONS merged |
 | **VERSIONS** | Only if the owner says yes (question 3). The undo tree's branches as a plain list, "Earlier versions from this session": a time, a few words of what changed, a preview, Restore. Built as an extension panel over a new read-only `buffer-history` API, so it is also a test of wave 7. Pure queries first (branch tips, the path to a node, a transaction that goes there) in `rackmac-text/history.rkt` | `rackmac-text/history.rkt` and its test, `buffer-api.rkt`, `api.rkt`, `rackmac/ext/versions.rkt` (new), its test | type, undo, type again: the list shows the undone text and Restore brings it back as one undo step; nothing in the UI says "tree", "branch" or "node" | M, Sonnet | MD-1 merged (the panel pattern); the owner's yes |
-| **CONTRACTS** | R3 to zero: contracts on the bare exports CONTRACT-LIST names; a tab argument is `buffer?`, not `any/c`; `add-hook!` warns once in the Activity log for a name not in `hook-names.rkt` (PLATFORM §9.2 M7's other half). This is the cheap part of the old H6 | `api.rkt`, `buffer-api.rkt` (contracts only), `hook.rkt`, CONTRACT-LIST's lists | CONTRACT-LIST's bare list is empty or each entry has a reason; `launch-extensions-test` and `extension-api-test` pass; app launch is no slower (measure) | S, Sonnet | VIEW-API, CURSORS merged (they add exports) |
+| **CONTRACTS** | R3 to zero: contracts on the bare exports CONTRACT-LIST names; a tab argument is `buffer?`, not `any/c`; `add-hook!` warns once in the Activity log for a name not in `hook-names.rkt` (PLATFORM §9.2 M7's other half). This is the cheap part of the old H6 | `api.rkt`, `buffer-api.rkt` (contracts only), `hook.rkt`, CONTRACT-LIST's lists | CONTRACT-LIST's bare list is empty or each entry has a reason; `launch-extensions-test` and `extension-api-test` pass; app launch is no slower (measure) | S, Sonnet | VIEW-API, CURSORS merged (they add exports). **Now: hard-parts §3.6 (today's 58 bare names only; new API pieces arrive contracted)** |
 | **CONTEXT** | Commands stop reading a global. `run-command` captures the window, tab and view when a command starts, and `current-buffer`/`current-view` answer from that while it runs, so a command started in one window and finishing after focus moved still edits its own document. The global stays for code outside a command. A design note first; it finishes PLAN-2026-12-13 §2.5 item 4 | `command.rkt`, `editor.rkt` (`current-buffer`, `current-view`), `tests/command-context-test.rkt` (new); and `frame.rkt`'s focus setters and chrome readers, and `docs/COMMAND-CONTEXT-DESIGN.md` (new) (added by wave 6's lead with §10's brief: the focus paths are in `frame.rkt`) | the test starts a command, changes the focused tab from a hook, and the command's edit lands in the first tab; `frame-windows-test` passes | M, Opus | WRAP merged; not beside another `command.rkt` piece  **As-built (2026-12-19, CONTEXT, branch `claude/wave6-context-9b45b4`):** the note is `docs/COMMAND-CONTEXT-DESIGN.md`, agreed by wave 6's lead with conditions (a) to (e). **One setter, not two:** `set-current-buffer!` and `current-buffer` keep their names and meaning. `frame.rkt` installs an `event-dispatch-handler` once, with the first window, chained to the one before. It runs every event under `command.rkt`'s `call-outside-command` (no context; `inside-command?`, `inside-recorded-command?` and `current-answers` #f). So a tab click, the close box, a drop, a window coming forward, a key, a timer or a queued callback that arrives while a command waits moves the focus, not the command's tab. The frame's 26 chrome-hook registrations step out the same way (`add-chrome-hook!`). A command an event starts while another waits is a top-level one (its own hooks, cancel and recording step: the lead's yes); today the one case is Settings' Customize with Code button. **Mechanism:** `command.rkt` binds a box per outermost `run-command`, before the asking, holding the focused tab raw (`#f` when none: no placeholder is made), and empties it on return, failure or cancel. Nested commands and `call-with-current-buffer` (`editor.rkt`) share the bound box. `current-buffer` reads the box, else the focus. `set-current-buffer!` fills the box, then sets focus. `kill-buffer!` re-focuses without touching a box, and moves every bound box off the tab it closes to the tab focus went to (`command-contexts`, since the close box runs outside the command), before it runs `'current-buffer-changed`, so no handler reads the closed tab. `current-view` is the pinned document's active view, not pinned; `ui-parent` stays the focused window. Nothing goes in `rackmac/api`. `command-recorder`'s stale comment is fixed. **The grep:** 46 `set-current-buffer!` calls in 29 files: 26 a command's own switch, 8 a person's event, 2 other event-loop code (Finder's Open With, Docling's conversion finishing; both a wrong-tab bug today during a dialog, fixed by the dispatcher), 4 at launch, 2 `kill-buffer!`'s; none edited. Point 7: no deferred work a command starts reads the tab later; nothing fixed. A box whose command has returned counts as none, so a thread made in a command and outliving it can neither refill the box nor reuse it (the new lead's point; the grep found no such thread, and a test covers it). `call-outside-command` binds nothing when nothing is set, so at idle an event pays four parameter reads. **Tests:** `tests/command-context-test.rkt` (new, 19 cases); each mechanism broken in turn fails it. Cost, as medians of 31 rounds, three runs at load 18–20 on 10 cores: `current-buffer` 0.027–0.033 µs, inside a command or not; a top-level command's context +0.30–0.35 µs; one event through the dispatcher at idle +(−0.04 to 0.82) µs, noisy, held under 1 µs; while a command waits +0.60–1.06 µs, reported only. After the last change to `command.rkt` (the dead box, the idle path): 17 of 17 named files (the new test, `repeat`, `record-actions`, `split-view`, `frame-windows`, `command-args`, `command-wrap`, `palette`, `menu-kinds`, `status-bar`, `session`, `workflow` and the five lints) pass, with no LOG. Before it, on `fe1cfcf`: swept 130 files with the log gate: the brief's list, every test that switches, opens or closes tabs, every test that makes a main window or uses `current-answers`, the four lints and `command-prompt-lint`. **130 of 130 pass**, after the last change to `kill-buffer!`. R2 = 15, R3 = 58, R4 = 12. `repeat-test`'s cost case passed there at 0.61 µs (limit 1 µs). In an earlier sweep it failed at 1.63 µs, with the load average at 42–62. Under that load, `main` (`da839df`), in a scratch worktree run alternately with this branch, also measured 0.98–1.24 µs, and this branch 1.19–1.40 µs. The cause of that gap is not established: three runs at that load cannot resolve 0.1 µs, and `current-buffer` costs 0.03 µs. The margin is thin under load, as Repeat's note said. **Not verified by hand:** a real modal dialog during a command with a real click on the tab strip or another window; a real second window coming forward; Finder's Open With during a dialog; whether macOS paints go through the dispatcher. |
 | **DOCS** | The stale texts, proposed for the owner to approve (PLAN-2026-12-13 Part 3 question 3, still open): DESIGN.md's status header (it still says the editor runs "on top of Racket's `text%`") and §1; §5.1 rewritten to ARGS as built; the handoff table's new rows (§5 here) | a patch in `docs/` for the owner; DESIGN.md only with the owner's yes | the owner has the proposed wording | S, Sonnet | waves 6 and 7 merged |
 
@@ -306,6 +306,9 @@ the rest about two weeks of sessions, not counting the owner's live checks.
     in that order. A red train: the failing piece is dropped and the rest, restacked on `main`, gets its own clean
     full sweep before anything in it merges. Each piece merges only on a clean full sweep stacked on `main`, and a
     trial is restacked on whatever merged ahead of it.
+    **And the bundle (coordinator, 2026-12-19):** every train also runs `racket tools/build-mac-app.rkt --smoke` in the
+    sweep worktree after the full sweep; a train is clean only when both pass. (MD-LIB `42dadc1` reached `main` with
+    a bundle that loads no extension because no sweep ran it; the fix is `claude/fix-bundle-extensions`.)
   - **D2, Command-click: as Word on the Mac.** On a link (a region or handler that takes it) it opens the link;
     anywhere else it adds a caret; Command-drag adds a selection. CURSORS' brief uses it.
   - **D3, a failed Recovery load: a banner, and the recovered files stay** for the next launch; nothing starts
@@ -350,7 +353,7 @@ the rest about two weeks of sessions, not counting the owner's live checks.
   if it needs a workaround, the API changes before MD-2 and MD-3 copy it. Nothing is promised stable (still v0.x).
 - **Styles through the API are slower.** Contracts on a per-row path cost. MD-3 measures; contracts go on
   registration, not on each draw call.
-- **`view.rkt` is 1,302 lines and three pieces want it** (REGIONS, CURSORS, and wave 3's follow-ups). They run one
+- **`view.rkt` is 1,302 lines (1,543 on 2026-12-19, after REGIONS) and three pieces want it** (REGIONS, CURSORS, and wave 3's follow-ups). They run one
   at a time; the briefs name each other.
 - **`command.rkt` likewise** (ARGS, WRAP, CONTEXT): strictly in that order.
 - **The bundle may not allow the boundary check** (BUNDLE). Then the honest statement is "checked in development
@@ -607,6 +610,27 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
        lets the click through at all; a second window (no command opens one today: `make-main-frame` is called
        only in `app.rkt`); Finder's Open With during a dialog; whether macOS paints go through the dispatcher;
        Settings' "Customize with Code" button, now a top-level command.
+   - **The first live check ran (2026-12-19, `local_dfcb1cb9…`, on `main` `5f43ed6`; report
+     `live-check-w6-w7-result.md` in the notes folder).**
+     - **CONTEXT passes.** With Go to Line's modal dialog up in `a.py`, macOS does not deliver a click on the
+       window's tab strip, and the caret went to line 12 of `a.py`. A person cannot open a second window (no File >
+       New Window). Open With during a dialog was skipped.
+     - **Not a bug:** "no line and column in a code tab". The `.py` tab showed "Plain Text", a prose Language,
+       which hides Ln/Col by design (#339). It opened as Plain Text most likely because the main checkout's compiled
+       files were stale: `raco make main.rkt` does not compile `rackmac/app.rkt` or the extensions, and `tags.rkt`
+       showed "instantiate-linklet: mismatch". **Before the next live check, compile the main checkout with the
+       sweep's full `raco make` line.**
+     - **For REGIONS (sent to its lead):** F4 after Tab in a list, then in another tab, inserted a tab character
+       there (that tab was Plain Text; possibly Word's behaviour); Indent and Outdent List Item looked lit in the
+       palette outside a list. Passed: Tab and Shift+Tab nest and un-nest; Command-click opens a link.
+     - **MD-LIB:** Set Matter works. Show Matters was inconclusive (the scratch note was unsaved and outside the
+       Library).
+     - **Still to run:** Python loaded in a code tab; Repeat's menu entry and ⌘Y; WRAP's Explain a Command; batch
+       1's commands; hover; the key's-tab check; Matters on a saved Library note; Open With during a dialog.
+   - **ARGS-SWEEP batch 2 moved to lead w7c** (`local_1bc44f13…`, 2026-12-19). Its train `0e93076` (REGIONS'
+     train plus batch 2 `d34108d`) swept 209 of 210: `workflow-test`'s mouse-drag case ("xy-of: no pixel of the
+     engine's view is over position 6") fails every run with batch 2 and passes without it. Its worker is fixing
+     it. Hand-over `wave6-lead-2-handover.md`.
    - **Follow-ups worth issues** (from the first lead's hand-over): a "Repeat Bold" title (menus have no dynamic
      titles); `DESIGN.md` still promises `define-advisable` with before, after and around (lines 159 and 391; for
      DOCS and question 8); the sidebar's target does not survive a refresh, which keeps New Folder and Rename on
@@ -650,6 +674,27 @@ briefs go in §10 as each design note is answered.
   - **Live-check list (wave 7):** Tab and Shift+Tab in and out of lists, and F4 after them (in a list, a table, a
     code tab); Command-click a link; hover over links and fold triangles; Indent/Outdent List Item dimmed outside a
     list; Matters reading and setting `matter:`; a key pressed in one note with focus moved to another.
+
+- **Status (lead w7c, 2026-12-19): FREEZE.** The owner: "yes, freeze new work and start the Fable reassessment". A
+  fresh Fable session redraws the plan for a fast path (big moves by feature, no shims, no backwards compatibility).
+  Until its plan is in:
+  - **On hold, no prompts sent:** MD-1, VIEW-API-B, MD-2, MD-3a/b/c, MULTI-REPARSE, CONTRACTS (briefs in §10 stay as
+    written: VIEW-API-B, MD-2 and MD-3a with Fable's first review folded, `a212a57`). No design answer that commits
+    architecture direction.
+  - **Paused at their current commits (Fable decides what to keep):** EXT-LOADER (after its bundle-fix branch),
+    CURSORS slice 1 (note answered, `7cfc412`), STYLE-WORDS (after its #591 commit), ENGINE-LANGUAGE-lite, TWINS.
+    VIEW-API-A is built (`e885d15`, unmerged: it merges only with its first user).
+  - **Stability only, in this order:** the outgoing lead's train `e7b0b9a` (TEXT-API, SWEEP-FAST, FIX-FM,
+    SERVICES); then one bug-fix train: the bundle fix (`claude/fix-bundle-extensions`: Rackmac.app loads no
+    extension since MD-LIB), FIX-LIVE-1 (the palette dims what does not apply; `raco make main.rkt` builds the app),
+    fix-keys-ci (#569, #574, the .docx and table key routers, the shortcuts dialog), fix-docling (#578, #579),
+    fix-525-540, STYLE-WORDS' #591 commit alone, ARGS-SWEEP batch 2 with its workflow-test fix and #548, and
+    #589+#590 if Fable clears it. Every train: full sweep `--jobs 3` and `build-mac-app --smoke`.
+  - **Then one live check on the stable `main`** (wave 6's and 7's open items: Repeat's menu entry and ⌘Y, Explain
+    a Command, batch 1's commands, hover, the key's-tab check, Matters on a saved note, the palette's dimming in a
+    code tab of a real Language, the ⇧⌘P chord not typing into the note).
+  - **Live-check triage (first pass):** F4 inserting an indent in `a.py` and no line/column there are right (`.py`
+    is Plain Text: Rackmac has no Python Language); the palette's dimming and the stale `raco make` are FIX-LIVE-1.
 
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`, ARGS-SWEEP batch 2's on `da839df`)
 
@@ -1580,6 +1625,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Not:** MD-2's and MD-3's modules (`md-engine-folds`, `md-engine-styles`, `md-engine-edit`, `md-view`, `md-lists` …);
     `command.rkt`, `editor.rkt`, `frame.rkt`; `view.rkt` (VIEW-API-A's).
   - **Owns:** the two modules (moved), `rackmac/ext/markdown-inline/` (new), `lang-plain-text.rkt` (lines 20 and 27),
+    `md-engine-folds.rkt:27` (its empty `(only-in "md-engine-inline.rkt")`, kept for load order before REGIONS made
+    hover a list: it goes, with its comment at ~412; otherwise a core module would require a built-in extension),
     `text-engine/document.rkt` (the require only), `library/wiki-ui.rkt` (only to make `follow-wiki!` a command or
     hook), the tests of the two modules, `docs/EXTENSION-API-BACKLOG.md` (what is still missing).
   - **Tests:** the F3 inline tests, `md-links` and link-opening tests, `lang`, `launch-extensions`, `extension-api`,
@@ -1589,3 +1636,228 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     in a running app as the new test; R1 falls by two (51 → 49); launch within 50 ms of `main`; the As-built note in
     `docs/pieces/MD-1.md` lists what a person sees and what no test drove (the live check after MD-1's train:
     hard-parts §3.8).
+
+- **STYLE-WORDS (S, Sonnet; brief by lead w7c, 2026-12-19, on trial `c11f3aa` (TEXT-API, SERVICES, SWEEP-FAST,
+  FIX-FM); starts now from that trial; merges alone in the next train).** The style vocabulary Docling and MD-3b both
+  use leaves Markdown's styles module, and becomes public through MD-LIB's door, so MD-3b's extension can use it.
+  - **Read first:** hard-parts §3.4's STYLE-WORDS row; INVENTORY's MD-3 edge (`docling-page.rkt` takes 12 names);
+    `text-engine/md-engine-styles.rkt:51-113` (the fold: `fx`, `plain-fx`, `apply-role`, `stack->fx`,
+    `fx->text-style`, `fx->mark-style`, `heading-text-style`); `docling-page.rkt:33-34`; `rackmac/markdown-api.rkt`
+    (MD-LIB's module and how it contracts) and `docs/pieces/TEXT-API.md` (bare struct readers, contracted functions).
+  - **Do, one commit each:**
+    1. **The move:** lines 51-113 become `rackmac/text-engine/role-styles.rkt` (engine core, GUI-free), unchanged but
+       for its header. `md-engine-styles.rkt` requires it and keeps re-exporting what it exported (its users don't
+       change in this piece), `docling-page.rkt` requires the new module instead.
+    2. **The door:** `rackmac/markdown-api.rkt` exports them (they fold rackmac-markdown's role stacks): the struct's
+       readers and `plain-fx` bare, the four functions under contracts. One alphabetical block. Check
+       `tools/layers.rkt` lets `markdown-api.rkt` require the new module and that R1 and R2 do not move (a library is
+       not a feature).
+    3. `tests/surface-themes-test.rkt` and `tests/text-engine-f1-styles-test.rkt` take them from `rackmac/markdown-api`.
+  - **Not:** anything else in `md-engine-styles.rkt` (MD-3b moves it); `docling-page.rkt` beyond its require;
+    `api.rkt`, `text-api.rkt`.
+  - **Owns:** `text-engine/role-styles.rkt` (new), `md-engine-styles.rkt` (the cut and a require), `docling-page.rkt`
+    (the require), `markdown-api.rkt` (the block), the two tests, `api-contract-lint-test`'s targets if the door needs it.
+  - **Tests:** the two tests, the F1 style tests, the Docling page tests, `markdown-api-test`, `surface-themes`,
+    `api-contract-lint`, the four lints, `command-prompt-lint`.
+  - **Done when:** they pass with no LOG; `md-engine-styles.rkt` is 60 lines shorter; R1 51, R2 15, R3 58 unchanged;
+    a one-line As-built in `docs/pieces/STYLE-WORDS.md`.
+
+- **ENGINE-LANGUAGE-lite (S, Sonnet; brief by lead w7c, 2026-12-19, on trial `c11f3aa`; starts now; merges alone,
+  before MD-2 starts).** The two registries a Markdown or code Language needs become public, with unload; the rest
+  of ENGINE-LANGUAGE (the tab-engine registry, `lang-plain-text.rkt`'s body) is wave 9's.
+  - **Read first:** hard-parts §3.6's row; `lang-plain-text.rkt:41` (`register-engine-language!`, its `#:kind` and
+    `#:entered`), `recovery.rkt:427` (`register-backup-restorer!`), their callers `lang-markdown-engine.rkt:36,44`
+    and `lang-code-engine.rkt:59-62` (code's own `register-undo!` is the pattern), `docs/pieces/SERVICES.md`.
+  - **Do:** `rackmac/services-api.rkt` (SERVICES' door: one alphabetical line each) exports `register-engine-language!`
+    and `register-backup-restorer!` under contracts, each recording an `owner.rkt` undo (an unregister in its own
+    module, added next to the define, never near `lang-plain-text.rkt:20-27`, which MD-1 edits). `engine-mode-name?`
+    as a read. `lang-code-engine.rkt` drops its hand-written undo for the wrapper's.
+  - **Not:** `engine-extensions.rkt`, `document.rkt`, `view.rkt` (VIEW-API's); `lang-plain-text.rkt` lines 1-30.
+  - **Owns:** `services-api.rkt` (its lines), `lang-plain-text.rkt` (the unregister only), `recovery.rkt` (the
+    unregister only), `lang-code-engine.rkt` (the undo), a test case in `services-api-test` (an extension registers a
+    Language and a restorer; unload removes both).
+  - **Tests:** `services-api`, `lang`, `recovery`, the code-engine tests, `extension-api`, the four lints,
+    `command-prompt-lint`. **Done when:** pass, no LOG; R2 15, R3 58; As-built in `docs/pieces/ENGINE-LANGUAGE-lite.md`.
+
+- **VIEW-API-B (M, Opus; brief by lead w7c, 2026-12-19; starts after MD-1's train AND CURSORS slice 1 have merged
+  (all three own `view.rkt`); swept and merged in one train with MD-3a, which may change B's exports on its branch).**
+  The rest of what Markdown's view side needs, so MD-3 moves without a private require: gutter kinds, line styles and
+  page looks (A's note §§ that deferred them), **the edit slots** (hard part 2) and **the inactive-pane hook**.
+  - **Read first:** VIEW-API-A's brief above (B's names), `docs/VIEW-API-DESIGN.md` and `docs/pieces/VIEW-API-A.md`;
+    CURSORS' design note (`docs/MULTI-SELECTION-DESIGN.md`) and As-built: **the planner's per-range call it settles
+    is the registry's signature** (answered 2026-12-19: per range on one shared state, last range first, answering
+    `(cons edits caret)` or `#f`; joined in one transaction; any overlap refuses the whole keystroke); `view.rkt:203-216` (`delete-planner`, the three clipboard filters,
+    `view-clipboard-owner`), `md-engine-edit.rkt:29, 874-899, 1041-1042`; `document.rkt` where it names Markdown:
+    `markdown-deriver` and `'md-inline` (~726-740), `md-view-effect`, `state-md-view`, the tab local `'markdown-view`
+    and the hook `'markdown-view-changed` (~705-722), and the Formatted copy at ~549.
+  - **Do, one commit each:**
+    1. **A design note first** (a B section of `docs/VIEW-API-DESIGN.md`; send the lead its path and wait): per slot,
+       the registry key (the state's view kind), the dispatcher, the undo, the cost on a keystroke in a 300 KB note.
+    2. **The edit slots become registries:** an edit planner (CURSORS' per-range shape), copy and paste filters, a
+       "copied" listener, and a public read of `view-clipboard-owner`, each keyed by the **document kind** (`'markdown`;
+       a planner answers `#f` where it does not apply, as in Source today), timed and guarded as A's are, with an
+       `owner.rkt` undo. Several planners for one kind are tried by priority, the first non-`#f` wins; a planner that
+       raises **refuses the edit** and is reported (falling back to the raw edit would delete hidden markup). The
+       single slots and their setters go.
+    3. **The pane mode:** one registration per document kind says how a pane's mode is read from a state, which
+       effect switches it, and what an inactive pane in that mode shows (the deriver: which providers it skips).
+       `document.rkt` stops naming `'md-inline`, `markdown-deriver`, `md-view-effect` and `state-md-view`; the note
+       says what becomes of the `'markdown-view` local and hook (kept as Markdown's own, registered by MD-3a, is fine).
+       Markdown's registration stays in core for now in its own module (`text-engine/markdown-pane.rkt`, not
+       `document.rkt`, so the Done-when grep holds); MD-3a moves it. **A public setter:** one contracted call,
+       `(set-buffer-note-view! tab view)`, builds `note-view-transaction` and dispatches it, so MD-3a's extension
+       never needs `doc-dispatch!` (`text-api` exports only the reads).
+    4. Gutter kinds, line styles, page looks (`register-gutter-kind!`, … as A's brief item 2), with the same pixel test.
+  - **Not:** the Markdown modules (MD-3a/c move them); `command.rkt`, `editor.rkt`, `frame.rkt`; `view.rkt` beyond
+    the slots and the registry paths.
+  - **Owns:** `view.rkt` (the slots), `document.rkt` (the pane-mode lines and ~549), `md-engine-edit.rkt` (its two
+    setter lines and its owner read only), `api.rkt`/`buffer-api.rkt` (a B view section, contracted), `view-kinds.rkt`,
+    the note, `tests/extension-view-api-test.rkt` (B's cases).
+  - **Tests:** the new cases (an extension's planner and filters run only in its kind's views and go on unload; a
+    second pane of a kind with a registered pane mode shows what the deriver says), the F0-F3 view tests, the
+    hide-markup edit tests, CURSORS' test, `extension-api`, `api-contract-lint`, the four lints, `command-prompt-lint`.
+  - **Done when:** pass, no LOG; `grep -n "md-\|markdown" text-engine/document.rkt` shows only the requires MD-3
+    removes; KEYSTROKE-AB no slower than `main` beyond its A/A spread (15 rounds, formatted and plain); R2 15, R3 58,
+    R5 not raised; As-built in `docs/pieces/VIEW-API-B.md`.
+
+- **MD-2 (M, Sonnet; brief by lead w7c, 2026-12-19; starts after MD-1's train and ENGINE-LANGUAGE-lite have merged;
+  beside VIEW-API-B and MD-3a, with the seams below).** Lists, formatting commands, tables, the toolbar, the
+  Language's registration and Promote/Demote become one first-party folder extension.
+  - **Read first:** MD-2's row; INVENTORY's MD-2 edges; `docs/pieces/MD-1.md` (the pattern, the test script),
+    `EXT-LOADER.md`, `ENGINE-LANGUAGE-lite.md`, `SERVICES.md` (the kind predicates).
+  - **Do:**
+    0. **First, split `md-view-commands.rkt`** (Fable's review, 2026-12-19): it also takes `set-markdown-view!`,
+       `remember-markdown-view!` and `markdown-long-note?` from `md-view.rkt` (`:6, 21-42`: Toggle Markdown View, the
+       long-note text, the save hook). Those three move into `md-view.rkt` (MD-3a's); the three predicates
+       (`markdown-document?`, `markdown-text?`, `markdown-text-editable?`, `:7-19`) stay and move with MD-2;
+       `status-defaults.rkt:6` then needs only `md-view.rkt`.
+    1. `md-lists`, `md-format` (less the shared four, below), `md-tables`, `md-toolbar`, `md-view-commands` (the
+       predicates), `lang-markdown-engine`, `outline-structure` become `rackmac/ext/markdown/` (one folder
+       extension: they require each other), requiring only public modules. `md-table-model` is a library that stays
+       (public through `markdown-api`).
+    2. **The seam with MD-3a (`md-view.rkt` is MD-3a's, and one extension never requires another):** the view read
+       (`markdown-view`, in `md-lists` and `md-format`) becomes `rackmac/text-api`'s `buffer-note-view` /
+       `state-source-view?` of the tab's state (`#f` for a tab with no engine state counts as `'formatted`, as the
+       tab local's default did); `lang-markdown-engine`'s `#:entered markdown-engine-view-open!`
+       becomes md-view's own listener (MD-2 edits `md-view.rkt` at that function only: a hook the Language runs on
+       entering, ENGINE-LANGUAGE-lite's or an existing one). MD-3a merges after MD-2 and restacks over it.
+    3. **Bold, Italic, Strikethrough and Insert Link are shared, not Markdown's** (`md-format.rkt:20-33` dispatch on
+       the tab's `inline-format` local; a .docx and a Docling page use them): the four commands and the dispatch stay in
+       a small core module (`inline-format.rkt`), and Markdown's own branch (`md-format.rkt:162-166`) becomes the
+       `inline-format` local the Markdown Language sets, as `docx-inline-format` does. `docx-format.rkt` requires the
+       core module. Unloading Markdown leaves ⌘B working in Word documents.
+    3b. **The core requirers that stay** get one line each: `lang-engines.rkt` (its require goes; the extension registers itself),
+       `tools/keystroke-ab-worker.rkt` (loads the extension through the helper), `status-defaults.rkt` (its
+       `md-view-commands` use only; the view segment is MD-3a's), `document-kind.rkt`'s Markdown uses (SERVICES'
+       predicates).
+    4. **Tests: a generated commit.** Run MD-1's script over the tests that require these modules (about 116 files,
+       28 of which also require `md-view`). On any restack conflict, drop that commit and rerun the script; never
+       resolve it by hand.
+    5. Launch cost against MD-1's figure (50 ms in all, question 7).
+  - **Not:** `md-view`, `md-fold`, `md-engine-*` (MD-3's); `view.rkt`, `document.rkt`; `command.rkt`, `editor.rkt`,
+    `frame.rkt` (a missing public reader goes into BACKLOG and to the lead).
+  - **Owns:** the seven modules (moved), `ext/markdown/`, the five core lines in 3, `md-view.rkt` (one function),
+    the generated test commit, BACKLOG.
+  - **Tests:** the list, format, table, toolbar, outline-structure and Markdown Language tests (through the helper),
+    `lang`, `launch-extensions`, `extension-api`, `ext-loader-test`, `layers`, the bundle smoke run, the four lints,
+    `command-prompt-lint`; a new unload/reload case (Markdown's Bold is gone and back while a .docx keeps ⌘B, Enter
+    in a list is plain and back, and a note's backup restores with the extension unloaded: `recovery.rkt:433`'s
+    fallback, D3's rule).
+  - **Done when:** pass, no LOG; R1 falls by seven; launch within 50 ms of `main` in all; As-built in
+    `docs/pieces/MD-2.md` with what a person sees and what no test drove.
+
+- **MD-3a (M, Opus; brief by lead w7c, 2026-12-19; refine its names after VIEW-API-B's note; starts with VIEW-API-B's
+  build (cut from B's branch), merges in one train with B, after MD-2).** Folds and the view switch move:
+  `md-engine-folds`, `md-engine-view`, `md-fold`, `md-view` become `rackmac/ext/markdown-view/`.
+  - **Read first:** hard-parts §3.4's MD-3a row; VIEW-API-B's note section (the pane mode); MD-1's and MD-2's As-built.
+  - **Do:** the move, requiring only public modules (`state-source-view?` from `text-api`); Markdown's pane-mode
+    registration (B's item 3) moves from core into the extension; `md-view`'s setters become commands (Use Formatted
+    View / Use Source View, given the tab), which `templates.rkt:204` and the toolbar call; view memory is enabled
+    from EXT-LOADER's launch hook (`app.rkt`'s `enable-markdown-view-memory!` call goes); recents through a hook
+    (`library/recents.rkt`'s three names; the `library-api` twin comes later); `status-defaults.rkt`'s view segment
+    is registered by the extension; the `'markdown-view-changed` hook (non-public today, `hook-names.rkt:55`) becomes
+    public in `hook-names.rkt` if the extension runs it; the view switch uses B's `set-buffer-note-view!`; `document.rkt`'s requires of `md-engine-folds` go. Tests: a generated commit,
+    as MD-2's (rerun after MD-2 merges).
+  - **Not:** `md-engine-styles` (3b), `md-engine-edit` (3c), `view.rkt`.
+  - **Owns:** the four modules, `ext/markdown-view/`, `templates.rkt` (one line), `status-defaults.rkt` (the segment),
+    `app.rkt` (the memory call), `document.rkt` (the require), the generated test commit.
+  - **Tests:** the fold and view-switch tests, `md-view`, status-bar tests, templates, `launch-extensions`,
+    `ext-loader-test`, `layers`, the bundle smoke run, the lints; unload/reload with a note open (folds gone and back;
+    the view stays what it was).
+  - **Done when:** pass, no LOG; R1 falls by four; launch within budget; As-built in `docs/pieces/MD-3a.md`.
+
+- **MD-3b (M, Opus; after MD-3a's train; cut from `main`).** `md-engine-styles` (730 lines, less STYLE-WORDS' cut)
+  joins `ext/markdown-view/` (folds and styles share the view field). Same Read first, Do, Tests as 3a for its file;
+  `document.rkt`'s require goes; `docling-page.rkt` is already on `markdown-api` (STYLE-WORDS). **Gate:** KEYSTROKE-AB,
+  formatted mode, 15 rounds, 300 KB note: within 10% of `main` and no slower than `main` beyond its A/A spread
+  (KEYSTROKE-AB's 7% noise makes 10% thin: report the A/A spread with the result). R1 falls by one.
+
+- **MD-3c (M, Opus; after MD-3b and CURSORS slice 1; cut from `main`).** `md-engine-edit` (1,042 lines) joins
+  `ext/markdown-view/` (it takes `hidden-spans` from the styles, 3b's) on VIEW-API-B's edit registries (its planner, filters, copied listener and owner read become
+  registrations; its two setter lines are gone since B). LINT's two MD-3 entries close; `document.rkt` requires no
+  Markdown module. Tests: the hide-markup edit tests, CURSORS' multi-range edit test, copy/paste with hidden markup,
+  generated test commit; KEYSTROKE-AB as 3b. **Done when:** R1 for Markdown is 0 (BACKLOG's run), the row's Done when,
+  and the live check after MD-3c and CURSORS (hard-parts §3.8) has its script.
+
+- **TWINS (M, Sonnet; one session, one commit per twin, one sweep; brief by lead w7c, 2026-12-19; starts from trial
+  `c11f3aa` (SERVICES reformatted `eval.rkt`'s lists one per line) when a build slot is free; merges alone).** The
+  libraries Word, Docling, Tables, Comments and Library use become public, each one re-export module on MD-LIB's mould
+  (`docs/pieces/MD-LIB.md`), so wave 9's moves (M2, M4, M7) need no private require. Libraries stay in core (not R1).
+  - **Read first:** INVENTORY's "LIBRARY TWINS" row and the table rows for Word, Docling, Tables, Comments, Library;
+    `wave9-send-survey.md` (notes folder) lines 47-80; `rackmac/markdown-api.rkt` and `services-api.rkt` (the pattern:
+    struct readers bare, functions contracted, one alphabetical line each in `eval.rkt`'s public and attached lists,
+    `layers.rkt`'s public rule and `api-contract-lint-test`'s targets).
+  - **Do, one commit each, in this order:** `annotations-api.rkt`; `table-api.rkt` (`table/model`, `ops`, `delimited`,
+    `formats`, `markdown`, `csv-structure`, `table-codec`); `docling-api.rkt` (the eight `docling/*` modules, plus a
+    public `local-remove!` for a tab: SEND-SURVEY's pair); `docx-api.rkt` (the 94 identifiers `docx-lib` gives the Word
+    feature modules); `library-api.rkt` (`folders`, `recents`, `wiki`, `search`, `index-facts`, and "a tab now points
+    at this path": `set-path!`/`set-name!` as one contracted call; exactly what Library pieces 2 and 3 import from
+    piece 1, so the three Library pieces can later run side by side). Each list is computed by `tools/api-backlog.rkt`'s
+    `uses-of` over the feature modules, not by hand; each module's header says so, and its test holds the list to the
+    backlog as `text-api-test` does.
+  - **Not:** moving any feature module; `api.rkt` (R3); `frame.rkt`, `command.rkt`, `editor.rkt`; EXT-LOADER's part of
+    `eval.rkt` (the built-in list).
+  - **Owns:** the five new modules, their tests (`tests/<twin>-test.rkt`), the four lists' lines, README's extension
+    guide (one paragraph per twin).
+  - **Tests:** the five new tests, `extension-api`, `launch-extensions`, `api-contract-lint`, `layers`, the four lints,
+    `command-prompt-lint`; each twin required together with `rackmac/api`, `text-api`, `markdown-api`, `services-api`
+    in one module with no clash (TEXT-API's three-module check).
+  - **Done when:** pass, no LOG; R1, R1w, R2 15, R3 58 unchanged; As-built in `docs/pieces/TWINS.md` with each twin's count.
+
+- **FIX-LIVE-1 (S, Sonnet; brief by lead w7c, 2026-12-19, from the live check of waves 6 and 7,
+  `live-check-w6-w7-result.md` in the notes folder; base: train `e7b0b9a` (TEXT-API, SWEEP-FAST, FIX-FM, SERVICES; not batch 2, whose
+  train failed: its `commands.rkt` hunks sit near `palette-items` but do not overlap); merges in the next train).** The live check's two real findings.
+  **Triage (lead):** F4 inserting an indent in `a.py` is right: `.py` opens as Plain Text (Rackmac has no Python
+  Language) and the recorded key step `(list 'key "Tab")` is Tab at the new caret, which there is Insert Indent with no
+  selection. No line and column in that tab is right too: Plain Text is a prose Language and `status-defaults.rkt:78`
+  hides them for prose. Live checks that need a code tab use a Language Rackmac has (`.rkt`, `.js` …).
+  - **Do, one commit each:**
+    1. **The palette shows what does not apply, dimmed.** `palette-items` (`commands.rkt:~1022`) orders inapplicable
+       commands last but never marks them, so Indent List Item outside a list looks like any other row, and a recent
+       command that no longer applies sits first, lit. Each item carries whether it applies (a sixth field, past
+       what `pick-item-fields` searches); `ui/palette.rkt` draws such a row in the disabled ink (`ui/tokens.rkt`'s
+       role for disabled text) and the Explain view says "Does not apply here". Choosing one does what running it by
+       key does now (check and keep). `md-lists.rkt:11`'s comment then holds.
+    2. **`raco make main.rkt` builds the app.** `main.rkt` reaches `rackmac/app.rkt` only by `dynamic-require`, so a
+       live check or bundle built from `raco make main.rkt` ran stale code (`tags.rkt`: "instantiate-linklet:
+       mismatch"). Add a `compile-deps` submodule to `main.rkt` that requires `rackmac/app.rkt` (never instantiated
+       at run time); check whether the built-in extensions (`ext/*.rkt`, loaded through runtime paths) are then
+       compiled too, and if not, say so in the As-built: EXT-LOADER's generated built-in list must carry them.
+    3. A line in REGIONS' As-built (§4 row) and `docs/REGION-KEYMAP-DESIGN.md` §7: a repeated key step is the key at
+       the new caret, so Tab repeated in a Plain Text tab inserts an indent.
+  - **Owns:** `commands.rkt` (`palette-items` only), `ui/palette.rkt` (the row's ink and the Explain line),
+    `main.rkt`, the doc lines, a test case in the palette test (an inapplicable command's item says so).
+  - **Tests:** the palette tests, `menu-kinds`, `command-args`, `launch-extensions`, the four lints,
+    `command-prompt-lint`; for 2, delete `compiled/` of `rackmac/app.rkt` in the worktree, `raco make main.rkt`, and
+    show the `.zo` comes back. **Done when:** pass, no LOG; As-built in `docs/pieces/FIX-LIVE-1.md`.
+
+- **MULTI-REPARSE (S–M, Opus; lead w7c, 2026-12-19, from CURSORS' first measurement; after CURSORS slice 1; beside
+  MD-1).** Several carets in a Formatted 300 KB note cost 354 ms a keystroke (100 carets) and 276 ms with only two far
+  apart: the cost follows the span from the first caret to the last. `structure.rkt`'s Markdown update folds every
+  replacement into one `md:covering-edit` and reparses all of it. **Do:** reparse each changed block on its own (one
+  covering edit per cluster of nearby replacements) in `structure.rkt` and `rackmac-markdown`, with the change report
+  listing each block; the per-range restyle and indents then follow in **MD-3b** (its `md-engine-styles.rkt` restyles
+  only the reported blocks). **Tests:** the structure tests, `CURSORS-span.rkt`'s case as a test (two far carets:
+  no slower than one caret beyond noise, 15 rounds), the F1 style tests, KEYSTROKE-AB formatted. **Owns:**
+  `text-engine/structure.rkt` (the Markdown update), `rackmac-markdown/` (the incremental parse). As-built in
+  `docs/pieces/MULTI-REPARSE.md`.
