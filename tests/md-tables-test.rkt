@@ -37,6 +37,8 @@
 (define (key! b ev)
   (send (send (engine-document-of b) current-view) on-char ev)
   (pump))
+(define (kev code #:shift [shift #f])
+  (new key-event% [key-code code] [shift-down shift]))
 (define (sel b) (selection-string b))
 
 ;; The position of `needle`'s first occurrence in `b`'s text (a plain, non-regexp search).
@@ -264,17 +266,22 @@
 ;; ---- scoping: outside a table, everything falls through unchanged -------------------------------
 
 (test-case "Outside a table, Tab/Shift-Tab/Enter still behave like plain list/editor commands"
-  (define b (note "- one\n- two"))
-  (sel! b 5)
-  (run-command 'table-enter)
-  (check-equal? (text b) "- one\n- \n- two" "table-enter falls through to markdown-enter (list Enter)")
-  (sel! b 8)
-  (run-command 'table-tab)
-  (check-equal? (text b) "- one\n  - \n- two" "table-tab falls through to markdown-indent")
-  (define b2 (note "plain"))
-  (sel! b2 0)
-  (run-command 'table-tab)
-  (check-equal? (text b2) "  plain" "table-tab falls through to plain Tab outside Markdown too"))
+  (parameterize ([current-platform 'mac])
+    (define b (note "- one\n- two"))
+    (sel! b 5)
+    (key! b (kev #\return))
+    (check-equal? (text b) "- one\n- \n- two" "Enter in a list item continues the list")
+    (sel! b 8)
+    (key! b (kev #\tab))
+    (check-equal? (text b) "- one\n  - \n- two" "Tab in a list item indents it")
+    (define b2 (note "plain"))
+    (sel! b2 0)
+    (key! b2 (kev #\tab))
+    (check-equal? (text b2) "  plain" "Tab outside a list and a table inserts an indent")
+    (define b3 (note "plain"))
+    (sel! b3 0)
+    (run-command 'table-tab)
+    (check-equal? (text b3) "  plain" "table-tab outside a table falls through to Insert Indent")))
 
 (test-case "Insert/Delete Row/Column and Sort are disabled outside a table"
   (define b (note "plain text, no table here"))
@@ -309,9 +316,6 @@
   (run-command 'table-tab)
   (undo! b)
   (check-equal? (text b) fixture))
-
-(define (kev code #:shift [shift #f])
-  (new key-event% [key-code code] [shift-down shift]))
 
 (test-case "Tab, Shift-Tab and Enter dispatch through markdown-mode's own keymap into the table"
   (parameterize ([current-platform 'mac])

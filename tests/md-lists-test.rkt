@@ -3,6 +3,7 @@
 ;; continues a bullet, a renumbering ordered item and a task item; Enter on an empty item ends
 ;; the list; Tab/Shift+Tab indent and outdent a list item; all three fall through to the plain
 ;; editor commands outside a list item (and outside Markdown), and work inside a block quote.
+;; In a list the keys reach them through the list-item region (md-lists.rkt).
 ;; Driven through the real (hidden) window and the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base
@@ -11,7 +12,8 @@
          "../rackmac/md-lists.rkt"
          "../rackmac/md-tables.rkt"   ; markdown-mode's keymap binds table-tab/-enter first, falling through to md-lists
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
-                  set-buffer-selection! buffer-selection-start)
+                  set-buffer-selection! buffer-selection-start buffer-regions-at)
+         (only-in "../rackmac/input.rkt" dispatch-key-event)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define f (make-main-frame))
@@ -27,10 +29,14 @@
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (sel! b s [e s]) (set-buffer-selection! s e b))
-;; An engine note takes keys in its view, which runs the command after the key's callback returns.
+;; An engine note takes keys in its view, which runs the command after the key's callback returns;
+;; another tab, through the frame's key path (input.rkt).
 (define (key! b ev)
-  (send (send (engine-document-of b) current-view) on-char ev)
+  (define d (engine-document-of b))
+  (if d (send (send d current-view) on-char ev) (dispatch-key-event b ev))
   (pump))
+(define (kev code #:shift [shift #f])
+  (new key-event% [key-code code] [shift-down shift]))
 
 ;; ---- Enter --------------------------------------------------------------------------------
 
@@ -95,16 +101,65 @@
   (check-equal? (text b) "- one"))
 
 (test-case "Tab outside a list keeps the normal Insert Indent behavior"
-  (define b (note "plain"))
-  (sel! b 0)
-  (run-command 'markdown-indent)
-  (check-equal? (text b) "  plain"))
+  (parameterize ([current-platform 'mac])
+    (define b (note "plain"))
+    (sel! b 0)
+    (key! b (kev #\tab))
+    (check-equal? (text b) "  plain")))
 
 (test-case "Shift+Tab outside a list keeps the normal Outdent Lines behavior"
-  (define b (note "  plain"))
-  (sel! b 2 2)
+  (parameterize ([current-platform 'mac])
+    (define b (note "  plain"))
+    (sel! b 2 2)
+    (key! b (kev #\tab #:shift #t))
+    (check-equal? (text b) "plain")))
+
+(test-case "Shift+Tab in a list item outdents it, by key"
+  (parameterize ([current-platform 'mac])
+    (define b (note "- one\n  - two"))
+    (sel! b 12)                 ; inside "two"
+    (key! b (kev #\tab #:shift #t))
+    (check-equal? (text b) "- one\n- two")))
+
+(test-case "Indent and Outdent List Item apply only in list text: by name elsewhere they leave the note as it is"
+  (define b (note "plain\n\n- one\n- two"))
+  (sel! b 2)
+  (check-false (command-enabled? (find-command 'markdown-indent)) "dimmed in the palette outside a list")
+  (check-false (command-enabled? (find-command 'markdown-outdent)))
+  (run-command 'markdown-indent)
   (run-command 'markdown-outdent)
-  (check-equal? (text b) "plain"))
+  (check-equal? (text b) "plain\n\n- one\n- two")
+  (sel! b 16)                 ; inside "two"
+  (check-true (command-enabled? (find-command 'markdown-indent)) "lit in a list item")
+  (check-true (command-enabled? (find-command 'markdown-outdent))))
+
+;; The list-item region (md-lists.rkt) sends Enter, Tab and Shift+Tab to these commands, and a disabled
+;; command's key does nothing (#398): so the region must hold the caret exactly where they apply.
+(test-case "the list-item region holds the caret exactly where Indent List Item applies"
+  (define notes
+    (list "- one\n- two\n"
+          "1. one\n2. two\n\n3. three\n"
+          "- one\n\n  more para\n- two\n"
+          "- one\n  ```\n  code\n  ```\n- two\n"
+          "- one\n  - nested\n    - deeper\nplain\n"
+          "> - quoted\n> - item\n"
+          "- [ ] task\n- [x] done\n"
+          "- | a | b |\n  |---|---|\n  | 1 | 2 |\n"
+          "- \n- empty above\n"
+          "# Head\n\n- one\n\ntext after\n"
+          "- # heading item\n- two\n"
+          "* star\n+ plus\n\n10) ten\n"))
+  (define checked
+    (for*/sum ([src (in-list notes)]
+               [view (in-list '(formatted source))]
+               [b (in-value (let ([b (note src)]) (when (eq? view 'source) (run-command 'toggle-markdown-view)) b))]
+               [pos (in-range 0 (add1 (buffer-length b)))])
+      (sel! b pos)              ; the Formatted view may move a caret out of hidden markup
+      (check-equal? (and (memq 'list-item (buffer-regions-at (buffer-selection-start b) b)) #t)
+                    (command-enabled? (find-command 'markdown-indent))
+                    (format "~s, ~a, at ~a (caret ~a)" src view pos (buffer-selection-start b)))
+      1))
+  (check-true (> checked 500)))
 
 (test-case "Enter and Tab behave the same in the Markdown Source view"
   (define b (note "- one\n- two"))
@@ -118,17 +173,15 @@
 
 ;; ---- scoping: prose only ----------------------------------------------------------------------
 
-(test-case "outside Markdown, all three fall through unchanged"
-  (define b (new-buffer! "lists.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
-  (set-current-buffer! b)
-  (sel! b 0)
-  (run-command 'markdown-indent)
-  (check-equal? (text b) "  (+ 1 2)" "plain Tab behavior"))
+(test-case "outside Markdown, Tab keeps its plain behavior"
+  (parameterize ([current-platform 'mac])
+    (define b (new-buffer! "lists.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
+    (set-current-buffer! b)
+    (sel! b 0)
+    (key! b (kev #\tab))
+    (check-equal? (text b) "  (+ 1 2)" "plain Tab behavior")))
 
 ;; ---- key dispatch through the real keymaps ---------------------------------------------------
-
-(define (kev code #:shift [shift #f])
-  (new key-event% [key-code code] [shift-down shift]))
 
 (test-case "Enter and Tab dispatch through markdown-mode's own keymap, ahead of the global one"
   (parameterize ([current-platform 'mac])

@@ -537,8 +537,8 @@
     (check-equal? (text b) "- a\n- b")
     (os-key #\tab #:other #\tab)                                   ; Tab as logged: nests b under a
     (check-equal? (text b) "- a\n  - b" "Tab with other-shift #\\tab still indents")
-    (check-equal? (commands-run (lambda () (os-key #\tab #:shift #t #:other #\tab))) '(table-shift-tab markdown-outdent)
-                  "Shift+Tab as macOS delivers it")
+    (check-equal? (commands-run (lambda () (os-key #\tab #:shift #t #:other #\tab))) '(markdown-outdent)
+                  "Shift+Tab as macOS delivers it, through the list-item region")
     (check-equal? (text b) "- a\n- b" "and it outdented")
     (check-equal? (commands-run (lambda () (os-key #\[ #:cmd #t #:shift #t #:other #\u001B))) '(previous-tab) "⇧⌘[")
     (check-equal? (send (current-buffer) get-name) one)
