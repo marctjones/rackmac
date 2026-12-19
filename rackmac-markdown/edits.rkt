@@ -18,12 +18,14 @@
 ;;   list-enter-edits       Enter in a list item: continue the list, or end it on an empty item
 ;;   indent-list-edits / outdent-list-edits   move list items one level in or out
 ;;   toggle-task-edits / set-task-edits       the [ ] [x] [-] marker of a task item
+;;   front-matter-field / front-matter-field-edit   one top-level scalar of the `---` block, read and set, on TEXT
 (require racket/list racket/string "ast.rkt" "inlines.rkt")
 (provide apply-edits map-position normalize-edits
          toggle-emphasis-edits set-heading-level-edits
          toggle-list-edits toggle-quote-edits
          list-enter-edits indent-list-edits outdent-list-edits
-         toggle-task-edits set-task-edits)
+         toggle-task-edits set-task-edits
+         front-matter-field front-matter-field-edit)
 
 ;; ============================================================================================
 ;; Edits
@@ -1131,3 +1133,68 @@
   (define item (item-at doc pos))
   (define tp (and item (item-task-pos text item)))
   (set-task-edits doc pos (if (and tp (eqv? (string-ref text (add1 tp)) #\space)) 'done 'open)))
+
+;; ============================================================================================
+;; Front matter: one field, read and written on text
+;; ============================================================================================
+;; Moved here from rackmac/ext/matters.rkt (PLATFORM-DESIGN §9.2, M2). These work on a STRING, not a
+;; parsed document: a Library scan reads the first 8 KB of a note that is not open, and a note
+;; whose YAML has a line the tiny reader of blocks.rkt cannot take (it answers #f for the whole
+;; block) still names its field. So they look only at the leading `---` block, line by line, and at
+;; the one top-level `field: value` line asked for, and nothing else in the block has to parse.
+
+(define (fm-lines text) (regexp-split #rx"\r?\n" text))
+(define (fm-closing? l) (regexp-match? #px"^(---|\\.\\.\\.)[ \t]*$" l))
+
+;; The lines between the opening `---` (the text's first line) and the closing `---` or `...`, or #f.
+(define (fm-block-lines text)
+  (define ls (fm-lines text))
+  (and (pair? ls) (regexp-match? #px"^---[ \t]*$" (car ls))
+       (let loop ([rest (cdr ls)] [acc '()])
+         (cond [(null? rest) #f]
+               [(fm-closing? (car rest)) (reverse acc)]
+               [else (loop (cdr rest) (cons (car rest) acc))]))))
+
+(define (fm-unquote v)
+  (define s (string-trim v))
+  (cond [(regexp-match #px"^\"(.*)\"$" s)
+         => (lambda (m) (regexp-replace* #px"\\\\([\"\\\\])" (cadr m) "\\1"))]
+        [(regexp-match #px"^'(.*)'$" s) => (lambda (m) (regexp-replace* #rx"''" (cadr m) "'"))]
+        [else s]))
+
+(define (fm-field-rx field) (pregexp (string-append "^" (regexp-quote field) "[ \t]*:[ \t]*(.*)$")))
+
+;; The value of the top-level scalar `field` in the text's leading front matter block, quotes removed
+;; ("double" with \" and \\ escapes, 'single' with ''), or #f: no block, an unterminated one, no such
+;; field, or an empty value. The first such line wins.
+(define (front-matter-field text field)
+  (define fm (fm-block-lines text))
+  (define v (and fm (for/or ([l (in-list fm)])
+                      (define m (regexp-match (fm-field-rx field) l))
+                      (and m (fm-unquote (cadr m))))))
+  (and v (not (string=? v "")) v))
+
+;; A value as it is written after `field: `: quoted when plain YAML would read it as something else.
+(define (fm-value v)
+  (if (regexp-match? #px"^[\"'#&*!|>%@`\\[\\]{},-]|[:#]\\s|\\s$|^\\s" v)
+      (string-append "\"" (regexp-replace* #px"([\"\\\\])" v "\\\\\\1") "\"")
+      v))
+
+;; The edit that gives `text` the field `field: value`: it replaces the field's line in the leading
+;; block, else adds the line before the closing fence, else makes a block at the start of the text.
+;; The text's line ending (CRLF if it has any) is kept. Offsets are into `text`. Pure: apply it with
+;; `apply-edits`, or as one undoable replacement in an editor.
+(define (front-matter-field-edit text field value)
+  (define nl (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
+  (define new-line (string-append field ": " (fm-value value)))
+  (cond
+    [(fm-block-lines text)
+     (let loop ([pos 0] [ls (fm-lines text)] [i 0])
+       (define l (car ls))
+       (define next (+ pos (string-length l) (string-length nl)))
+       (cond
+         [(= i 0) (loop next (cdr ls) 1)]
+         [(regexp-match? (fm-field-rx field) l) (edit pos (+ pos (string-length l)) new-line)]
+         [(fm-closing? l) (edit pos pos (string-append new-line nl))]
+         [else (loop next (cdr ls) (add1 i))]))]
+    [else (edit 0 0 (string-append "---" nl new-line nl "---" nl))]))
