@@ -39,16 +39,12 @@
          "selection-tools.rkt"           ; #125-#129: Change Case, Sort Lines, Swap, Wrap, Trim
          "paste-table.rkt"               ; #416: a copied spreadsheet range pastes as a Markdown table
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
-         "lang-scribble.rkt"             ; #419: Scribble as a Language (.scrbl or a #lang scribble line)
          "lang-docling.rkt"              ; Docling documents (JSON) shown as pages; read-only for now
          "lang-table.rkt"                ; CSV and TSV files in a grid
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "lang-markdown-engine.rkt"      ; Markdown in the new text engine (on by default)
          "lang-code-engine.rkt"          ; code files in the new text engine (on by default; E1)
          "lang-docx.rkt"                 ; Word documents (.docx) in a native view; read-only for now
-         "publish-settings.rkt"          ; #424: output folder, preview target, refresh, build outside Library
-         "scribble-preview.rkt"          ; #420: Preview builds a .scrbl to HTML in a sandboxed process
-         "lang-pollen.rkt" "pollen-server.rkt"   ; #428: Pollen, only if installed: Language, Get Pollen, Start/Stop Server
          "annotation-panel.rkt"          ; Shared foundations item 6: the Comments panel in the right-hand slot
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
          "projection-commands.rkt"       ; Open as Document, for the lists that are not documents

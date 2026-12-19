@@ -12,10 +12,10 @@
 (require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
-         "../rackmac/pollen-server.rkt" "../rackmac/pollen-detect.rkt" "../rackmac/lang-pollen.rkt"
-         "../rackmac/scribble-build.rkt" "../rackmac/library/folders.rkt" "../rackmac/settings.rkt"
+         "../rackmac/ext/publishing/pollen-server.rkt" "../rackmac/ext/publishing/pollen-detect.rkt" "../rackmac/ext/publishing/lang-pollen.rkt"
+         "../rackmac/ext/publishing/scribble-build.rkt" "../rackmac/library/folders.rkt" "../rackmac/settings.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
-         "../rackmac/publish-settings.rkt")
+         "../rackmac/ext/publishing/publish-settings.rkt")
 
 (define home (make-temporary-directory "rackmac-pollen-server-~a"))
 (void (putenv "RACKMAC_HOME" (path->string home)))

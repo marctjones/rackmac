@@ -14,7 +14,7 @@
          (only-in "../rackmac/mode.rkt" mode-display-name mode-chain mode-name find-mode)
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/commands.rkt"
-         "../rackmac/lang-scribble.rkt" "../rackmac/lang-pollen.rkt" "../rackmac/pollen-detect.rkt"
+         "../rackmac/ext/publishing/lang-scribble.rkt" "../rackmac/ext/publishing/lang-pollen.rkt" "../rackmac/ext/publishing/pollen-detect.rkt"
          "../rackmac/lang-code-engine.rkt"
          (only-in "../rackmac/highlight.rkt" racket-token-key)
          (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)

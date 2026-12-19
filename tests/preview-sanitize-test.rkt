@@ -8,7 +8,7 @@
 ;; and real documents are built through the real sandboxed worker.
 (require rackunit racket/file racket/list racket/path racket/string net/base64 xml
          (only-in file/sha1 bytes->hex-string)
-         "../rackmac/preview-sanitize.rkt" "../rackmac/scribble-build.rkt")
+         "../rackmac/ext/publishing/preview-sanitize.rkt" "../rackmac/ext/publishing/scribble-build.rkt")
 
 ;; ---- the independent checker -----------------------------------------------------------------
 
