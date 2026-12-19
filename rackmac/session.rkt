@@ -10,6 +10,7 @@
 ;; startup sees no documents at all, and must not overwrite the very list about to be read.
 (require racket/class racket/list racket/path
          "hook.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "store.rkt"
+         (only-in "recovery.rkt" add-hooks-or-none!)   ; also instantiated first: recovery's launch functions come first
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document))
 (provide save-session! load-session restore-session! restore-session-on-launch!
          enable-session-saving! (struct-out restored))
@@ -107,8 +108,10 @@
 
 ;; Called once at startup, after crash recovery. Documents named on the command line mean "open
 ;; these", so they replace the session instead of joining it. Always turns saving on.
+;; Only at the real launch: a re-run of the extension's launch functions (a reload, a late load, F6) finds
+;; (launch-finished?) set by app.rkt's main and only turns saving on, so the last session is not restored twice.
 (define (restore-session-on-launch! args)
-  (when (and (setting-ref 'restore-session) (null? args))
+  (when (and (not (launch-finished?)) (setting-ref 'restore-session) (null? args))
     (with-handlers ([exn:fail? (lambda (e) (report-error! 'session e))])
       (restore-session!)))
   (set! session-ready? #t))
@@ -120,7 +123,12 @@
   (when session-ready?
     (with-handlers ([exn:fail? (lambda (e) (report-error! 'session e))]) (save-session!))))
 
+;; Launch points (fast-path rule 5): saving starts before the window; the restore follows recovery's offer (core
+;; functions run first on a point).
+(add-hook! 'launch-enable (lambda () (enable-session-saving!)))
+(add-hook! 'launch-documents-opened (lambda (args) (restore-session-on-launch! args)))
+
 (define (enable-session-saving!)
-  (add-hook! 'buffers-changed on-session-changed)
-  (add-hook! 'current-buffer-changed on-session-changed)
-  (add-hook! 'before-quit on-session-changed))   ; the cursors as they are when Rackmac closes
+  (add-hooks-or-none! (list (list 'buffers-changed on-session-changed)
+                            (list 'current-buffer-changed on-session-changed)
+                            (list 'before-quit on-session-changed))))   ; the cursors as they are when Rackmac closes

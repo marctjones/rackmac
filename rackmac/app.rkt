@@ -74,9 +74,6 @@
   (run-hook 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
-  (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
-  (enable-session-saving!)           ; #89: the open documents, written as tabs change and at quit
-  (enable-external-change-detection!) ; #79: compare each file's stamp when the window comes to the front
   (enable-clipboard-history!)        ; #118: off until a real run asks for it
   (enable-spell-checking!)           ; #351: the system spell checker; tests use a fake one
   (enable-library-watching!)         ; #303: a watcher thread per Library folder, following the setting
@@ -106,10 +103,8 @@
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
-  (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
-  (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
-  ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
-  ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
+  ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (session.rkt, an
+  ;; extension: next) are functions on it; Library's skip-the-start-screen follows them.
   (when launch-points? (run-hook 'launch-documents-opened args) (set-launch-finished!))
   (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
 

@@ -32,7 +32,7 @@
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
 (provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
-         recovery-decide! recover-on-launch! enable-autosave-recovery!
+         recovery-decide! recover-on-launch! enable-autosave-recovery! add-hooks-or-none!
          snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id
          autosave-in-flight? backup-slice-chars)
 
@@ -376,11 +376,24 @@
   (when t (send t stop))
   (forget-buffer-snapshot! b))   ; also makes a backup still being written stale
 
+;; Adds each (hook-name proc) of `pairs`, all or nothing: if anything raises, what this call added is taken back and the
+;; raise goes on (a launch function that raises is recorded in failed-launch-handlers), so no half start is left
+;; running unseen. Used by this file's and the session and file-change extension's enables.
+(define (add-hooks-or-none! pairs)
+  (define added '())
+  (with-handlers ([(lambda (e) #t)
+                   (lambda (e)
+                     (for ([h (in-list added)]) (remove-hook! (car h) (cadr h)))
+                     (raise e))])
+    (for ([h (in-list pairs)])
+      (add-hook! (car h) (cadr h))
+      (set! added (cons h added)))))
+
 (define (enable-autosave-recovery!)
-  (add-hook! 'text-changed on-text-changed)
-  (add-hook! 'after-save on-after-save)
-  (add-hook! 'before-close-buffer on-before-close)
-  (add-hook! 'changes-discarded on-changes-discarded))
+  (add-hooks-or-none! (list (list 'text-changed on-text-changed)
+                            (list 'after-save on-after-save)
+                            (list 'before-close-buffer on-before-close)
+                            (list 'changes-discarded on-changes-discarded))))
 
 ;; ---- restore on launch (#77) ----------------------------------------------------------------
 
@@ -533,6 +546,12 @@
 (define (owned-by-running-instance? s)
   (define owner (snapshot-owner s))
   (and owner (not (= owner (getpid))) (process-running? owner)))
+
+;; Launch points (fast-path rule 5). This file is core, so its functions run first on a point, in the order added: the
+;; autosave starts before the window; the offer comes once the documents named on the command line are open, and before
+;; the session's restore (session.rkt, an extension). Recovery never unloads, so no undo is kept for its timers.
+(add-hook! 'launch-enable (lambda () (enable-autosave-recovery!)))
+(add-hook! 'launch-documents-opened (lambda (args) (recover-on-launch!)))
 
 (define (recover-on-launch!)
   (define-values (live snaps) (partition owned-by-running-instance? (list-snapshots)))
