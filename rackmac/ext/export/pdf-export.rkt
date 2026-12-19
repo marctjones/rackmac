@@ -11,11 +11,11 @@
 ;;
 ;; Not done: pdf-dc% writes no /Title, and its cairo surface is private, so the note's title is
 ;; not in the PDF's metadata (the file name carries it).
-(require racket/class racket/gui/base racket/port racket/system racket/string (only-in "buffer-caret.rkt" buffer-text)
-         "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "theme.rkt"
-         "ui/tokens.rkt" "document-kind.rkt"
+(require racket/class racket/gui/base racket/port racket/system racket/string (only-in "../../buffer-caret.rkt" buffer-text)
+         "../../command.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "../../theme.rkt"
+         "../../ui/tokens.rkt" "../../document-kind.rkt"
          (only-in "office.rkt" reveal-after-export)
-         (only-in "text-engine/document.rkt" engine-document-of))
+         (only-in "../../text-engine/document.rkt" engine-document-of))
 (provide export-pdf! export-document-pdf! export-engine-pdf! ask-pdf-path
          paper-for-locale system-paper export-paper paper-size page-margin draw-footer)
 

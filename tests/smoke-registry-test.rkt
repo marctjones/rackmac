@@ -3,7 +3,7 @@
 ;; smoke.rkt is private (fast path §4, Export). Export's pandoc.rkt joins with "pandoc".
 (require rackunit racket/list
          "../rackmac/smoke-registry.rkt" "../rackmac/owner.rkt"
-         (only-in "../rackmac/pandoc.rkt" pandoc-status))
+         (only-in "../rackmac/ext/export/pandoc.rkt" pandoc-status))
 
 (test-case "pandoc.rkt registers its check, and it answers as the smoke prints it"
   (check-true (smoke-check-registered? "pandoc"))

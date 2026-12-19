@@ -13,7 +13,6 @@
          "library/watch.rkt"             ; #303: external changes to Library folders, live
          "library/index.rkt"             ; #302: SQLite index of every Library file, kept current
          "appearance.rkt"
-         "office.rkt"
          "recovery.rkt"
          "compare.rkt"                   ; #82: Compare with Disk, the banner's Compare… button
          "session.rkt"                   ; #89: reopen the tabs and cursors of the last session
@@ -26,7 +25,6 @@
          "md-view.rkt"
          "md-view-commands.rkt"
          "md-links-open.rkt"
-         "pdf-export.rkt"                ; #279: File > Export as PDF…
          ;; feature modules: one per line, so parallel work doesn't collide here
          "spell.rkt"
          "md-format.rkt"

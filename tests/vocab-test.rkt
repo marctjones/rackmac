@@ -10,7 +10,7 @@
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/tools-menu.rkt"
-         "../rackmac/md-view-commands.rkt" "../rackmac/pdf-export.rkt" "../rackmac/spell.rkt"
+         "../rackmac/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/spell.rkt"
          "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
          "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
          "../rackmac/lang-docling.rkt"

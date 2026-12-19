@@ -4,7 +4,7 @@
 ;; absolute path first, then PATH. Pandoc 3.0 or later is required. The answer is cached until
 ;; reset-pandoc! (after the user installs pandoc). Nothing here raises: a missing or broken
 ;; pandoc is a status, and the Export/Import commands grey out with a hint.
-(require racket/list racket/string racket/port racket/system "smoke-registry.rkt")
+(require racket/list racket/string racket/port racket/system "../../smoke-registry.rkt")
 (provide find-pandoc pandoc-status pandoc-available? pandoc-version-of reset-pandoc!
          pandoc-candidates pandoc-minimum pandoc-install-hint)
 

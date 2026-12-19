@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
-         "../rackmac/frame.rkt" "../rackmac/pandoc.rkt" "../rackmac/settings.rkt"
+         "../rackmac/frame.rkt" "../rackmac/ext/export/pandoc.rkt" "../rackmac/settings.rkt"
          "../rackmac/commands.rkt" "../rackmac/library/start-screen.rkt")
 
 (define-runtime-path root "..")
