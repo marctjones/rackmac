@@ -72,7 +72,10 @@ built-in in its registry.
   the owner's namespace and records the requirer as a dependent. While the owner is not loaded it raises
   `exn:needs-extension` (wrong order, failed, or left out). The lint checks the same edges. Not built: the lint's
   priority check (that a depended-on built-in has the lower `load-order`) belongs with `migration-test`'s F7 in
-  step 8. No built-in has an `api.rkt` yet, so the dependents test fakes the edge with `add-dependent!`.
+  step 8. No built-in has an `api.rkt` yet, so the dependents test fakes the edge with `add-dependent!`. **Rule 4's success path has never
+  run, in a checkout or the bundle:** it needs a throwaway pair (`ext/a/api.rkt`, `ext/b` requiring it) checked as
+  gate-probe was (it loads; the wrong order is refused; `-a` leaves `b` out; reloading `a` brings `b` back), in the
+  bundle too, before lane B relies on it.
 - **Order at launch:** `main` loads the built-ins, runs `launch-enable`, then the nine enables, then makes the frame,
   then `launch-documents! #:launch-points? #t`: `launch-before-extensions`, shortcuts and toolbar files, `load-init!`
   (the person's files), the named files, `launch-documents-opened` (args), recover, restore session, skip start
