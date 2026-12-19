@@ -2,7 +2,7 @@
 ;; EXT-LOADER (docs/EXT-LOADER-DESIGN.md): an extension may be a folder; the built-in list writes itself (and
 ;; `raco make` of the app compiles every built-in); tests load built-ins through the real loader.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
+(require (only-in compiler/cm managed-compile-zo) rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?
                   extension-resolver embedded-prefix)
@@ -96,7 +96,9 @@
     (check-not-false (member (cadr e) imported) (format "compile-deps imports ~a" (cadr e)))))
 
 (test-case "tests/builtins.rkt requires every built-in statically (rule 6's generated module)"
-  ;; read from its .zo, not required: this file calls the loader, and rule 6 forbids both in one file
+  ;; read from its .zo, not required: this file calls the loader, and rule 6 forbids both in one file. Nothing
+  ;; requires builtins.rkt and tools/move-feature.rkt deletes its .zo, so it is compiled here first (raco make's way).
+  (managed-compile-zo (build-path root "tests" "builtins.rkt"))
   (define code (parameterize ([read-accept-compiled #t])
                  (call-with-input-file (build-path root "tests" "compiled" "builtins_rkt.zo") read)))
   (define imported

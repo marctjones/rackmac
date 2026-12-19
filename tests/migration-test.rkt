@@ -26,20 +26,21 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules          106  ; modules the map moves that are still outside ext/ (target 0)
+  (hash 'F1-modules          105  ; modules the map moves that are still outside ext/ (target 0)
         'F2-requires          14  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          51  ; app.rkt's requires of modules the map moves (target 0)
-        'F3-launch-calls      14  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
+        'F3-requires          50  ; app.rkt's requires of modules the map moves (target 0)
+        'F3-launch-calls      13  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
         'F8-modules          135  ; modules outside ext/ named in core-modules (target: at most 135)
-        'F8-lines          23231  ; their lines (target: at most 23,000)
+        'F8-lines          23229  ; their lines (target: at most 23,000)
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
 (define f5-exceptions '())
 (define f6-exceptions '())
 
-;; F3: the direct launch calls app.rkt makes today; each goes when its feature moves (its handler on a launch point).
+;; F3: the direct launch calls app.rkt made; each goes when its feature moves (its handler on a launch point). A name stays
+;; here after its call is gone (enable-clipboard-history! now), so a call put back is counted.
 (define launch-calls
   '("enable-recent-tracking!" "enable-markdown-view-memory!" "enable-autosave-recovery!" "enable-session-saving!"
     "enable-external-change-detection!" "enable-clipboard-history!" "enable-spell-checking!" "enable-library-watching!"
