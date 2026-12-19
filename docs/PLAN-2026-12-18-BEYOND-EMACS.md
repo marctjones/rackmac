@@ -306,6 +306,9 @@ the rest about two weeks of sessions, not counting the owner's live checks.
     in that order. A red train: the failing piece is dropped and the rest, restacked on `main`, gets its own clean
     full sweep before anything in it merges. Each piece merges only on a clean full sweep stacked on `main`, and a
     trial is restacked on whatever merged ahead of it.
+    **And the bundle (coordinator, 2026-12-19):** every train also runs `racket tools/build-mac-app.rkt --smoke` in the
+    sweep worktree after the full sweep; a train is clean only when both pass. (MD-LIB `42dadc1` reached `main` with
+    a bundle that loads no extension because no sweep ran it; the fix is `claude/fix-bundle-extensions`.)
   - **D2, Command-click: as Word on the Mac.** On a link (a region or handler that takes it) it opens the link;
     anywhere else it adds a caret; Command-drag adds a selection. CURSORS' brief uses it.
   - **D3, a failed Recovery load: a banner, and the recovered files stay** for the next launch; nothing starts
