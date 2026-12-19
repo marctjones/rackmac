@@ -253,6 +253,11 @@ else, but cannot be switched off, and if they ever fail to load the app shows a 
 the next launch. Recommended: **yes**. The alternative is to leave "never lose work" in the core as the one
 exception, which is defensible for this audience and costs F1 six modules.
 
+**Owner's answers (2026-12-19):** Decision A **yes**: an extension may use anything left in the core; contracts and a
+tidied public surface come back after the moves. Decision B **yes**: crash recovery and session restore move out like
+everything else, cannot be switched off, and a failed load shows a banner and keeps every backup. The Fable gate stays
+**per brief**: each large or risky brief gets its own Fable review before its prompt goes out (not one pass per stage).
+
 Unchanged and still the owner's: pushes to origin, and the old plan's open questions 3 and 8.
 
 ## 8. Not checked
