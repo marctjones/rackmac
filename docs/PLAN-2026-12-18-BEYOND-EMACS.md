@@ -1208,3 +1208,46 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Done when:** the tests pass with no LOG; Tab's and Shift+Tab's four fall-throughs are gone; Repeat and
     replay as today for Enter, Tab and Shift+Tab; R2 15, R3 58, R4 12, R5 not raised; the As-built note in
     REGIONS' row of §4 lists every change a person sees and what no test drove in the running app.
+
+- **TEXT-API (S/M, Sonnet; split out of VIEW-API by the lead, 2026-12-19, as VIEW-API's row allows; written on
+  `9549192`; starts after MD-LIB merges, when the load allows).** The text model an extension needs becomes public,
+  through one module, and "which view is this note in" becomes a public state read. BACKLOG's gaps 1 and 3.
+  - **Read first:** VIEW-API's row (its (a) and (b)); MD-LIB's As-built note and `docs/MARKDOWN-API-DESIGN.md` (the
+    pattern: re-exports with contracts at the door, struct accessors and predicates bare under a rule, the
+    attached-module and refused-library lists in `eval.rkt`, the backlog tool's rule for re-exported libraries);
+    `rackmac/text-lib.rkt`; `racket tools/api-backlog.rkt --modules`, section `rackmac/text-lib.rkt` (73 identifiers
+    used by 16 feature modules on `da839df`); `md-engine-styles.rkt:555-564` (`state-md-view`,
+    `state-source-view?`, `register-page-look!`) and `md-view.rkt`'s `markdown-view`.
+  - **Do, part 1: `rackmac/text-api.rkt`.** It re-exports from `text-lib.rkt` exactly the identifiers the feature
+    modules take (BACKLOG's list re-run on your base: every family, since the owner's scope moves them all, and
+    nothing beyond), with MD-LIB's rule: every function under a contract at this module's provide, struct
+    accessors and predicates bare and checked on the instantiated value. `eval.rkt`: one entry in each of MD-LIB's
+    two lists (`text-api.rkt` attached, `rackmac-text/` refused, with a message naming `rackmac/text-api`).
+    `tools/layers.rkt`: the module is public, and `rackmac-text/` counts as a library re-exported by it.
+    CONTRACT-LIST's test reads it as a third target. A test that every listed identifier is exported, and that
+    an extension can build a decoration set and a state field from it alone, loaded through `eval.rkt`, and the
+    app's state passes its predicates (the shared instance).
+  - **Do, part 2: the view a state is shown in.** `state-source-view?` reads `md-engine-styles`' own field, which
+    is MD-3's to move. Write a short note first (a section in `docs/MARKDOWN-API-DESIGN.md` or a new
+    `docs/TEXT-API-DESIGN.md`), agreed with the lead before code: where "shown as Source or Formatted" lives so
+    that the engine core holds it (a small core state field set by the view-switch transaction, say) and both
+    `state-source-view?` and `md-view.rkt`'s `markdown-view` answer from it; the public read (state side and tab
+    side). `md-engine-styles.rkt` keeps exporting `state-source-view?` (from its new home) so no caller's require
+    changes in this piece: `md-engine-inline`, `md-engine-folds` (REGIONS is in their registration lines) and
+    `md-engine-edit` switch when MD-1 and MD-3 move them. This settles MD-2 and MD-3's shared edge too (MD-2's
+    modules read `markdown-view`).
+  - **Contracts' cost:** measure building one note's inline decorations with the contracted names against the
+    bare ones (median of many rounds, the load under 20, the load recorded); if the contracted build is more than
+    10% slower, say which names cost it and propose the cheaper contract before choosing.
+  - **Not:** no edit to `md-engine-inline`, `md-engine-folds`, `md-engine-edit`, `api.rkt`, `command.rkt`,
+    `editor.rkt`, `frame.rkt`, `commands.rkt`. No new vocabulary: re-exports only.
+  - **Owns:** `rackmac/text-api.rkt` (new), `eval.rkt` (the two list entries), `tools/layers.rkt` (the rule),
+    `tests/api-contract-lint-test.rkt`, `tests/text-api-test.rkt` (new), `md-engine-styles.rkt` (the view field
+    and `state-source-view?` only), `md-view.rkt` (`markdown-view` only), the engine module that takes the view
+    field (the note names it), the note, README's extension guide (one paragraph).
+  - **Tests:** the new test, `lang` (the boundary), `launch-extensions`, `extension-api`, every Markdown view and
+    style test (`md-view`, the F3 inline and F2 fold tests, `md-engine-*`), the four lints and
+    `command-prompt-lint`.
+  - **Done when:** the tests pass with no LOG; an extension builds decorations from `rackmac/text-api` alone; an
+    extension requiring `rackmac-text/` is refused; `state-source-view?` and `markdown-view` answer from the core
+    field; R2 15, R3 58, R1 as MD-LIB left it; the As-built note goes in VIEW-API's row of §4 under "TEXT-API".
