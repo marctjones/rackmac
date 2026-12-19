@@ -141,7 +141,7 @@ extension then costs 5–20 ms; text-tools (18 registrations) is the dearest.
 | F5 | passes | the smoke with each built-in left out (`-name`), one fresh process each (about 10 s each) |
 | F6 | passes | per built-in: a warm-up load and unload (the core's first use is the app's), then load, run its launch functions on all three points, unload, and every registry's size is back (commands, keys, Languages, panels, settings, status items, toolbar, context menu, hooks, submenus, menu scopes; not yet view kinds and engine extensions, which have no read-only count and are ENGINE-CUT's files); then load again |
 | F7 | 0 | the layer lint's violations from `ext/`, plus rule 4's order: an extension that requires another's `api.rkt` must load after it |
-| F8 | 135 modules, 23,229 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
+| F8 | 135 modules, 23,278 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
 | rule 6 | 0 | a test file whose `require` names `rackmac/ext/` or `builtins.rkt` and that calls the loader |
 
 The plan's F2 of 25 predates SHELL-CUT. F8's target is "at most 135": the list is exactly 135 today, and includes
@@ -181,6 +181,11 @@ files are open). Only `app.rkt`'s `main` runs them, in that order. **As built in
   first `launch-documents-opened`. A function that must act only at the real launch (restore the session, skip the
   start screen) returns early when it is already set on entry: the re-run after a reload calls it again, and a flag in
   its own module starts over on reload. ext-loader-test checks the placement in `app.rkt` and that a reload keeps it set.
+- **Owner records are one-shot:** `register-undo!` under an unloaded record raises (`owner.rkt`). `lang-pollen.rkt`
+  re-used one record across its off/on toggle, so its second unload did nothing (lang-pollen-test:162); it now makes
+  a fresh record each time it registers. Any feature with an on/off toggle does the same: `make-extension` again.
+- **F8-lines re-based 23,229 → 23,278** for these core additions (points passed, launch-finished, the smoke check,
+  the owner guard).
 - **The smoke fails when a launch function raised** (`check-launch-handlers`, last, so the built-ins' reload re-runs
   are in): it names the extension, the point and the message, as a built-in that did not load is named.
 - **Timing:** a launch function of an extension is timed and reported as a slow hook function is

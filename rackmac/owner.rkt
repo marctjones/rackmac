@@ -16,9 +16,14 @@
 (define (make-extension name [path #f]) (extension name path (hasheq) '() (hasheq) #f #f))
 (define (extension-loaded? e) (not (extension-unloaded? e)))
 
-;; Called by the registries. A no-op outside extension loading (e.g. for built-ins).
+;; Called by the registries. A no-op outside extension loading (e.g. for built-ins). Registering under a record that
+;; was unloaded raises: unload-extension! runs once per record, so what it registered now could never be undone
+;; (lang-pollen re-used one record across an off/on toggle). Make a new record instead (make-extension).
 (define (register-undo! kind thunk)
   (define e (current-extension))
+  (when (and e (extension-unloaded? e))
+    (error 'register-undo! "~a: registering under an unloaded extension record; make a new one (make-extension)"
+           (extension-name e)))
   (when e
     (set-extension-undos! e (cons thunk (extension-undos e)))      ; newest first
     (set-extension-counts! e (hash-update (extension-counts e) kind add1 0))))
