@@ -9,7 +9,7 @@
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
+(require rackunit racket/class racket/file racket/list racket/string racket/runtime-path racket/path
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
@@ -40,11 +40,20 @@
 ;; (tools/extension-map.rkt), which adds recovery.rkt and text-engine/spell-marks.rkt. The doors are frozen (plan §5) and
 ;; rule 1 lets an extension require text-lib.rkt by its own path.
 (define taken-directly '(text-byte-length sel-range-empty?))
+;; The features: the map's modules still outside ext/ (feature-modules) and the ones already moved into ext/, so a move
+;; (Feature moves) does not hide what a feature takes from text-lib.rkt.
+(define (moved-modules)
+  (define ext (build-path root "rackmac" "ext"))
+  (sort (for/list ([p (in-directory ext (lambda (d) (not (equal? (path->string (file-name-from-path d)) "compiled"))))]
+                   #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+          (path->string (find-relative-path (simplify-path root) (simplify-path p))))
+        string<?))
+(define (all-feature-modules) (append (feature-modules) (moved-modules)))
 
 (test-case "every identifier a feature module takes from text-lib.rkt is exported"
   (define taken
     (remove-duplicates
-     (for*/list ([m (in-list (feature-modules))]
+     (for*/list ([m (in-list (all-feature-modules))]
                  [u (in-list (uses-of m))] #:when (equal? (use-nominal u) "rackmac/text-lib.rkt"))
        (use-name u))))
   (check-true (>= (length taken) 74) (format "BACKLOG lists ~a identifiers" (length taken)))
@@ -60,7 +69,7 @@
                        transaction-filter? state-note-view state-source-view? buffer-note-view))
   (define taken
     (remove-duplicates
-     (for*/list ([m (in-list (feature-modules))]
+     (for*/list ([m (in-list (all-feature-modules))]
                  [u (in-list (uses-of m))] #:when (equal? (use-nominal u) "rackmac/text-lib.rkt"))
        (use-name u))))
   (check-equal? (sort (for/list ([(n _) (in-hash exported)] #:unless (or (memq n taken) (memq n predicates))) n) symbol<?)
