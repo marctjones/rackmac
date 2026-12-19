@@ -214,6 +214,15 @@ Where the core requires a feature today (`document.rkt` and `view.rkt` require f
 find bar and external change; `commands.rkt` paste dispatch and Show Definition), the call becomes a registry, as in
 REGIONS. #584 can close (`fcd6dac`; INVENTORY read its API, example, test and README; no test run).
 
+**SEND-SURVEY (2026-12-19, read-only; `wave9-send-survey.md` in the notes folder):** 678 method sends in Library, Word,
+Docling, Tables and Find; none to the frame. Only 13 (receiver, method) pairs (47 sends) have no public equivalent:
+6 for DOC-KINDS + LIFECYCLE (`set-read-only!`, `set-modified`, `modified-changed!`, `file-bytes`, `loading-file?`,
+`local-remove!`), 1 for CHROME (`get-keymaps` from native views), 2 new or a twin (`set-path!`/`set-name!`), 4 for Find
+with CURSORS/TEXT-API (`visible-text`, `replace-visible!`, `set-find-marks!`, `find-mark-ranges`); none for
+ENGINE-LANGUAGE or MENUS. M7 stays five sessions (six with a Docling split). Library's three pieces share no file in
+`library/`, but pieces 2 and 3 import piece 1's index, folders and recents: they run beside piece 1 only once
+`library-api` (TWINS) exposes those; `app.rkt` stops being shared after EXT-LOADER; `ui/sidebar.rkt` is CHROME's.
+
 ### Dependencies at a glance
 
 ```
