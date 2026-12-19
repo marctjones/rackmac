@@ -1662,7 +1662,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   page looks (A's note §§ that deferred them), **the edit slots** (hard part 2) and **the inactive-pane hook**.
   - **Read first:** VIEW-API-A's brief above (B's names), `docs/VIEW-API-DESIGN.md` and `docs/pieces/VIEW-API-A.md`;
     CURSORS' design note (`docs/MULTI-SELECTION-DESIGN.md`) and As-built: **the planner's per-range call it settles
-    is the registry's signature**; `view.rkt:203-216` (`delete-planner`, the three clipboard filters,
+    is the registry's signature** (answered 2026-12-19: per range on one shared state, last range first, answering
+    `(cons edits caret)` or `#f`; joined in one transaction; any overlap refuses the whole keystroke); `view.rkt:203-216` (`delete-planner`, the three clipboard filters,
     `view-clipboard-owner`), `md-engine-edit.rkt:29, 874-899, 1041-1042`; `document.rkt` where it names Markdown:
     `markdown-deriver` and `'md-inline` (~726-740), `md-view-effect`, `state-md-view`, the tab local `'markdown-view`
     and the hook `'markdown-view-changed` (~705-722), and the Formatted copy at ~549.
@@ -1807,3 +1808,14 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Tests:** the palette tests, `menu-kinds`, `command-args`, `launch-extensions`, the four lints,
     `command-prompt-lint`; for 2, delete `compiled/` of `rackmac/app.rkt` in the worktree, `raco make main.rkt`, and
     show the `.zo` comes back. **Done when:** pass, no LOG; As-built in `docs/pieces/FIX-LIVE-1.md`.
+
+- **MULTI-REPARSE (S–M, Opus; lead w7c, 2026-12-19, from CURSORS' first measurement; after CURSORS slice 1; beside
+  MD-1).** Several carets in a Formatted 300 KB note cost 354 ms a keystroke (100 carets) and 276 ms with only two far
+  apart: the cost follows the span from the first caret to the last. `structure.rkt`'s Markdown update folds every
+  replacement into one `md:covering-edit` and reparses all of it. **Do:** reparse each changed block on its own (one
+  covering edit per cluster of nearby replacements) in `structure.rkt` and `rackmac-markdown`, with the change report
+  listing each block; the per-range restyle and indents then follow in **MD-3b** (its `md-engine-styles.rkt` restyles
+  only the reported blocks). **Tests:** the structure tests, `CURSORS-span.rkt`'s case as a test (two far carets:
+  no slower than one caret beyond noise, 15 rounds), the F1 style tests, KEYSTROKE-AB formatted. **Owns:**
+  `text-engine/structure.rkt` (the Markdown update), `rackmac-markdown/` (the incremental parse). As-built in
+  `docs/pieces/MULTI-REPARSE.md`.
