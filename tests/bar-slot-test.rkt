@@ -9,7 +9,7 @@
 
 (define f (make-main-frame))
 
-(define (rows) (send f get-children))
+(define (rows) (send (main-frame) get-children))   ; the current window's
 (define (row-index p) (index-of (rows) p eq?))
 (define (body-index) (row-index (main-body)))
 (define (test-bar% label) (class horizontal-panel% (super-new) (define/public (name) label)))
@@ -59,3 +59,21 @@
   (check-false (memq 'test-ext (registered-bars)))
   (check-not-false (main-find-bar) "Find's bar is untouched")
   (close-main-frame! f2))
+
+(test-case "one bar above and one below: a window made after they registered builds both, each in its place"
+  (register-bar! 'test-up (builder "up") #:where 'above)
+  (register-bar! 'test-down (builder "down") #:where 'below)
+  (define f3 (make-main-frame))                 ; made after both registered (built-ins load first)
+  (define up (main-bar 'test-up))
+  (define down (main-bar 'test-down))
+  (check-not-false up)
+  (check-not-false down)
+  (check-eq? (send up get-parent) f3)
+  (set-bar-shown! 'test-up #t)
+  (set-bar-shown! 'test-down #t)
+  (check-true (< (row-index up) (body-index) (row-index down)) "above, the document, below")
+  (unregister-bar! 'test-down)
+  (check-false (row-index down))
+  (check-true (< (row-index up) (body-index)) "the one above stays")
+  (unregister-bar! 'test-up)
+  (close-main-frame! f3))

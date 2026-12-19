@@ -32,8 +32,9 @@ Four commits, one per step, each compiling and passing its tests.
 - R4 is unchanged at 12. The lint's allow-list entry `(commands.rkt find)` became `(ui/find-bar.rkt find)`: the
   prompt parameter moved with the command, so the lint still sees it.
 - New test: `tests/bar-slot-test.rkt`. Find's bar sits below and the banner above. Two bars registered show in
-  order and each unregisters alone. A bar registered by an extension reaches an already-open window and goes when
-  the extension unloads.
+  order and each unregisters alone. One above and one below, registered before a window is made, are both built
+  in it, each in its place. A bar registered by an extension reaches an already-open window and goes when the
+  extension unloads.
 
 ## 2. The palette's notes from a registry (`3c18962`)
 
@@ -57,6 +58,15 @@ The new core `ui/bench-list.rkt` takes `bench-list%`, its rows, `layout-bench-ro
 Library's `filter-row%`, `section-header%`, `rule-column%` and their draw functions, and requires `bench-list.rkt`
 (no re-export). `bench-table.rkt` and `ui/outline.rkt` require `bench-list.rkt`. `header-font` is the generic
 module's because `bench-table.rkt` uses it.
+
+## New core modules (for `migration-test`'s F8 list and the stage-2 prompts)
+
+- `rackmac/list-search.rkt`: the list half of Find (`projection-in-focus`, `search-list!`, `find-in-list!`).
+- `rackmac/note-source.rkt`: the registry of notes an `ask-note` lists (`register-note-source!`).
+- `rackmac/ui/bench-list.rkt`: the generic painted list split out of `ui/sidebar.rkt`.
+
+Seams that later lanes join: `register-bar!` (Find, the file-change banner, later Word's banner) and
+`register-tab-note!` (the Safety lane's file-change note), both in `frame.rkt`, both lists with owner undo.
 
 ## Counts
 
