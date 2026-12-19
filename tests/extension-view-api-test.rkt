@@ -23,6 +23,8 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" shared-doc-state)
+         (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view)
+         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/text-engine/layout.rkt" seg-from seg-to seg-kind row-segs row-containing)
          (only-in "../rackmac/text-engine/view-kinds.rkt" replace-kind-of widget-kind-of gutter-kind-of
                   register-gutter-kind! style-source-kinds)
@@ -125,6 +127,69 @@
       (unload-extension! ext2)
       (check-equal? (colors v) plain)
       (close! b))))
+
+;; Only the field and provider (the decorations name 'vtest-box), or only the kinds: a kind registered or
+;; unloaded on its own changes nothing in the state, so what redraws the open tab is the view's relayout.
+(define (register-field-only!)
+  (define fld (make-engine-field 'vtest #:init box-decorations #:update (lambda (v tr s) (box-decorations s))))
+  (register-engine-extension! 'markdown 'vtest
+                              (list fld (make-engine-provider 'vtest (lambda (s) (t:state-field-ref s fld))))
+                              #:priority 300))
+(define (register-box-kind!)
+  (register-replace-kind! 'vtest-box
+                          #:width (lambda (spec font) 40)
+                          #:draw (lambda (g spec x y w h ctx) (fill-rect! g (theme-token 'error) x y w h))))
+
+(test-case "a kind registered or unloaded alone redraws the open tab; a style source alone is kept and goes"
+  (with-appearance 'light
+    (lambda ()
+      (define b (md-tab "Alpha BOX beta.\n"))
+      (define v (view-of b))
+      (define ext-f (make-extension "view-api-field"))
+      (loading ext-f register-field-only!)
+      (define no-kind (colors v))
+      (check-false (hash-has-key? no-kind (token-hex 'error)) "decorations without their kind: no box")
+      (define st (state-of b))
+      (define ext-k (make-extension "view-api-kind"))
+      (loading ext-k register-box-kind!)
+      (check-eq? (state-of b) st "the kind alone leaves the state as it was")
+      (check-true (drawn? v 'error) "the kind alone: the open tab draws the box")
+      (unload-extension! ext-k)
+      (check-eq? (state-of b) st)
+      (check-equal? (colors v) no-kind "the kind unloaded alone: the box goes at once")
+      (define ext-s (make-extension "view-api-style"))
+      (loading ext-s (lambda () (register-style-source! 'vtest 'none #:kinds '(replace))))
+      (check-equal? (style-source-kinds 'vtest) '(replace))
+      (check-equal? (colors v) no-kind "a style source alone restyles the tab and draws the same")
+      (unload-extension! ext-s)
+      (check-false (style-source-kinds 'vtest) "the style source goes with its extension")
+      (check-equal? (colors v) no-kind)
+      (unload-extension! ext-f)
+      (close! b))))
+
+(test-case "loading and unloading keeps each pane's Formatted or Source, and typing undoes as without it"
+  (define (scenario load?)
+    (define b (md-tab "# Title\n\nSome **bold** words BOX.\n"))
+    (define d (engine-document-of b))
+    (define other (view-of b))                    ; inactive, Formatted
+    (set-markdown-view! b 'source)                ; the active pane goes to Source
+    (pump)
+    (check-eq? (state-md-view (state-of b)) 'source)
+    (check-eq? (state-md-view (send other get-view-state)) 'formatted "the other pane stays Formatted")
+    (insert-text "a" b)
+    (define ext (make-extension "view-api-panes"))
+    (when load? (loading ext register-all!))
+    (check-eq? (state-md-view (state-of b)) 'source "the active pane is still Source")
+    (check-eq? (state-md-view (send other get-view-state)) 'formatted "the inactive pane is still Formatted")
+    (insert-text "b" b)
+    (when load? (unload-extension! ext))
+    (check-eq? (state-md-view (state-of b)) 'source "after unloading: still Source")
+    (check-eq? (state-md-view (send other get-view-state)) 'formatted "after unloading: still Formatted")
+    (send (buffer-document b) undo)
+    (define after (text b))
+    (close! b)
+    after)
+  (check-equal? (scenario #t) (scenario #f) "one undo takes back what it takes back without the extension"))
 
 ;; The replaced range's seg at pos in v's layout (docling-page-util.rkt's replace-seg-at).
 (define (replace-seg-at v pos)

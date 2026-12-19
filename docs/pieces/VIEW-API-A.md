@@ -18,7 +18,9 @@ which is cut from this branch.
 33 names, every one under `contract-out` in `buffer-api.rkt`: R3 stays 58. A replace kind's `#:click` is
 `(tab spec from to)`. Every procedure an extension gives (draw, width, size, click, a field's init and update, a
 provider, a handler) is guarded and timed through `extension-budget.rkt`: one that raises is reported by the
-extension's name and skipped; one over 4 ms is named. R5 does not rise. Built-in kinds register in `view-kinds.rkt`
+extension's name and skipped; one over 4 ms is named. A field's init, and its update on a transaction that changes no
+text, are guarded only, not timed: the budget is a keystroke's, and a field's first build when it loads into an open
+300 KB note (md-inline: 4.4 ms) or a caret move is not one. R5 does not rise. Built-in kinds register in `view-kinds.rkt`
 directly and pay nothing.
 
 **One name beyond the note:** `make-engine-provider` (with `engine-provider?`). `rackmac-text` exports no accessors for
@@ -33,9 +35,13 @@ engine providers. Its refusal names `make-engine-field` and `make-engine-provide
   change notifier. `view.rkt` keeps a weak set of live views, and `kinds-changed!` lays one out again as a line
   spacing change does (flags only: several changes cost one layout at the next paint).
 - **Engine extensions** reconfigure open documents. `engine-extensions.rkt` records the same undo and notifies by
-  kind. `text-engine/document.rkt` keeps a weak set of engine documents and calls `set-kind!` with each one's own kind
-  (Q1's lines): a new field starts from its init on the state as it is, a removed one is dropped. Nothing is looked up
-  per transaction.
+  kind. `text-engine/document.rkt` keeps a weak set of engine documents and reconfigures each whose kind takes the
+  changed kind's extensions (Q1's lines, `engine-extensions-changed!`): a new field starts from its init on the state as
+  it is, a removed one is dropped. Nothing is looked up per transaction. **Not `set-kind!`** as the note said: on the
+  same kind it ends the undo step and gives every inactive pane the active one's Formatted or Source. The narrow
+  method reconfigures the state and an open edit group's two states, keeps each pane's own view and selection, and
+  adds no history boundary. Every engine document's state is made from its own kind's extensions (Docling's
+  `[kind 'docling]`, the JSON and plain views' `'plain-text`), so the reconfigure drops nothing it did not add.
 - **Clicks get the view.** `click-replace!` and `click-gutter!` pass the view. A click that does not take it is adapted
   once, at registration (folds' clicks unchanged). The public door turns the view into the tab (`view-buffer`).
   `docling-kinds.rkt`'s picture click reads the tab clicked in, not `current-buffer` (MOVE's leftover step).
@@ -54,7 +60,7 @@ engine providers. Its refusal names `make-engine-field` and `make-engine-provide
 
 ## Tests
 
-`racket tools/sweep.rkt --log …` on this branch (`8da678f`), load 9–20: **22 of 22 files pass, no LOG**. The files:
+`racket tools/sweep.rkt --log …` on this branch, load 6–14 (rerun after the narrow reconfigure): **23 of 23 files pass, no LOG** (the 22 below and `markdown-api-test`). The files:
 `extension-view-api-test` (new), `text-engine-f0-view`, `-f0b-core`, `-f1-styles`, `-f2-folds`, `-f3-inline`,
 `text-engine-extensions`, `docling-reading`, `docling-view`, `docling-source-page`, `extension-api`, `launch-extensions`,
 `lang`, `api-contract-lint`, `layer-lint`, `platform-lint`, `textpct-lint`, `command-prompt-lint`, and, because the inactive
@@ -62,7 +68,7 @@ pane and the handlers changed, `split-view`, `region-keymap`, `md-hide-markup`, 
 rules' `raco make` of all of `rackmac-text/`, `rackmac/`, `tools/`, `tests/`). Ratchets: R1 51, R2 15, R3 58, R4 12 (the
 lints hold them), R5 not raised (every extension procedure is timed).
 
-`extension-view-api-test`, seven cases:
+`extension-view-api-test`, nine cases:
 - an extension's replace kind, widget kind, style source and engine extension draw, checked by pixels, in a Markdown tab
   opened before it loaded. The open state has its field (reconfigured). Unload: the registries are empty, the field
   has left the open state, and the frame equals the one before. Reload: drawn again.
@@ -72,6 +78,11 @@ lints hold them), R5 not raised (every extension procedure is timed).
 - the door refuses a raw field (the dispatcher's `register-ext-field!`) and anything else, naming `make-engine-field`;
 - Command-click and hover handlers get the tab, go on unload, and the remover takes the procedure given;
 - a gutter click gets the view, and a three-argument click still works;
+- a kind registered or unloaded alone (the state unchanged, `eq?`) draws and undraws in the open tab; a style
+  source alone draws the same and goes with its extension;
+- with one pane in Source and the other Formatted, loading and unloading keep both, and one Undo takes back what it
+  takes back without the extension. With `set-kind!` put back, this case fails ("the inactive pane is still
+  Formatted").
 - a file that requires only `rackmac/api` loads through `eval.rkt` and registers kinds, a field and a handler.
   Unloading removes them.
 

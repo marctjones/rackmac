@@ -98,7 +98,8 @@ Public, in `buffer-api.rkt`'s new view section, re-exported by `api.rkt`, under 
 (make-engine-field name #:init init #:update update) -> state-field?     ; new, see below
 (register-engine-extension! kind name parts #:priority [p 100]) -> void
    kind   'plain-text, 'markdown, … (engine-extensions.rkt's kinds); parts: one or a list of
-          engine fields (make-engine-field) and decoration providers (rackmac/text-api's decoration-provider)
+          engine fields (make-engine-field) and engine providers (make-engine-provider; as built,
+          not text-api's decoration-provider, whose procedure the door cannot reach)
 ```
 
 - **Guarding without breaking the field's identity.** An extension reads its field with `state-field-ref s f`, so the
@@ -111,7 +112,9 @@ Public, in `buffer-api.rkt`'s new view section, re-exported by `api.rkt`, under 
 - **Which open states change.** On a registration or its undo, `engine-extensions.rkt` calls its change notifier
   with the kind. `document.rkt` keeps a weak set of its live engine documents and, for each one whose kind takes that
   kind's extensions (every document for `'plain-text`), calls `set-kind!` with the document's own kind. That
-  reconfigures to the new list, with no change of kind, so the views' restyling is a no-op. **What can be done for a
+  reconfigures to the new list, with no change of kind, so the views' restyling is a no-op. (As built: not `set-kind!`,
+  which ends the undo step and gives an inactive pane the active one's view, but `engine-extensions-changed!`, which
+  reconfigures the state and an open edit group and keeps each pane's view and selection; docs/pieces/VIEW-API-A.md.) **What can be done for a
   state that exists:** adding a field (its init runs on the current state: one build) and removing one (its value is
   dropped). Both are shown by the test. A field's *update* never runs for edits made before it was added. What
   applies only to new states: nothing. **This needs `text-engine/document.rkt`** (a weak set and one module-level

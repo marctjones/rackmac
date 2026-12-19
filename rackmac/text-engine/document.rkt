@@ -93,8 +93,8 @@
 
 ;; Every engine document not yet collected. When an extension registers or unregisters an engine
 ;; extension (engine-extensions.rkt; VIEW-API-A, docs/VIEW-API-DESIGN.md §4), each document whose kind takes
-;; that kind's extensions is reconfigured to the list now, as a Language change is (set-kind! with its
-;; own kind): its fields kept, a new one started from its init, a removed one dropped.
+;; that kind's extensions is reconfigured to the list now (engine-extensions-changed!): its fields kept, a
+;; new one started from its init, a removed one dropped; each pane keeps its own view and selection.
 (define live-engine-docs (make-weak-hasheq))
 (on-engine-extensions-changed!
  (lambda (k) (for ([d (in-list (hash-keys live-engine-docs))]) (send d engine-extensions-changed! k))))
@@ -108,8 +108,23 @@
     (init-field tab state [wrap? #t] [kind 'plain-text])
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
     (hash-set! live-engine-docs this #t)
+    ;; Not set-kind!: that one ends the undo step and gives every inactive pane the active one's
+    ;; Formatted or Source. Here each pane keeps its own view and selection, and typing on either
+    ;; side of the load still undoes as one step, as it would have without it.
     (define/public (engine-extensions-changed! k)
-      (when (or (eq? k kind) (eq? k 'plain-text)) (set-kind! kind)))
+      (when (or (eq? k kind) (eq? k 'plain-text))
+        (define exts (kind-extensions kind))
+        (define s (state-reconfigure (shared-doc-state sd) exts))
+        (when pending
+          (set! group-start (state-reconfigure group-start exts))
+          (set! pending (state-reconfigure pending exts)))
+        (set-shared-doc-state! sd s)
+        (for ([v (in-list views)])
+          (unless (eq? v view)
+            (define mode (hash-ref view-modes v #f))
+            (send v deactivate! (or (send v get-own-selection) (editor-state-selection s))
+                  (and mode (markdown-deriver mode))))
+          (send v kinds-changed! 'style-source))))
     ;; Work from outside the document (live-docs.rkt: a restyle or reparse of every open note) waits
     ;; for an edit group in progress to end: a transaction between the group's start and its one
     ;; transaction would break the group's commit (on-change's flush-start).
