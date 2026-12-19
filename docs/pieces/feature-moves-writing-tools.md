@@ -16,9 +16,9 @@ come after the restack onto `fp/feature-moves-base`.
 - **22 of 24 pass.**
 - `repeat-test`: "the recorder costs under 1 µs a command" (1.9 µs under load). Known; not chased.
 - **`lang-pollen-test.rkt:162`** ("present: taking Pollen away again removes the Language"): `pollen-mode` is still
-  found after `refresh-pollen-languages!` unloads `pollen-ext`. It fails alone too (deterministic), so it is not
-  load. Not caused by this lane; not chased. Likely the loader's `unload-extension!` changes in GATE part 1
-  (`lang-pollen.rkt:143` unloads an extension object it made itself), but unconfirmed.
+  found after `refresh-pollen-languages!` unloads `pollen-ext`. Deterministic (fails alone). **Known base failure,
+  not this lane's:** the lead confirmed it passes on main `ca39c38` and fails on GATE `9bf7e54` (likely `owner.rkt`'s
+  unload becoming one-shot when `lang-pollen.rkt` re-uses its extension object); GATE part 2 fixes it.
 - `migration-test.rkt` does not exist on this base: the F8 line for the new core module waits for the restack.
 
 ## 1. The `dirty->regions` cut (in progress)
@@ -34,3 +34,38 @@ come after the restack onto `fp/feature-moves-base`.
   `text-engine-spell-test`, `spell-test`, the layer, API and platform lints pass; `lang-pollen-test` as on the base.
 - F8 line (`migration-test`, at the restack): `text-engine/dirty-regions.rkt`.
 - Keystroke A/B: after the whole step, both trees at the same moment.
+
+## Plan for steps 2–3 (written while the four files are held; no edits yet)
+
+**Who requires Find and Spelling on this base** (real requires, comments left out; outside the features' own files):
+`app.rkt:21` (`ui/find-bar.rkt`), `app.rkt:31` (`spell.rkt`), `code/colors.rkt:27` (cut in step 1), and in `tools/`:
+`structure-bench.rkt:13` (`find-marks`, `spell-marks`), `keystroke-ab-worker.rkt:63` (`find-highlight`,
+`spell-engine` by path string) and **`window-render.rkt:38` (`ui/find-bar.rkt`), not on the prompt's hand-fix
+list**: fix it by hand at Find's move with the other two. `library/search-ui.rkt` no longer requires
+`ui/find-bar.rkt` (SHELL-CUT's `list-search.rkt`). Every mention in `document.rkt`, `layout.rkt`, `mark-style.rkt`,
+`style-sources.rkt`, `ext-marks.rkt`, `lang-markdown-engine.rkt`, `lang-code-engine.rkt`, `commands.rkt` and
+`list-search.rkt` is a comment.
+
+### 2. Find's cut
+- Nothing left to cut from the core: `app.rkt:21` goes with the move (the tool deletes `app.rkt`'s lines), `search.rkt`
+  and `list-search.rkt` stay core, the match marks are a registered kind. `find-highlight.rkt` already requires
+  `find-marks.rkt`; `ui/find-bar.rkt` requires `find-highlight.rkt`, so the generated `main.rkt` reaches all three.
+- So step 2 is likely an empty cut: no commit, or only this note. Confirm once the files are released (that ENGINE-CUT
+  left nothing new in them), then tell the lead.
+- At the move (later): `tools/structure-bench.rkt:13` Find line, `keystroke-ab-worker.rkt:63` Find path,
+  `window-render.rkt:38`; F8 line for `search.rkt`; F5 (no Base module requires Find; ⌘F does nothing) and F6 checks.
+
+### 3. Spelling's cut
+- `spell.rkt`: `(add-hook! 'launch-enable enable-spell-checking!)` at module top level, below the definition (it
+  already requires `hook.rkt`). Delete `app.rkt:81`'s direct call. `spell.rkt` is not one of the four held files;
+  `spell-engine.rkt` and `spell-marks.rkt` are touched only by step 1's remainder.
+- **Order change, checked:** `run-hook 'launch-enable` is `app.rkt:74`, so spell checking now starts before
+  `enable-recent-tracking!` … `enable-clipboard-history!` instead of after them. `enable-spell-checking!` only sets
+  `current-spell-checker` and resets the engine's spelling for open notes (none yet). No order dependence found. It
+  does not depend on GATE part 2's load-order sorting or timing: as a no-extension entry it runs first, in the order added.
+- **Expected `ext-loader-test` effect:** the test requires `app.rkt` (`:102`), which requires `spell.rkt`, so the
+  handler is added; its `(run-hook 'launch-enable)` (`:193`) will then run it, and on a Mac with the system checker
+  available that sets the real checker in the test. To check after the cut and report to the lead (the fix is GATE
+  part 2's one-extension helper; GATE's file).
+- Tests: `spell-test`, `text-engine-spell-test`, `platform-lint-test`, `ext-loader-test`, the lints. Live-check list:
+  a misspelled word is underlined in the app (the handler is now the only thing that turns on the system checker).
