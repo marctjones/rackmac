@@ -77,7 +77,8 @@
          (struct-out line-style) register-gutter-kind! gutter-kind-of (struct-out gutter-kind)
          register-style-source! style-source-dirty style-source-kinds
          (struct-out text-style) text-style-merge style-font set-style-mono-face!
-         (struct-out hidden-style))                   ; Markdown's hidden markup
+         (struct-out hidden-style)                    ; Markdown's hidden markup
+         (struct-out shifted-style) font-shift super-shift sub-shift)   ; #578
 
 (struct replace-kind (name width draw click size))   ; size: #f, or F5's box (above)
 (struct widget-kind (name size draw))
@@ -164,6 +165,12 @@
 ;; strictly inside a run of hidden characters (view.rkt's caret stops). skip?: the line is passed
 ;; over by the caret as a whole (a code fence, a setext underline, a rule's `---`).
 (struct hidden-style text-style (skip?) #:transparent)
+;; A text-style whose characters sit off the baseline, as a word processor's superscript and subscript:
+;; shift is a fraction of the run's own font height, positive raised, negative lowered (#578). The
+;; layout reads it through `font-shift` (below): the font the style makes is remembered with its shift.
+(struct shifted-style text-style (shift) #:transparent)
+(define super-shift 0.5)
+(define sub-shift -0.25)
 
 (define (text-style-merge a b)
   (define size (* (text-style-size a) (text-style-size b)))
@@ -171,27 +178,37 @@
   (define italic? (or (text-style-italic? a) (text-style-italic? b)))
   (define face (or (text-style-face b) (text-style-face a)))
   (define color (or (text-style-color b) (text-style-color a)))
-  (if (or (hidden-style? a) (hidden-style? b))
-      (hidden-style size bold? italic? face color
-                    (or (and (hidden-style? a) (hidden-style-skip? a)) (and (hidden-style? b) (hidden-style-skip? b))))
-      (text-style size bold? italic? face color)))
+  (define shift (+ (if (shifted-style? a) (shifted-style-shift a) 0) (if (shifted-style? b) (shifted-style-shift b) 0)))
+  (cond
+    [(or (hidden-style? a) (hidden-style? b))
+     (hidden-style size bold? italic? face color
+                   (or (and (hidden-style? a) (hidden-style-skip? a)) (and (hidden-style? b) (hidden-style-skip? b))))]
+    [(not (zero? shift)) (shifted-style size bold? italic? face color shift)]
+    [else (text-style size bold? italic? face color)]))
 
 ;; The font a style gives over base (the view's font), made once per (base, style).
 (define fonts (make-weak-hasheq))
+;; font -> its baseline shift (a fraction of its height), for the fonts of shifted styles only
+(define font-shifts (make-weak-hasheq))
+(define (font-shift f) (hash-ref font-shifts f 0))
 (define (style-font base st)
   (define per (hash-ref! fonts base make-hash))
   (hash-ref! per st
              (lambda ()
-               (define face (send base get-face))
-               (define family (if (eq? (text-style-face st) 'mono) 'modern (send base get-family)))
-               (make-font #:size (* (send base get-size) (text-style-size st))
-                          #:face (if (eq? (text-style-face st) 'mono) (mono-face) face)
-                          #:family family
-                          #:style (if (text-style-italic? st) 'italic (send base get-style))
-                          #:weight (if (text-style-bold? st) 'bold (send base get-weight))
-                          #:size-in-pixels? (send base get-size-in-pixels)
-                          #:smoothing (send base get-smoothing)
-                          #:hinting (send base get-hinting)))))
+               (define f (make-style-font base st))
+               (when (shifted-style? st) (hash-set! font-shifts f (shifted-style-shift st)))
+               f)))
+(define (make-style-font base st)
+  (define face (send base get-face))
+  (define family (if (eq? (text-style-face st) 'mono) 'modern (send base get-family)))
+  (make-font #:size (* (send base get-size) (text-style-size st))
+             #:face (if (eq? (text-style-face st) 'mono) (mono-face) face)
+             #:family family
+             #:style (if (text-style-italic? st) 'italic (send base get-style))
+             #:weight (if (text-style-bold? st) 'bold (send base get-weight))
+             #:size-in-pixels? (send base get-size-in-pixels)
+             #:smoothing (send base get-smoothing)
+             #:hinting (send base get-hinting)))
 
 ;; The code face: set by the app (text-engine/document.rkt, from the theme), so this module needs no
 ;; racket/gui. #f until then: the 'modern family's default.
