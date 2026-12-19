@@ -12,7 +12,7 @@
 ;; Pure data plus hook wiring: requiring this module records nothing until `enable-clipboard-history!`
 ;; is called (the `launch-enable` launch point does this at startup, fast-path rule 5), so tests that only
 ;; want the data structure never wire the real hook.
-(require racket/list "hook.rkt" "settings.rkt")
+(require racket/list "../../hook.rkt" "../../settings.rkt")
 (provide (struct-out clip-entry)
          clipboard-history-entries clipboard-history-ref clipboard-history-count
          record-clipboard-text! clear-clipboard-history! enable-clipboard-history!)
