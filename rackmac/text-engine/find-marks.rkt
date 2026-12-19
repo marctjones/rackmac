@@ -1,13 +1,13 @@
 #lang racket/base
 ;; Find's matches as `mark` decorations in an editor-state field (docs/TEXT-ENGINE-DESIGN.md §4.3,
 ;; §8 Phase 3, step 3). Pure: no GUI. The find bar (ui/find-bar.rkt, through find-highlight.rkt and
-;; the engine document's set-find-marks!) sends the matches as an effect; the field maps them through
+;; the engine document's set-kind-marks! of the 'match mark kind registered below) sends the matches as an effect; the field maps them through
 ;; every later change, as decorations map (§4.3: text typed at an edge is outside a match, text all
 ;; deleted drops it), so the highlights stay on their matches while typing until the find bar sends
 ;; the matches again. The view (view.rkt) draws every provider's `mark` decorations under the text;
 ;; it is the view, not this field, that tells the current match (the one the selection is exactly
 ;; on, as find-highlight.rkt does for text%).
-(require "../text-lib.rkt" "engine-extensions.rkt")
+(require "../text-lib.rkt" "engine-extensions.rkt" "mark-style.rkt" (only-in "style-sources.rkt" register-style-source!))
 (provide find-marks-effect find-marks-field find-marks-extension
          find-marks-transaction state-find-mark-ranges)
 
@@ -37,6 +37,17 @@
 (define find-marks-extension
   (list find-marks-field (decoration-provider 'find-marks (lambda (s) (state-field-ref s find-marks-field)))))
 (register-engine-extension! 'plain-text 'find-marks find-marks-extension #:priority 20)
+;; marks only: the layout skips the provider when it gathers the other kinds, and the view restyles nothing for it
+;; (a set of ~45k matches is not walked on every keystroke)
+(register-style-source! 'find-marks 'none #:kinds '(mark))
+
+;; The 'match mark kind: a `match` wash, the match the selection is exactly on drawn as the current one, not
+;; printed; a document sets and reads its matches through it (document.rkt's set-kind-marks!, kind-mark-ranges).
+(register-mark-kind! 'match #:style (make-mark-style #:background 'match) #:current? #t #:print? #f
+                     #:ranges (lambda (s) (and (has-find-marks? s) (state-find-mark-ranges s)))
+                     #:set-effect (lambda (ranges) (effect find-marks-effect ranges)))
+(define (has-find-marks? s)
+  (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s find-marks-field) #t))
 
 ;; A transaction that sets the matches (no change to the text: no undo step, nothing modified).
 (define (find-marks-transaction s ranges)

@@ -78,7 +78,7 @@
 ;; Every registration, and every undo of one, calls the handlers added with on-view-kinds-changed!
 ;; with 'kinds or 'style-source: view.rkt's lays every open view out again (text-view%'s
 ;; kinds-changed!), so a kind loaded or unloaded with tabs open is drawn, or gone, at once.
-(require racket/draw racket/class (only-in "../owner.rkt" register-undo!))
+(require racket/draw racket/class (only-in "../owner.rkt" register-undo!) "style-sources.rkt")
 (provide register-replace-kind! register-widget-kind! replace-kind-of widget-kind-of spec-kind
          on-view-kinds-changed!                       ; VIEW-API-A: view.rkt's relayout
          (struct-out replace-kind) (struct-out widget-kind)
@@ -99,9 +99,8 @@
 (struct gutter-kind (name width draw click))
 
 ;; ---- registration, undo and the change notifier (VIEW-API-A) -----------------------------------------
-(define change-handlers '())
-(define (on-view-kinds-changed! f) (set! change-handlers (append change-handlers (list f))))
-(define (changed! what) (for ([f (in-list change-handlers)]) (f what)))
+;; (the notifier and the text-style sources live in style-sources.rkt, pure, so a state field's own module can
+;; say its provider never restyles)
 
 ;; Sets name to v in table h; while an extension loads, records the undo that puts back the old entry
 ;; unless the name was registered again since.
@@ -152,37 +151,6 @@
 (define (register-page-look! f) (set! page-looks (cons f page-looks)))
 (define (state-page-look s) (or (for/or ([f (in-list page-looks)]) (f s)) 'page))
 
-;; ---- text-style sources (F0b) -----------------------------------------------------------------
-;; What a decoration provider's update can restyle, by the provider's name, so the view need not
-;; sweep every mark after each edit (layout.rkt's text-style-runs-update):
-;;   'none     it never holds text-style marks (Find's matches, misspellings, folds)
-;;   'lines    only the lines the transaction's edits touched (a line-decorations.rkt field: those
-;;             register themselves)
-;;   a procedure (old-state new-state transaction) -> (listof (cons from to)) in the new state's
-;;             coordinates, or 'all: where it restyled (a provider that reads a change report)
-;; A provider never registered is swept whole whenever its set changes.
-;; #:kinds, if given, lists the decoration kinds the provider ever holds ('mark 'replace 'widget
-;; 'line, or 'line-layout: line decorations that are all line-layouts, which the layout looks up a
-;; line at a time instead of gathering them): the layout then skips its set when it gathers the kinds it lacks (a provider of ~45k
-;; marks is not walked for replaces, widgets and lines on every keystroke).
-(define style-sources (make-hasheq))
-(define source-kinds (make-hasheq))
-(define (register-style-source! name dirty #:kinds [kinds #f])
-  (unless (or (memq dirty '(none lines)) (procedure? dirty))
-    (raise-argument-error 'register-style-source! "(or/c 'none 'lines procedure?)" dirty))
-  (define had (cons (hash-ref style-sources name #f) (hash-ref source-kinds name #f)))
-  (define (set-to! d k)
-    (if d (hash-set! style-sources name d) (hash-remove! style-sources name))
-    (if k (hash-set! source-kinds name k) (hash-remove! source-kinds name)))
-  (set-to! dirty kinds)
-  (register-undo! 'style-source (lambda ()
-                                  (when (and (eq? (hash-ref style-sources name #f) dirty)
-                                             (eq? (hash-ref source-kinds name #f) kinds))
-                                    (set-to! (car had) (cdr had))
-                                    (changed! 'style-source))))
-  (changed! 'style-source))
-(define (style-source-dirty name) (hash-ref style-sources name #f))
-(define (style-source-kinds name) (hash-ref source-kinds name #f))
 (define widget-kinds (make-hasheq))
 
 (define (register-replace-kind! name #:width [width (lambda (spec font) 0)] #:draw draw #:click [click #f] #:size [size #f])

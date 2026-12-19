@@ -5,6 +5,7 @@
 ;; the selection, the view (its scroll, a split's panes), Find's matches and the comments stay, and the
 ;; view's styling, face and wrapping follow the new Language.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
@@ -138,10 +139,10 @@
 (test-case "Find's matches stay"
   (define b (fresh text-mode-name "cat dog cat\n"))
   (define d (doc-of b))
-  (send d set-find-marks! (list (cons 0 3) (cons 8 11)))
+  (send d set-kind-marks! 'match (list (cons 0 3) (cons 8 11)))
   (send b set-mode! markdown-mode-name)
   (pump)
-  (check-equal? (send (doc-of b) find-mark-ranges) (list (cons 0 3) (cons 8 11)))
+  (check-equal? (send (doc-of b) kind-mark-ranges 'match) (list (cons 0 3) (cons 8 11)))
   (kill-buffer! b))
 
 (test-case "a split Markdown tab changed to Plain Text and back: the second pane keeps its own selection"

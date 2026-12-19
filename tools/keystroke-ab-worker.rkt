@@ -58,6 +58,10 @@
             (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'structure-provider-transaction))
             (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'markdown-structure-provider))))
   (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
+  ;; Find's matches and the misspellings are fields of every note's state in the app; since ENGINE-CUT the engine no
+  ;; longer loads them itself, so both trees load the features' own modules and their states carry the same fields
+  (for ([m '("rackmac/find-highlight.rkt" "rackmac/spell-engine.rkt")])
+    (when (file-exists? (build-path tree m)) (dynamic-require (build-path tree m) #f)))
   (when (eq? mode 'formatted)   ; these register Markdown's engine extensions (as the app's requires do)
     (for ([m '("rackmac/lang-markdown-engine.rkt" "rackmac/text-engine/md-engine-folds.rkt"
                "rackmac/text-engine/md-engine-styles.rkt")])

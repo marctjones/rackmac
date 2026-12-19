@@ -11,10 +11,10 @@
 ;; step), a sideways scroll when unwrapped, and `appearance-changed!` for a light or dark change.
 ;; Not here: input-method composition shown inline (criterion 3 of §6), several selections.
 ;;
-;; Marks: every provider's `mark` decorations are drawn, each by its spec (mark-style.rkt): Find's
-;; 'match (a wash; the current match a stronger wash and an outline), 'spelling (a wavy underline in
-;; `error`), or a mark-style an extension makes (a background wash, a straight or wavy underline,
-;; each a ui/tokens.rkt role). Washes go under the text, underlines over it.
+;; Marks: every provider's `mark` decorations are drawn, each by its spec (mark-style.rkt): a registered
+;; mark kind's name (drawn in its style; the mark the selection is exactly on, of a kind that says so, as the
+;; current one: a stronger wash and an outline), or a mark-style an extension makes (a background wash, a
+;; straight or wavy underline, each a ui/tokens.rkt role). Washes go under the text, underlines over it.
 ;;
 ;; A right-click (or a Control-click) selects the word under the pointer unless it lands in the
 ;; selection, then calls the handler given to `set-view-context-handler!` (by ui/context-menu.rkt,
@@ -35,7 +35,6 @@
 (require racket/class racket/gui/base racket/list racket/file racket/string
          "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
          "caret-stops.rkt"
-         (only-in "spell-marks.rkt" spell-marks-extension)
          (only-in "live-docs.rkt" register-live-doc!)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          (only-in "../owner.rkt" register-undo!)
@@ -50,9 +49,7 @@
          view-clipboard-writer view-clipboard-reader view-clipboard-owner word-boundary
          view-delete-planner set-view-delete-planner! view-copy-filter view-paste-filter view-copied!
          set-view-clipboard-filters!
-         prose-line-spacing code-line-spacing
-         ;; for text-engine/document.rkt's extension list (the misspellings' field, spell-marks.rkt)
-         spell-marks-extension)
+         prose-line-spacing code-line-spacing)
 
 ;; ---- the shared document ----------------------------------------------------------------------
 
@@ -434,8 +431,8 @@
 ;; Paints state s on dc a page at a time, for Print and Export as PDF (G1): its rows wrapped at the
 ;; page's width less two margins, in font, as a view of the same kind draws them (decorated?: the
 ;; replace kinds, widgets and text styles; resource-dir: as the view's), in the current appearance's
-;; ink on no ground (paper is the ground), with no caret or selection, no Find's matches or
-;; misspellings (the screen's, not the document's), and no gutter (a fold's disclosure is a
+;; ink on no ground (paper is the ground), with no caret or selection, no marks of a kind that is not
+;; printed (Find's matches, misspellings: the screen's, not the document's), and no gutter (a fold's disclosure is a
 ;; control, not the document). Other marks print (a mark-style's wash, underline or strike: struck
 ;; text must not print plain), and a line-style's space and its label, the label in the margin.
 ;; Folded text prints as the view shows it, its chip. A row that does not fit below the last
@@ -477,7 +474,7 @@
        (define marks
          (if decorated?
              (mark-spans L r (or (row-next r) (text-length t))
-                         (filter (lambda (mk) (not (memq (caddr mk) '(match spelling)))) (visible-marks s L (list r)))
+                         (filter (lambda (mk) (printed-mark-spec? (caddr mk))) (visible-marks s L (list r)))
                          0 0)
              '()))
        ;; marks on whole pixels, as the screen draws them; the text smoothed
@@ -509,13 +506,13 @@
   (and (< from to) (< from r-end) (> to (row-start r))
        (cons (row-x-of L r (max from (row-start r)))
              (if (>= to r-end) (+ (row-x-of L r r-end) 6) (row-x-of L r to)))))
-;; Row r's marks, each with its style (mark-style.rkt's spec->mark-style): a mark whose spec is
-;; 'match (Find's) is 'match-current when the selection is exactly on it. An underline stops at
+;; Row r's marks, each with its style (mark-style.rkt's spec->mark-style): a mark of a kind drawn as
+;; current (current-mark-spec?, Find's matches) is 'match-current when the selection is exactly on it. An underline stops at
 ;; the row's last character: unlike a wash, it does not reach past a line break.
 (define (mark-spans L r r-end marks sf st)
   (for*/list ([m (in-list marks)]
               [style (in-value (let ([s (spec->mark-style (caddr m))])
-                                 (if (and (eq? s 'match) (= (car m) sf) (= (cadr m) st)) 'match-current s)))]
+                                 (if (and (= (car m) sf) (= (cadr m) st) (current-mark-spec? (caddr m))) 'match-current s)))]
               [sp (in-value (if (and (mark-style? style) (not (mark-style-background style)))
                                 (span L r r-end (car m) (min (cadr m) (row-text-end r r-end)))
                                 (span L r r-end (car m) (cadr m))))]
@@ -579,7 +576,7 @@
 ;; ---- the view ---------------------------------------------------------------------------------
 
 ;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, its caret's x
-;; or #f, and its marks: a (list x0 x1 style) for each `mark` decoration on it, style 'match,
+;; or #f, and its marks: a (list x0 x1 style) for each `mark` decoration on it, style
 ;; 'match-current or a mark-style (see mark-spans). Two equal specs draw the same pixels, which is
 ;; what lets a frame after an edit draw only the rows whose spec changed (a change to the marks
 ;; alone included). F0: h, the row's height; th, its text band's (the caret's, the selection's and
@@ -899,10 +896,10 @@
       (define c (caret))
       (define rows (visible-rows h))
       (define marks (visible-marks* L rows))
-      ;; the current match: the selection is exactly on one of Find's matches (as find-highlight.rkt
-      ;; tells it on a text%); it is drawn as that match, not as a selection. Only Find's: a word
-      ;; selected exactly on a misspelling (or an extension's mark) is still drawn selected.
-      (define current? (and (< sf st) (for/or ([m (in-list marks)]) (and (eq? (caddr m) 'match) (= (car m) sf) (= (cadr m) st)))))
+      ;; the current match: the selection is exactly on a mark of a kind drawn as current (Find's matches);
+      ;; it is drawn as that mark, not as a selection. Only such kinds: a word selected exactly on a
+      ;; misspelling (or an extension's mark) is still drawn selected.
+      (define current? (and (< sf st) (for/or ([m (in-list marks)]) (and (= (car m) sf) (= (cadr m) st) (current-mark-spec? (caddr m))))))
       (for/fold ([acc '()] [y (- pad-y top-px)] #:result (reverse acc)) ([r (in-list rows)])
         (define r-end (or (row-next r) (text-length (lay-text L))))
         (define sel (and (not current?) (span L r r-end sf st)))

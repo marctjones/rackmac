@@ -13,6 +13,7 @@
          "../rackmac/text-engine/md-engine-styles.rkt"
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/text-engine/mark-style.rkt" make-mark-style)
+         (only-in "../rackmac/text-engine/find-marks.rkt")   ; Find's 'match mark kind (not printed)
          "../rackmac-text/main.rkt")
 
 (define hidden (new frame% [label "f0b"]))

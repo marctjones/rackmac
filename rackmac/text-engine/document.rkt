@@ -13,7 +13,8 @@
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base (only-in racket/path path-only)
-         "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
+         "view.rkt" "layout.rkt" "ext-marks.rkt" "engine-extensions.rkt"
+         (only-in "mark-style.rkt" mark-kind-of mark-kind-ranges mark-kind-set-effect)
          (only-in "live-docs.rkt" set-live-doc-runner!)
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
@@ -47,10 +48,11 @@
 (define (message fmt . args) (apply engine-message fmt args))
 
 ;; A state with the extensions registered for plain text (engine-extensions.rkt): undo (typing within
-;; 500 ms joins a step), folds (the view draws them; none are made yet), Find's matches, spell check's
-;; misspellings and extensions' decorations. Nothing is listed here: each feature registers itself,
-;; and the requires above (find-marks.rkt, spell-marks.rkt, ext-marks.rkt, layout.rkt) are what make
-;; sure it has, before any state is made. A new feature's module is required here too. caret: where the
+;; 500 ms joins a step), folds (the view draws them; none are made yet), extensions' decorations, and
+;; whatever a feature registered (Find's matches, spell check's misspellings). Nothing is listed here: each
+;; feature registers itself, and is loaded by its own entry module (Find's by find-highlight.rkt, Spelling's
+;; by spell-engine.rkt) before any state it is wanted in is made; the core's (ext-marks.rkt, layout.rkt) are
+;; required above. caret: where the
 ;; selection starts (a backup restored, recovery.rkt), at most the text's length.
 ;; kind: 'plain-text, or 'markdown for a note in the engine (Settings > Experimental; Phase 4, F0):
 ;; plain text's extensions and Markdown's own (its Formatted styles, checkboxes, image previews).
@@ -353,23 +355,27 @@
         (error 'restore-text! "the document refused the backup: ~a" (edit-refusal)))
       (when view (send view show-caret!) (send view refresh)))
 
-;; Find's highlights (find-highlight.rkt's set-find-highlights! sends them here): the matches
-    ;; become `mark` decorations in the state's find-marks field, which the view draws and maps
-    ;; through each edit. Not an edit: no undo step, nothing modified, no 'text-changed. Inside an
-    ;; edit group the ranges are for the pending text, so they are set there and the group's
-    ;; transaction carries them out (below, end-group-now!).
-    (define/public (set-find-marks! ranges)
+;; A mark kind's marks set outright (mark-style.rkt's register-mark-kind!, with #:set-effect; Find's
+    ;; highlights: find-highlight.rkt sends its 'match ranges here): `mark` decorations in the kind's state
+    ;; field, which the view draws and maps through each edit. Not an edit: no undo step, nothing modified, no
+    ;; 'text-changed. Nothing for a kind not registered, or one this state has no field for. Inside an edit
+    ;; group the ranges are for the pending text, so they are set there and the group's transaction carries
+    ;; them out (below, end-group-now!).
+    (define/public (set-kind-marks! name ranges)
+      (define k (mark-kind-of name))
+      (define set (and k (mark-kind-set-effect k)))
       (cond
-        [(not (has-find-marks? (st))) (void)]
-        [pending (set! pending (apply-transaction pending (find-marks-transaction pending ranges)))
-                 (set! group-marks? #t)]
-        [else (doc-dispatch! sd (find-marks-transaction (st) ranges))]))
-    ;; The matches as the state holds them now, mapped through every edit since they were set.
-    (define/public (find-mark-ranges)
-      (if (has-find-marks? (st)) (state-find-mark-ranges (st)) '()))
-    (define (has-find-marks? s)
-      (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s find-marks-field) #t))
-    (define group-marks? #f)
+        [(not (and set (kind-ranges k (st)))) (void)]
+        [pending (set! pending (apply-transaction pending (make-transaction pending #:effects (list (set ranges)))))
+                 (unless (memq k group-mark-kinds) (set! group-mark-kinds (cons k group-mark-kinds)))]
+        [else (doc-dispatch! sd (make-transaction (st) #:effects (list (set ranges))))]))
+    ;; A kind's marks as the state holds them now, mapped through every edit since they were set; '() for
+    ;; a kind not registered or a state without its field.
+    (define/public (kind-mark-ranges name)
+      (define k (mark-kind-of name))
+      (or (and k (kind-ranges k (st))) '()))
+    (define (kind-ranges k s) (let ([f (mark-kind-ranges k)]) (and f (f s))))
+    (define group-mark-kinds '())       ; the mark kinds set inside the group
 
     ;; Extensions' decoration sets (ext-marks.rkt; rackmac/buffer-api.rkt's set-buffer-decorations!):
     ;; effects that change no text, so no undo step, nothing modified, no 'text-changed. Inside an
@@ -473,9 +479,11 @@
         (define cs (changes-compose* (editor-state-length start) (map car applied)))
         (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
         (define sel (editor-state-selection end))
-        ;; matches set inside the group are for its end's text: the transaction sets them again
-        (define marks (and group-marks? (has-find-marks? end) (state-find-mark-ranges end)))
-        (set! group-marks? #f)
+        ;; marks set inside the group (Find's matches) are for its end's text: the transaction sets them again
+        (define marks (for*/list ([k (in-list (reverse group-mark-kinds))]
+                                  [r (in-value (kind-ranges k end))] #:when r)
+                        ((mark-kind-set-effect k) r)))
+        (set! group-mark-kinds '())
         (define ext (and group-ext-marks? (ext-marks-carry end)))   ; extensions' sets made inside it
         (set! group-ext-marks? #f)
         ;; fields set inside it, at their end values (one unregistered since is left out)
@@ -485,7 +493,7 @@
                       #:unless (exn? v))
             (set-field-effect f v)))
         (set! group-fields '())
-        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext) (null? fields))
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (null? marks) (not ext) (null? fields))
           (define f (flush start applied cs #f))
           (define outer flushing)                    ; a group ended by what another group's commit ran
           (set! flushing f) (set! guard-why #f)
@@ -494,7 +502,7 @@
             (dynamic-wind void
                           (lambda ()
                             (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
-                                                                #:effects (append (if marks (list (effect find-marks-effect marks)) '())
+                                                                #:effects (append marks
                                                                                   (if ext (list ext) '())
                                                                                   fields)
                                                                 #:annotations (list (cons user-event-annotation 'input)))))
