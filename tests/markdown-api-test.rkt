@@ -20,7 +20,7 @@
          (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of)
          (prefix-in md: "../rackmac/markdown-api.rkt")
          (only-in "../tools/api-backlog.rkt" uses-of use-nominal use-name feature-modules)
-         (only-in "../tools/layers.rkt" public-module?))
+         (only-in "../tools/layers.rkt" public-module? door-fronted-module? door-fronted-modules))
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
@@ -33,7 +33,7 @@
 
 ;; The sources a Markdown feature takes the library from, as BACKLOG names them (repo-relative paths).
 (define sources '("rackmac/markdown-lib.rkt" "rackmac/md-links.rkt" "rackmac/md-doc.rkt" "rackmac/md-heading-state.rkt"
-                  "rackmac-markdown/main.rkt"))
+                  "rackmac-markdown/main.rkt" "rackmac/md-outline.rkt" "rackmac/md-table-model.rkt"))
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
@@ -147,6 +147,65 @@
   (define e (md:front-matter-field-edit note "matter" "Acme: merger"))
   (check-equal? (md:front-matter-field (md:apply-edits note (list e)) "matter") "Acme: merger"))
 
+;; ---- 2b. the heading outline and the table model, re-exported with contracts ------------------------------------
+(define outline-note "# One\n\ntext\n\n## Two\n\n## Three\n\n# Four\n")
+(define outline-doc (md:parse-document outline-note #:extensions md:all-extensions))
+(test-case "the heading outline: headings, subtree ends and siblings"
+  (define o (md:document-outline outline-doc))
+  (check-equal? (map md:outline-heading-level o) '(1 2 2 1))
+  (check-true (andmap md:outline-heading? o))
+  (check-equal? (md:outline-heading-start (car o)) 0)
+  (define two (cadr o))
+  (check-eq? (md:next-sibling o two) (caddr o))
+  (check-false (md:previous-sibling o two) "the first child has no previous sibling")
+  (check-equal? (md:heading-subtree-end o (car o) (string-length outline-note)) (md:outline-heading-start (cadddr o)))
+  (check-equal? (md:heading-subtree-end o (cadddr o) (string-length outline-note)) (string-length outline-note))
+  (check-exn exn:fail:contract? (lambda () (md:document-outline "# not a document")) "the contract names the argument")
+  (check-exn exn:fail:contract? (lambda () (md:heading-subtree-end o two -1))))
+
+(define table-note "Intro\n\n| Name | Qty |\n| --- | ---: |\n| bolts | 10 |\n| nuts | 9 |\n")
+(define table-doc (md:parse-document table-note #:extensions md:all-extensions))
+(test-case "the pipe-table model: find the table, read its cells, render and edit them"
+  (check-false (md:table-at-caret table-doc 1) "outside a table")
+  (define at (md:table-at-caret table-doc 40))   ; inside the first data row ("| bolts | 10 |" starts at 37)
+  (check-true (md:table-at? at))
+  (check-true (md:table? (md:table-at-t at)))
+  (check-equal? (md:table-at-row at) 0)
+  (define header (md:extract-header (md:table-at-t at) table-note))
+  (define rows (md:extract-rows (md:table-at-t at) table-note))
+  (check-equal? header '("Name" "Qty"))
+  (check-equal? rows '(("bolts" "10") ("nuts" "9")))
+  (define-values (text hs rs) (md:render-table header rows '(left right)))
+  (check-true (string-contains? text "| bolts"))
+  (define-values (h2 r2 a2 row2 col2) (md:insert-row-below header rows '(left right) 0 1))
+  (check-equal? (length r2) 3)
+  (check-true (md:row-blank? (cadr r2)))
+  (check-equal? (list row2 col2) '(1 1))
+  (define-values (h3 r3 a3 row3 col3) (md:delete-column header rows '(left right) 0 1))
+  (check-equal? (list h3 r3) (list '("Name") '(("bolts") ("nuts"))))
+  (define-values (h4 r4 a4 row4 col4) (md:sort-by-column header rows '(left right) 0 1))
+  (check-equal? r4 '(("nuts" "9") ("bolts" "10")) "digit runs sort by value")
+  (check-equal? (md:blank-row 3) '("" "" ""))
+  (check-equal? (md:list-insert '(a c) 1 'b) '(a b c))
+  (define-values (tr tc grow?) (md:tab-target 2 2 0 1 1))
+  (check-equal? (list tr tc grow?) '(1 0 #f) "Tab from the last cell of a row goes to the next row's first")
+  (define-values (gr gc grow2?) (md:tab-target 2 2 1 1 1))
+  (check-equal? (list gr gc grow2?) '(2 0 #t) "Tab past the very last cell asks for a new row")
+  (check-true (md:column-ascending? '(("a" "1") ("b" "2")) 1))
+  (check-exn exn:fail:contract? (lambda () (md:insert-row-below "header" rows '(left right) 0 1)))
+  (check-exn exn:fail:contract? (lambda () (md:table-at-caret table-doc -1))))
+
+(test-case "the two modules stay out of the extension's reach by their own path: the door is markdown-api alone"
+  ;; the layer table keeps them non-public (the layer lint must not call them requirable) and the backlog tool's
+  ;; R1 skips them, because markdown-api requires them (the list is held to that here)
+  (define text (file->string api-file))
+  (for ([rel (in-list door-fronted-modules)])
+    (check-false (public-module? rel) rel)
+    (check-true (door-fronted-module? rel) rel)
+    (check-true (string-contains? text (string-append "\"" (cadr (regexp-match #rx"rackmac/(.*)$" rel)) "\""))
+                (format "markdown-api.rkt requires ~a" rel))
+    (check-false (member rel (feature-modules)) (format "~a is no feature module any more" rel))))
+
 ;; ---- 3. no clash with rackmac/api ------------------------------------------------------------------------------
 (test-case "a module that requires rackmac/api and rackmac/markdown-api compiles: no name is in both"
   (define api (path->string (build-path root "rackmac" "api.rkt")))
@@ -211,6 +270,11 @@
   (clean!)
   (write-init! "#lang racket/base\n(require (file \"" (path->string (build-path root "rackmac" "md-doc.rkt")) "\"))\n")
   (check-regexp-match #rx"private core module md-doc.rkt" (reload!) "the pieces the module re-exports are private too")
+  (clean!)
+  (for ([m (in-list '("md-outline.rkt" "md-table-model.rkt"))])
+    (write-init! "#lang racket/base\n(require (file \"" (path->string (build-path root "rackmac" m)) "\"))\n")
+    (check-regexp-match (regexp (string-append "private core module " (regexp-quote m))) (reload!)
+                        "re-exported by the door, still refused by their own path"))
   (clean!) (void (reload!)))
 
 (test-case "rackmac-markdown/ is refused from an extension, and the message names the door"

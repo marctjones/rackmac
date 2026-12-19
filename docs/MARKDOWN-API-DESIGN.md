@@ -144,8 +144,7 @@ which is why §6's shared-instance point matters.
   If you want uniform contracts anyway, the choice is `(-> any/c any/c)`-style on each accessor (`any/c` domain,
   result kept to `nat?` or `any/c`) and the numbers above are the price; the test rule then has no struct case.
 - **How CONTRACT-LIST counts it.** `tests/api-contract-lint-test.rkt` reads `rackmac/api` only. It gains a second
-  target group, the **public library modules**: `rackmac/markdown-api` and, if you take §5, `rackmac/md-outline` and
-  `rackmac/md-table-model`, sorted by the same compiled-module method, with this rule and **no name list**: every
+  target group, the **public library modules**: `rackmac/markdown-api` (which carries `md-outline` and `md-table-model` too, §5), sorted by the same compiled-module method, with this rule and **no name list**: every
   export must be (a) under a contract (the `contract-out/` defining name), (b) a macro (none expected), (c) a
   struct accessor or predicate, **checked on the instantiated value** with `struct-accessor-procedure?` /
   `struct-predicate-procedure?` (these modules are GUI-free; instantiating them starts no GUI), or (d) one of the
@@ -163,23 +162,26 @@ An extension file may require only public modules, and a built-in extension may 
 `md-tables` moves into `ext/` (MD-2) it can reach its model only if the model is public; `md-outline` likewise for
 an outline extension.
 
-- **Proposal:** `tools/layers.rkt`'s `public-module?` lists all three (`markdown-api.rkt`, `md-outline.rkt`,
-  `md-table-model.rkt`). `tools/api-backlog.rkt`'s `r1-module?` and `feature-modules` already skip
-  `public-module?`, so BACKLOG stops counting them with no change to the tool (I will check by re-running it).
-  **R1: 53 → 51** (Markdown family 18 → 16), and 18 identifiers leave the "family" backlog. `eval.rkt`'s public
-  list gets the same two names (a three-name list beside `api.rkt` and `lang/`).
-- **What it costs, outside my Owns, so I ask:** both modules must obey the new rule (§4), so each gets
-  `contract-out` on its functions: `md-outline.rkt` has 4 functions, `md-table-model.rkt` about 16 and the `table-at` struct, none hot (they run
-  per command, not per parse). That is a change to those two files' `provide` lines and nothing else. They are not
-  in REGIONS' list (REGIONS has `md-lists.rkt` and `md-tables.rkt`; `md-tables` takes from the model and does not
-  change). Say yes and I do it, or leave them out and R1 stays 53 (MD-2 then carries them).
+- **Decided (the lead, 2026-12-19; as built):** the two modules reach an extension **through `markdown-api.rkt`**, which
+  re-exports them, and the contracts are on **markdown-api's `provide`**, not in `md-outline.rkt` and
+  `md-table-model.rkt` (so `md-tables.rkt`'s own calls stay uncontracted and neither file is touched). Struct readers and
+  predicates (`outline-heading-*`, `table-at-t`/`-row`/`-col`) are bare under rule S; the constructors are left out;
+  every function is under a contract (`document-outline`, `heading-subtree-end`, the two sibling lookups, `table-at-caret`,
+  `extract-header`, `extract-rows`, `render-table`, `tab-target`, the row and column edits, `sort-by-column`). No name
+  clashes with the node vocabulary or `rackmac/api` (the §7 test 4 builds a module that requires both).
+- **The door stays one.** `eval.rkt` still refuses `md-outline.rkt` and `md-table-model.rkt` by their own paths ("private core
+  module"); `markdown-api.rkt` is the only name. So they are **not** in `public-module?` (the layer lint would then call
+  them requirable while the loader says no). Instead `tools/layers.rkt` has a two-name list, `door-fronted-modules`, and
+  `tools/api-backlog.rkt`'s `r1-module?` skips it (one `not` line). `tests/markdown-api-test.rkt` holds the list to
+  markdown-api's requires and checks that both are not `public-module?`, not features and refused by path.
+  **R1: 53 → 51** (`racket tools/api-backlog.rkt`).
 - Name clashes with `rackmac/api` and with each other are checked mechanically (§7 test 4), as for `markdown-api`.
 
 ## 6. `eval.rkt`: more than one line, and the only door
 
-1. **The boundary rule.** `private-core-module?` also excludes the public library modules (`markdown-api.rkt`, and
-   per §5 `md-outline.rkt`, `md-table-model.rkt`). In the bundle their embedded names are
-   `#%embedded:rackmac/<name>:`, which `core-name` already maps.
+1. **The boundary rule.** `private-core-module?` also excludes the public library modules (`markdown-api.rkt` only: §5's two modules stay
+   private and are reached through it). In the bundle its embedded name is
+   `#%embedded:rackmac/markdown-api:`, which `core-name` already maps.
 2. **A shared instance.** An extension namespace is built by attaching the app's instances of a fixed list of modules
    (`make-editor-namespace`). A module the list does not attach is loaded **again** in the extension's namespace.
    (Correction after building it: `api.rkt`'s own closure already attaches `ast.rkt`, `markdown-lib`, `md-links` and
@@ -234,7 +236,7 @@ an outline extension.
    file under `rackmac-markdown/` is refused; `core-name` of the bundle name `#%embedded:rackmac-markdown/main:` is
    refused with the prefix parameter set (a checkout cannot build the bundle).
 6. CONTRACT-LIST: the library-modules group, as §4. The layer lint: `ext/matters.rkt` is clean, R2 stays 15.
-   `racket tools/api-backlog.rkt` after the piece: R1 (51 with §5, else 53).
+   `racket tools/api-backlog.rkt` after the piece: R1 51.
 
 ## 8. What I need from you
 
@@ -256,7 +258,7 @@ an outline extension.
 The lead agreed the note (PLAN §10, "Wave 7's briefs"): bare struct accessors and predicates under the rule of §4;
 the attached and refused lists as data; the front-matter functions in `rackmac-markdown/edits.rkt` and exported
 from `main.rkt` under `contract-out` (so `markdown-api.rkt` only re-exports); `md-outline` and `md-table-model` not
-made public here (MD-2's brief decides, so R1 stays 53); `document-with-children`, `document->html` and
+re-exported through `markdown-api.rkt` with the contracts on its provide, and listed as `door-fronted-modules` so R1 stops counting them (53 → 51; the lead's second answer on point 3); `document-with-children`, `document->html` and
 `document->markdown` are open asks in `EXTENSION-API-BACKLOG.md`; the README paragraph is in. The As-built note is in
-the plan's MD-LIB row. The module has 140 exports: 32 under a contract, 105 struct accessors and predicates, 3
+the plan's MD-LIB row. The module has 168 exports: 52 under a contract, 113 struct accessors and predicates, 3
 extension-set values, 0 other (`racket tests/api-contract-lint-test.rkt` prints them on their own line; R3 stays 58).

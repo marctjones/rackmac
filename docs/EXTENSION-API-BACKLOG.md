@@ -21,7 +21,7 @@ when compiled. It exits 1, and says so in the header, if a module would not expa
 **R1 = 52** feature modules outside `ext/` (the plan's R1 patterns: `md-*`, `docling-*`, `docx-*`, `lang-*`,
 `text-engine/md-engine-*`; no module in `ext/` and no public module `lang/*`): Markdown **17**, Docling 18, Word 8,
 Languages 9. The plan's target for Markdown is 0. 9 of the 52 are GUI-free modules headed "Pure (no GUI)" (`md-outline`,
-`md-table-model`, the `docling/` model); MD-LIB makes the Markdown ones public and they then stop counting.
+`md-table-model`, the `docling/` model); MD-LIB makes the Markdown ones public through `markdown-api` and they stop counting (two fewer in R1).
 
 **60** feature modules outside `ext/` in all: R1's 52 and 8 more that LINT's table calls file formats (`doc-style`,
 `table-codec`, `table-document`, `table-view`, and the engine's `code-*` and `csv-structure`). 53 of the 60 take at
@@ -110,8 +110,7 @@ and for the other Markdown feature modules). Open asks it leaves, for the pieces
   exported yet.
 - **`heading-keywords`** (the library's parameter) and `selection-range` (`md-doc.rkt`, an alias of `buffer-selection`) stay out: `sync-heading-keywords!`
   owns the first and `rackmac/api` has the second. A feature that wants either says so here.
-- **`md-outline.rkt` and `md-table-model.rkt`** ("Pure (no GUI)", counted in R1) are not made public by this piece; MD-2's brief decides, and they
-  stop counting in R1 when they are (`tools/layers.rkt`'s `public-module?`, `eval.rkt`'s `public-core-modules`, and `contract-out` in their files).
+- **`md-outline.rkt` and `md-table-model.rkt`** ("Pure (no GUI)", counted in R1) are public **through `markdown-api.rkt`**, which re-exports them with the contracts on its own provide; their files are untouched and `eval.rkt` still refuses them by their own paths. `tools/layers.rkt`'s `door-fronted-modules` lists them and `r1-module?` skips them: **R1 two fewer (53 → 51 in this tree)**. MD-2's `md-tables` needs only `rackmac/markdown-api` for its model.
 - **`rackmac-text/`** is TEXT-API's twin: `eval.rkt` has the two lists (`attached-core-modules`, `refused-libraries`) ready for one entry each.
 
 ## How it reads, and what it does not see

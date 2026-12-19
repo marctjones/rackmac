@@ -49,10 +49,12 @@
 (define r1-rx
   #rx"^rackmac/(text-engine/)?(md-|docling|docx-|lang-)[^/]*([.]rkt|/.*)?$")
 
-;; Not under ext/, not a public module (lang/*), not a library: the modules R1 counts if they match.
+;; Not under ext/, not a public module (lang/*, markdown-api), not a module a public one re-exports
+;; (tools/layers.rkt's `door-fronted-modules`), not a library: the modules R1 counts if they match.
 (define (r1-module? rel)
   (and (regexp-match? r1-rx rel)
        (not (public-module? rel))
+       (not (door-fronted-module? rel))
        (not (eq? (layer-of rel) 'ext))
        (not (memq (layer-of rel) '(text libs)))))
 

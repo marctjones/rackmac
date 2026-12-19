@@ -31,9 +31,27 @@
          (only-in "md-doc.rkt" current-md-document apply-md-edits!)
          (only-in "md-heading-state.rkt" cycle-heading-keyword-edits heading-line-at?
                   heading-keyword-style-role sync-heading-keywords!)
-         (only-in "md-links.rkt" link-target-at resolve-link))
+         (only-in "md-links.rkt" link-target-at resolve-link)
+         ;; the two pure modules the door re-exports as they are (docs/MARKDOWN-API-DESIGN.md §5): their own files
+         ;; stay uncontracted, so md-tables.rkt's calls cost what they cost; the contracts are on this provide
+         (only-in "md-outline.rkt" outline-heading? outline-heading-level outline-heading-start outline-heading-end
+                  document-outline previous-sibling next-sibling heading-subtree-end)
+         (only-in "md-table-model.rkt" table-at? table-at-t table-at-row table-at-col table-at-caret
+                  extract-header extract-rows render-table tab-target row-blank? list-insert blank-row
+                  insert-row-above insert-row-below delete-row insert-column-left insert-column-right
+                  delete-column column-ascending? sort-by-column))
 
 (define nat exact-nonnegative-integer?)
+
+;; a pipe table as lists of cell strings (md-table-model.rkt): the header, the rows, the column alignments, and
+;; where the caret is: a row ('header, 'delimiter, or a 0-based data row) and a column
+(define cells/c (listof string?))
+(define rows/c (listof cells/c))
+(define aligns/c (listof (or/c 'left 'right 'center #f)))
+(define row/c (or/c 'header 'delimiter nat))
+;; what an edit command gives back: the three lists, then the caret's row and column
+(define table-op/c
+  (-> cells/c rows/c aligns/c row/c nat (values cells/c rows/c aligns/c row/c nat)))
 
 ;; the two constructors, under contracts: an extension builds edits (heading keywords, its own format commands)
 ;; and cuts style runs (a view that splits a run at a table cell)
@@ -81,6 +99,10 @@
  list-enter-edits indent-list-edits outdent-list-edits toggle-task-edits set-task-edits
  ;; ---- front matter, on text (rackmac-markdown/edits.rkt) ------------------------------------------------------
  front-matter-field front-matter-field-edit
+ ;; ---- the heading outline and the pipe-table model (md-outline.rkt, md-table-model.rkt) ----------------------
+ ;; the two structs' readers and predicates (the constructors stay in their files) are bare like the nodes
+ outline-heading? outline-heading-level outline-heading-start outline-heading-end
+ table-at? table-at-t table-at-row table-at-col
  (contract-out
   ;; the wrappers above
   [edit (-> nat nat string? edit?)]
@@ -97,4 +119,27 @@
   [sync-heading-keywords! (-> any)]
   ;; links (md-links.rkt): the link under a position as written, and where a target points for a note at a path
   [link-target-at (-> document? nat (or/c string? #f))]
-  [resolve-link (-> string? (or/c path-string? #f) (values symbol? (or/c string? path?)))]))
+  [resolve-link (-> string? (or/c path-string? #f) (values symbol? (or/c string? path?)))]
+  ;; the heading outline (md-outline.rkt): the top-level headings, and the subtree and sibling lookups on them
+  [document-outline (-> document? (listof outline-heading?))]
+  [heading-subtree-end (-> (listof outline-heading?) outline-heading? nat nat)]
+  [next-sibling (-> (listof outline-heading?) outline-heading? (or/c outline-heading? #f))]
+  [previous-sibling (-> (listof outline-heading?) outline-heading? (or/c outline-heading? #f))]
+  ;; the pipe-table model (md-table-model.rkt): find the table at a position, read its cells, render it back,
+  ;; and the row, column and sort operations on the three lists
+  [table-at-caret (-> document? nat (or/c table-at? #f))]
+  [extract-header (-> table? string? cells/c)]
+  [extract-rows (-> table? string? rows/c)]
+  [render-table (-> cells/c rows/c aligns/c (values string? any/c any/c))]
+  [tab-target (-> nat nat row/c nat exact-integer? (values row/c nat boolean?))]
+  [row-blank? (-> cells/c boolean?)]
+  [list-insert (-> list? nat any/c list?)]
+  [blank-row (-> nat cells/c)]
+  [insert-row-above table-op/c]
+  [insert-row-below table-op/c]
+  [delete-row table-op/c]
+  [insert-column-left table-op/c]
+  [insert-column-right table-op/c]
+  [delete-column table-op/c]
+  [sort-by-column table-op/c]
+  [column-ascending? (-> rows/c nat boolean?)]))
