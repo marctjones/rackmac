@@ -53,7 +53,9 @@
 ;; being below the editor, does not require.
 (define command-site-label (make-parameter (lambda (name) #f)))
 
-;; item: (list title shortcut name search-fields category), per commands.rkt's palette-items.
+(define (item-applies? it) (or (< (length it) 6) (list-ref it 5)))   ; a sixth field #f = does not apply here
+
+;; item: (list title shortcut name search-fields category applies?), per commands.rkt's palette-items.
 ;; Footer = the key hint first, then the command's help text and where it was defined: the footer is
 ;; one line that shortens with "…" at the dialog's width, so what must stay readable comes first.
 (define (command-footer it q)
@@ -63,7 +65,7 @@
      (define c (find-command (caddr it)))
      (define site ((command-site-label) (caddr it)))
      (define asks (if c (command-asks-for c) ""))
-     (string-append hint "   " (if c (command-help c) "")
+     (string-append hint "   " (if (item-applies? it) "" "Does not apply here.   ") (if c (command-help c) "")
                     (if (string=? asks "") "" (format "   Asks for: ~a." asks))
                     (if site (format "   Defined in ~a." site) ""))]))
 
@@ -79,7 +81,7 @@
      (define first
        (make-stage #:items items #:columns command-palette-columns
                    #:cells (lambda (it) (list (list-ref it 4) (cadr it)))   ; Category, then Shortcut
-                   #:footer command-footer
+                   #:footer command-footer #:dim? (lambda (it) (not (item-applies? it)))
                    #:no-match (lambda (q) (format "No commands match '~a'" q))))
      (define asking #f)                      ; the chosen command's specs still to ask, once chosen
      (define chosen #f)
@@ -103,7 +105,7 @@
                      #:cells (lambda (it) (list (list-ref it 4) (cadr it)))   ; Category, then Shortcut
                      #:style (palette-dialog-style)
                      #:placement frame-placement
-                     #:footer command-footer
+                     #:footer command-footer #:dim? (lambda (it) (not (item-applies? it)))
                      #:no-match (lambda (q) (format "No commands match '~a'" q))))
      (if ask? (and v (list v)) v)]))
 

@@ -55,7 +55,7 @@
 ;; after the first.
 ;; depths: each row's depth (indent of its first column), or #f. all?: every row drawn selected.
 (define (draw-list g0 w h items top selection hover st #:empty [empty #f] #:columns [columns #f] #:fixed [fixed '()]
-                   #:depths [depths #f] #:all? [all? #f])
+                   #:depths [depths #f] #:all? [all? #f] #:dimmed [dimmed #f])
   (define g (->gfx g0))
   (gfx-set-smoothing! g 'aligned)
   (define on? (cstate-enabled? st))
@@ -89,7 +89,8 @@
       (define in (if (= k 0) indent 0))
       (define t (fit-text g (cell row k) (max 0 (- (cadr c) in))))
       (define-values (tw th) (text-size g t))
-      (draw-text! g t (+ (car c) in) (floor (+ y (/ (- rh th) 2))) control-font (text-ink st))))
+      (draw-text! g t (+ (car c) in) (floor (+ y (/ (- rh th) 2))) control-font
+                  (if (and dimmed (< i (length dimmed)) (list-ref dimmed i)) (ink 'text-disabled) (text-ink st)))))
   (when (and empty (zero? n))
     (define-values (tw th) (text-size g empty))
     (draw-text! g (fit-text g empty (- w (* 2 list-inset))) list-inset (+ rows-top (/ (- rh th) 2))
@@ -114,6 +115,7 @@
           [stretchable-width #t] [stretchable-height #t])
     (define items (map ->row choices))
     (define depths #f)                  ; each row's depth, or #f (no indents)
+    (define dimmed #f)                  ; per row, #t = drawn in the disabled ink (a command that does not apply), or #f
     (define all? #f)                    ; Select All: every row drawn selected
     (define sel selection)
     (define empty-text empty)
@@ -135,6 +137,8 @@
     (define/public (select-all!) (unless (null? items) (set! all? #t) (refresh)))
     (define/public (all-selected?) all?)
     (define/public (get-empty) empty-text)
+    (define/public (set-dimmed! flags) (set! dimmed flags) (refresh))
+    (define/public (dimmed-row? i) (and dimmed (< i (length dimmed)) (list-ref dimmed i) #t))
     (define/public (get-depth i) (if depths (list-ref depths i) 0))
     (define/public (get-number) (length items))
     ;; The first column's text, as list-box%'s get-string; get-row has every column's.
@@ -146,6 +150,7 @@
     (define/public (set choices [ds #f])
       (set! items (map ->row choices))
       (set! depths ds)
+      (set! dimmed #f)
       (set! all? #f)
       (set! sel (and sel (< sel (length items)) sel))
       (set! hover-row #f)
@@ -207,7 +212,7 @@
     (define/override (on-size w h) (reveal!) (refresh))
     (define/override (draw-control g w h st)
       (draw-list g w h items top sel hover-row st #:empty empty-text #:columns column-labels #:fixed fixed-widths
-                 #:depths depths #:all? all?))))
+                 #:depths depths #:all? all? #:dimmed dimmed))))
 
 ;; ---- the tabs -----------------------------------------------------------------------------------
 

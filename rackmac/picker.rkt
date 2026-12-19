@@ -63,7 +63,7 @@
 ;; new-row: #f or (query -> label): a last row offering the typed text itself (ask-choice #:allow-new?).
 ;; empty: what the list says when it has no rows at all (a text or number stage).
 ;; external: #f or a thunk run with the dialog hidden, returning the value or #f to cancel.
-(struct stage (label items columns cells initial footer no-match rank typed new-row empty external))
+(struct stage (label items columns cells initial footer no-match rank typed new-row empty external dim?))
 
 (define (make-stage #:label [label #f] #:items [items '()]
                     #:detail-heading [detail-heading ""]
@@ -71,8 +71,9 @@
                     #:cells [cells (lambda (it) (list (cadr it)))]
                     #:initial [initial ""] #:footer [footer #f] #:no-match [no-match #f]
                     #:rank [rank default-rank] #:typed [typed #f] #:new-row [new-row #f]
-                    #:empty [empty #f] #:external [external #f])
-  (stage label items columns cells initial footer no-match rank typed new-row empty external))
+                    #:empty [empty #f] #:external [external #f]
+                    #:dim? [dim? #f])         ; item -> #t when its row is drawn in the disabled ink
+  (stage label items columns cells initial footer no-match rank typed new-row empty external dim?))
 
 (define typed-marker (string->uninterned-symbol "typed"))
 (define (typed-row? it) (eq? (caddr it) typed-marker))
@@ -91,7 +92,8 @@
               ;; query items -> items, best first: the default is plain best-field fuzzy
               ;; matching; lib-quick-open (#290) supplies one that ranks a title match over a
               ;; path-only match, which no single per-field score can express.
-              #:rank [rank default-rank])
+              #:rank [rank default-rank]
+              #:dim? [dim? #f])                    ; item -> #t draws the row in the disabled ink
   (cond
     [(list? (current-answers))
      ;; A test answering for the person: the answer is an item's value, or #f for Escape.
@@ -102,7 +104,7 @@
     [else
      (define r (pick-stages prompt
                             (make-stage #:items items #:columns columns #:cells cells #:initial initial
-                                        #:footer footer #:no-match no-match #:rank rank)
+                                        #:footer footer #:no-match no-match #:rank rank #:dim? dim?)
                             (lambda (v) #f)
                             #:width width #:height height #:style extra-style #:placement placement))
      (and r (car r))]))
@@ -155,6 +157,8 @@
       [else
        (send lb set (for/list ([it (in-list shown)])
                       (if (typed-row? it) (list (car it)) (cons (car it) ((stage-cells st) it)))))
+       (when (stage-dim? st)
+         (send lb set-dimmed! (for/list ([it (in-list shown)]) (and (not (typed-row? it)) ((stage-dim? st) it) #t))))
        (send lb set-selection (and (pair? shown) 0))])
     (update-footer!))
 
