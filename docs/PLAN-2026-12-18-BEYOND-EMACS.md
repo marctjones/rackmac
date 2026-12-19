@@ -634,6 +634,21 @@ briefs go in §10 as each design note is answered.
   disable); #591 into MD-3. #584 looks fixed by `fcd6dac` and is still open (INVENTORY checks). #406 removes the
   `current-buffer` spelling, against §7's "names stay": put to the owner before CONTRACTS carries it.
 - **Live-check list (wave 7–8):** none yet.
+- **Status (waves 7–9 lead, successor of `local_ded035c3…`, 2026-12-19 08:05):**
+  - **Merged:** MD-LIB (`ee6fa29`, trial `f7ab39b`, 207 of 207; R1 53 → 51); REGIONS (`5f43ed6`, train `b67c875` =
+    CONTEXT then REGIONS, 210 of 210; closes #571, #435). R2 15, R3 58, R4 12.
+  - **Built, in the next train** (with `--jobs 3`, SWEEP-FAST's proof): TEXT-API (`3d0bd36`; `rackmac/text-api`, 85
+    names, three hot readers bare by name; `text-engine/note-view.rkt` holds Formatted/Source), SWEEP-FAST +
+    KEYSTROKE-AB (`13b504e`; baseline in `docs/pieces/KEYSTROKE-AB.md`), FIX-FM (a note starting with an unclosed
+    `---` could not show Formatted; running). SEND-SURVEY done (§4 wave 9).
+  - **Running:** VIEW-API-A (`local_e83e52d0…`, note `0290099` answered: six questions, §8), cut from `b67c875`;
+    wave 6's batch 2 sweeps its train `0e93076` on top of REGIONS.
+  - **Prompts ready, in order:** SERVICES (after TEXT-API, may cut from `3d0bd36`), EXT-LOADER (after SERVICES),
+    MD-1 (cut from VIEW-API-A; one train with it), CURSORS (after VIEW-API-A). Briefs still to write: VIEW-API-B,
+    STYLE-WORDS, MD-3a/b/c, MD-2 with ENGINE-LANGUAGE-lite, then wave 9's (hard-parts §3.6, §3.7).
+  - **Live-check list (wave 7):** Tab and Shift+Tab in and out of lists, and F4 after them (in a list, a table, a
+    code tab); Command-click a link; hover over links and fold triangles; Indent/Outdent List Item dimmed outside a
+    list; Matters reading and setting `matter:`; a key pressed in one note with focus moved to another.
 
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`, ARGS-SWEEP batch 2's on `da839df`)
 
