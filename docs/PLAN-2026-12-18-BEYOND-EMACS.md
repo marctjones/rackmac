@@ -383,9 +383,13 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      wording is the owner's to change.
    - **Correction:** the lead's addition to point 8 said a nested call is "not recent". It is recent today
      (`note-recent!` runs in every `run-command*`); WRAP kept that, and §10 says so.
-   - **Next:** Repeat, then CONTEXT (both own `command.rkt`); ARGS-SWEEP batch 1 beside them (no shared file);
-     batch 2 after WRAP, now possible.
-   - **Order from here:** WRAP, then Repeat, then CONTEXT, one after another (all own `command.rkt`).
+   - **Next:** Repeat and CONTEXT; ARGS-SWEEP batch 1 beside them (no shared file); batch 2 after WRAP, now
+     possible.
+   - **Order from here:** Repeat's brief (§10, on `6ac2768`; prompt `wave6-repeat-prompt.md`) keeps it in
+     `record-actions.rkt` and leaves `command.rkt` alone, so CONTEXT may run beside it. The second of the two to
+     merge sweeps `repeat-test` stacked on the first: Repeat's hooks read the current document, which CONTEXT
+     changes during a command. Repeat's reading of "last" is the lead's, not the owner's words: the last command
+     that changed the document, since motions are commands; Windows `Ctrl-y` stays Redo.
    - **ARGS-SWEEP in two batches** (the owner said to run batch 1 beside WRAP, 2026-12-18). R4's 17 are 5 in
      `commands.rkt` (`quick-open`, `set-line-endings`, `find`, `goto-line`, `set-language`) and 12 in nine other
      files. WRAP edits three places in `commands.rkt`, so **batch 1** is the 10 of those 12 that need nothing new
@@ -399,7 +403,7 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      and conflict at merge; `resolve-rows.py` in the notes folder resolves a diff3 conflict by keeping each side's
      own row.
 
-## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`)
+## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`)
 
 **For every piece.** File names and line numbers here are as of `ce131c9`, before U and R (MOVE's re-checked on `bfa17ca`, after both: its seven files, its two callbacks, `api.rkt`'s require and its 13 lint entries are as written). Re-read every file
 named after R merges, and grep, never trust a count below. Start from `main` in your own worktree. Read §1, your row
@@ -744,3 +748,83 @@ Owner's standing rules that touch these pieces:
     - R2 stays 15 and R3 stays 58;
     - the As-built note in ARGS-SWEEP's row of §4 lists what was converted, what stays and why, and batch 2's list
       with the option each needs.
+- **Repeat (S, Opus; after WRAP; outside this plan's count, §6 question 6; written 2026-12-18 by wave 6's lead on
+  `6ac2768`).** Edit > Repeat (F4, and ⌘Y on the Mac) runs the last command that changed the document again, with
+  the values it was given, and asks nothing.
+  - **Read first:**
+    - `command.rkt`: `note-recent!` and `last-command-run` (a step's shape, set for every `run-command*`, nested
+      ones too, so the outer command is last), `run-command*`'s order (asking, `before-command`, the body under
+      `inside-command?`, `note-recent!`, `after-command`), and the cancel path, which runs `after-command` with no
+      `note-recent!`.
+    - `record-actions.rkt` whole: the step shapes, `replay-step!` (asks nothing, re-reads the selection), the
+      `excluded` list and how the recorder declines a command so the commands it runs are recorded instead.
+    - `input.rkt`'s `dispatch-key-event`: a key runs its command only when `command-enabled?` (#398); Shift runs a
+      motion under `extending-selection?`; a key bound to nothing is typed by the view, not by a command.
+    - `document.rkt`'s required methods: `edit-version` "changes with every edit", on every kind of document.
+    - `commands.rkt`'s Undo and Redo (Edit, menu orders 10 and 11; Redo is `Ctrl-y` on Windows) and the motions
+      Word Right, Line Start and Line End, which are commands.
+    - `docs/COMMAND-ARGS-DESIGN.md` §6 (what a step stores).
+  - **The lead's reading, for you to confirm or change before code.** The owner's answer to question 6 says "run
+    the last command again with the same arguments". The lead reads "last" as "last that changed the document",
+    because motions are commands here: Bold, then Shift-Option-Right to select the next phrase, then F4 must give
+    Bold, not a longer selection. Send the lead a short reply on these points and wait for the answer:
+    1. **What counts.** A command run at the top level (not inside another command) that moved the current
+       document's `edit-version`. In `before-command` at the top level, note the current document and its version;
+       in `after-command` at the top level, if the hook's name is the command noted, the same document's version
+       moved, and the name is not Repeat, Undo or Redo, keep `(last-command-run)` as the step to repeat. Confirm
+       how a hook tells the top level (`inside-command?` should be `#f` in both hooks there; check it) and that an
+       inner command's hooks do not move the mark.
+    2. **A cancel.** `after-command` also runs after a cancel, with no `note-recent!`, so `last-command-run` is still
+       the command before. Keep the step only when it names the hook's command.
+    3. **Until something else edits.** Repeat applies while the document it changed has had no other edit: keep
+       that document and its version after the command. Typing, Undo, or a paste with the mouse move the version,
+       and Repeat dims. (Word would repeat the typing; typing is not a command here.) In another document Repeat
+       still applies, while the first document is unchanged. After Repeat runs, keep the document's new version.
+    4. **Enabled.** `run-command` does not check `#:when`. Repeat's `#:when` and its body both check: a step is
+       kept; its command is still registered (its extension may have unloaded); and `command-enabled?` holds for it
+       now (a read-only document, say). When the body cannot repeat, it says why in a message and changes nothing.
+    5. **Recording.** Add Repeat to `excluded`: the recorder declines it, so the command it runs is recorded with
+       its values, as the palette's pick is.
+    6. **Keys.** F4 on both platforms, and `Mod-y` on the Mac only (`#:keys/mac`). Windows `Ctrl-y` stays Redo.
+       Check that a bare `"F4"` parses and nothing has it.
+    7. **Home.** The command and its two hooks in `record-actions.rkt`, beside `replay-step!`; `command.rkt` is not
+       edited. Title "Repeat", Edit menu, menu order 12, help "Run the last command that changed the document
+       again, with the same choices." Confirm that the command's own `note-recent!` (which makes `'repeat` the last
+       command run) does no harm here, since the step is kept by the hooks.
+  - **Do:**
+    - Build what the reading settles. Say in `record-actions.rkt`'s header what Repeat repeats and what it does
+      not.
+    - **Grep and report:** top-level `run-command` calls that are not a person's action (timers, hooks, launch,
+      a document opening). Each would change what F4 repeats if it edits. Report them; fix only one that fires
+      during ordinary editing, and say how.
+  - **Not:**
+    - No title that names the command ("Repeat Bold"): menus have no dynamic titles; say so as a follow-up.
+    - No count, no "Repeat N times", no prefix arguments (§7).
+    - No change to Redo or its keys; no combined Redo-or-Repeat key.
+    - Typing is not repeated. A command that changes something other than the document's text and styles (a
+      comment, a matter, a setting) is not repeated if `edit-version` does not move; list any you find.
+    - No edit to `command.rkt`, `commands.rkt` (ARGS-SWEEP batch 2's), `input.rkt` or the files ARGS-SWEEP batch 1
+      owns.
+  - **Owns:** `record-actions.rkt`; `tests/repeat-test.rkt` (new); any menu or key snapshot a new Edit entry
+    changes (grep `menu-snapshot`, `menu-kinds`, the cheat sheet's tests).
+  - **Tests:** the new test, in a hidden window where it needs a document:
+    - Bold (or any style command) then Repeat on a new selection applies it again;
+    - Bold, then Shift-Option-Right (Word Right under `extending-selection?`), then Repeat gives Bold;
+    - the same with a tab switch between, and with Save between;
+    - a command with values (Set Matter or `command-args-test`'s two-argument command) repeats with the same
+      values and asks nothing (`current-answers` left empty, so asking would fail);
+    - typing (an edit not made by a command) or Undo after the command dims Repeat; Repeat itself, Undo and Redo
+      never become the step;
+    - a cancelled command leaves the step as it was;
+    - a nested command's edit counts once, as the outer command's;
+    - Repeat while recording records the command it ran, with its values, and not Repeat;
+    - the step's command unloaded (an extension's), or disabled now: Repeat dims, and its body changes nothing;
+    - F4 runs it on both platforms' key tables, ⌘Y on the Mac's.
+    - Sweep: the new test, `record-actions`, `command-args`, `command-wrap`, `matters`, `palette`, every menu, key
+      and cheat-sheet test (grep), `frame-windows`, and the four lints plus `command-prompt-lint`.
+  - **Done when:**
+    - the tests above pass with no LOG;
+    - R2 stays 15, R3 stays 58 (no new export), R4 stays 17;
+    - the grep's findings are reported;
+    - an As-built note goes in §9 under step 4 (Repeat has no row in §4: it is outside the count), with what is
+      not verified by hand.

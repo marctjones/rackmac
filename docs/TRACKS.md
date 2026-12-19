@@ -16,8 +16,9 @@ owner, and how the sessions work together._
     what is not verified). **WRAP is merged** (`b2bbc69`, 2026-12-18, owner's yes: swept stacked on `main`, 205 of
     205; redefinition reaches direct callers, and `wrap-command!` changes one named command, listed in help and gone
     on unload). Not checked by hand in the running app. Pushed with the owner's yes.
-  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 steps 3 and 4):** Repeat, then CONTEXT (all own
-    `command.rkt`); ARGS-SWEEP in two batches: batch 1 (10 commands outside `commands.rkt`, brief in §10, prompt
+  - **Next (`docs/PLAN-2026-12-18-BEYOND-EMACS.md` §9 steps 3 and 4):** Repeat (brief in §10, prompt
+    `wave6-repeat-prompt.md`; it edits `record-actions.rkt`, not `command.rkt`, so CONTEXT may run beside it);
+    CONTEXT (owns `command.rkt`); ARGS-SWEEP in two batches: batch 1 (10 commands outside `commands.rkt`, brief in §10, prompt
     `wave6-args-sweep-1-prompt.md`) beside WRAP on the owner's word, batch 2 after WRAP; Focus beside
     wave 7. WRAP is merged (above). The rest are not started, unless `local_df37695d…` has started batch 1. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
     It is a side session and cannot start sessions while the owner is on Remote Control: starts go through
