@@ -1279,11 +1279,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Contracts' cost:** measure building one note's inline decorations with the contracted names against the
     bare ones (median of many rounds, the load under 20, the load recorded); if the contracted build is more than
     10% slower, say which names cost it and propose the cheaper contract before choosing.
-  - **Also (added 2026-12-19, MD-LIB built from its first brief):** `md-outline.rkt` and `md-table-model.rkt`
-    become public through `rackmac/markdown-api.rkt` as MD-LIB's brief's later revision said: re-exported with the
-    contracts on markdown-api's provide, refused by their own path, counted as libraries by the same
-    `tools/layers.rkt` rule as `rackmac-text/`. **R1 53 → 51.** Owns grows by `rackmac/markdown-api.rkt` (those
-    re-exports only).
+  - **`md-outline` and `md-table-model`:** done by MD-LIB after all (`d4d6ded`: `door-fronted-modules` in
+    `tools/layers.rkt`; R1 51). Add nothing for them.
   - **Not:** no edit to `md-engine-inline`, `md-engine-folds`, `md-engine-edit`, `api.rkt`, `command.rkt`,
     `editor.rkt`, `frame.rkt`, `commands.rkt`. No new vocabulary: re-exports only.
   - **Owns:** `rackmac/text-api.rkt` (new), `eval.rkt` (the two list entries), `tools/layers.rkt` (the rule),
@@ -1295,4 +1292,4 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     `command-prompt-lint`.
   - **Done when:** the tests pass with no LOG; an extension builds decorations from `rackmac/text-api` alone; an
     extension requiring `rackmac-text/` is refused; `state-source-view?` and `markdown-view` answer from the core
-    field; R1 51, R2 15, R3 58; the As-built note goes in VIEW-API's row of §4 under "TEXT-API".
+    field; R1 stays 51, R2 15, R3 58; the As-built note goes in VIEW-API's row of §4 under "TEXT-API".
