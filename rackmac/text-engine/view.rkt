@@ -35,6 +35,8 @@
 (require racket/class racket/gui/base racket/list racket/file racket/string
          "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
          "caret-stops.rkt"
+         (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
+         (only-in "state-kind.rkt" state-kind)
          (only-in "live-docs.rkt" register-live-doc!)
          (only-in "../ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          (only-in "../owner.rkt" register-undo!)
@@ -47,8 +49,6 @@
          add-view-command-click-handler! remove-view-command-click-handler!
          add-view-hover-handler! remove-view-hover-handler!
          view-clipboard-writer view-clipboard-reader view-clipboard-owner word-boundary
-         view-delete-planner set-view-delete-planner! view-copy-filter view-paste-filter view-copied!
-         set-view-clipboard-filters!
          prose-line-spacing code-line-spacing)
 
 ;; ---- the shared document ----------------------------------------------------------------------
@@ -190,27 +190,9 @@
   (or (send e button-down? 'right)
       (and (eq? (system-type 'os) 'macosx) (send e button-down? 'left) (send e get-control-down))))
 
-;; Editing where markup is hidden (Markdown's Formatted view): a planner, set by the feature that
-;; hides it (md-engine-edit.rkt), asked before the view deletes or types:
-;;   (planner state op from to str) -> (cons edits caret), or #f to let the view do it as usual
-;;   op   'backward / 'forward   Backspace / Delete of one character at the caret `from` (= to)
-;;        'range                 deleting [from, to) (a selection, a word, to the line's start)
-;;        'insert                typing str over [from, to)
-;;   edits a list of (list from to string) in state's coordinates; caret the caret after them.
-(define delete-planner #f)
-(define (view-delete-planner) delete-planner)
-(define (set-view-delete-planner! f) (set! delete-planner f))
-;; Copy and Paste where what shows is not the text (Formatted Markdown): (copy-filter state from to)
-;; -> the string for the system clipboard, or #f for the text itself; (paste-filter state str) ->
-;; the string to insert; (copied) after a copy's string is on the clipboard (what the filter kept
-;; can then be tied to view-clipboard-owner). Set by md-engine-edit.rkt, as the planner is.
-(define copy-filter (lambda (s from to) #f))
-(define paste-filter (lambda (s str) str))
-(define copied void)
-(define (view-copy-filter) copy-filter)
-(define (view-paste-filter) paste-filter)
-(define (view-copied!) (copied))
-(define (set-view-clipboard-filters! c p [done void]) (set! copy-filter c) (set! paste-filter p) (set! copied done))
+;; Editing where what shows is not the text (Markdown's Formatted view hides markup), and Copy and Paste there:
+;; the planners and clipboard filters registered for the document's kind (edit-planners.rkt), read from its state
+;; (state-kind.rkt).
 
 ;; The clipboard, as parameters so tests never touch the system's. The writer puts a string there
 ;; as set-clipboard-string does, through a client of its own, so view-clipboard-owner can tell
@@ -1115,11 +1097,13 @@
       (define from (sel-range-from m))
       (or (planned! 'insert from (sel-range-to m) str event)
           (dispatch! (list (list from (sel-range-to m) str)) (selection-cursor (+ from (string-length str))) #:event event)))
-    ;; The planner's edits (view-delete-planner), dispatched: #f when it has none.
+    ;; The kind's planners' edits (edit-planners.rkt), dispatched: #f when they have none; a refusal does nothing.
     (define (planned! op from to str event)
-      (define plan (and delete-planner (delete-planner (shared-doc-state doc) op from to str)))
-      (and plan
-           (begin (dispatch! (car plan) (selection-cursor (cdr plan)) #:event event) #t)))
+      (define plan (plan-edit (state-kind (shared-doc-state doc)) (shared-doc-state doc) op (list (cons from to)) str))
+      (cond
+        [(not plan) #f]
+        [(eq? plan 'refused) #t]
+        [else (dispatch! (car plan) (selection-cursor (cadr plan)) #:event event) #t]))
 
     (define/public (set-caret! pos)
       (set! goal-x #f)
@@ -1143,16 +1127,16 @@
       (define s (selected-text))
       (unless (string=? s "")
         (define m (main-range))
-        (define shown (copy-filter (shared-doc-state doc) (sel-range-from m) (sel-range-to m)))
+        (define shown (kind-copy-filter (state-kind (shared-doc-state doc)) (shared-doc-state doc) (sel-range-from m) (sel-range-to m)))
         ((view-clipboard-writer) (or shown s) time)
-        (copied))
+        (kind-copied! (state-kind (shared-doc-state doc))))
       s)
     (define/public (cut! [time 0])
       (define s (copy! time))
       (unless (string=? s "") (delete-selection!)))
     (define/public (paste!)
       (define t0 ((view-clipboard-reader)))
-      (define t (and (string? t0) (paste-filter (shared-doc-state doc) t0)))
+      (define t (and (string? t0) (kind-paste-filter (state-kind (shared-doc-state doc)) (shared-doc-state doc) t0)))
       (when (and (string? t) (not (string=? t "")))
         (insert-string! (regexp-replace* #rx"\r\n?" t "\n") #:event 'paste)
         (show-caret!)))

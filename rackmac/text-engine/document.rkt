@@ -15,6 +15,8 @@
 (require racket/class racket/gui/base (only-in racket/path path-only)
          "view.rkt" "layout.rkt" "ext-marks.rkt" "engine-extensions.rkt"
          (only-in "mark-style.rkt" mark-kind-of mark-kind-ranges mark-kind-set-effect)
+         (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
+         (only-in "state-kind.rkt" state-kind-field state-kind-effect current-state-kind)
          (only-in "live-docs.rkt" set-live-doc-runner!)
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
@@ -57,11 +59,14 @@
 ;; kind: 'plain-text, or 'markdown for a note in the engine (Settings > Experimental; Phase 4, F0):
 ;; plain text's extensions and Markdown's own (its Formatted styles, checkboxes, image previews).
 (define (make-engine-state str #:caret [caret 0] #:kind [kind 'plain-text])
-  (make-editor-state str #:selection (selection-cursor caret) #:extensions (kind-extensions kind)))
+  (parameterize ([current-state-kind kind])
+    (make-editor-state str #:selection (selection-cursor caret) #:extensions (kind-extensions kind))))
+;; every engine state records its kind (state-kind.rkt: the key of the view's edit planners)
 (define (kind-extensions kind)
-  (if (eq? kind 'plain-text)
-      (engine-extensions 'plain-text)
-      (engine-extensions kind #:with '(plain-text))))
+  (cons state-kind-field
+        (if (eq? kind 'plain-text)
+            (engine-extensions 'plain-text)
+            (engine-extensions kind #:with '(plain-text)))))
 (set-style-mono-face! mono-face)
 
 ;; The font plain text is drawn in: the prose face at the editor's size (one point larger, as
@@ -285,13 +290,15 @@
     ;; state are both reconfigured, and its end commits its edits on the new kind's state as usual.
     (define/public (set-kind! k #:wrap? [w? wrap?])
       (define exts (kind-extensions k))
+      ;; the state records its new kind (state-kind.rkt): no change, so no undo step
+      (define (kind-set s) (apply-transaction s (make-transaction s #:effects (list (effect state-kind-effect k)))))
       (define s0 (state-reconfigure (shared-doc-state sd) exts))
-      (define s (apply-transaction s0 (history-boundary-transaction s0)))
+      (define s (kind-set (apply-transaction s0 (history-boundary-transaction s0))))
       (set! kind k)
       (set! wrap? (and w? #t))
       (when pending
         (set! group-start s)
-        (set! pending (state-reconfigure pending exts)))
+        (set! pending (kind-set (state-reconfigure pending exts))))
       (set-shared-doc-state! sd s)
       (hash-clear! view-modes)
       (for ([v (in-list views)])
@@ -554,32 +561,39 @@
       (define m (main))
       (unless (sel-range-empty? m)
         (define t (document-text (sel-range-from m) (sel-range-to m)))
-        ;; Formatted Markdown: what shows goes to the clipboard (md-engine-edit.rkt keeps the Markdown)
-        ((view-clipboard-writer) (or ((view-copy-filter) (st) (sel-range-from m) (sel-range-to m)) t) time)
-        (view-copied!)
+        ;; what shows goes to the clipboard where the kind's filter says so (Formatted Markdown: md-engine-edit.rkt
+        ;; keeps the Markdown)
+        ((view-clipboard-writer) (or (kind-copy-filter kind (st) (sel-range-from m) (sel-range-to m)) t) time)
+        (kind-copied! kind)
         (run-hook 'text-copied this t)))
     (define/public (cut [extend? #f] [time 0] . _)
       (define m (main))
       (unless (sel-range-empty? m)
         (copy extend? time)
         ;; as the view deletes a selection: only what shows (Markdown's hidden markup stays whole)
-        (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'range (sel-range-from m) (sel-range-to m) ""))))
-        (if plan
-            (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
-                                         #:annotations (list (cons user-event-annotation 'cut))))
-            (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut))))
+        (define plan (planned 'range (sel-range-from m) (sel-range-to m) ""))
+        (cond
+          [(eq? plan 'refused) (void)]
+          [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                             #:annotations (list (cons user-event-annotation 'cut))))]
+          [else (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut)])))
+    ;; The kind's planners' plan for one range (edit-planners.rkt): (cons edits caret), #f, or 'refused.
+    (define (planned op from to str)
+      (define p (plan-edit kind (st) op (list (cons from to)) str))
+      (if (pair? p) (cons (car p) (cadr p)) p))
     (define/public (paste . _)
       (define t0 ((view-clipboard-reader)))
-      (define t (and (string? t0) ((view-paste-filter) (st) t0)))
+      (define t (and (string? t0) (kind-paste-filter kind (st) t0)))
       (when (and (string? t) (not (string=? t "")))
         (define m (main))
         (define str (regexp-replace* #rx"\r\n?" t "\n"))
         ;; as typing does: over a selection in Formatted, only what shows is replaced
-        (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'insert (sel-range-from m) (sel-range-to m) str))))
-        (if plan
-            (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
-                                         #:annotations (list (cons user-event-annotation 'paste))))
-            (replace! (sel-range-from m) (sel-range-to m) str #:event 'paste))
+        (define plan (planned 'insert (sel-range-from m) (sel-range-to m) str))
+        (cond
+          [(eq? plan 'refused) (void)]
+          [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                             #:annotations (list (cons user-event-annotation 'paste))))]
+          [else (replace! (sel-range-from m) (sel-range-to m) str #:event 'paste)])
         (after-command-move!)))
     (define/public (select-all) (select! 0 (text-length)) (when view (send view refresh)))
 
@@ -614,8 +628,9 @@
     ;; Replace [start, end) by str as typing over that selection would: in Formatted only what shows
     ;; goes, and the spans keep their markup. Returns the new end, after str.
     (define/public (replace-visible! start end str)
-      (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'insert start end str))))
+      (define plan (planned 'insert start end str))
       (cond
+        [(eq? plan 'refused) end]
         [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
                                            #:annotations (list (cons user-event-annotation 'input))))
               (cdr plan)]
