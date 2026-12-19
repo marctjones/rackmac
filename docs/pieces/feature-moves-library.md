@@ -141,3 +141,42 @@ Nothing a person sees changes. Worth a look at the live check: Quick Open (⇧�
 the project folder; with one, the Library. Word export of a note with `[[links]]`. Preview of a `.scrbl` inside a
 Library folder runs without asking. The Matters panel with no Library folder says "Add a Library folder to see its
 matters."
+
+# Restacked onto `fp/feature-moves-base` `bfe5f0f` (lead fp2)
+
+The early commits replayed cleanly: EXPORT-CUT 1 `714cbc5`, LIBRARY-CUT 1 `cb061b6` (were `f6ce148`, `8dced3c`;
+the old tip is kept as branch `claude/library-early-cuts-pre-restack`). Then `c2acd26`: `tools/extension-map.rkt`
+gains `library/api.rkt` (library row) and `quick-open.rkt`, `smoke-registry.rkt` (core list), loses
+`lang-engines.rkt` (gone since ENGINE-CUT 2; `migration-test` asked for it); F2 falls to 6. **F8-modules is 141
+against its ratchet 140** (the two new core modules; F8-lines still passes, since `quick-open.rkt`'s lines left
+`commands.rkt`): raising it waits for the lead's word.
+
+## Publishing's move
+
+- **Cut:** none needed (§2 above). `ext/publishing/` keeps requiring `code/colorers.rkt` and `lang-code-engine.rkt`
+  where they sit (the Writing tools lane repoints them), and `scribble-preview.rkt` requires `library/api.rkt`.
+- **Move (generated), `d63bc77`:**
+  `racket tools/move-feature.rkt --priority 50 publishing lang-pollen.rkt lang-scribble.rkt pollen-detect.rkt pollen-server.rkt preview-sanitize.rkt publish-settings.rkt scribble-build.rkt scribble-preview.rkt scribble-worker.rkt`
+  Steps 1-5 completed (9 moved, 17 files rewritten, `app.rkt`'s 4 lines deleted, `main.rkt` written). **Step 6
+  (the old-path check) crashed** on the string `"/main.rkt"` in `builtin-extensions.rkt` (`build-path` of an
+  absolute string; reported to GATE part 2 through the lead). The check was done by grep: only comments, the
+  extension map's rows (kept by design) and `platform-lint-test`'s string still name old paths.
+- **Hand commit after it:**
+  - `ext/publishing/main.rkt` does not require `scribble-worker.rkt`: `scribble-build.rkt` starts it by path in a
+    separate process (its work is in `module+ main`), and the app never instantiated it before the move either.
+  - `platform-lint-test`: `rackmac/scribble-build.rkt` → `rackmac/ext/publishing/scribble-build.rkt`.
+  - **Rule 6, `code-engine-test`: split.** Its Scribble and Pollen cases (the `.scrbl` claimer, Save As to a
+    `.scrbl`, a Scribble file, a Pollen file, a Language chosen in an edit group) moved to the new
+    `tests/code-engine-publishing-test.rkt`, which requires Publishing's modules by path and never calls the
+    loader; `code-engine-test` keeps the loader (extensions' code Languages) and drops Publishing's requires. The
+    Writing tools lane handles the rest of it when `code-languages` moves.
+  - Ratchets: F1 109 → 101, F3-requires 54 → 49. rule-6 0, F7 0.
+  - `menu-snapshot-test` and `menu-kinds-test` require `app.rkt` for every feature's menu items; Publishing's now
+    come from the loader, so each also requires `ext/publishing/main.rkt` by path (not `tests/builtins.rkt`, which
+    would add Matters' and Tags' items to the snapshot; neither file calls the loader, so rule 6 holds).
+  - Tests (29: every test whose closure has a Publishing module, the split pair, the lints, `migration-test`,
+    `vocab`, `smoke`, `ext-loader`): all pass but the base's (`smoke-test`, `lang-pollen-test` :162, the 5 MB
+    timing check in `code-engine-test`) and `migration-test`'s F8 (above).
+- **F5/F6:** `migration-test`'s F5 and F6 pass with `publishing` as a built-in (no exception listed).
+- **Live check:** Preview a `.scrbl` in Rackmac.app (the worker is started as a subprocess by path; the bundle smoke
+  does not reach it). Pollen's Language appears only with Pollen installed; Start/Stop Pollen Server.

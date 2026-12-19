@@ -9,7 +9,8 @@
 (require rackunit racket/class racket/gui/base racket/string racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/command.rkt"
-         "../rackmac/app.rkt")   ; every feature module, so their menu items are in the snapshot
+         "../rackmac/app.rkt"   ; every feature module, so their menu items are in the snapshot
+         "../rackmac/ext/publishing/main.rkt")   ; Scribble and Pollen: a built-in extension since its move, no longer in app.rkt
 
 ;; File > New from Template (#353) rescans its Templates folder every time it opens, and seeds
 ;; a fresh default location with three examples -- and snapshotting every submenu below opens

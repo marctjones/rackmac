@@ -8,6 +8,7 @@
          "preview-sanitize.rkt"
          "publish-settings.rkt"
          "scribble-build.rkt"
-         "scribble-preview.rkt"
-         "scribble-worker.rkt")
+         "scribble-preview.rkt")
+;; Not scribble-worker.rkt: scribble-build.rkt starts it by path (define-runtime-path) in a separate `racket`
+;; process, never in Rackmac's own, so nothing here instantiates it (its work is in `module+ main`).
 (module load-order racket/base (provide priority) (define priority 50))

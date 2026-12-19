@@ -1,10 +1,10 @@
 #lang racket/base
-;; Code files in the text engine (E1, rackmac/lang-code-engine.rkt): a .rkt, a Scribble and a Pollen file
-;; open in the engine, in the engine Language that is a child of their own; coloring
-;; comes from the Language's colorer on the worker and, after any edits, equals a fresh coloring of the
-;; whole text; the code commands (Toggle Comment, Indent, Run, Scribble's Enter) work through rackmac/api;
-;; a Scratch Pad is the engine's; a read-only code tab refuses edits; and typing in a 5 MB file does not
-;; wait on the lexer (measured, printed).
+;; Code files in the text engine (E1, rackmac/lang-code-engine.rkt): a .rkt file opens in the engine, in the
+;; engine Language that is a child of its own; coloring comes from the Language's colorer on the worker and,
+;; after any edits, equals a fresh coloring of the whole text; the code commands (Toggle Comment, Indent, Run)
+;; work through rackmac/api; a Scratch Pad is the engine's; a read-only code tab refuses edits; extensions' code
+;; Languages color; and typing in a 5 MB file does not wait on the lexer (measured, printed). Scribble and Pollen
+;; (the publishing extension's) are in tests/code-engine-publishing-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require (only-in "timing.rkt" budget))   ; CI runners are slower: a budget stretches there
@@ -14,7 +14,6 @@
          (only-in "../rackmac/mode.rkt" mode-display-name mode-chain mode-name find-mode)
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/commands.rkt"
-         "../rackmac/ext/publishing/lang-scribble.rkt" "../rackmac/ext/publishing/lang-pollen.rkt" "../rackmac/ext/publishing/pollen-detect.rkt"
          "../rackmac/lang-code-engine.rkt"
          (only-in "../rackmac/highlight.rkt" racket-token-key)
          (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)
@@ -81,7 +80,6 @@
 (test-case "the engine claimers are a list: Markdown's and the code Languages' each answer for their own"
   (check-eq? (claimed-engine-language (build-path dir "n.md") 'markdown-mode) markdown-mode-name)
   (check-eq? (claimed-engine-language (build-path dir "c.rkt") 'racket-mode) 'racket-mode)
-  (check-eq? (claimed-engine-language (build-path dir "d.scrbl") 'scribble-mode) 'scribble-mode)
   (check-eq? (claimed-engine-language #f 'prog-mode) 'prog-mode)
   (check-false (claimed-engine-language (build-path dir "x.docx") 'docx-mode)))
 
@@ -156,24 +154,6 @@
   (check-equal? (text-of b) "(define x 1)\n")
   (kill-buffer! b))
 
-(test-case "Save As keeps a code tab in the engine: the Scratch Pad as a .rkt, then as a Scribble file"
-  (define b (new-buffer! "Scratch Pad" #:mode 'racket-mode #:text "(define z 3)\n"))
-  (set-current-buffer! b)
-  (define p (build-path dir "pad.rkt"))
-  (parameterize ([choose-save-path (lambda (b dir) p)]) (run-command 'save-as))
-  (check-equal? (file->string p) "(define z 3)\n")
-  (check-true (text-engine-buffer? b) "it stays in the engine")
-  (check-eq? (send b get-mode) 'racket-mode)
-  (check-false (send b is-modified?))
-  (wait-colored! b)
-  (check-equal? (code-color-spans b) (fresh-racket-spans "(define z 3)\n"))
-  (define q (build-path dir "pad.scrbl"))
-  (parameterize ([choose-save-path (lambda (b dir) q)]) (run-command 'save-as))
-  (check-true (text-engine-buffer? b))
-  (check-eq? (send b get-mode) 'scribble-mode "the file's Language, in the engine")
-  (check-equal? (text-of b) "(define z 3)\n")
-  (kill-buffer! b))
-
 (test-case "the Scratch Pad (a Racket tab the app makes) is the engine's and colored"
   (define b (new-buffer! "Scratch Pad" #:mode 'racket-mode #:text "(define z 3)\n"))
   (check-true (text-engine-buffer? b))
@@ -181,47 +161,6 @@
   (wait-colored! b)
   (check-equal? (code-color-spans b) (fresh-racket-spans "(define z 3)\n"))
   (kill-buffer! b))
-
-(test-case "a Scribble file opens in the engine, wrapped, colored as scribble-spans, Enter indents in a form"
-  (define text "#lang scribble/manual\n@title{Hello}\n\nSome @bold{prose} here. @; a comment\n")
-  (define b (open! "doc.scrbl" text))
-  (check-eq? (send b get-mode) 'scribble-mode)
-  (check-not-false (memq 'scribble-mode (chain b)))
-  (check-equal? (mode-display-name 'scribble-mode) "Scribble")
-  (check-true (buffer-word-wrap? b) "Scribble wraps: it is mostly prose")
-  (wait-colored! b)
-  (check-equal? (code-color-spans b) (old-spans-of (scribble-spans text)))
-  (replace-range! 0 0 "@section{One}\n" b)
-  (wait-colored! b)
-  (check-equal? (code-color-spans b) (old-spans-of (scribble-spans (text-of b))))
-  ;; Enter inside @title{...}: one level deeper
-  (set-current-buffer! b)
-  (define at (+ 14 (string-length "#lang scribble/manual\n@title{")))
-  (set-buffer-selection! at at b)
-  (check-true (command-enabled? (find-command 'scribble-newline)))
-  (run-command 'scribble-newline)
-  (check-equal? (buffer-substring at (+ at 3) b) "\n  ")
-  (kill-buffer! b))
-
-
-(test-case "a Pollen file opens in the engine (when Pollen is installed), colored as pollen-spans"
-  (define pdir (make-temporary-file "rackmac-pollen~a" 'directory))
-  (dynamic-wind
-   (lambda () (pollen-candidates (list (lambda () pdir))) (reset-pollen!) (refresh-pollen-languages!))
-   (lambda ()
-     (check-not-false (find-mode 'pollen-mode) "made with Pollen's Language")
-     (define text (string-append "#lang pollen\n# Heading\n" (string (integer->char #x25CA)) "em{word} and "
-                                 (string (integer->char #x25CA)) "; a comment\n"))
-     (define b (open! "page.html.pmd" text))
-     (check-eq? (send b get-mode) 'pollen-mode)
-     (check-equal? (mode-display-name 'pollen-mode) "Pollen")
-     (wait-colored! b)
-     (check-equal? (code-color-spans b) (old-spans-of (pollen-spans text #:markdown? #t)))
-     (kill-buffer! b))
-   (lambda () (pollen-candidates (list (lambda () #f))) (reset-pollen!) (refresh-pollen-languages!)))
-  (check-false (find-mode 'pollen-mode) "taken away with Pollen's Language")
-  (check-false (code-colorer-registered? '(pollen-mode)) "its colorer too")
-  (check-false (code-engine-language? 'pollen-mode) "and its registration here"))
 
 (test-case "choosing Racket for a plain-text engine tab makes it a colored code document"
   (define b (open! "plain.txt" "(define a 1)\n"))
@@ -403,15 +342,6 @@
   (check-equal? (length (messages-with "Broken Make files open without coloring")) 1 "said once")
   (for ([b (list b1 b2 r)]) (send b set-modified #f) (kill-buffer! b))
   (unload-extension! ext))
-
-(test-case "a Language chosen inside an edit group colors once the group ends"
-  (define b (new-buffer! "g.rkt" #:mode 'racket-mode #:text "(define a 1)\n"))
-  (wait-colored! b)
-  (call-with-edit-group (lambda () (replace-range! 0 0 "@title{x}\n" b) (send b set-mode! 'scribble-mode)) b)
-  (wait-colored! b)
-  (check-equal? (code-color-spans b)
-                (old-spans-of (scribble-spans "@title{x}\n(define a 1)\n")))
-  (kill-buffer! b))
 
 ;; ---- 5 MB: typing does not wait on the lexer -----------------------------------------------------------
 
