@@ -1102,3 +1102,48 @@ Owner's standing rules that touch these pieces:
     - the tests above pass with no LOG;
     - the As-built note in ARGS-SWEEP's row of §4 lists what was converted, the options, and what stays and why;
       the hand-over lists what no test drove in the running app.
+
+### Wave 7's briefs (wave 7 and 8's lead, from 2026-12-19)
+
+Each brief is the lead's answer to the piece's design note, with the row changes read on `da839df`
+(`lead-w7-order.md` in the notes folder). §10's "For every piece" applies.
+
+- **MD-LIB (S/M, Sonnet; `local_171e47ac…`, branch `claude/wave7-md-lib-b11487`; answered 2026-12-19 on its note
+  `docs/MARKDOWN-API-DESIGN.md`, `cbdc6e9`).** Markdown's pure library is public through one module,
+  `rackmac/markdown-api.rkt`, the only door for extensions. The note's §2–§7 are agreed, with these answers:
+  1. **Struct accessors and predicates stay bare** (measured: 8 ns bare, 122–156 ns under `contract-out`; the struct
+     already names its predicate on a wrong argument). CONTRACT-LIST gains `rackmac/markdown-api` as a second
+     target with the note's rule and no name list: every export is under a contract, a macro, a struct accessor or
+     predicate checked on the instantiated value (`struct-accessor-procedure?`, `struct-predicate-procedure?`), or
+     one of the three `extension-set` values named with a reason; anything else fails. Its counts print on their own
+     line; R3 stays 58. The module's header says why accessors are bare.
+  2. **`eval.rkt`:** `markdown-api.rkt` is public in the boundary rule and joins `make-editor-namespace`'s attached
+     list (a shared instance, so `document?` matches the app's documents and `md-heading-state` registers once).
+     **The loader refuses `rackmac-markdown/`** for an extension, with a message naming `rackmac/markdown-api`.
+     Write both as data, an attached-module list and a refused-library list, so TEXT-API adds `text-api.rkt` and
+     `rackmac-text/` with one entry each. Check that attaching loads nothing new at launch (every module it
+     requires is already loaded by the app), and say so in the As-built note. The bundle's names for
+     `rackmac-markdown/` are not checked here; the checkout test is the proof, and MD-1's bundle smoke run checks it.
+  3. **Front matter goes in the library now:** the two functions (`front-matter-field`, `front-matter-field-edit`)
+     move to `rackmac-markdown/edits.rkt`, exported from `rackmac-markdown/main.rkt` under `contract-out`, and
+     `markdown-api.rkt` re-exports them, so the module stays re-exports only. Owns grows by those two files (the
+     two functions and their provide lines only). Tests first, against `matters.rkt`'s code, as the note says.
+  4. **Later:** `document-with-children` (MD-3's brief, with `md-engine-edit`) and `document->html` /
+     `document->markdown` (H5's brief, if an export needs them). Add both to `docs/EXTENSION-API-BACKLOG.md`'s
+     wave 7 section as open asks.
+  5. **README:** one short paragraph in the extension guide that `rackmac/markdown-api` exists, what it holds, and
+     that `rackmac-markdown/` is refused. Owns grows by that paragraph.
+  - **Not in this piece:** `md-outline.rkt` and `md-table-model.rkt` (pure, in R1). `md-table-model` is used only by
+    `md-tables` and `md-outline` by nothing a feature takes, so MD-2's brief decides whether they become public
+    (they then stop counting in R1). No edit to `md-engine-inline.rkt` (REGIONS is in it), `api.rkt`, `command.rkt`,
+    `editor.rkt`, `frame.rkt` or `commands.rkt`.
+  - **Owns:** `rackmac/markdown-api.rkt` (new), `rackmac-markdown/edits.rkt` and `main.rkt` (the two functions),
+    `eval.rkt` (the boundary rule, the two lists), `tools/layers.rkt`'s `public-module?`,
+    `tests/api-contract-lint-test.rkt`, `tests/markdown-api-test.rkt` (new), `ext/matters.rkt`, README's paragraph,
+    `docs/MARKDOWN-API-DESIGN.md`.
+  - **Tests:** the note's §7, plus `matters`, `lang` (the boundary cases), `launch-extensions`, `extension-api`,
+    every test of `rackmac-markdown/` and of `md-heading-state`, the four lints and `command-prompt-lint`.
+  - **Done when:** the tests pass with no LOG; `ext/matters.rkt` reads and sets `matter:` through the module and
+    its own reader is gone; every identifier `md-engine-inline` takes from `markdown-lib.rkt` and `md-links.rkt` is
+    exported (a test, from BACKLOG's `uses-of`); an extension requiring `rackmac-markdown/` is refused; R1 stays
+    53, R2 15, R3 58, R4 as on `main`; the As-built note goes in MD-LIB's row of §4.
