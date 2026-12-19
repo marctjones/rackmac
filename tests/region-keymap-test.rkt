@@ -19,6 +19,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" add-view-hover-handler! remove-view-hover-handler!
                   add-view-command-click-handler! remove-view-command-click-handler!)
+         (only-in "../rackmac/context-menu.rkt" context-provider-groups)
          (prefix-in x: "../rackmac/text-engine/ext-transactions.rkt"))
 
 (define f (make-main-frame))                ; hidden: show is never called
@@ -304,6 +305,25 @@
   (check-eq? (send v get-pointer-cursor) 'ibeam)
   (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))   ; before the tab goes: stops the view's poll
   (unload-extension! ext1)
+  (close! b))
+
+(test-case "a range's #:menu commands show in the context menu, innermost first, only with the selection in it"
+  (define ext (make-extension "menus"))
+  (loading ext (lambda ()
+                 (register-decoration-set! 'menu-inner #:style (decoration-style #:menu '(region-test-a)))
+                 (register-decoration-set! 'menu-outer #:style (decoration-style #:menu '(region-test-b region-test-heading)))))
+  (define b (tab "one two three four"))
+  (set-buffer-decorations! 'menu-inner '((4 . 7)) b)
+  (set-buffer-decorations! 'menu-outer '((0 . 13)) b)
+  (sel! b 5)
+  (check-equal? (context-provider-groups b) '((region-test-a) (region-test-b region-test-heading)))
+  (sel! b 10)
+  (check-equal? (context-provider-groups b) '((region-test-b region-test-heading)))
+  (sel! b 16)
+  (check-equal? (context-provider-groups b) '() "outside every range: none")
+  (unload-extension! ext)
+  (sel! b 5)
+  (check-equal? (context-provider-groups b) '() "unloaded: the sets are cleared, so the items go")
   (close! b))
 
 ;; ---- unload -----------------------------------------------------------------------------------------

@@ -47,6 +47,7 @@
                   changes changes-new-length selection-main selection-single sel-range-anchor sel-range-head editor-state-selection
                   state-field-ref decorations-in decoration-from decoration-to))
 (provide
+ region-menu-groups   ; for api.rkt's context-menu provider; not an API export
  (contract-out
   [text-buffer? (-> any/c boolean?)]
   [buffer-path (->* () (any/c) (or/c path? #f))]
@@ -87,7 +88,8 @@
                              #:region (or/c symbol? #f)
                              #:click (or/c #f (procedure-arity-includes/c 2))
                              #:command-click (or/c #f (procedure-arity-includes/c 2))
-                             #:hover (or/c #f (procedure-arity-includes/c 3)))
+                             #:hover (or/c #f (procedure-arity-includes/c 3))
+                             #:menu (listof symbol?))
                          decoration-style?)]
   [set-buffer-decorations! (->* (symbol? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
                                 (any/c #:style (or/c symbol? decoration-style?))
@@ -398,18 +400,22 @@
 ;; on a click (a Command-click) inside a range, innermost range first, until one takes it; the caret then
 ;; stays. #:hover, (buffer pos mods) -> 'hand, 'arrow, 'ibeam or #f, hears the pointer over a range, and
 ;; #f for pos when it leaves it; the first cursor wins. Each is timed and named in the Activity log when
-;; it takes longer than the budget, and one that fails is reported and skipped. A style with a region or
-;; actions and neither a background nor an underline draws nothing.
+;; it takes longer than the budget, and one that fails is reported and skipped. #:menu, command names: a
+;; right-click in a range shows them in the context menu, one group per range holding the selection's
+;; start, innermost first, before the app's own items. A style with a region, actions or menu items and
+;; neither a background nor an underline draws nothing.
 (define (decoration-style #:background [bg #f] #:underline [underline #f] #:color [color #f]
-                          #:region [region #f] #:click [click #f] #:command-click [command-click #f] #:hover [hover #f])
+                          #:region [region #f] #:click [click #f] #:command-click [command-click #f] #:hover [hover #f]
+                          #:menu [menu '()])
   (define who (loading-extension-name))
-  (define acts? (or region click command-click hover))
+  (define acts? (or region click command-click hover (pair? menu)))
   (for/fold ([h (hasheq 'kind 'extension)])
-            ([k (in-list '(background underline color region click command-click hover))]
+            ([k (in-list '(background underline color region click command-click hover menu))]
              [v (in-list (list (or bg (and (not underline) (not acts?) 'line-highlight)) underline color region
                                (and click (region-action who 'click click))
                                (and command-click (region-action who 'command-click command-click))
-                               (and hover (region-action who 'hover hover))))]
+                               (and hover (region-action who 'hover hover))
+                               (and (pair? menu) menu)))]
              #:when v)
     (hash-set h k v)))
 (define (decoration-style? v)
@@ -420,6 +426,7 @@
            [(background color region) (symbol? x)]
            [(underline) (and (memq x '(line wavy)) #t)]
            [(click command-click hover) (procedure? x)]
+           [(menu) (and (list? x) (andmap symbol? x))]
            [else #f]))))
 (define (->style s) (if (symbol? s) (decoration-style #:background s) s))
 
@@ -595,6 +602,25 @@
   (define p (or pos (car (send x text-selection))))
   (check-range 'buffer-regions-at x p p)
   (regions-at x (tab-of b) p))
+
+;; The context menu's groups from the ranges holding b's selection start, innermost first: one group of
+;; command names per range whose style has #:menu. api.rkt adds this as a context-menu provider (#351).
+(define (region-menu-groups b)
+  (define x (engine-of b))
+  (cond
+    [(not (and x (object-method-arity-includes? x 'current-state 0))) '()]
+    [else
+     (define s (send x current-state))
+     (define pos (car (send x text-selection)))
+     (define sets (with-handlers ([exn:fail? (lambda (e) (hasheq))]) (state-field-ref s ext-marks-field)))
+     (define hits
+       (for*/list ([(name st+set) (in-hash sets)]
+                   [menu (in-value (hash-ref (car st+set) 'menu '()))]
+                   #:when (pair? menu)
+                   [d (in-list (decorations-in (cdr st+set) (max 0 (sub1 pos)) (add1 pos)))]
+                   #:when (<= (decoration-from d) pos (decoration-to d)))
+         (cons (- (decoration-to d) (decoration-from d)) menu)))
+     (remove-duplicates (map cdr (sort hits < #:key car)))]))
 
 ;; The tab's keymaps (buffer.rkt) ask for the regions at its caret through this.
 (set-regions-at-caret!

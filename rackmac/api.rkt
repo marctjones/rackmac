@@ -225,6 +225,10 @@
 ;; init.rkt, line 12"; used as a value (map, apply) each is still the plain function. A value code
 ;; sets holds for the session (init.rkt sets it again at each launch) and shows read-only in the
 ;; dialog; setting-save! is for a script that means to change the settings file itself.
+;; A right-click in a range whose decoration style has #:menu shows its commands (buffer-api.rkt), through
+;; the context menu's providers (#351), as spelling's suggestions do.
+(add-context-provider! region-menu-groups)
+
 (define (bind-key!* seq cmd #:mode [mode-name #f] #:region [region #f] #:site [site #f])
   (unless (or (not region) (symbol? region)) (raise-argument-error 'bind-key! "(or/c symbol? #f)" region))
   (cond
