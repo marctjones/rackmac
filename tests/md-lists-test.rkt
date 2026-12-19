@@ -297,3 +297,68 @@
     (sel! r 0)
     (run-command 'repeat)
     (check-equal? (text r) "  (+ 1 2)")))
+
+;; The lead's matrix (answer 5): Enter, Tab and Shift+Tab pressed in a list item, through both key paths
+;; (the view's own, text-engine/document.rkt's route-key; and the frame's, input.rkt), are recorded as the
+;; key, survive write and read, and replayed or repeated in a list, a table, a table inside a list item
+;; and plain text do what that key did there before regions: the list command in a list item, the table
+;; command (table-enter, table-tab, table-shift-tab, which fall through to the core commands) elsewhere.
+(define key-cases
+  ;; key, its event, where pressing it in a list changes the note, the list command
+  (list (list "Tab" (lambda () (kev #\tab)) "- a\n- b" 7 'markdown-indent 'table-tab)
+        (list "Shift-Tab" (lambda () (kev #\tab #:shift #t)) "- a\n  - b" 9 'markdown-outdent 'table-shift-tab)
+        (list "Enter" (lambda () (kev #\return)) "- a" 3 'markdown-enter 'table-enter)))
+(define contexts
+  ;; name, text, caret, whether it is list text
+  (list (list "a list item" "- a\n  - b\n  - c" 15 #t)
+        (list "a table" "| a | b |\n|---|---|\n| 1 | 2 |\n" 2 #f)
+        (list "a table in a list item" "- | a | b |\n  |---|---|\n  | 1 | 2 |\n" 4 #f)
+        (list "plain text" "  plain" 4 #f)))
+(define key-paths (list (cons "the view (route-key)" key!) (cons "the frame (input.rkt)" frame-key!)))
+
+(test-case "Enter, Tab and Shift+Tab in a list: recorded as the key on both paths; replay and Repeat as before regions"
+  (parameterize ([current-platform 'mac])
+    (for* ([path (in-list key-paths)] [kc (in-list key-cases)])
+      (define-values (spec ev src at list-cmd other-cmd) (apply values kc))
+      (define label (format "~a by ~a" spec (car path)))
+      (define (press!)
+        (define s (note src))
+        (sel! s at)
+        ((cdr path) s (ev))
+        (check-not-equal? (text s) src (format "~a changes the list" label)))
+      (define steps (record press!))
+      (check-equal? steps (list (list 'key spec)) label)
+      (define step (read (open-input-string (format "~s" (car steps)))))
+      (check-equal? step (car steps) (format "~a: written and read back (#123)" label))
+      (for ([c (in-list contexts)])
+        (define-values (where ctx caret in-list?) (apply values c))
+        (define expected
+          (let ([o (note ctx)])
+            (sel! o caret)
+            (run-command (if in-list? list-cmd other-cmd))
+            (list (text o) (buffer-selection-start o))))
+        (define replayed
+          (let ([r (note ctx)])
+            (sel! r caret)
+            (replay-step! step)
+            (list (text r) (buffer-selection-start r))))
+        (check-equal? replayed expected (format "~a, replayed in ~a" label where))
+        (press!)
+        (check-equal? (repeat-step) (list 'key spec) (format "~a: Repeat keeps the key" label))
+        (define repeated
+          (let ([r (note ctx)])
+            (sel! r caret)
+            (run-command 'repeat)
+            (list (text r) (buffer-selection-start r))))
+        (check-equal? repeated expected (format "~a, repeated in ~a" label where))))))
+
+(test-case "on both paths, another key in a list item and a list command from the palette are recorded by name"
+  (parameterize ([current-platform 'mac])
+    (for ([path (in-list key-paths)])
+      (define b (note "- one\n- two"))
+      (sel! b 8)                                      ; in "two"
+      (define steps (record (lambda () ((cdr path) b (new key-event% [key-code #\a] [meta-down #t])))))
+      (check-equal? steps '(select-all) (format "Command-A by ~a" (car path)))))
+  (define b (note "- one\n- two"))
+  (sel! b 8)
+  (check-equal? (record (lambda () (run-command 'markdown-indent))) '(markdown-indent)))

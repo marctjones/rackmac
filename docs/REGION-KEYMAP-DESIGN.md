@@ -265,9 +265,10 @@ range's click.
       on a plain line still indents a list item afterwards.
     - In a list, Tab gives Indent List Item; on a plain line, an indent; in a table, the next cell: what
       `table-tab` gave before.
-    - How the recorder knows: `buffer.rkt`'s parameter `region-key` is set while a region's key runs its command.
-      `input.rkt` sets it. The engine's key path, `text-engine/document.rkt`'s `route-key`, needs to call
-      `buffer%`'s `run-key-command` to set it: two lines, waiting for the lead.
+    - How the recorder knows: `buffer.rkt`'s `region-key` (a plain variable, set around the command and holding
+      the key and the command it started) is set while a region's key runs its command. `input.rkt` sets it, and the
+      engine's key path, `text-engine/document.rkt`'s `route-key`, calls `buffer%`'s `run-key-command`, which sets it
+      in the tab that got the key (the lead's yes).
 - **Rebinding.**
   - `bind-key! … #:region` works in init files and extensions.
   - The shortcuts file and the Keyboard Shortcuts dialog do not read or write region bindings yet: a follow-up.

@@ -95,6 +95,22 @@
   (check-equal? (text b) "o\nne two three" "outside the range Enter is a new line")
   (close! b))
 
+(define-command (region-test-off) #:title "Region Test Off" #:when (lambda () #f) (set! ran (cons 'off ran)))
+(loading ext-a (lambda () (bind-key! "Cmd-K" 'region-test-off #:region 'clause)))
+
+(test-case "#398 on both key paths: a region's command whose #:when says no does nothing"
+  (define b (tab "one two three"))
+  (set-buffer-decorations! 'clauses '((4 . 7)) b)
+  (sel! b 5)
+  (check-equal? (buffer-regions-at #f b) '(clause))
+  (define-values (kind name) (lookup-key (send b get-keymaps) (list (parse-key "Cmd-K"))))
+  (check-eq? name 'region-test-off "the region binds it")
+  (view-key! b (kev #\k #:cmd #t))
+  (input-key! b (kev #\k #:cmd #t))
+  (check-equal? (ran!) '() "not run, by the view's path or input.rkt's")
+  (check-equal? (text b) "one two three")
+  (close! b))
+
 (test-case "the region's ranges move with the text; the set's style draws nothing"
   (define b (tab "one two three"))
   (set-buffer-decorations! 'clauses '((4 . 7)) b)
