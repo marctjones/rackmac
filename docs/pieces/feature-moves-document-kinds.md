@@ -3,7 +3,12 @@
 Lane: Tables, Comments, Docling, Word into `rackmac/ext/`. Prompts: `feature-moves-document-kinds-prompt.md` and
 `feature-moves-document-kinds-early-prompt.md` (side-session notes, coordinator `local_df37695d…`). Lead: lead fp.
 
-## Status: early cuts only (provisional base)
+## Status: restacked onto `fp/feature-moves-base` (`bfe5f0f`), branch `fp/doc-kinds-restack`
+
+The empty tables and docling cut commits were dropped at the restack (lead fp); this note is their record.
+Below, the early-cuts history.
+
+## Early cuts (provisional base)
 
 Branch `fp/doc-kinds-early-cuts`, cut from `fp/doc-kinds-provisional-base` at `2b2e498` (main `ca39c38` with
 SHELL-CUT + GATE part 1 `9bf7e54` + ENGINE-CUT commit 2 `8dd5a8b`). The move tool (`tools/move-feature.rkt`) and
@@ -106,3 +111,22 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
   `markdown-mode` (none ships; tests make some) now has Bold, Italic, Strike, Link and the Format menu, where
   before `markdown-text?` (exactly `markdown-mode`) gave it none. Inline Code still tests exactly `markdown-mode`.
 - `keystroke-ab-worker.rkt . formatted 20` runs (one run, not an A/B).
+- **Design change from the prompt (lead fp ruled A, 2026-12-19):** the prompt had `docx-format.rkt:23` require
+  the core module; built instead, each Language that names `inline-format` requires it, because the layer lint
+  forbids `formats` -> `features` (`docx-format.rkt` is `formats`, `inline-format.rkt` is `features`). No shared file
+  edited; R2 15 -> 14 (record for `migration-test`). R4 at 11 accepted (lead fp2); prompts reached through a
+  Language's local go on the Closing list.
+- **Checks asked by the lead:** `md-format.rkt` compiles without `frame.rkt` (nothing else of it was used);
+  `menu-snapshot-test` and `md-engine-commands-test` pass, so Inline Code keeps its Format menu place with Markdown
+  loaded. Word's closure (`lang-docx.rkt` + `inline-format.rkt`) loads no `rackmac/md-*.rkt` but the two engine-core
+  exceptions above (`text-engine/md-engine-*` files load with the engine too; Markdown's move takes them out).
+- **Timing (lead fp's A/B ruling: clean):** `repeat-test` fails on the base too; `code-engine-test` passed 2/2 on
+  both trees paired; `docling-structure-law-test` passes alone (`--timeout 1500`).
+- **F8 (done at the restack onto `fp/feature-moves-base` `bfe5f0f`):** `inline-format.rkt` is in
+  `tools/extension-map.rkt`'s `core-modules`, in the same commit as the module; `migration-test`'s F8 ratchets rise
+  by that one module (140 -> 141, 23539 -> 23597 lines), as ENGINE-CUT's five did.
+- **At Word's move (risk, Fable reviewer):** once the Languages are extensions, no core module requires
+  `inline-format.rkt`, so the first extension to load instantiates it; GATE's rule makes that the app's instance, so
+  Bold must survive that extension's unload. Test then: Markdown and Word loaded, unload `markdown`, Bold still
+  applies in a `.docx`. Fallback if needed: one require of `inline-format.rkt` in `app.rkt` (lead fp2 allows it;
+  say which was used).
