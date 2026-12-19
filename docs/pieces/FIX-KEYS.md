@@ -25,3 +25,11 @@ Three known bugs left by CONTEXT and REGIONS, and GitHub #569.
 Stale comments: `md-tables.rkt` (the `md-lists.rkt` require and the header) now says the list's keys are a
 list-item region's. `docs/EXTENSION-API-BACKLOG.md:87` is about the click and hover slots, and holds no old
 key wiring on this base; nothing there changed.
+
+## #574 (flaky macOS CI checks)
+- `text-engine-spell-test` "the GUI thread never waited N ms": a fixed 100 ms wall-time budget on a shared runner.
+  It now uses `tests/timing.rkt`'s `budget` (5x under `CI`); a real stall (the worker holding the GUI thread) still fails.
+- `code-engine-test`'s two 20 ms keystroke medians (the issue's comment: 19-24 ms under load) use `budget` too.
+- `docx-view-edit-test` "Return undone alone": not reproduced (6 runs at load 8-14). The check was a regexp
+  counting newlines, which also fails for any other cause; it now pumps before the undo and compares the text
+  with what it was before Return. If it still flakes on CI it will name the real difference.
