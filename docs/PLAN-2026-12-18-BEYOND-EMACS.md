@@ -174,6 +174,46 @@ brief takes it, the lead's call once the branch has merged and its uses are read
 audience (a firm's Word template as an export entry). H6's settings-for-`#:locals` and loggers-for-Messages can wait:
 neither blocks an extension.
 
+**Edges INVENTORY found across Markdown's boundary (2026-12-19, `docs/FEATURE-INVENTORY-2026-12-19.md` §6; folded by
+wave 7's lead).** The layer lint forbids requiring an `ext/` module, so each edge below is broken or made public in
+the piece named:
+- **MD-1:** `lang-plain-text.rkt` sets `set-all-buffers!` in `md-engine-inline` (MOVE put it there): the slot goes
+  and the extension reads the open tabs through the API. `md-links-open` calls `library/wiki-ui.rkt`'s
+  `follow-wiki!`: it becomes a command or a hook the extension calls. `text-engine/document.rkt`'s requires of the
+  `md-engine-*` modules are LINT's MD-1 and MD-3 entries. How a first-party `ext/` file loads at launch (`app.rkt`
+  requires every feature statically today) is settled in MD-1, with question 7's 50 ms.
+- **MD-2:** `outline-structure.rkt` (157 lines, in no row) joins MD-2. `lang-markdown-engine.rkt` takes
+  `register-backup-restorer!` (`recovery.rkt`) and the engine-Language registry (`lang-plain-text.rkt`): both go
+  public first (wave 9's ENGINE-LANGUAGE, or the part of it MD-2 needs, ahead of MD-2). `md-format`, `md-fold`,
+  `md-view-commands` take kind predicates from `document-kind.rkt` (wave 9's DOC-KINDS, or SERVICES).
+  `docx-format.rkt` requires `md-format` for nothing: drop the require.
+- **MD-3:** `docling-page.rkt` takes 12 style names (`fx`, `plain-fx`, `fx->text-style` …) from `md-engine-styles`:
+  that style vocabulary splits into the engine core or a public module before MD-3 moves the file.
+  `status-defaults.rkt` and `templates.rkt` take `markdown-view-label` and `set-markdown-view!`, `app.rkt`
+  `enable-markdown-view-memory!`: TEXT-API's public view read covers the read; the setters become a command or a
+  hook. `md-view.rkt` takes `find-recent`, `recent-entry-view`, `set-recent-view!` from `library/recents.rkt`:
+  public through `library-api` or a hook.
+- **Staying modules** (`md-doc`, `md-links`, `md-heading-state`, `md-outline`, `md-table-model`, `markdown-lib`) keep
+  their callers through MD-LIB's module; MD-LIB's test checks `current-md-document`, `heading-state-keyword-list`
+  and `resolve-link` are exported.
+
+### Wave 9: everything else moves (the owner's scope, 2026-12-19; from INVENTORY)
+
+`docs/FEATURE-INVENTORY-2026-12-19.md` is the table (17 features, the library part that stays public in core and the
+feature part that moves, sizes) and the order. **R1w**, a wider ratchet, counts every feature module outside `ext/`
+(129 on `9549192`); it may only fall. Briefs are written as pieces become ready; the coordinator starts each when the
+load and the three-worker cap allow.
+
+| Step | Pieces | Needs |
+|---|---|---|
+| API | **SERVICES** (platform, mode readers, `fileio`, editor lookups, `store`, `patch`, the `owner.rkt` handles: 54 ids serving 12 of 19 features), then **MENUS** (the menu registrars; single-slot registrars such as `register-sidebar!`, `register-start-screen!`, `set-file-drop-handler!` become lists), **library twins** one at a time on MD-LIB's pattern (`annotations-api`, `docx-api`, `table-api`, `docling-api`, `library-api`) | SERVICES after TEXT-API (same `eval.rkt`, `layers.rkt`, contract-test lines) |
+| API | **ENGINE-LANGUAGE** (the document half: the engine-Language registry, tab engines, shared documents, backup restorers, clipboard readers), **CHROME** (own controls, a bar above or below the document, sidebar and start-screen sections), **DOC-KINDS** (an open kind registry), **LIFECYCLE** (a launch hook and loading an extension on first use of its file kind or command, for the 50 ms budget) | ENGINE-LANGUAGE after VIEW-API; CHROME after CURSORS and VIEW-API (`view.rkt`, `ui/find-bar.rkt`) |
+| Moves | Publishing, Clipboard and paste, Export (after H5), Text tools, Templates and dates, Comments panel; then Code Languages, Spelling, Tables and CSV; then Recovery and session, Compare and file-change, Show Definition, Find and Replace; then Library (three pieces), Docling, Word; last the core Languages, defaults, config files, providers and `commands.rkt`'s split | INVENTORY §5's table, per feature. Recovery and Compare say how a failed load is surfaced, since a person must never lose crash recovery |
+
+Where the core requires a feature today (`document.rkt` and `view.rkt` require find and spelling marks; `frame.rkt` the
+find bar and external change; `commands.rkt` paste dispatch and Show Definition), the call becomes a registry, as in
+REGIONS. #584 can close (`fcd6dac`; INVENTORY read its API, example, test and README; no test run).
+
 ### Dependencies at a glance
 
 ```
