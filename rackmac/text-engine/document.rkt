@@ -91,6 +91,14 @@
   (define d (buffer-document b))
   (and (is-a? d engine-document%) d))
 
+;; Every engine document not yet collected. When an extension registers or unregisters an engine
+;; extension (engine-extensions.rkt; VIEW-API-A, docs/VIEW-API-DESIGN.md §4), each document whose kind takes
+;; that kind's extensions is reconfigured to the list now, as a Language change is (set-kind! with its
+;; own kind): its fields kept, a new one started from its init, a removed one dropped.
+(define live-engine-docs (make-weak-hasheq))
+(on-engine-extensions-changed!
+ (lambda (k) (for ([d (in-list (hash-keys live-engine-docs))]) (send d engine-extensions-changed! k))))
+
 (define engine-document%
   (class* object% (document-view<%> text-model<%>)
     (super-new)
@@ -99,6 +107,9 @@
     ;; kind: 'plain-text, 'markdown (a decorated view: Phase 4, F0) or 'code (decorated: its colors; E1).
     (init-field tab state [wrap? #t] [kind 'plain-text])
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
+    (hash-set! live-engine-docs this #t)
+    (define/public (engine-extensions-changed! k)
+      (when (or (eq? k kind) (eq? k 'plain-text)) (set-kind! kind)))
     ;; Work from outside the document (live-docs.rkt: a restyle or reparse of every open note) waits
     ;; for an edit group in progress to end: a transaction between the group's start and its one
     ;; transaction would break the group's commit (on-change's flush-start).
@@ -708,7 +719,8 @@
       (define (sets s) (for/list ([p (in-list (state-decorations s))] #:unless (eq? (car p) 'md-inline)) (cdr p)))
       (lambda (s sel)
         (unless (and base-of (eq? (editor-state-text s) (editor-state-text base-of))
-                     (andmap eq? (sets s) (sets base-of)))
+                     ;; a provider added or removed (an extension loaded with the tab open): derive again
+                     (let ([a (sets s)] [b (sets base-of)]) (and (= (length a) (length b)) (andmap eq? a b))))
           (set! base (if (eq? (view-mode-of s) mode) s (apply-transaction s (md-view-transaction s mode))))
           (set! base-of s))
         (apply-transaction base (make-transaction base #:selection sel))))

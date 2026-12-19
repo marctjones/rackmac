@@ -597,6 +597,10 @@
 
 ;; doc: a shared-doc. prose?: wrap at the prose measure, centered (layout.rkt's centered-inset);
 ;; otherwise wrap? says whether to wrap at the view's width less the normal insets.
+;; Every view not yet collected, so a change to the kinds (view-kinds.rkt) reaches them all (VIEW-API-A).
+(define live-views (make-weak-hasheq))
+(on-view-kinds-changed! (lambda (what) (for ([v (in-list (hash-keys live-views))]) (send v kinds-changed! what))))
+
 (define text-view%
   (class canvas%
     ;; fixed-size: (cons w h) to lay out at that size whatever the canvas's (tests, never shown)
@@ -628,6 +632,7 @@
           (values (car fixed-size) (cdr fixed-size))
           (let-values ([(w h) (send this get-client-size)]) (values w h))))
     (set-shared-doc-views! doc (append (shared-doc-views doc) (list this)))
+    (hash-set! live-views this #t)
     ;; The view stops following the document (its tab closed).
     (define/public (detach!) (set-shared-doc-views! doc (remq this (shared-doc-views doc))))
     (define/public (get-doc) doc)
@@ -844,6 +849,16 @@
                                              (cons (changes-map-pos c (car wn) #:side 'before)
                                                    (changes-map-pos c (cdr wn) #:side 'after))))))))
     (define/public (current-text-styles) (current-runs (view-state)))
+    ;; A kind was registered or unregistered (view-kinds.rkt; VIEW-API-A): what was measured or drawn by
+    ;; the old one goes, and the next paint lays out and draws the whole view again, as a line spacing
+    ;; change does. what: 'kinds, or 'style-source (the text-style runs are swept again too). Only flags
+    ;; are set here, so several changes in a row cost one layout.
+    (define/public (kinds-changed! what)
+      (when (eq? what 'style-source) (set! runs #f) (set! runs-of #f) (set! runs-where 'all))
+      (set! L-key #f)
+      (set! rows-cache (make-row-index))
+      (invalidate!)
+      (unless fixed-size (refresh)))
     (define (line-h) (lay-line-h (current-layout)))
     ;; The rows from the top whose tops are above h (the view's height): each row as tall as it is.
     (define/public (visible-rows [h (let-values ([(w h) (get-client-size)]) h)])
@@ -1413,7 +1428,7 @@
       (define sp (seg-font sg))
       (define k (and decorated? sp (replace-kind-of sp)))
       (define s (shared-doc-state doc))
-      (dispatch-click-result! s (and k (replace-kind-click k) ((replace-kind-click k) sp (seg-from sg) (seg-to sg) s))))
+      (dispatch-click-result! s (and k (replace-kind-click k) ((replace-kind-click k) sp (seg-from sg) (seg-to sg) s this))))
     ;; F0b: what is in the gutter at (x, y): (values spec pos), the gutter kind's spec drawn there and
     ;; the position of its line decoration's line start, or (values #f #f).
     (define/public (gutter-at x y)
@@ -1429,7 +1444,7 @@
     (define/public (click-gutter! sp pos)
       (define k (gutter-kind-of sp))
       (define s (shared-doc-state doc))
-      (dispatch-click-result! s (and k (gutter-kind-click k) ((gutter-kind-click k) sp pos s))))
+      (dispatch-click-result! s (and k (gutter-kind-click k) ((gutter-kind-click k) sp pos s this))))
     ;; A Command-click at p: the ranges' actions there, innermost first, then (in a decorated view)
     ;; the handlers added, until one takes it. #t if one did.
     (define/public (command-click! p)
