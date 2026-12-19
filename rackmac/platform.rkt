@@ -12,8 +12,14 @@
 (define (mac?) (eq? (current-platform) 'mac))
 (define (windows?) (eq? (current-platform) 'windows))
 
+;; The person's config folder. A smoke run (RACKMAC_SMOKE) or a test (RACKMAC_TEST) must name a throwaway one in
+;; RACKMAC_HOME: without it, this raises instead of reading or writing the person's real folder (a smoke run once
+;; rewrote the owner's session and recents that way). tests/isolated-home.rkt sets both.
 (define (config-dir)
   (cond [(getenv "RACKMAC_HOME") => string->path]
+        [(or (getenv "RACKMAC_SMOKE") (getenv "RACKMAC_TEST"))
+         (error 'config-dir "~a is set but RACKMAC_HOME is not: refusing the person's real config folder; set RACKMAC_HOME to a temporary folder"
+                (if (getenv "RACKMAC_SMOKE") "RACKMAC_SMOKE" "RACKMAC_TEST"))]
         [(windows?) (build-path (or (getenv "APPDATA") (find-system-path 'home-dir)) "rackmac")]
         [else (build-path (find-system-path 'home-dir) ".config" "rackmac")]))
 
