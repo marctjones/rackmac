@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))
 (require rackunit racket/file racket/class racket/list racket/gui/base
-         "../rackmac/recovery.rkt" "../rackmac/session.rkt"
+         "../rackmac/recovery.rkt" "../rackmac/ext/session-and-file-changes/session.rkt"
          "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
          "../rackmac/library/folders.rkt"                   ; defines the library-folders setting session.rkt reads
          (only-in "../rackmac/buffer-api.rkt" insert-text))

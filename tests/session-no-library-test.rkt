@@ -4,7 +4,7 @@
 ;; This file does not require library/folders.rkt, which defines that setting.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class
-         "../rackmac/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt")
+         "../rackmac/ext/session-and-file-changes/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt")
 
 (define dir (make-temporary-file "rackmac-session-nolib~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))

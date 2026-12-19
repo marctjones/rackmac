@@ -22,9 +22,9 @@
 ;; Our own saves and reloads restamp the document (hooks 'after-save, 'after-reload and
 ;; 'after-open-file), so they never look like an outside change.
 (require racket/class racket/file racket/list racket/path
-         "hook.rkt" "editor.rkt" "recovery.rkt"
-         (only-in "command.rkt" run-command/safe call-outside-command)
-         (only-in "frame.rkt" register-bar! main-bar set-bar-shown! register-tab-note! refresh-tabs! focus-editor!)
+         "../../hook.rkt" "../../editor.rkt" "../../recovery.rkt"
+         (only-in "../../command.rkt" run-command/safe call-outside-command)
+         (only-in "../../frame.rkt" register-bar! main-bar set-bar-shown! register-tab-note! refresh-tabs! focus-editor!)
          "ui/change-banner.rkt")
 (provide (struct-out stamp) file-stamp buffer-stamp
          (struct-out pending)

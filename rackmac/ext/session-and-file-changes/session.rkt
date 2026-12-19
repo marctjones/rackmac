@@ -9,9 +9,9 @@
 ;; Saving waits until launch has finished restoring (`session-ready`): the first hook run at
 ;; startup sees no documents at all, and must not overwrite the very list about to be read.
 (require racket/class racket/list racket/path
-         "hook.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "store.rkt"
-         (only-in "recovery.rkt" add-hooks-or-none!)   ; also instantiated first: recovery's launch functions come first
-         (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document))
+         "../../hook.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "../../store.rkt"
+         (only-in "../../recovery.rkt" add-hooks-or-none!)   ; also instantiated first: recovery's launch functions come first
+         (only-in "../../buffer-caret.rkt" buffer-selection-or-false text-model-document))
 (provide save-session! load-session restore-session! restore-session-on-launch!
          enable-session-saving! (struct-out restored))
 

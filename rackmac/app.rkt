@@ -15,9 +15,6 @@
          "appearance.rkt"
          "office.rkt"
          "recovery.rkt"
-         "compare.rkt"                   ; #82: Compare with Disk, the banner's Compare… button
-         "session.rkt"                   ; #89: reopen the tabs and cursors of the last session
-         "external-change.rkt"           ; #79-#81: a file changed, deleted or renamed behind an open document
          "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
          "clipboard-history.rkt"          ; #118: records every Copy/Cut, off until enabled below
          "ui/settings-dialog.rkt"

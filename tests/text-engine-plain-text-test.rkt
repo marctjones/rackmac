@@ -18,7 +18,7 @@
          "../rackmac/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
          "../rackmac/modes.rkt" "../rackmac/md-view.rkt"           ; markdown-mode, for Save As .md
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt")
-         (only-in "../rackmac/session.rkt" save-session! load-session restore-session!)
+         (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! load-session restore-session!)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          (only-in "../rackmac/document-kind.rkt" active-kind text-document?)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance)
