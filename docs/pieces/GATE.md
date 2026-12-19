@@ -1,8 +1,10 @@
-# GATE (fast path stage 1): as built, steps 1–7 of 9
+# GATE (fast path stage 1): as built
 
 Branch `claude/stage1-gate-95c496`, cut from `main` `d3b82be`, with EXT-LOADER's WIP (`35c5cfc`) merged. The plan is
 `docs/FAST-PATH-PLAN-2026-12-19.md`; the design this starts from is `docs/EXT-LOADER-DESIGN.md` (its §1–§2 stand; its
-§3–§5 are superseded where this note says so). **Steps 8 and 9 are not done** (the hand-over says where to pick up).
+§3–§5 are superseded where this note says so). Part 2 (branch `claude/stage1-gate-part2-0aed2e`, from `9bf7e54`, `main` `ca39c38`
+merged) did steps 8–9 and the open items: rule 4 proved, first use fixed, launch points ordered and timed,
+`migration-test`, the extension map, `move-feature`, the proof moves, the loader's launch cost.
 
 ## Rule 2: way (a), the generalised resolver, and why
 
@@ -109,19 +111,30 @@ built-in in its registry.
 check recompiles the person's init.rkt, and this branch's does not. The isolated timing (`load-builtin-extensions!`
 in fresh processes, median of 20, both trees) is still to do.
 
-## F1–F8 today
+## F1–F8 today (`tests/migration-test.rkt`, part 2, on `main` `ca39c38` merged)
 
-Not measured yet: that is step 8 (`migration-test`). The plan's figures stand until then: F1 R1 = 51, R1w = 129;
-F2 25 in 13 files; F3 55 requires and 14 launch calls; F8 242 modules, 46,300 lines.
+| Check | Ratchet | How it is measured |
+|---|---|---|
+| F1 | 109 | modules `tools/extension-map.rkt` moves that are still outside `ext/` (= api-backlog's R1) |
+| F2 | 14 | requires from a core-list module (not `app.rkt`) into a moving module or `ext/`; the test prints each edge |
+| F3 | 54 and 14 | `app.rkt`'s requires of moving modules; its direct launch calls (`launch-calls`: 9 enables, 5 steps) |
+| F4 | passes | the real app's smoke with `RACKMAC_BUILTINS=none`, in a fresh process |
+| F5 | passes | the smoke with each built-in left out (`-name`), one fresh process each (about 10 s each) |
+| F6 | passes | per built-in: a warm-up load and unload (the core's first use is the app's), then load, run its launch functions on all three points, unload, and every registry's size is back (commands, keys, Languages, panels, settings, status items, toolbar, context menu, hooks, submenus, menu scopes; not yet view kinds and engine extensions, which have no read-only count and are ENGINE-CUT's files); then load again |
+| F7 | 0 | the layer lint's violations from `ext/`, plus rule 4's order: an extension that requires another's `api.rkt` must load after it |
+| F8 | 135 modules, 23,199 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
+| rule 6 | 0 | a test file whose `require` names `rackmac/ext/` or `builtins.rkt` and that calls the loader |
 
-## Not done (steps 8–9)
+The plan's F2 of 25 predates SHELL-CUT. F8's target is "at most 135": the list is exactly 135 today, and includes
+SHELL-CUT's `list-search.rkt`, `note-source.rkt`, `ui/bench-list.rkt` and §1's "stays core" modules (`search.rkt`,
+`docx-lib.rkt`, `text-lib.rkt`, `paste-dispatch.rkt`, `show-definition.rkt`, `definition-site.rkt`,
+`ui/definition-menu.rkt`, `cheatsheet.rkt`, `date-text.rkt`). `lang-engines.rkt` is still on it until ENGINE-CUT's
+train deletes the file and its line. ENGINE-CUT's new modules (`backup-restorers.rkt`, ...) need a line each.
 
-`tools/move-feature.rkt`, `tests/migration-test.rkt` (F1–F8 ratchets, the F6 list, F8's core list, rule 6's grep,
-F7's priority check), `api-backlog`'s rows redefined to the extension map, §4's classifications (`paste-dispatch`,
-`show-definition`, `definition-site`, `ui/definition-menu`, `cheatsheet`, `date-text` are core), the moves of
-`text-tools` and `clipboard-history`, and `smoke.rkt` checking `text-tools` by name. The generated test module
-(`tests/builtins.rkt` in rule 6) does not exist yet. The WIP's `tests/with-builtin-extensions.rkt` is the loader
-helper, not that module.
+**Lowering a ratchet:** one number a check, in `ratchets` at the top of `migration-test.rkt`. The test prints
+"X fell to N: lower its ratchet" when a count drops. A lane conflict there is two numbers: take the lower.
+
+**F5 and F6 exceptions:** the lists `f5-exceptions` and `f6-exceptions` in `migration-test.rkt`, `(name "reason")`.
 
 ## For the stage-2 lanes (asked by lead fp)
 
@@ -161,32 +174,54 @@ load the extension, then `(run-hook 'launch-enable)` (or the point it uses), the
   `load-builtin!`'s record (one line in `eval.rkt`, which is now free to edit).
 - `RACKMAC_BUILTINS=-name` leaves out any built-in, essential or not, as asked.
 
-**The generated test module:** not written yet (step 8). Its name will be `tests/builtins.rkt` (rule 6): it requires
-every built-in's `main.rkt` statically. Don't confuse it with `tests/with-builtin-extensions.rkt` (the WIP's
-helper), which loads named built-ins through the real loader and unloads them after.
+**The extension map** is `tools/extension-map.rkt`: `extension-map` (each extension's files, relative to `rackmac/`,
+from the four lanes' lists, plus `base` and `recovery-worker.rkt` to `tests/`) and `core-modules` (F8's list).
+`migration-test` and `api-backlog` both read it. A lane that finds a file missing or misplaced fixes the row in its
+cut commit and says so.
 
-**`move-feature`, as step 8 is to build it** (not written yet; this is the contract):
+**The generated test module** is `tests/builtins.rkt`: `(require-builtin-extensions "../rackmac/ext")` requires every
+built-in's entry statically, found when it compiles. Instantiated with no extension current. Its `.zo` goes stale
+when a folder appears; `move-feature` deletes it.
 
-    racket tools/move-feature.rkt <name> [--priority N] <file>[:<dest>] ...
+**`move-feature`, as built (`tools/move-feature.rkt`):**
 
-- `<file>` is relative to `rackmac/`. `<dest>` is relative to `rackmac/ext/<name>/` and defaults to the file's base
-  name, so a file keeps a subfolder by naming one: `ui/outline.rkt:ui/outline.rkt` → `ext/library/ui/outline.rkt`.
-  Two files with the same base name must each name a `<dest>`.
-- It writes `ext/<name>/main.rkt` requiring each moved file (unless one of them is `main.rkt`), with a `load-order`
-  submodule (`--priority`, default 100).
-- It deletes the moved files' lines from `app.rkt` and rewrites every require and runtime path (rule 7). It deletes
-  `rackmac/compiled/eval_rkt.*` and `app_rkt.*`: the compiled built-in list is stale otherwise.
-- It ends with the old-path grep, and is safe to run twice.
+    racket tools/move-feature.rkt [--priority N] <name> <file>[:<dest>] ...
 
-**Where things go relative to rule 7's two commits:**
+- `<file>` is relative to `rackmac/`. `<dest>` is relative to `rackmac/ext/<name>/` and defaults to the base name, so a
+  subfolder is **dropped** unless `<dest>` keeps it: `code/colorers.rkt` → `ext/code-languages/colorers.rkt`;
+  `ui/sidebar.rkt:ui/sidebar.rkt` → `ext/library/ui/sidebar.rkt`. Two files on one destination are refused. The
+  generated list, the lint's own-folder rule and the bundle accept subfolders (they follow the extension's folder
+  and its requires); compile with the fourth glob level, `rackmac/*/*/*/*.rkt`.
+- It `git mv`s the files, then rewrites, in **`rackmac/` (ext/ included), `tests/`, `tools/` and `main.rkt`**, every
+  string literal that names a moved `.rkt` relative to its own file: requires, `define-runtime-path`,
+  `define-runtime-module-path-index`, `dynamic-require`, `lazy-require`, `(file ...)`, `submod`. Also the
+  collection form `rackmac/<old>` as a symbol or inside a string. And the moved files' own relative paths for their
+  new place (siblings that moved with them, the core, `../rackmac-markdown/`). Comments are left alone. **So
+  `tools/*.rkt` need no hand fix**, and a test's `define-runtime-path` to a moved file is rewritten.
+  `tests/crash-test.rkt:14` is still the Safety lane's hand fix, because `recovery-worker.rkt` goes to `tests/` by
+  hand, not by the tool.
+- Not rewritten: path strings relative to something else (`tests/platform-lint-test.rkt` names modules relative to
+  `rackmac/`). The final check lists them as "fix by hand" without failing.
+- It deletes `app.rkt`'s requires of the moved files (a line with no code left goes with its comment), writes
+  `ext/<name>/main.rkt` **only when there is none** (it requires each moved file but `api.rkt`, plus a `load-order`
+  submodule with `--priority`, default 100), and deletes the stale compiled files: the moved files', `eval_rkt`,
+  `app_rkt` and `tests/compiled/builtins_rkt`.
+- It ends with the old-path check: exit 1 if code still names an old path (relative or `rackmac/<old>`).
+- Safe to run twice: a second run moves nothing and leaves `git status` clean (`tests/move-feature-test.rkt`, on a
+  temporary git checkout).
 
-1. **Cut (by hand), while the files are still in the core:**
-   - break the inbound and cross edges;
-   - turn the feature's `enable-*!` call in `main` into `(add-hook! 'launch-enable enable-…!)` at its module's top
-     level, and delete the direct call;
-   - do the same for the launch steps (`launch-before-extensions`, `launch-documents-opened`).
+**Load-order numbers for the lead's ranks:** rank 1 `base` 10; rank 2 `safety` 20; rank 3 `library`,
+`code-languages` 30; rank 4 (`markdown`, `find`, `spelling`, `tables`, `docling`, `word`, `comments`,
+`text-tools`, `clipboard-history`) 40; rank 5 (`templates`, `export`, `publishing`) 50. `matters` and `tags` keep
+the default 100 (they depend on `library`, 30). Within a rank the name decides.
 
-   This works before the move, because the core runs the launch points too.
-2. **Move (generated):** `move-feature` does the `git mv`, writes `main.rkt` and `load-order`, and rewrites the paths.
-   Once moved, the handler's `add-hook!` runs while the extension loads, so it is recorded as the extension's and
-   runs as it.
+**The three commits of a feature (rule 7, as the proof moves do it):**
+
+1. **Cut (by hand)**, files where they sit: break the inbound and cross edges; turn the `enable-*!` call into an
+   `(add-hook! 'launch-enable enable-…!)` at its module's top level, and delete the direct call in `app.rkt` (the
+   core runs the launch points too, so this works before the move); the same for the other launch points; any
+   `register-undo!` a single slot needs.
+2. **Move (generated)**: `racket tools/move-feature.rkt --priority N <name> <files>`, nothing else. Record the line.
+3. **Hand, after it**: edits to the generated `main.rkt`, `migration-test`'s lowered ratchets and F5/F6 lines, rule-6
+   test fixes, `platform-lint-test`'s strings, `smoke.rkt`, docs. A restack drops commit 2, reruns the tool and
+   replays commit 3.
