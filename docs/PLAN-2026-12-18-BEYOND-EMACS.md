@@ -420,6 +420,15 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      `racket tools/sweep.rkt --log <dir> tests/*-test.rkt`; a LOG result fails). §4's rows sit on adjacent lines
      and conflict at merge; `resolve-rows.py` in the notes folder resolves a diff3 conflict by keeping each side's
      own row.
+   - **Repeat is merged (2026-12-19, `2a89b6e`), with the owner's yes** ("Merge Repeat", in the lead's session;
+     the owner had also said "Yes, continue" to the coordinating session, on Enter and Tab staying repeatable as in
+     Word). The lead reviewed `claude/wave6-repeat-a83eb0` (`6b3c003`) and swept it stacked on `main` `287f481`
+     (trial `2889233`): **206 of 206** with the log gate, the cost test included; the merged tree equals the
+     trial's. R2 = 15, R3 = 58, R4 = 12 (batch 1's). The merge commit was made by another session before the
+     owner's yes reached the lead; its tree is the swept one. Outside Owns, accepted: `README.md`'s shortcut row.
+     **For CONTEXT:** `command.rkt`'s comment on `command-recorder` ("#f unless a recording is on, so the idle cost
+     is one variable read") is stale: Record Actions' recorder is now always installed. Hand-over
+     `REPEAT-handover.md`.
    - **As-built (2026-12-18, Repeat, branch `claude/wave6-repeat-a83eb0`, `e80b629`; outside the plan's count, so
      no row in §4).** Edit > Repeat (menu order 12, after Redo; F4 on both platforms, ⌘Y on the Mac; Windows
      keeps Ctrl-Y for Redo; help "Run the last command that changed the document again, with the same choices.").

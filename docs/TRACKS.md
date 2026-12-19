@@ -20,7 +20,7 @@ owner, and how the sessions work together._
     `wave6-repeat-prompt.md`; it edits `record-actions.rkt`, not `command.rkt`, so CONTEXT may run beside it);
     CONTEXT (owns `command.rkt`); ARGS-SWEEP in two batches: batch 1 (10 commands outside `commands.rkt`, brief in §10, prompt
     `wave6-args-sweep-1-prompt.md`) beside WRAP on the owner's word, batch 2 after WRAP; Focus beside
-    wave 7. WRAP is merged (above). **Repeat** (`local_5f9e2208…`, Opus) is running from `8cbeeff`. **ARGS-SWEEP batch 1 is merged** (`dc5a650`, owner's yes, 205 of 205 stacked on `main`; R4 17 → 12; five commands stay, with reasons, §9). CONTEXT needs a brief. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
+    wave 7. WRAP is merged (above). **Repeat is merged** (`2a89b6e`, 2026-12-19, owner's yes "Merge Repeat": 206 of 206 stacked on `main` `287f481`; F4, and ⌘Y on the Mac, runs the last command that changed the document again; Enter and Tab repeat as in Word; not tried by hand). **ARGS-SWEEP batch 1 is merged** (`dc5a650`, owner's yes, 205 of 205 stacked on `main`; R4 17 → 12; five commands stay, with reasons, §9). CONTEXT needs a brief. **Wave 6's lead is `local_40a7bd23…`** (from 2026-12-18; `local_81b457c7…` retired).
     It is a side session and cannot start sessions while the owner is on Remote Control: starts go through
     `local_df37695d…`.
   - **Follow-ups worth issues:** HM2's known limits; a keystroke in a 20,000-item note takes about 41 ms; a checkout
