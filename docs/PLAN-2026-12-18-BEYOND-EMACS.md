@@ -1237,8 +1237,12 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     80 and 91), `record-actions.rkt` (only per answer 5), `md-engine-inline.rkt` and `md-engine-folds.rkt` (the
     handler registrations only), `docs/REGION-KEYMAP-DESIGN.md`, `tests/region-keymap-test.rkt` (new) and the tests
     named above plus `text-engine-f0b-core-test` and `text-engine-f0-view-test`. Not `command.rkt`, `editor.rkt`,
-    `frame.rkt` (CONTEXT), `commands.rkt` (batch 2), `modes.rkt`, `text-engine/document.rkt`,
-    `ui/context-menu.rkt`.
+    `frame.rkt` (CONTEXT), `commands.rkt` (batch 2), `modes.rkt`, `ui/context-menu.rkt`. **Added 2026-12-19 for
+    answer 5:** `text-engine/document.rkt` (`route-key`'s callback calls a new `buffer%` method `run-key-command`;
+    a key in an engine note never reaches `input.rkt`) and `record-actions.rkt` (a key step `(list 'key "Tab")`
+    for a command reached through a region binding, resolved again at the caret by replay and Repeat; the marking
+    parameter lives in `buffer.rkt` or a pure module; every other step stays a name; a write/read round-trip
+    test).
   - **Tests:** the new test (a key bound on a range from an extension and seen only there; two extensions'
     Command-click handlers each on its own range; a decline passes on; unloading one leaves the other's handler
     and keys; a raising handler is skipped; a slow style action is named; a `#:menu` item appears), every list,
