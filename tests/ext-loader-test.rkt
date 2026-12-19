@@ -8,6 +8,7 @@
                   extension-resolver embedded-prefix)
          "../rackmac/hook.rkt" (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          (only-in "../tools/layers.rkt" edge-rule)
+         (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")
 
 (define-runtime-path root "..")
@@ -235,3 +236,68 @@
   (define b2 (box #f))
   (run-hook 'elt-late b2)
   (check-false (unbox b2) "the hook the launch handler added went with its extension"))
+
+;; ---- 6. launch points: load order, timing, the tests' helper ----------------------------------------------------
+
+(test-case "a launch point runs its functions in their extensions' load order, whatever order they were added in"
+  ;; add-hook! keeps the newest first at equal priority; main's launch point must not (hook-names.rkt: "in load order").
+  (clean!) (unload-all-extensions!)
+  (define order (box '()))
+  (define (note! x) (set-box! order (append (unbox order) (list x))))
+  (write! "ext/lp-a/main.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'launch-documents-opened (lambda (note!) (note! 'a-at-load)))\n"
+          "(add-hook! 'launch-enable (lambda () (add-hook! 'launch-documents-opened (lambda (note!) (note! 'a-later)))))\n")
+  (write! "ext/lp-b/main.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'launch-documents-opened (lambda (note!) (note! 'b-at-load)))\n")
+  (load-init!)
+  (check-equal? (filter (lambda (n) (regexp-match? #rx"^lp-" n)) (map extension-name (loaded-extensions))) '("lp-a" "lp-b")
+                "lp-a ranks lower")
+  (run-hook 'launch-enable)                    ; lp-a adds its second function now, after lp-b's
+  (run-hook 'launch-documents-opened note!)
+  (check-equal? (unbox order) '(a-at-load a-later b-at-load))
+  (clean!) (load-init!))
+
+(test-case "a slow launch function is reported with its extension, as a slow hook function is"
+  (clean!) (unload-all-extensions!)
+  (define reports '())
+  (define old (extension-reporter))
+  (set-extension-reporter! (lambda (kind who item text) (set! reports (cons (list kind who item) reports))))
+  (reset-report-throttle!)
+  (write! "ext/lp-slow.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'launch-enable (lambda () (sleep 0.05)))\n")
+  (load-init!)
+  (run-hook 'launch-enable)
+  (set-extension-reporter! old)
+  (check-not-false (member '(slow "lp-slow" "hook launch-enable") reports) (format "reports: ~s" reports))
+  (clean!) (load-init!))
+
+(test-case "run-launch-handlers-of runs one extension's functions on one launch point, as main does"
+  (clean!) (unload-all-extensions!)
+  (write! "ext/lp-one.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'launch-enable (lambda () (add-hook! 'lp-probe (lambda (b) (set-box! b 'one)))))\n")
+  (write! "ext/lp-two.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'launch-enable (lambda () (add-hook! 'lp-probe (lambda (b) (set-box! b 'two)))))\n")
+  (load-init!)
+  (run-launch-handlers-of 'lp-one 'launch-enable)
+  (define b (box #f))
+  (run-hook 'lp-probe b)
+  (check-equal? (unbox b) 'one "only lp-one's ran")
+  (define one (findf (lambda (e) (equal? (extension-name e) "lp-one")) (loaded-extensions)))
+  (check-equal? (hash-ref (extension-counts one) 'hook 0) 2 "the hook its handler added is counted as lp-one's (F6)")
+  (clean!) (load-init!)
+  (define b2 (box #f))
+  (run-hook 'lp-probe b2)
+  (check-false (unbox b2) "and went with it"))
+
+(test-case "launch-documents-opened runs after recover and restore and before skip-start-screen (app.rkt)"
+  ;; Whichever of Safety (recover, restore) and Library (skip) moves first, the order stays recover, restore, skip.
+  ;; Read from source: a test runs no launch point. The calls a move deletes drop out of the list; the rest keep order.
+  (define text (file->string (build-path root "rackmac" "app.rkt")))
+  (define body (substring text (cdr (car (regexp-match-positions #rx"[(]define [(]launch-documents! " text)))))
+  (define steps '("(recover-on-launch!)" "(restore-session-on-launch! " "(run-hook 'launch-documents-opened "
+                  "(maybe-skip-start-screen!)"))
+  (define found (for*/list ([s (in-list steps)]
+                            [m (in-value (regexp-match-positions (regexp-quote s) body))] #:when m)
+                  (cons s (caar m))))
+  (check-not-false (assoc "(run-hook 'launch-documents-opened " found) "the launch point is in launch-documents!")
+  (check-equal? (map car (sort found < #:key cdr)) (map car found) "in that order"))

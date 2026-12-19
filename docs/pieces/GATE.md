@@ -127,7 +127,24 @@ helper, not that module.
 
 **Launch points** (`hook-names.rkt`): `launch-enable` (the built-ins have loaded, before the window),
 `launch-before-extensions` (before the person's init.rkt and ext/), `launch-documents-opened` (args: the named
-files are open). Only `app.rkt`'s `main` runs them, in that order. A function on a launch point runs **with its own
+files are open). Only `app.rkt`'s `main` runs them, in that order. **As built in part 2:**
+- **Placement:** `launch-documents-opened` runs *between* `restore-session-on-launch!` and
+  `maybe-skip-start-screen!`, so recover, restore, skip keep their order whichever of Safety and Library moves first
+  (ext-loader-test reads `launch-documents!` and checks the order of whatever calls remain).
+- **Order:** a launch point runs its functions in their extensions' load order (the loader's `loaded` list, given to
+  `hook.rkt` by `set-launch-rank!`), then in the order they were added; the core's own (no extension) first. Sorted
+  when the point runs, not in `add-hook!` or `run-hook`'s other hooks (the keystroke path). Before this, equal
+  priorities ran newest first, i.e. in *reverse* load order. Tested with two folder extensions, one adding its
+  function later from a `launch-enable` handler.
+- **Timing:** a launch function of an extension is timed and reported as a slow hook function is
+  (`report-slow-hook-function!`, budget and throttle as for any hook). One that raises is recorded, not timed.
+- **The tests' helper:** `(run-launch-handlers-of 'safety 'launch-enable)` runs the functions one loaded extension
+  added to one launch point, as `main` does (its extension current, its custodian, failures recorded, timed). From
+  `tests/with-builtin-extensions.rkt` (re-exported from `hook.rkt`'s `for-tests`). F6 tests: load with
+  `with-builtin-extensions`, call it, take the counts, unload, compare.
+- **`essential?`:** nothing acts on it yet beyond the load order (essential built-ins load first). It is not in the
+  failure record; the Safety lane's two ways stand (look the name up in `builtin-extension-names`' entries, or add
+  the flag in `load-builtin!`'s record). A function on a launch point runs **with its own
 extension current and under its custodian** (`hook.rkt` `run-launch-entry`). So the hooks, keys, threads and timers
 an `enable-*` adds when it runs belong to the extension and go when it unloads (test: ext-loader-test, "a
 launch-point function runs as its extension"). Other hooks are unchanged: no parameterize per keystroke. **F6 tests:**

@@ -105,9 +105,11 @@
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
-  (when launch-points? (run-hook 'launch-documents-opened args))
   (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
   (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
+  ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
+  ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
+  (when launch-points? (run-hook 'launch-documents-opened args))
   (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.

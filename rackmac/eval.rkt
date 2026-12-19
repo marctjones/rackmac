@@ -400,6 +400,9 @@
 (set-undo-error-reporter!
  (lambda (name e) (log-message "Unloading ~a: ~a" name (if (exn? e) (exn-message e) e))))
 
+;; A launch point runs its functions in load order (hook.rkt): an extension's rank is its place here.
+(set-launch-rank! (lambda (e) (or (index-of loaded e eq?) (length loaded))))
+
 (define (unload-all-extensions!)
   (for ([e (in-list (reverse loaded))]) (unload-extension! e))
   (set! loaded '()))

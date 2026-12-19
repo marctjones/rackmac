@@ -9,10 +9,14 @@
 ;; name is the extension's: 'matters for ext/matters.rkt, 'markdown-inline for ext/markdown-inline/main.rkt.
 ;; `extension-ref` reads an export from the extension's own instance.
 ;;
+;; `(run-launch-handlers-of 'safety 'launch-enable)` runs the functions one loaded extension added to a launch point,
+;; as main does (tests run no launch point): an F6 test calls it before unloading, so what the handler started is
+;; counted and must go with the extension.
+;;
 ;; A test never also requires the extension's module by path: that is a second instance, whose registries,
 ;; parameters and structs are not the loaded one's.
-(require "../rackmac/eval.rkt" "../rackmac/owner.rkt")
-(provide with-builtin-extensions call-with-builtin-extensions extension-ref)
+(require "../rackmac/eval.rkt" "../rackmac/owner.rkt" (only-in (submod "../rackmac/hook.rkt" for-tests) run-launch-handlers-of))
+(provide with-builtin-extensions call-with-builtin-extensions extension-ref run-launch-handlers-of)
 
 (define (call-with-builtin-extensions names thunk)
   (define exts '())
