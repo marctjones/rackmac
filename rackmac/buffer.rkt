@@ -5,6 +5,7 @@
          "keymap.rkt" "mode.rkt" "hook.rkt" "fileio.rkt" "document.rkt"
          (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
+         region-keymap region-keymap-ref set-regions-at-caret!
          claimed-engine-language/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
@@ -40,6 +41,21 @@
 (define (tab-codec mode)
   (or (mode-codec mode)
       (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (mode-codec e)))))
+
+;; ---- regions (docs/REGION-KEYMAP-DESIGN.md) ----------------------------------------------------------
+;; A region is a name for ranges of text: a structure node a region provider names, or an extension's
+;; decoration set (buffer-api.rkt). Keys bound to a region apply while the caret is in one of its ranges,
+;; ahead of the minors and the Language chain. Each region has a keymap per Language (bind-key! #:region
+;; #:mode) and one for every Language (#f), made when the first key is bound to it; binding records an
+;; owner.rkt undo (keymap.rkt), so an extension's region keys go when it unloads.
+(define region-keymaps (make-hash))   ; (cons region language-or-#f) -> keymap
+(define (region-keymap region [lang #f])
+  (hash-ref! region-keymaps (cons region lang) (lambda () (make-keymap region))))
+(define (region-keymap-ref region [lang #f]) (hash-ref region-keymaps (cons region lang) #f))
+;; The regions holding a tab's caret, innermost first: (tab -> (listof symbol)). buffer-api.rkt, which
+;; reads the tab's text and structure, installs it; until then, and for a tab that is not text, none.
+(define regions-at-caret (lambda (tab) '()))
+(define (set-regions-at-caret! f) (set! regions-at-caret f))
 
 ;; Raised by load-path! for a file Rackmac cannot show (a binary file): open-file! closes the tab it
 ;; made and says so; nothing shows the file's bytes (the owner's answer, wave 3).
@@ -97,9 +113,20 @@
         (set! minors (remq name minors))
         (let ([m (find-mode name)]) (when (and m (mode-on-disable m)) ((mode-on-disable m) this)))
         (run-hook 'mode-changed this)))
-    ;; Keymap layers, highest priority first: minor modes, then the major mode chain.
+    ;; Keymap layers, highest priority first: the regions at the caret (innermost first; for each,
+    ;; its keymap for the Language chain, then its keymap for every Language), minor modes, then the
+    ;; major mode chain.
     (define/public (get-keymaps)
-      (append (append-map mode-keymaps minors) (mode-keymaps major) (list global-keymap)))
+      (append (region-layer) (append-map mode-keymaps minors) (mode-keymaps major) (list global-keymap)))
+    (define (region-layer)
+      (if (zero? (hash-count region-keymaps))
+          '()
+          (let ([langs (append (map mode-name (mode-chain major)) '(#f))])
+            (for*/list ([r (in-list (regions-at-caret this))]
+                        [l (in-list langs)]
+                        [km (in-value (hash-ref region-keymaps (cons r l) #f))]
+                        #:when km)
+              km))))
     (define/public (local-ref var [default #f])
       (hash-ref locals var (lambda () (mode-local major var default))))
     (define/public (local-set! var val) (hash-set! locals var val))

@@ -27,22 +27,25 @@
 ;;
 ;; These are the first exports of the API checked by contracts (racket/contract), so a wrong argument
 ;; is reported against the extension that passed it, not inside Rackmac.
-(require racket/class racket/contract racket/string
+(require racket/class racket/contract racket/string (only-in racket/list remove-duplicates)
          "buffer.rkt" "buffer-caret.rkt" "editor.rkt" "hook.rkt" "document.rkt" "document-view.rkt"
          (only-in "patch.rkt" set-patch-refused-message!)
          (only-in "text-lib.rkt" changes-map-pos)
-         (only-in "owner.rkt" register-undo!)
+         (only-in "owner.rkt" register-undo! current-extension extension-name)
+         (only-in "extension-budget.rkt" report-extension-problem! transaction-budget-ms monotonic-ms)
+         (only-in "text-engine/ext-marks.rkt" ext-marks-field)
          (only-in "text-engine/ext-marks.rkt" ext-marks-set-effect ext-marks-clear-effect
                   state-ext-mark-ranges state-ext-mark-names state-ext-mark-style)
          (prefix-in x: "text-engine/ext-transactions.rkt")
          (prefix-in s: "text-engine/structure.rkt")
          (only-in "text-engine/structure-install.rkt" install-structure-provider!)
-         (only-in "mode.rkt" mode-local)
+         (only-in "mode.rkt" mode-local mode-chain mode-name)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
                   user-event-annotation changes-replacements text->string text-length
                   make-transaction transaction-effects selection-cursor add-to-history-annotation time-annotation
-                  changes changes-new-length selection-main selection-single sel-range-anchor sel-range-head editor-state-selection))
+                  changes changes-new-length selection-main selection-single sel-range-anchor sel-range-head editor-state-selection
+                  state-field-ref decorations-in decoration-from decoration-to))
 (provide
  (contract-out
   [text-buffer? (-> any/c boolean?)]
@@ -78,7 +81,13 @@
   [marker-side (-> marker? (or/c 'before 'after))]
   [delete-marker! (-> marker? void?)]
   [decoration-style? (-> any/c boolean?)]
-  [decoration-style (->* () (#:background (or/c symbol? #f) #:underline (or/c 'line 'wavy #f) #:color (or/c symbol? #f))
+  [decoration-style (->* () (#:background (or/c symbol? #f) #:underline (or/c 'line 'wavy #f) #:color (or/c symbol? #f)
+                             ;; regions (docs/REGION-KEYMAP-DESIGN.md): the region the set's ranges are, and what
+                             ;; a click, a Command-click and the pointer over one of them do
+                             #:region (or/c symbol? #f)
+                             #:click (or/c #f (procedure-arity-includes/c 2))
+                             #:command-click (or/c #f (procedure-arity-includes/c 2))
+                             #:hover (or/c #f (procedure-arity-includes/c 3)))
                          decoration-style?)]
   [set-buffer-decorations! (->* (symbol? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
                                 (any/c #:style (or/c symbol? decoration-style?))
@@ -88,6 +97,10 @@
   [buffer-decorations (->* (symbol?) (any/c) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
   [buffer-decoration-style (->* (symbol?) (any/c) (or/c decoration-style? #f))]
   [buffer-decoration-names (->* () (any/c) (listof symbol?))]
+  ;; regions (docs/REGION-KEYMAP-DESIGN.md): a provider of a region's ranges from a tab's structure, asked
+  ;; at the caret; the regions holding a position, innermost first
+  [register-region-provider! (->* (symbol? (procedure-arity-includes/c 3)) (#:mode (or/c symbol? #f)) void?)]
+  [buffer-regions-at (->* () ((or/c exact-nonnegative-integer? #f) any/c) (listof symbol?))]
   ;; transaction filters, listeners and state fields (below): tabs in the text engine only
   [text-engine-buffer? (-> any/c boolean?)]
   [editor-state? (-> any/c boolean?)]
@@ -378,9 +391,25 @@
 ;; A style: how a set's ranges are drawn. #:background, a theme color's name ('line-highlight, 'match,
 ;; 'accent...), washes the text's background; #:underline 'line or 'wavy draws a line under it, in
 ;; #:color (a theme color's name, 'accent by default). With neither, a wash in 'line-highlight.
-(define (decoration-style #:background [bg #f] #:underline [underline #f] #:color [color #f])
+;;
+;; And what the ranges do (regions, docs/REGION-KEYMAP-DESIGN.md). #:region names the region the
+;; set's ranges are (by default the set's own name): keys bound with bind-key! #:region apply while the
+;; caret is in one of them. #:click and #:command-click, (buffer pos) -> #t when it took the click, run
+;; on a click (a Command-click) inside a range, innermost range first, until one takes it; the caret then
+;; stays. #:hover, (buffer pos mods) -> 'hand, 'arrow, 'ibeam or #f, hears the pointer over a range, and
+;; #f for pos when it leaves it; the first cursor wins. Each is timed and named in the Activity log when
+;; it takes longer than the budget, and one that fails is reported and skipped. A style with a region or
+;; actions and neither a background nor an underline draws nothing.
+(define (decoration-style #:background [bg #f] #:underline [underline #f] #:color [color #f]
+                          #:region [region #f] #:click [click #f] #:command-click [command-click #f] #:hover [hover #f])
+  (define who (loading-extension-name))
+  (define acts? (or region click command-click hover))
   (for/fold ([h (hasheq 'kind 'extension)])
-            ([k (in-list '(background underline color))] [v (in-list (list (or bg (and (not underline) 'line-highlight)) underline color))]
+            ([k (in-list '(background underline color region click command-click hover))]
+             [v (in-list (list (or bg (and (not underline) (not acts?) 'line-highlight)) underline color region
+                               (and click (region-action who 'click click))
+                               (and command-click (region-action who 'command-click command-click))
+                               (and hover (region-action who 'hover hover))))]
              #:when v)
     (hash-set h k v)))
 (define (decoration-style? v)
@@ -388,8 +417,9 @@
        (for/and ([(k x) (in-hash v)])
          (case k
            [(kind) #t]
-           [(background color) (symbol? x)]
+           [(background color region) (symbol? x)]
            [(underline) (and (memq x '(line wavy)) #t)]
+           [(click command-click hover) (procedure? x)]
            [else #f]))))
 (define (->style s) (if (symbol? s) (decoration-style #:background s) s))
 
@@ -441,6 +471,138 @@
 (define (buffer-decoration-names [b (current-buffer)])
   (define x (check-buffer 'buffer-decoration-names b))
   (state-ext-mark-names (send x current-state)))
+
+;; ---- regions: behaviour on ranges of text (docs/REGION-KEYMAP-DESIGN.md; REGIONS, wave 7) -------------
+;; A region is a name for ranges of text. Its ranges come from a region provider, asked at the caret from
+;; the tab's structure, or from an extension's decoration set whose style names it (decoration-style
+;; #:region; a set is otherwise the region of its own name). Keys bound to it (bind-key! #:region)
+;; apply while the caret is in one of its ranges, innermost first, ahead of the minors and the Language
+;; chain (buffer.rkt's get-keymaps). A range holds a position when from <= pos <= to: Enter at the end
+;; of a list item is in it.
+
+;; The extension loading now, by name, or #f.
+(define (loading-extension-name)
+  (define e (current-extension))
+  (and e (let ([n (extension-name e)]) (if (string? n) n (format "~a" n)))))
+
+;; Runs thunk, an extension's code: one that raises is reported and gives `default`; one that takes longer
+;; than the budget is named (R5), once per interval.
+(define (timed-call who item what thunk default)
+  (define t0 (monotonic-ms))
+  (define r (with-handlers ([exn:fail? (lambda (e)
+                                         (report-extension-problem!
+                                          'error who item (format "~a: its ~a failed and was skipped: ~a" who what (exn-message e)))
+                                         default)])
+              (thunk)))
+  (define ms (- (monotonic-ms) t0))
+  (when (> ms (transaction-budget-ms))
+    (report-extension-problem!
+     'slow who item (format "~a: its ~a took ~a ms (the budget is ~a ms), so Rackmac waited for it."
+                            who what (real->decimal-string ms 1) (real->decimal-string (transaction-budget-ms) 1))))
+  r)
+
+;; The tab whose document a view shows, or #f (the view calls an action with itself).
+(define (view-buffer view)
+  (for/first ([b (in-list (all-buffers))]
+              #:when (let ([x (engine-of b)])
+                       (and x (object-method-arity-includes? x 'get-views 0) (memq view (send x get-views)) #t)))
+    b))
+
+;; An extension's click, Command-click or hover function as the view calls it: with the view, turned into
+;; the tab, timed and guarded.
+(define (region-action who kind f)
+  (define name (or who "an extension"))
+  (define what (format "~a action" kind))
+  (if (eq? kind 'hover)
+      (lambda (view pos mods)
+        (define b (view-buffer view))
+        (and b (timed-call name kind what (lambda () (f b pos mods)) #f)))
+      (lambda (view pos)
+        (define b (view-buffer view))
+        (and b (timed-call name kind what (lambda () (f b pos)) #f)))))
+
+;; Region providers: name, the Language whose tabs (and its children's) it serves or #f for every tab,
+;; (structure nodes pos) -> (cons from to) or #f, and the extension that registered it.
+(struct region-provider (name lang proc who))
+(define region-providers '())
+(define region-generation 0)   ; changes when a provider comes or goes: the cache below starts again
+
+;; Registers a provider of region `name`'s ranges: proc gets the tab's structure (buffer-structure's), the
+;; nodes holding the position, innermost first (structure-at's), and the position, and gives the range of
+;; `name` holding it, (cons from to), or #f when there is none. It is asked only when a key's binding is
+;; looked up (Return, Tab, a key with Command or Control), never on typing, so it may read the nodes but
+;; must not scan the text. #:mode limits it to tabs of that Language and its children. Undone when the
+;; extension that registered it unloads.
+(define (register-region-provider! name proc #:mode [lang #f])
+  (define p (region-provider name lang proc (loading-extension-name)))
+  (set! region-providers (append region-providers (list p)))
+  (set! region-generation (add1 region-generation))
+  (register-undo! 'region-provider
+                  (lambda () (set! region-providers (remq p region-providers)) (set! region-generation (add1 region-generation))))
+  (void))
+
+;; The regions holding pos in engine document x of tab `tab`, innermost first (shortest range; on a tie
+;; an extension's decoration set before a provider's range). One entry is kept: the state (weakly), the
+;; position, the Language and the providers' generation; a lookup asked again for the same key (input.rkt
+;; asks up to three times for one key) costs nothing.
+(define region-cache-state (make-weak-box #f))
+(define region-cache-key #f)
+(define region-cache-value '())
+(define (regions-at x tab pos)
+  (define s (send x current-state))
+  (define mode (send tab get-mode))
+  (define key (list pos mode region-generation))
+  (cond
+    [(and (eq? (weak-box-value region-cache-state) s) (equal? key region-cache-key)) region-cache-value]
+    [else
+     (define v (compute-regions s mode pos))
+     (set! region-cache-state (make-weak-box s))
+     (set! region-cache-key key)
+     (set! region-cache-value v)
+     v]))
+
+(define (compute-regions s mode pos)
+  (define chain (map mode-name (mode-chain mode)))
+  (define providers (for/list ([p (in-list region-providers)]
+                               #:when (or (not (region-provider-lang p)) (memq (region-provider-lang p) chain)))
+                      p))
+  (define from-providers
+    (if (and (pair? providers) (s:state-has-structure? s))
+        (let* ([st (s:state-structure s)]
+               [nodes (if (<= pos (structure-length st)) (s:structure-at st pos) '())])
+          (for*/list ([p (in-list providers)]
+                      [r (in-value (timed-call (or (region-provider-who p) (format "~a" (region-provider-name p)))
+                                               (region-provider-name p) "region provider"
+                                               (lambda () ((region-provider-proc p) st nodes pos)) #f))]
+                      #:when (and (pair? r) (exact-nonnegative-integer? (car r)) (exact-nonnegative-integer? (cdr r))
+                                  (<= (car r) pos (cdr r))))
+            (list (region-provider-name p) (- (cdr r) (car r)) 1)))
+        '()))
+  (define sets (with-handlers ([exn:fail? (lambda (e) (hasheq))]) (state-field-ref s ext-marks-field)))
+  (define from-sets
+    (for*/list ([(name st+set) (in-hash sets)]
+                [d (in-list (decorations-in (cdr st+set) (max 0 (sub1 pos)) (add1 pos)))]
+                #:when (<= (decoration-from d) pos (decoration-to d)))
+      (list (hash-ref (car st+set) 'region name) (- (decoration-to d) (decoration-from d)) 0)))
+  (remove-duplicates
+   (map car (sort (append from-sets from-providers)
+                  (lambda (a b) (or (< (cadr a) (cadr b)) (and (= (cadr a) (cadr b)) (< (caddr a) (caddr b)))))))))
+
+;; The regions holding pos in b (by default its selection's start), innermost first: what a key looks up
+;; there, and what a command's #:when may ask.
+(define (buffer-regions-at [pos #f] [b (current-buffer)])
+  (define x (check-buffer 'buffer-regions-at b))
+  (define p (or pos (car (send x text-selection))))
+  (check-range 'buffer-regions-at x p p)
+  (regions-at x (tab-of b) p))
+
+;; The tab's keymaps (buffer.rkt) ask for the regions at its caret through this.
+(set-regions-at-caret!
+ (lambda (tab)
+   (define x (engine-of tab))
+   (if (and x (object-method-arity-includes? x 'current-state 0))
+       (regions-at x tab (car (send x text-selection)))
+       '())))
 
 ;; ---- transaction filters, listeners and state fields (docs/TEXT-ENGINE-DESIGN.md §4.4, §7; #547) ----
 ;; text-engine/ext-transactions.rkt keeps them and runs them on every tab in the text engine.
