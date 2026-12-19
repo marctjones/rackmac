@@ -1475,3 +1475,40 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Done when:** the tests pass with no LOG; adding `ext/x/main.rkt` needs no edit to any other file to be a built-in;
     #407 closes on the unload/reload test; the bundle smoke run loads a folder extension; R1, R1w unchanged, R2 15,
     R3 58; the As-built note in `docs/pieces/EXT-LOADER.md`.
+
+- **MD-1 (M, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `ee6fa29`; starts when VIEW-API-A's API is agreed
+  (its note answered) and TEXT-API, SERVICES and EXT-LOADER have merged; cut from VIEW-API-A's branch; swept and merged
+  in **one train with VIEW-API-A**).** The pilot: checkboxes, image previews and links become a first-party extension
+  that requires only public modules.
+  - **Read first:** MD-1's row in §4 and its INVENTORY edges (§4 after wave 7's table); VIEW-API-A's note and branch;
+    the As-built notes of MD-LIB, TEXT-API, SERVICES, EXT-LOADER (`docs/pieces/`); `text-engine/md-engine-inline.rkt`
+    (313 lines) and `md-links-open.rkt` (38).
+  - **Do:**
+    1. `md-engine-inline.rkt` and `md-links-open.rkt` become `rackmac/ext/markdown-inline/` (a folder extension,
+       EXT-LOADER's rule), requiring only `rackmac/api`, `rackmac/text-api`, `rackmac/markdown-api`,
+       `rackmac/services-api` and what VIEW-API-A exports. Anything still missing goes on VIEW-API-A's branch (the
+       train lets you change its exports) or, if it is not a view thing, into `docs/EXTENSION-API-BACKLOG.md`, never a
+       workaround through a private module.
+    2. **`set-all-buffers!` goes:** `lang-plain-text.rkt:20,27` stops requiring the module; the extension reads the
+       open tabs through the public API (an existing reader, or one SERVICES gave).
+    3. **`follow-wiki!`:** `md-links-open` calls `library/wiki-ui.rkt` today. It becomes a command (Open Wiki Link,
+       given the target) or a hook the extension calls; the Library keeps the code. Say which in the As-built note.
+    4. `text-engine/document.rkt`'s require of `md-engine-inline` (LINT's MD-1 entry) goes; the extension registers its
+       engine extension and kinds through VIEW-API-A's registries at load.
+    5. **The tests** that require the two modules by path switch to EXT-LOADER's `with-builtin-extensions` helper, by a
+       script, in this piece (only the files for these two modules).
+    6. **Launch cost:** measure the launch time the extension adds against EXT-LOADER's baseline (KEYSTROKE-AB's
+       `launch` mode, A/B against `main`). Over 50 ms (question 7): stop and tell the lead (the fallback is compiling
+       first-party extensions into the app).
+  - **Not:** MD-2's and MD-3's modules (`md-engine-folds`, `md-engine-styles`, `md-engine-edit`, `md-view`, `md-lists` …);
+    `command.rkt`, `editor.rkt`, `frame.rkt`; `view.rkt` (VIEW-API-A's).
+  - **Owns:** the two modules (moved), `rackmac/ext/markdown-inline/` (new), `lang-plain-text.rkt` (lines 20 and 27),
+    `text-engine/document.rkt` (the require only), `library/wiki-ui.rkt` (only to make `follow-wiki!` a command or
+    hook), the tests of the two modules, `docs/EXTENSION-API-BACKLOG.md` (what is still missing).
+  - **Tests:** the F3 inline tests, `md-links` and link-opening tests, `lang`, `launch-extensions`, `extension-api`,
+    `ext-loader-test`, `layers`, the bundle smoke run, the four lints, `command-prompt-lint`; a new test that unloads
+    the extension with a note open (`- [ ]` shows as text, a link is plain) and reloads it (boxes and links back).
+  - **Done when:** the tests pass with no LOG; `eval.rkt`'s import check passes for the extension; unload and reload
+    in a running app as the new test; R1 falls by two (51 → 49); launch within 50 ms of `main`; the As-built note in
+    `docs/pieces/MD-1.md` lists what a person sees and what no test drove (the live check after MD-1's train:
+    hard-parts §3.8).
