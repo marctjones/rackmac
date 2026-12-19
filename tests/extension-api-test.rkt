@@ -14,6 +14,8 @@
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
          "../rackmac/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
+         (only-in racket/contract/combinator exn:fail:contract:blame?) ; a plain exn:fail:contract? would pass without the contracts
+         (prefix-in raw: (only-in "../rackmac/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/commands.rkt"
          (only-in "../rackmac/command.rkt" command-checked?)
@@ -714,6 +716,20 @@ EOS
   (check-equal? ((extension-ref ext 'titles)) '("Letter" "Plain.txt" "Smith v. Jones") "it reads the open index")
   (unload-extension! ext)
   (delete-directory/files d))
+
+(test-case "the Library door's own names are contracted, and its parameter is New Note's own"
+  (check-equal? (library-folder-paths) (list (path->string lib-dir)))
+  (check-equal? (selected-library-folder) (path->string lib-dir))
+  (check-equal? (sanitize-note-filename "  A/B: c  ") "A B c")
+  (check-false (sanitize-note-filename " / "))
+  (check-exn exn:fail:contract:blame? (lambda () (sanitize-note-filename 'not-a-string)))
+  (check-exn exn:fail:contract:blame? (lambda () (wiki-export-text 'not-text #f)))
+  (check-pred string? (wiki-export-text "See [[Smith v. Jones]]." #f))
+  ;; parameterizing through the door sets the parameter New Note itself reads
+  (parameterize ([confirm-add-folder-first? (lambda () 'asked)])
+    (check-equal? ((raw:confirm-add-folder-first?)) 'asked))
+  (check-exn exn:fail:contract:blame?
+             (lambda () (parameterize ([confirm-add-folder-first? 'not-a-thunk]) (void)))))
 
 (test-case "Library notes: every note, one by path, the Library folders"
   (check-true (library-index-ready?))
