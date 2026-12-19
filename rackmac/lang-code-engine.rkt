@@ -29,11 +29,11 @@
 ;; the edit, layout.rkt) and its line is colored again about 37 ms after it, 20 of them the idle delay.
 (require racket/class racket/gui/base
          syntax-color/racket-lexer
-         "mode.rkt" "hook.rkt" "lang-plain-text.rkt" (only-in "owner.rkt" register-undo!)
+         "mode.rkt" "hook.rkt" "lang-plain-text.rkt"
+         (only-in "backup-restorers.rkt" register-backup-restorer!)
          (only-in "highlight.rkt" racket-token-key)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
-         (only-in "recovery.rkt" register-backup-restorer!)
          (only-in "modes.rkt" code-keymap)                ; racket-mode is defined there too
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
@@ -46,7 +46,8 @@
 ;; ---- the code Languages ------------------------------------------------------------------------------
 
 (define code-languages (make-hasheq))     ; a code Language, registered here -> #t
-(define (code-engine-language? name) (hash-ref code-languages name #f))
+;; (a name whose Language was unloaded stays in the table, harmlessly: the engine registry no longer knows it)
+(define (code-engine-language? name) (and (hash-ref code-languages name #f) (engine-mode-name? name)))
 (define (code-language? name)
   (and (let ([m (find-mode name)]) (and m (eq? (mode-role m) 'major)))
        (memq 'prog-mode (map mode-name (mode-chain name)))
@@ -57,7 +58,6 @@
 (define (adopt! name)
   (hash-set! code-languages name #t)
   (register-engine-language! name #:kind 'code)
-  (register-undo! 'code-engine-language (lambda () (hash-remove! code-languages name)))
   (register-tab-engine! name name new-tab!)
   (register-backup-restorer! name restore!))
 
@@ -66,7 +66,7 @@
 ;; in Messages (tell-uncolored!, below; #584).
 (set-engine-claimer!
  (lambda (path mode)
-   (and (hash-ref code-languages mode #f) mode)))
+   (and (code-engine-language? mode) mode)))
 
 ;; A code Language with no colorer for the engine: its files open uncolored, said once per Language in
 ;; Messages, when its first document is made. It is the registration that is asked, not colorer-of, which

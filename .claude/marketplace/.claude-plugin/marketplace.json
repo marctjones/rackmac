@@ -1,0 +1,11 @@
+{
+  "name": "rackmac-tools",
+  "owner": { "name": "Rackmac" },
+  "plugins": [
+    {
+      "name": "racket-lsp",
+      "source": "./racket-lsp",
+      "description": "racket-langserver for Claude Code's LSP tool (.rkt files)"
+    }
+  ]
+}

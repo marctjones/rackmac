@@ -19,7 +19,7 @@
          (only-in "docling-table.rkt" table-box draw-table!)
          (only-in "docling-picture.rkt" picture-source max-picture-width)
          (only-in "hook.rkt" run-hook)
-         (only-in "editor.rkt" current-buffer) (only-in "text-engine/document.rkt" engine-document-of))
+         (only-in "buffer-api.rkt" view-buffer) (only-in "text-engine/document.rkt" engine-document-of))
 (provide picture-box kv-lines)
 
 (define (font-of ctx ts)
@@ -141,9 +141,9 @@
                (draw-text! g (cadr parts) (+ x 8) (+ y 8 lh) f (token 'accent)))]))
  ;; a PDF's picture with no image: the caret on it, then its source page (lang-docling.rkt answers the
  ;; hook, which follows the caret)
- #:click (lambda (spec from to s)
+ #:click (lambda (spec from to s view)
            (when (vector-ref spec 6)
-             (define b (current-buffer))
+             (define b (view-buffer view))   ; the tab clicked in (VIEW-API-A), not the current one
              (define d (and b (engine-document-of b)))
              (when d
                (send d set-position from)

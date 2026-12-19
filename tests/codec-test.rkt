@@ -15,6 +15,7 @@
 ;; A stand-in Language keeps its file as "UPPER:" and the text upper-cased; another claims a
 ;; "ZIPX" file full of null bytes, as the .docx Language will claim a zip.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/file racket/class racket/string racket/list racket/gui/base
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
          "../rackmac/document.rkt" "../rackmac/settings.rkt"
@@ -25,7 +26,7 @@
          (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/document-view.rkt" buffer-document detach-document!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
-         (only-in "../rackmac/lang-engines.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
+         (only-in "../rackmac/lang-markdown-engine.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
 
 (define dir (make-temporary-file "rackmac-codec~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

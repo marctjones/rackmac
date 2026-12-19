@@ -4,6 +4,7 @@
 ;; (inline Markdown, escaped pipes) until their text changes; the Format menu's structural commands and Sort
 ;; Table by Column run the model's operations, so "PRIV-9" sorts before "PRIV-10" in a note too.
 (require "no-front.rkt")   ; first: the note-level cases drive the real (hidden) window
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/list racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/md-tables.rkt"

@@ -91,9 +91,9 @@
 
 ;; the core's providers that never hold text-style marks (F0b): their sets change after every edit
 ;; (mapped), and the view need not restyle anything for that
-;; Find's matches and misspellings are marks only, and folds replaces only (F2's disclosures live in
-;; its own provider): the layout skips them when it gathers the other kinds.
-(for ([n '(find-marks spelling)]) (register-style-source! n 'none #:kinds '(mark)))
+;; Folds are replaces only (F2's disclosures live in its own provider): the layout skips them when it
+;; gathers the other kinds. (A feature's marks-only provider says so itself:
+;; find-marks.rkt, spell-marks.rkt.)
 (register-style-source! 'folds 'none #:kinds '(replace))
 (register-style-source! 'extension-marks 'none)
 

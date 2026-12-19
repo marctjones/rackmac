@@ -7,6 +7,8 @@
 ;; filter, on a Docling page whose guard refuses an AI patch with one hunk across a paragraph's head,
 ;; and on a code tab, whose colors must stay as they were.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path (only-in racket/gui/base sleep/yield)
          "../rackmac/api.rkt"
@@ -309,7 +311,7 @@
   (define d (engine-document-of b))
   (define m (make-marker 8 b))
   (with-text-changed-hook
-   (lambda (t) (when (eq? t b) (send d set-find-marks! '((0 . 3)))))
+   (lambda (t) (when (eq? t b) (send d set-kind-marks! 'match '((0 . 3)))))
    (lambda () (call-with-edit-group (lambda () (replace-range! 0 0 ">> " b)) b)))
   (check-equal? (text b) ">> one two three four")
   (check-equal? (marker-position m) 11 "the marker keeps the group's edit")

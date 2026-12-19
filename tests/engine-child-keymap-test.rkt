@@ -8,7 +8,7 @@
 (require "engine-test-language.rkt")
 (require rackunit racket/class racket/list
          (only-in "../rackmac/editor.rkt" kill-buffer!)
-         (only-in "../rackmac/lang-engines.rkt")
+         (only-in "../rackmac/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it
          "../rackmac/mode.rkt" "../rackmac/keymap.rkt")
 
 (define (command-for b seq)

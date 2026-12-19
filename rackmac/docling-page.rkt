@@ -30,7 +30,7 @@
 ;; than a break (the text% Language's edit guard, docling-edit.rkt). The page's own edits (rendering,
 ;; the structure commands) carry `page-effect` and always apply; Undo and Redo always apply.
 (require racket/list racket/string "text-lib.rkt" "text-engine/view-kinds.rkt" "text-engine/mark-style.rkt" "text-engine/engine-extensions.rkt"
-         (only-in "text-engine/md-engine-styles.rkt" plain-fx apply-role fx->text-style fx->mark-style
+         (only-in "text-engine/role-styles.rkt" plain-fx apply-role fx->text-style fx->mark-style
                   fx fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline)
          "docling/model.rkt"
          (only-in "hook.rkt" add-hook!)

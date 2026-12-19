@@ -22,7 +22,7 @@
 ;; wrong for a word whose spelling the edit changed. The one exception, as on text%, is an
 ;; insertion of only non-word characters (a space, a period) at a word's edge: the word is
 ;; unchanged, so its underline stays instead of flickering off until the recheck.
-(require racket/list "../text-lib.rkt" "engine-extensions.rkt")
+(require racket/list "../text-lib.rkt" "engine-extensions.rkt" "mark-style.rkt" (only-in "style-sources.rkt" register-style-source!))
 (provide spell-marks-field spell-marks-extension
          spell-request-effect spell-result-effect spell-drop-word-effect spell-reset-effect
          spell-request-transaction spell-result-transaction spell-drop-word-transaction
@@ -55,6 +55,10 @@
   (list spell-marks-field
         (decoration-provider 'spelling (lambda (s) (spell-val-marks (state-field-ref s spell-marks-field))))))
 (register-engine-extension! 'plain-text 'spelling spell-marks-extension #:priority 30)
+;; marks only: the layout skips the provider when it gathers the other kinds, and the view restyles nothing for it
+(register-style-source! 'spelling 'none #:kinds '(mark))
+;; The 'spelling mark kind: a wavy underline in `error` (rust ink), as spell.rkt drew on text%; not printed.
+(register-mark-kind! 'spelling #:style (make-mark-style #:underline 'wavy #:underline-color 'error) #:print? #f)
 
 ;; ---- what an edit does ---------------------------------------------------------------------------
 

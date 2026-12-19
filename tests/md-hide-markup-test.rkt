@@ -7,6 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/string
+         (only-in "../rackmac/text-engine/edit-planners.rkt" edit-planners)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/caret-stops.rkt"
          "../rackmac/text-engine/md-engine-styles.rkt"
@@ -442,7 +443,7 @@
     (when (for/or ([i (in-range a b)]) (not (vector-ref hid i)))
     (define before (for/list ([i (in-range 0 a)] #:unless (vector-ref hid i)) (string-ref str i)))
     (define after (for/list ([i (in-range b (string-length str))] #:unless (vector-ref hid i)) (string-ref str i)))
-    (define plan ((view-delete-planner) (shared-doc-state d) (if (string=? typed "") 'range 'insert) a b typed))
+    (define plan ((car (edit-planners 'markdown)) (shared-doc-state d) (if (string=? typed "") 'range 'insert) a b typed))
     (doc-dispatch! d (make-transaction (shared-doc-state d) #:changes (car plan) #:selection (selection-cursor (cdr plan))))
     (define new (text->string (editor-state-text (shared-doc-state d))))
     (check-equal? (shown new) (string-append (list->string before) typed (list->string after))

@@ -24,11 +24,23 @@
 ;; `require`s every registering module, and tests/text-engine-extensions-test.rkt checks the list.
 ;; A new feature adds ONE require there, never an entry in a list.
 ;;
+;; Live load (VIEW-API-A, docs/VIEW-API-DESIGN.md §4): while an extension loads, a registration records an
+;; owner.rkt undo that puts back what the name held before (or removes it), so unloading the extension
+;; removes its fields and providers. Each registration, and each undo, calls the handlers added with
+;; on-engine-extensions-changed! with the kind; text-engine/document.rkt's reconfigures every open
+;; document of that kind (rackmac-text's state-reconfigure, as a Language change does): a field added
+;; starts from its init on the state as it is (one build), a field removed is dropped. Nothing is
+;; looked up per transaction: the state's configuration holds the fields themselves.
+;;
 ;; Priorities in use (leave gaps): 0 history, 10 folds, 20 Find's marks, 30 spelling, 40 extensions'
 ;; decorations. A new field that reads none of them takes 100 or more. 'markdown: 200 the Formatted
 ;; styles (md-engine-styles.rkt), 210 checkboxes and image previews (md-engine-inline.rkt).
-(require "../text-lib.rkt")
-(provide register-engine-extension! engine-extensions engine-extension-names)
+(require "../text-lib.rkt" (only-in "../owner.rkt" register-undo!))
+(provide register-engine-extension! engine-extensions engine-extension-names on-engine-extensions-changed!)
+
+(define change-handlers '())
+(define (on-engine-extensions-changed! f) (set! change-handlers (append change-handlers (list f))))
+(define (changed! kind) (for ([f (in-list change-handlers)]) (f kind)))
 
 (struct entry (name priority seq ext))
 
@@ -43,9 +55,15 @@
   (define old (hash-ref entries kind '()))
   (define prior (for/first ([e (in-list old)] #:when (eq? (entry-name e) name)) e))
   ;; a re-registration keeps its place in the tie order
-  (hash-set! entries kind
-             (cons (entry name priority (if prior (entry-seq prior) seq-counter) ext)
-                   (filter (lambda (e) (not (eq? (entry-name e) name))) old))))
+  (define new (entry name priority (if prior (entry-seq prior) seq-counter) ext))
+  (define (others) (filter (lambda (e) (not (eq? (entry-name e) name))) (hash-ref entries kind '())))
+  (hash-set! entries kind (cons new (others)))
+  (register-undo! 'engine-extension
+                  (lambda ()
+                    (when (memq new (hash-ref entries kind '()))      ; not registered again since
+                      (hash-set! entries kind (if prior (cons prior (others)) (others)))
+                      (changed! kind))))
+  (changed! kind))
 
 (define (sorted kind [also '()])
   (sort (apply append (for/list ([k (in-list (cons kind also))]) (hash-ref entries k '())))

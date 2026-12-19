@@ -5,6 +5,7 @@
 ;; when the file is not on disk, and the right-click item on toolbar buttons, status-bar segments
 ;; and Settings rows, through the real (hidden) window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/path racket/string
          "../rackmac/show-definition.rkt" "../rackmac/definition-site.rkt" "../rackmac/ui/definition-menu.rkt"

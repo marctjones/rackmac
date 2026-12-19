@@ -29,6 +29,7 @@
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
+         (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
          "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/spell-worker.rkt"
          "../rackmac-text/main.rkt")
@@ -173,8 +174,13 @@
 ;; ---- mark styles -----------------------------------------------------------------------------------
 
 (test-case "mark styles: Find's, spelling's, and a plain style an extension makes, by token role"
-  (check-equal? (spec->mark-style 'match) 'match)
+  (check-equal? (spec->mark-style 'match) (mark-style 'match #f 'accent) "Find's kind: a match wash")
   (check-equal? (spec->mark-style 'spelling) (mark-style #f 'wavy 'error))
+  (check-true (current-mark-spec? 'match) "Find's current match is drawn as current")
+  (check-false (current-mark-spec? 'spelling))
+  (check-false (printed-mark-spec? 'match) "the screen's, not the page's")
+  (check-false (printed-mark-spec? 'spelling))
+  (check-true (printed-mark-spec? (make-mark-style #:underline 'strike)) "a style prints")
   (define ext (make-mark-style #:background 'line-highlight #:underline 'straight #:underline-color 'accent))
   (check-equal? (spec->mark-style ext) ext)
   (check-equal? (make-mark-style #:underline 'wavy) (make-mark-style #:underline 'wavy) "equal?: rows compare their specs")
@@ -190,6 +196,22 @@
                 "one with an unknown role is a match wash")
   (check-equal? (sort style-roles symbol<?) (roles) "mark-style.rkt's roles are exactly ui/tokens.rkt's")
   (check-false (known-style-role? 'bogus)))
+
+(test-case "a mark kind is an ordinary registration: an extension's draws in its style and goes when it unloads"
+  (define e (make-extension 'mark-kind-probe))
+  (define style (make-mark-style #:background 'warning))
+  (parameterize ([current-extension e])
+    (register-mark-kind! 'probe-mark #:style style #:current? #t #:print? #f))
+  (check-equal? (spec->mark-style 'probe-mark) style)
+  (check-true (current-mark-spec? 'probe-mark))
+  (check-false (printed-mark-spec? 'probe-mark))
+  (unload-extension! e)
+  (check-false (mark-kind-of 'probe-mark))
+  (check-equal? (spec->mark-style 'probe-mark) (mark-style 'match #f 'accent) "unregistered: a plain wash")
+  (check-true (printed-mark-spec? 'probe-mark))
+  (check-exn exn:fail? (lambda () (register-mark-kind! 'probe-bad #:style 'match)) "a kind's style is a mark-style")
+  (check-exn exn:fail? (lambda () (register-mark-kind! 'probe-bad #:style style #:set-effect values))
+             "a kind that sets its marks reads them too"))
 
 ;; ---- the worker -------------------------------------------------------------------------------------
 

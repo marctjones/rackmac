@@ -6,7 +6,9 @@
 ;; (docs/UI-DESIGN.md section 1.2). A document in the text engine gets its matches as `mark`
 ;; decorations in its state (set-find-highlights!), which its view draws; this module keeps the
 ;; setter and the pure drawing helpers the view uses.
-(require racket/class racket/gui/base)
+(require racket/class racket/gui/base
+         ;; Find's matches in the engine: the field, its provider and the 'match mark kind register there
+         (only-in "text-engine/find-marks.rkt"))
 (provide set-find-highlights! clear-find-highlights! find-highlight-ranges
          paint-match-wash! paint-match-outline!)
 
@@ -14,12 +16,12 @@
 ;; also gets a thicker outline" -- the wash color difference alone must not be the only cue).
 (define outline-width 2)
 
-;; For a document of the engine (one with set-find-marks!, text-engine/document.rkt), the ranges
-;; are the state's find-marks field, mapped through every edit since they were set. A document
-;; without one (a .docx) shows none.
+;; For a document of the engine (one with set-kind-marks!, text-engine/document.rkt), the ranges
+;; are the state's 'match marks (find-marks.rkt's field), mapped through every edit since they were set.
+;; A document without one (a .docx) shows none.
 (define (find-highlight-ranges b)
-  (if (engine-marks? b) (send b find-mark-ranges) '()))
-(define (engine-marks? b) (object-method-arity-includes? b 'set-find-marks! 1))
+  (if (engine-marks? b) (send b kind-mark-ranges 'match) '()))
+(define (engine-marks? b) (object-method-arity-includes? b 'set-kind-marks! 2))
 
 ;; `ranges` replaces whatever was highlighted for `b`. Called every time the find bar
 ;; recomputes its matches, so an empty query or a query with no matches clears the wash on its
@@ -27,7 +29,7 @@
 ;; The document puts them in its state as `mark` decorations, which its view draws and maps through
 ;; each edit (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 3).
 (define (set-find-highlights! b ranges)
-  (when (engine-marks? b) (send b set-find-marks! (or ranges '()))))
+  (when (engine-marks? b) (send b set-kind-marks! 'match (or ranges '()))))
 
 (define (clear-find-highlights! b) (set-find-highlights! b '()))
 
