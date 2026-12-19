@@ -153,3 +153,17 @@ Fable reviewer before a session acted on it.
 | (new) Base failures from GATE part 1 | `lang-pollen-test:162` (unload became one-shot; `lang-pollen.rkt` re-uses its extension object) and `smoke-test:53, :71` (message text changed). GATE part 2 fixes both |
 | (new) ENGINE-CUT's notes for the reviewers | Both edit-group changes pass rule 1. `find-marks-effect` gets no `#:map` now (that is the parked #590). A structure provider on a plain-text tab no longer gets Markdown's planner: accepted, with a line for Closing's README |
 | (new) For Closing | `frame.rkt:356, :373, :389, :395` listen to the Markdown-named hook `markdown-view-changed` |
+
+## 9. The Fable re-plan's top three (coordinator, lead fp, 2026-12-19)
+
+The Fable re-plan (read-only; its write-up is `fable-replan-2026-12-19.md` in the session notes) proposed three
+changes, and the coordinator adopted them.
+
+| What the plan said | What changes |
+|---|---|
+| §6: Feature moves start from `fp/feature-moves-base` after GATE finishes | **Move tool first.** GATE part 2 commits `tools/move-feature.rkt` and the `text-tools` proof move before the rest of its work, and sends the hash at once. `fp/feature-moves-base` is stacked on that commit, so the lanes run their generated moves while GATE part 2 finishes `migration-test`, `tests/builtins.rkt`, `clipboard-history` and the launch-cost measure. Until `migration-test` lands, each lane records its counts, and the train checks the ratchets once it does |
+| ENGINE-CUT's commits run in order, 5 then 6 | **Commit 6 before commit 5.** Commit 6's edges (`md-view.rkt:11, :28-42`; `md-links-open.rkt:8, :24`; `templates.rkt:16, :204`; `status-defaults.rkt:6, :113-117`) are not in `document.rkt`. The Library lane, the longest, waits on commit 6; commit 5 unblocks only Markdown and is on the keystroke path. Commit 6 also switches `frame.rkt`'s four `markdown-view-changed` listeners (`:356, :373, :389, :395`) to the core `note-view-changed` hook, which takes that item off §8's Closing list |
+| §3: `base` moves in BASE + CLOSE | **A Base lane now** (Sonnet), so Closing is only the ratchets, the docs and the live check. Its cut commits start at once; its move waits for the base and for the Library lane's commit that moves `quick-open-fallback!` out of `commands.rkt`. `load-shortcuts-file!` and `load-toolbar-layout!` become `launch-before-extensions` functions |
+| (new) `commands.rkt:7` requires `eval.rkt`, which is on rule 1's private list | Base takes `load-init!`, `loaded-extensions` and `eval-string` from `rackmac/api.rkt`, which already re-exports `eval-string`. The other two are added there with contracts. That makes no new door (decision A), and `eval.rkt` stays private. (Lead's ruling, with the Fable reviewer for a check) |
+| §2: at most three sessions build at once | Five (owner), counting **working** sessions only. A lane parked waiting for its base holds no slot |
+| Library lane: `export` first | `publishing` first (its cut is empty, and `code-languages` waits on it), then `export` |
