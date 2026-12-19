@@ -31,7 +31,7 @@
          "../rackmac/text-engine/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
-         "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/spell-worker.rkt"
+         "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/spell-worker.rkt" "../rackmac/text-engine/dirty-regions.rkt"
          "../rackmac-text/main.rkt")
 
 ;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.

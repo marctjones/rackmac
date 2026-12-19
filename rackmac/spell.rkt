@@ -12,7 +12,8 @@
 ;;
 ;; The checker is a parameter (`current-spell-checker`, spell-checker.rkt), so tests run with a
 ;; fake one and no OS service. It finds nothing until the app turns on the system checker
-;; (`enable-spell-checking!`, from app.rkt; macOS's NSSpellChecker, spell-mac.rkt).
+;; (`enable-spell-checking!`, on the launch-enable launch point; macOS's NSSpellChecker, spell-mac.rkt).
+;; Tests run no launch point, so they never start it.
 (require racket/class racket/gui/base racket/list racket/lazy-require
          "command.rkt" "editor.rkt" "hook.rkt" "settings.rkt" "platform.rkt"
          "context-menu.rkt" "frame.rkt" "document-kind.rkt"
@@ -30,6 +31,8 @@
   (when (and (mac?) (mac-spell-available?))
     (current-spell-checker (spell-checker mac-misspellings mac-guesses mac-learn-word!))
     (engine-spell-reset-all!)))
+;; Before the window (fast-path rule 5): main runs launch-enable; tests run no launch point.
+(add-hook! 'launch-enable enable-spell-checking!)
 
 (define-setting check-spelling-while-typing
   #:contract boolean?
