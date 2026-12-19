@@ -36,6 +36,10 @@
 (define api-main (build-path root "rackmac" "api.rkt"))
 ;; rackmac/api already exports these four, under contracts: a module requiring both would clash, so text-api leaves them out
 (define left-to-api '(editor-state? editor-state-length transaction? state-field?))
+;; Taken from text-lib.rkt directly, not through text-api: since GATE part 2 the feature modules are the extension map's
+;; (tools/extension-map.rkt), which adds recovery.rkt and text-engine/spell-marks.rkt. The doors are frozen (plan §5) and
+;; rule 1 lets an extension require text-lib.rkt by its own path.
+(define taken-directly '(text-byte-length sel-range-empty?))
 
 (test-case "every identifier a feature module takes from text-lib.rkt is exported"
   (define taken
@@ -45,7 +49,7 @@
        (use-name u))))
   (check-true (>= (length taken) 74) (format "BACKLOG lists ~a identifiers" (length taken)))
   (define api-names (exports-of api-main))
-  (check-equal? (filter (lambda (n) (not (or (hash-ref exported n #f) (memq n left-to-api)))) taken) '())
+  (check-equal? (filter (lambda (n) (not (or (hash-ref exported n #f) (memq n left-to-api) (memq n taken-directly)))) taken) '())
   (for ([n (in-list left-to-api)])
     (check-true (hash-ref api-names n #f) (format "~a is on rackmac/api" n))
     (check-false (hash-ref exported n #f) (format "~a is not duplicated here" n))))

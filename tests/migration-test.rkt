@@ -1,0 +1,213 @@
+#lang racket/base
+;; The fast path's eight checks, F1-F8 (docs/FAST-PATH-PLAN-2026-12-19.md §1), and rule 6's grep: the migration is done
+;; when every number below is at its target. Each is a ratchet: it may only fall. A Feature moves lane lowers its
+;; numbers HERE, in `ratchets`, one number a check, in the commit that lowers the count; a conflict between two lanes
+;; is two numbers: take the lower, then run this test.
+;;
+;; Where things are: the extension map and F8's core list are tools/extension-map.rkt (one place, also read by
+;; tools/api-backlog.rkt); the F5 and F6 exception lists are below. F4 is smoke.rkt's core-alone check (run by
+;; tools/build-mac-app.rkt --smoke and by F5's runs here).
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require rackunit compiler/find-exe racket/file racket/list racket/string racket/path racket/port racket/system racket/runtime-path
+         "../tools/extension-map.rkt"
+         (only-in "../tools/layers.rkt" module-requires checkout-file? relative-to-root violations extension-of)
+         "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
+         (only-in "../rackmac/hook.rkt" hook-entry-count launch-points)
+         (only-in (submod "../rackmac/hook.rkt" for-tests) run-launch-handlers-of)
+         (only-in "../rackmac/command.rkt" all-commands)
+         (only-in "../rackmac/keymap.rkt" keymap-bindings global-keymap)
+         (only-in "../rackmac/mode.rkt" all-modes)
+         (only-in "../rackmac/panel.rkt" all-panels)
+         (only-in "../rackmac/settings.rkt" all-settings)
+         (only-in "../rackmac/status.rkt" status-segments)
+         (only-in "../rackmac/toolbar.rkt" toolbar-items)
+         (only-in "../rackmac/context-menu.rkt" context-items)
+         (only-in "../rackmac/menu-registry.rkt" submenu-specs group-scope-keys))
+
+;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
+(define ratchets
+  (hash 'F1-modules          109  ; modules the map moves that are still outside ext/ (target 0)
+        'F2-requires          14  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
+        'F3-requires          54  ; app.rkt's requires of modules the map moves (target 0)
+        'F3-launch-calls      14  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
+        'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
+        'F8-modules          135  ; modules outside ext/ named in core-modules (target: at most 135)
+        'F8-lines          23199  ; their lines (target: at most 23,000)
+        'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
+
+;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
+(define f5-exceptions '())
+(define f6-exceptions '())
+
+;; F3: the direct launch calls app.rkt makes today; each goes when its feature moves (its handler on a launch point).
+(define launch-calls
+  '("enable-recent-tracking!" "enable-markdown-view-memory!" "enable-autosave-recovery!" "enable-session-saving!"
+    "enable-external-change-detection!" "enable-clipboard-history!" "enable-spell-checking!" "enable-library-watching!"
+    "enable-library-index!" "load-shortcuts-file!" "load-toolbar-layout!" "recover-on-launch!"
+    "restore-session-on-launch!" "maybe-skip-start-screen!"))
+
+(define-runtime-path root "..")
+(define rackmac-dir (simplify-path (build-path root "rackmac")))
+(define (ratchet k) (hash-ref ratchets k))
+(define (rel-of p) (path->string (find-relative-path rackmac-dir (simplify-path p))))  ; "md-fold.rkt"
+
+;; Every module under rackmac/ outside ext/, relative to rackmac/.
+(define outside-ext
+  (sort (for/list ([p (in-directory rackmac-dir (lambda (d) (not (member (path->string (file-name-from-path d))
+                                                                         '("compiled" "ext")))))]
+                   #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+          (rel-of p))
+        string<?))
+(define (moving? rel) (let ([d (module-destination rel)]) (and d (not (eq? d 'core)))))
+(define (in-ext? p) (regexp-match? #rx"^ext/" (rel-of p)))
+(define (inside-rackmac? p) (not (regexp-match? #rx"^[.][.]" (rel-of p))))
+
+(define (report name n) (printf "migration: ~a = ~a (ratchet ~a)\n" name n (ratchet name)))
+(define (check-ratchet name n)
+  (report name n)
+  (check-true (<= n (ratchet name))
+              (format "~a is ~a, above its ratchet ~a: a move may not raise it" name n (ratchet name)))
+  (when (< n (ratchet name))
+    (printf "migration: ~a fell to ~a: lower its ratchet in tests/migration-test.rkt\n" name n)))
+
+;; ---- F8 and the map: every module outside ext/ is in exactly one list --------------------------------------------
+(test-case "F8: every module outside ext/ is named, in the core list or in the extension map"
+  (define unnamed (filter (lambda (r) (not (module-destination r))) outside-ext))
+  (check-equal? unnamed '()
+                "a new core module needs a line in tools/extension-map.rkt's core-modules (or a row in extension-map)")
+  (define both (filter (lambda (r) (and (member r core-modules) (assoc r (moving-modules)))) outside-ext))
+  (check-equal? both '() "a module is in the core list or the map, not both")
+  (define gone (filter (lambda (r) (not (member r outside-ext))) core-modules))
+  (check-equal? gone '() "a core module that no longer exists has its line deleted"))
+
+(test-case "F8: the core's size"
+  (define core (filter (lambda (r) (member r core-modules)) outside-ext))
+  (check-ratchet 'F8-modules (length core))
+  (check-ratchet 'F8-lines (for/sum ([r (in-list core)]) (length (file->lines (build-path rackmac-dir r))))))
+
+;; ---- F1 -------------------------------------------------------------------------------------------------------------
+(test-case "F1: feature modules still outside ext/"
+  (check-ratchet 'F1-modules (length (filter moving? outside-ext))))
+
+;; ---- F2, F3: requires into features ---------------------------------------------------------------------------------
+(define (requires-of rel)
+  (for/list ([r (in-list (module-requires (build-path rackmac-dir rel)))]
+             #:when (and (path? r) (checkout-file? r) (inside-rackmac? r)))
+    r))
+(define (feature-target? p) (or (in-ext? p) (moving? (rel-of p))))
+
+(test-case "F2: requires from the core into a feature (app.rkt is F3's)"
+  (define edges
+    (for*/list ([rel (in-list outside-ext)]
+                #:when (and (member rel core-modules) (not (equal? rel "app.rkt")))
+                [to (in-list (requires-of rel))]
+                #:when (feature-target? to))
+      (list rel (rel-of to))))
+  (for ([e (in-list edges)]) (printf "migration: F2 edge ~a -> ~a\n" (car e) (cadr e)))
+  (check-ratchet 'F2-requires (length edges)))
+
+(test-case "F3: app.rkt's requires of features and its direct launch calls"
+  (check-ratchet 'F3-requires (length (filter feature-target? (requires-of "app.rkt"))))
+  (define text (file->string (build-path rackmac-dir "app.rkt")))
+  (check-ratchet 'F3-launch-calls
+                 (for/sum ([c (in-list launch-calls)])
+                   (length (regexp-match-positions* (regexp (string-append "[(]" (regexp-quote c) "[ )]")) text)))))
+
+;; ---- F7: the lint's ext rule, and rule 4's order ---------------------------------------------------------------------
+(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority essential?)
+(define (rank name) (index-where builtins-in-order (lambda (b) (equal? (car b) name))))
+
+(test-case "F7: an extension requires public core modules, its own folder, another extension's api.rkt only; and loads after it"
+  (define ext-violations
+    (filter (lambda (v) (regexp-match? #rx"^rackmac/ext/" (car v))) (violations)))
+  (for ([v (in-list ext-violations)]) (printf "migration: F7 ~a -> ~a: ~a\n" (car v) (cadr v) (caddr v)))
+  ;; rule 4: a depended-on built-in has the lower load order (essential first, then priority, then name)
+  (define order-violations
+    (for*/list ([b (in-list builtins-in-order)]
+                [p (in-directory (path-only (build-path rackmac-dir (cadr b))))]
+                #:when (and (regexp-match? #rx"[.]rkt$" (path->string p))
+                            (equal? (extension-of (relative-to-root p)) (car b)))
+                [to (in-list (module-requires p))]
+                #:when (and (path? to) (checkout-file? to))
+                [owner (in-value (extension-of (relative-to-root to)))]
+                #:when (and owner (not (equal? owner (car b))))
+                #:unless (and (rank owner) (< (rank owner) (rank (car b)))))
+      (list (car b) owner)))
+  (for ([v (in-list (remove-duplicates order-violations))])
+    (printf "migration: F7 ~a requires ~a's api.rkt but does not load after it (give ~a the lower load-order priority)\n"
+            (car v) (cadr v) (cadr v)))
+  (check-ratchet 'F7-violations (+ (length ext-violations) (length (remove-duplicates order-violations)))))
+
+;; ---- rule 6: a test requires an ext/ module statically, or loads it through the loader, never both ----------------
+(define loader-call-rx
+  #px"[(](load-builtin-extensions!|with-builtin-extensions|call-with-builtin-extensions|load-init!|load-extension!|reload-extension!)[\\s)]")
+;; A require form's strings that name ext/ (by path or as rackmac/ext/...), or tests/builtins.rkt.
+(define (static-ext-require? text)
+  (for/or ([form (in-list (regexp-match* #px"[(]require\\s(?:[^()]|[(][^()]*[)])*[)]" text))])
+    (regexp-match? #px"\"[^\"]*rackmac/ext/[^\"]*\"|rackmac/ext/|\"builtins[.]rkt\"" form)))
+(test-case "rule 6: no test both requires an ext/ module statically and calls the loader"
+  (define both
+    (for/list ([p (in-list (directory-list (build-path root "tests") #:build? #t))]
+               #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+               #:unless (member (path->string (file-name-from-path p)) '("migration-test.rkt" "with-builtin-extensions.rkt"))
+               [text (in-value (file->string p))]
+               #:when (and (static-ext-require? text) (regexp-match? loader-call-rx text)))
+      (path->string (file-name-from-path p))))
+  (for ([f (in-list both)]) (printf "migration: rule 6 ~a\n" f))
+  (check-ratchet 'rule-6 (length both)))
+
+;; ---- F6: unload and reload each built-in ---------------------------------------------------------------------------
+;; Every registry an extension adds to, by size. (Not yet counted: view kinds and engine extensions, which have no
+;; read-only count; text-engine/view-kinds.rkt and engine-extensions.rkt are ENGINE-CUT's.)
+(define (registry-counts)
+  (hash 'commands (length (all-commands)) 'keys (length (keymap-bindings global-keymap)) 'modes (length (all-modes))
+        'panels (length (all-panels)) 'settings (length (all-settings)) 'status (length (status-segments))
+        'toolbar (length (toolbar-items)) 'context-menu (length (context-items)) 'hooks (hook-entry-count)
+        'submenus (length (submenu-specs)) 'menu-scopes (length (group-scope-keys))))
+(define (named n) (findf (lambda (e) (equal? (extension-name e) n)) (loaded-extensions)))
+
+(test-case "F6: each built-in loads, runs its launch functions, unloads to the registries' counts, and loads again"
+  (unload-all-extensions!)
+  (for ([b (in-list builtins-in-order)] #:unless (assoc (car b) f6-exceptions))
+    (define name (car b))
+    ;; once first, so the core modules it uses for the first time are in (they are the app's, and stay: rule 2)
+    (for-each unload-extension! (reverse (load-builtin-extensions! #:only (list name))))
+    (define before (registry-counts))
+    (define loaded (load-builtin-extensions! #:only (list name)))
+    (check-equal? (map extension-name loaded) (list name) (format "~a loads alone" name))
+    (for ([point (in-list launch-points)])
+      (if (eq? point 'launch-documents-opened)
+          (run-launch-handlers-of name point '())
+          (run-launch-handlers-of name point)))
+    (for-each unload-extension! (reverse loaded))
+    (check-equal? (registry-counts) before (format "~a: the registries are back at their counts after unload" name))
+    (define again (load-builtin-extensions! #:only (list name)))
+    (check-equal? (map extension-name again) (list name) (format "~a loads again" name))
+    (for-each unload-extension! (reverse again))))
+
+;; ---- F5: leave each built-in out, and the app's smoke passes (F4 is the same smoke with none) ----------------------
+;; One smoke run of the real app per built-in, in a fresh process (RACKMAC_SMOKE=1, the window never shown).
+(define (smoke-with builtins)
+  (define home (make-temporary-directory "rackmac-f5~a"))
+  (display-to-file "#lang rackmac\n(define-command (f5-probe) (void))\n" (build-path home "init.rkt"))
+  (define out (open-output-string))
+  (define env (environment-variables-copy (current-environment-variables)))
+  (for ([kv (list (cons #"RACKMAC_HOME" (path->bytes home)) (cons #"RACKMAC_SMOKE" #"1")
+                  (cons #"RACKMAC_NO_FRONT" #"1") (cons #"RACKMAC_BUILTINS" (string->bytes/utf-8 builtins)))])
+    (environment-variables-set! env (car kv) (cdr kv)))
+  (define ok?
+    (parameterize ([current-environment-variables env] [current-output-port out] [current-error-port out]
+                   [current-directory root])
+      (system* (find-exe) "-S" (path->string (simplify-path root)) "main.rkt")))
+  (delete-directory/files home #:must-exist? #f)
+  (define text (get-output-string out))
+  (values (and ok? (regexp-match? #rx"(?m:^ok$)" text)) text))
+
+(test-case "F4: the core alone (RACKMAC_BUILTINS=none) passes the smoke"
+  (define-values (ok? text) (smoke-with "none"))
+  (check-true ok? text))
+
+(test-case "F5: with each built-in left out (and its dependents), the smoke passes"
+  (for ([b (in-list builtins-in-order)] #:unless (assoc (car b) f5-exceptions))
+    (define-values (ok? text) (smoke-with (string-append "-" (car b))))
+    (check-true ok? (format "-~a:\n~a" (car b) text))))
