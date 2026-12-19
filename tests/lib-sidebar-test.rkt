@@ -10,7 +10,7 @@
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/library/start-screen.rkt" "../rackmac/library/recents.rkt"
          "../rackmac/library/sidebar.rkt"
-         "../rackmac/ui/sidebar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
+         "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/settings.rkt" "../rackmac/store.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt" "../rackmac/eval.rkt"

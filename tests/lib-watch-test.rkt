@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path
          "timing.rkt"
          "../rackmac/library/watch.rkt" "../rackmac/library/folders.rkt"
-         "../rackmac/library/sidebar.rkt" "../rackmac/ui/sidebar.rkt"
+         "../rackmac/library/sidebar.rkt" "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt"
          "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt")
 
 (define dir (make-temporary-file "rackmac-watch~a" 'directory))
