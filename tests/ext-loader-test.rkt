@@ -4,7 +4,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
-         (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?)
+         (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?
+                  extension-resolver embedded-prefix)
          "../rackmac/hook.rkt" (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          (only-in "../tools/layers.rkt" edge-rule)
          "with-builtin-extensions.rkt")
@@ -135,6 +136,23 @@
 (test-case "rule 4 in the loader: an extension's api.rkt is refused while that extension is not loaded"
   (check-exn exn:needs-extension? (lambda () (share-from-extension! "no-such-ext" (make-resolved-module-path 'x)))))
 
+(test-case "rule 4: the owner's own require of its api.rkt (share-from-extension!'s) is not shared again"
+  ;; share-from-extension! requires B's api.rkt in B's namespace with B current; the resolver must load it there, not
+  ;; call share-from-extension! again (it did, forever: GATE part 2 found it with a throwaway pair). Names are faked
+  ;; as the bundle's embedded ones, so nothing is written under rackmac/ext/.
+  (define api (make-resolved-module-path '|#%embedded:rackmac/ext/zz-owner/api:|))
+  (define loads '())
+  (define orig (case-lambda [(r ns) (void)]
+                            [(mp rel stx load?) (when load? (set! loads (cons mp loads))) api]))
+  (parameterize ([embedded-prefix "#%embedded:rackmac/"])
+    (define resolve (extension-resolver orig))
+    (parameterize ([current-extension (make-extension "zz-owner")])
+      (check-eq? (resolve api #f #f #t) api)
+      (check-equal? loads (list api) "the owner's require loads it as the owner's module"))
+    (parameterize ([current-extension (make-extension "zz-other")])
+      (check-exn exn:needs-extension? (lambda () (resolve api #f #f #t))
+                 "another extension's require goes through share-from-extension! (zz-owner is not loaded)"))))
+
 (test-case "unload and reload one: dependents go first and come back after, at their places; a thread stops"
   (clean!) (unload-all-extensions!)
   (write! "ext/a-base.rkt" "#lang rackmac\n(define-command (elt-a) #:menu #f (void))\n"
@@ -174,15 +192,32 @@
   (unload-all-extensions!))
 
 (test-case "a core module first required by an extension is the app's: its registrations outlive the extension"
+  ;; A real first use: a core module that defines a command at its top level and that nothing in this process has
+  ;; declared yet, chosen when the test runs (the feature modules move to ext/ one by one; any such module will do).
+  (define private '("main.rkt" "app.rkt" "eval.rkt" "smoke.rkt" "no-front.rkt" "builtin-extensions.rkt"))
+  (define candidate
+    (for*/first ([p (in-list (sort (directory-list (build-path root "rackmac") #:build? #t) path<?))]
+                 #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+                 #:unless (member (path->string (file-name-from-path p)) private)
+                 #:unless (module-declared? (simplify-path p) #f)
+                 [m (in-value (regexp-match #rx"(?m:^[(]define-command [(]([^ )]+))" (file->string p)))]
+                 #:when m)
+      (cons (simplify-path p) (string->symbol (cadr m)))))
+  (check-not-false candidate "a core module that no one has required yet and that defines a command")
+  (define file (car candidate))
+  (define command (cdr candidate))
+  (check-false (find-command command) "its command is not registered before its first use")
   (clean!) (unload-all-extensions!)
-  (write! "ext/first.rkt" "#lang racket/base\n(require rackmac/editor)\n")
+  (write! "ext/first.rkt" (format "#lang racket/base\n(require (file ~s))\n" (path->string file)))
   (load-init!)
   (define first (findf (lambda (e) (equal? (extension-name e) "first")) (loaded-extensions)))
-  (check-not-false first)
-  (check-equal? (hash-ref (extension-counts first) 'command 0) 0 "nothing the core registers is counted as the extension's")
-  (check-not-false (find-command 'quit) "the core's own commands stay after the extension's load")
+  (check-not-false first (format "the extension requiring ~a loaded" file))
+  (check-true (module-declared? file #f) "instantiated in the app's registry, not only the extension's")
+  (check-not-false (find-command command) "what it registers at its top level is in the app's registry")
+  (check-equal? (hash-ref (extension-counts first) 'command 0) 0 "and is not counted as the extension's")
   (clean!) (load-init!)
-  (check-not-false (find-command 'quit) "and after its unload"))
+  (check-false (findf (lambda (e) (equal? (extension-name e) "first")) (loaded-extensions)))
+  (check-not-false (find-command command) "it stays after the extension's unload"))
 
 (test-case "a launch-point function runs as its extension: what it adds goes when the extension unloads"
   (clean!) (unload-all-extensions!)

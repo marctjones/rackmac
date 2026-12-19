@@ -13,7 +13,8 @@
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
          (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt")
 (provide eval-string load-init! load-extension! unload-all-extensions!
-         load-builtin-extensions! builtin-extension-names failed-builtin-extensions builtins-wanted
+         load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
+         builtins-wanted
          unload-extension/dependents! reload-extension! extension-dependents
          loaded-extensions eval-namespace extension-ref)
 
@@ -310,18 +311,28 @@
 ;; Attach the app's instance of `r` (a resolved name) to the current namespace, instantiating it in the app first.
 ;; #f when the app has no such module (a `reader` submodule probe a library lacks): the caller loads it as usual.
 (define (share-from-app! r)
+  (define spec (resolved->module-path r))
   (cond
     [(module-declared? r #f) #t]
-    [(parameterize ([current-namespace app-namespace])
-       (with-handlers ([exn:fail? (lambda (e) #f)]) (module-declared? r #t)))
+    ;; by module path: given a resolved name, (module-declared? r #t) declares nothing and answers #f, so a module the
+    ;; app had not loaded yet was loaded a second time, the extension's (GATE part 2 found it)
+    [(parameterize ([current-namespace app-namespace] [current-module-name-resolver app-resolver])
+       (with-handlers ([exn:fail? (lambda (e) #f)]) (module-declared? spec #t)))
      ;; the app's, not the extension's: what the module registers at its top level and the threads it starts must
      ;; survive the extension's unload (no current-extension, the app's custodian)
-     (parameterize ([current-namespace app-namespace] [current-extension #f] [current-custodian app-custodian])
-       (dynamic-require r #f))
+     (parameterize ([current-namespace app-namespace] [current-module-name-resolver app-resolver]
+                    [current-extension #f] [current-custodian app-custodian])
+       (dynamic-require spec #f))
      (unless (eq? (namespace-module-registry app-namespace) (namespace-module-registry (current-namespace)))
        (namespace-attach-module app-namespace r (current-namespace)))
      #t]
     [else #f]))
+
+;; The module path that names the resolved name `r`: its file, (quote name) for an embedded module, or a submod form.
+(define (resolved->module-path r)
+  (define n (resolved-module-path-name r))
+  (define (one x) (if (path? x) x (list 'quote x)))
+  (if (pair? n) `(submod ,(one (car n)) ,@(cdr n)) (one n)))
 
 ;; Rule 4: the extension `owner`'s api.rkt, `r`, from the namespace `owner` loaded in; the extension loading now is
 ;; recorded as its dependent. Refused when `owner` is not loaded.
@@ -336,7 +347,12 @@
   (when (and me (not (eq? me o))) (add-dependent! o me))
   (define ons (car (hash-ref extension-modules o)))
   (unless (module-declared? r #f)
-    (parameterize ([current-namespace ons] [current-extension o]) (dynamic-require r #f))
+    (parameterize ([current-namespace ons] [current-extension o])
+      ;; Inside Rackmac.app an api.rkt that the owner's main.rkt does not import was never declared in the owner's
+      ;; namespace (only what the import walk reached was): declare it the way a built-in's entry is
+      (when (and (embedded-module-spec? (resolved->module-path r)) (not (module-declared? r #f)))
+        (declare-from-app! (resolved->module-path r)))
+      (dynamic-require r #f))
     (unless (eq? (namespace-module-registry ons) (namespace-module-registry (current-namespace)))
       (namespace-attach-module ons r (current-namespace)))))
 
@@ -359,7 +375,10 @@
      (cond
        [(not load?) resolved]
        [(and check? (extension-api? tc) (extension-of tc)
-             (not (equal? (extension-of tc) (extension-of (core-name (module-name->path rel))))))
+             (not (equal? (extension-of tc) (extension-of (core-name (module-name->path rel)))))
+             ;; share-from-extension! requires the api.rkt in its owner's namespace with the owner current, and that
+             ;; require (a resolved name, no `rel`) is the owner's own: answering it here again never ends
+             (not (let ([me (current-extension)]) (and me (equal? (extension-name me) (extension-of tc))))))
         (share-from-extension! (extension-of tc) resolved)
         resolved]
        [(and (app-shared? mp resolved) (share-from-app! resolved)) resolved]
@@ -367,6 +386,9 @@
 
 (when embedded?
   (current-module-name-resolver (share-embedded-libraries (current-module-name-resolver))))
+;; The app's own resolver: a module loaded as the app's (share-from-app!) loads with it, not with an extension's, which
+;; would send the module's own requires, and the module itself while it is being declared, back to share-from-app!.
+(define app-resolver (current-module-name-resolver))
 
 ;; ---- extensions ----------------------------------------------------------
 
@@ -396,7 +418,10 @@
                                (unload-extension! ext)
                                (cond
                                  [(and (exn:needs-extension? e) (member (exn:needs-extension-owner e) (left-out)))
-                                  (log-message "~a left out: it depends on ~a" name (exn:needs-extension-owner e))]
+                                  (log-message "~a left out: it depends on ~a" name (exn:needs-extension-owner e))
+                                  (set! left-out-dependents
+                                        (append (filter (lambda (l) (not (equal? (car l) name))) left-out-dependents)
+                                                (list (list name (exn:needs-extension-owner e)))))]
                                  [else (message "~a failed: ~a" name (exn-message e))
                                        (set! last-failure (exn-message e))])
                                #f)])
@@ -515,6 +540,10 @@
 ;; the Activity log and runs the hook extension-load-failed; launch goes on (fast-path §2 rule 9, risk 8).
 (define failed '())
 (define (failed-builtin-extensions) failed)
+;; The extensions left out because one they require was left out by RACKMAC_BUILTINS (F5): (list name owner), in
+;; load order. Neither failed nor loaded; smoke's F5 check expects them gone.
+(define left-out-dependents '())
+(define (left-out-builtin-extensions) left-out-dependents)
 (define last-failure #f)
 
 ;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
@@ -539,6 +568,7 @@
     e))
 (define (load-builtin! b ns)
   (set! failed (filter (lambda (f) (not (equal? (car f) (car b)))) failed))
+  (set! left-out-dependents (filter (lambda (f) (not (equal? (car f) (car b)))) left-out-dependents))
   (set! last-failure #f)
   (define e (load-extension! (build-path (or here (current-directory)) (cadr b))
                              #:module ((caddr b)) #:name (car b) #:namespace ns))
