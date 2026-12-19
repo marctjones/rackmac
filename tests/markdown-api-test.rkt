@@ -17,7 +17,7 @@
          "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring)
          (only-in "../rackmac/lang-markdown-engine.rkt")            ; Markdown notes in the engine
-         (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of)
+         (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of restrict-to-public-api)
          (prefix-in md: "../rackmac/markdown-api.rkt")
          (only-in "../tools/api-backlog.rkt" uses-of use-nominal use-name feature-modules)
          (only-in "../tools/layers.rkt" public-module? door-fronted-module? door-fronted-modules))
@@ -314,6 +314,26 @@
                  "the public module's embedded name passes"))
   (check-false (library-of '|#%embedded:rackmac-markdown/main:|) "a checkout has no embedded names")
   (clean!) (void (reload!)))
+
+(test-case "Rackmac.app: the library's own modules require each other while an extension loads"
+  ;; Since MD-LIB, Rackmac.app refused every extension (init.rkt, ext/, the built-ins): an extension's require of
+  ;; rackmac/markdown-api reaches rackmac-markdown/main, which requires rackmac-markdown/ast. The requirer is an
+  ;; embedded symbol that is not a core name, so the resolver took it for the extension being declared and refused
+  ;; the library's own require. Driven here through the real resolver wrapper with the bundle's names: `orig` stands
+  ;; in for raco exe's resolver and answers with the target's embedded name.
+  (define (sym s) (string->symbol (string-append "#%embedded:" s ":")))
+  (define (resolve-from requirer target)
+    (define orig (case-lambda [(r ns) (void)]
+                              [(mp rel stx load?) (make-resolved-module-path (sym target))]))
+    ((restrict-to-public-api orig) 'whatever (make-resolved-module-path (sym requirer)) #f #f))
+  (parameterize ([embedded-prefix "#%embedded:rackmac/"]
+                 [current-module-declare-name (make-resolved-module-path '|rackmac-run-extension|)])
+    (check-equal? (resolve-from "rackmac-markdown/main" "rackmac-markdown/ast")
+                  (make-resolved-module-path (sym "rackmac-markdown/ast"))
+                  "a library module may require its own sibling")
+    (check-exn #rx"may not require the library rackmac-markdown/ directly"
+               (lambda () (resolve-from "rackmac-run-extension" "rackmac-markdown/ast"))
+               "an extension still may not")))
 
 ;; ---- 5. the layer table ---------------------------------------------------------------------------------------------
 (test-case "the layer table calls markdown-api public, and the pieces behind it are not"

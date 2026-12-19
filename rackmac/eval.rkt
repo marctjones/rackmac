@@ -204,7 +204,7 @@
    (let ([n (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference)))])
      (and (symbol? n)
           (let ([m (regexp-match #rx"^(.*/)eval:$" (symbol->string n))]) (and m (cadr m)))))))
-(module+ for-tests (provide embedded-prefix core-name library-of))
+(module+ for-tests (provide embedded-prefix core-name library-of restrict-to-public-api))
 
 ;; The core name of a resolved module name (a path, a symbol, or either with a submodule), or #f.
 (define (core-name n)
@@ -270,8 +270,9 @@
      (define from (let ([p (module-name->path rel)])
                     ;; A module still being compiled on demand (no .zo yet) is known to the
                     ;; resolver by a generated name like 'rackmac[3]; the loader declares it
-                    ;; under its file. An embedded module's symbol is its own name.
-                    (if (or (path? p) (core-name p)) p (module-name->path (current-module-declare-name)))))
+                    ;; under its file. An embedded module's symbol is its own name: a core module's, or
+                    ;; (Rackmac.app) a fronted library's own, whose requires of each other are its own business.
+                    (if (or (path? p) (core-name p) (library-of p)) p (module-name->path (current-module-declare-name)))))
      (when (and (private-core-module? target) (not (core-module? from)))
        (error 'require "extensions may only use rackmac/api, not the private core module ~a"
               (core-name target)))
