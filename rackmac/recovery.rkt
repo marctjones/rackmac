@@ -33,7 +33,7 @@
 (provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
          recovery-decide! recover-on-launch! enable-autosave-recovery!
          snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id
-         autosave-in-flight? backup-slice-chars register-backup-restorer!)
+         autosave-in-flight? backup-slice-chars register-backup-restorer! unregister-backup-restorer! backup-restorer-registered?)
 
 (define-setting autosave-interval
   #:contract (lambda (v) (or (not v) (and (real? v) (positive? v))))
@@ -425,6 +425,9 @@
 ;; engine takes ANY backup through its Language's restore.
 (define backup-restorers (make-hasheq))
 (define (register-backup-restorer! mode restore) (hash-set! backup-restorers mode restore))
+;; An extension's Language going away: its restorer goes (services-api's wrapper records this as its undo).
+(define (unregister-backup-restorer! mode) (hash-remove! backup-restorers mode))
+(define (backup-restorer-registered? mode) (hash-has-key? backup-restorers mode))   ; tests
 ;; The restore for a backup of a mode tab: its own Language's, else the one of the engine Language its
 ;; nearest claimed ancestor opens as (buffer.rkt's tab-codec asks the same way). So an extension's
 ;; child Language on its parent's engine, and a CSV shown as text in the Table Language, come back in
