@@ -81,10 +81,12 @@
   (load-toolbar-layout!)
   (set-current-buffer! (new-buffer! "Toolbar test"))
   (define f (make-main-frame))   ; hidden: show is never called
-  (parameterize ([ask-toolbar-command (lambda () 'insert-date)]) (run-command 'add-to-toolbar))
-  (check-equal? (file->string (toolbar-file-path)) (string-append toolbar-file-header "(insert-date add)\n"))
-  (parameterize ([ask-toolbar-command (lambda () #f)]) (run-command 'add-to-toolbar))
-  (parameterize ([ask-toolbar-command (lambda () 'undo)]) (run-command 'add-to-toolbar))
+  (check-equal? (command-asks-for (find-command 'add-to-toolbar)) "a command")
+  (call-with-answers '(duplicate-line) (lambda () (run-command 'add-to-toolbar)))
+  (check-equal? (file->string (toolbar-file-path)) (string-append toolbar-file-header "(duplicate-line add)\n"))
+  (call-with-answers '(#f) (lambda () (run-command 'add-to-toolbar)))       ; Escape: nothing runs
+  (check-exn exn:fail? (lambda () (run-command 'add-to-toolbar 'no-such-command)) "the spec refuses a value that is no row")
+  (call-with-answers '(undo) (lambda () (run-command 'add-to-toolbar)))
   (check-false (regexp-match? #rx"undo" (file->string (toolbar-file-path))) "already on the bar: nothing written")
   ;; right-click > Remove from Toolbar: a built-in button is hidden, an added one forgotten
   (define tb (main-toolbar))
@@ -95,9 +97,9 @@
   (send (remove-item) command (new control-event% [event-type 'menu]))
   (check-false (memq 'redo (shown-commands)))
   (check-regexp-match #rx"\\(redo hide\\)" (file->string (toolbar-file-path)))
-  (remove-from-toolbar! 'insert-date)
-  (check-false (regexp-match? #rx"insert-date" (file->string (toolbar-file-path))))
-  (parameterize ([ask-toolbar-command (lambda () 'redo)]) (run-command 'add-to-toolbar))
+  (remove-from-toolbar! 'duplicate-line)
+  (check-false (regexp-match? #rx"duplicate-line" (file->string (toolbar-file-path))))
+  (run-command 'add-to-toolbar 'redo)      ; a given value is asked nothing
   (check-not-false (memq 'redo (shown-commands)) "adding a hidden button shows it again")
   (check-false (regexp-match? #rx"redo" (file->string (toolbar-file-path)))))
 

@@ -18,7 +18,7 @@
 (setting-set! 'author-name "Pat Lee")
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
-(define (run! name) (run-command name) (pump))
+(define (run! name . values) (apply run-command name values) (pump))
 (define (enabled? name) (command-enabled? (find-command name)))
 
 (define body (string-append "<w:p w14:paraId=\"11111111\"><w:r><w:t>The fee is fifty dollars.</w:t></w:r></w:p>"
@@ -44,8 +44,7 @@
   (check-false (enabled? 'new-comment) "nothing selected")
   (send d set-position 4 7)
   (check-true (enabled? 'new-comment) "a selection in the view enables it")
-  (parameterize ([ask-comment-text (lambda (title) "Is this right?")])
-    (run! 'new-comment))
+  (run! 'new-comment "Is this right?")
   (define c (car (comments b)))
   (check-equal? (annotation-text c) "Is this right?")
   (check-equal? (annotation-author c) "Pat Lee")
@@ -82,7 +81,7 @@
 (test-case "Undo and Redo step through each change; Delete removes a thread with its replies and markers"
   (define-values (b d p) (open-new!))
   (send d set-position 4 7)
-  (parameterize ([ask-comment-text (lambda (title) "Check.")]) (run! 'new-comment))
+  (run! 'new-comment "Check.")
   (reply-to! b (car (comments b)) "Done.")
   (check-equal? (length (annotation-replies (car (comments b)))) 1)
   (run! 'undo)
@@ -103,17 +102,24 @@
   (run! 'docx-track-changes)
   (check-true (send d track-changes?))
   (send d set-position 0 3)
-  (parameterize ([ask-comment-text (lambda (title) "Tracked?")]) (run! 'new-comment))
+  (run! 'new-comment "Tracked?")
   (reply-to! b (car (comments b)) "No.")
   (resolve-annotation! b (car (comments b)))
   (check-true (save-buffer! b))
   (check-equal? (map comment-text (reread p)) '("Tracked?" "No."))
   (kill-buffer! b) (delete-file p))
 
+(test-case "Escape at New Comment's question adds no comment and writes nothing"
+  (define-values (b d p) (open-new!))
+  (send d set-position 4 7)
+  (call-with-answers '(#f) (lambda () (run! 'new-comment)))
+  (check-equal? (comments b) '())
+  (kill-buffer! b) (delete-file p))
+
 (test-case "a read-only tab changes no comment"
   (define-values (b d p) (open-new!))
   (send d set-position 4 7)
-  (parameterize ([ask-comment-text (lambda (title) "One.")]) (run! 'new-comment))
+  (run! 'new-comment "One.")
   (send b set-read-only! "Read-only: Word has this document open.")
   (define c (car (comments b)))
   (check-exn exn:fail? (lambda () (reply-to! b c "no")))

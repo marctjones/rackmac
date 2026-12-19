@@ -82,19 +82,38 @@
   (check-equal? (library-folder-status (mk! (folder 1))) 'ok)
   (check-equal? (library-folder-hint (mk! (folder 1))) ""))
 
-(test-case "Remove Folder's dialog is a parameter, and can remove a folder that is gone"
+(test-case "Remove Folder asks for the folder, and can remove one that is gone"
   (setting-set! 'library-folders '())
   (define gone (path->string (build-path dir "gone-folder")))
   (add-library-folder-path! gone)
-  (parameterize ([pick-folder-to-remove (lambda () gone)])
-    (run-command 'remove-library-folder))
+  (check-equal? (command-asks-for (find-command 'remove-library-folder)) "a Library folder")
+  (call-with-answers (list gone) (lambda () (run-command 'remove-library-folder)))
   (check-equal? (library-folder-paths) '()))
+
+(test-case "Remove Folder's rows are the folders, each with its status as the list showed"
+  (setting-set! 'library-folders '())
+  (define gone (path->string (build-path dir "gone-folder")))
+  (add-library-folder-path! gone)
+  (add-library-folder-path! (mk! (folder 1)))
+  (define spec (car (command-arguments (find-command 'remove-library-folder))))
+  (check-equal? (map (lambda (row) (list (car row) (cadr row))) (arg-spec-items spec))
+                (list (list gone "not found -- check that it is connected")
+                      (list (car (remove gone (library-folder-paths))) ""))
+                "made when it asks, so a folder added later is a row"))
+
+(test-case "Remove Folder takes a given folder with no question, refuses one that is not a row"
+  (setting-set! 'library-folders '())
+  (add-library-folder-path! (folder 1))
+  (add-library-folder-path! (folder 2))
+  (check-exn exn:fail? (lambda () (run-command 'remove-library-folder (folder 3))))
+  (check-equal? (length (library-folder-paths)) 2)
+  (run-command 'remove-library-folder (car (library-folder-paths)))
+  (check-equal? (length (library-folder-paths)) 1))
 
 (test-case "cancelling Remove Folder changes nothing"
   (setting-set! 'library-folders '())
   (add-library-folder-path! (folder 1))
-  (parameterize ([pick-folder-to-remove (lambda () #f)])
-    (run-command 'remove-library-folder))
+  (call-with-answers '(#f) (lambda () (run-command 'remove-library-folder)))
   (check-equal? (length (library-folder-paths)) 1))
 
 ;; ---- suggestions: only existing, not-yet-added folders ------------------------------------

@@ -16,7 +16,7 @@
          "settings/grammar.rkt" "toolbar/shape.rkt" "toolbar.rkt" "command.rkt" "hook.rkt"
          "platform.rkt" "editor.rkt" "text-first.rkt" "patch.rkt" "picker.rkt")
 (provide toolbar-file-path toolbar-file-header load-toolbar-layout! parse-toolbar-layout
-         toolbar-layout-set! toolbar-layout-forget! ask-toolbar-command)
+         toolbar-layout-set! toolbar-layout-forget!)
 
 (define (toolbar-file-path) (build-path (config-dir) "toolbar.rkt"))
 
@@ -68,25 +68,20 @@
 
 ;; ---- commands -------------------------------------------------------------------------------
 
-;; Which command to add: a picker over the commands with a title, or #f. A parameter, so tests answer.
-(define ask-toolbar-command
-  (make-parameter
-   (lambda ()
-     (pick "Add to Toolbar"
-           (for/list ([c (in-list (sort (filter command-title (all-commands)) string<? #:key command-title))])
-             (list (command-title c) (or (command-menu c) "") (command-name c)))
-           #:detail-heading "Menu"))))
+;; Which command to add: a choice over the commands with a title, each with its menu beside it. The
+;; list is made when the command asks, since commands come and go (extensions).
+(define (toolbar-command-rows)
+  (for/list ([c (in-list (sort (filter command-title (all-commands)) string<? #:key command-title))])
+    (list (command-title c) (or (command-menu c) "") (command-name c))))
 
-(define-command (add-to-toolbar)
+(define-command (add-to-toolbar [name (ask-choice "Command" toolbar-command-rows #:describe "a command")])
   #:aliases ("customize toolbar" "toolbar button" "add button")
   #:help "Put a button for a command on the toolbar."
   #:title "Add to Toolbar…" #:menu #f
-  (define name ((ask-toolbar-command)))
-  (when name
-    (when (memq name (map car (toolbar-layout-hidden))) (toolbar-layout-forget! name))
-    (unless (for/or ([g (toolbar-items-for (send (current-buffer) get-mode))])
-              (memq name (map toolbar-item-command g)))
-      (toolbar-layout-set! name 'add))))
+  (when (memq name (map car (toolbar-layout-hidden))) (toolbar-layout-forget! name))
+  (unless (for/or ([g (toolbar-items-for (send (current-buffer) get-mode))])
+            (memq name (map toolbar-item-command g)))
+    (toolbar-layout-set! name 'add)))
 
 ;; Remove from Toolbar, on a button's right-click (rackmac/ui/toolbar-panel.rkt): a button the
 ;; person added is forgotten; any other is hidden.

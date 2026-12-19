@@ -264,6 +264,24 @@
   (check-false (command-enabled? (find-command 'rename-library-item)))
   (check-false (command-enabled? (find-command 'trash-library-item))))
 
+(test-case "the sidebar's target does not survive a refresh, so New Folder… and Rename… still read it before asking"
+  ;; The window coming back to the front (the palette closing) runs `refresh-all!`. With a document
+  ;; open, that selects the document's row again, and the row selected last is the target. A command
+  ;; that asks first and reads the target afterwards would act on the open document, not on the row
+  ;; that was chosen. This is why those two stay on tests/command-prompt-lint-test.rkt's list; if
+  ;; this check fails because the refresh now keeps the target, convert them (ARGS-SWEEP).
+  (define open-doc (open-file! (build-path lib "Agenda.md")))
+  (set-current-buffer! open-doc)
+  (send (panel) refresh-all!)
+  (define chosen (list 'folder (path->string (build-path lib "Clients"))))
+  (send (folders) select-quietly! (row-for (folders) "Clients"))
+  (check-equal? (library-target) chosen "choosing a row makes it the target")
+  (send (panel) refresh-all!)
+  (check-not-equal? (library-target) chosen "a refresh moved the target off the chosen row")
+  (check-equal? (library-target) (list 'file (path->string (build-path lib "Agenda.md")))
+                "to the open document's row")
+  (kill-buffer! open-doc))
+
 (test-case "Move to Trash uses the Finder; if that fails, it asks before deleting"
   (define p (build-path lib "c.py"))
   (define asked #f)

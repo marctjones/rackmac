@@ -15,12 +15,11 @@
          "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
          "fileio.rkt" "insert-date.rkt" "document-kind.rkt"
          (only-in "buffer-api.rkt" replace-range! set-buffer-selection!))
-(provide ask-comment-text ask-reply-text ask-edit-text panel-document save-review-as-note!
+(provide ask-reply-text ask-edit-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 
-;; Dialogs that ask something are parameters, so tests answer them.
-(define ask-comment-text
-  (make-parameter (lambda (title) (get-text-from-user title "Comment:" (ui-parent) ""))))
+;; Dialogs that ask something are parameters, so tests answer them. (New Comment declares its
+;; argument instead: tests answer it through `call-with-answers`.)
 (define ask-reply-text
   (make-parameter (lambda (title) (get-text-from-user title "Reply:" (ui-parent) ""))))
 ;; (title current-text) -> the new text, or #f
@@ -242,7 +241,7 @@
   #:checked (lambda () (panel-shown? 'comments))
   (set-panel-shown! 'comments (not (panel-shown? 'comments))))
 
-(define-command (new-comment)
+(define-command (new-comment [s (ask-text "Comment" #:describe "a comment")])
   #:icon "comment"
   #:aliases ("add comment" "insert comment" "comment on selection" "annotate")
   #:help "Comment on the selected text."
@@ -251,8 +250,7 @@
            (define d (panel-document))
            (and d (let ([sel (annotation-selection d)]) (< (car sel) (cdr sel))) (can? d 'add)))
   (define d (panel-document))
-  (define s ((ask-comment-text) "New Comment"))
-  (when (and s (not (string=? (string-trim s) "")))
+  (when (not (string=? (string-trim s) ""))      ; a blank comment does nothing
     (define sel (annotation-selection d))
     (define a (new-comment! d (car sel) (cdr sel) s))
     (set-panel-shown! 'comments #t)

@@ -85,9 +85,17 @@
   (define before (activity))
   (run-command 'saved-searches)
   (check-regexp-match #rx"No saved searches yet" (substring (activity) (string-length before)))
-  (parameterize ([ask-new-search (lambda () (cons "Bad" "due:someday"))]) (run-command 'save-search))
+  (check-equal? (command-asks-for (find-command 'save-search)) "a search, a name")
+  (check-equal? (map arg-spec-prompt (command-arguments (find-command 'save-search)))
+                '("Search, for example #smith TODO or due:week" "Name") "the search first, then its name, with the example")
+  (call-with-answers '("due:someday" "Bad") (lambda () (run-command 'save-search)))
   (check-false (file-exists? (saved-searches-path)) "a query Rackmac does not understand is not saved")
-  (parameterize ([ask-new-search (lambda () (cons "Nothing" "zeppelin-xyz"))]) (run-command 'save-search))
+  (call-with-answers '(#f) (lambda () (run-command 'save-search)))                ; Escape at the search
+  (call-with-answers '("zeppelin-xyz" #f) (lambda () (run-command 'save-search)))  ; Escape at the name
+  (call-with-answers '("  " "Blank") (lambda () (run-command 'save-search)))       ; a blank search saves nothing
+  (call-with-answers '("zeppelin-xyz" "  ") (lambda () (run-command 'save-search))) ; a blank name saves nothing
+  (check-false (file-exists? (saved-searches-path)) "none of those saved anything")
+  (call-with-answers '("  zeppelin-xyz " " Nothing ") (lambda () (run-command 'save-search)))
   (check-equal? (file->string (saved-searches-path)) (string-append saved-searches-header "- **Nothing**: `zeppelin-xyz`\n"))
   (define picked #f)
   (parameterize ([ask-saved-search (lambda (ss) (set! picked (map saved-search-name ss)) (car ss))])

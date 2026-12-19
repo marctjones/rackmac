@@ -51,8 +51,8 @@
   (check-false (enabled? 'new-comment))
   (set-buffer-selection! 4 9 memo)
   (check-true (enabled? 'new-comment))
-  (parameterize ([ask-comment-text (lambda (title) "Is it quick enough?")])
-    (run-command 'new-comment))
+  (check-equal? (command-asks-for (find-command 'new-comment)) "a comment")
+  (call-with-answers '("Is it quick enough?") (lambda () (run-command 'new-comment)))
   (check-equal? (send (lst) row-count) 1)
   (define r (send (view) selected-row))
   (check-not-false r)
@@ -63,8 +63,8 @@
 
 (test-case "a cancelled or empty comment adds nothing"
   (set-buffer-selection! 10 15 memo)
-  (parameterize ([ask-comment-text (lambda (title) #f)]) (run-command 'new-comment))
-  (parameterize ([ask-comment-text (lambda (title) "   ")]) (run-command 'new-comment))
+  (call-with-answers '(#f) (lambda () (run-command 'new-comment)))          ; Escape: nothing runs
+  (call-with-answers '("   ") (lambda () (run-command 'new-comment)))       ; blank: the body does nothing
   (check-equal? (send (lst) row-count) 1))
 
 (test-case "a thread found or selected in the panel selects its text; the caret selects a thread"
@@ -223,7 +223,7 @@
   (replace-range! 0 0 "Item one." d)
   (set-buffer-selection! 0 4 d)
   (check-true (enabled? 'new-comment))
-  (parameterize ([ask-comment-text (lambda (title) "A note")]) (run-command 'new-comment))
+  (run-command 'new-comment "A note")      ; a given value is asked nothing: no answers, no dialog
   (check-equal? (send (lst) row-count) 1)
   (check-false (send (view) action-enabled? "Reply…"))
   (check-false (send (view) action-enabled? "Resolve"))
