@@ -27,7 +27,7 @@
          "../rackmac/recovery.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt" "../rackmac/md-tables.rkt"
-         "../rackmac/record-actions.rkt" "../rackmac/paste-table.rkt"
+         "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/paste-table.rkt"
          "../rackmac/ui/palette.rkt" "../rackmac/ui/outline.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text buffer-selection-or-false text-model-document))

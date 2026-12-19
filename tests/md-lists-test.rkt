@@ -15,7 +15,7 @@
                   set-buffer-selection! buffer-selection-start buffer-regions-at)
          (only-in "../rackmac/cheatsheet.rkt" region-shortcut-rows)
          (only-in "../rackmac/input.rkt" dispatch-key-event)
-         (only-in "../rackmac/record-actions.rkt" last-recording replay-step! repeat-step step-command)
+         (only-in "../rackmac/ext/text-tools/record-actions.rkt" last-recording replay-step! repeat-step step-command)
          (only-in "../rackmac/buffer.rkt" call-with-region-key)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 

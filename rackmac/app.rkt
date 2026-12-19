@@ -21,7 +21,6 @@
          "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
          "clipboard-history.rkt"          ; #118: records every Copy/Cut, off until enabled below
          "ui/settings-dialog.rkt"
-         "tools-menu.rkt"
          "insert-date.rkt"
          "md-view.rkt"
          "md-view-commands.rkt"
@@ -35,8 +34,6 @@
          "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
          "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
          "templates.rkt"                 ; #353: File > New from Template, Tools > Edit Templates
-         "record-actions.rkt"            ; #121: Tools > Start Recording, Stop Recording
-         "selection-tools.rkt"           ; #125-#129: Change Case, Sort Lines, Swap, Wrap, Trim
          "paste-table.rkt"               ; #416: a copied spreadsheet range pastes as a Markdown table
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-scribble.rkt"             ; #419: Scribble as a Language (.scrbl or a #lang scribble line)

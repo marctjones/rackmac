@@ -10,7 +10,7 @@
          "../rackmac/show-definition.rkt" "../rackmac/definition-site.rkt" "../rackmac/ui/definition-menu.rkt"
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
          "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/status-defaults.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/selection-tools.rkt"
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          (only-in "../rackmac/ui/status-bar.rkt" seg-view-name)
          "../rackmac/settings.rkt" (only-in "../rackmac/lang-plain-text.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection buffer-substring

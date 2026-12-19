@@ -16,7 +16,7 @@
          (only-in "../rackmac/editor.rkt" current-buffer) (only-in "../rackmac/platform.rkt" config-dir)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring)
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         (only-in "../rackmac/record-actions.rkt" last-recording replay-step!)
+         (only-in "../rackmac/ext/text-tools/record-actions.rkt" last-recording replay-step!)
          (only-in "../rackmac/lang-plain-text.rkt")
          "../rackmac/commands.rkt")
 

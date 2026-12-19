@@ -9,12 +9,12 @@
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/tools-menu.rkt"
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/tools-menu.rkt"
          "../rackmac/md-view-commands.rkt" "../rackmac/pdf-export.rkt" "../rackmac/spell.rkt"
          "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
          "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/lang-scribble.rkt"
          "../rackmac/lang-docling.rkt"
-         "../rackmac/record-actions.rkt" "../rackmac/selection-tools.rkt"
+         "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          racket/runtime-path)
 ;; Loaded only once the tests run (below): requiring rackmac/library/*.rkt statically changes the
 ;; order modules are instantiated in, so commands.rkt's `builtin-command-names` snapshot would

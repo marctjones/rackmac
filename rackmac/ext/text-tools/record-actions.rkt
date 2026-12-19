@@ -59,9 +59,9 @@
 ;; recording is `session` alone. command.rkt asks it about every top-level command it does not
 ;; decline, and runs its commit only when that command returns normally (the step goes to the
 ;; recording, if one is on, and is kept for Repeat if the document moved).
-(require racket/class "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt" "document-view.rkt"
-         (only-in "keymap.rkt" parse-key key->string)
-         (only-in "buffer.rkt" region-key call-with-region-key))
+(require racket/class "../../command.rkt" "../../hook.rkt" "../../owner.rkt" "../../editor.rkt" "../../document-view.rkt"
+         (only-in "../../keymap.rkt" parse-key key->string)
+         (only-in "../../buffer.rkt" region-key call-with-region-key))
 (provide recording? recording-steps last-recording
          step-command step-values step-extends-selection? replay-step!
          exclude-from-recording! excluded-from-recording?
