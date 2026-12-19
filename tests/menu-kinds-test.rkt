@@ -65,8 +65,9 @@
 
 (define (top-titles) (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m get-label)))
 ;; Opens every top menu the way the GUI does, then asks the item of `name`.
-(define (lit? name)
-  (for ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m on-demand))
+(define (open-menus!) (for ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m on-demand)))
+(define (lit? name #:open? [open? #t])
+  (when open? (open-menus!))
   (define item (menu-item-for name))
   (and item (send item is-enabled?)))
 (define (strip-shortcut s) (regexp-replace #px"(\t.*|  .*)$" s ""))
@@ -152,13 +153,14 @@
 (for ([k (in-list all-kinds)])
   (test-case (format "~a: the table's commands are lit exactly where it says, in the menu and for a key" k)
     (in-kind! k)
+    (open-menus!)   ; once for the kind: the tab does not change in this loop, and each opening re-reads every item
     (for ([row (in-list varying)])
       (define name (car row))
       (define expected (and (memq k (cadr row)) #t))
-      (check-equal? (lit? name) expected (format "~a in ~a (menu item)" name k))
+      (check-equal? (lit? name #:open? #f) expected (format "~a in ~a (menu item)" name k))
       (check-equal? (command-enabled? (find-command name)) expected (format "~a in ~a (command)" name k)))
     (for ([name (in-list always-on)])
-      (check-true (lit? name) (format "~a stays lit in ~a" name k)))))
+      (check-true (lit? name #:open? #f) (format "~a stays lit in ~a" name k)))))
 
 ;; ---- the bar ---------------------------------------------------------------------------------
 
