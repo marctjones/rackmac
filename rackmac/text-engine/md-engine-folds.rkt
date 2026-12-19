@@ -138,9 +138,10 @@
      (values (cdr (structure-node-range st b)) (md:front-matter-fields b))]
     [else (values #f #f)]))
 
-;; "title · tags", as md-front-matter.rkt's (the same words for the same fields).
+;; "title · tags", as md-front-matter.rkt's (the same words for the same fields). fields is #f when the
+;; block's "---" is never closed (or its YAML does not parse): no fields, so just "Front matter".
 (define (front-matter-summary fields)
-  (define (field k) (let ([p (assoc k fields)]) (and p (cdr p))))
+  (define (field k) (let ([p (assoc k (or fields '()))]) (and p (cdr p))))
   (define (show v) (cond [(list? v) (string-join (map show v) ", ")] [else (format "~a" v)]))
   (define parts
     (for/list ([k (in-list '("title" "tags"))]
