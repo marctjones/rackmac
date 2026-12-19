@@ -14,5 +14,10 @@
 
 (current-library-collection-paths (cons here (current-library-collection-paths)))
 
+;; Never instantiated: it makes `raco make main.rkt` compile the app too, which is otherwise reached
+;; only by the dynamic-require below (a stale rackmac/compiled/app_rkt.zo ran old code).
+(module compile-deps racket/base
+  (require (only-in "rackmac/app.rkt")))
+
 ((dynamic-require (build-path here "rackmac" "app.rkt") 'main)
  (vector->list (current-command-line-arguments)))
