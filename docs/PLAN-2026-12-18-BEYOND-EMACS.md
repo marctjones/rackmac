@@ -226,6 +226,19 @@ the rest about two weeks of sessions, not counting the owner's live checks.
   plan's count. ARGS builds no Repeat command (the lead's reading: it keeps the last command run and its values, so
   Repeat is nearly free).
 - Questions 2, 3, 7 and 8 stay open: 2 before VIEW-API's brief, 3 before VERSIONS, 7 before MD-1, 8 before DOCS.
+- **Decided 2026-12-19** (the owner, in the coordinating session `local_df37695d…`, on a question card; quoted as
+  chosen):
+  - **Question 2: "Yes, allow it."** An extension may draw inside a document, through the drawing layer, inside the
+    rectangle the layout gives. VIEW-API's brief may be written once REGIONS merges.
+  - **Question 7: "Up to 50 ms."** MD-1 measures the launch time first-party extensions add; over 50 ms, they are
+    compiled into the app and only the boundary check stays.
+  - **Scope beyond Markdown: "Everything, after Markdown."** Markdown first (wave 7), then a wave 9: an inventory,
+    then Word, Docling, the code Languages, the Library, Find, spelling and the rest move to extensions as the API
+    allows. Libraries such as parsers stay public in core. This replaces §7's "`.docx` and Docling as extensions"
+    under "Left out". INVENTORY (read-only, wave 7's lead's prompt) runs now and wave 9 is planned from it.
+  - **Merges: "Yes, merge on a clean sweep."** The coordinator merges each piece once the lead's stacked full sweep
+    is clean and `main` matches the swept tree. Leads do not merge. Pushes wait for the owner's own word.
+  - Still open: question 3 (Earlier Versions, before VERSIONS) and question 8 (DOCS).
 
 1. **May this plan start, may wave 4 run beside U, R and G9, and where does it rank?** Recommended: yes for wave 4
    (new files and `rackmac-text/`; the lead times the two lint tests around R, §3), and the rest when wave 3 is
@@ -281,7 +294,7 @@ the rest about two weeks of sessions, not counting the owner's live checks.
 - **A package manager or manifest.** A folder of files that unload cleanly is enough for this audience.
 - **Moving Markdown's pure library into `ext/`.** A parser is a library, not a feature; MD-LIB makes it public instead.
 - **`.docx` and Docling as extensions.** Docling's view alone is 1,070 lines (`docling-view.rkt`) and both are
-  document providers with their own models. They wait until Markdown proves the API; R1 keeps counting them.
+  document providers with their own models. They wait until Markdown proves the API; R1 keeps counting them. **Superseded 2026-12-19:** the owner chose "Everything, after Markdown" (§6): they move in a wave 9.
 - **A graph of the undo tree, and versions across sessions.** A list is what a lawyer can read; saved history is a
   file-format decision, not architecture.
 - **Column selection, add-caret keys, a parser per code Language, LSP.** An IDE's features (PRODUCT.md).
@@ -485,6 +498,29 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      one-line change to `excluded` (which would also keep them out of recordings) or a separate list for
      Repeat. **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y in a real window, and the dim/lit state
      as the menu opens (the tests drive a hidden window and send key events to the dispatcher).
+
+**Wave 7 and 8's lead (started by `local_df37695d…`, from 2026-12-19, on `da839df`).** The order, each
+piece's owned files and the changes to REGIONS' and MD-LIB's rows are in `lead-w7-order.md` in the notes folder; the
+briefs go in §10 as each design note is answered.
+- **The owner's answers (2026-12-19, §6):** question 2 yes, question 7 up to 50 ms, scope "Everything, after
+  Markdown" (a wave 9 after INVENTORY), merges by the coordinator on a clean stacked sweep. Questions 3 and 8 open.
+- **Running:** REGIONS (`local_cb833dd9…`, Opus) and MD-LIB (`local_171e47ac…`, Sonnet), each writing its design
+  note; INVENTORY's prompt is `wave7-inventory-prompt.md` (Sonnet, read-only).
+- **Order:** REGIONS and MD-LIB now; TEXT-API (split out of VIEW-API: the public text model and
+  `state-source-view?`) after MD-LIB; VIEW-API after REGIONS (it edits `view.rkt`, so never beside CURSORS);
+  CURSORS after REGIONS, before or after VIEW-API; MD-1 after VIEW-API, TEXT-API and MD-LIB; MD-2 and MD-3 after
+  MD-1; H5 after VIEW-API and ARGS-SWEEP batch 2 (`office.rkt`), not beside MD-2 (`md-toolbar.rkt`); VERSIONS if
+  question 3 is yes; CONTRACTS last; DOCS after question 8. Then wave 9 from INVENTORY.
+- **Row corrections (read on `da839df`):** REGIONS replaces three single slots (`view.rkt:138-155`: context,
+  Command-click, hover), set in `ui/context-menu.rkt`, `md-engine-inline.rkt` and `md-engine-folds.rkt`; its proof
+  is Tab's and Shift+Tab's four fall-throughs, since Enter also does Formatted headings and quotes and reaches the
+  list commands through `table-enter` by name. MD-LIB stays out of `md-engine-inline.rkt` (REGIONS is in it). MD-2
+  and MD-3 share an edge (MD-2's modules read `markdown-view` from MD-3's `md-view.rkt`), settled before MD-1's
+  brief. BACKLOG on `da839df`: **R1 = 53** (Markdown 18: HM2's `md-engine-edit`).
+- **Issues folded:** #571 and #435 into REGIONS; #407 into VIEW-API for unload and reload only (#155 keeps
+  disable); #591 into MD-3. #584 looks fixed by `fcd6dac` and is still open (INVENTORY checks). #406 removes the
+  `current-buffer` spelling, against §7's "names stay": put to the owner before CONTRACTS carries it.
+- **Live-check list (wave 7–8):** none yet.
 
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`, ARGS-SWEEP batch 2's on `da839df`)
 
