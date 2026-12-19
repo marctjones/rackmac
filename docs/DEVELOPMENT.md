@@ -107,6 +107,35 @@ Rules for anyone (person or agent) changing this repository.
   keyboard and mouse input. It announces each launch and why, quits the app after each check, and types
   only test data. Subagents it starts still follow the rule above.
 
+## Finding your way in the code
+
+Two tools answer "what is where, and who uses it" without reading whole files. Both see the expanded
+program, so a `require` a macro adds, `prefix-in`, `rename-in` and uses inside macros are all counted,
+which grep misses.
+
+- `tools/module-map.rkt` (reads the module list and layers from `tools/layers.rkt`; prints to standard
+  output, or `--out FILE`; nothing is written to the checkout). Run `raco make main.rkt` first: a module
+  whose compiled file is stale is compiled in memory on every run, which is slow.
+  - `racket tools/module-map.rkt map [PREFIX ...]`: one entry per module, with its layer, size, the first
+    sentence of its header comment, what it provides, which checkout modules and libraries it requires,
+    and who requires it. `map rackmac/ui/` maps one directory. The whole map is large (about 300 KB);
+    `map --brief` gives one line per module (path, layer, size, header sentence), about 60 KB, the overview
+    to read first.
+  - `racket tools/module-map.rkt deps FILE`: the same entry for one module.
+  - `racket tools/module-map.rkt impact FILE`: every module that requires FILE, directly or not, with its
+    layer: what a change to FILE can break, and what a move has to take along.
+  - `racket tools/module-map.rkt who-uses NAME [PREFIX ...]`: where NAME is defined and every use by
+    import, as `path:line:col`. It expands only the modules that require a provider of NAME (a second or two
+    each), so it is the check before a rename or a move.
+  - `racket tools/module-map.rkt unused [PREFIX ...]`: requires a module does not use. Run it after a split.
+    A module required only for its effects (one that registers commands, say) is listed too: check before
+    deleting. `tests/module-map-test.rkt` covers the map, `impact` and `who-uses`.
+- racket-langserver for Claude Code's LSP tool (go to definition, find references, hover, document
+  symbols, rename) on `.rkt` files. The plugin is `.claude/marketplace/racket-lsp/`, enabled in
+  `.claude/settings.json`. Each machine needs `raco pkg install racket-langserver` once (a development
+  tool, not a dependency of the app), then `claude plugin install racket-lsp@rackmac-tools --scope project`
+  if Claude Code does not offer it. A new Claude Code session picks it up.
+
 ## Commits, issues, releases
 
 - Small commits, each with passing tests. Message: a short summary line naming the GitHub issues
