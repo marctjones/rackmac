@@ -54,6 +54,8 @@
 ;; own. The view is applied again only when s changed more than what follows the selection (the text, or a
 ;; decoration set other than the inline one): a caret moved in the active pane costs the inline field's update,
 ;; not a restyle of the note.
+;; s's view, or #f for a state without Markdown's field (a pane kept its deriver while the kind changed).
+(define (view-of s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-md-view s)))
 (define (markdown-deriver mode)
   (define base-of #f) (define base #f)
   (define (sets s) (for/list ([p (in-list (state-decorations s))] #:unless (eq? (car p) 'md-inline)) (cdr p)))
@@ -61,7 +63,7 @@
     (unless (and base-of (eq? (editor-state-text s) (editor-state-text base-of))
                  ;; a provider added or removed (an extension loaded with the tab open): derive again
                  (let ([a (sets s)] [b (sets base-of)]) (and (= (length a) (length b)) (andmap eq? a b))))
-      (set! base (if (eq? (state-md-view s) mode) s (apply-transaction s (md-view-transaction s mode))))
+      (set! base (if (eq? (view-of s) mode) s (apply-transaction s (md-view-transaction s mode))))
       (set! base-of s))
     (apply-transaction base (make-transaction base #:selection sel))))
 

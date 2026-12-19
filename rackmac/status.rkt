@@ -18,20 +18,23 @@
 (define segments '())          ; insertion order
 (define afters (make-hasheq))  ; name -> the segment it sits right after (#:after)
 
-;; Insertion order, each #:after segment moved right after its anchor when the anchor is there
-;; (an anchor that is itself placed #:after another, not yet placed: the segment goes last).
-(define (status-segments)
+;; What the bar shows: insertion order, each #:after segment moved right after its anchor when the anchor is
+;; there (an anchor that is itself placed #:after another, not yet placed: the segment goes last). Computed when
+;; the segments change, so a read returns the stored list.
+(define shown '())
+(define (status-segments) shown)
+(define (place!)
   (define names (map status-segment-name segments))
   (define (anchor s) (let ([a (hash-ref afters (status-segment-name s) #f)]) (and a (memq a names) a)))
   (define (insert-after l s a)
     (cond [(null? l) (list s)]
           [(eq? (status-segment-name (car l)) a) (list* (car l) s (cdr l))]
           [else (cons (car l) (insert-after (cdr l) s a))]))
-  (for/fold ([out (filter (lambda (s) (not (anchor s))) segments)])
-            ([s (in-list segments)] #:when (anchor s))
-    (insert-after out s (anchor s))))
+  (set! shown (for/fold ([out (filter (lambda (s) (not (anchor s))) segments)])
+                        ([s (in-list segments)] #:when (anchor s))
+                (insert-after out s (anchor s)))))
 
-(define (changed!) (run-hook 'status-segments-changed))
+(define (changed!) (place!) (run-hook 'status-segments-changed))
 
 ;; add-status-segment! is a macro over add-status-segment!* (definition-site.rkt): a call records
 ;; where it was written; used as a value it is the function.

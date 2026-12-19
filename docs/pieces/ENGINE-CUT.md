@@ -114,7 +114,8 @@ the Document kinds lane and is not here.
   toolbar, menus) listen to it.
 - **The status segment** `'markdown-view` moved from `status-defaults.rkt` to `md-view-commands.rkt` (Markdown's).
   Segments draw in the order they were added, so `status.rkt`'s `add-status-segment!` gained `#:after name`: the
-  segment sits right after its anchor once both are there, whichever loaded first. Markdown's is `#:after 'language`
+  segment sits right after its anchor once both are there, whichever loaded first (the order is computed when the
+  segments change; `status-segments` returns the stored list). Markdown's is `#:after 'language`
   (as before: after the Language, before the zoom). `status-defaults.rkt` requires no Markdown module.
 - **Docling:** no `md-engine-styles` require left (only two comments name it). Nothing to do.
 - **Layer lint:** two allow-list entries gone with their edges (`md-links-open.rkt -> library/wiki-ui.rkt`,
@@ -124,7 +125,8 @@ the Document kinds lane and is not here.
   marked STAND-IN. Moving it to `app.rkt` or the Library's entry module is one line.
 - Tests: new `tests/note-view-registries-test.rkt` (7 cases: closure of `md-view`/`md-links-open`/`md-view-commands`
   has no `library/` module; Templates and status-defaults require no Markdown view module; openers by priority,
-  replace and undo, none answering; the setter per mode; the memory; `#:after`). `tests/layer-lint-test.rkt`: the two
+  replace and undo, none answering; the setter per mode; the memory; `#:after`; commit 5 adds an eighth, Markdown's
+  deriver on a state without its fields). `tests/layer-lint-test.rkt`: the two
   entries above deleted.
 - Ran: `sweep --affected --list` of the 12 changed sources (177) ∪ the Markdown set ∪ the five lints ∪ seam-test (195
   files), then the status-segment tests again after `#:after`. All pass but timing: `md-view-test` failed on the
@@ -141,8 +143,10 @@ the Document kinds lane and is not here.
   itself). A kind with none: no deriver, `visible-text` #f, no record. The view itself is the core's: `view-mode-of` is
   `state-note-view`, the switch is `note-view-effect` (the same effect object `md-view-effect` was, so
   `md-engine-styles.rkt`'s copy follows as before).
-- **Markdown registers `'markdown`** in `md-engine-view.rkt`: `markdown-deriver` moved there unchanged (reads
-  `state-md-view`, skips the `'md-inline` set), `#:visible-text md-visible-text` (`md-engine-edit.rkt`),
+- **Markdown registers `'markdown`** in `md-engine-view.rkt`: `markdown-deriver` moved there with its guard (`view-of`:
+  `state-md-view`, #f for a state without Markdown's field, as `document.rkt`'s `view-mode-of` was; reachable when
+  Markdown's fields go while a pane still holds its deriver; `note-view-registries-test` pins it), skips the
+  `'md-inline` set, `#:visible-text md-visible-text` (`md-engine-edit.rkt`),
   `#:switched` sets the tab local `'markdown-view` and runs `'markdown-view-changed` (`headings.rkt`). Names kept:
   `visible-text`, `markdown-view-changed`, `markdown-view`.
 - **Who loads Markdown's engine parts:** `lang-markdown-engine.rkt` requires `md-engine-styles`, `-folds`, `-edit` and
@@ -156,10 +160,13 @@ the Document kinds lane and is not here.
   `tools/autosave-measure.rkt` loads `lang-markdown-engine.rkt` (it opens a note).
 - **Tests that lost Markdown through `document.rkt`** got one require of `lang-markdown-engine.rkt` each:
   `md-hide-markup-test`, `text-engine-row-geometry-pin-test` (found by running affected ∪ Markdown set: 100 affected
-  tests reach `document.rkt` without the Language; only these two needed it).
+  tests reach `document.rkt` without the Language; only these two needed it. The ten others that name
+  `'markdown-mode` without the Language never had an engine note: unchanged. Tools: `docling-render.rkt` and
+  `paint-snapshot.rkt` reach `document.rkt` without it and open no note).
 - Ran: `sweep --affected --list` of the 7 changed sources (182) ∪ the Markdown set ∪ the five lints ∪ seam and the
   registries test (196 files): 191 pass; the two above fixed and pass; three timing checks, A/B'd against `main`
-  `d3b82be` (scratchpad tree) at the same moment, 3 rounds at load 85–123:
+  `d3b82be` (scratchpad tree) at the same moment, 3 rounds at load 85–123. That base lacks commits 1–4 and the three
+  stacked branches too, so each delta is all of ENGINE-CUT's (part 1 measured these equal at commit 3):
   - **Keystroke A/B, 300 KB note, 15 rounds** (`tools/keystroke-ab.rkt`, load 41–86): plain B 5.751 ms, A' 5.590,
     B−A +0.080, spread 0.113: no slower. Formatted B 12.4, A' 12.6, B−A −0.101, spread 0.250: no slower.
   - `code-engine-test` 5 MB keystroke (fails its 20 ms budget on both at this load): while coloring main 17/16/17 ms,
@@ -167,8 +174,9 @@ the Document kinds lane and is not here.
   - `command-context-test` while waiting: main 1.50/1.17/1.84 µs, branch 1.41/1.22/1.42. Equal.
   - `repeat-test` recorder, paired diff: main 1.75/1.95/2.11 µs, branch 2.18/2.95/2.58 (both fail <1 µs at this
     load); the recorder alone is equal (main 1.12/1.04/1.09, branch 1.16/1.03/1.07). Branch higher in all three
-    paired rounds and in commit 6's (main 2.30/2.34/2.15, branch 2.80/2.41/2.11). `record-actions.rkt` and the
-    command path are untouched; reported to the lead as the A/B rule says.
+    paired rounds here, and in 2 of 3 at commit 6 (load ~40: main 2.30/2.34/2.15, branch 2.80/2.41/2.11).
+    `record-actions.rkt` is untouched; `status-segments` returns a stored list again (placement is computed when the
+    segments change, not on each read). Reported to the lead as the A/B rule says.
 
 ## Done-when checks (part 2)
 
