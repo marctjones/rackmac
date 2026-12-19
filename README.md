@@ -235,6 +235,7 @@ everything, including commands without a shortcut.
 | File | Quit | ⌘Q | Alt+F4 |
 | Edit | Undo | ⌘Z | Ctrl+Z |
 | Edit | Redo | ⇧⌘Z | Ctrl+Y, Ctrl+Shift+Z |
+| Edit | Repeat | F4, ⌘Y | F4 |
 | Edit | Cut | ⌘X | Ctrl+X |
 | Edit | Copy | ⌘C | Ctrl+C |
 | Edit | Paste | ⌘V | Ctrl+V |
