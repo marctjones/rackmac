@@ -1779,8 +1779,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Done when:** pass, no LOG; R1, R1w, R2 15, R3 58 unchanged; As-built in `docs/pieces/TWINS.md` with each twin's count.
 
 - **FIX-LIVE-1 (S, Sonnet; brief by lead w7c, 2026-12-19, from the live check of waves 6 and 7,
-  `live-check-w6-w7-result.md` in the notes folder; base: the old lead's restacked trial `cbe7a91` (it has ARGS-SWEEP
-  batch 2, which edits `commands.rkt`); merges in the next train).** The live check's two real findings.
+  `live-check-w6-w7-result.md` in the notes folder; base: train `e7b0b9a` (TEXT-API, SWEEP-FAST, FIX-FM, SERVICES; not batch 2, whose
+  train failed: its `commands.rkt` hunks sit near `palette-items` but do not overlap); merges in the next train).** The live check's two real findings.
   **Triage (lead):** F4 inserting an indent in `a.py` is right: `.py` opens as Plain Text (Rackmac has no Python
   Language) and the recorded key step `(list 'key "Tab")` is Tab at the new caret, which there is Insert Indent with no
   selection. No line and column in that tab is right too: Plain Text is a prose Language and `status-defaults.rkt:78`
