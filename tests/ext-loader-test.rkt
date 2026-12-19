@@ -100,6 +100,8 @@
   (namespace-attach-module (current-namespace) 'racket/gui/base ns)
   (parameterize ([current-namespace ns])
     (dynamic-require (build-path root "rackmac" "app.rkt") #f)
+    (check-true (module-declared? (simplify-path (build-path root "rackmac" "eval.rkt")) #f)
+                "the control: a core module, named the same way, is there")
     (for ([e (in-list (scan-extensions (build-path root "rackmac" "ext")))])
       (check-false (module-declared? (simplify-path (build-path root "rackmac" (cadr e))) #f)
                    (format "~a is not in the app's registry" (cadr e))))))
@@ -122,10 +124,12 @@
 (test-case "rule 2: a person's extension gets the app's instance of a core module that is not a door"
   (clean!)
   (write! "ext/inst.rkt" "#lang racket/base\n(require rackmac/pasteboard rackmac/hook)\n(provide r)\n"
-          "(define r current-pasteboard-reader)\n(add-hook! 'elt-probe (lambda () 'seen))\n")
+          "(define r current-pasteboard-reader)\n(add-hook! 'elt-probe (lambda (b) (set-box! b 'seen)))\n")
   (load-init!)
   (check-eq? (extension-ref "inst" 'r) current-pasteboard-reader)
-  (check-equal? (run-hook 'elt-probe) (void) "run-hook returns void; the hook ran in the app's registry")
+  (define seen (box #f))
+  (run-hook 'elt-probe seen)
+  (check-equal? (unbox seen) 'seen "the hook it added through rackmac/hook is in the app's registry")
   (clean!) (load-init!))
 
 (test-case "rule 4 in the loader: an extension's api.rkt is refused while that extension is not loaded"
@@ -168,3 +172,14 @@
   (check-equal? (builtins-wanted) 'all)
   (check-equal? (failed-builtin-extensions) '())
   (unload-all-extensions!))
+
+(test-case "a core module first required by an extension is the app's: its registrations outlive the extension"
+  (clean!) (unload-all-extensions!)
+  (write! "ext/first.rkt" "#lang racket/base\n(require rackmac/editor)\n")
+  (load-init!)
+  (define first (findf (lambda (e) (equal? (extension-name e) "first")) (loaded-extensions)))
+  (check-not-false first)
+  (check-equal? (hash-ref (extension-counts first) 'command 0) 0 "nothing the core registers is counted as the extension's")
+  (check-not-false (find-command 'quit) "the core's own commands stay after the extension's load")
+  (clean!) (load-init!)
+  (check-not-false (find-command 'quit) "and after its unload"))

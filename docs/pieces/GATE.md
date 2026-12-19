@@ -16,7 +16,8 @@ extension never holds a second instance, and a moved feature that still requires
   not asked for. The launch A/B is against `main` (below), not against (b).
 - **The bundle needed one more thing:** `namespace-attach-module-declaration` (how a built-in's embedded declaration
   reaches the extensions' registry) declares the built-in's imports *uninstantiated*. Any core module outside the four
-  pre-attached doors' closure would then be instantiated a second time when the built-in runs, silently.
+  pre-attached doors' closure would then be instantiated a second time when the built-in runs, silently (reasoned
+  from the API's documentation, not observed: no bundle run went without the walk; the walk stays).
   `declare-from-app!` therefore walks the built-in's phase-0 imports in the app's registry first. It follows the
   extension's own modules, takes another extension's `api.rkt` from that extension (rule 4), and attaches the app's
   instance of everything else. Only then does it attach the declaration.
@@ -64,6 +65,9 @@ built-in in its registry.
 
 ## Rules 4–7 in the loader (steps 5–7)
 
+- **A core module instantiated on an extension's first use** is loaded with no `current-extension` and under the
+  app's custodian, so what it registers and starts is the app's and survives the extension's unload (advisor's
+  review; `share-from-app!`).
 - **Rule 4:** the resolver refuses another extension's module unless it is `api.rkt`. It takes that `api.rkt` from
   the owner's namespace and records the requirer as a dependent. While the owner is not loaded it raises
   `exn:needs-extension` (wrong order, failed, or left out). The lint checks the same edges. Not built: the lint's
@@ -87,11 +91,12 @@ built-in in its registry.
   `document undo` and `save-to!`, running no command. In the `none` mode, smoke skips Getting Started, the built-ins
   and the folder check.
 
-## Launch A/B (owner's budget: 50 ms in all)
+## Launch A/B (owner's budget: 50 ms in all): the loader's cost is not measured yet
 
-See the hand-over (`GATE-handover.md`) for the numbers: `tools/keystroke-ab.rkt --mode launch`, `main` against this
-branch, same load. The branch's smoke run does more (core-alone, instances, a reload of each built-in), so its
-launch figure is pessimistic.
+`tools/keystroke-ab.rkt --mode launch`, `main` against this branch at the same load: the branch was ~1 s faster
+(A 3038 ms, B 2056, A/A spread 152). That number measures the change in the smoke run, not the loader: main's reload
+check recompiles the person's init.rkt, and this branch's does not. The isolated timing (`load-builtin-extensions!`
+in fresh processes, median of 20, both trees) is still to do.
 
 ## F1–F8 today
 

@@ -74,6 +74,7 @@
                                (variable-reference->resolved-module-path (#%variable-reference))))))
 
 (define app-namespace (namespace-anchor->empty-namespace anchor))   ; shares the app's registry
+(define app-custodian (current-custodian))   ; a core module instantiated on an extension's first use is the app's
 
 (define (library-path? mp)
   (or (symbol? mp)
@@ -313,8 +314,12 @@
     [(module-declared? r #f) #t]
     [(parameterize ([current-namespace app-namespace])
        (with-handlers ([exn:fail? (lambda (e) #f)]) (module-declared? r #t)))
-     (parameterize ([current-namespace app-namespace]) (dynamic-require r #f))
-     (namespace-attach-module app-namespace r (current-namespace))
+     ;; the app's, not the extension's: what the module registers at its top level and the threads it starts must
+     ;; survive the extension's unload (no current-extension, the app's custodian)
+     (parameterize ([current-namespace app-namespace] [current-extension #f] [current-custodian app-custodian])
+       (dynamic-require r #f))
+     (unless (eq? (namespace-module-registry app-namespace) (namespace-module-registry (current-namespace)))
+       (namespace-attach-module app-namespace r (current-namespace)))
      #t]
     [else #f]))
 
