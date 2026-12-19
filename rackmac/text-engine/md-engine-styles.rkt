@@ -34,6 +34,7 @@
 (require racket/list racket/string
          "../text-lib.rkt" "view-kinds.rkt" "mark-style.rkt" "engine-extensions.rkt" "structure.rkt"
          "line-decorations.rkt"
+         (only-in "note-view.rkt" note-view-effect note-view-transaction state-source-view?)
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "../doc-style.rkt" heading-size document-style-size)
          (only-in "../md-heading-state.rkt" heading-keyword-style-role sync-heading-keywords!)
@@ -406,10 +407,9 @@
   (md-styles set doc view (next-gen!) (and from (md-styles-gen from)) (if from regions 'all)))
 
 ;; value: 'formatted or 'source.
-(define md-view-effect (effect-type 'md-view))
-(define (md-view-transaction s view)
-  (unless (memq view '(formatted source)) (raise-argument-error 'md-view-transaction "(or/c 'formatted 'source)" view))
-  (make-transaction s #:effects (list (effect md-view-effect view))))
+;; The effect and the transaction live in the engine core (note-view.rkt, where the public view read is too).
+(define md-view-effect note-view-effect)
+(define (md-view-transaction s view) (note-view-transaction s view))
 
 (define (markdown-doc s)
   (and (state-has-structure? s)
@@ -554,11 +554,9 @@
                #:update update))
 
 (define (state-md-view s) (md-styles-view (state-field-ref s md-styles-field)))
-;; Whether s is a note shown as Markdown Source: then its other fields draw nothing (no folds, no
-;; front-matter summary, no checkboxes, no pictures), but keep what they hold for Formatted.
-(define (state-source-view? s)
-  (define v (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s md-styles-field)))
-  (and v (eq? 'source (md-styles-view v))))
+;; `state-source-view?` (whether s is a note shown as Markdown Source: then its other fields draw nothing, no folds, no
+;; front-matter summary, no checkboxes, no pictures, but keep what they hold for Formatted) is note-view.rkt's, the
+;; engine core's, re-exported here so no caller's require changes.
 
 ;; A note in Source is set as text% set it: not centered, at the code's line spacing (view-kinds.rkt).
 (register-page-look! (lambda (s) (and (state-source-view? s) 'source)))

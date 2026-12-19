@@ -25,7 +25,8 @@
 ;;    contract costs about 35 ns a call; the struct already refuses a wrong argument). The lint checks each on the
 ;;    instantiated value;
 ;;  * a named value: `empty-decoration-set` and the three annotation types.
-(require racket/contract/base
+(require racket/contract/base racket/class
+         (only-in "text-engine/note-view.rkt" state-note-view state-source-view?)
          (only-in "text-lib.rkt"
                   text? changes? decoration? decoration-set? editor-state? transaction? effect? effect-type?
                   annotation-type? state-field? selection? sel-range? history? decoration-provider? transaction-filter?
@@ -46,6 +47,15 @@
                   transaction-doc-changed? transaction-with-selection undo-transaction)
          (prefix-in rt: (only-in "text-lib.rkt" effect sel-range decoration-provider transaction-filter)))
 
+;; The tab's view, the module's one definition beyond re-exports. A tab's engine document is found by what it
+;; answers (as md-engine-view.rkt does: text-engine/document.rkt is not required here, it would make a cycle,
+;; document.rkt -> md-engine-styles -> note-view), then its state is asked. #f: the tab has no engine document,
+;; or its note has no two views.
+(define (buffer-note-view tab)
+  (define (answers? o name n) (and (object? o) (object-method-arity-includes? o name n)))
+  (define d (and (answers? tab 'local-ref 2) (send tab local-ref 'document #f)))
+  (and (answers? d 'get-state 0) (state-note-view (send d get-state))))
+
 (define nat exact-nonnegative-integer?)
 (define side/c (or/c 'before 'after))
 ;; what make-transaction takes for its changes: a change set, or ranges (list from to string)
@@ -65,11 +75,18 @@
  editor-state-selection editor-state-text effect-value history-current
  sel-range-anchor sel-range-head selection-main-index selection-ranges
  transaction-changes transaction-effects transaction-selection transaction-start
+ ;; ---- hot readers of immutable text, bare on purpose (TEXT-API's cost check: they run per line in a decoration
+ ;; build, +5% to +15% each when contracted; a bad argument already raises Racket's own error) ----------------
+ text-ref-string text-line->offset text-line-end
  ;; ---- values ----------------------------------------------------------------------------------------------
  add-to-history-annotation time-annotation user-event-annotation empty-decoration-set
  (contract-out
   ;; the wrappers above
   ;; plain functions over a struct (not struct predicates), so contracted
+  ;; the view a note is shown in, 'formatted or 'source (#f: a state or tab without the two views)
+  [state-note-view (-> editor-state? (or/c 'formatted 'source #f))]
+  [state-source-view? (-> editor-state? boolean?)]
+  [buffer-note-view (-> any/c (or/c 'formatted 'source #f))]
   [effect-type? (-> any/c boolean?)]
   [effect (-> effect-type? any/c effect?)]
   [sel-range (-> nat nat sel-range?)]
@@ -80,11 +97,8 @@
   [text->string (-> text? string?)]
   [text-length (-> text? nat)]
   [text-line-count (-> text? nat)]
-  [text-ref-string (-> text? nat nat string?)]
   [text-char-ref (-> text? nat char?)]
   [text-offset->line (-> text? nat nat)]
-  [text-line->offset (-> text? nat nat)]
-  [text-line-end (-> text? nat nat)]
   ;; change sets (changes.rkt)
   [changes (-> nat (listof (list/c nat nat string?)) changes?)]
   [changes-apply (-> changes? text? text?)]

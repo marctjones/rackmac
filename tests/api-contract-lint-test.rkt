@@ -204,7 +204,11 @@
   (hasheq 'all-extensions "a value (the extension set with every extension on), not a function"
           'no-extensions "a value (the extension set with none on), not a function"
           'gfm-extensions "a value (GitHub Flavored Markdown's extension set), not a function"
-          ;; rackmac/text-api (TEXT-API): values, not functions
+          ;; rackmac/text-api (TEXT-API): the hot readers of immutable text, bare on purpose (+5% to +15% a name in a
+          ;; decoration build when contracted; a bad argument already raises Racket's own error), and values
+          'text-ref-string "a hot reader of immutable text, called per line in a decoration build; bare on purpose (cost check)"
+          'text-line->offset "a hot reader of immutable text, called per line in a decoration build; bare on purpose (cost check)"
+          'text-line-end "a hot reader of immutable text, called per line in a decoration build; bare on purpose (cost check)"
           'empty-decoration-set "a value (the decoration set with nothing in it), not a function"
           'user-event-annotation "an annotation type (a value a transaction is tagged with), not a function"
           'add-to-history-annotation "an annotation type (a value a transaction is tagged with), not a function"

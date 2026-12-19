@@ -241,8 +241,13 @@
 
 ;; The modules an extension may require: the public API, the public library modules (markdown-api) and the module
 ;; languages. A new public module is one more name here and in eval.rkt's `public-core-modules`.
+;; one entry a line, in order, so a later public module stacks without a conflict
+(define public-modules
+  '("rackmac/api.rkt"
+    "rackmac/markdown-api.rkt"
+    "rackmac/text-api.rkt"))
 (define (public-module? rel)
-  (or (and (member rel '("rackmac/api.rkt" "rackmac/markdown-api.rkt" "rackmac/text-api.rkt")) #t) (regexp-match? #rx"^rackmac/lang/" rel)))
+  (or (and (member rel public-modules) #t) (regexp-match? #rx"^rackmac/lang/" rel)))
 
 ;; Pure modules a public module re-exports, so the extension API already carries them: md-outline and
 ;; md-table-model reach an extension through rackmac/markdown-api (MD-LIB), with the contracts on that provide.
