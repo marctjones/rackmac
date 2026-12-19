@@ -675,6 +675,27 @@ briefs go in §10 as each design note is answered.
     code tab); Command-click a link; hover over links and fold triangles; Indent/Outdent List Item dimmed outside a
     list; Matters reading and setting `matter:`; a key pressed in one note with focus moved to another.
 
+- **Status (lead w7c, 2026-12-19): FREEZE.** The owner: "yes, freeze new work and start the Fable reassessment". A
+  fresh Fable session redraws the plan for a fast path (big moves by feature, no shims, no backwards compatibility).
+  Until its plan is in:
+  - **On hold, no prompts sent:** MD-1, VIEW-API-B, MD-2, MD-3a/b/c, MULTI-REPARSE, CONTRACTS (briefs in §10 stay as
+    written: VIEW-API-B, MD-2 and MD-3a with Fable's first review folded, `a212a57`). No design answer that commits
+    architecture direction.
+  - **Paused at their current commits (Fable decides what to keep):** EXT-LOADER (after its bundle-fix branch),
+    CURSORS slice 1 (note answered, `7cfc412`), STYLE-WORDS (after its #591 commit), ENGINE-LANGUAGE-lite, TWINS.
+    VIEW-API-A is built (`e885d15`, unmerged: it merges only with its first user).
+  - **Stability only, in this order:** the outgoing lead's train `e7b0b9a` (TEXT-API, SWEEP-FAST, FIX-FM,
+    SERVICES); then one bug-fix train: the bundle fix (`claude/fix-bundle-extensions`: Rackmac.app loads no
+    extension since MD-LIB), FIX-LIVE-1 (the palette dims what does not apply; `raco make main.rkt` builds the app),
+    fix-keys-ci (#569, #574, the .docx and table key routers, the shortcuts dialog), fix-docling (#578, #579),
+    fix-525-540, STYLE-WORDS' #591 commit alone, ARGS-SWEEP batch 2 with its workflow-test fix and #548, and
+    #589+#590 if Fable clears it. Every train: full sweep `--jobs 3` and `build-mac-app --smoke`.
+  - **Then one live check on the stable `main`** (wave 6's and 7's open items: Repeat's menu entry and ⌘Y, Explain
+    a Command, batch 1's commands, hover, the key's-tab check, Matters on a saved note, the palette's dimming in a
+    code tab of a real Language, the ⇧⌘P chord not typing into the note).
+  - **Live-check triage (first pass):** F4 inserting an indent in `a.py` and no line/column there are right (`.py`
+    is Plain Text: Rackmac has no Python Language); the palette's dimming and the stale `raco make` are FIX-LIVE-1.
+
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`, ARGS-SWEEP batch 2's on `da839df`)
 
 **For every piece.** File names and line numbers here are as of `ce131c9`, before U and R (MOVE's re-checked on `bfa17ca`, after both: its seven files, its two callbacks, `api.rkt`'s require and its 13 lint entries are as written). Re-read every file
