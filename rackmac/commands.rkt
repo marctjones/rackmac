@@ -4,7 +4,7 @@
 ;; and Windows differ (#:keys/mac, #:keys/windows).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/path
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "input.rkt"
-         "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "list-search.rkt" "quick-open.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
+         "theme.rkt" "picker.rkt" "frame.rkt" "loader-info.rkt" "list-search.rkt" "quick-open.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
          (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-language)
@@ -440,7 +440,7 @@ TEMPLATE
   #:aliases ("reload init" "reload init file" "reload config")
   #:help "Run your customization files again, replacing what they registered before."
   #:title "Reload Extensions" #:category "Extensions" #:menu #f
-  (load-init!))
+  (reload-extensions!))
 
 (define-command (list-extensions)
   #:icon "extensions"
@@ -448,7 +448,7 @@ TEMPLATE
   #:help "Show which customization files are loaded and what each one added."
   #:title "List Extensions" #:category "Extensions" #:menu #f
   #:doc "Show the loaded extension files and what each registered."
-  (define exts (loaded-extensions))
+  (define exts (extension-infos))
   (show-text-buffer!
    "Extensions"
    (if (null? exts)
@@ -457,13 +457,13 @@ TEMPLATE
        (string-append
         (string-join
          (for/list ([e (in-list exts)])
-           (define info (extension-meta e))
+           (define info (hash-ref e 'meta))
            (format "~a~a\n  file: ~a\n  requires API: ~a\n  registered: ~a\n~a"
-                   (or (hash-ref info 'name #f) (extension-name e))
+                   (or (hash-ref info 'name #f) (hash-ref e 'name))
                    (let ([v (hash-ref info 'version #f)]) (if v (format " ~a" v) ""))
-                   (extension-path e)
+                   (hash-ref e 'path)
                    (or (hash-ref info 'requires-api #f) "unspecified")
-                   (let ([c (extension-counts e)])
+                   (let ([c (hash-ref e 'counts)])
                      (format "~a command(s), ~a key binding(s), ~a hook(s), ~a mode(s)~a"
                              (hash-ref c 'command 0) (hash-ref c 'key 0)
                              (hash-ref c 'hook 0) (hash-ref c 'mode 0)
