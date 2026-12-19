@@ -398,6 +398,10 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      it owns `command.rkt`, `editor.rkt` and `frame.rkt`'s focus paths. ARGS-SWEEP batch 2 needs new options in
      `command.rkt`, so it waits for CONTEXT's merge. The lead's reading of the row (two setters: a command's own
      tab switch carries the command, the frame's focus moves do not) is the lead's, not the owner's words.
+   - **ARGS-SWEEP batch 2's brief is in §10 (2026-12-19; prompt `wave6-args-sweep-2-prompt.md`).** Three options
+     (`ask-choice #:detail-heading` and `#:rank`, `ask-file #:extensions`) and seven commands, of which `find`
+     stays. It starts when CONTEXT merges. It changes two contract lines in `api.rkt`, which wave 7's REGIONS also
+     edits: the second of the two to merge resolves them.
    - **ARGS-SWEEP batch 1 is merged (2026-12-18, `dc5a650`), with the owner's yes** ("Merge batch 1 once the sweep
      passes"). The lead reviewed `claude/wave6-args-sweep-1-07f082` (`11733ce`) and swept it stacked on `main`
      `a839b31` (trial `9e43dd2`): **205 of 205** with the log gate; the merged tree equals the trial's. **R4 = 12**,
@@ -482,7 +486,7 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      Repeat. **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y in a real window, and the dim/lit state
      as the menu opens (the tests drive a hidden window and send key events to the dispatcher).
 
-## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`)
+## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`, CONTEXT's on `de583c4`, ARGS-SWEEP batch 2's on `da839df`)
 
 **For every piece.** File names and line numbers here are as of `ce131c9`, before U and R (MOVE's re-checked on `bfa17ca`, after both: its seven files, its two callbacks, `api.rkt`'s require and its 13 lint entries are as written). Re-read every file
 named after R merges, and grep, never trust a count below. Start from `main` in your own worktree. Read §1, your row
@@ -1000,3 +1004,65 @@ Owner's standing rules that touch these pieces:
     - the grep's findings (point 7) are reported;
     - the As-built note goes in CONTEXT's row of §4, with what is not verified by hand (a real dialog and a real
       second window).
+- **ARGS-SWEEP, batch 2 (M, Sonnet; after CONTEXT merges, since it adds options in `command.rkt`; written 2026-12-19
+  by wave 6's lead on `da839df`).** The rest of R4's list that a spec can take, and the three options they need.
+  - **Read first:**
+    - `docs/COMMAND-ARGS-DESIGN.md` §2 (the spec forms and options; options may be thunks), §4 and §7.
+    - Batch 1's As-built note in ARGS-SWEEP's row of §4, its hand-over `ARGS-SWEEP-1-handover.md`, and its five
+      conversions (`git show dc5a650`): the shape to copy.
+    - `command.rkt`'s `ask-*` constructors and `arg-spec-option` (it calls a procedure option with no arguments,
+      so a ranking procedure cannot be stored as a plain option); `api.rkt`'s contracts for `ask-choice` and
+      `ask-file`; `ui/palette.rkt`'s `argument-stage` (the choice and file stages); `picker.rkt`'s `pick`
+      (`#:detail-heading`, `#:rank`).
+    - `tests/command-prompt-lint-test.rkt`: run it for each command's path to its prompt.
+  - **Options to add** (each in `command.rkt`, `api.rkt`'s contract, the palette's stage, and the design note's
+    §2):
+    - `ask-choice #:detail-heading` (a string): the heading over the detail column, as `pick` has. It restores what
+      batch 1 lost: Remove Folder's "Status" and Add to Toolbar's "Menu"; put both back.
+    - `ask-choice #:rank` (`(query rows) -> rows`), as `pick`'s. Store it so it is never called as a thunk.
+    - `ask-file #:extensions` (a list of strings, such as `'("docx")`): the Open panel offers only those, as
+      `ask-import-path` does today (read its `get-file` call and copy its filter).
+  - **The commands (7), by the lead's reading on `da839df`:**
+    - `commands.rkt` `goto-line`: `(ask-number "Line number" #:min 1 #:describe "a line number")`.
+    - `commands.rkt` `set-line-endings`: `ask-choice` over a thunk of today's rows ("current" beside the one in
+      use), `#:detail-heading "In use"`. Keep "no change when the same one is chosen", the modified flag and the
+      message.
+    - `commands.rkt` `set-language`: `ask-choice`, rows as today (check that a row's fourth element, the search
+      text, is kept by the choice stage; if not, say so), `#:detail-heading "About"`.
+    - `quick-open`, defined twice: `commands.rkt`'s, then `library/folders.rkt`'s, which redefines it and falls back
+      to the first one's search. One command name has one argument shape. Give both definitions the same one
+      argument (a path string), with a rows thunk and a `#:rank` that choose the Library or the project folder as
+      the body does today, and keep the fallback. Keep the title "Quick Open — <root>" as the prompt if a thunk
+      prompt is possible; if not, say what is lost. The 2.5 s limit on walking the project stays.
+    - `office.rkt` `import-word`: `(ask-file "Word document" #:extensions '("docx"))`; drop `ask-import-path`, and
+      `office-test` answers through `call-with-answers`.
+    - `commands.rkt` `find`: it asks only when a list has the keyboard, and otherwise opens the find bar. A spec is
+      asked every time, so it **stays**, with that reason, as Insert Link does.
+  - **Not:**
+    - The five that batch 1 left (New Folder and Rename in the sidebar, Saved Searches, New from Template, Insert
+      Link) stay, unless one of the three new options alone converts it with nothing lost; then convert it and say
+      so.
+    - No other clean-ups; no change to `#:when`, titles, keys or menus. What a person sees changes only from a
+      native dialog or a `pick` to the palette's own field.
+    - No edit to `editor.rkt`, `frame.rkt`, `record-actions.rkt` or `picker.rkt`.
+    - **`api.rkt` is shared with wave 7's REGIONS.** Change only the two contract lines for `ask-choice` and
+      `ask-file`. If REGIONS has not merged when you start, tell the lead; the second of the two to merge resolves
+      those lines.
+  - **Owns:** `command.rkt` (the three options only), `api.rkt` (two contract lines), `ui/palette.rkt`
+    (`argument-stage` only), `docs/COMMAND-ARGS-DESIGN.md` §2, the five commands in `commands.rkt`, `quick-open` in
+    `library/folders.rkt` (and Remove Folder's heading), `toolbar-file.rkt` (Add to Toolbar's heading),
+    `office.rkt`'s Import Word and `ask-import-path`, their tests, the lint's allow-list.
+  - **Tests:**
+    - each converted command: an answered case, a given-value case (`run-command` with the value asks nothing), and
+      an Escape case;
+    - each option: the palette's choice stage shows the heading and ranks with `#:rank`; the file stage passes the
+      extensions (check what reaches `get-file`, without opening the panel);
+    - `command-args`, `command-prompt-lint`, `palette`, `menu-kinds`, `matters`, `repeat`, `record-actions`,
+      `lib-folders`, `lib-quick-open` (grep), `toolbar-layout`, `office`, `status-bar` (it opens Line Endings),
+      `extension-api`, and the four lints.
+  - **Done when:**
+    - R4 falls from 12 to at most 6, each command left on the list with its one-line reason;
+    - R2 stays 15 and R3 stays 58 (the two changed contracts stay contracts);
+    - the tests above pass with no LOG;
+    - the As-built note in ARGS-SWEEP's row of §4 lists what was converted, the options, and what stays and why;
+      the hand-over lists what no test drove in the running app.
