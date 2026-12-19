@@ -79,7 +79,8 @@
  front-matter? front-matter-fields
  ;; inline nodes
  inline? inline-start inline-end inline-tokens
- text? text-value soft-break? hard-break?
+ ;; the inline text node's predicate is `md-text?`: `text?` is rackmac/text-api's (the immutable text)
+ (rename-out [text? md-text?]) text-value soft-break? hard-break?
  emph? emph-children strong? strong-children strike? strike-children
  code-span? code-span-value
  link? link-kind link-dest link-title link-children link-label
