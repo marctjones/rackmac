@@ -199,6 +199,11 @@
         (set-current-buffer! (list-ref tab-buffers i))
         (run-command/safe 'close-tab)))
     (define/override (on-new-request) (run-command/safe 'new-note))   ; #276: "+" makes a note
+    ;; A click on tab i (the strip's callback): the person's focus move. It arrives through the event
+    ;; loop, so it is outside any command that waits (install-event-dispatcher!).
+    (define/public (select-tab! i)
+      (when (and i (< i (length tab-buffers)))
+        (set-current-buffer! (list-ref tab-buffers i))))
     ;; `former` lists, for each tab position after the drag, the position it had before.
     (define/augment (on-reorder former)
       (set-tab-order! (for/list ([i (in-list former)]) (list-ref tab-buffers i))))
@@ -314,11 +319,7 @@
   (set! body (new horizontal-panel% [parent frame] [spacing 0] [border 0]))
   (set! tabs (new document-tabs% [parent body] [choices '("untitled")]
                   [style tab-strip-style]
-                  [callback (lambda (tp e)
-                              (unless syncing?
-                                (define i (send tp get-selection))
-                                (when (and i (< i (length tab-buffers)))
-                                  (set-current-buffer! (list-ref tab-buffers i)))))]))
+                  [callback (lambda (tp e) (unless syncing? (send tp select-tab! (send tp get-selection))))]))
   (set! canvas (new blank-canvas% [parent tabs]))
   (set! find-bar (new find-bar% [parent frame] [on-close (lambda () (hide-find-bar!))]))
   (send frame change-children (lambda (cs) (remq find-bar cs)))   ; hidden until Find
@@ -338,26 +339,27 @@
   ;; Once, for every window: each acts on the current one (the module's variables).
   (unless hooks-added?
     (set! hooks-added? #t)
-    (add-hook! 'buffers-changed refresh-tabs!)
-    (add-hook! 'buffers-changed release-closed-views!)
-    (add-hook! 'buffers-changed recompute-start-screen!)
-    (add-hook! 'current-buffer-changed
+    (install-event-dispatcher!)
+    (add-chrome-hook! 'buffers-changed refresh-tabs!)
+    (add-chrome-hook! 'buffers-changed release-closed-views!)
+    (add-chrome-hook! 'buffers-changed recompute-start-screen!)
+    (add-chrome-hook! 'current-buffer-changed
                (lambda (b)
                  (when (and (send b is-shown?) (not (placeholder-buffer? b))) (set! forced-start-screen? #f))
                  (recompute-start-screen!)))
-    (add-hook! 'external-change-changed (lambda (b) (refresh-change-banner!)))
-    (add-hook! 'current-buffer-changed (lambda (b) (refresh-change-banner!)))
-    (add-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
-    (add-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
-    (add-hook! 'status-changed (lambda () (send status-bar refresh)))
-    (add-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
-    (add-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
-    (add-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
+    (add-chrome-hook! 'external-change-changed (lambda (b) (refresh-change-banner!)))
+    (add-chrome-hook! 'current-buffer-changed (lambda (b) (refresh-change-banner!)))
+    (add-chrome-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
+    (add-chrome-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
+    (add-chrome-hook! 'status-changed (lambda () (send status-bar refresh)))
+    (add-chrome-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
+    (add-chrome-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
+    (add-chrome-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
     ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
     ;; 'text-changed but not 'status-changed; the word count still needs a repaint.
-    (add-hook! 'text-changed (lambda (b) (send status-bar refresh)))
-    (add-hook! 'echo (lambda (s) (send status-bar set-message! s) (send status-bar refresh)))
-    (add-hook! 'command-registered (lambda (n) (rebuild-menus!)))
+    (add-chrome-hook! 'text-changed (lambda (b) (send status-bar refresh)))
+    (add-chrome-hook! 'echo (lambda (s) (send status-bar set-message! s) (send status-bar refresh)))
+    (add-chrome-hook! 'command-registered (lambda (n) (rebuild-menus!)))
     ;; #335: a top menu can come and go with the current document's Language ("Format" for
     ;; prose); rebuilding on every switch is what a mode-scoped menu costs, same as the toolbar. The
     ;; start screen coming or going rebuilds too (recompute-start-screen!, hooked above, which runs on
@@ -367,31 +369,31 @@
     ;; or a tab turning read-only runs one of them, or a command (after-command); a window coming back
     ;; to the front checks too, in case a file changed under it. Focus moving into a list changes no
     ;; shape (Save, Copy and Find are re-asked at the next open), so it has no hook.
-    (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
+    (add-chrome-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
     (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
-      (add-hook! h (lambda _ (refresh-menu-shape!))))
-    (add-hook! 'focus-editor focus-editor!)
+      (add-chrome-hook! h (lambda _ (refresh-menu-shape!))))
+    (add-chrome-hook! 'focus-editor focus-editor!)
     ;; every window's, the ones in the background too
-    (add-hook! 'theme-changed
+    (add-chrome-hook! 'theme-changed
                (lambda () (for ([c (in-list (each-window 'canvas))])
                             (send c set-canvas-background (canvas-background))
                             (send c refresh))
                           (for ([sb (in-list (each-window 'status-bar))]) (send sb refresh))))
 
-    (add-hook! 'toolbar-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
+    (add-chrome-hook! 'toolbar-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
     ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
-    (add-hook! 'theme-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
+    (add-chrome-hook! 'theme-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
     ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
     ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
     ;; buttons are re-asked when the keyboard moves between the document and a list.
     (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
-      (add-hook! h (lambda _ (send toolbar ensure-mode!))))
-    (add-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
-    (add-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
-    (add-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
+      (add-chrome-hook! h (lambda _ (send toolbar ensure-mode!))))
+    (add-chrome-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
+    (add-chrome-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
+    (add-chrome-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
     (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
               read-only-changed markdown-view-changed window-activated)])
-      (add-hook! h (lambda _ (send toolbar refresh-enabled!)))))
+      (add-chrome-hook! h (lambda _ (send toolbar refresh-enabled!)))))
 
   (send toolbar rebuild!)
   (refresh-tabs!)
@@ -399,6 +401,26 @@
   (recompute-start-screen!)
   (rebuild-menus!)
   frame)
+
+;; ---- the person, not the command (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md) ---------------------
+;; Everything the event loop dispatches runs outside any command (command.rkt's call-outside-command):
+;; a tab click, the close box, a drop, a window coming forward, a key, a timer or a callback that
+;; arrives while a command waits on a dialog or a yield moves the focus, not that command's tab, and a
+;; command it starts is a top-level one. Installed once, with the first window; the handler that was
+;; there before still dispatches.
+(define dispatcher-installed? #f)
+(define (install-event-dispatcher!)
+  (unless dispatcher-installed?
+    (set! dispatcher-installed? #t)
+    (define prior (event-dispatch-handler))
+    (event-dispatch-handler (lambda (es) (call-outside-command (lambda () (prior es)))))))
+
+;; The window's chrome (the tab strip, the shown tab, the title, the banner, the status bar, the
+;; toolbar, the menus' shape) shows the focused tab, also when a command that is running fires the
+;; hook (after-command; a current-buffer-changed or mode-changed its body causes) after the person
+;; moved focus while it waited.
+(define (add-chrome-hook! name f)
+  (add-hook! name (lambda args (call-outside-command (lambda () (apply f args))))))
 
 (define (show-buffer! b)
   (define doc (buffer-document b))
