@@ -151,8 +151,12 @@ machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
   `racket -l- resyntax/cli analyze --file FILE` (or `--directory DIR`) only reports; `fix` with the same
   arguments rewrites the files. Use `analyze` on the modules a change touched, and apply a suggestion only
   where it reads better: never `fix` a whole directory in one commit, since parallel sessions edit the same
-  files. It expands each module, so it takes seconds to minutes a file on a loaded machine; raise
-  `--analyzer-timeout 60000` when it says an analyzer timed out. (Its launcher is not on `PATH`, hence
+  files. It expands each module fully, so it is slow: about 2 to 3 minutes a file (82 to 816 lines) on a
+  loaded machine, and a `--directory` run over a package did not finish in 23 minutes. Give it one
+  `--file` per changed module, several runs in parallel if need be, never a directory; raise
+  `--analyzer-timeout 60000` when it says an analyzer timed out. Its suggestions are style (mostly `let`
+  to internal `define`), not bugs, and its rewritten code comes out in fmt's layout, so copy the idea into
+  the house layout by hand rather than running `fix`. (Its launcher is not on `PATH`, hence
   `racket -l- resyntax/cli`.)
 - fmt (`raco fmt FILE` prints the formatted file; `-i` rewrites it) formats Racket code. Its style is not
   this code base's: it puts each `provide` name and `let` binding on its own line and does not keep
