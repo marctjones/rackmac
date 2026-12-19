@@ -107,6 +107,10 @@
      (load-shortcuts-file!)
      #t]))
 
+;; At launch, before the person's init.rkt and ext/ load, so a bind-key! there wins over this file (hook.rkt's
+;; launch-before-extensions; app.rkt's launch-documents!).
+(add-hook! 'launch-before-extensions (lambda () (load-shortcuts-file!) (void)))
+
 ;; A shortcuts.rkt tab, saved: its shortcuts take effect.
 (add-hook! 'after-save
            (lambda (b)

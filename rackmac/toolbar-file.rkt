@@ -92,6 +92,9 @@
 (provide remove-from-toolbar!)
 (toolbar-remove-handler remove-from-toolbar!)
 
+;; At launch, before the person's init.rkt and ext/ load (hook.rkt's launch-before-extensions).
+(add-hook! 'launch-before-extensions (lambda () (load-toolbar-layout!) (void)))
+
 ;; A toolbar.rkt tab, saved: its layout takes effect.
 (add-hook! 'after-save
            (lambda (b)

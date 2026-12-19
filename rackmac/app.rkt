@@ -82,8 +82,6 @@
 ;; launch, recovered or restored from the last session; before, those opened as plain text.
 (define (launch-documents! args #:launch-points? [launch-points? #f])
   (when launch-points? (run-launch-point! 'launch-before-extensions))
-  (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
-  (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
   ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (session.rkt, an
