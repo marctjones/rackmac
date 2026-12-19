@@ -1134,9 +1134,11 @@ Each brief is the lead's answer to the piece's design note, with the row changes
      wave 7 section as open asks.
   5. **README:** one short paragraph in the extension guide that `rackmac/markdown-api` exists, what it holds, and
      that `rackmac-markdown/` is refused. Owns grows by that paragraph.
-  - **Not in this piece:** `md-outline.rkt` and `md-table-model.rkt` (pure, in R1). `md-table-model` is used only by
-    `md-tables` and `md-outline` by nothing a feature takes, so MD-2's brief decides whether they become public
-    (they then stop counting in R1). No edit to `md-engine-inline.rkt` (REGIONS is in it), `api.rkt`, `command.rkt`,
+  - **`md-outline.rkt` and `md-table-model.rkt` (pure, in R1) become public through the door** (the note's later
+    revision, `c08dcac`, asked; the lead agreed 2026-12-19): `markdown-api.rkt` re-exports them with the contracts
+    on its own provide, so `md-tables`' calls stay uncontracted and the two files are not edited; `eval.rkt` keeps
+    refusing them by their own path; the backlog tool stops counting a pure module a public module re-exports (a
+    rule or short list in `tools/layers.rkt`, consistent with `eval.rkt`, not `public-module?`). **R1 53 → 51.** No edit to `md-engine-inline.rkt` (REGIONS is in it), `api.rkt`, `command.rkt`,
     `editor.rkt`, `frame.rkt` or `commands.rkt`.
   - **Owns:** `rackmac/markdown-api.rkt` (new), `rackmac-markdown/edits.rkt` and `main.rkt` (the two functions),
     `eval.rkt` (the boundary rule, the two lists), `tools/layers.rkt`'s `public-module?`,
@@ -1146,8 +1148,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     every test of `rackmac-markdown/` and of `md-heading-state`, the four lints and `command-prompt-lint`.
   - **Done when:** the tests pass with no LOG; `ext/matters.rkt` reads and sets `matter:` through the module and
     its own reader is gone; every identifier `md-engine-inline` takes from `markdown-lib.rkt` and `md-links.rkt` is
-    exported (a test, from BACKLOG's `uses-of`); an extension requiring `rackmac-markdown/` is refused; R1 stays
-    53, R2 15, R3 58, R4 as on `main`; the As-built note goes in MD-LIB's row of §4.
+    exported (a test, from BACKLOG's `uses-of`); an extension requiring `rackmac-markdown/` is refused; R1 is 51,
+    R2 15, R3 58, R4 as on `main`; the As-built note goes in MD-LIB's row of §4.
 
 - **REGIONS (L, Opus; `local_cb833dd9…`, branch `claude/wave7-regions-dcae47`; answered 2026-12-19 on its note
   `docs/REGION-KEYMAP-DESIGN.md`, `a5b6fb0`).** A range of text carries keys and click and hover actions. The note
