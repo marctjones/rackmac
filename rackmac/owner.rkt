@@ -37,10 +37,12 @@
     (let ([c (extension-custodian e)])
       (when c (custodian-shutdown-all c) (set-extension-custodian! e #f)))))
 
-;; Who hears of an undo that raised (the rest still run): hook.rkt sets it to the Activity log. Not public.
-(define undo-error-reporter
-  (make-parameter (lambda (name e) (eprintf "unloading ~a: ~a\n" name (if (exn? e) (exn-message e) e)))))
-(module+ for-loader (provide undo-error-reporter))
+;; Who hears of an undo that raised (the rest still run): eval.rkt sets it to the Activity log. Not public. A slot,
+;; not a parameter: set once at load, it must reach every thread (the GUI's was made before eval.rkt ran).
+(define undo-error-proc (lambda (name e) (eprintf "unloading ~a: ~a\n" name (if (exn? e) (exn-message e) e))))
+(define (undo-error-reporter) undo-error-proc)
+(define (set-undo-error-reporter! f) (set! undo-error-proc f))
+(module+ for-loader (provide set-undo-error-reporter!))
 
 ;; Runtime half of (extension-info ...): records metadata and re-checks the API version.
 (define (declare-extension! #:name [name #f] #:version [version #f]

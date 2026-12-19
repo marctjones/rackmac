@@ -11,9 +11,10 @@
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
-         (only-in (submod "owner.rkt" for-loader) undo-error-reporter))
+         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt")
 (provide eval-string load-init! load-extension! unload-all-extensions!
-         load-builtin-extensions! builtin-extension-names
+         load-builtin-extensions! builtin-extension-names failed-builtin-extensions builtins-wanted
+         unload-extension/dependents! reload-extension! extension-dependents
          loaded-extensions eval-namespace extension-ref)
 
 (define-namespace-anchor anchor)
@@ -220,7 +221,8 @@
      (and (symbol? n)
           (let ([m (regexp-match #rx"^(.*/)eval:$" (symbol->string n))]) (and m (cadr m)))))))
 (module+ for-tests
-  (provide embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents))
+  (provide embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents
+           add-dependent! share-from-extension! exn:needs-extension?))
 (define (compiled-builtin-names) (map builtin-name compiled-builtins))
 
 ;; The core name of a resolved module name (a path, a symbol, or either with a submodule), or #f.
@@ -321,8 +323,10 @@
 (define (share-from-extension! owner r)
   (define o (loaded-extension-named owner))
   (unless o
-    (error 'require "~a needs the extension ~a, which is not loaded (left out, failed, or loads later: give it a lower load-order priority)"
-           (let ([me (current-extension)]) (if me (extension-name me) "this extension")) owner))
+    (raise (exn:needs-extension
+            (format "require: ~a needs the extension ~a, which is not loaded (left out, failed, or loads later: give it a lower load-order priority)"
+                    (let ([me (current-extension)]) (if me (extension-name me) "this extension")) owner)
+            (current-continuation-marks) owner)))
   (define me (current-extension))
   (when (and me (not (eq? me o))) (add-dependent! o me))
   (define ons (car (hash-ref extension-modules o)))
@@ -332,6 +336,8 @@
       (namespace-attach-module ons r (current-namespace)))))
 
 ;; The resolver while an extension loads (and, with #:check? #f, for Run Selection): every rule above.
+(struct exn:needs-extension exn:fail (owner))
+
 (define (extension-resolver orig #:check? [check? #t])
   (case-lambda
     [(r ns) (orig r ns)]                                     ; notification form: pass through
@@ -364,7 +370,7 @@
   (set! loaded (filter extension-loaded? loaded))
   loaded)
 ;; An undo that raised while unloading: the Activity log, with the extension's name (the rest still ran).
-(undo-error-reporter
+(set-undo-error-reporter!
  (lambda (name e) (log-message "Unloading ~a: ~a" name (if (exn? e) (exn-message e) e))))
 
 (define (unload-all-extensions!)
@@ -379,12 +385,19 @@
 (define (load-extension! path #:module [spec path] #:name [name (extension-name-of path)]
                          #:namespace [ens (make-editor-namespace)])
   (define ext (make-extension name path))
+  (define cust (make-custodian))       ; its threads, ports and subprocesses started while loading (#407)
+  (set-extension-custodian! ext cust)
   (with-handlers ([exn:fail? (lambda (e)
                                (unload-extension! ext)
-                               (message "~a failed: ~a" name (exn-message e))
+                               (cond
+                                 [(and (exn:needs-extension? e) (member (exn:needs-extension-owner e) (left-out)))
+                                  (log-message "~a left out: it depends on ~a" name (exn:needs-extension-owner e))]
+                                 [else (message "~a failed: ~a" name (exn-message e))
+                                       (set! last-failure (exn-message e))])
                                #f)])
     (parameterize ([current-namespace ens]
                    [current-extension ext]
+                   [current-custodian cust]
                    [current-module-name-resolver (extension-resolver (current-module-name-resolver))])
       ;; known before it runs, so a dependent loading later in this batch finds it (rule 4)
       (hash-set! extension-modules ext (cons ens spec))
@@ -482,24 +495,86 @@
         [else (share-from-app! r)])))
   (namespace-attach-module-declaration app-namespace spec (current-namespace)))
 
+;; Which built-ins load: RACKMAC_BUILTINS unset or empty, all; "none", none (F4: the core alone); "-a,-b", all but
+;; those (F5: leave one out), and any extension that requires a left-out one's api.rkt is left out with it (it is
+;; refused when it asks, and logged as left out, not failed). Read here, so Rackmac.app reads it too.
+(define (builtins-wanted)
+  (define v (string-trim (or (getenv "RACKMAC_BUILTINS") "")))
+  (cond
+    [(equal? v "") 'all]
+    [(equal? v "none") 'none]
+    [else (cons 'except (for/list ([s (in-list (string-split v ","))]) (regexp-replace #rx"^-" (string-trim s) "")))]))
+(define (left-out) (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))
+
+;; The built-ins that failed to load at the last load: (list name message), in load order. A failure is also in
+;; the Activity log and runs the hook extension-load-failed; launch goes on (fast-path §2 rule 9, risk 8).
+(define failed '())
+(define (failed-builtin-extensions) failed)
+(define last-failure #f)
+
 ;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
-;; failed one is reported and left out). Called by load-init!, before init.rkt. #:only, a list of names (strings
-;; or symbols: "matters", 'text-tools), loads just those (tests/with-builtin-extensions.rkt).
+;; failed one is reported, recorded and left out). Called by app.rkt's main before the window is made, and by
+;; load-init! for any not loaded. #:only, a list of names (strings or symbols: "matters", 'text-tools), loads just
+;; those (tests/with-builtin-extensions.rkt), whatever RACKMAC_BUILTINS says.
 (define (load-builtin-extensions! #:only [only #f])
+  (define wanted (builtins-wanted))
   (define (wanted? name)
-    (or (not only)
-        (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))))
+    (if only
+        (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))
+        (case wanted
+          [(all) #t]
+          [(none) #f]
+          [else (not (member name (cdr wanted)))])))
   (define batch (make-editor-namespace))
   (for*/list ([b (in-list (builtin-extensions))]
               #:when (wanted? (car b))
-              [spec (in-value ((caddr b)))]
-              [e (in-value (load-extension! (build-path (or here (current-directory)) (cadr b))
-                                            #:module spec #:name (car b) #:namespace batch))]
+              #:unless (loaded-extension-named (car b))
+              [e (in-value (load-builtin! b batch))]
               #:when e)
-    (hash-set! builtin-records e #t)
     e))
+(define (load-builtin! b ns)
+  (set! failed (filter (lambda (f) (not (equal? (car f) (car b)))) failed))
+  (set! last-failure #f)
+  (define e (load-extension! (build-path (or here (current-directory)) (cadr b))
+                             #:module ((caddr b)) #:name (car b) #:namespace ns))
+  (cond
+    [e (hash-set! builtin-records e #t) e]
+    [last-failure
+     (set! failed (append failed (list (list (car b) last-failure))))
+     (run-hook 'extension-load-failed (car b) last-failure)
+     #f]
+    [else #f]))
 (define builtin-records (make-weak-hasheq))       ; the loaded extensions that are built-ins
 (define (builtin-record? e) (hash-ref builtin-records e #f))
+
+;; Unloads `e` and, first, every extension that depends on it (rule 4), newest first. Returns them, oldest first.
+(define (unload-extension/dependents! e)
+  (define all (append (list e) (extension-dependents e)))
+  (for ([x (in-list (reverse all))]) (unload-extension! x))
+  all)
+
+;; Reload one extension (#407): it and its dependents go (dependents first), then it loads again from the same file
+;; or embedded module in a fresh namespace (a new instance of its own modules; the core stays the app's), then its
+;; dependents, each at its old place in the load order. `which`: a loaded extension or its name. Returns the
+;; reloaded extensions (a failed one is reported and left out).
+(define (reload-extension! which)
+  (define e (if (extension? which) which (loaded-extension-named which)))
+  (unless e (error 'reload-extension! "no loaded extension named ~a" which))
+  (define order (map extension-name (loaded-extensions)))
+  (define gone (unload-extension/dependents! e))
+  (define ns (make-editor-namespace))
+  (define again
+    (for*/list ([x (in-list gone)]
+                [n (in-value (extension-name x))]
+                [b (in-value (and (builtin-record? x) (assoc n (builtin-extensions))))]
+                [new (in-value (if b
+                                   (load-builtin! b ns)
+                                   (load-extension! (extension-path x) #:name n #:namespace ns)))]
+                #:when new)
+      new))
+  (define (rank x) (or (index-of order (extension-name x)) (length order)))
+  (set! loaded (sort (loaded-extensions) < #:key rank))
+  again)
 
 (define (extension-files)
   (define init (init-file-path))
@@ -516,9 +591,7 @@
 (define (load-init!)
   (for ([e (in-list (reverse (loaded-extensions)))] #:unless (builtin-record? e)) (unload-extension! e))
   (set! ns #f)
-  (define present (map extension-name (loaded-extensions)))
-  (define missing (filter (lambda (n) (not (member n present))) (builtin-extension-names)))
-  (unless (null? missing) (load-builtin-extensions! #:only missing))
+  (load-builtin-extensions!)              ; those not loaded yet (RACKMAC_BUILTINS still applies)
   (define batch (make-editor-namespace))
   (define files (extension-files))
   (cond

@@ -41,6 +41,11 @@
     (main-window-changed () #f "another main window became the current one: frame.rkt's main-* accessors answer for it now")
     (follow-link (buffer target) #t "a link was followed (target: what it points to)")
     (text-copied (document text) #t "text was copied (Clipboard History records it)")
+    ;; the three launch points (fast-path rule 5): run by app.rkt's main only, never by a test, each in load order
+    (launch-enable () #t "launch: the built-ins have loaded, before the window is made: start timers, watchers, trackers")
+    (launch-before-extensions () #t "launch: before the person's init.rkt and ext/ load (their code wins)")
+    (launch-documents-opened (args) #t "launch: the files named on the command line are open (args: their paths)")
+    (extension-load-failed (name message) #f "a built-in extension failed to load; launch goes on")
     ;; how the core's parts talk to each other
     (context-menu-changed () #f "the context menu registry changed")
     (docling-show-source-page (editor) #f "Show Source Page should follow the caret")

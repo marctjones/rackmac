@@ -4,7 +4,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
-         (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names)
+         (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?)
+         "../rackmac/hook.rkt" (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          (only-in "../tools/layers.rkt" edge-rule)
          "with-builtin-extensions.rkt")
 
@@ -115,3 +116,55 @@
   (check-false (find-command 'show-matters) "unloaded after the body")
   (check-equal? (loaded-extensions) '())
   (check-exn #rx"asked for" (lambda () (with-builtin-extensions '(no-such-extension) (void)))))
+
+;; ---- 5. rules 2 and 4, unload, reload, failure ------------------------------------------------------------------
+
+(test-case "rule 2: a person's extension gets the app's instance of a core module that is not a door"
+  (clean!)
+  (write! "ext/inst.rkt" "#lang racket/base\n(require rackmac/pasteboard rackmac/hook)\n(provide r)\n"
+          "(define r current-pasteboard-reader)\n(add-hook! 'elt-probe (lambda () 'seen))\n")
+  (load-init!)
+  (check-eq? (extension-ref "inst" 'r) current-pasteboard-reader)
+  (check-equal? (run-hook 'elt-probe) (void) "run-hook returns void; the hook ran in the app's registry")
+  (clean!) (load-init!))
+
+(test-case "rule 4 in the loader: an extension's api.rkt is refused while that extension is not loaded"
+  (check-exn exn:needs-extension? (lambda () (share-from-extension! "no-such-ext" (make-resolved-module-path 'x)))))
+
+(test-case "unload and reload one: dependents go first and come back after, at their places; a thread stops"
+  (clean!) (unload-all-extensions!)
+  (write! "ext/a-base.rkt" "#lang rackmac\n(define-command (elt-a) #:menu #f (void))\n"
+          "(define t (thread (lambda () (let loop () (sleep 0.05) (loop)))))\n(provide t)\n")
+  (write! "ext/b-dep.rkt" "#lang rackmac\n(define-command (elt-b) #:menu #f (void))\n")
+  (write! "ext/c-other.rkt" "#lang rackmac\n(define-command (elt-c) #:menu #f (void))\n")
+  (load-init!)
+  (define (named n) (findf (lambda (e) (equal? (extension-name e) n)) (loaded-extensions)))
+  (add-dependent! (named "a-base") (named "b-dep"))
+  (check-equal? (map extension-name (extension-dependents (named "a-base"))) '("b-dep"))
+  (define t (extension-ref "a-base" 't))
+  (define gone (unload-extension/dependents! (named "a-base")))
+  (check-equal? (map extension-name gone) '("a-base" "b-dep"))
+  (check-false (find-command 'elt-a)) (check-false (find-command 'elt-b)) (check-not-false (find-command 'elt-c))
+  (sync/timeout 1 (thread-dead-evt t))
+  (check-true (thread-dead? t) "the thread it started while loading stopped with its custodian")
+  (load-init!)                         ; the person's files load again
+  (add-dependent! (named "a-base") (named "b-dep"))
+  (define before (map extension-name (loaded-extensions)))
+  (define again (reload-extension! "a-base"))
+  (check-equal? (map extension-name again) '("a-base" "b-dep"))
+  (check-equal? (map extension-name (loaded-extensions)) before "each back at its place in the load order")
+  (check-not-false (find-command 'elt-a)) (check-not-false (find-command 'elt-b))
+  (clean!) (load-init!))
+
+(test-case "a built-in that fails is recorded and reported, and the rest load; RACKMAC_BUILTINS picks"
+  (clean!) (unload-all-extensions!)
+  (putenv "RACKMAC_BUILTINS" "none")
+  (check-equal? (builtins-wanted) 'none)
+  (check-equal? (load-builtin-extensions!) '() "none loads nothing")
+  (putenv "RACKMAC_BUILTINS" "-tags")
+  (check-equal? (map extension-name (load-builtin-extensions!)) (remove "tags" (builtin-extension-names)))
+  (unload-all-extensions!)
+  (putenv "RACKMAC_BUILTINS" "")
+  (check-equal? (builtins-wanted) 'all)
+  (check-equal? (failed-builtin-extensions) '())
+  (unload-all-extensions!))

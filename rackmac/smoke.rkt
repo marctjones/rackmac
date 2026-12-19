@@ -10,7 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
-         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader)
+         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
 
@@ -62,21 +62,25 @@
   (findf (lambda (e) (equal? (extension-name e) name)) (loaded-extensions)))
 (define (registered e) (if e (for/sum ([n (in-hash-values (extension-counts e))]) n) 0))
 (define (check-builtins)
-  (define names (builtin-extension-names))
+  (define names (let ([w (builtins-wanted)])
+                  (filter (lambda (n) (not (and (pair? w) (member n (cdr w))))) (builtin-extension-names))))
   (define (unloaded) (filter (lambda (n) (zero? (registered (builtin n)))) names))
   (with-handlers ([exn:fail? (lambda (e) (list "builtins" #f (exn-message e)))])
     (define missing (unloaded))
     (cond
       [(pair? missing) (list "builtins" #f (format "~a did not load: ~a" (car missing) (last-activity)))]
-      [(not (find-command 'show-matters)) (list "builtins" #f "Show Matters is not in the app's commands")]
-      [(not (find-panel 'tags)) (list "builtins" #f "the Tags panel is not in the app's panels")]
+      [(and (builtin "matters") (not (find-command 'show-matters))) (list "builtins" #f "Show Matters is not in the app's commands")]
+      [(and (builtin "tags") (not (find-panel 'tags))) (list "builtins" #f "the Tags panel is not in the app's panels")]
+      [(not (and (builtin "matters") (builtin "tags")))       ; F5, one left out: each wanted one loaded, nothing more
+       (list "builtins" #t (format "loaded: ~a (RACKMAC_BUILTINS=~a)" (string-join (map extension-name (loaded-extensions)) ", ")
+                                   (getenv "RACKMAC_BUILTINS")))]
       [else
        (define counts (string-join (for/list ([n names]) (format "~a (~a registered)" n (registered (builtin n)))) ", "))
        (run-command 'show-matters)
        (define shown? (panel-shown? 'matters))
        (when shown? (run-command 'hide-matters))
        (define rows ((view-rows (panel-view (find-panel 'tags)))))
-       (load-init!)
+       (for ([n (in-list names)]) (reload-extension! n))   ; a real reload of each (#407), not load-init!
        (define again (unloaded))
        (cond
          [(not shown?) (list "builtins" #f "Show Matters ran but the Matters panel is not shown")]
@@ -177,11 +181,38 @@
   (define hidden? (not (send frame is-shown?)))
   (list "window" hidden? (if hidden? "built, not shown" "shown")))
 
+;; F4, the core alone (fast-path §1): with RACKMAC_BUILTINS=none a .txt opens and text is inserted, undone and saved
+;; through the buffer API, running no command (the commands move to ext/base/). Run in every mode.
+(define (check-core-alone)
+  (define dir (make-temporary-directory "rackmac-core~a"))
+  (define file (build-path dir "core.txt"))
+  (display-to-file "one\n" file)
+  (with-handlers ([exn:fail? (lambda (e) (delete-directory/files dir #:must-exist? #f)
+                               (list "core-alone" #f (exn-message e)))])
+    (define b (open-file! file))
+    (define doc (or (buffer-document b) b))
+    (insert-text "two " b)
+    (define inserted (buffer-text b))
+    (send doc undo)
+    (define undone (buffer-text b))
+    (insert-text "three " b)
+    (send b save-to! file)
+    (define saved (file->string file))
+    (delete-directory/files dir #:must-exist? #f)
+    (define ok? (and (regexp-match? #rx"two" inserted) (not (regexp-match? #rx"two" undone))
+                     (regexp-match? #rx"three" saved) (regexp-match? #rx"one" saved)))
+    (list "core-alone" ok?
+          (if ok? "a .txt opened, took an insert, an undo and a save through the buffer API"
+              (format "inserted ~s, undone ~s, saved ~s" inserted undone saved)))))
+
+;; What each RACKMAC_BUILTINS mode checks: "none" skips everything a built-in or a command provides (F4).
 (define (smoke-checks frame files)
-  (list (check-window frame) (check-files files) (check-init) (check-extensions)
-        (check-pandoc) (check-markdown)
-        (check-getting-started) (check-builtins) (check-folder-builtin) (check-instances)
-        (check-boundary)))
+  (define none? (eq? (builtins-wanted) 'none))
+  (append
+   (list (check-window frame) (check-files files) (check-init) (check-extensions)
+         (check-pandoc) (check-markdown))
+   (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
+   (list (check-core-alone) (check-instances) (check-boundary))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! frame files [out (current-output-port)])
