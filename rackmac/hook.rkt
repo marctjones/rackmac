@@ -5,7 +5,7 @@
 ;; extension, hook and interval); built-in functions are not timed. Nothing is stopped or limited.
 (require racket/list "owner.rkt" "extension-budget.rkt")
 (provide add-hook! remove-hook! run-hook error-reporter report-error! launch-points failed-launch-handlers
-         set-launch-rank! hook-entry-count)
+         set-launch-rank! hook-entry-count launch-finished? set-launch-finished!)
 (module+ for-tests (provide run-launch-handlers-of))
 
 ;; who: the extension loading when the function was added (its name, as a string), or #f for a built-in.
@@ -21,6 +21,11 @@
 ;; hook launch-handler-failed tells a banner (Safety's) which extension it was.
 (define failed-handlers '())
 (define (failed-launch-handlers) failed-handlers)
+;; STUB (this branch only; GATE part 2's real launch-finished? replaces it): #t once the first launch-documents-opened
+;; run is over, set by app.rkt. A function re-run later (reload, a late load) sees it and does not redo the launch.
+(define finished? #f)
+(define (launch-finished?) finished?)
+(define (set-launch-finished!) (set! finished? #t))
 (define hooks (make-hasheq))   ; name -> list of hook-entry, highest priority first
 
 (define error-reporter

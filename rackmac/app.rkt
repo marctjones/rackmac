@@ -110,7 +110,7 @@
   (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
   ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
   ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
-  (when launch-points? (run-hook 'launch-documents-opened args))
+  (when launch-points? (run-hook 'launch-documents-opened args) (set-launch-finished!))
   (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.
