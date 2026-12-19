@@ -12,7 +12,8 @@ extension what the first-party Markdown features take today from private modules
 format edits, heading keywords, links, front matter. It is a **library door, not a feature**: the code stays where
 it is (`rackmac-markdown/`, `markdown-lib.rkt`, `md-doc.rkt`, `md-heading-state.rkt`, `md-links.rkt`), it is not in
 R1's patterns (`markdown-api.rkt` matches none of `md-*`, `docling-*`, `docx-*`, `lang-*`), and it sits in
-`tools/layers.rkt`'s `features` layer by default, which may require everything below it, so R2 does not move.
+`tools/layers.rkt`'s `features` layer by default, which may require everything below it, so R2 does not move. This piece edits none of `md-engine-inline.rkt` (REGIONS is in it), `command.rkt`, `editor.rkt`,
+`frame.rkt`, `commands.rkt` (wave 6) or `api.rkt` (REGIONS).
 
 ## 2. The exports, by purpose
 
@@ -107,91 +108,145 @@ library already owns the front-matter reader) needs a file I do not own; say if 
 features layer without a cycle. `md-heading-state.rkt` registers a setting and a hook **when it is instantiated**,
 which is why §6's shared-instance point matters.
 
-## 4. Contracts, and cost on hot paths
+## 4. Contracts, and cost on hot readers
 
 - **Contracts are on this module's boundary and the parser is untouched.** `rackmac-markdown/main.rkt` already puts
   `contract-out` on its entry points; the parser, the inline pass and the run builder inside call `ast.rkt`
   directly and never see a contract. Re-exporting a contracted function from another module does not wrap it
   again (CONTRACT-LIST's header says so too: it finds `contract-out/contract-id-*` as the defining name through
   a re-export), so the C names cost what they cost today.
-- **Struct accessors are the only hot names, and they are not wrapped (S).** Measured here (Racket 9.3, median of 7
-  runs of 20 M calls): a bare `block-start` 8 ns, the same under `contract-out` as `(-> block? any/c)` 122 ns,
-  as `(-> block? exact-nonnegative-integer?)` 156 ns; a predicate under `(-> any/c boolean?)` is not measurably
-  slower (11.7 vs 11.2 ns). A style pass that reads 300 000 fields (my estimate for a long note, not a measurement) would pay about
-  35 ms more under uniform contracts on every rehighlight, in the extension that MD-3 must hold to "within
-  10% of before". The struct already raises a contract error naming the predicate on a wrong argument, so what a
-  contract would add is the message's wording. Predicates (S) are bare for the same reason, accessors are bare, and
-  everything that is a real function is under a contract.
+- **The measurement the lead asked for.** The readers MD-1's decorations call are the `block-*`, `inline-*`,
+  `token-*` and `*-children` accessors and the node predicates. Workload: a generated 312 KB, 5 500-line note
+  (`rackmac-markdown/tests/notes-gen.rkt`, all extensions on), parsed once, then the **whole tree walked** the way
+  `md-engine-inline` walks it (blocks, their tokens, every inline, every token): **386 488 reader calls per walk**.
+  The same walk was run five ways, 61 rounds interleaved (so a loaded machine hits all alike), median of the rounds
+  (the method of `tests/hook-budget-test.rkt`: medians, never one run; this machine also had other sessions running,
+  so read the minimums too):
+
+  | readers | median | min |
+  |---|---|---|
+  | bare (as `markdown-lib.rkt` exports them) | 6.2 ms | 3.4 ms |
+  | `contract-out` `(-> any/c any/c)` (arity only: the cheapest contract there is) | 20.0 ms | 13.6 ms |
+  | `(-> any/c nat)` on position readers | 18.4 ms | 14.5 ms |
+  | `(-> block? any/c)` (the struct's own predicate as domain) | 21.3 ms | 14.3 ms |
+  | `(-> block? nat)` | 22.9 ms | 15.9 ms |
+  (predicates under `(-> any/c boolean?)` in every contracted row.)
+
+  **No contract is cheap here.** The cost is the wrapper, about 35 ns per call whatever the contract says (even
+  one that checks nothing), not the check. A full pass over a 312 KB note goes from about 6 ms to about 19 ms
+  (about 3 times), and a keystroke's frame is 16 ms. Whether MD-1's pass is a full walk or only the changed blocks
+  (it has `change-report-blocks`) is MD-1's to say; at 386 000 calls a full walk is the worst case, and MD-3's
+  keystroke target (within 10% of before) is for the styles, which read these same fields.
+- **Therefore the rule I propose (S), held by the contract test:** **no bare export, except a struct's own accessor
+  or predicate, which the test verifies on the instantiated value.** A struct accessor already raises a contract
+  error that names the struct's predicate on a wrong argument, so what a contract adds is only the wording of the
+  message. Everything that is a real function is under a contract; only the 3 `extension-set` values (§2 A) are named.
+  If you want uniform contracts anyway, the choice is `(-> any/c any/c)`-style on each accessor (`any/c` domain,
+  result kept to `nat?` or `any/c`) and the numbers above are the price; the test rule then has no struct case.
 - **How CONTRACT-LIST counts it.** `tests/api-contract-lint-test.rkt` reads `rackmac/api` only. It gains a second
-  target, `rackmac/markdown-api`, sorted by the same compiled-module method, with this rule and **no name list**:
-  every export must be (a) under a contract (the `contract-out/` defining name), (b) a macro (none expected), (c) a
+  target group, the **public library modules**: `rackmac/markdown-api` and, if you take §5, `rackmac/md-outline` and
+  `rackmac/md-table-model`, sorted by the same compiled-module method, with this rule and **no name list**: every
+  export must be (a) under a contract (the `contract-out/` defining name), (b) a macro (none expected), (c) a
   struct accessor or predicate, **checked on the instantiated value** with `struct-accessor-procedure?` /
-  `struct-predicate-procedure?` (the library is pure; instantiating it starts no GUI), or (d) one of the three
-  `extension-set` values, named with a reason. Anything else fails. R3 (58, `rackmac/api`'s bare names) is printed as
-  before and does not change; the new module's counts print on their own line ("markdown-api: N exports: C
-  contracted, S struct names, 3 values, 0 other").
+  `struct-predicate-procedure?` (these modules are GUI-free; instantiating them starts no GUI), or (d) one of the
+  three `extension-set` values, named with a reason. Anything else fails. R3 (58, `rackmac/api`'s bare names) prints
+  as before and does not change; the new group prints on its own line.
 
-## 5. How `tools/layers.rkt` counts it
+## 5. Which pure `md-*` modules become public (the lead's point 3), and R1
 
-`public-module?` gains `rackmac/markdown-api.rkt` (the one line). Effects, all intended: a built-in extension (layer
-`ext`) may require it, so `ext/matters.rkt` passes the layer lint; BACKLOG stops listing what it re-exports as
-"private" for the features that take them from it; R1 does not move (the module is not in its patterns; the
-libraries it fronts were never in it). R2 stays 15 (no new allow-list edge: `markdown-api.rkt` is `features` and
-requires only lower layers). R3 stays 58 (`api.rkt` is not edited).
+R1's patterns catch two GUI-free Markdown modules, headed "Pure (no GUI)": **`rackmac/md-outline.rkt`**
+(`outline-heading` struct, `document-outline`, `previous-sibling`, `next-sibling`, `heading-subtree-end`; used by
+`outline-structure.rkt`) and **`rackmac/md-table-model.rkt`** (`table-at` struct, `table-at-caret`,
+`extract-header`, `extract-rows`, `render-table`, `tab-target`, the row and column edits, `sort-by-column` and
+others; used by `md-tables.rkt`, 18 identifiers). (`table/markdown.rkt` is also "Pure" but is not an R1 pattern.)
+An extension file may require only public modules, and a built-in extension may not require a sibling, so once
+`md-tables` moves into `ext/` (MD-2) it can reach its model only if the model is public; `md-outline` likewise for
+an outline extension.
 
-## 6. `eval.rkt`: more than one line
+- **Proposal:** `tools/layers.rkt`'s `public-module?` lists all three (`markdown-api.rkt`, `md-outline.rkt`,
+  `md-table-model.rkt`). `tools/api-backlog.rkt`'s `r1-module?` and `feature-modules` already skip
+  `public-module?`, so BACKLOG stops counting them with no change to the tool (I will check by re-running it).
+  **R1: 53 → 51** (Markdown family 18 → 16), and 18 identifiers leave the "family" backlog. `eval.rkt`'s public
+  list gets the same two names (a three-name list beside `api.rkt` and `lang/`).
+- **What it costs, outside my Owns, so I ask:** both modules must obey the new rule (§4), so each gets
+  `contract-out` on its functions: `md-outline.rkt` has 4 functions, `md-table-model.rkt` about 16 and the `table-at` struct, none hot (they run
+  per command, not per parse). That is a change to those two files' `provide` lines and nothing else. They are not
+  in REGIONS' list (REGIONS has `md-lists.rkt` and `md-tables.rkt`; `md-tables` takes from the model and does not
+  change). Say yes and I do it, or leave them out and R1 stays 53 (MD-2 then carries them).
+- Name clashes with `rackmac/api` and with each other are checked mechanically (§7 test 4), as for `markdown-api`.
 
-Two things, both needed for "an extension loaded through `eval.rkt` may require the module":
-1. **The boundary rule.** `private-core-module?` excludes `markdown-api.rkt` beside `api.rkt` and `lang/` (the
-   core name is `markdown-api.rkt`; in the app bundle `#%embedded:rackmac/markdown-api:`, which the same
-   `core-name` already maps). One line.
+## 6. `eval.rkt`: more than one line, and the only door
+
+1. **The boundary rule.** `private-core-module?` also excludes the public library modules (`markdown-api.rkt`, and
+   per §5 `md-outline.rkt`, `md-table-model.rkt`). In the bundle their embedded names are
+   `#%embedded:rackmac/<name>:`, which `core-name` already maps.
 2. **A shared instance.** An extension namespace is built by attaching the app's instances of a fixed list of modules
    (`make-editor-namespace`: `racket/base`, `racket/class`, `racket/gui/base`, `racket/list`, `racket/string`,
-   `api.rkt`). A module the list does not attach is loaded **again** inside the extension's namespace. For
+   `api.rkt`). A module the list does not attach is loaded **again** in the extension's namespace. For
    `markdown-api.rkt` that would be a second copy of `ast.rkt`, so a `document?` in the extension would reject the
    document the app's engine parsed, and a second `md-heading-state.rkt`, so its `define-setting` and
    `add-hook!` would register twice. So `markdown-api.rkt` joins the attached list, found as `api.rkt` is
-   (`define-runtime-module-path-index`, so `raco exe` embeds it and the bundle names it by its embedded symbol).
-   About four lines. A test proves it: a document `current-md-document` returns passes the extension's `document?`.
-
-**A question for you: is this module the only door to `rackmac-markdown/`?** BACKLOG found six feature modules that
-require `rackmac-markdown/main.rkt` by its own path (46 identifiers), and `eval.rkt` does not refuse that path:
-`core-name` is `#f` for anything outside `rackmac/`. An extension that wrote `(require "…/rackmac-markdown/main.rkt")`
-would load a **second instance of the library**, with the hazard just described (types that do not match the
-app's documents, a `heading-keywords` parameter the app never sets). The layer lint already forbids it for the
-built-in `ext/` files (they may require only public modules). My recommendation is yes: add the refusal to the
-loader for a file under `rackmac-markdown/` in a checkout (a path test beside `private-core-module?`, with a test
-that an extension requiring it is refused with the message "use rackmac/markdown-api"). What I cannot check is the
-app bundle's name for that library's modules (no bundle build in this piece); the checkout test is the proof, and
-the hand-over says so. The six feature modules keep requiring `main.rkt` until MD-1/2/3 move them into `ext/`,
-where the lint turns that into a failure by itself.
+   (`define-runtime-module-path-index`, so `raco exe` embeds it). The two other public modules need no attaching:
+   they hold no state (pure). About four lines. A test proves it (§7).
+3. **The only door (yes, as you recommend).** `eval.rkt` refuses `rackmac-markdown/` from an extension; `markdown-api`
+   is the way in. Today `core-name` is `#f` for anything outside `rackmac/`, so such a require goes through.
+   - Checkout rule: a requirement whose target file is under the sibling `rackmac-markdown/` directory, made from a
+     module that is neither core nor itself in that directory, is refused with "extensions may only use
+     rackmac/api and rackmac/markdown-api, not the library rackmac-markdown/…". (The library's own files
+     require each other, and `markdown-lib.rkt` requires it from core: both pass.)
+   - **Does BUNDLE's embedded-name rule need a line? Yes.** In the bundle an extension's `(require rackmac-markdown)`
+     is answered from the app's registry (`share-embedded-libraries`), as `rackmac-text` still is (BUNDLE
+     handover), so it already gets the **app's own instance** there, and the type-mismatch hazard is a checkout
+     one. But the rule is not only about instances: the door is the contract layer, and `core-name`'s prefix
+     `#%embedded:rackmac/` does **not** match the library's embedded name, which by raco exe's rule (the module's
+     collection path, as `rackmac/editor` is `#%embedded:rackmac/editor:`) is
+     `#%embedded:rackmac-markdown/main:` (the character after `rackmac` is `-`, not `/`). So one line: a second
+     prefix `#%embedded:rackmac-markdown/` for the library, with the same `for-tests` parameter, as `embedded-prefix`
+     has, so a checkout can test it.
+   - **What I cannot prove:** the embedded name itself. It is raco exe's convention and BUNDLE's probe confirmed it for
+     `rackmac/…`; nobody has built the app to see `rackmac-markdown/main`. The test (like `tests/lang-test.rkt`'s) feeds
+     `core-name`'s bundle branch a symbol of that form in a checkout. The hand-over lists "build the app, require
+     `rackmac-markdown` from an extension, expect the refusal" as a live check no test drove.
+   - The six core modules that require `rackmac-markdown/main.rkt` by its own path (`md-doc`, `md-format`, `md-lists`,
+     `md-tables`, `md-outline`, `md-table-model`) are **not touched**; they are core, not extensions. The layer
+     lint already turns the same require in a built-in `ext/` file into a failure.
 
 ## 7. Tests (`tests/markdown-api-test.rkt`, new; and CONTRACT-LIST's)
 
-1. Every identifier `md-engine-inline` takes from `markdown-lib.rkt` (the 36) and from `md-links.rkt` (1) is exported,
-   and so is the union the Markdown features take from the five sources (the list printed by BACKLOG today,
-   checked in the test as data).
-2. The node vocabulary and edits work through it: parse a note with every extension, walk it with only the new
-   module's names, apply a list edit and a format edit, cycle a heading keyword, resolve a link.
-3. Front matter: read a quoted, single-quoted and bare scalar; an unreadable line elsewhere does not hide the
-   field; set replaces, adds before the closing fence, makes a block; CRLF kept; quoting of a colon; the
-   text-level read of an unterminated block is `#f`. Written first, against the code that is now in `matters.rkt`,
-   so the move is shown to change nothing (`tests/matters-test.rkt` also passes unchanged).
-4. A module that requires both `rackmac/api` and `rackmac/markdown-api` compiles: **no name clash** (the node
-   vocabulary has names like `text?`, `link?`, `tag?`, `edit`, `run`; checked mechanically, and a clash is solved by
-   leaving the name out, not by prefixes).
-5. Through the loader: an extension file requiring the module loads, uses it, and the document the app gives it
-   passes its `document?` (the shared instance); a private module is still refused; (if you agree to §6's
-   question) a file under `rackmac-markdown/` is refused.
-6. CONTRACT-LIST: the second target, as §4. Layer lint: `ext/matters.rkt` is clean; R2 15.
+1. **Done-when, as the lead worded it** (I do not edit `md-engine-inline.rkt`; REGIONS is in it and MD-1 rewrites
+   its requires): a test calls `uses-of` from `tools/api-backlog.rkt` on `md-engine-inline.rkt` and checks that **every
+   identifier it takes from `markdown-lib.rkt` and `md-links.rkt` is exported by `markdown-api.rkt`** (the
+   `module->exports` names). Today that is the 36 and 1. The same check runs on the other Markdown feature modules'
+   uses of `markdown-lib.rkt`, `md-doc.rkt`, `md-heading-state.rkt`, `md-links.rkt` and `rackmac-markdown/main.rkt`
+   (the union, minus what §2 leaves out on purpose, which the test names). `uses-of` expands the file and takes a few
+   seconds. When MD-1 moves `md-engine-inline`, the file is gone: the test then checks `ext/markdown-inline.rkt`
+   if it exists and says so, so MD-1 changes one path, not the test's idea.
+2. The node vocabulary and edits work through the module: parse a note with every extension, walk it with only the
+   new module's names, apply a list edit and a format edit, cycle a heading keyword, resolve a link.
+3. Front matter, read and write: a quoted, single-quoted and bare scalar; an unreadable line elsewhere does not
+   hide the field; set replaces, adds before the closing fence, makes a block; CRLF kept; a colon is quoted; an
+   unterminated block is `#f`. Written first against the code now in `matters.rkt`, so the move is shown to change
+   nothing; `tests/matters-test.rkt` passes unchanged, and `ext/matters.rkt` then has no front-matter reader of its own.
+4. A module that requires both `rackmac/api` and every public library module compiles: **no name clash**
+   (checked mechanically; a clash is solved by leaving the name out of the new module, not by prefixes).
+5. Through the loader: an extension file requiring `rackmac/markdown-api` loads, uses it, and the document the app
+   gives it passes its `document?` (the shared instance); a private module is still refused; an extension requiring a
+   file under `rackmac-markdown/` is refused; `core-name` of the bundle name `#%embedded:rackmac-markdown/main:` is
+   refused with the prefix parameter set (a checkout cannot build the bundle).
+6. CONTRACT-LIST: the library-modules group, as §4. The layer lint: `ext/matters.rkt` is clean, R2 stays 15.
+   `racket tools/api-backlog.rkt` after the piece: R1 (51 with §5, else 53).
 
 ## 8. What I need from you
 
-1. Agree **S** for accessors and predicates (bare, checked by the test as struct accessors), or say you want the cost
-   of 100+ ns per field read accepted for uniform contracts. I recommend S.
-2. §6: attach `markdown-api.rkt` in `make-editor-namespace` (needed), and **refuse `rackmac-markdown/` for
-   extensions in the loader** (my recommendation).
-3. §2 E: the two front-matter functions live in `markdown-api.rkt` now, with a later move to the library if you
-   want it. Or: I ask for `rackmac-markdown/edits.rkt` now.
-4. `document-with-children` for MD-3 (§2), `document->html` / `document->markdown` (§2): add now, or later.
-5. README's extension guide: a short paragraph that `rackmac/markdown-api` exists (not in my Owns).
+1. **Contracts (§4).** I measured it and no contract is cheap: about 35 ns a call whatever it checks (a 312 KB
+   full walk: 6 ms bare, about 19 ms contracted). I recommend S: bare struct accessors and predicates, verified by the
+   test as struct procedures, every function under a contract. Or uniform contracts at the price above. Which?
+2. **§5:** make `md-outline` and `md-table-model` public (R1 53 → 51), with `contract-out` added in those two files
+   (outside my Owns: yes or no)?
+3. **§6:** attach `markdown-api.rkt` in `make-editor-namespace` (needed); refuse `rackmac-markdown/` for extensions in
+   the loader, with the embedded-prefix line and a checkout test (yes, as you recommend, so this is what I do unless
+   you say otherwise).
+4. **§2 E:** the two front-matter functions live in `markdown-api.rkt` now, with a later move into
+   `rackmac-markdown/edits.rkt` if you want it (not my file).
+5. `document-with-children` for MD-3 and `document->html` / `document->markdown`: now or later (I recommend later).
+6. README's extension-guide paragraph: not in my Owns.
