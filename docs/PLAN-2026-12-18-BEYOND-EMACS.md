@@ -394,6 +394,20 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
    - **Started 2026-12-18, both from `8cbeeff`:** Repeat in `local_5f9e2208…` (Opus) and ARGS-SWEEP batch 1 in
      `local_a90bab33…` (Sonnet). Repeat's branch keeps R4 at 17; batch 1 lowers it on its own branch. CONTEXT has no
      brief yet.
+   - **ARGS-SWEEP batch 1 is merged (2026-12-18, `dc5a650`), with the owner's yes** ("Merge batch 1 once the sweep
+     passes"). The lead reviewed `claude/wave6-args-sweep-1-07f082` (`11733ce`) and swept it stacked on `main`
+     `a839b31` (trial `9e43dd2`): **205 of 205** with the log gate; the merged tree equals the trial's. **R4 = 12**,
+     R2 = 15, R3 = 58. Converted: New Comment, Go to Page, Remove Folder, Save Search, Add to Toolbar. Left, with
+     reasons in the lint's comments and its As-built note: New Folder and Rename in the sidebar (a refresh when the
+     palette closes moves the sidebar's target to the open document, so a converted body would act on the wrong
+     item; the lead's brief wrongly called New Folder clean), Saved Searches and New from Template (their
+     empty-list sentences; the template's title default), Insert Link (asks only in the Formatted view).
+     - **Changes a person sees:** Remove Folder's "Status" and Add to Toolbar's "Menu" column headings are gone;
+       Save Search asks for the name even after a blank search (it still saves nothing). Not tried in the running
+       app.
+     - **Options `command.rkt` would need** (for batch 2 or later): `#:rank` and a `.docx` filter (batch 2's), a
+       `#:detail-heading` on `ask-choice`, an empty-list sentence, an `#:initial` that reads an earlier answer, and
+       the sidebar's target captured when asking starts. Hand-over `ARGS-SWEEP-1-handover.md`.
    - **ARGS-SWEEP in two batches** (the owner said to run batch 1 beside WRAP, 2026-12-18). R4's 17 are 5 in
      `commands.rkt` (`quick-open`, `set-line-endings`, `find`, `goto-line`, `set-language`) and 12 in nine other
      files. WRAP edits three places in `commands.rkt`, so **batch 1** is the 10 of those 12 that need nothing new
