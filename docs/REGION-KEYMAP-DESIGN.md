@@ -260,6 +260,8 @@ range's click.
     - A command a region's key starts is kept as the key, `(list 'key "Tab")`, with the key spelled as `parse-key`
       reads it on any platform. Every other step is unchanged; a list command run by name, from the palette or a
       menu, is still kept by name.
+    - A repeated key step is the key at the new caret, so Tab repeated in a Plain Text tab (no list, no table: `.py`
+      opens as Plain Text) is Insert Indent with no selection, and inserts an indent. That is right, not a bug.
     - `replay-step!` and Repeat resolve a key step at the caret (`buffer%`'s `key-binding`) and run that command by
       name, as `replay-step!` runs any step. The run stays a key step, so F4 after a Repeat that ran `table-tab`
       on a plain line still indents a list item afterwards.
