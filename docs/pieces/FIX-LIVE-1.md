@@ -10,9 +10,10 @@
    Test: `palette-test.rkt` (items carry `applies?`; the dialog dims Toggle Comment in a note, lights Zoom In, and
    the footer says so).
 2. **`raco make main.rkt` builds the app.** `main.rkt` has a `compile-deps` submodule requiring `rackmac/app.rkt`.
-   Checked: with `rackmac/compiled/app_rkt.zo` absent, `raco make main.rkt` brings it back. **The built-in
-   extensions are NOT compiled by it:** `rackmac/ext/matters.rkt` and `tags.rkt` have no `compiled/` after it
-   (they load through runtime paths), so EXT-LOADER's generated built-in list must carry them.
+   Checked: with `rackmac/compiled/app_rkt.zo` and `rackmac/ext/compiled/` deleted, `raco make main.rkt` brings
+   back `app_rkt.zo` and the `.zo` of both built-ins. The built-in extensions (`rackmac/ext/matters.rkt`, `tags.rkt`;
+   loaded through runtime paths) are named in `compile-deps` too, until EXT-LOADER's generated list replaces
+   that (lead's follow-up); `tests/main-compile-deps-test.rkt` fails when a `rackmac/ext/*.rkt` is not named.
 3. Doc lines: REGIONS' As-built (plan §4 row) and `REGION-KEYMAP-DESIGN.md` §7.
 
 **Not checked:** no GUI driven (the dimmed ink is checked by the row's flag, not by pixels).

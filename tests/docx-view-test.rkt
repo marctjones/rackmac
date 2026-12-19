@@ -234,6 +234,34 @@
   (check-false (send v key-down! (key "y" 16 (arithmetic-shift 1 20))) "an unbound command key stays with the view (⌘J is Justify since #449)")
   (kill-buffer! b))
 
+;; CONTEXT: a key's command is queued and runs after the key handler returns; it runs in the tab that got the
+;; key, so moving the focus to another tab in between does not send it there.
+(test-case "a key queued for one Word tab runs there after the focus moves to another"
+  (define a (open! redline))
+  (define da (current-document))
+  (define va (main-document-view))
+  (define b (open! contract))
+  (define db (current-document))
+  (set-current-buffer! a)
+  (pump)
+  (send da set-position 0)
+  (send db set-position 0)
+  (define-cstruct _P ([x _double] [y _double]))
+  (define (key chars code flags)
+    (tell (objc_lookUpClass "NSEvent")
+          keyEventWithType: #:type _ulong 10 location: #:type _P (make-P 0.0 0.0)
+          modifierFlags: #:type _ulong flags timestamp: #:type _double 0.0 windowNumber: #:type _long 0
+          context: #f characters: (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string chars)
+          charactersIgnoringModifiers: (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string chars)
+          isARepeat: #:type _BOOL #f keyCode: #:type _ushort code))
+  (check-true (send va key-down! (key "a" 0 (arithmetic-shift 1 20))) "⌘A queued")
+  (set-current-buffer! b)                 ; focus moves before the queued key runs
+  (pump)
+  (check-equal? (send da get-end-position) (send da last-position) "the tab that got ⌘A selected all")
+  (check-equal? (send db get-end-position) 0 "the focused tab is untouched")
+  (kill-buffer! a)
+  (kill-buffer! b))
+
 ;; Pump and collect until the count of freed text views reaches `target` (or, with none, stops moving),
 ;; for at most ten rounds: a view released through an autorelease pool or a late layout deallocs a
 ;; round or two after the rest, so one fixed pump-collect-pump was early about one run in ten.

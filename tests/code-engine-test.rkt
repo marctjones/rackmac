@@ -7,6 +7,7 @@
 ;; wait on the lexer (measured, printed).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
+(require (only-in "timing.rkt" budget))   ; CI runners are slower: a budget stretches there
 (require rackunit racket/class racket/file racket/list racket/string (only-in racket/gui/base sleep/yield)
          syntax-color/racket-lexer
          "../rackmac/api.rkt"   ; open-file!, the buffer functions, run-command, setting-ref
@@ -471,8 +472,8 @@
           (round (median (col 0 after))) (round (apply max (col 0 after))) (round (apply max (col 1 after)))
           (round (median (col 2 after))) (round (apply max (col 2 after))))
   (check-true (> n 10000))
-  (check-true (< (median (col 0 during)) 20) "a keystroke costs a transaction, not a lex")
-  (check-true (< (median (col 0 after)) 20) "a keystroke costs a transaction, not a lex")
+  (check-true (< (median (col 0 during)) (budget 20)) "a keystroke costs a transaction, not a lex")
+  (check-true (< (median (col 0 after)) (budget 20)) "a keystroke costs a transaction, not a lex")
   (check-true (< (median (col 2 after)) 200) "a keystroke's line is colored again at once, not the file")
   ;; the incremental result still agrees with a fresh lex
   (check-equal? (code-color-spans b) (fresh-racket-spans (text-of b)))

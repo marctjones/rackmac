@@ -85,6 +85,19 @@
   (check-= (car after) (cadr after) 1e-6 "and they are still the same")
   (check-equal? (sizes) before "back as it was"))
 
+(test-case "an open Docling page's heading follows the style sheet, with no edit (#579)"
+  (define d (docling doc))
+  (define (open-size) (size-at d 1))
+  (define text-before (page-string d))
+  (define before (open-size))
+  (set-document-style! 'heading-1 #:size 2.0)
+  (define after (open-size))
+  (set-document-style! 'heading-1 #:size 1.6)
+  (check-true (> after before) "the open page's Title grew")
+  (check-equal? (open-size) before "back as it was")
+  (check-equal? (page-string d) text-before "restyling is not an edit")
+  (kill-buffer! d))
+
 (test-case "an open note's heading follows the style sheet, with no edit"
   (define d (make-shared-doc (md-state "# Engagement letter\n\nThe client agrees.\n")))
   (define (open-size) (note-size-in (shared-doc-state d) 3))

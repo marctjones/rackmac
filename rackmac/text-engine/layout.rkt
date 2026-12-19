@@ -359,7 +359,13 @@
 ;; A font's (vector height descent ascent), measured once per lay.
 (define (lay-font-metrics L f)
   (hash-ref! (lay-metrics L) f
-             (lambda () (define-values (w h d a) (text-extent (lay-g L) "Xg" f)) (vector h d (- h d)))))
+             (lambda ()
+               (define-values (w h d a) (text-extent (lay-g L) "Xg" f))
+               ;; #578: a shifted font (a superscript, a subscript) rides above or below the baseline by its
+               ;; shift times its height: its ascent grows (or shrinks) by that, and a lowered one's descent
+               ;; grows, so the row band holds it and seg-ascent draws it there
+               (define up (* (font-shift f) h))
+               (vector (+ h (abs up)) (if (< up 0) (- d up) d) (+ (- h d) up)))))
 ;; Where a seg's text is drawn in its row: the row's baseline less the seg's font's ascent.
 (define (seg-ascent L s) (vector-ref (lay-font-metrics L (seg-font s)) 2))
 
