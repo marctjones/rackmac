@@ -181,11 +181,19 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
 - **Compile-time checks.** Key strings in `define-command` are validated when the file is compiled, so
   `#:keys ("Mod-Bogus")` is a syntax error pointing at that string. `(extension-info #:requires-api N)`
   is checked against the API version (currently 1) at compile time as well.
-- **Public API only.** While an extension loads, `require` is limited to `rackmac/api`, `rackmac/lang/*`
-  and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
+- **Public API only.** While an extension loads, `require` is limited to `rackmac/api`, `rackmac/markdown-api`,
+  `rackmac/lang/*` and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
   is refused with an error naming the module, however the path is spelled (files are compared by identity).
   This keeps the API the contract; it is *not* a security sandbox. Extension code runs with the editor's
   full privileges, so only load extensions you trust.
+- **Markdown's library.** `(require rackmac/markdown-api)` gives an extension the parsed note and what edits it:
+  `parse-document`, every node of the tree (`heading?`, `link?`, `list-item-task`, `block-start`, ...), `style-runs`,
+  the list and format edits (`toggle-list-edits`, `toggle-task-edits`, `toggle-emphasis-edits`, ...) with `apply-edits`,
+  the tab's own parse (`current-md-document`), heading keywords, `link-target-at` and `resolve-link`, and
+  `front-matter-field` and `front-matter-field-edit` for a field of a note's front matter (`ext/matters.rkt` reads
+  and sets `matter:` with them). Its functions are under contracts; the node readers are plain struct accessors, kept
+  bare because a view calls them hundreds of thousands of times over a long note. Requiring `rackmac-markdown/`
+  itself is refused (it would load a second copy of the parser): use this module.
 - **Quiet modules.** Module-level values are not printed (plain `#lang racket/base` would print them).
 - **Plain Racket works too.** `#lang racket/base` with `(require rackmac/api)` is loaded the same way;
   `#lang rackmac` adds the conveniences above.

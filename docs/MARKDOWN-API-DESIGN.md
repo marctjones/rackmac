@@ -181,13 +181,13 @@ an outline extension.
    per §5 `md-outline.rkt`, `md-table-model.rkt`). In the bundle their embedded names are
    `#%embedded:rackmac/<name>:`, which `core-name` already maps.
 2. **A shared instance.** An extension namespace is built by attaching the app's instances of a fixed list of modules
-   (`make-editor-namespace`: `racket/base`, `racket/class`, `racket/gui/base`, `racket/list`, `racket/string`,
-   `api.rkt`). A module the list does not attach is loaded **again** in the extension's namespace. For
-   `markdown-api.rkt` that would be a second copy of `ast.rkt`, so a `document?` in the extension would reject the
-   document the app's engine parsed, and a second `md-heading-state.rkt`, so its `define-setting` and
-   `add-hook!` would register twice. So `markdown-api.rkt` joins the attached list, found as `api.rkt` is
-   (`define-runtime-module-path-index`, so `raco exe` embeds it). The two other public modules need no attaching:
-   they hold no state (pure). About four lines. A test proves it (§7).
+   (`make-editor-namespace`). A module the list does not attach is loaded **again** in the extension's namespace.
+   (Correction after building it: `api.rkt`'s own closure already attaches `ast.rkt`, `markdown-lib`, `md-links` and
+   `md-heading-state`, so a second copy of the types and of the setting did not threaten today. What the list adds is
+   `md-doc.rkt` and `markdown-api.rkt` themselves: one instance of the door, and no dependence on `api.rkt`'s closure
+   staying as it is.) So `markdown-api.rkt` joins the list, which is data in `eval.rkt` (`attached-core-modules`,
+   with `public-core-modules` and `refused-libraries`), found as `api.rkt` is (`define-runtime-module-path-index`, so
+   `raco exe` embeds it). The test fails without the entry (a second `md-doc` instance) and passes with it.
 3. **The only door (yes, as you recommend).** `eval.rkt` refuses `rackmac-markdown/` from an extension; `markdown-api`
    is the way in. Today `core-name` is `#f` for anything outside `rackmac/`, so such a require goes through.
    - Checkout rule: a requirement whose target file is under the sibling `rackmac-markdown/` directory, made from a
@@ -250,3 +250,13 @@ an outline extension.
    `rackmac-markdown/edits.rkt` if you want it (not my file).
 5. `document-with-children` for MD-3 and `document->html` / `document->markdown`: now or later (I recommend later).
 6. README's extension-guide paragraph: not in my Owns.
+
+## 9. Answered, and as built (2026-12-19)
+
+The lead agreed the note (PLAN §10, "Wave 7's briefs"): bare struct accessors and predicates under the rule of §4;
+the attached and refused lists as data; the front-matter functions in `rackmac-markdown/edits.rkt` and exported
+from `main.rkt` under `contract-out` (so `markdown-api.rkt` only re-exports); `md-outline` and `md-table-model` not
+made public here (MD-2's brief decides, so R1 stays 53); `document-with-children`, `document->html` and
+`document->markdown` are open asks in `EXTENSION-API-BACKLOG.md`; the README paragraph is in. The As-built note is in
+the plan's MD-LIB row. The module has 140 exports: 32 under a contract, 105 struct accessors and predicates, 3
+extension-set values, 0 other (`racket tests/api-contract-lint-test.rkt` prints them on their own line; R3 stays 58).

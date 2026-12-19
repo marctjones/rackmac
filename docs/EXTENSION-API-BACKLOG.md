@@ -100,6 +100,20 @@ takes 4 from 3 (and 4 that `api.rkt` has).
 
 Also: MD-LIB has to cover what `md-engine-inline` takes from `markdown-lib.rkt`: 36 identifiers (the `block-*`, `inline-*`, `token-*`, `*?` predicates and `*-children` readers of the parsed document).
 
+**MD-LIB (2026-12-19, `rackmac/markdown-api.rkt`): gap 2 and the 36 identifiers are closed.** `link-target-at`, `resolve-link` and every
+identifier the Markdown feature modules take from `markdown-lib.rkt`, `md-doc.rkt`, `md-heading-state.rkt`, `md-links.rkt` and
+`rackmac-markdown/main.rkt` are exported by it (`tests/markdown-api-test.rkt` checks that with this tool's `uses-of`, for `md-engine-inline`
+and for the other Markdown feature modules). Open asks it leaves, for the pieces named:
+- **`document-with-children`** (MD-3, with `md-engine-edit`): `md-engine-edit` does `(struct-copy md:document doc [children ...])`, which needs the
+  struct's binding. The public form is a function `(document-with-children doc blocks)`.
+- **`document->html` and `document->markdown`** (H5, if an export needs them): contracted in `rackmac-markdown/main.rkt`, taken by no feature, so not
+  exported yet.
+- **`heading-keywords`** (the library's parameter) and `selection-range` (`md-doc.rkt`, an alias of `buffer-selection`) stay out: `sync-heading-keywords!`
+  owns the first and `rackmac/api` has the second. A feature that wants either says so here.
+- **`md-outline.rkt` and `md-table-model.rkt`** ("Pure (no GUI)", counted in R1) are not made public by this piece; MD-2's brief decides, and they
+  stop counting in R1 when they are (`tools/layers.rkt`'s `public-module?`, `eval.rkt`'s `public-core-modules`, and `contract-out` in their files).
+- **`rackmac-text/`** is TEXT-API's twin: `eval.rkt` has the two lists (`attached-core-modules`, `refused-libraries`) ready for one entry each.
+
 ## How it reads, and what it does not see
 
 It expands each module, in one namespace, and reads the binding of each identifier the author wrote (`identifier-binding`):
