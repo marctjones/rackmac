@@ -135,6 +135,13 @@ which grep misses.
   `.claude/settings.json`. Each machine needs `raco pkg install racket-langserver` once (a development
   tool, not a dependency of the app), then `claude plugin install racket-lsp@rackmac-tools --scope project`
   if Claude Code does not offer it. A new Claude Code session picks it up.
+  - Warm-up: `documentSymbol` answers at once, but definition, hover and references need the file
+    analysed first (about 40 to 60 s for a large module on a loaded machine; the first diagnostics for
+    the file mark the end). "No definition found" or "No hover information" on a file you just opened
+    means "not analysed yet", not "no such symbol": wait and retry. If calls keep timing out, kill the
+    `racket -l racket-langserver` process; Claude Code starts a new one on the next call.
+  - Scope: references cover only files the server has opened and analysed. For a repo-wide answer use
+    `racket tools/module-map.rkt who-uses NAME`.
 
 ## Commits, issues, releases
 
