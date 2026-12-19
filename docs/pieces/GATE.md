@@ -168,6 +168,21 @@ files are open). Only `app.rkt`'s `main` runs them, in that order. **As built in
   when the point runs, not in `add-hook!` or `run-hook`'s other hooks (the keystroke path). Before this, equal
   priorities ran newest first, i.e. in *reverse* load order. Tested with two folder extensions, one adding its
   function later from a `launch-enable` handler.
+- **Core entries first (lead fp's ruling):** a function added with no extension loading (a cut commit's, while the
+  feature is still core; Safety's recover and restore) runs before every extension's, in the order added. Tested:
+  two core functions added after an extension's still run first.
+- **Points passed, and re-runs:** `main` runs each point through `run-launch-point!` (`hook.rkt`), which records it
+  and its arguments. An extension that loads after a point has passed (a reload, Reload Extensions, the person's
+  extensions loaded by `load-init!` after `launch-enable`) has its functions for the passed points run right after it
+  loads (`load-extension!` calls `run-passed-launch-points!`), in point order, with the recorded arguments. A plain
+  `run-hook` of a launch point (a test) records nothing. `launch-points-passed` reads the list. Tested: clipboard-history,
+  reloaded after `launch-enable`, is enabled again; a late load runs only the points that passed.
+- **`launch-finished?` / `set-launch-finished!`** (`hook.rkt`, core, never reset): `main` sets it right after the
+  first `launch-documents-opened`. A function that must act only at the real launch (restore the session, skip the
+  start screen) returns early when it is already set on entry: the re-run after a reload calls it again, and a flag in
+  its own module starts over on reload. ext-loader-test checks the placement in `app.rkt` and that a reload keeps it set.
+- **The smoke fails when a launch function raised** (`check-launch-handlers`, last, so the built-ins' reload re-runs
+  are in): it names the extension, the point and the message, as a built-in that did not load is named.
 - **Timing:** a launch function of an extension is timed and reported as a slow hook function is
   (`report-slow-hook-function!`, budget and throttle as for any hook). One that raises is recorded, not timed.
 - **The tests' helper:** `(run-launch-handlers-of 'safety 'launch-enable)` runs the functions one loaded extension

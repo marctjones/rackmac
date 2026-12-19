@@ -10,6 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
+         (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
@@ -227,6 +228,17 @@
               (format "inserted ~s, undone ~s, saved ~s" inserted undone saved)))))
 
 ;; What each RACKMAC_BUILTINS mode checks: "none" skips everything a built-in or a command provides (F4).
+;; No launch function raised: not at launch, and not in the re-runs the built-ins' reload above makes (hook.rkt runs a
+;; reloaded extension's functions for the points already passed). A launch function that raises fails the smoke as a
+;; built-in that did not load does. Run last, so every reload's re-runs are in.
+(define (check-launch-handlers)
+  (define failed (failed-launch-handlers))
+  (if (null? failed)
+      (list "launch-handlers" #t (format "none raised (points passed: ~a)"
+                                        (string-join (map symbol->string (launch-points-passed)) ", ")))
+      (list "launch-handlers" #f (string-join (for/list ([f (in-list failed)]) (format "~a on ~a: ~a" (first f) (second f) (third f)))
+                                              "; "))))
+
 (define (smoke-checks frame files)
   (define none? (eq? (builtins-wanted) 'none))
   (append
@@ -234,7 +246,7 @@
          (check-pandoc) (check-markdown))
    (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
    (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
-   (list (check-core-alone) (check-instances) (check-boundary))))
+   (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! frame files [out (current-output-port)])

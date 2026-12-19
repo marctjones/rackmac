@@ -6,7 +6,8 @@
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?
                   extension-resolver embedded-prefix)
-         "../rackmac/hook.rkt" (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
+         "../rackmac/hook.rkt" (only-in (submod "../rackmac/hook.rkt" for-tests) forget-launch!)
+         (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          (only-in "../tools/layers.rkt" edge-rule)
          (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")
@@ -306,13 +307,58 @@
   ;; Read from source: a test runs no launch point. The calls a move deletes drop out of the list; the rest keep order.
   (define text (file->string (build-path root "rackmac" "app.rkt")))
   (define body (substring text (cdr (car (regexp-match-positions #rx"[(]define [(]launch-documents! " text)))))
-  (define steps '("(recover-on-launch!)" "(restore-session-on-launch! " "(run-hook 'launch-documents-opened "
-                  "(maybe-skip-start-screen!)"))
+  (define steps '("(recover-on-launch!)" "(restore-session-on-launch! " "(run-launch-point! 'launch-documents-opened "
+                  "(set-launch-finished!)" "(maybe-skip-start-screen!)"))
   (define found (for*/list ([s (in-list steps)]
                             [m (in-value (regexp-match-positions (regexp-quote s) body))] #:when m)
                   (cons s (caar m))))
-  (check-not-false (assoc "(run-hook 'launch-documents-opened " found) "the launch point is in launch-documents!")
+  (check-not-false (assoc "(run-launch-point! 'launch-documents-opened " found) "the launch point is in launch-documents!")
+  (check-not-false (assoc "(set-launch-finished!)" found) "launch-finished? is set right after it")
   (check-equal? (map car (sort found < #:key cdr)) (map car found) "in that order"))
+
+(test-case "the core's own launch functions (no extension) run first, in the order they were added"
+  ;; Lead fp's ruling: a cut commit adds them while the feature is still core (Safety's recover and restore will be two).
+  (clean!) (unload-all-extensions!)
+  (define order (box '()))
+  (define (note! x) (set-box! order (append (unbox order) (list x))))
+  (write! "ext/lp-early.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(add-hook! 'lp-point-probe void)\n(add-hook! 'launch-documents-opened (lambda (note!) (note! 'extension)))\n")
+  (load-init!)
+  (define (core-1 note!) (note! 'core-1))
+  (define (core-2 note!) (note! 'core-2))
+  (add-hook! 'launch-documents-opened core-1)     ; added after the extension's, and still first
+  (add-hook! 'launch-documents-opened core-2)
+  (run-hook 'launch-documents-opened note!)
+  (remove-hook! 'launch-documents-opened core-1) (remove-hook! 'launch-documents-opened core-2)
+  (check-equal? (filter (lambda (x) (memq x '(core-1 core-2 extension))) (unbox order)) '(core-1 core-2 extension))
+  (clean!) (load-init!))
+
+(test-case "after a launch point has passed, a reloaded or late-loaded extension's functions for it run (clipboard-history)"
+  (clean!) (unload-all-extensions!) (load-init!)
+  (forget-launch!)
+  (check-false (launch-finished?) "not before main's first launch-documents-opened")
+  (define (records?)   ; enabled = its text-copied hook is on, beside its launch-enable one: 2 hooks, else 1
+    (define e (findf (lambda (e) (equal? (extension-name e) "clipboard-history")) (loaded-extensions)))
+    (sub1 (hash-ref (extension-counts e) 'hook 0)))
+  (check-equal? (records?) 0 "loaded, but no launch point has run: off")
+  (run-launch-point! 'launch-enable)
+  (run-launch-point! 'launch-documents-opened '())
+  (set-launch-finished!)
+  (check-equal? (launch-points-passed) '(launch-enable launch-documents-opened))
+  (check-equal? (records?) 1 "the launch enabled it")
+  (reload-extension! "clipboard-history")
+  (check-equal? (records?) 1 "reloaded after launch-enable passed: enabled again")
+  (check-true (launch-finished?) "a reload does not reset launch-finished?")
+  (write! "ext/lp-late.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(define seen '())\n(provide seen)\n"
+          "(add-hook! 'launch-enable (lambda () (set! seen (cons 'enable seen))))\n"
+          "(add-hook! 'launch-before-extensions (lambda () (set! seen (cons 'before seen))))\n"
+          "(add-hook! 'launch-documents-opened (lambda (files) (set! seen (cons (list 'opened files) seen))))\n")
+  (load-init!)
+  (check-equal? (reverse (extension-ref "lp-late" 'seen)) '(enable (opened ()))
+                "a late load runs only the points that passed, in point order, with their arguments")
+  (forget-launch!)
+  (clean!) (load-init!))
 
 (test-case "rule 4: what an api.rkt starts when a dependent first asks for it is its owner's (owner's custodian)"
   (clean!) (unload-all-extensions!)

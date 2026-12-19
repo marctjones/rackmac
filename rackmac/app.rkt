@@ -67,7 +67,7 @@
   ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and menu-popper slots they fill.
   ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
   (load-builtin-extensions!)
-  (run-hook 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
+  (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
   (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
@@ -96,7 +96,7 @@
 ;; an extension defines (a document provider's, PLATFORM-DESIGN §10.3) opens in it when named at
 ;; launch, recovered or restored from the last session; before, those opened as plain text.
 (define (launch-documents! args #:launch-points? [launch-points? #f])
-  (when launch-points? (run-hook 'launch-before-extensions))
+  (when launch-points? (run-launch-point! 'launch-before-extensions))
   (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
@@ -105,7 +105,9 @@
   (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
   ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
   ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
-  (when launch-points? (run-hook 'launch-documents-opened args))
+  (when launch-points?
+    (run-launch-point! 'launch-documents-opened args)
+    (set-launch-finished!))          ; hook.rkt: the real launch is over; a reload's re-run sees it set
   (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.
