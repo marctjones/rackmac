@@ -169,7 +169,13 @@
                [sg (in-value (replace-seg-at b pos w))]
                #:when (and sg (vector? (replace-seg-spec sg)) (eq? (vector-ref (replace-seg-spec sg) 0) kind)))
     sg))
-(define (click! b sg) (set-current-buffer! b) (send (page-view b W) click-replace! sg))
+;; Through the tab's own view: a click is given the tab its view shows (VIEW-API-A), so it must be a view the
+;; document owns, not this test's sized page-view (whose seg says what was clicked).
+(define own-views (make-weak-hasheq))
+(define (own-view b)
+  (or (send (pg b) current-view)
+      (hash-ref! own-views b (lambda () (send (pg b) make-view (new frame% [label "own"] [width W] [height 600]))))))
+(define (click! b sg) (send (own-view b) click-replace! sg))
 
 (test-case "a document opens in Reading: no gutter, no lead"
   (setting-set! 'docling-show-labels #f)

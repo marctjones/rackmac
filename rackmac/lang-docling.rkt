@@ -13,7 +13,7 @@
          "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
          (only-in "text-engine/structure.rkt" structure-heading)
          (only-in "lang-plain-text.rkt" register-engine-language!)
-         (only-in "recovery.rkt" register-backup-restorer!))
+         (only-in "backup-restorers.rkt" register-backup-restorer!))
 (provide docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global

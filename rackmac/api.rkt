@@ -93,6 +93,20 @@
          ;; decoration set whose style names it (decoration-style #:region, with #:click, #:command-click
          ;; and #:hover). Keys bind to it with bind-key! #:region. Contracts are in buffer-api.rkt.
          register-region-provider! buffer-regions-at
+         ;; the view (buffer-api.rkt; docs/VIEW-API-DESIGN.md, VIEW-API-A): what a decoration the view does not
+         ;; know draws (replace and widget kinds, with what their style source restyles), what a document's
+         ;; state carries for it (engine fields and providers, registered for a document kind), Command-click
+         ;; and hover given the tab, a structure's last change, and the words a kind draws with inside the box
+         ;; the layout gives it. Each goes with the extension when it unloads, and open tabs show it at once.
+         register-replace-kind! register-widget-kind! register-style-source!
+         make-engine-field make-engine-provider engine-field? engine-provider? register-engine-extension!
+         add-view-command-click-handler! remove-view-command-click-handler!
+         add-view-hover-handler! remove-view-hover-handler!
+         state-has-structure? structure-provider structure-last-report structure-report?
+         structure-report-ranges structure-report-detail
+         theme-token gfx? gfx-set-smoothing! draw-text! fill-rect! stroke-line! stroke-rounded-rect!
+         fill-rounded-rect! make-path path-move-to! path-line-to! path-close! fill-path! call-with-clip
+         draw-image-scaled!
          ;; document providers (PLATFORM-DESIGN §10.3): a Language's codec attaches a document to a tab,
          ;; whose view frame.rkt shows in the editor's place. The interfaces state all core sends (#560:
          ;; the edit sequences, can-do-edit-operation? and document-outline included); a provider starts

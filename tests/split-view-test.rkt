@@ -8,6 +8,9 @@
 ;; the engine cannot split. Panes are activated as focus and clicks do it (the view's on-focus
 ;; and on-event), never by a keystroke to the window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
@@ -331,7 +334,7 @@
      (define (builds) (md-styles-build-count))
      (send bottom get-view-state)
      (define n0 (builds))
-     (send d set-find-marks! '((0 . 2)))                     ; Find's matches: not the text, not the parse
+     (send d set-kind-marks! 'match '((0 . 2)))                     ; Find's matches: not the text, not the parse
      (send bottom get-view-state)
      (check-equal? (builds) n0 "a Find change rebuilt nothing")
      (send top on-event (new mouse-event% [event-type 'motion] [x 120] [y 15]))   ; the active pane's hover
@@ -343,7 +346,7 @@
      (check-true (> (builds) n0) "an edit builds the other pane's view")
      (define n1 (builds))
      (run-hook 'theme-changed)
-     (send d set-find-marks! '())
+     (send d set-kind-marks! 'match '())
      (send bottom get-view-state)
      (check-true (> (builds) n1) "after a theme change the memo is gone")
      (let ([m (selection-main (editor-state-selection (send bottom get-view-state)))])

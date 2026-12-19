@@ -6,6 +6,7 @@
          (only-in "command.rkt" set-command-context-capturer! current-command-context command-contexts
                   call-with-command-context)
          (only-in "document.rkt" text-model<%>)
+         (only-in "owner.rkt" register-undo! current-extension)
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
 (provide current-buffer set-current-buffer! call-with-current-buffer current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
@@ -52,12 +53,19 @@
 ;; choice, claimed-engine-language (buffer.rkt), with no path; so Markdown's move to the engine with
 ;; Markdown's MVP, and the code Languages' (Scratch Pad, Pollen, Scribble) with E1, with no change
 ;; here (the lead's call, 2026-12-16). An engine mode registers itself, for a tab made in it directly.
-;; lang-engines.rkt (Markdown's, plain text's and the code Languages') is loaded on the first tab made, so
-;; no process makes a text% by not having loaded them.
+;; lang-plain-text.rkt (the root Language, plain text's) is loaded on the first tab made, so no process makes
+;; a tab with no engine. The other engine Languages (Markdown's, the code Languages') are loaded by whoever
+;; wants them (app.rkt, a test): until then their tabs open as plain text's.
+;; A registration made while an extension loads is undone when it unloads; text-mode's, the root's, stays.
 (define tab-engines (make-hasheq))
 (define (register-tab-engine! mode engine-mode attach)
-  (hash-set! tab-engines mode (cons engine-mode attach)))
-(define-runtime-module-path-index tab-engines-module "lang-engines.rkt")
+  (define before (hash-ref tab-engines mode #f))
+  (hash-set! tab-engines mode (cons engine-mode attach))
+  (unless (eq? mode 'text-mode)
+    (register-undo! 'tab-engine
+                    (lambda ()
+                      (if before (hash-set! tab-engines mode before) (hash-remove! tab-engines mode))))))
+(define-runtime-module-path-index tab-engines-module "lang-plain-text.rkt")
 (define tab-engines-loaded? #f)
 ;; The Language a tab new-buffer! makes for mode ends up in: its engine's, or mode itself.
 (define (generated-tab-mode mode) (let ([e (tab-engine-for mode)]) (if e (car e) mode)))
@@ -67,7 +75,8 @@
 (define (tab-engine-for mode)
   (case tab-engines-loaded?
     [(#f) (set! tab-engines-loaded? 'loading)
-          (dynamic-require tab-engines-module #f)
+          ;; the root Language is the app's, even when its first tab is made while an extension loads
+          (parameterize ([current-extension #f]) (dynamic-require tab-engines-module #f))
           (set! tab-engines-loaded? #t)
           ;; plain text is every tab's last resort: a registration gone missing is an error, not a blank tab
           (unless (hash-ref tab-engines 'text-mode #f)

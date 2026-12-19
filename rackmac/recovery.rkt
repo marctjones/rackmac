@@ -27,13 +27,14 @@
          (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "buffer.rkt" claimed-engine-language/ancestors)
+         (only-in "backup-restorers.rkt" backup-restorer-ref)
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
          (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
          (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
 (provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
          recovery-decide! recover-on-launch! enable-autosave-recovery!
          snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id
-         autosave-in-flight? backup-slice-chars register-backup-restorer!)
+         autosave-in-flight? backup-slice-chars)
 
 (define-setting autosave-interval
   #:contract (lambda (v) (or (not v) (and (real? v) (positive? v))))
@@ -420,18 +421,16 @@
 ;; as plain text; either way with the encoding and line endings the backup kept, so a document with no
 ;; file still saves as its file was.
 ;;
-;; The Language that wrote such a backup restores it (lang-plain-text.rkt registers the engine's), so
-;; this module does not load it: mode -> restore, (tab text encoding eol caret) -> any. A tab in the
+;; The Language that wrote such a backup restores it, through the core registry backup-restorers.rkt
+;; (each engine Language registers its own there), so this module does not load it. A tab in the
 ;; engine takes ANY backup through its Language's restore.
-(define backup-restorers (make-hasheq))
-(define (register-backup-restorer! mode restore) (hash-set! backup-restorers mode restore))
 ;; The restore for a backup of a mode tab: its own Language's, else the one of the engine Language its
 ;; nearest claimed ancestor opens as (buffer.rkt's tab-codec asks the same way). So an extension's
 ;; child Language on its parent's engine, and a CSV shown as text in the Table Language, come back in
 ;; their own Language (K2 review, finding 5).
 (define (restorer-for mode)
-  (or (hash-ref backup-restorers mode #f)
-      (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (hash-ref backup-restorers e #f)))))
+  (or (backup-restorer-ref mode)
+      (let ([e (claimed-engine-language/ancestors #f mode)]) (and e (backup-restorer-ref e)))))
 
 (define (restore-snapshot! s)
   (define p (and (snapshot-path s) (string->path (snapshot-path s))))

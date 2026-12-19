@@ -7,6 +7,7 @@
 ;; Recent and Folders. Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt), so
 ;; this runs on whichever editor Markdown opens in.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/list
          "ui-harness.rkt"
          "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"

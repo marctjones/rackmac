@@ -20,13 +20,18 @@
          (only-in "md-links.rkt" link-target-at)
          (only-in "md-view.rkt" markdown-engine-view-open!)
          (only-in "buffer.rkt" set-engine-claimer!)
-         (only-in "editor.rkt" register-tab-engine!)
-         (only-in "recovery.rkt" register-backup-restorer!)
+         (only-in "editor.rkt" register-tab-engine! all-buffers)
+         (only-in "backup-restorers.rkt" register-backup-restorer!)
+         (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!)
          (only-in "modes.rkt" markdown-key-pairs)
          (only-in "text-engine/structure.rkt"))           ; registers markdown-mode's structure provider
 (provide markdown-mode-name)
 
 (define markdown-mode-name 'markdown-mode)
+
+;; The engine holds no editor (tools/layers.rkt): Markdown's inline field finds the tab of a view through the tabs,
+;; handed over here (md-engine-inline.rkt's set-all-buffers!). Tests that load the engine alone keep no tabs.
+(set-all-buffers! all-buffers)
 
 ;; Markdown's files are the engine's (buffer.rkt's claimers).
 (define (claim path mode)
