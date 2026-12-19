@@ -14,7 +14,7 @@
 ;; known names.
 (require racket/class racket/gui/base racket/string racket/path racket/file racket/format
          "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "insert-date.rkt" "md-view.rkt"
-         "picker.rkt" "commands.rkt" "hook.rkt" "frame.rkt"
+         "picker.rkt" "hook.rkt" "frame.rkt"
          "library/folders.rkt" "library/new-note.rkt"
          (only-in "buffer-api.rkt" buffer-length set-buffer-selection!))
 (provide ask-template-title pick-template edit-templates-folder!
