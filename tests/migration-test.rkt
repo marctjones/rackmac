@@ -27,12 +27,12 @@
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
   (hash 'F1-modules           88  ; modules the map moves that are still outside ext/ (target 0)
-        'F2-requires           5  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          39  ; app.rkt's requires of modules the map moves (target 0)
+        'F2-requires           1  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
+        'F3-requires          40  ; app.rkt's requires of modules the map moves (target 0); + ENGINE-CUT 5c's add-only wiki-ui line (old lead fp's answer (a))
         'F3-launch-calls       7  ; app.rkt's direct launch calls, `launch-calls` below (target 0); Spelling's cut: -1; Session and file changes: -5
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
         'F8-modules          145  ; modules outside ext/ named in core-modules (target: at most 135); train 2026-12-19, measured: base v3 (GATE p2 ce94b15) + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + the Library lane's two approved core modules, smoke-registry.rkt and quick-open.rkt (lead fp2); + text-engine/dirty-regions.rkt: generic dirty-range helper shared by spell marks and code colors (Writing tools; lead fp2's yes); + recovery.rkt and recovery-worker.rkt (crash recovery stays core, decisions §10)
-        'F8-lines          24758  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt
+        'F8-lines          24778  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); + 20 ENGINE-CUT part 2 (commits 5, 5b, 5c); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
