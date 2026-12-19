@@ -1345,3 +1345,59 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     unload that tab shows the text plain; a gutter kind's and a replace kind's click gets the tab; CONTRACT-LIST
     passes with no new bare names; a keystroke in a 300 KB note is within 5% of before (median); R2 15, R3 58, R4 12,
     R5 not raised; the As-built note goes in VIEW-API's row of §4.
+
+- **CURSORS (L, Opus; brief by the wave 7–9 lead, 2026-12-19, on `main` `07576a3`; starts after REGIONS and VIEW-API have
+  both merged, since all three own `view.rkt`; never beside VIEW-API).** Several selections in the view at the size Word
+  has them, over SEL-MODEL's `rackmac-text/multi.rkt` (merged; its As-built is in §4).
+  - **Read first:** the row in §4 (wave 8); SEL-MODEL's As-built and `rackmac-text/multi.rkt`; REGIONS' As-built note
+    and `docs/REGION-KEYMAP-DESIGN.md` §"Actions" (Command-click now goes to a region's `#:command-click`, then the
+    view's handlers, until one takes it); VIEW-API's As-built; `ui/find-bar.rkt`; the owner's question 4 in §6.
+  - **A design note first** (`docs/MULTI-SELECTION-DESIGN.md`; send the lead its path and wait for the answer before
+    code), settling:
+    1. **Command-click.** REGIONS gave it to links and other region actions. Proposed: a Command-click that a region
+       or handler takes stays theirs (a link opens, as in Word's Ctrl+click); one that nothing takes adds a caret, and
+       Command-drag adds a selection (Word's Ctrl+drag). Say what a person sees on a link they wanted a caret in.
+    2. Which commands act on every range (typing, Backspace, Delete, paste, the Format commands, Indent/Outdent) and
+       which collapse to the main range first (everything else); where that rule lives (a command flag, read by
+       `run-command`, is `command.rkt`'s: if so, stop and ask the lead, since CONTEXT and batch 2 own it).
+    3. How Record Actions and Repeat treat a multi-range edit (as one step that replays on the selection at replay).
+    4. Drawing: the main caret blinks, the others too; selections drawn as today, several per row.
+    5. Cost: a keystroke with 100 carets in a 300 KB note (median of many rounds), and with one (no slower than now).
+  - **Do:** the view's drawing and input for several ranges; Escape returns to the main range; Find's "Select All
+    Matches" (a command, in the find bar's menu, using `selection-select-matches`); `buffer-selections` and
+    `set-buffer-selections!` in `api.rkt` under contracts (a list of `(cons from to)`, main first); a split's other pane
+    keeps its own selection. No column selection, no "add caret above" keys (owner, question 4).
+  - **Not:** `command.rkt`, `editor.rkt`, `frame.rkt`, `commands.rkt` without the lead; no Emacs names or keys.
+  - **Owns:** `text-engine/view.rkt` (selection drawing and input), `buffer-api.rkt`, `api.rkt` (a selections section),
+    `ui/find-bar.rkt` (Select All Matches), `record-actions.rkt` (only per note item 3), the note,
+    `tests/multi-selection-test.rkt` (new).
+  - **Tests:** the new test; F0 to F3 view tests, `region-keymap-test`, find-bar tests, `repeat-test`,
+    `record-actions-test`, `extension-api`, `api-contract-lint`, the four lints, `command-prompt-lint`.
+  - **Done when:** the test selects three matches, types, and undoes in one step; a split's other pane keeps its own
+    single selection; a Command-click on a link still opens it; a keystroke with 100 carets in a 300 KB note stays under
+    16 ms and with one is no slower than `main` (A/B); R3 58 (no bare export); the As-built note in CURSORS' row lists
+    what a person sees and what no test drove in the running app.
+
+- **SERVICES (S, Sonnet; brief by the wave 7–9 lead, 2026-12-19; starts after TEXT-API merges: same `eval.rkt`,
+  `tools/layers.rkt` and contract-test lines).** INVENTORY §2's service set becomes public, so 12 of the 19 feature
+  blocks stop reaching into the shell for the same 54 identifiers.
+  - **Decided (lead):** a **new public module `rackmac/services-api.rkt`**, MD-LIB's mould, not `api.rkt` additions:
+    re-exports with contracts at its own provide, so `editor.rkt`, `command.rkt`, `mode.rkt` and the rest are not
+    edited (CONTEXT and batch 2 are in them), R3 is untouched, and `eval.rkt` gains one attached-module entry. Nothing
+    is refused (the source modules are core, already refused as private).
+  - **The list** is INVENTORY's SERVICES row, re-run on your base with `tools/api-backlog.rkt` (`uses-of` over every
+    feature block): `platform` (`mac?`, `windows?`, `config-dir`, `current-platform`), `report-error!`,
+    `run-command/safe`, the mode readers (`mode-chain`, `mode-name`, `mode-display-name`, `find-mode`,
+    `mode-for-path`), `fileio` (`decode-file`, `decode-text`, `encode-text`, `safe-write-bytes!`), the editor lookups
+    (`find-buffer-by-path`, `no-document-open?`, `current-document`, `visible-buffers`, `messages-buffer?`,
+    `placeholder-buffer?`, `reload-buffer!`, `buffer-text`, `large-file-threshold`), `store-ref`/`store-set!`, `patch`
+    (`edit`, `apply-edits`, `map-position`: if TEXT-API already exports a name, take it from there, never twice), and
+    the `owner.rkt` extension handles. An identifier `api.rkt` already exports is not re-exported. Anything that
+    mutates the shell beyond these (a setter of a global) is left out and listed in the As-built note.
+  - **Owns:** `rackmac/services-api.rkt` (new), `eval.rkt` (one list entry), `tools/layers.rkt` (public module),
+    `tests/api-contract-lint-test.rkt` (a fourth target), `tests/services-api-test.rkt` (new), README (one paragraph).
+  - **Tests:** the new test (every listed name exported; an extension loaded through `eval.rkt` calls `mac?` and
+    `find-buffer-by-path` from this module alone), `lang`, `launch-extensions`, `extension-api`, `api-contract-lint`,
+    the four lints, `command-prompt-lint`.
+  - **Done when:** the tests pass with no LOG; R1w and R1 unchanged (no feature moved yet); R2 15, R3 58; the As-built
+    note in §4's wave 9 table under SERVICES, with the list as built and what was left out.
