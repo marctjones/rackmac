@@ -8,9 +8,13 @@
 ;; requires editor.rkt: so the engine document is recognised here by its methods (as
 ;; md-engine-folds.rkt does), not by its class.
 (require racket/class
-         (only-in "../text-lib.rkt" editor-state-length)
+         (only-in "../text-lib.rkt" editor-state-length editor-state-text state-decorations
+                  apply-transaction make-transaction)
+         (only-in "../hook.rkt" run-hook)
          (only-in "view.rkt" doc-dispatch!)
-         (only-in "md-engine-styles.rkt" md-view-transaction state-md-view))
+         (only-in "note-view.rkt" register-kind-views!)
+         (only-in "md-engine-styles.rkt" md-view-transaction state-md-view)
+         (only-in "md-engine-edit.rkt" md-visible-text))
 (provide engine-markdown-note engine-markdown-view set-engine-markdown-view! engine-markdown-length)
 
 (define (engine-document? d)
@@ -43,3 +47,29 @@
      (define v (send d current-view))
      (when v (send v refresh))
      #t]))
+
+;; ---- how a note's panes show its views (note-view.rkt's register-kind-views!; was document.rkt's) --------
+;; What an inactive pane draws, for a shared state s and its own selection sel: s in the pane's own view
+;; (Formatted or Source), with sel, so what follows the caret (the inline markup shown around it) follows its
+;; own. The view is applied again only when s changed more than what follows the selection (the text, or a
+;; decoration set other than the inline one): a caret moved in the active pane costs the inline field's update,
+;; not a restyle of the note.
+(define (markdown-deriver mode)
+  (define base-of #f) (define base #f)
+  (define (sets s) (for/list ([p (in-list (state-decorations s))] #:unless (eq? (car p) 'md-inline)) (cdr p)))
+  (lambda (s sel)
+    (unless (and base-of (eq? (editor-state-text s) (editor-state-text base-of))
+                 ;; a provider added or removed (an extension loaded with the tab open): derive again
+                 (let ([a (sets s)] [b (sets base-of)]) (and (= (length a) (length b)) (andmap eq? a b))))
+      (set! base (if (eq? (state-md-view s) mode) s (apply-transaction s (md-view-transaction s mode))))
+      (set! base-of s))
+    (apply-transaction base (make-transaction base #:selection sel))))
+
+(register-kind-views! 'markdown
+  #:deriver markdown-deriver
+  ;; Formatted hides markup: the find bar searches what shows (md-engine-edit.rkt)
+  #:visible-text md-visible-text
+  ;; the tab's record of the view (md-view.rkt: the status segment, View's checkmark), and Markdown's own hook
+  #:switched (lambda (tab mode)
+               (send tab local-set! 'markdown-view mode)
+               (run-hook 'markdown-view-changed tab)))     ; headings.rkt

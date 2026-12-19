@@ -132,6 +132,60 @@ the Document kinds lane and is not here.
   rounds at load ~40: main 2.30/2.34/2.15 µs, branch 2.80/2.41/2.11: no slower within noise); `command-context-test`
   failed once under load, passes alone; `outline-engines-test` timed out at 240 s in the sweep, passes alone (224 s).
 
+## Commit 5: Markdown's panes registered by Markdown; `document.rkt` requires no `md-engine-*` file (part 2)
+
+- **Kind views** (`text-engine/note-view.rkt`): `register-kind-views! kind #:deriver #:visible-text #:switched`,
+  `kind-views-ref` (owner undo). `document.rkt` asks its kind's registration for the inactive pane's deriver
+  (`pane-deriver`, was `markdown-deriver`), for `visible-text` (the find bar's; the method keeps its name), and after a
+  pane taking focus switched the view (`#:switched`: the tab's record; then `document.rkt` runs `'note-view-changed`
+  itself). A kind with none: no deriver, `visible-text` #f, no record. The view itself is the core's: `view-mode-of` is
+  `state-note-view`, the switch is `note-view-effect` (the same effect object `md-view-effect` was, so
+  `md-engine-styles.rkt`'s copy follows as before).
+- **Markdown registers `'markdown`** in `md-engine-view.rkt`: `markdown-deriver` moved there unchanged (reads
+  `state-md-view`, skips the `'md-inline` set), `#:visible-text md-visible-text` (`md-engine-edit.rkt`),
+  `#:switched` sets the tab local `'markdown-view` and runs `'markdown-view-changed` (`headings.rkt`). Names kept:
+  `visible-text`, `markdown-view-changed`, `markdown-view`.
+- **Who loads Markdown's engine parts:** `lang-markdown-engine.rkt` requires `md-engine-styles`, `-folds`, `-edit` and
+  `-view` (added lines; it already required `-inline`). `document.rkt` requires none of them.
+- **Deletes:** `md-engine-styles.rkt`'s `dynamic-require` of `register-style-source!` (now a plain call, `#:kinds
+  '(mark)` as before); `md-engine-folds.rkt`'s empty `(only-in "md-engine-inline.rkt")` (hover handlers are a list
+  that all run, first cursor wins, folds' returns #f: order does not matter, #571); the layer lint's four
+  `document.rkt -> md-engine-*` entries.
+- **The Fable rulings:** `mark-style.rkt`'s `register-mark-kind!` comment says a `#:set-effect`'s effect holds
+  positions and must declare `#:map`, with `'match` the known exception (#590); no check in code.
+  `tools/autosave-measure.rkt` loads `lang-markdown-engine.rkt` (it opens a note).
+- **Tests that lost Markdown through `document.rkt`** got one require of `lang-markdown-engine.rkt` each:
+  `md-hide-markup-test`, `text-engine-row-geometry-pin-test` (found by running affected ∪ Markdown set: 100 affected
+  tests reach `document.rkt` without the Language; only these two needed it).
+- Ran: `sweep --affected --list` of the 7 changed sources (182) ∪ the Markdown set ∪ the five lints ∪ seam and the
+  registries test (196 files): 191 pass; the two above fixed and pass; three timing checks, A/B'd against `main`
+  `d3b82be` (scratchpad tree) at the same moment, 3 rounds at load 85–123:
+  - **Keystroke A/B, 300 KB note, 15 rounds** (`tools/keystroke-ab.rkt`, load 41–86): plain B 5.751 ms, A' 5.590,
+    B−A +0.080, spread 0.113: no slower. Formatted B 12.4, A' 12.6, B−A −0.101, spread 0.250: no slower.
+  - `code-engine-test` 5 MB keystroke (fails its 20 ms budget on both at this load): while coloring main 17/16/17 ms,
+    branch 16/16/18; once colored main 21/27/22, branch 24/26/26. Overlapping.
+  - `command-context-test` while waiting: main 1.50/1.17/1.84 µs, branch 1.41/1.22/1.42. Equal.
+  - `repeat-test` recorder, paired diff: main 1.75/1.95/2.11 µs, branch 2.18/2.95/2.58 (both fail <1 µs at this
+    load); the recorder alone is equal (main 1.12/1.04/1.09, branch 1.16/1.03/1.07). Branch higher in all three
+    paired rounds and in commit 6's (main 2.30/2.34/2.15, branch 2.80/2.41/2.11). `record-actions.rkt` and the
+    command path are untouched; reported to the lead as the A/B rule says.
+
+## Done-when checks (part 2)
+
+- The 11 requires into features: gone. `document.rkt` requires no `find-marks`, `spell-marks` or `md-engine-*`;
+  `view.rkt` no `spell-marks`; `lang-plain-text.rkt` no feature; `lang-engines.rkt` deleted.
+- **F2** (GATE part 2's `migration-test` is not on this branch; counted with its `tools/extension-map.rkt` at
+  `6277b5d` over this tree's compiled requires): **7**, none ENGINE-CUT's: `api.rkt -> library/index-api.rkt`,
+  `api.rkt -> code/colorers.rkt`, `frame.rkt -> external-change.rkt`, `frame.rkt -> ui/change-banner.rkt`,
+  `frame.rkt -> ui/find-bar.rkt` (SHELL-CUT's, not merged into this branch), `smoke.rkt -> pandoc.rkt`,
+  `ui/bench-table.rkt -> ui/sidebar.rkt`.
+- **F8:** not in that map's `core-modules` yet: `backup-restorers.rkt`, `text-engine/edit-planners.rkt`,
+  `text-engine/link-openers.rkt`, `text-engine/state-kind.rkt`, `text-engine/style-sources.rkt` (ENGINE-CUT's) and
+  `text-engine/role-styles.rkt` (STYLE-WORDS').
+- What a person sees: nothing changes. Not driven live (screen held): the status bar's view segment after the
+  Language; ⌘-click on `[[Title]]` (Library's opener) and on a link; New from Template opening Formatted; a split
+  note's inactive pane in the other view; Find in Formatted.
+
 ## Notes for the reviewers and the next commits
 
 - **Fable rule 1 (edit-group code):** commit 3 generalized `end-group-now!`'s Find-only carry to every mark kind (the
@@ -152,3 +206,21 @@ the Document kinds lane and is not here.
   `text-engine/style-sources.rkt`, `text-engine/edit-planners.rkt`, `text-engine/state-kind.rkt`.
 - **Not checked:** `tools/autosave-measure.rkt` and `tools/docling-render.rkt` open files through `editor.rkt` with no
   Language but plain text's loaded. A note or code file they open would now open as plain text; neither is a test.
+- **Part 2, for Closing's README rewrite:** "Markdown's editing rules follow the document kind, not the structure
+  provider" (the planner's reach, above).
+- **F8 (part 2):** one more new core module, `text-engine/link-openers.rkt`. `note-view.rkt` grew (the setter, the
+  memory, kind views) but is not new.
+- **`tools/autosave-measure.rkt`:** done (part 2). `tools/docling-render.rkt` opens Docling only; unchanged.
+
+## What `end-group-now!` attaches (Fable rule 1; for the parked #589 + #590)
+
+`text-engine/document.rkt:480` `end-group-now!` dispatches one transaction (`:512`) whose `#:effects` are, in order:
+
+1. the `#:set-effect` of every mark kind set in the group (today only `'match`: `find-marks-effect`,
+   `find-marks.rkt:48`): `document.rkt:490`, each kind's ranges read from the group's end state. No `#:map` (#590).
+2. `ext-marks-carry` of the end state (`ext-marks.rkt:75`; effect type `ext-marks-effect`, `ext-marks.rkt:21`, value
+   `(list 'carry sets)`), when an extension's decoration set was made inside the group: `document.rkt:494`. No `#:map`.
+3. `set-field-effect f v` (`ext-transactions.rkt:177`; type `set-field-type`, `:176`) for each extension field set
+   inside the group, at its end value: `document.rkt:501`. No `#:map`.
+
+Commits 5 and 6 added nothing to it.
