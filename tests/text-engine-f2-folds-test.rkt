@@ -252,6 +252,15 @@
   (check-equal? (front-matter-summary '(("tags" "x"))) "x")
   (check-equal? (front-matter-summary '(("author" . "Me"))) "Front matter"))
 
+(test-case "a note starting with an unclosed --- (no fields) still opens: no raise, text kept, summary reads Front matter"
+  (check-equal? (front-matter-summary #f) "Front matter")
+  (for ([text (list "---\ntitle: never closed\n\nBody text.\n" "---\n")])
+    (define-values (b d) (note text))
+    (check-equal? (text-of d) text)
+    (check-not-exn (lambda () (state d)))
+    (check-not-exn (lambda () (fm d)))
+    (kill-buffer! b)))
+
 (test-case "a note with front matter opens with the one-line summary; not an edit"
   (define-values (b d) (note fsource))
   (check-equal? (fm d) (list 'closed (string-length fmt) "▸ My Note · alpha, beta"))
