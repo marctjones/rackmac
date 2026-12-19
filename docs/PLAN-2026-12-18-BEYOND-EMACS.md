@@ -1604,6 +1604,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Not:** MD-2's and MD-3's modules (`md-engine-folds`, `md-engine-styles`, `md-engine-edit`, `md-view`, `md-lists` …);
     `command.rkt`, `editor.rkt`, `frame.rkt`; `view.rkt` (VIEW-API-A's).
   - **Owns:** the two modules (moved), `rackmac/ext/markdown-inline/` (new), `lang-plain-text.rkt` (lines 20 and 27),
+    `md-engine-folds.rkt:27` (its empty `(only-in "md-engine-inline.rkt")`, kept for load order before REGIONS made
+    hover a list: it goes, with its comment at ~412; otherwise a core module would require a built-in extension),
     `text-engine/document.rkt` (the require only), `library/wiki-ui.rkt` (only to make `follow-wiki!` a command or
     hook), the tests of the two modules, `docs/EXTENSION-API-BACKLOG.md` (what is still missing).
   - **Tests:** the F3 inline tests, `md-links` and link-opening tests, `lang`, `launch-extensions`, `extension-api`,
@@ -1671,13 +1673,19 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     1. **A design note first** (a B section of `docs/VIEW-API-DESIGN.md`; send the lead its path and wait): per slot,
        the registry key (the state's view kind), the dispatcher, the undo, the cost on a keystroke in a 300 KB note.
     2. **The edit slots become registries:** an edit planner (CURSORS' per-range shape), copy and paste filters, a
-       "copied" listener, and a public read of `view-clipboard-owner`, each keyed by the state's kind, timed and
-       guarded as A's are, with an `owner.rkt` undo. The single slots and their setters go.
+       "copied" listener, and a public read of `view-clipboard-owner`, each keyed by the **document kind** (`'markdown`;
+       a planner answers `#f` where it does not apply, as in Source today), timed and guarded as A's are, with an
+       `owner.rkt` undo. Several planners for one kind are tried by priority, the first non-`#f` wins; a planner that
+       raises **refuses the edit** and is reported (falling back to the raw edit would delete hidden markup). The
+       single slots and their setters go.
     3. **The pane mode:** one registration per document kind says how a pane's mode is read from a state, which
        effect switches it, and what an inactive pane in that mode shows (the deriver: which providers it skips).
        `document.rkt` stops naming `'md-inline`, `markdown-deriver`, `md-view-effect` and `state-md-view`; the note
        says what becomes of the `'markdown-view` local and hook (kept as Markdown's own, registered by MD-3a, is fine).
-       Markdown's registration stays in core for now (MD-3a moves it).
+       Markdown's registration stays in core for now in its own module (`text-engine/markdown-pane.rkt`, not
+       `document.rkt`, so the Done-when grep holds); MD-3a moves it. **A public setter:** one contracted call,
+       `(set-buffer-note-view! tab view)`, builds `note-view-transaction` and dispatches it, so MD-3a's extension
+       never needs `doc-dispatch!` (`text-api` exports only the reads).
     4. Gutter kinds, line styles, page looks (`register-gutter-kind!`, … as A's brief item 2), with the same pixel test.
   - **Not:** the Markdown modules (MD-3a/c move them); `command.rkt`, `editor.rkt`, `frame.rkt`; `view.rkt` beyond
     the slots and the registry paths.
@@ -1697,17 +1705,27 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   - **Read first:** MD-2's row; INVENTORY's MD-2 edges; `docs/pieces/MD-1.md` (the pattern, the test script),
     `EXT-LOADER.md`, `ENGINE-LANGUAGE-lite.md`, `SERVICES.md` (the kind predicates).
   - **Do:**
-    1. `md-lists`, `md-format`, `md-tables`, `md-toolbar`, `md-view-commands`, `lang-markdown-engine`,
-       `outline-structure` (and `md-table-model` if only they use it) become `rackmac/ext/markdown/` (one folder
-       extension: they require each other), requiring only public modules.
+    0. **First, split `md-view-commands.rkt`** (Fable's review, 2026-12-19): it also takes `set-markdown-view!`,
+       `remember-markdown-view!` and `markdown-long-note?` from `md-view.rkt` (`:6, 21-42`: Toggle Markdown View, the
+       long-note text, the save hook). Those three move into `md-view.rkt` (MD-3a's); the three predicates
+       (`markdown-document?`, `markdown-text?`, `markdown-text-editable?`, `:7-19`) stay and move with MD-2;
+       `status-defaults.rkt:6` then needs only `md-view.rkt`.
+    1. `md-lists`, `md-format` (less the shared four, below), `md-tables`, `md-toolbar`, `md-view-commands` (the
+       predicates), `lang-markdown-engine`, `outline-structure` become `rackmac/ext/markdown/` (one folder
+       extension: they require each other), requiring only public modules. `md-table-model` is a library that stays
+       (public through `markdown-api`).
     2. **The seam with MD-3a (`md-view.rkt` is MD-3a's, and one extension never requires another):** the view read
-       (`markdown-view`, in `md-lists` and `md-format`) becomes `rackmac/text-api`'s `state-note-view` /
-       `state-source-view?` of the tab's state; `lang-markdown-engine`'s `#:entered markdown-engine-view-open!`
+       (`markdown-view`, in `md-lists` and `md-format`) becomes `rackmac/text-api`'s `buffer-note-view` /
+       `state-source-view?` of the tab's state (`#f` for a tab with no engine state counts as `'formatted`, as the
+       tab local's default did); `lang-markdown-engine`'s `#:entered markdown-engine-view-open!`
        becomes md-view's own listener (MD-2 edits `md-view.rkt` at that function only: a hook the Language runs on
        entering, ENGINE-LANGUAGE-lite's or an existing one). MD-3a merges after MD-2 and restacks over it.
-    3. **The core requirers that stay** get one line each: `docx-format.rkt` (its `(only-in "md-format.rkt")`, for
-       Bold/Italic/Strikethrough/Insert Link that a .docx shares through `inline-format`: the built-in loads it; the
-       require goes), `lang-engines.rkt` (its require goes; the extension registers itself),
+    3. **Bold, Italic, Strikethrough and Insert Link are shared, not Markdown's** (`md-format.rkt:20-33` dispatch on
+       the tab's `inline-format` local; a .docx and a Docling page use them): the four commands and the dispatch stay in
+       a small core module (`inline-format.rkt`), and Markdown's own branch (`md-format.rkt:162-166`) becomes the
+       `inline-format` local the Markdown Language sets, as `docx-inline-format` does. `docx-format.rkt` requires the
+       core module. Unloading Markdown leaves ⌘B working in Word documents.
+    3b. **The core requirers that stay** get one line each: `lang-engines.rkt` (its require goes; the extension registers itself),
        `tools/keystroke-ab-worker.rkt` (loads the extension through the helper), `status-defaults.rkt` (its
        `md-view-commands` use only; the view segment is MD-3a's), `document-kind.rkt`'s Markdown uses (SERVICES'
        predicates).
@@ -1721,7 +1739,9 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     the generated test commit, BACKLOG.
   - **Tests:** the list, format, table, toolbar, outline-structure and Markdown Language tests (through the helper),
     `lang`, `launch-extensions`, `extension-api`, `ext-loader-test`, `layers`, the bundle smoke run, the four lints,
-    `command-prompt-lint`; a new unload/reload case (Bold is gone and back, Enter in a list is plain and back).
+    `command-prompt-lint`; a new unload/reload case (Markdown's Bold is gone and back while a .docx keeps ⌘B, Enter
+    in a list is plain and back, and a note's backup restores with the extension unloaded: `recovery.rkt:433`'s
+    fallback, D3's rule).
   - **Done when:** pass, no LOG; R1 falls by seven; launch within 50 ms of `main` in all; As-built in
     `docs/pieces/MD-2.md` with what a person sees and what no test drove.
 
@@ -1734,7 +1754,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     View / Use Source View, given the tab), which `templates.rkt:204` and the toolbar call; view memory is enabled
     from EXT-LOADER's launch hook (`app.rkt`'s `enable-markdown-view-memory!` call goes); recents through a hook
     (`library/recents.rkt`'s three names; the `library-api` twin comes later); `status-defaults.rkt`'s view segment
-    is registered by the extension; `document.rkt`'s requires of `md-engine-folds` go. Tests: a generated commit,
+    is registered by the extension; the `'markdown-view-changed` hook (non-public today, `hook-names.rkt:55`) becomes
+    public in `hook-names.rkt` if the extension runs it; the view switch uses B's `set-buffer-note-view!`; `document.rkt`'s requires of `md-engine-folds` go. Tests: a generated commit,
     as MD-2's (rerun after MD-2 merges).
   - **Not:** `md-engine-styles` (3b), `md-engine-edit` (3c), `view.rkt`.
   - **Owns:** the four modules, `ext/markdown-view/`, `templates.rkt` (one line), `status-defaults.rkt` (the segment),
@@ -1750,8 +1771,8 @@ Each brief is the lead's answer to the piece's design note, with the row changes
   formatted mode, 15 rounds, 300 KB note: within 10% of `main` and no slower than `main` beyond its A/A spread
   (KEYSTROKE-AB's 7% noise makes 10% thin: report the A/A spread with the result). R1 falls by one.
 
-- **MD-3c (M, Opus; after MD-3b and CURSORS slice 1; cut from `main`).** `md-engine-edit` (1,042 lines) joins the
-  Markdown extension on VIEW-API-B's edit registries (its planner, filters, copied listener and owner read become
+- **MD-3c (M, Opus; after MD-3b and CURSORS slice 1; cut from `main`).** `md-engine-edit` (1,042 lines) joins
+  `ext/markdown-view/` (it takes `hidden-spans` from the styles, 3b's) on VIEW-API-B's edit registries (its planner, filters, copied listener and owner read become
   registrations; its two setter lines are gone since B). LINT's two MD-3 entries close; `document.rkt` requires no
   Markdown module. Tests: the hide-markup edit tests, CURSORS' multi-range edit test, copy/paste with hidden markup,
   generated test commit; KEYSTROKE-AB as 3b. **Done when:** R1 for Markdown is 0 (BACKLOG's run), the row's Done when,
