@@ -9,7 +9,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
-         (except-in "../rackmac/api.rkt" setting-set!) (only-in "../rackmac/settings.rkt" setting-set!)
+         ;; VIEW-API-A's handler names: this test uses view.rkt's own (view pos) forms, required below
+         (except-in "../rackmac/api.rkt" setting-set! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)

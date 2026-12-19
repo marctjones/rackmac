@@ -23,7 +23,7 @@
 ;;            a block (a Docling table or picture) stands in the text as one unit; width is then
 ;;            not asked
 ;;     draw   (g spec x y w h ctx) -> any  draws it in the box (x y w h): a row's text band
-;;     click  (spec from to state) -> a click result (below), or #f: a click places the caret
+;;     click  (spec from to state [view]) -> a click result (below), or #f: a click places the caret
 ;;            before or after it, as on any replaced range.
 ;;   (register-widget-kind! name #:size s #:draw d)
 ;;     size   (spec ctx max-w) -> (values w h)   a block below the row that holds its position
@@ -42,7 +42,7 @@
 ;;   (register-gutter-kind! name #:width w #:draw d [#:click c])
 ;;     width  (spec font) -> px              the column is as wide as its widest
 ;;     draw   (g spec x y w h ctx) -> any    in the box (x y w h): the column's part of the row's band
-;;     click  (spec pos state) -> a click result, or #f: a click there places the caret as on the text
+;;     click  (spec pos state [view]) -> a click result, or #f: a click there places the caret as on the text
 ;;
 ;;   a line-layout       (line-layout indent hang align) (F5): where the line's rows stand. indent,
 ;;                       in body line heights (it follows zoom), moves every row of the line right;
@@ -65,9 +65,22 @@
 ;;   document; 'ink, 'quiet, 'font). Width and size run during layout, outside any paint: they may
 ;;   measure (measure-gfx) and read files (cache what they read), never draw.
 ;;
-;; Registering a name again replaces it (a module re-instantiated by a test).
-(require racket/draw racket/class)
+;; Registering a name again replaces it (a module re-instantiated by a test). While an extension
+;; loads, each registration records an owner.rkt undo that puts back what the name held before (a
+;; built-in's kind, an earlier registration, or nothing), so unloading the extension restores it
+;; (VIEW-API-A, docs/VIEW-API-DESIGN.md §2). A built-in's registration records nothing.
+;;
+;; A click is called with one more argument, the view clicked in (VIEW-API-A §5): a replace kind's
+;; (spec from to state view), a gutter kind's (spec pos state view). A click that does not take it is
+;; adapted once, here, so (spec from to state) and (spec pos state) still work. rackmac/api's door
+;; (buffer-api.rkt) turns the view into the tab.
+;;
+;; Every registration, and every undo of one, calls the handlers added with on-view-kinds-changed!
+;; with 'kinds or 'style-source: view.rkt's lays every open view out again (text-view%'s
+;; kinds-changed!), so a kind loaded or unloaded with tabs open is drawn, or gone, at once.
+(require racket/draw racket/class (only-in "../owner.rkt" register-undo!))
 (provide register-replace-kind! register-widget-kind! replace-kind-of widget-kind-of spec-kind
+         on-view-kinds-changed!                       ; VIEW-API-A: view.rkt's relayout
          (struct-out replace-kind) (struct-out widget-kind)
          (struct-out line-layout)                     ; F5
          (struct-out line-layout/px)                  ; Markdown's list and quote indents
@@ -85,10 +98,34 @@
 
 (struct gutter-kind (name width draw click))
 
+;; ---- registration, undo and the change notifier (VIEW-API-A) -----------------------------------------
+(define change-handlers '())
+(define (on-view-kinds-changed! f) (set! change-handlers (append change-handlers (list f))))
+(define (changed! what) (for ([f (in-list change-handlers)]) (f what)))
+
+;; Sets name to v in table h; while an extension loads, records the undo that puts back the old entry
+;; unless the name was registered again since.
+(define (put! h name v kind what)
+  (define had? (hash-has-key? h name))
+  (define old (hash-ref h name #f))
+  (hash-set! h name v)
+  (register-undo! kind (lambda ()
+                         (when (eq? (hash-ref h name #f) v)
+                           (if had? (hash-set! h name old) (hash-remove! h name))
+                           (changed! what))))
+  (changed! what))
+
+;; A click that takes the view, from one that may not: n is the arity without the view.
+(define (with-view click n)
+  (cond [(not click) #f]
+        [(procedure-arity-includes? click (add1 n)) click]
+        [(= n 4) (lambda (spec from to s view) (click spec from to s))]
+        [else (lambda (spec pos s view) (click spec pos s))]))
+
 (define replace-kinds (make-hasheq))
 (define gutter-kinds (make-hasheq))
 (define (register-gutter-kind! name #:width width #:draw draw #:click [click #f])
-  (hash-set! gutter-kinds name (gutter-kind name width draw click)))
+  (put! gutter-kinds name (gutter-kind name width draw (with-view click 3)) 'gutter-kind 'kinds))
 (define (gutter-kind-of spec) (let ([k (spec-kind spec)]) (and k (hash-ref gutter-kinds k #f))))
 
 ;; A line decoration's spec that the view draws itself (above).
@@ -133,16 +170,25 @@
 (define (register-style-source! name dirty #:kinds [kinds #f])
   (unless (or (memq dirty '(none lines)) (procedure? dirty))
     (raise-argument-error 'register-style-source! "(or/c 'none 'lines procedure?)" dirty))
-  (hash-set! style-sources name dirty)
-  (if kinds (hash-set! source-kinds name kinds) (hash-remove! source-kinds name)))
+  (define had (cons (hash-ref style-sources name #f) (hash-ref source-kinds name #f)))
+  (define (set-to! d k)
+    (if d (hash-set! style-sources name d) (hash-remove! style-sources name))
+    (if k (hash-set! source-kinds name k) (hash-remove! source-kinds name)))
+  (set-to! dirty kinds)
+  (register-undo! 'style-source (lambda ()
+                                  (when (and (eq? (hash-ref style-sources name #f) dirty)
+                                             (eq? (hash-ref source-kinds name #f) kinds))
+                                    (set-to! (car had) (cdr had))
+                                    (changed! 'style-source))))
+  (changed! 'style-source))
 (define (style-source-dirty name) (hash-ref style-sources name #f))
 (define (style-source-kinds name) (hash-ref source-kinds name #f))
 (define widget-kinds (make-hasheq))
 
 (define (register-replace-kind! name #:width [width (lambda (spec font) 0)] #:draw draw #:click [click #f] #:size [size #f])
-  (hash-set! replace-kinds name (replace-kind name width draw click size)))
+  (put! replace-kinds name (replace-kind name width draw (with-view click 4) size) 'replace-kind 'kinds))
 (define (register-widget-kind! name #:size size #:draw draw)
-  (hash-set! widget-kinds name (widget-kind name size draw)))
+  (put! widget-kinds name (widget-kind name size draw) 'widget-kind 'kinds))
 
 (define (spec-kind spec)
   (cond [(symbol? spec) spec]
