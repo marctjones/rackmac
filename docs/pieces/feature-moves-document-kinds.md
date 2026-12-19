@@ -148,3 +148,15 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
   lead fp2.
 - **Bundle smoke after `tables` (risk 1, second proof, ffi `table-view.rkt`):** not run yet; see the hand-over.
 - **Live check:** open a `.csv` in `Rackmac.app` (no smoke-check registry in this base).
+
+## comments (moved; branch `fp/doc-kinds-restack`)
+
+- **Cut:** `4e39fe4` (`annotation-panel.rkt` takes `date-time-string` from `date-text.rkt`, not `insert-date.rkt`).
+- **Move (generated, `7955b00`):** `racket tools/move-feature.rkt --priority 40 comments annotation-panel.rkt`.
+  Paths rewritten in 6 tests; `app.rkt`'s require deleted. Step 6 crashed (the known `"/main.rkt"` literal); checked
+  by hand: only comments and the extension map name the old path.
+- **Hand commit:** `migration-test` F1 103 -> 102, F3-requires 52 -> 51. `main.rkt` unchanged.
+- **F5/F6:** pass with `comments` built in. Rule 6: 0. Word's and Docling's comment tests
+  (`docx-comments-test`, `docx-review-test`, `docling-comments-edit-test`) now require `ext/comments/annotation-panel.rkt`
+  by path, legal beside no loader call.
+- **Live check:** View > Show Comments on a `.docx` and on a note; New Comment…; Save Review as Note.
