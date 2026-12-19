@@ -12,7 +12,7 @@
 (define extension-map
   '(("base" "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt" "shortcuts-file.rkt"
             "toolbar-file.rkt" "projection-commands.rkt" "read-only-status.rkt")
-    ("safety" "recovery.rkt" "session.rkt" "compare.rkt" "external-change.rkt" "ui/change-banner.rkt")
+    ("session-and-file-changes" "session.rkt" "compare.rkt" "external-change.rkt" "ui/change-banner.rkt")
     ("library" "library/api.rkt" "library/drop-link.rkt" "library/folders.rkt" "library/index-api.rkt" "library/index-facts.rkt"
                "library/index.rkt" "library/linked-from.rkt" "library/new-note.rkt" "library/open-recent.rkt"
                "library/outline.rkt" "library/recents.rkt" "library/search-ui.rkt" "library/search.rkt"
@@ -39,9 +39,7 @@
     ("templates" "templates.rkt" "insert-date.rkt")
     ("export" "office.rkt" "pandoc.rkt" "pdf-export.rkt")
     ("publishing" "lang-pollen.rkt" "lang-scribble.rkt" "pollen-detect.rkt" "pollen-server.rkt" "preview-sanitize.rkt"
-                  "publish-settings.rkt" "scribble-build.rkt" "scribble-preview.rkt" "scribble-worker.rkt")
-    ;; not an extension: a test driver (Safety lane, lead's ruling); it leaves rackmac/ for tests/
-    ("tests/" "recovery-worker.rkt")))
+                  "publish-settings.rkt" "scribble-build.rkt" "scribble-preview.rkt" "scribble-worker.rkt")))
 
 ;; F8: the core, one module a line (what stays outside ext/ when the migration is done).
 (define core-modules
@@ -116,6 +114,8 @@
     "platform.rkt"
     "projection.rkt"
     "quick-open.rkt"
+    "recovery-worker.rkt"
+    "recovery.rkt"
     "search.rkt"
     "services-api.rkt"
     "settings.rkt"

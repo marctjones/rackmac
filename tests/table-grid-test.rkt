@@ -14,7 +14,7 @@
          "../rackmac/table-view.rkt" "../rackmac/lang-table.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/status.rkt" "../rackmac/keymap.rkt"
          (only-in "../rackmac/document-kind.rkt" active-kind table-document?)
-         (only-in "../rackmac/external-change.rkt" reload-from-disk!)
+         (only-in "../rackmac/ext/session-and-file-changes/external-change.rkt" reload-from-disk!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/status-defaults.rkt" word-count))
 

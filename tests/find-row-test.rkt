@@ -15,7 +15,7 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
          "../rackmac/settings.rkt" "../rackmac/recovery.rkt"
          "../rackmac/library/folders.rkt"
-         "../rackmac/ui/controls/main.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/ui/change-banner.rkt"
+         "../rackmac/ui/controls/main.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/ext/session-and-file-changes/ui/change-banner.rkt"
          (only-in mred/private/wx mred->wx)
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

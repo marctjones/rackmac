@@ -14,9 +14,6 @@
          "library/index.rkt"             ; #302: SQLite index of every Library file, kept current
          "appearance.rkt"
          "recovery.rkt"
-         "compare.rkt"                   ; #82: Compare with Disk, the banner's Compare… button
-         "session.rkt"                   ; #89: reopen the tabs and cursors of the last session
-         "external-change.rkt"           ; #79-#81: a file changed, deleted or renamed behind an open document
          "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
          "ui/settings-dialog.rkt"
          "insert-date.rkt"
@@ -64,9 +61,6 @@
   (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
-  (enable-autosave-recovery!)        ; #75: the autosave timer, off until a real run asks for it
-  (enable-session-saving!)           ; #89: the open documents, written as tabs change and at quit
-  (enable-external-change-detection!) ; #79: compare each file's stamp when the window comes to the front
   (enable-library-watching!)         ; #303: a watcher thread per Library folder, following the setting
   (enable-library-index!)            ; #302: opens (or rebuilds) the index, then a startup pass in a thread
   ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
@@ -94,10 +88,8 @@
   (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
-  (recover-on-launch!)               ; #77: offer back anything a previous crash left behind
-  (restore-session-on-launch! args)  ; #89: the last session's tabs and cursors (not when files were named)
-  ;; Between restore and skip: whichever of Safety (recover, restore) and Library (skip) moves first, the order
-  ;; stays recover, restore, skip (Safety's rank is lower, so its handler runs first on this point).
+  ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (session.rkt, an
+  ;; extension: next) are functions on it; Library's skip-the-start-screen follows them.
   (when launch-points?
     (run-launch-point! 'launch-documents-opened args)
     (set-launch-finished!))          ; hook.rkt: the real launch is over; a reload's re-run sees it set

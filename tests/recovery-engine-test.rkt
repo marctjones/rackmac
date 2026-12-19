@@ -13,7 +13,7 @@
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/settings.rkt"
          "../rackmac/commands.rkt" "../rackmac/hook.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/lang-plain-text.rkt"
-         (only-in "../rackmac/session.rkt" save-session! restore-session!)
+         (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! restore-session!)
          "../rackmac/text-engine/document.rkt"
          (only-in "../rackmac/mode.rkt" define-mode)
          (only-in "../rackmac/lang-table.rkt")
