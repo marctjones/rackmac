@@ -143,6 +143,23 @@ which grep misses.
   - Scope: references cover only files the server has opened and analysed. For a repo-wide answer use
     `racket tools/module-map.rkt who-uses NAME`.
 
+Two more development tools help write and tidy code. Like racket-langserver they are installed per
+machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
+
+- Resyntax suggests refactorings from a library of rules (a `let` that can be `define`s, an old form
+  with a newer one, a needless `begin`, and so on), each shown with the code before and after.
+  `racket -l- resyntax/cli analyze --file FILE` (or `--directory DIR`) only reports; `fix` with the same
+  arguments rewrites the files. Use `analyze` on the modules a change touched, and apply a suggestion only
+  where it reads better: never `fix` a whole directory in one commit, since parallel sessions edit the same
+  files. It expands each module, so it takes seconds to minutes a file on a loaded machine; raise
+  `--analyzer-timeout 60000` when it says an analyzer timed out. (Its launcher is not on `PATH`, hence
+  `racket -l- resyntax/cli`.)
+- fmt (`raco fmt FILE` prints the formatted file; `-i` rewrites it) formats Racket code. Its style is not
+  this code base's: it puts each `provide` name and `let` binding on its own line and does not keep
+  end-of-line comments aligned, so on an existing module it rewrites most lines (picker.rkt: 337 changed
+  diff lines of 283). Use it on a new file before its first commit, if at all; never reformat an existing
+  module.
+
 ## Commits, issues, releases
 
 - Small commits, each with passing tests. Message: a short summary line naming the GitHub issues
