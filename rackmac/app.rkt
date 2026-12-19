@@ -61,6 +61,11 @@
          )
 (provide main launch-documents!)
 
+;; Every built-in extension (rackmac/ext/), required here only so `raco make` of the app compiles them; never
+;; instantiated (the loader loads them, eval.rkt). Generated: a new ext/x.rkt or ext/x/main.rkt needs no edit here.
+(require (only-in "builtin-extensions.rkt" builtin-compile-deps))
+(builtin-compile-deps)
+
 (define (main args)
   (enable-recent-tracking!)          ; #274: recents.rktd, off until a real run asks for it
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd

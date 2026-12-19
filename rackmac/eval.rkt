@@ -3,16 +3,18 @@
 ;; shares the editor's own module instances (attached, not re-instantiated), so a command
 ;; defined in init.rkt lands in the running editor's registry.
 ;;
-;; Extension files: <config>/init.rkt, then every <config>/ext/*.rkt in name order. Each
+;; Extension files: <config>/init.rkt, then every <config>/ext/*.rkt and <config>/ext/*/main.rkt (a folder
+;; extension: main.rkt and the modules beside it) in name order. Each
 ;; is loaded as its own "extension" so everything it registers can be unloaded again, and a
 ;; reload replaces rather than duplicates. While an extension loads, `require` is restricted
 ;; to the public API (rackmac/api, rackmac/markdown-api, rackmac/text-api, rackmac/services-api and rackmac/lang/*): private core modules, and the
 ;; libraries a public module fronts (rackmac-markdown/, rackmac-text/), are refused.
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
-         "editor.rkt" "platform.rkt" "owner.rkt")
+         "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
+         (only-in (submod "owner.rkt" for-loader) undo-error-reporter))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names
-         loaded-extensions eval-namespace)
+         loaded-extensions eval-namespace extension-ref)
 
 (define-namespace-anchor anchor)
 
@@ -114,19 +116,27 @@
 (when embedded?
   (current-module-name-resolver (share-embedded-libraries (current-module-name-resolver))))
 
-;; The first-party extensions that ship inside the app (rackmac/ext/*.rkt), each as a module the
-;; loader can require: a file in a checkout, an embedded module's name inside Rackmac.app.
-;; Listed here, not found by reading the directory, so the app bundle (no sources on disk) loads
-;; the same ones, and raco exe knows to embed them (define-runtime-module-path-index).
-(define-runtime-module-path-index matters-mpi "ext/matters.rkt")
-(define-runtime-module-path-index tags-mpi "ext/tags.rkt")
+;; The first-party extensions that ship inside the app: rackmac/ext/*.rkt and rackmac/ext/*/main.rkt, found when
+;; this module compiles (builtin-extensions.rkt) and each made a define-runtime-module-path-index there, so the app
+;; bundle (no sources on disk) loads the same ones and raco exe embeds them. In load order.
+(define-builtin-extensions compiled-builtins)
 (define (runtime-module mpi)
   (let ([n (resolved-module-path-name (module-path-index-resolve mpi))])
     (if (path? n) n (list 'quote n))))
-(define builtin-extensions
-  (list (cons "matters.rkt" (lambda () (runtime-module matters-mpi)))
-        (cons "tags.rkt" (lambda () (runtime-module tags-mpi)))))
-(define (builtin-extension-names) (map car builtin-extensions))
+;; (list name file spec-thunk): in a checkout, what is on disk now (a .zo compiled before an extension was added
+;; lists the old ones: raco make does not notice a new file in a directory); in the bundle, the compiled list.
+(define (builtin-extensions)
+  (define compiled
+    (for/list ([b (in-list compiled-builtins)])
+      (list (builtin-name b) (builtin-rel b) (lambda () (runtime-module (builtin-mpi b))))))
+  (cond
+    [here
+     (for/list ([e (in-list (scan-extensions (build-path here "ext")))])
+       (define known (assoc (car e) compiled))
+       (define file (build-path here (cadr e)))
+       (list (car e) (cadr e) (if known (caddr known) (lambda () file))))]
+    [else compiled]))
+(define (builtin-extension-names) (map car (builtin-extensions)))
 
 (define (make-editor-namespace)
   (define src (namespace-anchor->empty-namespace anchor))
@@ -142,6 +152,8 @@
     (namespace-require api-module))
   ns)
 
+;; Run Selection's namespace (eval-string). Extensions no longer load here: each load batch has its own
+;; (docs/EXT-LOADER-DESIGN.md §3), so one can be reloaded without the others.
 (define ns #f)
 (define (eval-namespace)
   (unless ns (set! ns (make-editor-namespace)))
@@ -216,7 +228,8 @@
    (let ([n (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference)))])
      (and (symbol? n)
           (let ([m (regexp-match #rx"^(.*/)eval:$" (symbol->string n))]) (and m (cadr m)))))))
-(module+ for-tests (provide embedded-prefix core-name library-of restrict-to-public-api))
+(module+ for-tests (provide embedded-prefix core-name library-of restrict-to-public-api compiled-builtin-names))
+(define (compiled-builtin-names) (map builtin-name compiled-builtins))
 
 ;; The core name of a resolved module name (a path, a symbol, or either with a submodule), or #f.
 (define (core-name n)
@@ -299,7 +312,12 @@
 ;; ---- extensions ----------------------------------------------------------
 
 (define loaded '())                     ; oldest first
-(define (loaded-extensions) loaded)
+(define (loaded-extensions)                 ; an extension unloaded by unload-extension! drops out
+  (set! loaded (filter extension-loaded? loaded))
+  loaded)
+;; An undo that raised while unloading: the Activity log, with the extension's name (the rest still ran).
+(undo-error-reporter
+ (lambda (name e) (log-message "Unloading ~a: ~a" name (if (exn? e) (exn-message e) e))))
 
 (define (unload-all-extensions!)
   (for ([e (in-list (reverse loaded))]) (unload-extension! e))
@@ -308,20 +326,49 @@
 ;; Load one extension file. On failure everything it had registered is unloaded again and
 ;; the error is reported (never raised). Returns the extension, or #f.
 ;; `spec` is what to require: the file's path, or for a built-in inside the app bundle a (quote name).
-(define (load-extension! path #:module [spec path])
-  (define name (path->string (file-name-from-path path)))
+;; #:namespace: the batch's namespace (load-builtin-extensions!, load-init!); alone, a fresh one, so a module
+;; loaded before is instantiated again (a namespace instantiates a module once).
+(define (load-extension! path #:module [spec path] #:name [name (extension-name-of path)]
+                         #:namespace [ens (make-editor-namespace)])
   (define ext (make-extension name path))
   (with-handlers ([exn:fail? (lambda (e)
                                (unload-extension! ext)
                                (message "~a failed: ~a" name (exn-message e))
                                #f)])
-    (parameterize ([current-namespace (eval-namespace)]
+    (parameterize ([current-namespace ens]
                    [current-extension ext]
                    [current-module-name-resolver (restrict-to-public-api (current-module-name-resolver))])
       (when (embedded-module-spec? spec) (declare-from-app! spec))
       (dynamic-require spec #f))
+    (hash-set! extension-modules ext (cons ens spec))
     (set! loaded (append loaded (list ext)))
     ext))
+
+;; An extension's name from its file: "init.rkt", "notes.rkt", or a folder extension's folder ("markdown-inline")
+;; for its main.rkt.
+(define (extension-name-of path)
+  (define-values (dir file d?) (split-path path))
+  (if (and (equal? (path->string file) "main.rkt") (path? dir))
+      (let-values ([(up folder d?) (split-path dir)]) (path->string folder))
+      (path->string file)))
+
+;; ext -> (namespace . the spec it was required by): where its own instance lives, for `extension-ref`.
+(define extension-modules (make-weak-hasheq))
+
+;; The value `sym` an extension's entry module exports, from that extension's own instance (requiring its file
+;; again from elsewhere would make a second instance). `which` is a loaded extension or its name ("matters.rkt",
+;; "markdown-inline", or the symbol 'matters).
+(define (extension-ref which sym)
+  (define ext
+    (if (extension? which)
+        which
+        (let ([want (if (symbol? which) (symbol->string which) which)])
+          (or (for/first ([e (in-list loaded)]
+                          #:when (member (extension-name e) (list want (string-append want ".rkt"))))
+                e)
+              (error 'extension-ref "no loaded extension named ~a" which)))))
+  (define m (hash-ref extension-modules ext (lambda () (error 'extension-ref "~a is not loaded" (extension-name ext)))))
+  (parameterize ([current-namespace (car m)]) (dynamic-require (cdr m) sym)))
 
 ;; Inside Rackmac.app a built-in is an embedded module, `(quote |#%embedded:rackmac/ext/...:|)`,
 ;; and raco exe declares those in the app's own module registry only: the extensions' fresh
@@ -336,36 +383,52 @@
   (parameterize ([current-namespace app-namespace]) (module-declared? spec #t))
   (namespace-attach-module-declaration app-namespace spec (current-namespace)))
 
-;; The built-in extensions, in listed order, through the same loader as the user's. Returns the
-;; extensions loaded (a failed one is reported and left out). Called by load-init!, before init.rkt.
-(define (load-builtin-extensions!)
-  (for*/list ([b (in-list builtin-extensions)]
-              [spec (in-value ((cdr b)))]
-              [e (in-value (load-extension! (build-path (or here (current-directory)) "ext" (car b)) #:module spec))]
+;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
+;; failed one is reported and left out). Called by load-init!, before init.rkt. #:only, a list of names (strings
+;; or symbols, with or without ".rkt"), loads just those (tests/builtin-extensions.rkt).
+(define (load-builtin-extensions! #:only [only #f])
+  (define (wanted? name)
+    (or (not only)
+        (for/or ([w (in-list only)])
+          (define s (if (symbol? w) (symbol->string w) w))
+          (member name (list s (string-append s ".rkt"))))))
+  (define batch (make-editor-namespace))
+  (for*/list ([b (in-list (builtin-extensions))]
+              #:when (wanted? (car b))
+              [spec (in-value ((caddr b)))]
+              [e (in-value (load-extension! (build-path (or here (current-directory)) (cadr b))
+                                            #:module spec #:name (car b) #:namespace batch))]
               #:when e)
+    (hash-set! builtin-records e #t)
     e))
+(define builtin-records (make-weak-hasheq))       ; the loaded extensions that are built-ins
+(define (builtin-record? e) (hash-ref builtin-records e #f))
 
 (define (extension-files)
   (define init (init-file-path))
   (define dir (build-path (config-dir) "ext"))
   (append (if (file-exists? init) (list init) '())
           (if (directory-exists? dir)
-              (sort (filter (lambda (p) (regexp-match? #rx"[.]rkt$" (path->string p)))
-                            (directory-list dir #:build? #t))
-                    path<?)
+              (for/list ([e (in-list (sort (scan-extensions dir) string<? #:key cadr))])
+                (build-path (config-dir) (cadr e)))
               '())))
 
-;; Unloads whatever was loaded before, then loads init.rkt and ext/*.rkt in a fresh namespace.
+;; Reload Extensions, and the launch: unloads the person's files and loads them again (init.rkt, then
+;; <config>/ext/), together in a fresh namespace. Built-ins already loaded stay loaded; one not loaded (the first
+;; call, or unloaded since) loads.
 (define (load-init!)
-  (unload-all-extensions!)
+  (for ([e (in-list (reverse (loaded-extensions)))] #:unless (builtin-record? e)) (unload-extension! e))
   (set! ns #f)
-  (load-builtin-extensions!)
+  (define present (map extension-name (loaded-extensions)))
+  (define missing (filter (lambda (n) (not (member n present))) (builtin-extension-names)))
+  (unless (null? missing) (load-builtin-extensions! #:only missing))
+  (define batch (make-editor-namespace))
   (define files (extension-files))
   (cond
     [(null? files)
      ;; Nothing to report at startup; the Activity log says where customizations would go.
      (log-message "No customization files yet. \"Customize with Code\" creates ~a." (path->string (init-file-path)))]
     [else
-     (define results (for/list ([f (in-list files)]) (load-extension! f)))
+     (define results (for/list ([f (in-list files)]) (load-extension! f #:namespace batch)))
      (when (andmap values results)          ; on failure the failure message stays visible
        (message "Loaded ~a extension file~a" (length files) (if (= 1 (length files)) "" "s")))]))

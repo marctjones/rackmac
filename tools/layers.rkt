@@ -29,7 +29,8 @@
 ;;             (docx-*), tables and CSV (table*, table/csv-structure), code (code/), the document style sheet.
 ;;   features  everything else in rackmac/: windows, panels, the Library, spelling, search, the Languages
 ;;             (lang-*), the public API (api.rkt, lang/*) and app.rkt. Default for an unlisted module.
-;;   ext       rackmac/ext/: a built-in extension. It may require only api.rkt and lang/*.
+;;   ext       rackmac/ext/: a built-in extension, one file (ext/<name>.rkt) or a folder (ext/<name>/main.rkt
+;;             and its other modules). It may require only the public modules, and a folder's modules each other.
 ;;
 ;; A module's layer is decided by `layer-of` from its path relative to the checkout, by patterns with a
 ;; default, never by a list of every file, so a renamed or deleted module (wave 3's R and U) neither
@@ -178,7 +179,7 @@
         (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
-        (layer 'ext      7 "rackmac/ext/: may require only api.rkt and lang/*")))
+        (layer 'ext      7 "rackmac/ext/: may require only the public modules (api.rkt, lang/* ...), and a folder extension its own modules")))
 
 (define (rank-of name)
   (layer-rank (findf (lambda (l) (eq? (layer-name l) name)) layers)))
@@ -269,8 +270,12 @@
   (define lt (layer-of to))
   (cond
     [(eq? lf 'ext)
-     (and (not (public-module? to))
-          "an extension may require only rackmac/api and rackmac/lang/*")]
+     (cond
+       [(public-module? to) #f]
+       [(and (ext-folder from) (equal? (ext-folder from) (ext-folder to))) #f]   ; its own folder's modules
+       [(eq? lt 'ext)
+        "one extension never requires another: what two extensions share goes in a public library in core"]
+       [else "an extension may require only rackmac/api and rackmac/lang/*"])]
     [(eq? lt 'ext) "nothing requires a built-in extension"]
     [(and (eq? lf 'engine) (engine-format? to) (not (engine-format? from)))
      "the engine core requires file-format code that sits in text-engine/"]
@@ -281,6 +286,10 @@
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))
+
+;; A folder extension's folder ("rackmac/ext/markdown-inline/"), or #f for a single-file extension and anything else.
+(define (ext-folder rel)
+  (let ([m (regexp-match #rx"^rackmac/ext/[^/]+/" rel)]) (and m (car m))))
 
 ;; Every violation of the table today: (list from to reason). `to` is a relative path for a bad require
 ;; and the symbol 'placement for a module in the wrong directory. Sorted.
