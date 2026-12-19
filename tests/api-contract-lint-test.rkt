@@ -199,11 +199,16 @@
 ;; contract wrapper costs about 35 ns a call whatever it checks (6 ms bare, 18 to 23 ms contracted: the design
 ;; note's §4, 61 interleaved rounds); the struct already raises on a wrong argument. R3 (above) is `rackmac/api`'s
 ;; count and does not include these. To try another public module, add it to `library-modules`.
-(define library-modules (list "../rackmac/markdown-api.rkt"))
+(define library-modules (list "../rackmac/markdown-api.rkt" "../rackmac/text-api.rkt"))
 (define library-values
   (hasheq 'all-extensions "a value (the extension set with every extension on), not a function"
           'no-extensions "a value (the extension set with none on), not a function"
-          'gfm-extensions "a value (GitHub Flavored Markdown's extension set), not a function"))
+          'gfm-extensions "a value (GitHub Flavored Markdown's extension set), not a function"
+          ;; rackmac/text-api (TEXT-API): values, not functions
+          'empty-decoration-set "a value (the decoration set with nothing in it), not a function"
+          'user-event-annotation "an annotation type (a value a transaction is tagged with), not a function"
+          'add-to-history-annotation "an annotation type (a value a transaction is tagged with), not a function"
+          'time-annotation "an annotation type (a value a transaction is tagged with), not a function"))
 
 ;; The module's value for an export: the DEFINING module's instance (a pure library file: no app, no GUI).
 (define (defined-value e)
@@ -242,7 +247,8 @@
   (test-case (format "every export of ~a is under a contract, a macro, a struct accessor or predicate, or a named value"
                      (path->string (find-relative-path rackmac-dir file)))
     (check-equal? problems '()))
-  (test-case (format "~a: the sorting works (canaries)" (path->string (find-relative-path rackmac-dir file)))
+  (when (regexp-match? #rx"markdown-api" (path->string file))
+   (test-case (format "~a: the sorting works (canaries)" (path->string (find-relative-path rackmac-dir file)))
     (define (kind n) (let ([e (for/first ([e (in-list es)] #:when (eq? (export-name e) n)) e)]) (and e (export-kind e))))
     (check-eq? (kind 'parse-document) 'contracted "a library function under contract-out, re-exported as it is")
     (check-eq? (kind 'leaf-block?) 'contracted "a library function this module wraps")
@@ -250,4 +256,17 @@
     (check-eq? (kind 'edit) 'contracted "a constructor under a contract")
     (check-eq? (kind 'block-start) 'bare "a struct accessor, bare on purpose")
     (check-eq? (kind 'all-extensions) 'bare "a value")
-    (check-true (> (length es) 100) "the exports were found")))
+    (check-true (> (length es) 100) "the exports were found"))))
+
+;; rackmac/text-api's own canaries (the module is not Markdown's: other names, the same sorting)
+(let ()
+  (define file (simplify-path (path->complete-path (build-path (path-only api-file) "../rackmac/text-api.rkt"))))
+  (define-values (es _classes) (read-exports file))
+  (define (kind n) (let ([e (for/first ([e (in-list es)] #:when (eq? (export-name e) n)) e)]) (and e (export-kind e))))
+  (test-case "text-api: the sorting works (canaries)"
+    (check-eq? (kind 'text-length) 'contracted "a function under contract-out")
+    (check-eq? (kind 'effect) 'contracted "a struct constructor, wrapped here")
+    (check-eq? (kind 'decoration-from) 'bare "a struct accessor, bare on purpose")
+    (check-eq? (kind 'text?) 'bare "a predicate, bare on purpose")
+    (check-eq? (kind 'empty-decoration-set) 'bare "a value")
+    (check-true (> (length es) 80) "the exports were found")))
