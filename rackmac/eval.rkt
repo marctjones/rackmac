@@ -347,7 +347,9 @@
   (when (and me (not (eq? me o))) (add-dependent! o me))
   (define ons (car (hash-ref extension-modules o)))
   (unless (module-declared? r #f)
-    (parameterize ([current-namespace ons] [current-extension o])
+    ;; the owner's custodian too: what api.rkt's closure starts belongs to the owner, not to the dependent that asked
+    (parameterize ([current-namespace ons] [current-extension o]
+                   [current-custodian (or (extension-custodian o) (current-custodian))])
       ;; Inside Rackmac.app an api.rkt that the owner's main.rkt does not import was never declared in the owner's
       ;; namespace (only what the import walk reached was): declare it the way a built-in's entry is
       (when (and (embedded-module-spec? (resolved->module-path r)) (not (module-declared? r #f)))
@@ -420,7 +422,9 @@
   (with-handlers ([exn:fail? (lambda (e)
                                (unload-extension! ext)
                                (cond
-                                 [(and (exn:needs-extension? e) (member (exn:needs-extension-owner e) (left-out)))
+                                 [(and (exn:needs-extension? e)
+                                       (let ([o (exn:needs-extension-owner e)])   ; left out, or a left-out one's dependent
+                                         (or (member o (left-out)) (assoc o left-out-dependents))))
                                   (log-message "~a left out: it depends on ~a" name (exn:needs-extension-owner e))
                                   (set! left-out-dependents
                                         (append (filter (lambda (l) (not (equal? (car l) name))) left-out-dependents)

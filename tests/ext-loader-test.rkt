@@ -301,3 +301,24 @@
                   (cons s (caar m))))
   (check-not-false (assoc "(run-hook 'launch-documents-opened " found) "the launch point is in launch-documents!")
   (check-equal? (map car (sort found < #:key cdr)) (map car found) "in that order"))
+
+(test-case "rule 4: what an api.rkt starts when a dependent first asks for it is its owner's (owner's custodian)"
+  (clean!) (unload-all-extensions!)
+  (write! "ext/zz-cust/main.rkt" "#lang racket/base\n")      ; does not import its api.rkt
+  (write! "ext/zz-cust/api.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+          "(define t (thread (lambda () (let loop () (sleep 0.05) (loop)))))\n"
+          "(add-hook! 'zz-cust-thread (lambda (b) (set-box! b t)))\n")
+  (load-init!)
+  (define asker (make-extension "zz-asker"))
+  (define cust (make-custodian))
+  (set-extension-custodian! asker cust)
+  (parameterize ([current-extension asker] [current-custodian cust])
+    (share-from-extension! "zz-cust" (make-resolved-module-path (simplify-path (build-path home "ext" "zz-cust" "api.rkt")))))
+  (define b (box #f))
+  (run-hook 'zz-cust-thread b)
+  (check-true (thread? (unbox b)) "api.rkt ran")
+  (custodian-shutdown-all cust)
+  (check-false (thread-dead? (unbox b)) "the asker going does not stop it")
+  (clean!) (load-init!)
+  (sync/timeout 1 (thread-dead-evt (unbox b)))
+  (check-true (thread-dead? (unbox b)) "its owner going does"))
