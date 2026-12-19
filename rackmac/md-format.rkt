@@ -1,69 +1,41 @@
 #lang racket/base
-;; Formatting commands for notes (#335, docs/UI-DESIGN.md §2.3-2.4): Bold, Italic, Inline Code,
-;; Strikethrough, Insert Link, Heading 1-3, Body Text, Bulleted/Numbered/Checklist, Quote and
-;; Mark Done. Office shortcuts; toggle semantics on the selection or the word at the caret,
+;; Formatting commands for notes (#335, docs/UI-DESIGN.md §2.3-2.4): Inline Code, Heading 1-3, Body Text,
+;; Bulleted/Numbered/Checklist, Quote and Mark Done, and Markdown's side of the core's Bold, Italic,
+;; Strikethrough and Insert Link (inline-format.rkt runs md-inline-format, which markdown-mode names in
+;; its `inline-format` local). Office shortcuts; toggle semantics on the selection or the word at the caret,
 ;; computed by rackmac-markdown/edits.rkt and applied as one undo step (md-doc.rkt). They work
 ;; the same in the Formatted and Markdown Source views (md-doc.rkt's `current-md-document`), and
-;; only apply to prose documents (`#:when markdown-text-editable?`), which is also what shows the
-;; Format menu (frame.rkt hides an otherwise-empty top menu; see rebuild-menus!). They read and edit
+;; only apply to prose documents (`#:when markdown-text-editable?`); the Format menu's scope is the core's
+;; (inline-format.rkt). They read and edit
 ;; the note through rackmac/api (md-doc.rkt), so they work on a note in the
 ;; text engine (G3; markdown-text-editable?).
 (require racket/class "buffer-api.rkt" (only-in racket/gui/base get-text-from-user)
          racket/string
-         "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "document-kind.rkt" "frame.rkt"
+         "command.rkt" "editor.rkt" "hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "document-kind.rkt"
          "md-heading-state.rkt" (only-in "md-view.rkt" markdown-view) "../rackmac-markdown/main.rkt")
-(provide md-link-prompt)
+(provide md-link-prompt md-inline-format)
 
 ;; ---- inline: bold, italic, inline code, strikethrough -----------------------------------------
 
-;; A Language whose documents have inline formatting of their own (a Docling page: runs with
-;; flags and links) names a procedure in the local `inline-format`, (document kind) -> void, kind
-;; 'strong 'emph 'strike or 'link; Bold, Italic, Strikethrough and Insert Link run it there.
-(define (inline-formatter [b (current-buffer)]) (send b local-ref 'inline-format #f))
-(define (has-formatting? [b (current-buffer)])
-  (and (document-open?) (or (markdown-text? b) (inline-formatter b)) #t))
-(define (formattable? [b (current-buffer)]) (and (has-formatting? b) (editable-document?)))
-;; The Format menu belongs to documents that have formatting: it stays on the bar, dimmed, while one of
-;; them is read-only, and is off it for plain text, code, a .docx and the start screen (UI-DESIGN §2.10).
-(register-menu-scope! "Format" has-formatting?)
+;; Markdown's inline formatting, named in markdown-mode's `inline-format` local (lang-markdown-engine.rkt):
+;; the core's Bold, Italic, Strikethrough and Insert Link (inline-format.rkt) run it with 'strong, 'emph,
+;; 'strike or 'link, and Inline Code below with 'code. Toggles on the selection or the word at the caret.
+(define (md-inline-format b kind)
+  (if (eq? kind 'link) (md-insert-link! b) (md-toggle-emphasis! b kind)))
 
-(define (toggle-emphasis! kind)
-  (define b (current-buffer))
-  (cond
-    [(inline-formatter b) => (lambda (f) (f b kind))]
-    [(markdown-text? b)
-    (define-values (s e) (selection-range b))
-    (define-values (edits ns ne) (toggle-emphasis-edits (current-md-document b) s e kind))
-    (apply-md-edits! b edits)
-    (set-buffer-selection! ns (max ns ne) b)]))
-
-(define-command (toggle-bold)
-  #:title "Bold" #:menu "Format" #:menu-order 10 #:keys ("Mod-b")
-  #:aliases ("bold" "strong")
-  #:help "Make the selection, or the word at the cursor, bold."
-  #:when formattable?
-  (toggle-emphasis! 'strong))
-
-(define-command (toggle-italic)
-  #:title "Italic" #:menu "Format" #:menu-order 11 #:keys ("Mod-i")
-  #:aliases ("italic" "emphasis")
-  #:help "Make the selection, or the word at the cursor, italic."
-  #:when formattable?
-  (toggle-emphasis! 'emph))
+;; Toggle 'strong 'emph 'strike or 'code on the selection, or the word at the caret, as one undo step.
+(define (md-toggle-emphasis! b kind)
+  (define-values (s e) (selection-range b))
+  (define-values (edits ns ne) (toggle-emphasis-edits (current-md-document b) s e kind))
+  (apply-md-edits! b edits)
+  (set-buffer-selection! ns (max ns ne) b))
 
 (define-command (toggle-inline-code)
   #:title "Inline Code" #:menu "Format" #:menu-order 12 #:keys ("Shift-Mod-c")
   #:aliases ("inline code" "code span" "code formatting")
   #:help "Format the selection, or the word at the cursor, as inline code."
   #:when markdown-text-editable?
-  (toggle-emphasis! 'code))
-
-(define-command (toggle-strikethrough)
-  #:title "Strikethrough" #:menu "Format" #:menu-order 13
-  #:aliases ("strikethrough" "strike through" "cross out")
-  #:help "Cross out the selection, or the word at the cursor."
-  #:when formattable?
-  (toggle-emphasis! 'strike))
+  (md-toggle-emphasis! (current-buffer) 'code))
 
 ;; ---- link ---------------------------------------------------------------------------------
 ;; The library has no wrap-link operation (it needs no parse-tree awareness): the selection (or
@@ -152,29 +124,22 @@
        (define end (+ s (string-length new)))
        (set-buffer-selection! end end b))]))
 
-(define-command (insert-link)
-  #:title "Insert Link…" #:menu "Format" #:menu-order 20 #:icon "link" #:keys ("Mod-k")
-  #:aliases ("insert link" "hyperlink" "link" "edit link")
-  #:help "Make the selection a link, asking for its address (in Formatted); on a link, change its address. In Markdown Source, wrap the selection with the cursor in the URL."
-  #:when formattable?
-  (define b (current-buffer))
-  (when (inline-formatter b) ((inline-formatter b) b 'link))
-  (when (and (markdown-text? b) (not (inline-formatter b)) (eq? (markdown-view b) 'formatted)
-             (memq (send b get-mode) '(markdown-mode)))
-    (define-values (s e) (selection-range b))
-    (formatted-insert-link! b s e))
-  (when (and (markdown-text? b) (not (inline-formatter b))
-             (not (and (eq? (markdown-view b) 'formatted) (memq (send b get-mode) '(markdown-mode)))))
-    (define-values (s e) (selection-range b))
-    (define l (link-around (current-md-document b) s e))
-    (cond
-      [l (define r (link-edit-range l))
-         (set-buffer-selection! (car r) (cdr r) b)]
-      [else
-       (define label (buffer-substring s e b))
-       (apply-md-edits! b (list (edit s e (string-append "[" label "](" ")"))))
-       (define caret (+ s (string-length label) 3))     ; after "[label](" -- inside the empty URL
-       (set-buffer-selection! caret caret b)])))
+;; Insert Link in a note: in Formatted, ask for the address; in Markdown Source, on a link select what to
+;; type over, else wrap the selection as `[text](|)`.
+(define (md-insert-link! b)
+  (define-values (s e) (selection-range b))
+  (cond
+    [(eq? (markdown-view b) 'formatted) (formatted-insert-link! b s e)]
+    [else
+     (define l (link-around (current-md-document b) s e))
+     (cond
+       [l (define r (link-edit-range l))
+          (set-buffer-selection! (car r) (cdr r) b)]
+       [else
+        (define label (buffer-substring s e b))
+        (apply-md-edits! b (list (edit s e (string-append "[" label "](" ")"))))
+        (define caret (+ s (string-length label) 3))     ; after "[label](" -- inside the empty URL
+        (set-buffer-selection! caret caret b)])]))
 
 ;; ---- insert a block: horizontal rule, table ---------------------------------------------------
 ;; (toolbar-menus audit, 2026-10-11; Word and Pages have both under Insert, Notes has a table

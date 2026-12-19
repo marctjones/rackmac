@@ -17,6 +17,7 @@
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
          "docx-format.rkt"                  ; Bold, Italic, Underline, alignment, lists, styles, links (#449)
+         (only-in "inline-format.rkt")      ; the core's Bold, Italic, Strikethrough, Insert Link, which run `inline-format`
          "hook.rkt" "headings.rkt"
          (only-in "docx-lib.rkt" open-docx [document-text docx-text])
          (only-in "text-engine/structure.rkt" structure-heading-level structure-heading-from structure-heading-to
