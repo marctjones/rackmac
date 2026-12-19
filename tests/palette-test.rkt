@@ -109,6 +109,30 @@
       (check-not-equal? before after "moving the selection changes the footer")
       (send d on-subwindow-char (tf-of d) (key 'escape))))))
 
+;; FIX-LIVE-1: the palette dims what does not apply instead of only ordering it last.
+(test-case "an inapplicable command's item says so, and an applicable one's does too"
+  (set-current-buffer! (new-buffer! "palette-applies.md" #:mode 'markdown-mode))
+  (define items (palette-items))
+  (define (item-for name) (findf (lambda (it) (eq? (caddr it) name)) items))
+  (check-false (list-ref (item-for 'toggle-comment) 5) "Toggle Comment does not apply in a note")
+  (check-true (list-ref (item-for 'zoom-in) 5))
+  (check-equal? (length (item-for 'zoom-in)) 6))
+
+(test-case "a recent command that no longer applies is dimmed, with 'Does not apply here' in the footer"
+  (set-current-buffer! (new-buffer! "palette-dim.md" #:mode 'markdown-mode))
+  (void
+   (run-dialog
+    (lambda () (run-command 'command-palette))
+    (lambda (d)
+      (type! d "toggle comment")
+      (check-true (send (lb-of d) dimmed-row? 0) "the row is drawn in the disabled ink")
+      (check-regexp-match #rx"Does not apply here" (send (footer-of d) get-label))
+      (type! d "")
+      (type! d "zoom in")
+      (check-false (send (lb-of d) dimmed-row? 0) "an applicable command is lit")
+      (check-false (regexp-match? #rx"Does not apply here" (send (footer-of d) get-label)))
+      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+
 (test-case "the footer updates on a mouse selection too"
   (void
    (run-dialog

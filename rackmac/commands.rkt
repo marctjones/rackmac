@@ -1010,9 +1010,10 @@ TEMPLATE
   #:doc "Open the Activity log. Errors from commands, hooks and extensions land here."
   (show-messages!))
 
-;; Each item: (list title shortcut name search-fields category). `category` (RM-030) sits
-;; last, past what pick-item-fields searches, so it never skews ranking (see command.rkt's
-;; command-category-label); ui/palette.rkt's #:cells reorders it for display.
+;; Each item: (list title shortcut name search-fields category applies?). `category` (RM-030) and
+;; `applies?` (#f when the command's #:when says it does not apply here; ui/palette.rkt draws such a
+;; row dimmed) sit last, past what pick-item-fields searches, so they never skew ranking (see
+;; command.rkt's command-category-label); ui/palette.rkt's #:cells reorders them for display.
 ;; Order: recents, then the commands that apply to the current document, then the ones whose
 ;; #:when says they do not (Toggle Comment in a note). fuzzy-filter* sorts stably by score, so
 ;; this order also settles ties once a query is typed; nothing is left out, every command can
@@ -1028,7 +1029,7 @@ TEMPLATE
                       (append (filter command-enabled? recents) enabled)))
   (for/list ([c (in-list ordered)])
     (list (command-title c) (or (command-shortcut (command-name c)) "") (command-name c)
-          (command-search-fields c) (command-category-label c))))
+          (command-search-fields c) (command-category-label c) (and (command-enabled? c) #t))))
 
 ;; What typing `q` in the palette finds, best first. (The palette dialog uses the same text.)
 (define (palette-matches q)
