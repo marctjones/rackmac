@@ -4,6 +4,7 @@
 ;; and Markdown Source views, only for prose documents (#:when, and the Format menu itself), and
 ;; dispatches through the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"

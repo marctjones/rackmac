@@ -3,6 +3,7 @@
 ;; and the tab strip behave. (The OS -> window step still needs a
 ;; person or CI with a display; see issue "Verify real keystrokes".)
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/string racket/list racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/ui/layout.rkt"
@@ -10,7 +11,7 @@
          "../rackmac/find-highlight.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
-(require (only-in "../rackmac/lang-markdown-engine.rkt") (only-in "../rackmac/lang-engines.rkt")
+(require (only-in "../rackmac/lang-markdown-engine.rkt") 
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
          (only-in "../rackmac/text-engine/layout.rkt" lay-wrap prose-wrap-width))   ; the Markdown engine Language
 

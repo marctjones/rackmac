@@ -12,7 +12,7 @@
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
-(require (only-in "../rackmac/lang-engines.rkt") (only-in "../rackmac/lang-table.rkt")
+(require (only-in "../rackmac/lang-markdown-engine.rkt") (only-in "../rackmac/lang-table.rkt")
          (only-in "../rackmac/hook.rkt" run-hook) (only-in "../rackmac/theme.rkt" canvas-background)
          (only-in "../rackmac/panel.rkt" register-panel! unregister-panel! list-view)
          (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for))

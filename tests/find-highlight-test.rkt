@@ -15,8 +15,8 @@
 (define marked%
   (class object%
     (define marks '())
-    (define/public (set-find-marks! rs) (set! marks rs))
-    (define/public (find-mark-ranges) marks)
+    (define/public (set-kind-marks! k rs) (when (eq? k 'match) (set! marks rs)))
+    (define/public (kind-mark-ranges k) (if (eq? k 'match) marks '()))
     (super-new)))
 
 (test-case "a fresh object has no highlights; one with no marks takes none"

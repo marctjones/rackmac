@@ -217,7 +217,17 @@
           'current-platform "a parameter (the platform symbol), not a function"
           'current-extension "a parameter (the extension being loaded), not a function"
           'large-file-threshold "a parameter (the syntax-coloring cutoff), not a function"
-          'time-annotation "an annotation type (a value a transaction is tagged with), not a function"))
+          'time-annotation "an annotation type (a value a transaction is tagged with), not a function"
+          ;; rackmac/markdown-api (STYLE-WORDS): the fold's empty effects, a struct instance
+          'plain-fx "a value (the style effects of no role), not a function; listed by name because its module needs doc-style.rkt (racket/gui), which this lint cannot instantiate"
+          'fx? "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-size "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-bold? "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-italic? "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-face "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-fg "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-bg "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
+          'fx-underline "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"))
 
 ;; The module's value for an export: the DEFINING module's instance (a pure library file: no app, no GUI).
 (define (defined-value e)

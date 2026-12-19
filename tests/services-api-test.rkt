@@ -8,6 +8,7 @@
 ;;  4. The layer table calls the module public.
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"

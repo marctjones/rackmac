@@ -4,12 +4,13 @@
 ;; under a right-click outside the selection (RM-058), the tab context menu's commands
 ;; (RM-071), menu on-demand enabling (RM-065) and double/triple click (RM-069).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/context-menu.rkt" "../rackmac/context-defaults.rkt" "../rackmac/owner.rkt"
          "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
-         (only-in "../rackmac/lang-engines.rkt")        ; text-mode, markdown-mode, prog-mode, as app.rkt loads them
+         (only-in "../rackmac/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text
                   buffer-substring)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)

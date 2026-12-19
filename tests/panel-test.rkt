@@ -5,7 +5,7 @@
 ;; refresh, Find, Select All, the default action on Return, and hooks removed on dispose.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require (only-in "../rackmac/buffer-caret.rkt" buffer-text))
-(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
+(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
 (require rackunit racket/class racket/gui/base racket/list racket/string

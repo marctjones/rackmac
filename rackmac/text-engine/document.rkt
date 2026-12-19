@@ -13,7 +13,10 @@
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/gui/base (only-in racket/path path-only)
-         "view.rkt" "layout.rkt" "find-marks.rkt" "ext-marks.rkt" "spell-marks.rkt" "engine-extensions.rkt"
+         "view.rkt" "layout.rkt" "ext-marks.rkt" "engine-extensions.rkt"
+         (only-in "mark-style.rkt" mark-kind-of mark-kind-ranges mark-kind-set-effect)
+         (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
+         (only-in "state-kind.rkt" state-kind-field state-kind-effect current-state-kind)
          (only-in "live-docs.rkt" set-live-doc-runner!)
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
@@ -47,19 +50,23 @@
 (define (message fmt . args) (apply engine-message fmt args))
 
 ;; A state with the extensions registered for plain text (engine-extensions.rkt): undo (typing within
-;; 500 ms joins a step), folds (the view draws them; none are made yet), Find's matches, spell check's
-;; misspellings and extensions' decorations. Nothing is listed here: each feature registers itself,
-;; and the requires above (find-marks.rkt, spell-marks.rkt, ext-marks.rkt, layout.rkt) are what make
-;; sure it has, before any state is made. A new feature's module is required here too. caret: where the
+;; 500 ms joins a step), folds (the view draws them; none are made yet), extensions' decorations, and
+;; whatever a feature registered (Find's matches, spell check's misspellings). Nothing is listed here: each
+;; feature registers itself, and is loaded by its own entry module (Find's by find-highlight.rkt, Spelling's
+;; by spell-engine.rkt) before any state it is wanted in is made; the core's (ext-marks.rkt, layout.rkt) are
+;; required above. caret: where the
 ;; selection starts (a backup restored, recovery.rkt), at most the text's length.
 ;; kind: 'plain-text, or 'markdown for a note in the engine (Settings > Experimental; Phase 4, F0):
 ;; plain text's extensions and Markdown's own (its Formatted styles, checkboxes, image previews).
 (define (make-engine-state str #:caret [caret 0] #:kind [kind 'plain-text])
-  (make-editor-state str #:selection (selection-cursor caret) #:extensions (kind-extensions kind)))
+  (parameterize ([current-state-kind kind])
+    (make-editor-state str #:selection (selection-cursor caret) #:extensions (kind-extensions kind))))
+;; every engine state records its kind (state-kind.rkt: the key of the view's edit planners)
 (define (kind-extensions kind)
-  (if (eq? kind 'plain-text)
-      (engine-extensions 'plain-text)
-      (engine-extensions kind #:with '(plain-text))))
+  (cons state-kind-field
+        (if (eq? kind 'plain-text)
+            (engine-extensions 'plain-text)
+            (engine-extensions kind #:with '(plain-text)))))
 (set-style-mono-face! mono-face)
 
 ;; The font plain text is drawn in: the prose face at the editor's size (one point larger, as
@@ -91,6 +98,14 @@
   (define d (buffer-document b))
   (and (is-a? d engine-document%) d))
 
+;; Every engine document not yet collected. When an extension registers or unregisters an engine
+;; extension (engine-extensions.rkt; VIEW-API-A, docs/VIEW-API-DESIGN.md §4), each document whose kind takes
+;; that kind's extensions is reconfigured to the list now (engine-extensions-changed!): its fields kept, a
+;; new one started from its init, a removed one dropped; each pane keeps its own view and selection.
+(define live-engine-docs (make-weak-hasheq))
+(on-engine-extensions-changed!
+ (lambda (k) (for ([d (in-list (hash-keys live-engine-docs))]) (send d engine-extensions-changed! k))))
+
 (define engine-document%
   (class* object% (document-view<%> text-model<%>)
     (super-new)
@@ -99,6 +114,24 @@
     ;; kind: 'plain-text, 'markdown (a decorated view: Phase 4, F0) or 'code (decorated: its colors; E1).
     (init-field tab state [wrap? #t] [kind 'plain-text])
     (define sd (make-shared-doc state #:guard (lambda (tr) (edit-allowed?))))
+    (hash-set! live-engine-docs this #t)
+    ;; Not set-kind!: that one ends the undo step and gives every inactive pane the active one's
+    ;; Formatted or Source. Here each pane keeps its own view and selection, and no undo boundary is
+    ;; added: Undo takes back what it would have without the load.
+    (define/public (engine-extensions-changed! k)
+      (when (or (eq? k kind) (eq? k 'plain-text))
+        (define exts (kind-extensions kind))
+        (define s (state-reconfigure (shared-doc-state sd) exts))
+        (when pending
+          (set! group-start s)
+          (set! pending (state-reconfigure pending exts)))
+        (set-shared-doc-state! sd s)
+        (for ([v (in-list views)])
+          (unless (eq? v view)
+            (define mode (hash-ref view-modes v #f))
+            (send v deactivate! (or (send v get-own-selection) (editor-state-selection s))
+                  (and mode (markdown-deriver mode))))
+          (send v kinds-changed! 'style-source))))
     ;; Work from outside the document (live-docs.rkt: a restyle or reparse of every open note) waits
     ;; for an edit group in progress to end: a transaction between the group's start and its one
     ;; transaction would break the group's commit (on-change's flush-start).
@@ -257,13 +290,15 @@
     ;; state are both reconfigured, and its end commits its edits on the new kind's state as usual.
     (define/public (set-kind! k #:wrap? [w? wrap?])
       (define exts (kind-extensions k))
+      ;; the state records its new kind (state-kind.rkt): no change, so no undo step
+      (define (kind-set s) (apply-transaction s (make-transaction s #:effects (list (effect state-kind-effect k)))))
       (define s0 (state-reconfigure (shared-doc-state sd) exts))
-      (define s (apply-transaction s0 (history-boundary-transaction s0)))
+      (define s (kind-set (apply-transaction s0 (history-boundary-transaction s0))))
       (set! kind k)
       (set! wrap? (and w? #t))
       (when pending
         (set! group-start s)
-        (set! pending (state-reconfigure pending exts)))
+        (set! pending (kind-set (state-reconfigure pending exts))))
       (set-shared-doc-state! sd s)
       (hash-clear! view-modes)
       (for ([v (in-list views)])
@@ -327,23 +362,27 @@
         (error 'restore-text! "the document refused the backup: ~a" (edit-refusal)))
       (when view (send view show-caret!) (send view refresh)))
 
-;; Find's highlights (find-highlight.rkt's set-find-highlights! sends them here): the matches
-    ;; become `mark` decorations in the state's find-marks field, which the view draws and maps
-    ;; through each edit. Not an edit: no undo step, nothing modified, no 'text-changed. Inside an
-    ;; edit group the ranges are for the pending text, so they are set there and the group's
-    ;; transaction carries them out (below, end-group-now!).
-    (define/public (set-find-marks! ranges)
+;; A mark kind's marks set outright (mark-style.rkt's register-mark-kind!, with #:set-effect; Find's
+    ;; highlights: find-highlight.rkt sends its 'match ranges here): `mark` decorations in the kind's state
+    ;; field, which the view draws and maps through each edit. Not an edit: no undo step, nothing modified, no
+    ;; 'text-changed. Nothing for a kind not registered, or one this state has no field for. Inside an edit
+    ;; group the ranges are for the pending text, so they are set there and the group's transaction carries
+    ;; them out (below, end-group-now!).
+    (define/public (set-kind-marks! name ranges)
+      (define k (mark-kind-of name))
+      (define set (and k (mark-kind-set-effect k)))
       (cond
-        [(not (has-find-marks? (st))) (void)]
-        [pending (set! pending (apply-transaction pending (find-marks-transaction pending ranges)))
-                 (set! group-marks? #t)]
-        [else (doc-dispatch! sd (find-marks-transaction (st) ranges))]))
-    ;; The matches as the state holds them now, mapped through every edit since they were set.
-    (define/public (find-mark-ranges)
-      (if (has-find-marks? (st)) (state-find-mark-ranges (st)) '()))
-    (define (has-find-marks? s)
-      (with-handlers ([exn:fail? (lambda (e) #f)]) (state-field-ref s find-marks-field) #t))
-    (define group-marks? #f)
+        [(not (and set (kind-ranges k (st)))) (void)]
+        [pending (set! pending (apply-transaction pending (make-transaction pending #:effects (list (set ranges)))))
+                 (unless (memq k group-mark-kinds) (set! group-mark-kinds (cons k group-mark-kinds)))]
+        [else (doc-dispatch! sd (make-transaction (st) #:effects (list (set ranges))))]))
+    ;; A kind's marks as the state holds them now, mapped through every edit since they were set; '() for
+    ;; a kind not registered or a state without its field.
+    (define/public (kind-mark-ranges name)
+      (define k (mark-kind-of name))
+      (or (and k (kind-ranges k (st))) '()))
+    (define (kind-ranges k s) (let ([f (mark-kind-ranges k)]) (and f (f s))))
+    (define group-mark-kinds '())       ; the mark kinds set inside the group
 
     ;; Extensions' decoration sets (ext-marks.rkt; rackmac/buffer-api.rkt's set-buffer-decorations!):
     ;; effects that change no text, so no undo step, nothing modified, no 'text-changed. Inside an
@@ -447,9 +486,11 @@
         (define cs (changes-compose* (editor-state-length start) (map car applied)))
         (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
         (define sel (editor-state-selection end))
-        ;; matches set inside the group are for its end's text: the transaction sets them again
-        (define marks (and group-marks? (has-find-marks? end) (state-find-mark-ranges end)))
-        (set! group-marks? #f)
+        ;; marks set inside the group (Find's matches) are for its end's text: the transaction sets them again
+        (define marks (for*/list ([k (in-list (reverse group-mark-kinds))]
+                                  [r (in-value (kind-ranges k end))] #:when r)
+                        ((mark-kind-set-effect k) r)))
+        (set! group-mark-kinds '())
         (define ext (and group-ext-marks? (ext-marks-carry end)))   ; extensions' sets made inside it
         (set! group-ext-marks? #f)
         ;; fields set inside it, at their end values (one unregistered since is left out)
@@ -459,7 +500,7 @@
                       #:unless (exn? v))
             (set-field-effect f v)))
         (set! group-fields '())
-        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (not marks) (not ext) (null? fields))
+        (unless (and (changes-empty? cs) (equal? sel (editor-state-selection start)) (null? marks) (not ext) (null? fields))
           (define f (flush start applied cs #f))
           (define outer flushing)                    ; a group ended by what another group's commit ran
           (set! flushing f) (set! guard-why #f)
@@ -468,7 +509,7 @@
             (dynamic-wind void
                           (lambda ()
                             (doc-dispatch! sd (make-transaction start #:changes cs #:selection sel
-                                                                #:effects (append (if marks (list (effect find-marks-effect marks)) '())
+                                                                #:effects (append marks
                                                                                   (if ext (list ext) '())
                                                                                   fields)
                                                                 #:annotations (list (cons user-event-annotation 'input)))))
@@ -520,32 +561,39 @@
       (define m (main))
       (unless (sel-range-empty? m)
         (define t (document-text (sel-range-from m) (sel-range-to m)))
-        ;; Formatted Markdown: what shows goes to the clipboard (md-engine-edit.rkt keeps the Markdown)
-        ((view-clipboard-writer) (or ((view-copy-filter) (st) (sel-range-from m) (sel-range-to m)) t) time)
-        (view-copied!)
+        ;; what shows goes to the clipboard where the kind's filter says so (Formatted Markdown: md-engine-edit.rkt
+        ;; keeps the Markdown)
+        ((view-clipboard-writer) (or (kind-copy-filter kind (st) (sel-range-from m) (sel-range-to m)) t) time)
+        (kind-copied! kind)
         (run-hook 'text-copied this t)))
     (define/public (cut [extend? #f] [time 0] . _)
       (define m (main))
       (unless (sel-range-empty? m)
         (copy extend? time)
         ;; as the view deletes a selection: only what shows (Markdown's hidden markup stays whole)
-        (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'range (sel-range-from m) (sel-range-to m) ""))))
-        (if plan
-            (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
-                                         #:annotations (list (cons user-event-annotation 'cut))))
-            (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut))))
+        (define plan (planned 'range (sel-range-from m) (sel-range-to m) ""))
+        (cond
+          [(eq? plan 'refused) (void)]
+          [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                             #:annotations (list (cons user-event-annotation 'cut))))]
+          [else (replace! (sel-range-from m) (sel-range-to m) "" #:event 'cut)])))
+    ;; The kind's planners' plan for one range (edit-planners.rkt): (cons edits caret), #f, or 'refused.
+    (define (planned op from to str)
+      (define p (plan-edit kind (st) op (list (cons from to)) str))
+      (if (pair? p) (cons (car p) (cadr p)) p))
     (define/public (paste . _)
       (define t0 ((view-clipboard-reader)))
-      (define t (and (string? t0) ((view-paste-filter) (st) t0)))
+      (define t (and (string? t0) (kind-paste-filter kind (st) t0)))
       (when (and (string? t) (not (string=? t "")))
         (define m (main))
         (define str (regexp-replace* #rx"\r\n?" t "\n"))
         ;; as typing does: over a selection in Formatted, only what shows is replaced
-        (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'insert (sel-range-from m) (sel-range-to m) str))))
-        (if plan
-            (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
-                                         #:annotations (list (cons user-event-annotation 'paste))))
-            (replace! (sel-range-from m) (sel-range-to m) str #:event 'paste))
+        (define plan (planned 'insert (sel-range-from m) (sel-range-to m) str))
+        (cond
+          [(eq? plan 'refused) (void)]
+          [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
+                                             #:annotations (list (cons user-event-annotation 'paste))))]
+          [else (replace! (sel-range-from m) (sel-range-to m) str #:event 'paste)])
         (after-command-move!)))
     (define/public (select-all) (select! 0 (text-length)) (when view (send view refresh)))
 
@@ -580,8 +628,9 @@
     ;; Replace [start, end) by str as typing over that selection would: in Formatted only what shows
     ;; goes, and the spans keep their markup. Returns the new end, after str.
     (define/public (replace-visible! start end str)
-      (define plan (let ([p (view-delete-planner)]) (and p (p (st) 'insert start end str))))
+      (define plan (planned 'insert start end str))
       (cond
+        [(eq? plan 'refused) end]
         [plan (apply-tr! (make-transaction (st) #:changes (car plan) #:selection (selection-cursor (cdr plan))
                                            #:annotations (list (cons user-event-annotation 'input))))
               (cdr plan)]
@@ -708,7 +757,8 @@
       (define (sets s) (for/list ([p (in-list (state-decorations s))] #:unless (eq? (car p) 'md-inline)) (cdr p)))
       (lambda (s sel)
         (unless (and base-of (eq? (editor-state-text s) (editor-state-text base-of))
-                     (andmap eq? (sets s) (sets base-of)))
+                     ;; a provider added or removed (an extension loaded with the tab open): derive again
+                     (let ([a (sets s)] [b (sets base-of)]) (and (= (length a) (length b)) (andmap eq? a b))))
           (set! base (if (eq? (view-mode-of s) mode) s (apply-transaction s (md-view-transaction s mode))))
           (set! base-of s))
         (apply-transaction base (make-transaction base #:selection sel))))

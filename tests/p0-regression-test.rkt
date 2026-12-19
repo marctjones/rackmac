@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Regressions for the must-fix items from the code review (Fable, 2026-09-25).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "engine-test-language.rkt")
-(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"

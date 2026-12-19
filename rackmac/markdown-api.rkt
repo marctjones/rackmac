@@ -28,6 +28,11 @@
          (only-in "buffer-caret.rkt" text-buffer?)
          (rename-in (only-in "markdown-lib.rkt" edit run) [edit ast:edit] [run ast:run])
          (except-in "markdown-lib.rkt" edit run)
+         ;; the style words (STYLE-WORDS): the role stacks folded into what the text looks like
+         (only-in "text-engine/role-styles.rkt" fx? fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline
+                  plain-fx apply-role stack->fx fx->text-style fx->mark-style)
+         (only-in "text-engine/view-kinds.rkt" text-style?)
+         (only-in "text-engine/mark-style.rkt" mark-style?)
          (only-in "md-doc.rkt" current-md-document apply-md-edits!)
          (only-in "md-heading-state.rkt" cycle-heading-keyword-edits heading-line-at?
                   heading-keyword-style-role sync-heading-keywords!)
@@ -92,6 +97,9 @@
  token? token-role token-start token-end
  ;; style runs and the parse's change report
  run? run-start run-end run-roles run-node
+ ;; ---- the style words (text-engine/role-styles.rkt): a role stack folded into what the text looks like ----------
+ ;; the effects struct's predicate and readers and the empty effects, bare like the nodes (hot: one fold a run)
+ fx? fx-bg fx-bold? fx-face fx-fg fx-italic? fx-size fx-underline plain-fx
  change-report? change-report-blocks change-report-ranges change-report-refmap-changed? change-report-structure-changed?
  ;; ---- edits ----------------------------------------------------------------------------------------------
  edit? edit-start edit-end edit-text
@@ -109,6 +117,12 @@
   [edit (-> nat nat string? edit?)]
   [run (-> nat nat (listof symbol?) any/c run?)]
   [leaf-block? (-> any/c boolean?)]
+  ;; the style words: one role onto the effects so far, a whole stack (outermost first), and the effects as the
+  ;; text-style (font, ink) and the mark-style (background, underline) a view draws with, or #f for none
+  [apply-role (-> fx? symbol? fx?)]
+  [stack->fx (-> (listof symbol?) fx?)]
+  [fx->text-style (-> fx? (or/c text-style? #f))]
+  [fx->mark-style (-> fx? (or/c mark-style? #f))]
   ;; the tab's parse, kept by the engine in every transaction (a parse of its text for another Language), and
   ;; edits applied to the tab as one undo step, last first (md-doc.rkt)
   [current-md-document (-> text-buffer? document?)]

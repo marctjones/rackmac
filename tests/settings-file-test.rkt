@@ -7,8 +7,8 @@
 ;; is kept, an unreadable file is never written, a bad value is reported at its line, and an
 ;; open settings.rkt tab is patched as one undo step (saved at once only when it was clean).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/buffer-caret.rkt" buffer-text))
-(require (only-in "../rackmac/lang-engines.rkt"))   ; the engine Languages, so a file opens in the engine
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

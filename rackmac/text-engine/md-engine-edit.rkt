@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Editing a Markdown note in the Formatted view, whose markup is hidden (md-engine-styles.rkt's
-;; hidden-spans): the view's delete planner (view.rkt's set-view-delete-planner!), so Backspace,
+;; hidden-spans): the edit planner of the 'markdown kind (edit-planners.rkt), so Backspace,
 ;; Delete, deleting a selection (Cut too, text-engine/document.rkt) and typing over one leave valid
 ;; Markdown, as a word processor leaves its formatting whole. The rules (UI-DESIGN §2.2.1):
 ;;
@@ -26,7 +26,8 @@
 ;; state that is not a Markdown note.
 (require racket/list
          "../text-lib.rkt" "view-kinds.rkt" "caret-stops.rkt"
-         (only-in "view.rkt" set-view-delete-planner! set-view-clipboard-filters! view-clipboard-owner)
+         (only-in "view.rkt" view-clipboard-owner)
+         (only-in "edit-planners.rkt" register-edit-planner! register-clipboard-filter!)
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   markdown-structure-provider)
          (only-in "md-engine-styles.rkt" state-source-view? hidden-spans)
@@ -1038,5 +1039,5 @@
         (loop (cdar ls) (cdr ls) (list* (substring str (caar ls) (cdar ls)) (escape-chars (substring str i (caar ls))) acc))
         (apply string-append (reverse (cons (escape-chars (substring str i)) acc))))))
 
-(set-view-delete-planner! md-plan)
-(set-view-clipboard-filters! md-copy-filter md-paste-text md-copied!)
+(register-edit-planner! 'markdown 'markdown md-plan)
+(register-clipboard-filter! 'markdown 'markdown #:copy md-copy-filter #:paste md-paste-text #:copied md-copied!)

@@ -39,6 +39,17 @@
          (prefix-in x: "text-engine/ext-transactions.rkt")
          (prefix-in s: "text-engine/structure.rkt")
          (only-in "text-engine/structure-install.rkt" install-structure-provider!)
+         ;; the view (VIEW-API-A)
+         (only-in racket/draw font% color% bitmap%)
+         (prefix-in vk: (only-in "text-engine/view-kinds.rkt" register-replace-kind! register-widget-kind! register-style-source!))
+         (prefix-in ee: (only-in "text-engine/engine-extensions.rkt" register-engine-extension!))
+         (only-in "text-engine/view.rkt" [add-view-command-click-handler! v:add-command-click!]
+                  [remove-view-command-click-handler! v:remove-command-click!]
+                  [add-view-hover-handler! v:add-hover!] [remove-view-hover-handler! v:remove-hover!])
+         (prefix-in g: "ui/gfx.rkt")
+         (only-in "ui/tokens.rkt" [token tk:token])
+         (prefix-in t: (only-in "text-lib.rkt" state-field decoration-provider decoration-set? empty-decoration-set transaction-doc-changed?
+                                               transaction-selection))
          (only-in "mode.rkt" mode-local mode-chain mode-name)
          (only-in "text-lib.rkt" string->text editor-state? editor-state-length editor-state-text text-ref-string
                   transaction? transaction-changes transaction-doc-changed? transaction-annotation
@@ -48,7 +59,53 @@
                   state-field-ref decorations-in decoration-from decoration-to))
 (provide
  region-menu-groups   ; for api.rkt's context-menu provider; not an API export
+ view-buffer          ; the tab a view shows (docling-kinds.rkt's click); not an API export
  (contract-out
+  ;; ---- the view (VIEW-API-A; docs/VIEW-API-DESIGN.md; the section at the end of this file) ----
+  [rename register-replace-kind!* register-replace-kind!
+          (->* (symbol? #:draw (procedure-arity-includes/c 7))
+               (#:width (or/c #f (procedure-arity-includes/c 2)) #:size (or/c #f (procedure-arity-includes/c 3))
+                #:click (or/c #f (procedure-arity-includes/c 4)))
+               void?)]
+  [rename register-widget-kind!* register-widget-kind!
+          (-> symbol? #:size (procedure-arity-includes/c 3) #:draw (procedure-arity-includes/c 7) void?)]
+  [rename register-style-source!* register-style-source!
+          (->* (symbol? (or/c 'none 'lines (procedure-arity-includes/c 3)))
+               (#:kinds (or/c #f (listof (or/c 'mark 'replace 'widget 'line 'line-layout))))
+               void?)]
+  [engine-field? (-> any/c boolean?)]
+  [engine-provider? (-> any/c boolean?)]
+  [make-engine-field (-> symbol? #:init any/c #:update (procedure-arity-includes/c 3) engine-field?)]
+  [make-engine-provider (-> symbol? (procedure-arity-includes/c 1) engine-provider?)]
+  [rename register-engine-extension!* register-engine-extension!
+          (->* (symbol? symbol? any/c) (#:priority real?) void?)]
+  [rename add-view-command-click-handler!* add-view-command-click-handler! (-> (procedure-arity-includes/c 2) void?)]
+  [rename remove-view-command-click-handler!* remove-view-command-click-handler! (-> procedure? void?)]
+  [rename add-view-hover-handler!* add-view-hover-handler! (-> (procedure-arity-includes/c 3) void?)]
+  [rename remove-view-hover-handler!* remove-view-hover-handler! (-> procedure? void?)]
+  [theme-token (-> symbol? (is-a?/c color%))]
+  [rename g:gfx? gfx? (-> any/c boolean?)]
+  [rename g:gfx-set-smoothing! gfx-set-smoothing! (-> g:gfx? (or/c 'unsmoothed 'smoothed 'aligned) void?)]
+  [rename g:draw-text! draw-text! (->* (g:gfx? string? real? real? (is-a?/c font%) color/c) (#:combine? any/c) void?)]
+  [rename g:fill-rect! fill-rect! (-> g:gfx? color/c real? real? real? real? void?)]
+  [rename g:stroke-line! stroke-line! (-> g:gfx? color/c real? real? real? real? real? void?)]
+  [rename g:stroke-rounded-rect! stroke-rounded-rect! (-> g:gfx? color/c real? real? real? real? real? real? void?)]
+  [rename g:fill-rounded-rect! fill-rounded-rect! (-> g:gfx? color/c real? real? real? real? real? void?)]
+  [rename g:make-path make-path (-> g:gfx-path?)]
+  [rename g:path-move-to! path-move-to! (-> g:gfx-path? real? real? void?)]
+  [rename g:path-line-to! path-line-to! (-> g:gfx-path? real? real? void?)]
+  [rename g:path-close! path-close! (-> g:gfx-path? void?)]
+  [rename g:fill-path! fill-path! (-> g:gfx? color/c g:gfx-path? real? real? void?)]
+  [rename g:call-with-clip call-with-clip (-> g:gfx? real? real? real? real? (-> any) any)]
+  [rename g:draw-image-scaled! draw-image-scaled! (-> g:gfx? (is-a?/c bitmap%) real? real? real? real? void?)]
+  ;; a structure's last change (VIEW-API-A: what a provider reads again after an edit)
+  [rename s:state-has-structure? state-has-structure? (-> any/c boolean?)]
+  [rename s:structure-provider structure-provider (-> structure? structure-provider?)]
+  [rename s:structure-last-report structure-last-report (-> structure? s:structure-report?)]
+  [rename s:structure-report? structure-report? (-> any/c boolean?)]
+  [rename s:structure-report-ranges structure-report-ranges
+          (-> s:structure-report? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
+  [rename s:structure-report-detail structure-report-detail (-> s:structure-report? any/c)]
   [text-buffer? (-> any/c boolean?)]
   [buffer-path (->* () (any/c) (or/c path? #f))]
   [buffer-read-only-reason (->* () (any/c) (or/c string? #f))]
@@ -841,3 +898,127 @@
   (void))
 (define (reinstall-structure-providers!)
   (for ([b (in-list (all-buffers))]) (install-structure-provider! b)))
+
+;; ---- the view: kinds, engine extensions, handlers, drawing (VIEW-API-A; docs/VIEW-API-DESIGN.md) -------
+;; What a decoration draws when the view does not know it (a replace kind, a widget kind), what a
+;; document's state carries for it (an engine field, an engine provider, registered for a document kind),
+;; what a Command-click and the pointer over the text do, and the words a kind draws with. Everything an
+;; extension registers here records an owner.rkt undo: unloading it puts back what was there (a built-in
+;; kind of the same name, too), and every open tab shows the change at once (the views lay out again;
+;; an engine extension reconfigures the open documents of its kind). Every procedure an extension gives
+;; is guarded and timed through extension-budget.rkt: one that raises is reported and skipped (a kind
+;; draws nothing and measures 0, a field keeps its value, a provider gives nothing, a handler declines),
+;; one over the budget is named in the Activity log. Built-in kinds register in view-kinds.rkt directly.
+;;
+;; A kind draws through `g` (ui/gfx.rkt's surface: the drawing words below) inside the box (x y w h) the
+;; layout gives it, and nowhere else: the rule is the owner's (plan §6, question 2) and is not enforced.
+;; ctx, passed to a kind's size and draw: a hasheq with 'font (the view's font%), 'resource-dir (the
+;; note's folder, or #f) and, while painting, 'ink and 'quiet (theme colors). Nothing else in it is API.
+
+;; A color a drawing word takes: a color% (theme-token's) or a color name.
+(define color/c (or/c string? (is-a?/c color%)))
+
+;; Guards and times f for the extension loading now (who): a procedure of the same arity as f's use.
+(define (guard who item what f default)
+  (define name (or who "an extension"))
+  (lambda args (timed-call name item what (lambda () (apply f args)) default)))
+(define (default-of v) (lambda args v))
+
+(define (register-replace-kind!* name #:draw draw #:width [width #f] #:size [size #f] #:click [click #f])
+  (define who (loading-extension-name))
+  (define item (format "replace kind ~a" name))
+  (vk:register-replace-kind!
+   name
+   #:draw (guard who item (format "replace kind ~a's drawing" name) draw (void))
+   #:width (if width (guard who item (format "replace kind ~a's width" name) width 0) (lambda (spec font) 0))
+   #:size (and size (let ([g (guard who item (format "replace kind ~a's size" name) (lambda a (call-with-values (lambda () (apply size a)) list)) (list 0 0))])
+                      (lambda a (apply values (apply g a)))))
+   #:click (and click
+                (lambda (spec from to s view)
+                  (define b (view-buffer view))
+                  (and b (timed-call (or who "an extension") item (format "replace kind ~a's click" name)
+                                     (lambda () (click b spec from to)) #f))))))
+(define (register-widget-kind!* name #:size size #:draw draw)
+  (define who (loading-extension-name))
+  (define item (format "widget kind ~a" name))
+  (define sz (guard who item (format "widget kind ~a's size" name) (lambda a (call-with-values (lambda () (apply size a)) list)) (list 0 0)))
+  (vk:register-widget-kind! name
+                            #:size (lambda a (apply values (apply sz a)))
+                            #:draw (guard who item (format "widget kind ~a's drawing" name) draw (void))))
+(define (register-style-source!* name dirty #:kinds [kinds #f])
+  (vk:register-style-source!
+   name
+   (if (procedure? dirty)
+       (guard (loading-extension-name) (format "style source ~a" name) (format "style source ~a" name) dirty 'all)
+       dirty)
+   #:kinds kinds))
+
+;; Engine fields and providers: made here, so the field object the extension reads with state-field-ref
+;; (rackmac/text-api) is the one in the state, already guarded and timed. R5 is extension time on a
+;; keystroke, so a field's update is timed for a transaction that changes the text or the selection (typing,
+;; an arrow key, a click); its init (a new tab, an extension loaded with the tab open) and an update for an
+;; effect alone (the structure's provider switched: a whole-note build, about 5 ms for Markdown's
+;; checkboxes on a 300 KB note) are guarded, not timed, as opening a file is not a keystroke.
+(define (guarded-call who item what thunk default)
+  (with-handlers ([exn:fail? (lambda (e)
+                               (report-extension-problem!
+                                'error who item (format "~a: its ~a failed and was skipped: ~a" who what (exn-message e)))
+                               default)])
+    (thunk)))
+(define engine-fields (make-weak-hasheq))
+(define engine-providers (make-weak-hasheq))
+(define (engine-field? v) (hash-ref engine-fields v #f))
+(define (engine-provider? v) (hash-ref engine-providers v #f))
+(define (make-engine-field name #:init init #:update update)
+  (define who (loading-extension-name))
+  (define item (format "engine field ~a" name))
+  (define f (t:state-field name
+                           #:init (if (procedure? init)
+                                      (lambda (s) (guarded-call (or who "an extension") item (format "field ~a's init" name)
+                                                                (lambda () (init s)) (void)))
+                                      init)
+                           #:update (lambda (v tr s)
+                                      ((if (or (t:transaction-doc-changed? tr) (t:transaction-selection tr)) timed-call guarded-call)
+                                       (or who "an extension") item (format "field ~a" name)
+                                       (lambda () (update v tr s)) v))))
+  (hash-set! engine-fields f #t)
+  f)
+(define (make-engine-provider name proc)
+  (define who (loading-extension-name))
+  (define p (t:decoration-provider
+             name
+             (lambda (s)
+               (define r (timed-call (or who "an extension") (format "engine provider ~a" name) (format "decoration provider ~a" name)
+                                     (lambda () (proc s)) t:empty-decoration-set))
+               (if (t:decoration-set? r) r t:empty-decoration-set))))
+  (hash-set! engine-providers p #t)
+  p)
+(define (register-engine-extension!* kind name parts #:priority [priority 100])
+  (define ps (if (list? parts) parts (list parts)))
+  (for ([p (in-list ps)])
+    (unless (or (engine-field? p) (engine-provider? p))
+      (raise-argument-error 'register-engine-extension!
+                            "an engine field (make-engine-field) or an engine provider (make-engine-provider), or a list of them"
+                            p)))
+  (ee:register-engine-extension! kind name ps #:priority priority))
+
+;; Command-click and hover in a decorated view, given the tab (region-action: timed, guarded). The
+;; remover takes the procedure that was added.
+(define added-handlers (make-weak-hasheq))   ; the extension's procedure -> the view's
+(define (add-view-command-click-handler!* f)
+  (define w (region-action (loading-extension-name) 'command-click f))
+  (hash-set! added-handlers f w)
+  (v:add-command-click! w))
+(define (remove-view-command-click-handler!* f)
+  (define w (hash-ref added-handlers f #f))
+  (when w (v:remove-command-click! w)))
+(define (add-view-hover-handler!* f)
+  (define w (region-action (loading-extension-name) 'hover f))
+  (hash-set! added-handlers f w)
+  (v:add-hover! w))
+(define (remove-view-hover-handler!* f)
+  (define w (hash-ref added-handlers f #f))
+  (when w (v:remove-hover! w)))
+
+;; A theme token's color now (ui/tokens.rkt), so drawing follows Appearance: read it while drawing.
+(define (theme-token role) (tk:token role))
