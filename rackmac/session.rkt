@@ -26,7 +26,10 @@
 ;; The Library folders as they are now (library/folders.rkt owns the setting; read by name so
 ;; this module does not depend on it).
 (define (current-library-folders)
-  (define v (with-handlers ([exn:fail? (lambda (e) '())]) (setting-ref 'library-folders)))
+  ;; asked first: with Library left out the setting does not exist, and setting-ref would log "unknown setting"
+  (define v (if (find-setting 'library-folders)
+                (with-handlers ([exn:fail? (lambda (e) '())]) (setting-ref 'library-folders))
+                '()))
   (if (and (list? v) (andmap string? v)) v '()))
 
 ;; ---- saving ---------------------------------------------------------------------------------
