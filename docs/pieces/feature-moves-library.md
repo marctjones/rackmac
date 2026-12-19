@@ -209,3 +209,20 @@ against its ratchet 140** (the two new core modules; F8-lines still passes, sinc
     `smoke-registry.rkt`; raising the ratchet is the lead's call).
 - **Live check:** Export as PDF and Word, and Import Word, in Rackmac.app. In the bundle smoke, the pandoc line is
   unchanged.
+
+## After Export
+
+- `11887a9`, `matters-test`: it compared the full list of loaded built-ins with `'("matters" "tags")`, so
+  Publishing's move broke it. My Publishing sweep did not include it. It now checks only its own two.
+- `f5517e7`, `library/api.rkt`'s own names are contracted at the door:
+  - `library-folder-paths`: `(-> (listof string?))`, the setting's contract.
+  - `selected-library-folder`: `(-> (or/c path-string? #f))`; the sidebar's target can be a path.
+  - `confirm-add-folder-first?`: `(parameter/c (-> any/c))`; a test that parameterizes through the door sets
+    New Note's own parameter.
+  - `sanitize-note-filename`: `(-> string? (or/c string? #f))`.
+  - `wiki-export-text`: `(->* (string? (or/c path-string? #f)) (#:index any/c) string?)`.
+  - `extension-api-test` checks the blame and the shared parameter.
+- **Templates' cut** waits on three things, and nothing is edited yet:
+  - The `templates.rkt` freeze. Its three Library names are already at the door.
+  - ENGINE-CUT commit 6, for `set-markdown-view!`.
+  - `insert-date.rkt`, which the core `annotation-panel.rkt` shares; this belongs to the comments cut.
