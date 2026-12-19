@@ -95,6 +95,16 @@
   (for ([e (in-list (scan-extensions (build-path root "rackmac" "ext")))])
     (check-not-false (member (cadr e) imported) (format "compile-deps imports ~a" (cadr e)))))
 
+(test-case "tests/builtins.rkt requires every built-in statically (rule 6's generated module)"
+  ;; read from its .zo, not required: this file calls the loader, and rule 6 forbids both in one file
+  (define code (parameterize ([read-accept-compiled #t])
+                 (call-with-input-file (build-path root "tests" "compiled" "builtins_rkt.zo") read)))
+  (define imported
+    (for*/list ([phase+mpis (in-list (module-compiled-imports code))] [mpi (in-list (cdr phase+mpis))])
+      (let-values ([(name base) (module-path-index-split mpi)]) name)))
+  (for ([e (in-list (scan-extensions (build-path root "rackmac" "ext")))])
+    (check-not-false (member (string-append "../rackmac/" (cadr e)) imported) (format "builtins.rkt requires ~a" (cadr e)))))
+
 (test-case "no built-in is declared or instantiated in the app's registry before the loader runs"
   ;; compile-deps is a submodule nothing instantiates: requiring the app must not make a first instance of a
   ;; built-in, or the loader's would be the second.

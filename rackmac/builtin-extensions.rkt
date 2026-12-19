@@ -8,7 +8,9 @@
 ;;   so the bundle can only load what was listed when it compiled);
 ;; - `(builtin-compile-deps)` (app.rkt) declares a submodule `compile-deps` that requires each built-in and is never
 ;;   instantiated, so `raco make` of the app compiles them too. Not in eval.rkt: api.rkt's closure reaches eval.rkt,
-;;   so a require of an extension there is a load cycle.
+;;   so a require of an extension there is a load cycle;
+;; - `(require-builtin-extensions "../rackmac/ext")` (tests/builtins.rkt, fast-path rule 6) requires every built-in
+;;   statically, by its path relative to the using file: a test that wants every built-in instantiated as plain modules.
 ;;
 ;; The order: essential ones first, then by priority (lower first), then by name. An extension declares either, if
 ;; at all, in a submodule of literals, read from its source text (never instantiated):
@@ -19,7 +21,7 @@
 ;; checkout. eval.rkt therefore also lists rackmac/ext/ at run time in a checkout (`scan-extensions`) and loads what
 ;; is on disk; Rackmac.app's build compiles afresh.
 (require (for-syntax racket/base) racket/runtime-path)
-(provide define-builtin-extensions builtin-compile-deps
+(provide define-builtin-extensions builtin-compile-deps require-builtin-extensions
          (struct-out builtin) scan-extensions extension-entry-name default-priority)
 
 (module scan racket/base
@@ -125,3 +127,15 @@
                      [require (datum->syntax stx 'require)]
                      [only-in (datum->syntax stx 'only-in)])
          #'(module compile-deps racket/base (require (only-in rel) ...))))]))
+
+(define-syntax (require-builtin-extensions stx)
+  (syntax-case stx ()
+    [(_ dir)
+     (let* ([src (syntax-source stx)]
+            [base (and (path? src) (let-values ([(d n x) (split-path src)]) d))]
+            [ext (and base (simplify-path (build-path base (syntax-e #'dir))))])
+       (unless ext (raise-syntax-error #f "used in a module that has no file" stx))
+       (with-syntax ([(rel ...) (for/list ([e (in-list (scan-extensions ext))])
+                                  (datum->syntax stx (string-append (syntax-e #'dir) "/" (substring (cadr e) 4))))]
+                     [require (datum->syntax stx 'require)])
+         #'(require rel ...)))]))
