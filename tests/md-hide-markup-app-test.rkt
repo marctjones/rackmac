@@ -9,7 +9,8 @@
          (only-in "../rackmac/buffer-api.rkt" buffer-selection buffer-substring buffer-length set-buffer-selection!)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file!)
          (only-in "../rackmac/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame show-find-bar! hide-find-bar! set-find-options!
+         (only-in "../rackmac/frame.rkt" make-main-frame)
+         (only-in "../rackmac/ui/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! replace-current! main-find-bar)
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          "../rackmac/lang-markdown-engine.rkt"

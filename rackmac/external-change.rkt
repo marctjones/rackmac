@@ -1,7 +1,8 @@
 #lang racket/base
 ;; A file changed, deleted or renamed behind an open document's back (#79, #80, #81, epic E3
-;; "Never lose work"). No GUI here: this module decides what happened and what is safe to do;
-;; ui/change-banner.rkt draws the answer and frame.rkt places it.
+;; "Never lose work"). This module decides what happened and what is safe to do; ui/change-banner.rkt
+;; draws the answer, which this module registers as a bar above the document (frame.rkt's bars) along
+;; with the tab label's "(deleted)"/"(renamed)" note (the window part, at the end).
 ;;
 ;; Each document with a file remembers the file's *stamp* -- modify time (nanoseconds), size
 ;; and identity (device + inode) -- from the moment it was opened, reloaded or saved. When the
@@ -21,13 +22,16 @@
 ;; Our own saves and reloads restamp the document (hooks 'after-save, 'after-reload and
 ;; 'after-open-file), so they never look like an outside change.
 (require racket/class racket/file racket/list racket/path
-         "hook.rkt" "editor.rkt" "recovery.rkt")
+         "hook.rkt" "editor.rkt" "recovery.rkt"
+         (only-in "command.rkt" run-command/safe call-outside-command)
+         (only-in "frame.rkt" register-bar! main-bar set-bar-shown! register-tab-note! refresh-tabs! focus-editor!)
+         "ui/change-banner.rkt")
 (provide (struct-out stamp) file-stamp buffer-stamp
          (struct-out pending)
          buffer-pending buffer-disk-note banner-message banner-actions
          check-buffer! check-all-buffers!
          reload-from-disk! keep-mine! follow-rename! forget-pending!
-         enable-external-change-detection!)
+         enable-external-change-detection! main-change-banner)
 
 ;; mtime in nanoseconds (the seconds-only clock would miss two writes in one second), size, and
 ;; identity = (device . inode).
@@ -194,3 +198,37 @@
   (add-hook! 'window-activated check-all-buffers!)
   (add-hook! 'current-buffer-changed on-tab-switched)
   (add-hook! 'before-close-buffer on-before-close))
+
+;; ---- the window part: the banner and the tab label's note ------------------------------------
+;; #80: the row above the document that says the current document's file changed, was deleted or
+;; renamed. One per window, shown while the current tab has a question pending.
+
+(define (main-change-banner) (main-bar 'file-change))
+
+(define (refresh-change-banner!)
+  (define banner (main-change-banner))
+  (when banner
+    (define b (current-buffer))
+    (set-bar-shown! 'file-change (and (not (placeholder-buffer? b)) (send banner show-for! b)))
+    (refresh-tabs!)))
+
+;; What each button does; Compare and the two Save buttons are ordinary commands.
+(define (change-banner-action! b act)
+  (case act
+    [(reload) (reload-from-disk! b)]
+    [(keep-mine) (keep-mine! b)]
+    [(follow-rename) (follow-rename! b)]
+    [(compare) (run-command/safe 'compare-with-disk)]
+    [(save) (run-command/safe 'save)]
+    [(save-as) (run-command/safe 'save-as)])
+  (refresh-change-banner!)
+  (focus-editor!))
+
+(register-bar! 'file-change
+               (lambda (parent)
+                 (new change-banner% [parent parent] [message-of banner-message] [actions-of banner-actions]
+                      [on-action change-banner-action!]))
+               #:where 'above #:refresh refresh-change-banner!)
+(register-tab-note! buffer-disk-note)
+(add-hook! 'external-change-changed
+           (lambda (b) (call-outside-command (lambda () (refresh-change-banner!)))))

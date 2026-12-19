@@ -19,7 +19,7 @@
          "timing.rkt"
          "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/context-defaults.rkt"
-         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
+         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/settings.rkt"
          "../rackmac/library/recents.rkt" "../rackmac/library/open-recent.rkt"
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"

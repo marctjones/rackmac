@@ -18,7 +18,7 @@
 ;; row does (move the caret there).
 (require racket/class racket/gui/base racket/list racket/string
          "tokens.rkt" "layout.rkt"
-         (only-in "sidebar.rkt" row-font row-text-color marker-width text-width line-height
+         (only-in "bench-list.rkt" row-font row-text-color marker-width text-width line-height
                   truncate-to wrap-to double-click-ms wheel-step focus-ring! find-next-row)
          "../projection.rkt" (except-in "gfx.rkt" text-width))
 (provide (struct-out outline-row) heading-row empty-outline-row

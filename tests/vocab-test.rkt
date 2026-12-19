@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/mode.rkt"
+         "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/tools-menu.rkt"
          "../rackmac/md-view-commands.rkt" "../rackmac/pdf-export.rkt" "../rackmac/spell.rkt"
@@ -35,10 +35,10 @@
     delete-word-forward describe-command describe-key doc-end doc-start duplicate-line run-document
     go-to-tab-1 go-to-tab-2 go-to-tab-3 go-to-tab-4 go-to-tab-5 go-to-tab-6 go-to-tab-7 go-to-tab-8 go-to-tab-9
     print-document reopen-closed-tab reveal-in-file-manager toggle-full-screen reload-from-disk save-all toggle-toolbar
-    run-selection find find-next find-previous goto-line indent-lines indent-or-insert line-end
+    run-selection goto-line indent-lines indent-or-insert line-end
     line-start list-extensions list-keybindings move-line-down move-line-up new-document
     newline-and-indent next-tab open-file customize-with-code outdent-lines page-down page-up paste
-    previous-tab quick-open quit redo reload-init replace save save-as select-all select-line
+    previous-tab quick-open quit redo reload-init save save-as select-all select-line
     set-line-endings set-language show-cheat-sheet show-encoding show-activity-log
     toggle-comment toggle-theme toggle-word-wrap undo word-left word-right zoom-in zoom-out zoom-reset
     show-command-definition))
@@ -79,7 +79,8 @@
     grid-insert-row-above grid-insert-row-below grid-delete-rows grid-move-rows-up grid-move-rows-down   ; the Table menu
     grid-insert-column-left grid-insert-column-right grid-delete-columns grid-move-column-left
     grid-move-column-right grid-sort-ascending grid-sort-descending grid-first-row-is-header grid-clear-contents
-    open-as-document))                                                            ; lists as text
+    open-as-document                                                              ; lists as text
+    find replace find-next find-previous))                                        ; Find, with its bar (ui/find-bar.rkt)
 
 (test-case "feature command names are stable, with help and aliases"
   (dynamic-require library-sidebar #f)

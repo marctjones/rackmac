@@ -9,8 +9,8 @@
 ;; parameterization, and walks the forms: nothing is expanded, so it is fast and needs no compiled code.
 ;;
 ;; What it cannot see, so the list is honest about what it counts:
-;; - a prompt reached through another module's function or parameter (`commands.rkt`'s Find in the
-;;   list is seen, because its prompt parameter is in the same file; a helper in another module is not);
+;; - a prompt reached through another module's function or parameter (Find in a list, in
+;;   ui/find-bar.rkt, is seen, because its prompt parameter is in the same file; a helper in another module is not);
 ;; - a local definition inside a body that shadows a top-level name;
 ;; - palette-pick and cheat-sheet-pick (they are the palette), message boxes and the Save panel.
 ;;
@@ -28,9 +28,10 @@
   '(;; batch 2: these five are in commands.rkt, which WRAP edited; batch 2 converts them after it
     ("rackmac/commands.rkt" quick-open)
     ("rackmac/commands.rkt" set-line-endings)
-    ("rackmac/commands.rkt" find)
     ("rackmac/commands.rkt" goto-line)
     ("rackmac/commands.rkt" set-language)
+    ;; batch 2: Find's list half (moved from commands.rkt with the find bar, SHELL-CUT)
+    ("rackmac/ui/find-bar.rkt" find)
     ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open
     ("rackmac/library/folders.rkt" quick-open)
     ;; stays: the body reads the sidebar's target after asking, and a refresh while the palette is up (the

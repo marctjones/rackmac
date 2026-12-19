@@ -8,6 +8,7 @@
          "../rackmac/ui/controls/main.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/picker.rkt"
          "../rackmac/record-actions.rkt" "../rackmac/commands.rkt" "../rackmac/ui/palette.rkt"
+         "../rackmac/note-source.rkt" "../rackmac/owner.rkt"
          (prefix-in api: (only-in "../rackmac/api.rkt" ask-choice)))
 
 ;; ---- the commands under test -------------------------------------------------------------------
@@ -330,6 +331,23 @@
      (set! label (send (tf-of d) get-label))
      (send d on-subwindow-char (tf-of d) (key 'escape))))
   (check-equal? label "Note:")
+  (check-equal? (ran!) '()))
+
+(test-case "a note stage lists the registered note sources' notes, and a source goes when its extension unloads"
+  (define ext (make-extension "notes"))
+  (parameterize ([current-extension ext])
+    (register-note-source! (lambda () (list (cons "/tmp/zq/Quokka Brief.md" "Quokka Brief")))))
+  (define (listed)
+    (define text #f)
+    (run-dialog
+     (lambda () (run-command 'args-note))
+     (lambda (d)
+       (set! text (send (lb-of d) projection-text))
+       (send d on-subwindow-char (tf-of d) (key 'escape))))
+    text)
+  (check-regexp-match #rx"Quokka Brief" (listed))
+  (unload-extension! ext)
+  (check-false (regexp-match? #rx"Quokka Brief" (listed)))
   (check-equal? (ran!) '()))
 
 (test-case "a stage outside the dialog (the Open panel): the dialog hides, then comes back for the next"

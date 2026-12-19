@@ -1,5 +1,6 @@
 #lang racket/base
-;; The main window: tab bar, the current document's view, find/replace bar and status bar, plus the
+;; The main window: tab bar, the current document's view, the bars features register above and below
+;; it (register-bar!: Find's, the file-change banner) and the status bar, plus the
 ;; menu bar generated from command metadata. Key handling lives in input.rkt; menus deliberately
 ;; carry no shortcuts of their own, so a key never fires twice. Every tab's document has a view of its
 ;; own (document-view.rkt), shown in the tab panel; the view handles its own keys and menus reach it
@@ -7,18 +8,19 @@
 (require racket/class racket/gui/base racket/list racket/string
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
-         "external-change.rkt" "ui/change-banner.rkt"
-         "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt" "ui/find-bar.rkt")
-(provide make-main-frame set-file-drop-handler! show-find-bar! hide-find-bar!
-         find! replace-current! replace-all! focus-editor! main-frame main-canvas main-tabs
-         set-find-options! main-find-bar tab-strip-style editor-menu-popper set-editor-menu-popper!
+         "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt")
+(provide make-main-frame set-file-drop-handler!
+         focus-editor! main-frame main-canvas main-tabs
+         tab-strip-style editor-menu-popper set-editor-menu-popper!
+         register-bar! unregister-bar! main-bar bar-shown? set-bar-shown! registered-bars
+         register-tab-note! refresh-tabs!
          main-toolbar toolbar-shown? set-toolbar-shown! main-status-bar
          menu-for-title menu-item-for refresh-menu-enabled! tab-context-menu-groups
          register-submenu! register-menu-group-scope! register-menu-scope!
          register-start-screen! main-start-panel start-screen-shown? show-start-screen!
          register-sidebar! main-sidebar main-body sidebar-shown? set-sidebar-shown!
          register-right-slot! main-right-slot right-slot-shown? set-right-slot-shown!
-         main-document-view main-change-banner
+         main-document-view
          split-view! close-pane! main-panes set-drop-pointer! select-main-frame! close-main-frame!)
 
 (define frame #f)
@@ -30,15 +32,14 @@
 
 ;; The window's rows, top to bottom. Every show/hide goes through here.
 (define show-toolbar? #t)
-(define show-find? #f)
 (define (toolbar-shown?) show-toolbar?)
 (define (set-toolbar-shown! on?) (set! show-toolbar? (and on? #t)) (layout-rows!))
 (define (layout-rows!)
   (send frame change-children
         (lambda (cs) (append (if show-toolbar? (list toolbar) '())
-                             (if (and change-banner show-change-banner?) (list change-banner) '())
+                             (shown-bars 'above)
                              (list body)
-                             (if show-find? (list find-bar) '()) (list status-bar))))
+                             (shown-bars 'below) (list status-bar))))
   ;; #273: the middle row is `body`, a horizontal panel: the Library sidebar (when there is one
   ;; and it is shown) beside the document area (the tabs, or the start screen).
   (send body change-children
@@ -79,35 +80,74 @@
   (set! show-right-slot? (and on? #t))
   (when frame (layout-rows!)))
 (define menu-bar #f)
-;; #80: the row that says the current document's file changed, was deleted or renamed.
-(define change-banner #f)
-(define (main-change-banner) change-banner)
-(define show-change-banner? #f)
-(define (refresh-change-banner!)
-  (when (and frame change-banner)
-    (define b (current-buffer))
-    (define on? (and (not (placeholder-buffer? b)) (send change-banner show-for! b)))
-    (unless (eq? on? show-change-banner?)
-      (set! show-change-banner? on?)
-      (layout-rows!))
-    (refresh-tabs!)))
-;; What each button does; Compare and the two Save buttons are ordinary commands.
-(define (change-banner-action! b act)
-  (case act
-    [(reload) (reload-from-disk! b)]
-    [(keep-mine) (keep-mine! b)]
-    [(follow-rename) (follow-rename! b)]
-    [(compare) (run-command/safe 'compare-with-disk)]
-    [(save) (run-command/safe 'save)]
-    [(save-as) (run-command/safe 'save-as)])
-  (refresh-change-banner!)
-  (focus-editor!))
+
+;; ---- bars: rows above and below the document (fast path, §2 rule 8) -------------------------
+;; A list, not a single slot: Find's bar (below), the file-change banner (above) and later Word's
+;; banner each register one. `builder` makes the bar's panel in a window (parent: the frame) and is
+;; run once per window, as the sidebar's is; a bar registered when windows exist is built into each.
+;; The bar starts hidden; its owner shows it with set-bar-shown!. `refresh`, when given, runs as the
+;; tab or the window changes (the banner says what is true of the tab now). Registered while an
+;; extension loads, a bar goes when it unloads (owner.rkt).
+(struct bar-spec (key builder where order refresh))
+(define bar-specs '())                 ; ordered by `order`, then by when registered
+(define bars (make-hasheq))            ; this window's: key -> panel
+(define shown (make-hasheq))           ; this window's: key -> #t while shown
+(define (registered-bars) (map bar-spec-key bar-specs))
+(define (register-bar! key builder #:where [where 'above] #:order [order 50] #:refresh [refresh #f])
+  (unless (memq where '(above below)) (raise-argument-error 'register-bar! "(or/c 'above 'below)" where))
+  (unregister-bar! key)
+  (define spec (bar-spec key builder where order refresh))
+  (set! bar-specs (sort (append bar-specs (list spec)) < #:key bar-spec-order))
+  (for ([w (in-list (window-bars))]) (build-bar! (car w) (cdr w) spec))
+  (when frame (layout-rows!))
+  (register-undo! 'bar (lambda () (unregister-bar! key))))
+(define (unregister-bar! key)
+  (when (findf (lambda (s) (eq? (bar-spec-key s) key)) bar-specs)
+    (set! bar-specs (filter (lambda (s) (not (eq? (bar-spec-key s) key))) bar-specs))
+    (for ([w (in-list (window-bars))])
+      (define p (hash-ref (cdr w) key #f))
+      (when p
+        (hash-remove! (cdr w) key)
+        (send (car w) change-children (lambda (cs) (remq p cs)))))
+    (hash-remove! shown key)
+    (for ([w (in-list (other-windows))]) (hash-remove! (hash-ref w 'shown) key))
+    (when frame (layout-rows!))))
+;; Every open window's frame and bar table, the current one's first.
+(define (window-bars)
+  (append (if frame (list (cons frame bars)) '())
+          (for/list ([w (in-list (other-windows))]) (cons (hash-ref w 'frame) (hash-ref w 'bars)))))
+(define (build-bar! fr tbl spec)
+  (define p ((bar-spec-builder spec) fr))
+  (hash-set! tbl (bar-spec-key spec) p)
+  (send fr change-children (lambda (cs) (remq p cs))))   ; hidden until its owner shows it
+(define (main-bar key) (hash-ref bars key #f))
+(define (bar-shown? key) (and (main-bar key) (hash-ref shown key #f)))
+(define (set-bar-shown! key on?)
+  (define on (and on? (main-bar key) #t))
+  (unless (eq? on (hash-ref shown key #f))
+    (if on (hash-set! shown key #t) (hash-remove! shown key))
+    (when frame (layout-rows!))))
+(define (shown-bars where)
+  (for*/list ([s (in-list bar-specs)]
+              #:when (eq? (bar-spec-where s) where)
+              [p (in-value (hash-ref bars (bar-spec-key s) #f))]
+              #:when (and p (hash-ref shown (bar-spec-key s) #f)))
+    p))
+(define (refresh-bars!)
+  (for ([s (in-list bar-specs)] #:when (bar-spec-refresh s)) ((bar-spec-refresh s))))
+
+;; ---- what a tab's label adds after the name ------------------------------------------------
+;; Each note function takes a buffer and returns a word or #f; the first word wins ("deleted",
+;; "renamed": external-change.rkt's, #81). Undone when the extension that added it unloads.
+(define tab-notes '())
+(define (register-tab-note! f)
+  (set! tab-notes (append tab-notes (list f)))
+  (register-undo! 'tab-note (lambda () (set! tab-notes (remq f tab-notes)) (refresh-tabs!))))
+
 (define tabs #f)
 (define canvas #f)
 (define status-bar #f)
 (define (main-status-bar) status-bar)
-(define find-bar #f)
-(define (main-find-bar) find-bar)
 (define tab-buffers '())
 (define syncing? #f)
 
@@ -314,15 +354,12 @@
                      [read-only-getter document-read-only?]))
   ;; Browser-style document tabs: close boxes, drag to reorder, and a "+" button, drawn the
   ;; same way on macOS and Windows ('flat-portable).
-  (set! change-banner (new change-banner% [parent frame] [on-action change-banner-action!]))
-  (send frame change-children (lambda (cs) (remq change-banner cs)))   ; hidden until a file changes
   (set! body (new horizontal-panel% [parent frame] [spacing 0] [border 0]))
   (set! tabs (new document-tabs% [parent body] [choices '("untitled")]
                   [style tab-strip-style]
                   [callback (lambda (tp e) (unless syncing? (send tp select-tab! (send tp get-selection))))]))
   (set! canvas (new blank-canvas% [parent tabs]))
-  (set! find-bar (new find-bar% [parent frame] [on-close (lambda () (hide-find-bar!))]))
-  (send frame change-children (lambda (cs) (remq find-bar cs)))   ; hidden until Find
+  (for ([s (in-list bar-specs)]) (build-bar! frame bars s))
   (set! start-panel (if start-screen-builder (start-screen-builder body)
                         (new trivial-start-panel% [parent body])))     ; no start-screen module loaded
   (when sidebar-builder
@@ -347,8 +384,7 @@
                (lambda (b)
                  (when (and (send b is-shown?) (not (placeholder-buffer? b))) (set! forced-start-screen? #f))
                  (recompute-start-screen!)))
-    (add-chrome-hook! 'external-change-changed (lambda (b) (refresh-change-banner!)))
-    (add-chrome-hook! 'current-buffer-changed (lambda (b) (refresh-change-banner!)))
+    (add-chrome-hook! 'current-buffer-changed (lambda (b) (refresh-bars!)))
     (add-chrome-hook! 'buffer-modified-changed (lambda (b) (refresh-tabs!) (send status-bar refresh)))
     (add-chrome-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
     (add-chrome-hook! 'status-changed (lambda () (send status-bar refresh)))
@@ -514,8 +550,8 @@
   (begin (define (save! w) (hash-set! w 'id id) ...)
          (define (load! w) (set! id (hash-ref w 'id)) ...)))
 (define-window-state save-window! load-window!
-  frame menu-bar toolbar show-toolbar? show-find? body sidebar show-sidebar? right-slot show-right-slot?
-  change-banner show-change-banner? tabs canvas status-bar find-bar tab-buffers start-panel
+  frame menu-bar toolbar show-toolbar? body sidebar show-sidebar? right-slot show-right-slot?
+  bars shown tabs canvas status-bar tab-buffers start-panel
   show-start-screen? forced-start-screen? views shown-view splits built-shape menu-items menu-objects)
 (define windows '())          ; the open windows' records, the current one first
 (define current-window #f)
@@ -533,7 +569,7 @@
   (when current-window (save-window! current-window))
   (set! views (make-hasheq)) (set! splits (make-hasheq)) (set! shown-view #f)
   (set! menu-items (make-hasheq)) (set! menu-objects (make-hash)) (set! built-shape #f)
-  (set! tab-buffers '()) (set! show-change-banner? #f) (set! show-find? #f)
+  (set! tab-buffers '()) (set! bars (make-hasheq)) (set! shown (make-hasheq))
   (set! show-start-screen? #f) (set! forced-start-screen? #f)
   (set! sidebar #f) (set! show-sidebar? #f) (set! right-slot #f) (set! show-right-slot? #f))
 (define (end-window!)
@@ -556,7 +592,7 @@
   (set-ui-parent! frame)
   (refresh-tabs!)
   (show-buffer! (current-buffer))
-  (refresh-change-banner!)
+  (refresh-bars!)
   (recompute-start-screen!)
   (send toolbar ensure-mode!)
   (send status-bar refresh)
@@ -656,7 +692,7 @@
   (close-pane!))
 
 (define (tab-label b)
-  (define note (buffer-disk-note b))   ; "deleted"/"renamed": the file is not where it was (#81)
+  (define note (for/or ([f (in-list tab-notes)]) (f b)))   ; "deleted"/"renamed" (#81): register-tab-note!
   (string-append (if (send b is-modified?) "• " "") (send b get-name) (if note (format " (~a)" note) "")))
 
 (define (refresh-tabs!)
@@ -804,28 +840,3 @@
              (when (submenu-spec-eager? r) (populate-submenu! sm r))   ; see register-submenu!
              (hash-set! menu-objects (submenu-spec-title r) sm)])
           group)))))
-
-;; ---- find / replace bar ----------------------------------------------------------
-;; The widget and its matching logic live in ui/find-bar.rkt and the pure search.rkt (moved
-;; out per docs/UI-DESIGN.md section 5.2); these delegate so callers (commands.rkt, tests)
-;; keep using the same names.
-
-(define (show-find-bar! [replace? #f])
-  (send find-bar show! replace?)
-  (set! show-find? #t)
-  (layout-rows!))
-
-(define (hide-find-bar!)
-  (when find-bar (send find-bar hide!))   ; clears the highlight-all wash (#109)
-  (set! show-find? #f)
-  (layout-rows!)
-  (run-hook 'focus-editor))
-
-(define (find! dir #:from-start? [from-start? #f]) (send find-bar find! dir #:from-start? from-start?))
-(define (replace-current!) (send find-bar replace-current!))
-(define (replace-all!) (send find-bar replace-all!))
-
-;; Set what the find bar searches for without the UI (tests, and recorded actions later).
-(define (set-find-options! query #:replace [replacement #f] #:match-case? [case? #f]
-                            #:whole-word? [word? #f] #:regex? [regex? #f] #:in-selection? [in-selection? #f])
-  (send find-bar set-options! query replacement case? word? regex? in-selection?))
