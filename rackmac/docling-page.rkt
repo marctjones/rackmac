@@ -34,6 +34,7 @@
                   fx fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline)
          "docling/model.rkt"
          (only-in "hook.rkt" add-hook!)
+         (only-in "text-engine/live-docs.rkt" each-live-doc!)
          (only-in "doc-style.rkt" document-style document-style-size space-before-lines
                   doc-style-size doc-style-italic? doc-style-fg))
 (provide (struct-out hd) (struct-out dl-head) (struct-out dl-join) (struct-out dl-break) (struct-out dl-float)
@@ -153,7 +154,7 @@
 
 ;; The roles folded, as the text% view's style-for did: Markdown's roles through md-engine-styles.rkt's
 ;; fold, then this view's own (the style sheet's sizes, slants and inks; dim; underline; the scripts,
-;; drawn smaller on the baseline for now).
+;; drawn smaller, and raised or lowered by roles-style).
 (define (roles->fx roles)
   (define f0 (for/fold ([f plain-fx]) ([r (in-list roles)] #:when (memq r md-roles)) (apply-role f r)))
   (define sheet (for/list ([r (in-list roles)] #:when (assq r own-sheet-roles)) (document-style (cdr (assq r own-sheet-roles)))))
@@ -168,8 +169,16 @@
   (fx size (fx-bold? f0) italic? (fx-face f0) fg (fx-bg f0) underline))
 
 (define fx-cache (make-hash))
-;; the style sheet changed (doc-style.rkt's set-document-style!): roles fold again
-(add-hook! 'document-styles-changed (lambda () (hash-clear! fx-cache)))
+;; the style sheet changed (doc-style.rkt's set-document-style!): roles fold again, and every open page
+;; derives its decorations again (#579), as an open note is restyled (md-engine-styles.rkt). Not an
+;; edit: no text changes, no undo step. One hook, in this order, since same-priority hooks run newest first.
+(add-hook! 'document-styles-changed
+           (lambda _
+             (hash-clear! fx-cache)
+             (each-live-doc!
+              (lambda (s dispatch!)
+                (when (state-has-page? s)
+                  (dispatch! (make-transaction s #:effects (list (effect page-effect (list 'restyle))))))))))
 ;; mark-from: where a mark style (underline, strike, a wash) starts, when not at `from`: a run's join
 ;; (the space before it) takes the run's text style but is not underlined, as Word draws it.
 (define (role-marks from to roles #:mark-from [mark-from from])
@@ -177,12 +186,20 @@
     [(>= from to) '()]
     [else
      (define f (hash-ref! fx-cache roles (lambda () (roles->fx roles))))
-     (define ts (fx->text-style f))
+     (define ts (roles-style roles f))
      (define ms (fx->mark-style f))
      (append (if ts (list (decoration-mark from to ts)) '())
              (if (and ms (< mark-from to)) (list (decoration-mark mark-from to ms)) '()))]))
 (define (roles-text-style roles)
-  (fx->text-style (hash-ref! fx-cache roles (lambda () (roles->fx roles)))))
+  (roles-style roles (hash-ref! fx-cache roles (lambda () (roles->fx roles)))))
+;; The text-style of folded roles: the fx's, raised or lowered off the baseline for a superscript or a
+;; subscript (#578), as a word processor draws them.
+(define (roles-style roles f)
+  (define ts (fx->text-style f))
+  (define shift (cond [(memq 'docling-super roles) super-shift] [(memq 'docling-sub roles) sub-shift] [else #f]))
+  (if (and ts shift)
+      (shifted-style (text-style-size ts) (text-style-bold? ts) (text-style-italic? ts) (text-style-face ts) (text-style-color ts) shift)
+      ts))
 
 ;; ---- spacing (docs/DOCLING-MODE-DESIGN.md §11.2, decision R6) ----------------------------------------
 
@@ -303,6 +320,7 @@
 ;; (list 'add units)          units added after the edit (the page's own edits: the rendering of the
 ;;                            paragraphs a command replaced, a join swapped for a run that changed)
 ;; (list 'opts opts)          Structure on or off, Check Conversion's marks: no text changes
+;; (list 'restyle)            the style sheet changed: every line's decorations derived again, the units kept
 (define page-effect (effect-type 'docling-page))
 
 (define (units->set us)
@@ -361,6 +379,8 @@
        (define units (units->set (cadr reset)))
        (values units (derive-all t units new-opts))]
       [moved (values moved (derive-all t moved new-opts))]
+      [(for/or ([e (in-list effs)]) (eq? (car e) 'restyle))
+       (values (pg-units v) (derive-all t (pg-units v) new-opts))]
       [(and (changes-empty? c) (null? effs)) (values (pg-units v) (pg-deco v))]
       [(not (equal? new-opts (pg-opts v)))
        (define units (for/fold ([u (if (changes-empty? c) (pg-units v) (decoration-set-map (pg-units v) c))])
