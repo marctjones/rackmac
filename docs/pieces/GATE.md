@@ -115,8 +115,13 @@ built-in in its registry.
 | this branch (`fb3022f`) | clipboard-history, text-tools, matters, tags | **142 ms** | 110–165 |
 | `main` `dd5da95` | matters, tags | 1922 ms | 1788–2238 |
 
-`main`'s 1.9 s is the second instance: each batch namespace instantiated its own copy of the core. Rule 2 removes
-that. On this branch, 7 runs each: all four built-ins 120 ms, `RACKMAC_BUILTINS=none` 80 ms, without text-tools 99 ms,
+Read both ways, since the owner's budget is "50 ms in all":
+- In absolute terms the loader costs 142 ms here, which is over the budget. Even `none` costs 80 ms. These runs were
+  at load about 100; an idle machine will be lower.
+- As a delta, this branch is about 1.8 s faster than `main`. The cause of `main`'s 1.9 s was not profiled. Likely it is
+  the second instance, each batch namespace instantiating its own copy of the core, which rule 2 removes. The `main`
+  tree was compiled with `raco make main.rkt` only, though, so in-memory compiles of modules that only the built-ins
+  reach cannot be ruled out. On this branch, 7 runs each: all four built-ins 120 ms, `RACKMAC_BUILTINS=none` 80 ms, without text-tools 99 ms,
 without clipboard-history 117, without matters 109, without tags 114. **The fixed 80 ms is the budget's problem**, not
 the extensions. The profile puts it in `make-editor-namespace` (`eval.rkt`), first call in the process. About 43 ms is
 the first instantiation of `api.rkt` (26 ms), `markdown-api`, `services-api` and `text-api` (5–6 ms each), which the
@@ -262,7 +267,9 @@ The hand commits:
   - the recorder is cleared on unload;
   - it compiles `tests/builtins.rkt` before reading its `.zo`, which move-feature deletes and nothing requires.
 
-F5 and F6 hold for both, with no exceptions. Checkout smoke and bundle smoke are ok with all built-ins.
+The named sweep at the tip covers 37 files: part 1's, the moved features' tests, and every test that loads
+built-ins. 35 pass, with no LOG. The two failures are µs timing budgets under load: `command-context` (1.4 µs against
+1) passed on its own at load ~120, and `repeat` is the A/B below. F5 and F6 hold for both moves, with no exceptions. Checkout smoke and bundle smoke are ok with all built-ins.
 `-clipboard-history` and `none` were also checked in the checkout. `repeat-test`'s 1 µs recorder budget fails under
 load on both sides of the move: an A/B with the cut commit, same load, gave 1.28/2.55/2.05 µs before and
 1.37/2.91/2.41 after.
