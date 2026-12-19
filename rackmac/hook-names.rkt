@@ -53,6 +53,7 @@
     (focus-editor () #f "the keyboard should go back to the document")
     (keyboard-focus-changed () #f "a list or the document took the keyboard")
     (markdown-view-changed (buffer) #f "a note switched between the Formatted and Source views")
+    (note-view-changed (buffer) #f "a tab's view switched (Formatted or Source): text-engine/note-view.rkt")
     (recording-changed () #f "Record Actions started or stopped")
     (reveal-range (document start end) #f "a range should be shown (a fold around it opened)")
     (status-changed () #f "the status bar should redraw")

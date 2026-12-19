@@ -353,7 +353,7 @@
     (add-chrome-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
     (add-chrome-hook! 'status-changed (lambda () (send status-bar refresh)))
     (add-chrome-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
-    (add-chrome-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
+    (add-chrome-hook! 'note-view-changed (lambda (b) (send status-bar refresh)))   ; #269
     (add-chrome-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
     ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
     ;; 'text-changed but not 'status-changed; the word count still needs a repaint.
@@ -370,7 +370,7 @@
     ;; to the front checks too, in case a file changed under it. Focus moving into a list changes no
     ;; shape (Save, Copy and Find are re-asked at the next open), so it has no hook.
     (add-chrome-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
-    (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (for ([h '(after-command note-view-changed read-only-changed window-activated)])
       (add-chrome-hook! h (lambda _ (refresh-menu-shape!))))
     (add-chrome-hook! 'focus-editor focus-editor!)
     ;; every window's, the ones in the background too
@@ -386,13 +386,13 @@
     ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
     ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
     ;; buttons are re-asked when the keyboard moves between the document and a list.
-    (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (for ([h '(after-command note-view-changed read-only-changed window-activated)])
       (add-chrome-hook! h (lambda _ (send toolbar ensure-mode!))))
     (add-chrome-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
     (add-chrome-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
     (add-chrome-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
     (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
-              read-only-changed markdown-view-changed window-activated)])
+              read-only-changed note-view-changed window-activated)])
       (add-chrome-hook! h (lambda _ (send toolbar refresh-enabled!)))))
 
   (send toolbar rebuild!)

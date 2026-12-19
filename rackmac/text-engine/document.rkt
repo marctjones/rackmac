@@ -741,7 +741,10 @@
         (doc-dispatch! sd (make-transaction s #:selection sel
                                             #:effects (if switch? (list (effect md-view-effect mode)) '())))
         ;; the tab's record of the view (md-view.rkt: the status segment, View's checkmark) follows
-        (when switch? (send tab local-set! 'markdown-view mode) (run-hook 'markdown-view-changed tab))))
+        (when switch?
+          (send tab local-set! 'markdown-view mode)
+          (run-hook 'markdown-view-changed tab)     ; Markdown's own listeners (headings.rkt)
+          (run-hook 'note-view-changed tab))))      ; the core's (frame.rkt)
     (define (view-mode-of s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-md-view s)))
     (define (deactivate-view! v s)
       (define mode (view-mode-of s))
