@@ -6,9 +6,14 @@
 ;; and the two open questions of §3.4 are probed against it; without it they are skipped, once, in words.
 (require rackunit racket/list racket/file racket/string racket/system racket/port racket/runtime-path
          "../rackmac/docling/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
-         "../rackmac/table/docling.rkt" "docling-oracle.rkt")
+         "../rackmac/table/docling.rkt" "docling-oracle.rkt"
+         (only-in "../rackmac/table/formats.rkt" find-format table-format-name)
+         "../rackmac/owner.rkt")
 
 (define-runtime-path fixtures "data/docling")
+(define-runtime-path docling-table-module "../rackmac/table/docling.rkt")
+(define-runtime-path formats-module "../rackmac/table/formats.rkt")
+(define-runtime-path owner-module "../rackmac/owner.rkt")
 (define (fixture name) (file->string (build-path fixtures name)))
 (define small (fixture "tablecell.docx.json"))   ; 3 x 3, no spans
 (define wide (fixture "2305.03393v1-pg9.json"))  ; 6 x 8, six spanning cells, bboxes, a caption
@@ -38,6 +43,27 @@
 (define (reread text) (read-docling-table (string->jdoc text) 0))
 
 ;; ---- reading --------------------------------------------------------------------------------------
+
+;; ---- the format registry --------------------------------------------------------------------------
+
+(test-case "Docling's format joins table/formats.rkt's registry when this module is required"
+  (check-equal? (table-format-name (find-format 'docling)) "Docling document"))
+
+;; As an extension loads it: a fresh instance of this module and of the registry, owner.rkt shared (it holds
+;; `current-extension`), the extension current. Its unload takes the format out; the built-ins stay.
+(test-case "loaded by an extension, Docling's format leaves when the extension unloads"
+  (define here (current-namespace))
+  (define ns (make-base-namespace))
+  (namespace-attach-module here owner-module ns)
+  (define e (make-extension 'docling-probe))
+  (define (keys)
+    (parameterize ([current-namespace ns])
+      (map (dynamic-require formats-module 'table-format-key) ((dynamic-require formats-module 'registered-formats)))))
+  (parameterize ([current-namespace ns] [current-extension e]) (dynamic-require docling-table-module #f))
+  (check-equal? (keys) '(csv tsv semicolon markdown docling))
+  (unload-extension! e)
+  (check-equal? (keys) '(csv tsv semicolon markdown))
+  (check-equal? (table-format-name (find-format 'docling)) "Docling document"))
 
 (test-case "the 3 x 3 table: texts, a header row, no merges, the original cell objects kept"
   (define t (read-docling-table (string->jdoc small) 0))

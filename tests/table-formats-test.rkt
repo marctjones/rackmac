@@ -4,7 +4,8 @@
 ;; Export does not; the slices the writer reports make the next save of untouched rows verbatim.
 (require rackunit racket/list racket/file racket/string racket/runtime-path
          "../rackmac/docling/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
-         "../rackmac/table/delimited.rkt" "../rackmac/table/docling.rkt" "../rackmac/table/formats.rkt")
+         "../rackmac/table/delimited.rkt" "../rackmac/table/docling.rkt" "../rackmac/table/formats.rkt"
+         "../rackmac/owner.rkt")
 
 (define-runtime-path fixtures "data/docling")
 (define-runtime-path tabular "data/tabular")
@@ -16,7 +17,8 @@
 ;; ---- the registry ---------------------------------------------------------------------------------
 
 (test-case "the registered formats, found by key and by file name"
-  (check-equal? (map table-format-key registered-formats) '(csv tsv semicolon markdown docling))
+  ;; The four built-ins, then Docling's, which table/docling.rkt registers when it is required.
+  (check-equal? (map table-format-key (registered-formats)) '(csv tsv semicolon markdown docling))
   (check-eq? (table-format-key (format-for-path "matters.CSV")) 'csv)
   (check-eq? (table-format-key (format-for-path "/a/b/matters.tsv")) 'tsv)
   (check-eq? (table-format-key (format-for-path "x.tab")) 'tsv)
@@ -26,6 +28,20 @@
   (check-false (format-for-path "readme.txt"))
   (check-eq? (table-format-key (find-format 'markdown)) 'markdown)
   (check-false (find-format 'xlsx)))
+
+(test-case "a format registered while an extension loads leaves with the extension"
+  (define caps (format-capabilities 'csv))
+  (define fmt (table-format 'probe "Probe" '("probe") caps
+                            (lambda (text ext) (values #f "no")) (lambda (t) (values "" #f)) #f))
+  (define e (make-extension 'probe-ext))
+  (parameterize ([current-extension e]) (register-table-format! fmt))
+  (check-eq? (find-format 'probe) fmt)
+  (check-eq? (format-for-path "a.probe") fmt)
+  (check-equal? (map table-format-key (registered-formats)) '(csv tsv semicolon markdown docling probe))
+  (unload-extension! e)
+  (check-false (find-format 'probe))
+  (check-equal? (map table-format-key (registered-formats)) '(csv tsv semicolon markdown docling))
+  (check-exn exn:fail:contract? (lambda () (register-table-format! 'docling))))
 
 (test-case "capabilities are those of §3.2's table"
   (define csv (format-capabilities 'csv))

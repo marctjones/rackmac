@@ -25,8 +25,12 @@
 ;; `TableData.grid` is understood to build; and a cell with a `ref` key is listed in the meta (`'docling-rich`)
 ;; for a host to show read-only. tests/table-docling-test.rkt probes both against docling-core when it is
 ;; installed.
+;;
+;; Requiring this module registers the Docling format with table/formats.rkt's registry (Save As…, Export…,
+;; reading a .docling.json as a table); loaded by an extension, its unload takes the format out again.
 (require racket/list racket/string
-         "model.rkt" "../docling/json.rkt")
+         "model.rkt" "../docling/json.rkt"
+         (only-in "formats.rkt" capabilities table-format register-table-format!))
 (provide (struct-out dextra)
          docling-table-count docling-table-item docling-table-caption
          read-docling-table read-docling-item
@@ -266,3 +270,21 @@
          "groups" '() "texts" (if cap (list cap-item) '()) "pictures" '() "tables" (list t-item)
          "key_value_items" '() "form_items" '() "pages" (obj)))
   (jdoc root 2 "," ": " #t ""))
+
+;; ---- the Docling format, in table/formats.rkt's registry ------------------------------------------
+
+(define docling-caps (capabilities #t 'any #t #t #f #t #t #t))
+
+(define (docling-name t) (let ([n (table-meta-ref t 'name)]) (if (string? n) n "table")))
+
+(define docling-format
+  (table-format 'docling "Docling document" '("docling.json") docling-caps
+                (lambda (text ext)
+                  (with-handlers ([exn:fail:json-syntax? (lambda (e) (values #f (exn-message e)))])
+                    (define doc (string->jdoc text))
+                    (define t (read-docling-table doc 0))
+                    (values t (and (not t) "This Docling document has no table."))))
+                (lambda (t) (values (jdoc->string (table->docling-jdoc t #:name (docling-name t))) #f))
+                #f))
+
+(register-table-format! docling-format)
