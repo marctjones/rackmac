@@ -141,11 +141,12 @@
     (define h (make-hasheqv))
     (let loop ([i 0])
       (when (< i n)
-        (if (eqv? (string-ref s i) #\`)
-            (let ([e (run-end i #\`)])
-              (hash-set! h (- e i) (cons i (hash-ref h (- e i) '())))
-              (loop e))
-            (loop (add1 i)))))
+        (cond
+          [(eqv? (string-ref s i) #\`)
+           (define e (run-end i #\`))
+           (hash-set! h (- e i) (cons i (hash-ref h (- e i) '())))
+           (loop e)]
+          [else (loop (add1 i))])))
     (set! backtick-runs
           (for/hasheqv ([(len starts) (in-hash h)]) (values len (list->vector (reverse starts))))))
 
@@ -155,10 +156,11 @@
     (define v (hash-ref backtick-runs len #f))
     (and v
          (let search ([lo 0] [hi (vector-length v)]) ; first index with start >= from
-           (if (< lo hi)
-               (let ([mid (quotient (+ lo hi) 2)])
-                 (if (< (vector-ref v mid) from) (search (add1 mid) hi) (search lo mid)))
-               (and (< lo (vector-length v)) (vector-ref v lo))))))
+           (cond
+             [(< lo hi)
+              (define mid (quotient (+ lo hi) 2))
+              (if (< (vector-ref v mid) from) (search (add1 mid) hi) (search lo mid))]
+             [else (and (< lo (vector-length v)) (vector-ref v lo))]))))
 
   (define (handle-backticks pos)
     (define open-end (run-end pos #\`))
@@ -414,13 +416,13 @@
     (cond
       [(and known-absent (>= from known-absent)) #f]
       [else
-       (define m (let ([nl (string-length needle)])
-                   (let loop ([i from])
-                     (cond
-                       [(> (+ i nl) n) #f]
-                       [(and (eqv? (string-ref s i) (string-ref needle 0))
-                             (string=? (substring s i (+ i nl)) needle)) i]
-                       [else (loop (add1 i))]))))
+       (define nl (string-length needle))
+       (define m (let loop ([i from])
+                   (cond
+                     [(> (+ i nl) n) #f]
+                     [(and (eqv? (string-ref s i) (string-ref needle 0))
+                           (string=? (substring s i (+ i nl)) needle)) i]
+                     [else (loop (add1 i))])))
        (unless m (hash-set! html-absent kind (min from (or known-absent from))))
        (and m (+ m (string-length needle)))]))
 
@@ -435,8 +437,12 @@
     (define c1 (and (< (add1 pos) n) (string-ref s (add1 pos))))
     (cond
       [(not c1) #f]
-      [(ascii-letter? c1) (let ([m (regexp-match-positions rx-open-tag s pos)]) (and m (cdar m)))]
-      [(eqv? c1 #\/) (let ([m (regexp-match-positions rx-close-tag s pos)]) (and m (cdar m)))]
+      [(ascii-letter? c1)
+       (define m (regexp-match-positions rx-open-tag s pos))
+       (and m (cdar m))]
+      [(eqv? c1 #\/)
+       (define m (regexp-match-positions rx-close-tag s pos))
+       (and m (cdar m))]
       [(eqv? c1 #\?) (find-closer 'pi "?>" (+ pos 2))]
       [(starts-with? pos "<!--")
        (cond [(starts-with? pos "<!-->") (+ pos 5)]
@@ -536,7 +542,9 @@
     [(emph) (emph st e (nd-tokens c) (freeze-children c s opts in-link?))]
     [(strong) (strong st e (nd-tokens c) (freeze-children c s opts in-link?))]
     [(strike) (strike st e (nd-tokens c) (freeze-children c s opts in-link?))]
-    [(wiki) (let ([d (nd-data c)]) (wiki-link st e (nd-tokens c) (vector-ref d 0) (vector-ref d 1) (vector-ref d 2)))]
+    [(wiki)
+     (define d (nd-data c))
+     (wiki-link st e (nd-tokens c) (vector-ref d 0) (vector-ref d 1) (vector-ref d 2))]
     [(link image)
      (define d (nd-data c))
      ((if (eq? (nd-kind c) 'link) link image)
@@ -575,7 +583,7 @@
   (let loop ([pos S] [ms matches] [acc '()])
     (cond
       [(and (null? ms) (= pos S)) ; no literals: the run is one text node, as without extensions
-       (list (text S E (append* (map nd-tokens pieces)) (nul->replacement (apply string-append (map nd-value pieces)))))]
+       (list (text S E (append-map nd-tokens pieces) (nul->replacement (apply string-append (map nd-value pieces)))))]
       [(null? ms) (reverse (if (< pos E) (cons (text-between pos E) acc) acc))]
       [else
        (define m (car ms))
@@ -600,7 +608,9 @@
   (define tags? (extension-set-tags ext))
   (define dates? (extension-set-dates ext))
   (define (before i) (if (= i 0) #\newline (string-ref s (sub1 i))))
-  (define (url-boundary? i) (let ([c (before i)]) (or (unicode-whitespace? c) (memv c '(#\* #\_ #\~ #\()))))
+  (define (url-boundary? i)
+    (define c (before i))
+    (or (unicode-whitespace? c) (memv c '(#\* #\_ #\~ #\())))
   (define (starts? i limit str)
     (define e (+ i (string-length str)))
     (and (<= e limit) (string=? (substring s i e) str)))
@@ -612,18 +622,17 @@
       (for/fold ([o 0] [c 0]) ([ch (in-string s start end)])
         (values (if (eqv? ch #\() (add1 o) o) (if (eqv? ch #\)) (add1 c) c))))
     (let loop ([end end] [closes closes])
-      (if (<= end start)
-          end
-          (let ([c (string-ref s (sub1 end))])
-            (cond
-              [(memv c '(#\? #\! #\. #\, #\: #\* #\_ #\~ #\' #\")) (loop (sub1 end) closes)]
-              [(and (eqv? c #\)) (> closes opens)) (loop (sub1 end) (sub1 closes))]
-              [(eqv? c #\;)
-               (define amp (let back ([j (- end 2)]) (if (and (>= j start) (ascii-alnum? (string-ref s j))) (back (sub1 j)) j)))
-               (if (and (>= amp start) (< amp (- end 2)) (eqv? (string-ref s amp) #\&))
-                   (loop amp closes)
-                   (loop (sub1 end) closes))]
-              [else end])))))
+      (define c (and (> end start) (string-ref s (sub1 end))))
+      (cond
+        [(<= end start) end]
+        [(memv c '(#\? #\! #\. #\, #\: #\* #\_ #\~ #\' #\")) (loop (sub1 end) closes)]
+        [(and (eqv? c #\)) (> closes opens)) (loop (sub1 end) (sub1 closes))]
+        [(eqv? c #\;)
+         (define amp (let back ([j (- end 2)]) (if (and (>= j start) (ascii-alnum? (string-ref s j))) (back (sub1 j)) j)))
+         (if (and (>= amp start) (< amp (- end 2)) (eqv? (string-ref s amp) #\&))
+             (loop amp closes)
+             (loop (sub1 end) closes))]
+        [else end])))
 
   ;; segments of alphanumerics, `-` and `_` separated by periods; at least one period when
   ;; `need-period?`; no underscore in the last two segments
@@ -735,10 +744,11 @@
   (define nseg (vector-length segv))
   (define (seg-index c) ; last segment whose content-start <= c
     (let loop ([lo 0] [hi (sub1 nseg)])
-      (if (>= lo hi)
-          lo
-          (let ([mid (quotient (+ lo hi 1) 2)])
-            (if (<= (segment-content-start (vector-ref segv mid)) c) (loop mid hi) (loop lo (sub1 mid)))))))
+      (cond
+        [(>= lo hi) lo]
+        [else
+         (define mid (quotient (+ lo hi 1) 2))
+         (if (<= (segment-content-start (vector-ref segv mid)) c) (loop mid hi) (loop lo (sub1 mid)))])))
   (define (map-char c)
     (define sg (vector-ref segv (seg-index c)))
     (define cs (segment-content-start sg))

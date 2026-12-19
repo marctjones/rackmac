@@ -36,7 +36,7 @@
   (unless (symbol? lang) (raise-argument-error 'register-headings-provider! "symbol?" lang))
   (unless (procedure? provider) (raise-argument-error 'register-headings-provider! "procedure?" provider))
   (define old (hash-ref providers lang #f))
-  (define relay (lambda (doc . _) (run-hook 'headings-changed doc)))
+  (define (relay doc . _) (run-hook 'headings-changed doc))
   (hash-set! providers lang provider)
   (add-hook! refresh-on relay)
   (register-undo! 'headings-provider

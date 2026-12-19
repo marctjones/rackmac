@@ -194,8 +194,12 @@
      (define l (node-left t))
      (define lc (t-chars l))
      (cond
-       [(<= k lc) (let-values ([(a b) (split l k)]) (values a (join b (node-right t))))]
-       [else (let-values ([(a b) (split (node-right t) (- k lc))]) (values (join l a) b))])]))
+       [(<= k lc)
+        (define-values (a b) (split l k))
+        (values a (join b (node-right t)))]
+       [else
+        (define-values (a b) (split (node-right t) (- k lc)))
+        (values (join l a) b)])]))
 
 ;; The last leaf and the rest, and the first leaf and the rest.
 (define (pop-last t)
@@ -229,9 +233,11 @@
   (let grow ([left* left*] [mid (bytes-append (leaf-bs lst) new (leaf-bs fst))] [right* right*])
     (cond
       [(and (< (bytes-length mid) mn) (not (t-empty? left*)))
-       (let-values ([(l2 lst2) (pop-last left*)]) (grow l2 (bytes-append (leaf-bs lst2) mid) right*))]
+       (define-values (l2 lst2) (pop-last left*))
+       (grow l2 (bytes-append (leaf-bs lst2) mid) right*)]
       [(and (< (bytes-length mid) mn) (not (t-empty? right*)))
-       (let-values ([(fst2 r2) (pop-first right*)]) (grow left* (bytes-append mid (leaf-bs fst2)) r2))]
+       (define-values (fst2 r2) (pop-first right*))
+       (grow left* (bytes-append mid (leaf-bs fst2)) r2)]
       [else (join (join left* (build-leaves (list->vector (chunkify mid)))) right*)])))
 
 (define (text-insert t pos str) (text-replace t pos pos str))
