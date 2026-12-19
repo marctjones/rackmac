@@ -426,24 +426,30 @@ by every spelling. Each piece's As-built note is in its §4 row; hand-overs are 
      Save, a tab switch and the restyle or reparse of every open note do not move `edit-version` (tested), so
      they are never the step. Set Matter writes front matter, so it can be. Whether adding a comment or changing
      a setting moves it was not checked. No title names the command ("Repeat Bold"): menus have no dynamic titles; a
-     follow-up. **Cost:** the always-on recorder adds 0.56–0.79 µs to a top-level command (median of 31
-     paired rounds; the test allows under 1 µs, condition c). It costs 0.3–0.4 µs on its own; the rest is
+     follow-up. **Cost:** the always-on recorder adds 0.5–0.8 µs to a top-level command (median of 31
+     paired rounds; the test allows under 1 µs, condition c; ten runs beside a compile gave up to 0.99 µs,
+     so the margin is thin under load). It costs 0.3–0.4 µs on its own; the rest is
      `command.rkt`'s parameterize and commit. `command.rkt` is untouched. Its comment that the recorder "is #f
      unless a recording is on" is now stale (condition e: for CONTEXT's brief). No other code installs a
      recorder (condition b); the cost test removes it and puts back the same one. **Grep (top-level
      `run-command` not from a person):** only `smoke.rkt`'s checks (smoke mode, no edit). The app menu's Quit,
      About and Settings and the context menus are a person's. The rest are inside command bodies. No timer
      or hook runs a command; a person's init file may, at launch. Nothing fixed. **Files:** `record-actions.rkt`;
-     `tests/repeat-test.rkt` (new, 20 cases); `tests/menu-snapshot-test.rkt` and `tests/menu-kinds-test.rkt`
+     `tests/repeat-test.rkt` (new, 21 cases); `tests/menu-snapshot-test.rkt` and `tests/menu-kinds-test.rkt`
      (Repeat in Edit; environmental, as Undo and Redo); `README.md`'s shortcut table, regenerated from
-     `cheatsheet.rkt` (one row, which `shortcuts-test` checks). **Swept:** the new test, `record-actions`,
-     `command-args`, `command-wrap`, `matters`, `palette`, `menu-kinds`, `menu-registry`, `menu-snapshot`,
-     `context-menu`, `docling-menu`, `shortcuts`, `shortcuts-file`, `engine-child-keymap`, `icons`, `vocab`,
-     `frame-windows`, `workflow`, `md-format` and the four lints plus `command-prompt-lint`: 24 of 24 after
-     the snapshots were updated (the first run failed only `menu-kinds`, `menu-snapshot` and `shortcuts`, for
-     the new entry). **R2 = 15, R3 = 58, R4 = 17.** **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y
-     in a real window, and the dim/lit state as the menu opens (the tests drive a hidden window and send key
-     events to the dispatcher).
+     `cheatsheet.rkt` (one row, which `shortcuts-test` checks). **Swept on the tip, one run: 31 of 31, no LOG:**
+     the new test, `record-actions`, `command-args`, `command-wrap`, `matters`, `palette`, every menu, key and
+     cheat-sheet test (`menu-kinds`, `menu-registry`, `menu-snapshot`, `context-menu`, `docling-menu`,
+     `shortcuts`, `shortcuts-file`, `engine-child-keymap`, `icons`, `vocab`, `no-emacs`, `run-code-only`,
+     `toolbar-kinds`, `toolbar`), the other tests that walk every command (`document-surface`,
+     `extension-api`, `text-engine-plain-text`), `frame-windows`, `workflow`, `md-format` and the four lints
+     plus `command-prompt-lint`. **R2 = 15, R3 = 58, R4 = 17.** **For the lead and the owner:** Enter and Tab
+     are commands here (in a note Enter is `table-enter`, which runs Markdown Enter outside a table), and they
+     change the document, so Bold, Enter, a new selection and F4 gives a new line, not Bold, and Repeat stays
+     lit. That is Word's behaviour (F4 after Enter adds a paragraph); the test pins it. Excluding them is a
+     one-line change to `excluded` (which would also keep them out of recordings) or a separate list for
+     Repeat. **Not verified by hand:** the Edit menu's entry, F4 and ⌘Y in a real window, and the dim/lit state
+     as the menu opens (the tests drive a hidden window and send key events to the dispatcher).
 
 ## 10. The briefs for wave 5 and wave 6 (written 2026-12-18: wave 5's and ARGS's before R, WRAP's on `f3c5ce5`, Repeat's on `6ac2768`)
 
