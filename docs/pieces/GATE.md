@@ -130,21 +130,23 @@ app does not require before the loader. About 25 ms is the first `namespace-atta
 moves off the launch path (instantiate the api modules lazily, or attach fewer modules) is the lead's call. Each
 extension then costs 5–20 ms; text-tools (18 registrations) is the dearest.
 
-## F1–F8 today (`tests/migration-test.rkt`, part 2, after the two proof moves)
+## F1–F8 today (`tests/migration-test.rkt`, part 2, after the two proof moves and the merge of `main` `4fee2b6`)
 
 | Check | Ratchet | How it is measured |
 |---|---|---|
 | F1 | 105 | modules `tools/extension-map.rkt` moves that are still outside `ext/` (= api-backlog's R1) |
-| F2 | 14 | requires from a core-list module (not `app.rkt`) into a moving module or `ext/`; the test prints each edge |
+| F2 | 7 | requires from a core-list module (not `app.rkt`) into a moving module or `ext/`; the test prints each edge |
 | F3 | 50 and 13 | `app.rkt`'s requires of moving modules; its direct launch calls (`launch-calls`: 8 enables, 5 steps; a moved name stays on the list, so a call put back counts) |
 | F4 | passes | the real app's smoke with `RACKMAC_BUILTINS=none`, in a fresh process |
 | F5 | passes | the smoke with each built-in left out (`-name`), one fresh process each (about 10 s each) |
 | F6 | passes | per built-in: a warm-up load and unload (the core's first use is the app's), then load, run its launch functions on all three points, unload, and every registry's size is back (commands, keys, Languages, panels, settings, status items, toolbar, context menu, hooks, submenus, menu scopes; not yet view kinds and engine extensions, which have no read-only count and are ENGINE-CUT's files); then load again |
 | F7 | 0 | the layer lint's violations from `ext/`, plus rule 4's order: an extension that requires another's `api.rkt` must load after it |
-| F8 | 135 modules, 23,278 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
+| F8 | 139 modules, 23,892 lines | the core list in `tools/extension-map.rkt`; every module outside `ext/` must be on it or in the map |
 | rule 6 | 0 | a test file whose `require` names `rackmac/ext/` or `builtins.rkt` and that calls the loader |
 
-The plan's F2 of 25 predates SHELL-CUT. F8's target is "at most 135": the list is exactly 135 today, and includes
+After the merge of `main` `4fee2b6`, F2 fell to 7 and F8 rose to 139 modules / 23,892 lines: ENGINE-CUT's five new core
+modules (`backup-restorers.rkt`, `text-engine/{edit-planners,role-styles,state-kind,style-sources}.rkt`) were added in
+order, and `lang-engines.rkt` is gone. The plan's F2 of 25 predates SHELL-CUT. F8's target is "at most 135": the list is exactly 135 today, and includes
 SHELL-CUT's `list-search.rkt`, `note-source.rkt`, `ui/bench-list.rkt` and §1's "stays core" modules (`search.rkt`,
 `docx-lib.rkt`, `text-lib.rkt`, `paste-dispatch.rkt`, `show-definition.rkt`, `definition-site.rkt`,
 `ui/definition-menu.rkt`, `cheatsheet.rkt`, `date-text.rkt`). `lang-engines.rkt` is still on it until ENGINE-CUT's
