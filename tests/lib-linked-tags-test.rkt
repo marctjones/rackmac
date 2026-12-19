@@ -31,7 +31,7 @@
 (define idx (current-library-index))
 (void (load-builtin-extensions!))
 (define-runtime-path tags-file "../rackmac/ext/tags.rkt")
-(define (ext-ref name) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require tags-file name)))
+(define (ext-ref name) (extension-ref "tags.rkt" name))   ; the loaded instance (EXT-LOADER: its own namespace)
 (define (tag-rows) ((ext-ref 'tag-rows)))
 (define (open-tag! t) ((ext-ref 'open-tag!) t))
 (define choose-tagged-note (ext-ref 'choose-tagged-note))
