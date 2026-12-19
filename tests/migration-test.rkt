@@ -26,13 +26,13 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules          109  ; modules the map moves that are still outside ext/ (target 0)
+  (hash 'F1-modules          103  ; modules the map moves that are still outside ext/ (target 0)
         'F2-requires           7  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          54  ; app.rkt's requires of modules the map moves (target 0)
-        'F3-launch-calls      14  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
+        'F3-requires          50  ; app.rkt's requires of modules the map moves (target 0)
+        'F3-launch-calls       9  ; app.rkt's direct launch calls, `launch-calls` below (target 0)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
-        'F8-modules          140  ; modules outside ext/ named in core-modules (target: at most 135); base v2: + ENGINE-CUT's six (5 + link-openers), lang-engines gone
-        'F8-lines          23929  ; their lines (target: at most 23,000); base v2 with ENGINE-CUT commit 6
+        'F8-modules          142  ; modules outside ext/ named in core-modules (target: at most 135); base v2: + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + recovery.rkt and recovery-worker.rkt (crash recovery stays core: owner's decision, Session and file changes lane)
+        'F8-lines          24578  ; their lines (target: at most 23,000); base v2 with ENGINE-CUT commit 6, + recovery.rkt and recovery-worker.rkt now core
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
@@ -41,10 +41,9 @@
 
 ;; F3: the direct launch calls app.rkt makes today; each goes when its feature moves (its handler on a launch point).
 (define launch-calls
-  '("enable-recent-tracking!" "enable-markdown-view-memory!" "enable-autosave-recovery!" "enable-session-saving!"
-    "enable-external-change-detection!" "enable-clipboard-history!" "enable-spell-checking!" "enable-library-watching!"
-    "enable-library-index!" "load-shortcuts-file!" "load-toolbar-layout!" "recover-on-launch!"
-    "restore-session-on-launch!" "maybe-skip-start-screen!"))
+  '("enable-recent-tracking!" "enable-markdown-view-memory!"
+    "enable-clipboard-history!" "enable-spell-checking!" "enable-library-watching!"
+    "enable-library-index!" "load-shortcuts-file!" "load-toolbar-layout!" "maybe-skip-start-screen!"))
 
 (define-runtime-path root "..")
 (define rackmac-dir (simplify-path (build-path root "rackmac")))
