@@ -33,22 +33,22 @@
   (define kit (findf (lambda (e) (equal? (extension-name e) "notes-kit")) (loaded-extensions)))
   (check-not-false kit "named after the folder")
   (check-equal? (hash-ref (extension-counts kit) 'command 0) 1 "the sibling's registration is the folder extension's")
-  (check-false (findf (lambda (e) (member (extension-name e) '("no-main" "helper.rkt"))) (loaded-extensions)))
+  (check-false (findf (lambda (e) (member (extension-name e) '("no-main" "helper"))) (loaded-extensions)))
   (clean!) (load-init!)
   (check-false (find-command 'elt-folder-cmd) "reloading without the folder takes its command away"))
 
-(test-case "the lint: a folder's modules require each other, never another extension"
-  (check-false (edge-rule "rackmac/ext/markdown-inline/main.rkt" "rackmac/ext/markdown-inline/links.rkt"))
-  (check-false (edge-rule "rackmac/ext/markdown-inline/a/b.rkt" "rackmac/ext/markdown-inline/main.rkt"))
-  (check-false (edge-rule "rackmac/ext/markdown-inline/main.rkt" "rackmac/api.rkt"))
-  (check-false (edge-rule "rackmac/ext/markdown-inline/main.rkt" "rackmac/text-api.rkt"))
-  (check-regexp-match #rx"one extension never requires another"
-                      (edge-rule "rackmac/ext/markdown-inline/main.rkt" "rackmac/ext/tags.rkt"))
-  (check-regexp-match #rx"one extension never requires another"
-                      (edge-rule "rackmac/ext/markdown-inline/main.rkt" "rackmac/ext/markdown-styles/main.rkt"))
-  (check-regexp-match #rx"one extension never requires another"
-                      (edge-rule "rackmac/ext/tags.rkt" "rackmac/ext/matters.rkt") "a single file has no folder")
-  (check-regexp-match #rx"may require only" (edge-rule "rackmac/ext/markdown-inline/main.rkt" "rackmac/editor.rkt"))
+(test-case "the lint: a folder's modules require each other; another extension only through its api.rkt"
+  (check-false (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/ext/text-tools/links.rkt"))
+  (check-false (edge-rule "rackmac/ext/text-tools/a/b.rkt" "rackmac/ext/text-tools/main.rkt"))
+  (check-false (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/api.rkt"))
+  (check-false (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/editor.rkt") "rule 1: the core is public")
+  (check-false (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac-markdown/main.rkt") "and the sibling libraries")
+  (check-false (edge-rule "rackmac/ext/templates/main.rkt" "rackmac/ext/library/api.rkt") "rule 4")
+  (check-regexp-match #rx"only through its api.rkt"
+                      (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/ext/tags.rkt"))
+  (check-regexp-match #rx"only through its api.rkt"
+                      (edge-rule "rackmac/ext/templates/main.rkt" "rackmac/ext/library/recents.rkt"))
+  (check-regexp-match #rx"private to the app" (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/app.rkt"))
   (check-regexp-match #rx"nothing requires a built-in" (edge-rule "rackmac/editor.rkt" "rackmac/ext/tags.rkt")))
 
 ;; ---- 2. the built-in list writes itself ------------------------------------------------------------------------
@@ -57,8 +57,8 @@
   (define on-disk (map car (scan-extensions (build-path root "rackmac" "ext"))))
   (check-equal? (compiled-builtin-names) on-disk)
   (check-equal? (builtin-extension-names) on-disk)
-  (check-not-false (member "matters.rkt" on-disk))
-  (check-not-false (member "tags.rkt" on-disk)))
+  (check-not-false (member "matters" on-disk))
+  (check-not-false (member "tags" on-disk)))
 
 (test-case "load order: essential first, then priority, then name; a folder needs main.rkt"
   (define dir (make-temporary-file "rackmac-ext~a" 'directory))
@@ -72,9 +72,9 @@
   (put! "compiled/x_rkt.zo" "")
   (check-equal? (scan-extensions dir)
                 '(("recovery" "ext/recovery/main.rkt" 500 #t)
-                  ("early.rkt" "ext/early.rkt" 10 #f)
-                  ("alpha.rkt" "ext/alpha.rkt" 100 #f)
-                  ("zeta.rkt" "ext/zeta.rkt" 100 #f)))
+                  ("early" "ext/early.rkt" 10 #f)
+                  ("alpha" "ext/alpha.rkt" 100 #f)
+                  ("zeta" "ext/zeta.rkt" 100 #f)))
   (delete-directory/files dir))
 
 (test-case "raco make of the app compiles every built-in: app.rkt's compile-deps submodule imports each"
@@ -108,7 +108,7 @@
 (test-case "with-builtin-extensions loads through the real loader and unloads after"
   (clean!) (unload-all-extensions!)
   (with-builtin-extensions '(matters)
-    (check-equal? (map extension-name (loaded-extensions)) '("matters.rkt"))
+    (check-equal? (map extension-name (loaded-extensions)) '("matters"))
     (check-not-false (find-command 'show-matters))
     (check-equal? ((extension-ref (quote matters) (quote matter-field))) "matter"
                   "extension-ref reaches the loaded instance's exports"))

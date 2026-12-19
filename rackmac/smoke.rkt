@@ -127,18 +127,18 @@
   (delete-directory/files dir #:must-exist? #f)
   result)
 
-;; A folder built-in that draws (rackmac/ext/<name>/, several modules): it loaded, its sibling ran, it drew through
-;; the core's ui/gfx.rkt and holds the app's instance of a core module that is not a door. (GATE's risk 1.)
+;; Every folder built-in (rackmac/ext/<name>/, several modules) loaded and registered something: inside Rackmac.app
+;; its modules are embedded ones, reached by eval.rkt's import walk (GATE's risk 1, proved with a drawn two-module
+;; probe; text-tools is the first real one).
 (define (check-folder-builtin)
-  (define e (builtin "gate-probe"))
-  (with-handlers ([exn:fail? (lambda (x) (list "folder-builtin" #f (exn-message x)))])
-    (cond [(not e) (list "folder-builtin" #f (format "gate-probe did not load: ~a" (last-activity)))]
-          [(not (extension-ref e 'probe-drawn)) (list "folder-builtin" #f "gate-probe did not draw")]
-          [(not (eq? (extension-ref e 'probe-reader) current-pasteboard-reader))
-           (list "folder-builtin" #f "gate-probe has a second instance of pasteboard.rkt")]
-          [(not (find-command 'gate-probe-draw)) (list "folder-builtin" #f "gate-probe's command is not the app's")]
-          [else (run-command 'gate-probe-draw)
-                (list "folder-builtin" #t "gate-probe (2 modules) loaded, drew through ui/gfx.rkt, shares pasteboard.rkt")])))
+  (define folders (filter (lambda (n) (let ([e (builtin n)])
+                                        (and e (regexp-match? #rx"main[.]rkt$" (path->string (extension-path e))))))
+                          (builtin-extension-names)))
+  (define bad (filter (lambda (n) (zero? (registered (builtin n)))) folders))
+  (cond [(pair? bad) (list "folder-builtin" #f (format "~a did not load: ~a" (car bad) (last-activity)))]
+        [else (list "folder-builtin" #t (format "~a folder built-in~a loaded~a" (length folders)
+                                                (if (= 1 (length folders)) "" "s")
+                                                (if (null? folders) "" (string-append ": " (string-join folders ", ")))))]))
 
 ;; pandoc by absolute path (a double-clicked app has no shell PATH).
 (define (check-pandoc)

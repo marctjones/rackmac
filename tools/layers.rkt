@@ -30,7 +30,8 @@
 ;;   features  everything else in rackmac/: windows, panels, the Library, spelling, search, the Languages
 ;;             (lang-*), the public API (api.rkt, lang/*) and app.rkt. Default for an unlisted module.
 ;;   ext       rackmac/ext/: a built-in extension, one file (ext/<name>.rkt) or a folder (ext/<name>/main.rkt
-;;             and its other modules). It may require only the public modules, and a folder's modules each other.
+;;             and its other modules). It may require any core module but the private ones (rule 1), its own
+;;             folder's modules, and another extension's api.rkt (rule 4).
 ;;
 ;; A module's layer is decided by `layer-of` from its path relative to the checkout, by patterns with a
 ;; default, never by a list of every file, so a renamed or deleted module (wave 3's R and U) neither
@@ -41,7 +42,7 @@
          source-files module-requires
          (struct-out layer) layers layer-of rank-of
          pure-header? pure-labelled pure-support
-         gui-library? checkout-file? public-module? door-fronted-module? door-fronted-modules
+         gui-library? checkout-file? public-module? private-module? private-modules extension-of door-fronted-module? door-fronted-modules
          edge-allowed? edge-rule misplaced engine-format? gui-chain violations header-text
          lib-roots)
 
@@ -179,7 +180,7 @@
         (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
-        (layer 'ext      7 "rackmac/ext/: may require only the public modules (api.rkt, lang/* ...), and a folder extension its own modules")))
+        (layer 'ext      7 "rackmac/ext/: any core module but the private list, its own folder, another extension's api.rkt")))
 
 (define (rank-of name)
   (layer-rank (findf (lambda (l) (eq? (layer-name l) name)) layers)))
@@ -240,16 +241,27 @@
   (unless labelled-cache (set! labelled-cache (pure-labelled)))
   labelled-cache)
 
-;; The modules an extension may require: the public API, the public library modules (markdown-api) and the module
-;; languages. A new public module is one more name here and in eval.rkt's `public-core-modules`.
-;; one entry a line, in order, so a later public module stacks without a conflict
-(define public-modules
-  '("rackmac/api.rkt"
-    "rackmac/markdown-api.rkt"
-    "rackmac/services-api.rkt"
-    "rackmac/text-api.rkt"))
+;; Rule 1 of the fast path (docs/FAST-PATH-PLAN-2026-12-19.md §2), public by default: an extension may require any
+;; module of rackmac/ outside ext/ and the sibling libraries, except these, which are private to the app (eval.rkt's
+;; `private-modules` is the same list). One entry a line.
+(define private-modules
+  '("rackmac/main.rkt"
+    "rackmac/app.rkt"
+    "rackmac/eval.rkt"
+    "rackmac/smoke.rkt"
+    "rackmac/no-front.rkt"
+    "rackmac/builtin-extensions.rkt"))
+(define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (or (and (member rel public-modules) #t) (regexp-match? #rx"^rackmac/lang/" rel)))
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens)/" rel)
+       (not (regexp-match? #rx"^rackmac/ext/" rel))
+       (not (private-module? rel))))
+;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
+;; ext/text-tools/x.rkt), or #f.
+(define (extension-of rel)
+  (define m (regexp-match #rx"^rackmac/ext/([^/]+?)(?:[.]rkt)?(?:/|$)" rel))
+  (and m (cadr m)))
+(define (extension-api? rel) (regexp-match? #rx"^rackmac/ext/[^/]+/api[.]rkt$" rel))
 
 ;; Pure modules a public module re-exports, so the extension API already carries them: md-outline and
 ;; md-table-model reach an extension through rackmac/markdown-api (MD-LIB), with the contracts on that provide.
@@ -271,11 +283,11 @@
   (cond
     [(eq? lf 'ext)
      (cond
-       [(public-module? to) #f]
-       [(and (ext-folder from) (equal? (ext-folder from) (ext-folder to))) #f]   ; its own folder's modules
-       [(eq? lt 'ext)
-        "one extension never requires another: what two extensions share goes in a public library in core"]
-       [else "an extension may require only rackmac/api and rackmac/lang/*"])]
+       [(private-module? to) "an extension may not require a module private to the app (main, app, eval, smoke, no-front, builtin-extensions)"]
+       [(not (eq? lt 'ext)) #f]                                                   ; rule 1: the rest of the core is public
+       [(equal? (extension-of from) (extension-of to)) #f]                         ; its own folder's modules
+       [(extension-api? to) #f]                                                    ; rule 4: another extension's api.rkt
+       [else "an extension may require another extension only through its api.rkt"])]
     [(eq? lt 'ext) "nothing requires a built-in extension"]
     [(and (eq? lf 'engine) (engine-format? to) (not (engine-format? from)))
      "the engine core requires file-format code that sits in text-engine/"]
@@ -286,10 +298,6 @@
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))
-
-;; A folder extension's folder ("rackmac/ext/markdown-inline/"), or #f for a single-file extension and anything else.
-(define (ext-folder rel)
-  (let ([m (regexp-match #rx"^rackmac/ext/[^/]+/" rel)]) (and m (car m))))
 
 ;; Every violation of the table today: (list from to reason). `to` is a relative path for a bad require
 ;; and the symbol 'placement for a module in the wrong directory. Sorted.
