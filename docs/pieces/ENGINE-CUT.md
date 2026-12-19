@@ -108,8 +108,8 @@ the Document kinds lane and is not here.
   (still gated by `enable-markdown-view-memory!`, which `app.rkt` calls) and no longer requires `library/recents.rkt`.
   Both ask and tell, not a hook alone: the view is written on a switch and on a note's first save (`md-view-commands`'
   `remember-on-save`), and read at open.
-- **Hook `note-view-changed`** (core; `hook-names.rkt` gains one line; `markdown-view-changed` kept for
-  `headings.rkt`): run once per switch beside `markdown-view-changed`, by `md-view.rkt`'s `set-markdown-view!` and by
+- **Hook `note-view-changed`** (core; `hook-names.rkt` gains one line; in commit 6 `markdown-view-changed` was kept
+  for `headings.rkt`, and deleted after commit 5, below): run once per switch beside `markdown-view-changed`, by `md-view.rkt`'s `set-markdown-view!` and by
   `document.rkt`'s `set-active-view!` (a pane taking focus in another view). `frame.rkt`'s four listeners (status bar,
   toolbar, menus) listen to it.
 - **The status segment** `'markdown-view` moved from `status-defaults.rkt` to `md-view-commands.rkt` (Markdown's).
@@ -120,9 +120,9 @@ the Document kinds lane and is not here.
 - **Docling:** no `md-engine-styles` require left (only two comments name it). Nothing to do.
 - **Layer lint:** two allow-list entries gone with their edges (`md-links-open.rkt -> library/wiki-ui.rkt`,
   `md-view.rkt -> library/recents.rkt`).
-- **Stand-in:** nothing else in `app.rkt`'s closure loaded `library/wiki-ui.rkt` (the `[[` picker and wiki
-  following). Until the Library has an entry module, `library/recents.rkt` (which `app.rkt` requires) requires it,
-  marked STAND-IN. Moving it to `app.rkt` or the Library's entry module is one line.
+- **Who loads `library/wiki-ui.rkt`:** nothing else in `app.rkt`'s closure did (the `[[` picker and wiki following).
+  Commit 6 put a marked stand-in require in `library/recents.rkt`; the lead chose one add-only line in `app.rkt`
+  instead (part 2's last commit), and the stand-in is gone.
 - Tests: new `tests/note-view-registries-test.rkt` (7 cases: closure of `md-view`/`md-links-open`/`md-view-commands`
   has no `library/` module; Templates and status-defaults require no Markdown view module; openers by priority,
   replace and undo, none answering; the setter per mode; the memory; `#:after`; commit 5 adds an eighth, Markdown's
@@ -147,8 +147,15 @@ the Document kinds lane and is not here.
   `state-md-view`, #f for a state without Markdown's field, as `document.rkt`'s `view-mode-of` was; reachable when
   Markdown's fields go while a pane still holds its deriver; `note-view-registries-test` pins it), skips the
   `'md-inline` set, `#:visible-text md-visible-text` (`md-engine-edit.rkt`),
-  `#:switched` sets the tab local `'markdown-view` and runs `'markdown-view-changed` (`headings.rkt`). Names kept:
-  `visible-text`, `markdown-view-changed`, `markdown-view`.
+  `#:switched` sets the tab local `'markdown-view`. Names kept: `visible-text`, `markdown-view`.
+- **One hook** (re-plan §4.1, part 2's last commit): `markdown-view-changed` is deleted with no alias. The core runs
+  `note-view-changed` (`md-view.rkt`'s switch, `document.rkt`'s pane switch); `frame.rkt` and `headings.rkt` listen;
+  `hook-names.rkt` loses its line (GATE part 2's file: at the train); `md-engine-wiring-test` counts the new name.
+  Older design docs (`UI-DESIGN.md`, `TEXT-API-DESIGN.md`, `COMMAND-CONTEXT-DESIGN.md`) still name it: Closing's
+  docs rewrite.
+- Ran for the last commit: `sweep --affected --list` of the six changed sources ∪ wiring, seam, lints, lib-wiki,
+  md-links (126 files): 123 pass; `text-engine-spell-test`'s GUI-wait timing failed under load and passes alone;
+  `code-engine-test` and `repeat-test` as A/B'd above.
 - **Who loads Markdown's engine parts:** `lang-markdown-engine.rkt` requires `md-engine-styles`, `-folds`, `-edit` and
   `-view` (added lines; it already required `-inline`). `document.rkt` requires none of them.
 - **Deletes:** `md-engine-styles.rkt`'s `dynamic-require` of `register-style-source!` (now a plain call, `#:kinds

@@ -78,5 +78,5 @@
 ;; text, so 'text-changed is enough; a change of Markdown view (Formatted, Source) asks again.
 (add-hook! 'text-changed
            (lambda (doc) (when (and (text-engine-buffer? doc) (structure-outlined? doc)) (run-hook 'headings-changed doc))))
-(add-hook! 'markdown-view-changed
+(add-hook! 'note-view-changed
            (lambda (doc) (when (structure-outlined? doc) (run-hook 'headings-changed doc))))

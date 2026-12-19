@@ -10,7 +10,6 @@
 (require racket/class
          (only-in "../text-lib.rkt" editor-state-length editor-state-text state-decorations
                   apply-transaction make-transaction)
-         (only-in "../hook.rkt" run-hook)
          (only-in "view.rkt" doc-dispatch!)
          (only-in "note-view.rkt" register-kind-views!)
          (only-in "md-engine-styles.rkt" md-view-transaction state-md-view)
@@ -71,7 +70,6 @@
   #:deriver markdown-deriver
   ;; Formatted hides markup: the find bar searches what shows (md-engine-edit.rkt)
   #:visible-text md-visible-text
-  ;; the tab's record of the view (md-view.rkt: the status segment, View's checkmark), and Markdown's own hook
-  #:switched (lambda (tab mode)
-               (send tab local-set! 'markdown-view mode)
-               (run-hook 'markdown-view-changed tab)))     ; headings.rkt
+  ;; the tab's record of the view (md-view.rkt: the status segment, View's checkmark); document.rkt then runs
+  ;; the core's 'note-view-changed
+  #:switched (lambda (tab mode) (send tab local-set! 'markdown-view mode)))

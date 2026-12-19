@@ -745,7 +745,7 @@
         (when switch?
           (define kv (kind-views-ref kind))
           (when kv ((kind-views-switched kv) tab mode))
-          (run-hook 'note-view-changed tab))))      ; frame.rkt: the status bar, the toolbar
+          (run-hook 'note-view-changed tab))))      ; frame.rkt: the status bar, the toolbar; headings.rkt
     ;; the state's view, 'formatted or 'source; #f for a state of a kind with one view (note-view.rkt)
     (define (view-mode-of s) (state-note-view s))
     (define (deactivate-view! v s)
