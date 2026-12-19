@@ -1777,3 +1777,30 @@ Each brief is the lead's answer to the piece's design note, with the row changes
     `command-prompt-lint`; each twin required together with `rackmac/api`, `text-api`, `markdown-api`, `services-api`
     in one module with no clash (TEXT-API's three-module check).
   - **Done when:** pass, no LOG; R1, R1w, R2 15, R3 58 unchanged; As-built in `docs/pieces/TWINS.md` with each twin's count.
+
+- **FIX-LIVE-1 (S, Sonnet; brief by lead w7c, 2026-12-19, from the live check of waves 6 and 7,
+  `live-check-w6-w7-result.md` in the notes folder; base: the old lead's restacked trial `cbe7a91` (it has ARGS-SWEEP
+  batch 2, which edits `commands.rkt`); merges in the next train).** The live check's two real findings.
+  **Triage (lead):** F4 inserting an indent in `a.py` is right: `.py` opens as Plain Text (Rackmac has no Python
+  Language) and the recorded key step `(list 'key "Tab")` is Tab at the new caret, which there is Insert Indent with no
+  selection. No line and column in that tab is right too: Plain Text is a prose Language and `status-defaults.rkt:78`
+  hides them for prose. Live checks that need a code tab use a Language Rackmac has (`.rkt`, `.js` …).
+  - **Do, one commit each:**
+    1. **The palette shows what does not apply, dimmed.** `palette-items` (`commands.rkt:~1022`) orders inapplicable
+       commands last but never marks them, so Indent List Item outside a list looks like any other row, and a recent
+       command that no longer applies sits first, lit. Each item carries whether it applies (a sixth field, past
+       what `pick-item-fields` searches); `ui/palette.rkt` draws such a row in the disabled ink (`ui/tokens.rkt`'s
+       role for disabled text) and the Explain view says "Does not apply here". Choosing one does what running it by
+       key does now (check and keep). `md-lists.rkt:11`'s comment then holds.
+    2. **`raco make main.rkt` builds the app.** `main.rkt` reaches `rackmac/app.rkt` only by `dynamic-require`, so a
+       live check or bundle built from `raco make main.rkt` ran stale code (`tags.rkt`: "instantiate-linklet:
+       mismatch"). Add a `compile-deps` submodule to `main.rkt` that requires `rackmac/app.rkt` (never instantiated
+       at run time); check whether the built-in extensions (`ext/*.rkt`, loaded through runtime paths) are then
+       compiled too, and if not, say so in the As-built: EXT-LOADER's generated built-in list must carry them.
+    3. A line in REGIONS' As-built (§4 row) and `docs/REGION-KEYMAP-DESIGN.md` §7: a repeated key step is the key at
+       the new caret, so Tab repeated in a Plain Text tab inserts an indent.
+  - **Owns:** `commands.rkt` (`palette-items` only), `ui/palette.rkt` (the row's ink and the Explain line),
+    `main.rkt`, the doc lines, a test case in the palette test (an inapplicable command's item says so).
+  - **Tests:** the palette tests, `menu-kinds`, `command-args`, `launch-extensions`, the four lints,
+    `command-prompt-lint`; for 2, delete `compiled/` of `rackmac/app.rkt` in the worktree, `raco make main.rkt`, and
+    show the `.zo` comes back. **Done when:** pass, no LOG; As-built in `docs/pieces/FIX-LIVE-1.md`.
