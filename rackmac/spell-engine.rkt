@@ -27,7 +27,7 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          (only-in "text-engine/caret-stops.rkt" hidden-at)
-         "text-engine/spell-marks.rkt" "text-engine/spell-worker.rkt"
+         "text-engine/spell-marks.rkt" "text-engine/spell-worker.rkt" "text-engine/dirty-regions.rkt"
          "text-lib.rkt" "md-doc.rkt"
          (only-in "../rackmac-markdown/main.rkt" document-text))
 (provide engine-spell-doc engine-spell-checkable? engine-misspellings engine-misspelling-at-selection
