@@ -6,7 +6,8 @@
          (only-in "command.rkt" find-command command-enabled? run-command/safe call-with-command-context)
          (only-in "document-view.rkt" attach-document!))
 (provide buffer% large-file-threshold set-plain-text-claimer! set-engine-claimer! claimed-engine-language
-         region-keymap region-keymap-ref set-regions-at-caret! region-key call-with-region-key
+         region-keymap region-keymap-ref region-keymap-entries region-label set-region-label!
+         set-regions-at-caret! region-key call-with-region-key
          claimed-engine-language/ancestors
          old-name? tab-codec (struct-out exn:fail:cannot-open))
 
@@ -53,6 +54,16 @@
 (define (region-keymap region [lang #f])
   (hash-ref! region-keymaps (cons region lang) (lambda () (make-keymap region))))
 (define (region-keymap-ref region [lang #f]) (hash-ref region-keymaps (cons region lang) #f))
+;; Every region keymap made so far, for the Keyboard Shortcuts dialog: (list region language-or-#f keymap).
+(define (region-keymap-entries)
+  (for/list ([(k km) (in-hash region-keymaps)]) (list (car k) (cdr k) km)))
+;; What a person reads for where a region's keys apply ("In a list"); a region without one reads "In " and its
+;; name with the dashes as spaces.
+(define region-labels (make-hash))
+(define (set-region-label! region label) (hash-set! region-labels region label))
+(define (region-label region)
+  (hash-ref region-labels region
+            (lambda () (string-append "In " (string-replace (symbol->string region) "-" " ")))))
 ;; The regions holding a tab's caret, innermost first: (tab -> (listof symbol)). buffer-api.rkt, which
 ;; reads the tab's text and structure, installs it; until then, and for a tab that is not text, none.
 (define regions-at-caret (lambda (tab) '()))

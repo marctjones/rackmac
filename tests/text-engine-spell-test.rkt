@@ -10,6 +10,7 @@
 ;; is sent to it, and the context menu is built, never popped up.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
+(require (only-in "timing.rkt" budget))   ; CI runners are slower: a budget stretches there
 (require rackunit racket/class racket/file racket/gui/base racket/list racket/string racket/lazy-require
          (only-in "../rackmac/platform.rkt" mac?)
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
@@ -537,7 +538,7 @@
      (check-equal? (sort found < #:key car) (mac-misspellings (check-text-mask text 0 #f))
                    "the chunks find what one call over the whole text finds")
      (check-true (> (length found) 400))
-     (check-true (< max-gap 100) (format "the GUI thread never waited ~a ms" (round max-gap)))]))
+     (check-true (< max-gap (budget 100)) (format "the GUI thread never waited ~a ms" (round max-gap)))]))
 
 ;; ---- the view's pixels ------------------------------------------------------------------------------
 

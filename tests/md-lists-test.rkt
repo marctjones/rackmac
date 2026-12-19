@@ -13,6 +13,7 @@
          "../rackmac/md-tables.rkt"   ; markdown-mode's keymap binds table-tab/-enter first, falling through to md-lists
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection! buffer-selection-start buffer-regions-at)
+         (only-in "../rackmac/cheatsheet.rkt" region-shortcut-rows)
          (only-in "../rackmac/input.rkt" dispatch-key-event)
          (only-in "../rackmac/record-actions.rkt" last-recording replay-step! repeat-step step-command)
          (only-in "../rackmac/buffer.rkt" call-with-region-key)
@@ -376,3 +377,13 @@
     (pump)
     (check-equal? (text a) "- a\n  - b" "the note that got Tab is indented")
     (check-equal? (text other) "plain" "the focused note is untouched")))
+
+;; The Keyboard Shortcuts dialog lists the keys a region binds, under where they apply (it listed none).
+(test-case "the list's Tab, Shift-Tab and Enter are listed as keys that apply \"In a list\""
+  (define rows (filter (lambda (r) (equal? (car r) "In a list")) (region-shortcut-rows)))
+  (define (keys-of name) (for/first ([r rows] #:when (eq? (list-ref r 4) name)) (list (caddr r) (cadddr r))))
+  (check-equal? (keys-of 'markdown-indent) '("⇥" "Tab"))
+  (check-equal? (keys-of 'markdown-outdent) '("⇧⇥" "Shift+Tab"))
+  (check-equal? (keys-of 'markdown-enter) '("↩" "Enter"))
+  (check-equal? (cadr (assq 'markdown-indent (map (lambda (r) (list (list-ref r 4) (cadr r))) rows)))
+                (command-title (find-command 'markdown-indent))))

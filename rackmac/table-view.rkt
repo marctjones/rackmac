@@ -429,7 +429,9 @@
          (define-values (kind name) (if k (lookup-key (send tab get-keymaps) (list k)) (values #f #f)))
          (cond
            [(eq? kind 'command)
-            (queue-callback (lambda () (define c (find-command name)) (when (and c (command-enabled? c)) (run-command/safe name))))
+            ;; the tab that got the key runs it, even if the focus moves before the callback (buffer.rkt's
+         ;; run-key-command binds the command context to it)
+         (queue-callback (lambda () (send tab run-key-command name k)))
             #t]
            [else #f])]))
 
