@@ -5,6 +5,7 @@
 ;; Emacs vocabulary does not belong in this file's aliases or expectations: the default
 ;; product's default is checked here and in tests/no-emacs-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/mode.rkt"

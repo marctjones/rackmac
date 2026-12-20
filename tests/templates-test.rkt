@@ -4,6 +4,7 @@
 ;; revealing the folder, and {{date}}/{{time}}/{{title}}/{{cursor}} substitution with a fixed
 ;; clock (the same current-clock parameter tests/insert-date-test.rkt uses).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/gui/base racket/path racket/list racket/date
          "../rackmac/templates.rkt" "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"

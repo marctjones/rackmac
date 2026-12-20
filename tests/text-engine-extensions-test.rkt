@@ -3,6 +3,7 @@
 ;; ties by registration, per document kind, replace by name, and that a plain-text engine state starts
 ;; with exactly the extensions it had before the registry (history, folds, Find, spelling, extension
 ;; decorations), in that order.
+(require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit racket/list racket/class
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab set-all-buffers!)
          "../rackmac/text-engine/engine-extensions.rkt"

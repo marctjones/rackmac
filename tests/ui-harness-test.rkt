@@ -3,6 +3,7 @@
 ;; dark, then checked for its ground color, visible ink and readable contrast. Run with
 ;; RACKMAC_TOUR_DIR=<dir> to also write the renderings as PNGs.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/status-bar.rkt"
          "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt"

@@ -5,6 +5,7 @@
 ;; does not right now is dimmed. A person's own buttons follow the same rules. Everything goes through
 ;; the real, hidden main window (tests/no-front.rkt), wide enough that nothing folds into More.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/hook.rkt" "../rackmac/toolbar.rkt"

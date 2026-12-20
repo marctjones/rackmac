@@ -3,6 +3,7 @@
 ;; face, both from the Skeptical Engineering type system with installed fallbacks; restyling
 ;; never counts as an edit; zoom scales both; prose sits centered at its measure.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/commands.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt"
