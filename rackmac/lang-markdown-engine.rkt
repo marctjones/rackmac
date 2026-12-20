@@ -6,7 +6,7 @@
 ;;
 ;; The only Markdown since wave 3 (K). Find's highlights and spell check work as in plain text's engine tabs (the engine's
 ;; own marks: text-engine/find-marks.rkt, spell-engine.rkt). Spell check skips web addresses, code
-;; and link targets there (spell-engine.rkt gives check-text-mask the note's parse from the structure field).
+;; and link targets there: this Language's `spell-mask` local (md-spell-mask.rkt) gives spell-engine.rkt the mask.
 ;; The [[ note picker (library/wiki-ui.rkt) reads 'text-changed on the engine.
 
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
