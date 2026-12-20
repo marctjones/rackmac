@@ -112,6 +112,12 @@ jobs:
           echo "$files" | wc -l
           # shellcheck disable=SC2086  # file names have no spaces; word splitting is intended
           racket tools/sweep.rkt --log sweep-logs --known-failures tools/macos-known-failures.rktd $files
+      - name: What failed (each failing file's first report)
+        if: failure()
+        run: |
+          for f in $(grep -l -E '^(FAILURE|ERROR)$' sweep-logs/*.log 2>/dev/null); do
+            echo "== $f"; grep -m1 -B1 -A12 -E '^(FAILURE|ERROR)$' "$f" | cut -c1-400
+          done || true
       - name: Keep the shard's logs
         if: failure()
         uses: actions/upload-artifact@v4
