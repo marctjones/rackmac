@@ -100,6 +100,8 @@ takes 4 from 3 (and 4 that `api.rkt` has).
 
 Also: MD-LIB has to cover what `md-engine-inline` takes from `markdown-lib.rkt`: 36 identifiers (the `block-*`, `inline-*`, `token-*`, `*?` predicates and `*-children` readers of the parsed document).
 
+_Since Markdown's move (fast path, 2026-12-20) the module is `rackmac/ext/markdown/api.rkt`, the Markdown extension's door (rule 4); `md-links.rkt` is gone and `md-doc`, `md-heading-state`, `md-outline` and `md-table-model` moved into `rackmac/ext/markdown/`. The paragraph below is MD-LIB as written then._
+
 **MD-LIB (2026-12-19, `rackmac/markdown-api.rkt`): gap 2 and the 36 identifiers are closed.** `link-target-at`, `resolve-link` and every
 identifier the Markdown feature modules take from `markdown-lib.rkt`, `md-doc.rkt`, `md-heading-state.rkt`, `md-links.rkt` and
 `rackmac-markdown/main.rkt` are exported by it (`tests/markdown-api-test.rkt` checks that with this tool's `uses-of`, for `md-engine-inline`
