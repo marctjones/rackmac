@@ -216,7 +216,8 @@ Existing issues this reuses: `side-results` (Find Results, sidebar), `rd-protect
 ## 8. What this page does not decide
 
 - The Inspector's shortcut (to be chosen against `shortcuts-test` and the modern-shortcuts rule).
-- Whether Windows and Linux get the same slot (macOS first; Windows/Linux deferred, label `platform:windows`).
+- How the slot looks on Windows and Linux (all three are equal targets: Rackmac is fully cross-platform, owner
+  2026-12-19).
 - Whether a document-style Styles panel for notes arrives with Publishing or earlier: it waits on that design.
 - The Markdown Info tab's per-matter fields (a lawyers' vocabulary the owner has not given): front matter keys
   stay free-form until then.

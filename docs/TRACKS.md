@@ -126,7 +126,8 @@ owner, and how the sessions work together._
 - **Proposed 2026-12-16, not started: Focus** (`docs/FOCUS-NOTES-DESIGN.md`): park and resume interrupted work,
   tiny first steps, paste-to-capture, no notifications or overdue counts, optional local-model drafts (§7). Waits
   behind the priority path; owner's questions in its §9; the research behind it in `docs/research/FOCUS-EVIDENCE.md`.
-- **Cross-platform guard (owner, 2026-12-17):** macOS first, but Rackmac stays runnable wherever racket/gui runs. A
+- **Fully cross-platform (owner, 2026-12-19; was "macOS first" with a cross-platform guard, 2026-12-17):** macOS,
+  Windows and Linux are equal targets. A
   macOS-only call (Objective-C, a framework, a `/usr/bin` program, AppleScript, racket/gui's Cocoa code) lives only in
   the modules `tests/platform-lint-test.rkt` lists, each guarded with a fallback; that test fails on any other. CI's
   `linux` job compiles everything and runs the sweep under `xvfb`; it reports and does not gate until its failures

@@ -2,8 +2,8 @@
 
 [![test](https://github.com/marctjones/rackmac/actions/workflows/test.yml/badge.svg)](https://github.com/marctjones/rackmac/actions/workflows/test.yml)
 
-A modern, native notes and documents editor for the desktop — macOS first, Windows next —
-that you can program in Racket. Native shortcuts (Cmd on macOS, Ctrl on Windows), a command
+A modern, programmable editor and platform for office-worker apps, fully cross-platform (macOS,
+Windows and Linux as equal targets), that you can program in Racket. Native shortcuts (Cmd on macOS, Ctrl on Windows), a command
 palette, tabs, and a live, redefinable core: extend or reshape the app with ordinary Racket
 code, no plugin API to learn beyond `#lang rackmac`. See [DESIGN.md](DESIGN.md) for the full
 design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
@@ -16,7 +16,8 @@ design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
 
 Needs Racket 9.x with the GUI libraries (the standard distribution).
 
-To build a double-clickable `Rackmac.app` that runs on a Mac without Racket (macOS only):
+To build a double-clickable `Rackmac.app` that runs on a Mac without Racket (the Windows and Linux packages are
+still to come):
 
     racket tools/build-mac-app.rkt --smoke     # writes dist/Rackmac.app (about 92 MB), then tests it
 

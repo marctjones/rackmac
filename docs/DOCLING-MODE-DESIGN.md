@@ -23,8 +23,8 @@ comments, including where Docling's model is coarse (§6). About 5 to 8 weeks of
 
 **Standing rules honored.** No new dependency ([DEVELOPMENT.md](DEVELOPMENT.md)`:41`): the reader, writer and view are
 Racket. Python's `docling-core` and the `docling` command are optional tools, used only when installed
-(`PRODUCT.md:77-78`): one as a test oracle, the other behind one menu item (§7). macOS first, native controls, office
-vocabulary, v0.x, tests with every issue.
+(`PRODUCT.md:77-78`): one as a test oracle, the other behind one menu item (§7). Fully cross-platform (macOS, Windows,
+Linux), office vocabulary, v0.x, tests with every issue.
 
 ## 0. What Docling files contain
 

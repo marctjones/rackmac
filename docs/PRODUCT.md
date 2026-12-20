@@ -76,7 +76,11 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   banner when a file changes on disk.
 - **Optional tools stay optional.** pandoc is used when present, never required to write, search or make a PDF;
   a Racket library is preferred when it gives the better experience.
-- **macOS first, pre-release forever.** Releases are `v0.x`; each phase ends in a tag with a one-line meaning.
+- **Fully cross-platform.** Rackmac is an improved Emacs used as a platform for building office-worker apps, and it
+  runs on macOS, Windows and Linux as equal targets (owner, 2026-12-19). A feature is done when it works on all three.
+  A system service (spelling, the clipboard's rich types, key storage, the Trash, a native view) sits behind one
+  interface with an implementation, or a working fallback, on each system.
+- **Pre-release forever.** Releases are `v0.x`; each phase ends in a tag with a one-line meaning.
 
 ## What it is not
 

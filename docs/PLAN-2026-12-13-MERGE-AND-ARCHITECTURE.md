@@ -1063,7 +1063,7 @@ and has not started**; it is the one step no session can do.
 6. What core features use, extensions can use, through `rackmac/api`, with contracts (principle 4); Tags, Linked
    From and Matters prove it.
 7. Nothing the user sees carries an Emacs name; DESIGN.md §1 and PRODUCT.md describe what was built.
-8. Still pre-v1.0, macOS first.
+8. Still pre-v1.0, macOS first. *(Superseded 2026-12-19: Rackmac is fully cross-platform; see `docs/PRODUCT.md`.)*
 
 ---
 

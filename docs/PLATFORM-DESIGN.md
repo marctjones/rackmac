@@ -142,7 +142,9 @@ an extension.
    renderer spike ("After the spike"; that document's §8).
 4. **The first-party extensions ship inside the app** (`rackmac/ext/` or equivalent) and load the same way a user's
    do, so the loader, unload and reload are exercised every launch.
-5. **Pre-v1.0, macOS first,** as before. Nothing here asks for a 1.0 or for Windows work.
+5. **Pre-v1.0 and fully cross-platform.** Nothing here asks for a 1.0. The loader, extensions and every door work
+   the same on macOS, Windows and Linux; an extension that wraps a system service ships an implementation or a
+   fallback for each (owner, 2026-12-19).
 
 ## 5. The plan
 

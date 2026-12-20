@@ -504,8 +504,10 @@ comments (§6).
 **Standing rules honored.** No new dependency ([DEVELOPMENT.md](DEVELOPMENT.md)`:41`): the core uses `xml`,
 `file/zip` and `file/unzip` from the base distribution; the view uses `ffi/unsafe/objc`, as `rackmac/spell-mac.rkt`
 and the web-view spike already do; Pages is driven with `osascript` through `racket/system`. Only the fallback view
-(§4.3) would add a dependency, and it says so. macOS first, native controls, office vocabulary, v0.x, tests with
-every issue.
+(§4.3) would add a dependency, and it says so. Fully cross-platform (owner, 2026-12-19), office vocabulary,
+v0.x, tests with every issue. **Cross-platform gap:** the `NSTextView` view (§4.2) and driving Pages with `osascript`
+are macOS-only; Windows and Linux need their own view (the `WKWebView`/ProseMirror fallback of §4.2, on each system's
+web view, is the natural candidate) and their own converter (LibreOffice or pandoc).
 
 ## 0. Decision gate
 

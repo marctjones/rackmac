@@ -10,7 +10,8 @@ is code. Each section below is marked **_Unchanged_** (still applies as built or
 **_Changed 2026-09-25_** (new or revised for the notes product). Scope rules are the owner's and unchanged: existing
 `racket/gui` controls only; modern layout and color; no custom widget toolkit, no Skia, no custom title bar, no
 restyled buttons. Custom painting stays limited to surfaces that are ours anyway (editor, gutter, status bar) and to
-`snip%` objects inside the editor. macOS first; Windows notes are kept where they cost nothing. Nothing here
+`snip%` objects inside the editor. Fully cross-platform: every surface works on macOS, Windows and Linux (owner,
+2026-12-19; this replaces "macOS first"). Nothing here
 changes the core: command registry, keymaps, Languages, hooks, documents on `text%`, `#lang rackmac` with
 ownership and unload. Every surface reads command metadata (`#:title #:help #:icon #:when #:aliases`, mode
 `#:label`)._
@@ -571,7 +572,8 @@ racket/gui's Cocoa clipboard maps every format name except `"TEXT"` to `org.rack
 `docs/spikes/clipboard-objc.rkt`, run after placing HTML, RTF and text on the pasteboard). Writing is the
 mirror image (`clearContents`, `setData:forType:` per type), so Copy as Rich Text can put HTML and plain Markdown
 together. Consequences: `paste-from-word` (#307) and `copy-rich` (#308) are built on a small `rackmac/pasteboard.rkt`
-(macOS only, a parameter so tests run anywhere; Windows keeps plain text until its catch-up); this is the same kind of
+(written for macOS so far, a parameter so tests run anywhere; Windows and Linux need their own rich types behind the
+same interface, plain text being only the fallback until then); this is the same kind of
 narrow FFI as spell check (#351) and bundling fonts (#330). **Verify** with a real Word or Outlook copy (they add
 Microsoft-specific types too) in the live check (#283).
 

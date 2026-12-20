@@ -580,8 +580,8 @@ Two machines (checked 2026-12-16):
 
 - **The Mac: Apple M5, 24 GB** of unified memory. It does **not** run Webex. Ollama 0.40.22 is installed
   (Homebrew cask `ollama-app`) and `qwen3.5:4b` is pulled.
-- **A ThinkPad, 32 GB RAM, Windows 11, no discrete GPU** (processor to confirm). It runs Webex. Windows follows
-  macOS here as everywhere (Windows work is labelled `platform:windows` and deferred), but nothing in this design is
+- **A ThinkPad, 32 GB RAM, Windows 11, no discrete GPU** (processor to confirm). It runs Webex. Windows is an
+  equal target, as everywhere (Rackmac is fully cross-platform, owner 2026-12-19), and nothing in this design is
   Mac-only.
 
 The tasks are **short extraction and rewriting jobs** over text the person supplies. Small models suit them, with

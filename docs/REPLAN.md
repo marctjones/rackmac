@@ -12,7 +12,7 @@ maintainer, after the owner's decisions in §7) files the new issues, relabels t
 **v0.3**, and the Emacs-compatibility preset moved from v0.7 to v0.8 (since dropped, see the note below). Versions are v0.x only, in this plan and
 in any later one.
 
-**Standing rules** (unchanged, from `docs/DEVELOPMENT.md`): macOS first (Windows deferred, label `platform:windows`);
+**Standing rules** (unchanged, from `docs/DEVELOPMENT.md`): macOS first (Windows deferred, label `platform:windows`) *(Superseded 2026-12-19: Rackmac is fully cross-platform; see `docs/PRODUCT.md`.)*;
 native `racket/gui` controls with modern layout and color (skiaracket iceboxed); modern shortcuts only; users never
 meet Emacs in the default product (names, vocabulary, glossary and keys do not return: the Emacs preset, epic E13, was dropped 2026-10-10);
 no new dependencies beyond the standard Racket distribution without asking; every change adds tests.

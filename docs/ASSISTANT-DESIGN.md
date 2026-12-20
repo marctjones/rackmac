@@ -515,7 +515,9 @@ parallel.
 - No scheduling, no daemon, no background sending.
 - No tracked changes or comments written into `.md` files (PRODUCT.md).
 - No server-side tools (web search, fetch, code execution), no images, no voice, no Managed Agents.
-- No Windows work (label `platform:windows` for the Credential Manager equivalent later).
+- (Superseded 2026-12-19: Rackmac is fully cross-platform.) Key storage needs an implementation per system behind
+  `keychain.rkt`'s interface: the login Keychain on macOS, Credential Manager on Windows, the Secret Service
+  (libsecret) on Linux, with `ANTHROPIC_API_KEY` as the fallback everywhere.
 - No cloud sync of transcripts, no telemetry, no Rackmac account.
 - No fine-tuning, no evaluation harness beyond recordings, no "AI" branding in the product name.
 

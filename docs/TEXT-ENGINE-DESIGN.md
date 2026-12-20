@@ -58,8 +58,9 @@ The lesson: the **ideas** are right, and each one is a workaround for something 
 views of one document; an undo tree; snapshots free to take and safe to read from any thread; files of 100 MB that open and
 scroll smoothly; every edit path testable without a window; an extension API that never mentions the engine.
 
-**Non-goals for this work.** Collaborative editing (the design keeps it possible, §4.2); Windows (macOS first, as everywhere);
-replacing the `.docx` view (it has its own model and an `NSTextView`, and stays as it is); changing anything a person sees
+**Non-goals for this work.** Collaborative editing (the design keeps it possible, §4.2);
+replacing the `.docx` view (it has its own model and an `NSTextView`; being macOS-only, it needs a cross-platform
+replacement, now that Rackmac is fully cross-platform, owner 2026-12-19); changing anything a person sees
 until Phase 3, and then only behind a setting.
 
 ## 4. The model: four layers, pure, no GUI, and the structure over them
@@ -649,7 +650,7 @@ The table below is kept as the reasoning that was weighed.
 | Spell check, dictation, right-to-left text | must be built (spell check exists: `spell-mac.rkt`) | native |
 | Decorations, folds, widgets, several cursors | full control | attachments and layout delegates; several cursors must be faked |
 | Large files | virtualized by us | TextKit 2 lays out lazily; not measured |
-| Windows | portable | macOS only (Windows is deferred in any case) |
+| Windows and Linux | portable | macOS only, which rules it out as the main path: Rackmac is fully cross-platform (owner, 2026-12-19) |
 
 For an audience of lawyers, (B)'s accessibility and text services weigh heavily; for "a better Emacs", (A)'s control does.
 They need not exclude each other: (A) for code and plain text, (B) for prose, both over the same state.

@@ -95,7 +95,7 @@ hosted model adds the most where many notes must be read together.
 | X9 | "No model in Focus … infers a state from their writing." M14 rewrites a title because it reads as self-critical. M12 reads everything the person drafts, looking for promises. M1 reads the last 2,000 characters every few minutes. | §7.1; §7.6 |
 | X10 | Waiting must not become a checking loop. M19 drafts a holding reply that creates a new dated promise each time. For someone who struggles to start, this converts one open item into a second deadline. | §5; §7.6 |
 | X11 | Stale references. F-0 says "R1–R9" (there are 13). §7.4 says "M1–M7" (there are 20, plus L1–L6). The Waiting row cites M19 for a chaser message; M19 is a holding reply. | §5.1; §7.4; §8 |
-| X12 | Capture by pasting a Webex message is a headline feature. Webex runs on the Windows machine; Rackmac is macOS-first. §9 Q7 asks which machine runs Rackmac but the phases do not depend on the answer. | §0; §5; §7.3; §9 |
+| X12 | Capture by pasting a Webex message is a headline feature. Webex runs on the Windows machine; Rackmac was then macOS-first (now fully cross-platform, owner 2026-12-19, so Windows can run it). §9 Q7 asks which machine runs Rackmac but the phases do not depend on the answer. | §0; §5; §7.3; §9 |
 | X13 | "It does not try to organize everything" (§0). The design then defines four kinds, three marks, a team list, matters, an inbox, Later, Parked, Set down, I owe, Waiting on, a done log and a daily card. | §0; §4–§5 |
 
 ### 1.3 Design choices I would make differently

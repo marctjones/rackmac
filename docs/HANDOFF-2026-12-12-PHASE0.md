@@ -105,7 +105,7 @@ which only the owner edits.
 
 ## Standing rules (unchanged)
 
-macOS first; pre-v1.0 only; modern shortcuts only; nothing named after Emacs in anything a user sees; announce GUI
+macOS first *(Superseded 2026-12-19: Rackmac is fully cross-platform; see `docs/PRODUCT.md`.)*; pre-v1.0 only; modern shortcuts only; nothing named after Emacs in anything a user sees; announce GUI
 actions; never click Allow; develop on a branch and merge to `main` without pull requests; run test files one at a time.
 
 ## Choosing a model for the next sessions
