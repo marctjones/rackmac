@@ -38,6 +38,7 @@
          (only-in "../../text-engine/document.rkt" engine-document-of)
          (only-in "../../text-engine/view.rkt" shared-doc-state doc-dispatch!)
          "colors.rkt" "colorers.rkt" "worker.rkt"
+         (only-in "racket-editing.rkt" racket-keymap)
          "../../text-lib.rkt")
 (provide code-engine-language? code-colors-idle? code-color-spans code-color-job
          code-colors-schedule! code-colors-request!
@@ -253,8 +254,9 @@
   #:label "Racket"
   #:parent 'prog-mode
   #:files '("*.rkt" "*.rktl" "*.ss")             ; *.scrbl is Scribble's (lang-scribble.rkt)
+  #:keymap racket-keymap                          ; Tab and Enter indent by Racket's rules (racket-editing.rkt)
   #:locals '((comment-start . ";"))
-  #:doc "Racket source: syntax coloring and ; comments.")
+  #:doc "Racket source: syntax coloring, ; comments, Racket indentation and moving by expression.")
 
 (add-hook! 'mode-registered (lambda (name) (when (code-language? name) (adopt! name))))
 (for ([m (in-list (all-modes 'major))] #:when (code-language? (mode-name m))) (adopt! (mode-name m)))
