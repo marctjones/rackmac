@@ -244,7 +244,11 @@ jobs:
             --known-failures tools/linux-known-failures.rktd
       - name: What failed (each failing file's report)
         if: always()
-        run: grep -B1 -A10 -E '^(FAILURE|ERROR)$' sweep-logs/*.log | head -600 || true
+        # each failing file's first report, so every file shows (the whole of each is in the uploaded logs)
+        run: |
+          for f in $(grep -l -E '^(FAILURE|ERROR)$' sweep-logs/*.log 2>/dev/null); do
+            echo "== $f"; grep -m1 -B1 -A12 -E '^(FAILURE|ERROR)$' "$f" | cut -c1-400
+          done || true
       - name: Keep the sweep's logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -263,6 +267,9 @@ jobs:
       run:
         shell: bash
     steps:
+      # the files as they are in the repository: Git for Windows would check text out with CRLF line ends, and the
+      # tests compare bytes (codecs, JSON, tables). Rackmac's own handling of CRLF files is tested on purpose.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
         with:
@@ -294,7 +301,11 @@ jobs:
         run: racket tools/sweep.rkt --jobs 2 --log sweep-logs
       - name: What failed (each failing file's report)
         if: always()
-        run: grep -B1 -A10 -E '^(FAILURE|ERROR)$' sweep-logs/*.log | head -600 || true
+        # each failing file's first report, so every file shows (the whole of each is in the uploaded logs)
+        run: |
+          for f in $(grep -l -E '^(FAILURE|ERROR)$' sweep-logs/*.log 2>/dev/null); do
+            echo "== $f"; grep -m1 -B1 -A12 -E '^(FAILURE|ERROR)$' "$f" | cut -c1-400
+          done || true
       - name: Keep the sweep's logs
         if: always()
         uses: actions/upload-artifact@v4
