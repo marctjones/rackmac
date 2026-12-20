@@ -3,7 +3,7 @@
 ;; undo step, reachable from the Edit menu, the palette and Word's shortcut.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/date "../rackmac/insert-date.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class racket/date "../rackmac/ext/templates/insert-date.rkt" "../rackmac/command.rkt"
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/keymap.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection!)

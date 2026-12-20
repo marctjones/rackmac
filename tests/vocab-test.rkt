@@ -21,7 +21,7 @@
 ;; order modules are instantiated in, so commands.rkt's `builtin-command-names` snapshot would
 ;; take in the feature commands too.
 (define-runtime-path library-sidebar "../rackmac/library/sidebar.rkt")
-(define-runtime-path feature-templates "../rackmac/templates.rkt")     ; #353
+(define-runtime-path feature-templates "../rackmac/ext/templates/templates.rkt")     ; #353
 (define-runtime-path feature-preview "../rackmac/ext/publishing/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
 (define-runtime-path feature-pollen "../rackmac/ext/publishing/lang-pollen.rkt")      ; #428
 (define-runtime-path feature-pollen-server "../rackmac/ext/publishing/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)

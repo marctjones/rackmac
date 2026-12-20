@@ -16,7 +16,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
                   (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/command.rkt" run-command find-command command-enabled? command-checked?)
-         (only-in "../rackmac/insert-date.rkt" current-clock date-string)
+         (only-in "../rackmac/ext/templates/insert-date.rkt" current-clock date-string)
          (only-in "../rackmac/find-highlight.rkt" set-find-highlights! find-highlight-ranges)
          (only-in "../rackmac/document-kind.rkt" text-document? zoomable-document? line-tools-document?)
          "../rackmac/ext/text-tools/selection-tools.rkt" (only-in "../rackmac/spell.rkt")
