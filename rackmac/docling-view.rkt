@@ -764,8 +764,8 @@
       (define url (let ([u (string-trim answer)]) (and (not (string=? u "")) u)))
       (change-selection! b (lambda (runs a z) (set-link runs a z url))))))
 
-;; The Language's `inline-format` (md-format.rkt's Bold, Italic, Strikethrough and Insert Link ask
-;; for it): kind is the Markdown vocabulary's, 'strong 'emph 'strike or 'link.
+;; The Language's `inline-format` (the core's Bold, Italic, Strikethrough and Insert Link,
+;; inline-format.rkt, run it): kind is the Markdown vocabulary's, 'strong 'emph 'strike or 'link.
 (define (docling-inline-format b kind)
   (case kind
     [(strong) (docling-format! b 'bold)]

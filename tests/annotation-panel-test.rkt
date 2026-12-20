@@ -9,7 +9,7 @@
 (require "engine-test-language.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path
-         "../rackmac/annotation-panel.rkt" "../rackmac/annotations.rkt" "../rackmac/panels.rkt"
+         "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/annotations.rkt" "../rackmac/panels.rkt"
          "../rackmac/panel.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/mode.rkt" "../rackmac/projection.rkt"
          "../rackmac/commands.rkt" "../rackmac/document.rkt"

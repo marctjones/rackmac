@@ -16,8 +16,8 @@
          (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! restore-session!)
          "../rackmac/text-engine/document.rkt"
          (only-in "../rackmac/mode.rkt" define-mode)
-         (only-in "../rackmac/lang-table.rkt")
-         (only-in "../rackmac/table-document.rkt" table-document-of))
+         (only-in "../rackmac/ext/tables/lang-table.rkt")
+         (only-in "../rackmac/ext/tables/table-document.rkt" table-document-of))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))

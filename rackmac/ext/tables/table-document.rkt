@@ -22,14 +22,14 @@
 ;; What is not text: whether the first row is a header (shown in bold, kept on top when sorting) is the
 ;; document's own flag, on when opened, and toggling it is no edit and no undo step.
 (require racket/class racket/list racket/string racket/gui/base
-         "document.rkt" "document-view.rkt" "hook.rkt" (only-in "editor.rkt" message)
-         "text-lib.rkt"
-         (only-in "text-engine/view.rkt" make-shared-doc shared-doc-state doc-dispatch! doc-watch!)
-         (only-in "text-engine/structure.rkt" structure-field state-structure structure-tree
+         "../../document.rkt" "../../document-view.rkt" "../../hook.rkt" (only-in "../../editor.rkt" message)
+         "../../text-lib.rkt"
+         (only-in "../../text-engine/view.rkt" make-shared-doc shared-doc-state doc-dispatch! doc-watch!)
+         (only-in "../../text-engine/structure.rkt" structure-field state-structure structure-tree
                   structure-provider-transaction)
-         "table/csv-structure.rkt" "table-codec.rkt"
-         (only-in "table/delimited.rkt" read-delimited tsv-dialect)
-         (only-in "table/model.rkt" table-texts))
+         "csv-structure.rkt" "table-codec.rkt"
+         (only-in "../../table/delimited.rkt" read-delimited tsv-dialect)
+         (only-in "../../table/model.rkt" table-texts))
 (provide table-document% table-view-maker table-clipboard-writer table-clipboard-reader
          table-document-of column-label cells->tsv tsv->rows)
 

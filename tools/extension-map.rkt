@@ -83,6 +83,7 @@
     "hook-names.rkt"
     "hook.rkt"
     "info.rkt"
+    "inline-format.rkt"
     "input.rkt"
     "keymap.rkt"
     "keymap/lang/reader.rkt"

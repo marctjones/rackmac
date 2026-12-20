@@ -12,9 +12,9 @@
 ;; the selection, and Save Review as Note keeps the review on record as a Markdown note beside
 ;; the document (the only way a Markdown note's comments outlive the session).
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/file
-         "annotations.rkt" "panel.rkt" "panels.rkt" "command.rkt" "editor.rkt" "hook.rkt"
-         "fileio.rkt" (only-in "date-text.rkt" date-time-string) "document-kind.rkt"
-         (only-in "buffer-api.rkt" replace-range! set-buffer-selection!))
+         "../../annotations.rkt" "../../panel.rkt" "../../panels.rkt" "../../command.rkt" "../../editor.rkt" "../../hook.rkt"
+         "../../fileio.rkt" (only-in "../../date-text.rkt" date-time-string) "../../document-kind.rkt"
+         (only-in "../../buffer-api.rkt" replace-range! set-buffer-selection!))
 (provide ask-reply-text ask-edit-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 

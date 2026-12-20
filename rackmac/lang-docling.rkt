@@ -13,7 +13,8 @@
          "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
          (only-in "text-engine/structure.rkt" structure-heading)
          (only-in "lang-plain-text.rkt" register-engine-language!)
-         (only-in "backup-restorers.rkt" register-backup-restorer!))
+         (only-in "backup-restorers.rkt" register-backup-restorer!)
+         (only-in "inline-format.rkt"))     ; the core's Bold, Italic, Strikethrough, Insert Link, which run `inline-format`
 (provide docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global
@@ -229,7 +230,7 @@
   (docling-set-layer! (current-buffer) "body"))
 
 ;; Bold, Italic, Strikethrough and Insert Link (⌘B, ⌘I, ⌘K) are the Format menu's own commands,
-;; which ask the Language how to format (md-format.rkt `inline-format`). Underline and the two
+;; which ask the Language how to format (inline-format.rkt runs its `inline-format`). Underline and the two
 ;; scripts are Docling's flags with no Markdown counterpart, so they are commands of their own,
 ;; in the palette (⌘U for underline; the scripts have no key: ⌘= and ⌘⇧= are Zoom).
 (define-command (docling-underline)
@@ -297,7 +298,7 @@
 ;; A group for Docling pages only (`#:mode 'docling-mode`, as md-toolbar.rkt does for notes): Bold, Italic,
 ;; Link and Underline, a Paragraph Type popup, the list buttons, Move Up and Down, and at the end the
 ;; JSON toggle and the source page. Bold, Italic and Link are the Format menu's own commands (they ask the
-;; Language how to format, md-format.rkt `inline-format`).
+;; Language how to format, inline-format.rkt).
 
 ;; The popup's backing command, as heading-menu is for the Heading button (md-toolbar.rkt): it exists so
 ;; the button has a title, a hover hint and a #:when to dim by; its items are the Paragraph Type commands.

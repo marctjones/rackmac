@@ -6,7 +6,7 @@
 ;; document (rackmac-docx/format.rkt), so it is one undo step and, with Track Changes on, a recorded
 ;; formatting change (§3.3 rule 6).
 ;;
-;; - Bold, Italic, Strikethrough and Insert Link are the notes' own commands (md-format.rkt), which ask
+;; - Bold, Italic, Strikethrough and Insert Link are the core's commands (inline-format.rkt), which run
 ;;   the Language's `inline-format` local; that is how a .docx and a Docling page share ⌘B, ⌘I and ⌘K. So
 ;;   those keys, the Format menu's items and the buttons need no second command.
 ;; - With nothing selected a character command applies to the word at the caret, as in notes (typing
@@ -20,7 +20,6 @@
          "command.rkt" "editor.rkt" "toolbar.rkt" "menu-registry.rkt" "keymap.rkt"
          (only-in "document-kind.rkt" docx-document?)
          "docx-document.rkt"
-         (only-in "md-format.rkt")       ; Bold, Italic, Strikethrough and Insert Link, which a .docx shares (inline-format)
          (only-in "docx-lib.rkt" selection-format paragraph-state toggle-run-format set-alignment change-indent
                   set-line-spacing toggle-space style-id-for set-paragraph-style
                   toggle-list set-hyperlink hyperlink-at para-state-list-kind))
@@ -75,7 +74,7 @@
   #:when docx-editing?
   (format! 'underline))
 
-;; The Language's `inline-format` (md-format.rkt's Bold, Italic, Strikethrough, Insert Link ask for it).
+;; The Language's `inline-format` (the core's Bold, Italic, Strikethrough, Insert Link run it: inline-format.rkt).
 (define (docx-inline-format b kind)
   (case kind
     [(strong) (format! 'bold)]

@@ -28,15 +28,12 @@
          "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
          "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
          "templates.rkt"                 ; #353: File > New from Template, Tools > Edit Templates
-         "paste-table.rkt"               ; #416: a copied spreadsheet range pastes as a Markdown table
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-docling.rkt"              ; Docling documents (JSON) shown as pages; read-only for now
-         "lang-table.rkt"                ; CSV and TSV files in a grid
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "lang-markdown-engine.rkt"      ; Markdown in the new text engine (on by default)
          "lang-code-engine.rkt"          ; code files in the new text engine (on by default; E1)
          "lang-docx.rkt"                 ; Word documents (.docx) in a native view; read-only for now
-         "annotation-panel.rkt"          ; Shared foundations item 6: the Comments panel in the right-hand slot
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
          "projection-commands.rkt"       ; Open as Document, for the lists that are not documents
          "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason

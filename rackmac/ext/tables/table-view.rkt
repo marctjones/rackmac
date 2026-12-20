@@ -27,7 +27,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          ffi/unsafe ffi/unsafe/atomic
          (only-in ffi/unsafe/objc tell tellv define-objc-class objc_lookUpClass _id _BOOL super-tell self)
-         "table-document.rkt" "platform.rkt" "hook.rkt" "command.rkt" "keymap.rkt" "input.rkt")
+         "table-document.rkt" "../../platform.rkt" "../../hook.rkt" "../../command.rkt" "../../keymap.rkt" "../../input.rkt")
 (provide table-view% table-view-available? grid-views-freed)
 
 (define table-view-available? (mac?))

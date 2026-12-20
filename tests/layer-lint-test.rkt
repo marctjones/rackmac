@@ -38,8 +38,7 @@
     ("rackmac/text-engine/md-engine-inline.rkt" "rackmac/md-links.rkt"                   MD-1)
     ("rackmac/text-engine/role-styles.rkt"      "rackmac/doc-style.rkt"                  MD-3)   ; STYLE-WORDS: the fold moved, and its need of the heading sizes with it
     ("rackmac/text-engine/md-engine-styles.rkt" "rackmac/md-heading-state.rkt"           MD-3)
-    ;; --- a format requires a feature ---------------------------------------------------------------
-    ("rackmac/md-format.rkt"                 "rackmac/frame.rkt"                         MD-2)))
+    ))
 
 
 ;; ---------------------------------------------------------------------------------------------
