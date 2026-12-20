@@ -13,7 +13,7 @@
   '(("base" "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt" "shortcuts-file.rkt"
             "toolbar-file.rkt" "projection-commands.rkt" "read-only-status.rkt")
     ("session-and-file-changes" "session.rkt" "compare.rkt" "external-change.rkt" "ui/change-banner.rkt")
-    ("library" "library/api.rkt" "library/drop-link.rkt" "library/folders.rkt" "library/index-api.rkt" "library/index-facts.rkt"
+    ("library" "library/api.rkt" "library/drop-link.rkt" "library/folders.rkt" "library/heading-keywords.rkt" "library/index-api.rkt" "library/index-facts.rkt"
                "library/index.rkt" "library/linked-from.rkt" "library/new-note.rkt" "library/open-recent.rkt"
                "library/outline.rkt" "library/recents.rkt" "library/search-ui.rkt" "library/search.rkt"
                "library/sidebar.rkt" "library/start-screen.rkt" "library/watch.rkt" "library/wiki-ui.rkt"

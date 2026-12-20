@@ -103,7 +103,9 @@
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
          db/base db/sqlite3
-         "../hook.rkt" "../platform.rkt" "../fileio.rkt" "../md-heading-state.rkt"
+         "../hook.rkt" "../platform.rkt" "../fileio.rkt"
+         "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
+         (only-in "../../rackmac-markdown/ast.rkt" heading-keywords)
          "folders.rkt" "watch.rkt" "index-facts.rkt"
          (only-in "../note-source.rkt" register-note-source!)
          (only-in "../owner.rkt" register-undo!))
@@ -362,7 +364,7 @@
 
 ;; One file, now: re-index it if it is new or changed (or `force?`), drop it if it is gone or not
 ;; an indexed kind. Returns #t if its rows changed.
-(define (library-index-update-file! idx p #:heading-keywords [keywords (heading-state-keyword-list)]
+(define (library-index-update-file! idx p #:heading-keywords [keywords (heading-keywords)]
                                     #:force? [force? #f])
   (define key (key-of p))
   (define st (and (library-index-indexed-path? key) (file-stamp key)))
@@ -381,7 +383,7 @@
 ;; Brings the index in line with `folders` on disk (see header). Returns the paths written and the
 ;; paths removed. `stop?` is polled before each file, so a stopping worker never waits for a
 ;; whole build: the batch in progress rolls back, earlier batches stay committed.
-(define (library-index-reconcile! idx folders #:heading-keywords [keywords (heading-state-keyword-list)]
+(define (library-index-reconcile! idx folders #:heading-keywords [keywords (heading-keywords)]
                                   #:force? [force? #f] #:stop? [stop? (lambda () #f)])
   (define disk (make-hash))
   (for ([f (in-list folders)] #:when (directory-exists? f))
@@ -406,7 +408,7 @@
   (values changed removed))
 
 ;; Every file re-read, whatever its stamp.
-(define (library-index-rebuild! idx folders #:heading-keywords [keywords (heading-state-keyword-list)]
+(define (library-index-rebuild! idx folders #:heading-keywords [keywords (heading-keywords)]
                                 #:stop? [stop? (lambda () #f)])
   (library-index-reconcile! idx folders #:heading-keywords keywords #:force? #t #:stop? stop?))
 
@@ -649,7 +651,7 @@
 (define (send-job! msg) (when worker (thread-send worker msg #f)))
 
 ;; Messages carry the settings they need, read here on the GUI thread.
-(define (reconcile-job [force? #f]) (list 'reconcile (library-folder-paths) (heading-state-keyword-list) force?))
+(define (reconcile-job [force? #f]) (list 'reconcile (library-folder-paths) (heading-keywords) force?))
 
 (define (run-job idx msg)
   (define stop? (lambda () (unbox worker-stopping)))
@@ -729,12 +731,12 @@
   (define key (key-of path))
   (case kind
     [(removed) (send-job! (list 'remove key))]
-    [else (when (library-index-indexed-path? key) (send-job! (list 'update key (heading-state-keyword-list))))]))
+    [else (when (library-index-indexed-path? key) (send-job! (list 'update key (heading-keywords))))]))
 
 (define (on-after-save b)
   (define p (send b get-path))
   (define key (and p (under-library-key p)))
-  (when key (send-job! (list 'update key (heading-state-keyword-list)))))
+  (when key (send-job! (list 'update key (heading-keywords)))))
 
 (define (on-setting-changed name . _)
   (case name

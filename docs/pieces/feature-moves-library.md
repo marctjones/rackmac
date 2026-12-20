@@ -295,3 +295,24 @@ Every registration and hook in `rackmac/library/`, by when it is made (undo reco
 - **At Library's move:** the line goes from `app.rkt`; the test then requires the built-ins (`tests/builtins.rkt`) in
   place of `app.rkt` (rule 6: not both) and keeps its three cases: Library's `main.rkt` must load `wiki-ui.rkt`.
 - **Checks, `raco test` exit 0:** `lib-wiki-app`, `lib-wiki`, `note-view-registries`, `quick-open`, `migration`, `layer-lint`.
+
+## The heading-keyword setting comes to the Library (commit (2) of 2, on Markdown's split `74e9d2f`)
+
+- **New `library/heading-keywords.rkt`:** the setting `heading-state-keywords` (category "Library", same doc and
+  default), pushed into `rackmac-markdown`'s box with `set-heading-keywords!` at load and on `'setting-changed`. Markdown
+  reparses from its own library listener, so this module calls nothing else of Markdown's and Markdown never requires
+  the Library. An owner undo puts the library's defaults back when the Library unloads (with it left out, TODO,
+  WAITING and DONE hold: lead's ruling, live-check item below).
+- **The hook runs first (`#:priority 10`).** `run-hook` runs same-priority functions newest first, and the index adds
+  its own `'setting-changed` function later (its launch function), so without the priority it re-read the headings with
+  the old words: `lib-index-test:416` failed on exactly that until the priority was set.
+- **`library/index.rkt`** requires it in place of `md-heading-state.rkt` and reads `(heading-keywords)` from
+  `rackmac-markdown/ast.rkt` (six readers). `index-facts.rkt` already read the library's parameter; its comment now says
+  where the list comes from. Its `markdown-lib.rkt` require is B1's repoint, later.
+- **Ratchets:** F1 82 → 83 (`heading-keywords.rkt` is a Library module still outside `ext/` until Library's move, where it falls back; lead's
+  yes, 2026-12-20). F8-lines 24,585 after merging Markdown's 24,588 with this branch's −3.
+- **Checks, `raco test` exit codes:** `lib-index` 0 (was 1), `settings` 0, `migration` 0, `layer-lint` 0, `task-heading` 0,
+  `markdown-api` 0, `api-contract-lint` 0, `lib-launch` 0, `lib-sidebar` 0, `vocab` 0, `rackmac-markdown/tests/heading-keywords-test` 0.
+  `~/.config/rackmac` unchanged.
+- **Live check:** set custom keywords; unload the Library (they fall back to TODO/WAITING/DONE); reload it (they follow
+  the setting again).
