@@ -159,18 +159,9 @@
     "ui/bench-table.rkt"                  ; the painted table
     "ui/context-menu.rkt"                 ; builds right-click menus
     "ui/controls/bar.rkt"                 ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/control.rkt"             ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/field-model.rkt"         ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/group.rkt"               ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/list.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/look.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/main.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/simple.rkt"              ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/text-block.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/text-field.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/main.rkt"                ; Rackmac's theme over canopy's controls (canopy/, 2026-12-20)
     "ui/controls/toolbar-button.rkt"      ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/definition-menu.rkt"              ; the Show Definition item
-    "ui/gfx.rkt"                          ; the drawing layer
     "ui/icons.rkt"                        ; the line icons
     "ui/layout.rkt"                       ; layout metrics
     "ui/palette.rkt"                      ; the command palette and cheat sheet

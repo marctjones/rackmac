@@ -15,7 +15,7 @@
 ;; One line: a line break or tab in inserted text becomes a space. Positions are characters (the
 ;; grapheme layer of §4.1 is deferred for the engine, and so here). Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
-(require racket/list racket/string "../../text-lib.rkt")
+(require racket/list racket/string "text-lib.rkt")
 (provide make-field-state field-text field-caret field-anchor field-range field-selected-text
          field-insert field-delete field-move field-place field-select-all field-set-text
          field-undo field-redo field-word-left field-word-right)

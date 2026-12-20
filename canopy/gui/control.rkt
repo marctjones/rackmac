@@ -1,7 +1,7 @@
 #lang racket/base
-;; The base every Rackmac control is built on (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome"): a
+;; The base every canopy control is built on (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome"): a
 ;; canvas% subclass, placed in ordinary racket/gui panels, that draws itself through the drawing
-;; layer (ui/gfx.rkt) and keeps the state every control shares -- hover, pressed, focus, enabled --
+;; layer (canopy/gfx.rkt) and keeps the state every control shares -- hover, pressed, focus, enabled --
 ;; plus Rackmac's own keyboard traversal: Tab and Shift-Tab between controls, Return for the
 ;; window's default button, Escape to close a dialog.
 ;;
@@ -23,16 +23,17 @@
 ;; The canvas is 'transparent: what lies between a control's shapes is the window's own ground,
 ;; which follows the app's appearance (appearance.rkt sets NSApplication's), so a control never
 ;; paints a patch of another grey around itself.
-(require racket/class racket/gui/base racket/list "../gfx.rkt" "look.rkt" "../../hook.rkt")
-(provide control% control?
+(require racket/class racket/gui/base racket/list "../gfx.rkt" "../look.rkt" (only-in "../theme.rkt" call-with-theme))
+(provide control% control? refresh-all-controls!
          focus-order set-focus-order! move-focus! focus-mover
          press-default! close-dialog!)
 
 ;; Every live control, weakly, so a change of theme repaints them all (their colors are read when
-;; they are drawn) without a hook per control keeping closed dialogs alive.
+;; they are drawn) without a callback per control keeping closed dialogs alive. The app calls
+;; refresh-all-controls! when its theme changes.
 (define live-controls (make-weak-hasheq))
-(add-hook! 'theme-changed
-           (lambda _ (for ([c (in-list (hash-keys live-controls))]) (send c refresh))))
+(define (refresh-all-controls!)
+  (for ([c (in-list (hash-keys live-controls))]) (send c refresh)))
 
 (define control%
   (class canvas%
@@ -40,6 +41,9 @@
           [min-width #f] [min-height #f] [stretchable-width #f] [stretchable-height #f]
           [vert-margin 0] [horiz-margin 0])
     (init-field [callback (lambda (c e) (void))])
+    ;; theme: this control's own (theme.rkt), or #f for the app's.
+    (init [theme #f])
+    (define own-theme theme)
     (define can-focus? takes-focus?)
     ;; Before super-new: canvas% may call enable while it is made.
     (define hover? #f)
@@ -56,6 +60,8 @@
     (define/public (focusable?) can-focus?)
     (define/public (control-state) (cstate hover? pressed? focused? (is-enabled?)))
     (define/public (default-button?) #f)
+    (define/public (get-theme) own-theme)
+    (define/public (set-theme! t) (set! own-theme t) (refresh))
 
     ;; ---- what a subclass supplies ----
     (define/public (draw-control g w h st) (void))
@@ -75,7 +81,7 @@
     (define/override (on-paint)
       (define w (get-width)) (define h (get-height))
       (when (and (> w 1) (> h 1))
-        (draw-control (canvas-gfx this) w h (control-state))))
+        (call-with-theme own-theme (lambda () (draw-control (canvas-gfx this) w h (control-state))))))
 
     (define/override (enable on?)
       (super enable on?)

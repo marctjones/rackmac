@@ -185,9 +185,13 @@ package; the Windows and Linux packages are not built yet.
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.
 - `canopy/` (working name, owner 2026-12-20: the widget toolkit is its own package, with no dependency on Rackmac or
-  on Skia; it draws through racket/draw) is the toolkit grown from Rackmac's own controls. It holds inline input-method
-  composition so far (`canopy/input-method.rkt`); `rackmac/ui/controls/` is to move into it. Nothing in `canopy/` may
-  require `rackmac/` (the layer lint reads it as a library). Tested by `tests/input-method-test.rkt`.
+  on Skia; it draws through racket/draw) is the toolkit grown from Rackmac's own controls: the drawing layer
+  (`canopy/gfx.rkt`), the theme (`canopy/theme.rkt`, colours, fonts and metrics as one immutable value), the shared
+  look and the text field's model at its top, and under `canopy/gui/` the controls and inline input-method composition
+  (only `gui/` requires racket/gui). Nothing in `canopy/` may require `rackmac/` (the layer lint's rule; rackmac-text is
+  the one library it uses). `rackmac/ui/controls/main.rkt` is Rackmac's side: it installs Rackmac's theme (tokens,
+  fonts, layout metrics) as canopy's theme source and adds the two controls that draw Rackmac's icons. Tested by
+  `tests/controls-test.rkt`, `tests/gfx-test.rkt` and `tests/input-method-test.rkt`.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/`, `rackmac-docx/` (the Word core,
   docs/RICH-DOCUMENTS-DESIGN.md), `rackmac-text/` (the text engine's model) and `canopy/` (the widget toolkit) are the library

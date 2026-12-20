@@ -102,7 +102,7 @@
   (check-equal? (send lst row-depth-at 2) 1 "a child is drawn indented under its parent"))
 
 (test-case "columns: the first takes the width the narrow later ones leave"
-  (local-require (only-in "../rackmac/ui/controls/list.rkt" column-layout))
+  (local-require (only-in "../canopy/gui/list.rkt" column-layout))
   (define cols (column-layout 500 2 '(110) #t))
   (define w0 (cadr (car cols))) (define w1 (cadr (cadr cols)))
   (check-true (> w0 (* 2 w1)) "the row's text is the wide column")

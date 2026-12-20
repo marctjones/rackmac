@@ -20,7 +20,7 @@
 ;; hundreds of comments or tracked changes builds nothing per row but its cells' strings.
 (require racket/class racket/gui/base racket/list racket/string racket/math
          "tokens.rkt" "layout.rkt" "bench-list.rkt" "../panel.rkt" "../projection.rkt"
-         (except-in "gfx.rkt" text-width))
+         (except-in "../../canopy/gfx.rkt" text-width))
 (provide fit-column-widths draw-table-cell draw-bench-table table-row-at
          table-row-height table-cell-pad
          bench-table%)

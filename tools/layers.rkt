@@ -18,8 +18,9 @@
 ;;             could use without Rackmac: the same GUI rule as `text`.
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
-;;   engine    rackmac/text-engine/ without its format modules, plus ui/gfx.rkt and ui/tokens.rkt, theme.rkt
-;;             (the faces and size), ui/icons.rkt and ui/controls/ (the own-drawn controls).
+;;   engine    rackmac/text-engine/ without its format modules, plus ui/tokens.rkt, theme.rkt (the faces and
+;;             size), ui/icons.rkt, ui/controls/ (Rackmac's theme over canopy's controls), and canopy/ (the widget
+;;             toolkit and its drawing layer, gfx.rkt: a library that requires nothing of the app).
 ;;             The canvas, layout, marks and structure: may use text, libs, pure; nothing of the app.
 ;;   shell     the editor's own state and registries that formats and features register into
 ;;             (editor, buffer, buffer-api, modes, document-kind, status, toolbar, input ...). Not in
@@ -176,7 +177,7 @@
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
         (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, canopy/")
+        (layer 'engine   3 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, canopy/")
         (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
@@ -212,7 +213,7 @@
        "file-format code in text-engine/ (the engine holds no format)"))
 
 ;; The editor's faces and size (theme.rkt) and the icons the controls draw (ui/icons.rkt) sit in the engine
-;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, ui/gfx.rkt and
+;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, canopy/gfx.rkt and
 ;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/,
 ;; docs/TEXT-ENGINE-DESIGN.md §8) read the faces and the icons; a format's banner may use the controls
 ;; (SEAMS, wave 5).
@@ -226,7 +227,7 @@
     [(equal? rel "rackmac/text-lib.rkt") 'text]
     [(regexp-match? #rx"^rackmac-(markdown|docx|lens)/" rel) 'libs]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
-    [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
+    [(member rel '("rackmac/ui/tokens.rkt")) 'engine]
     [(member rel engine-chrome) 'engine]
     [(regexp-match? #rx"^rackmac/ui/controls/" rel) 'engine]
     ;; the widget toolkit, a library of its own that requires nothing of the app: drawn controls, with the engine
@@ -288,6 +289,8 @@
      (format "~a (layer ~a) requires ~a (layer ~a), which is higher" from lf to lt)]
     [(and (eq? lf 'text) (not (eq? lt 'text)))
      "rackmac-text requires nothing of the app"]
+    [(and (regexp-match? #rx"^canopy/" from) (not (regexp-match? #rx"^(canopy|rackmac-text)/" to)))
+     "canopy, the widget toolkit, requires nothing of the app (only itself and rackmac-text)"]
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))

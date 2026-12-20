@@ -49,7 +49,7 @@
     "no-front.rkt"
     "builtin-extensions.rkt"))
 ;; The libraries beside rackmac/ in the checkout (and embedded in Rackmac.app): public too, and shared (rule 2).
-(define sibling-libraries '("rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens"))
+(define sibling-libraries '("rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens" "canopy"))
 ;; Attached when a namespace is made (not only on first use): the doors Run Selection's namespace starts with, so
 ;; `eval-string` and the tests that read through `eval-namespace` see the app's instances. Everything else an
 ;; extension requires is attached on first use by `extension-resolver`. Found as api.rkt is, so raco exe embeds them.

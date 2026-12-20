@@ -33,8 +33,8 @@
 ;; Control or Option goes to `on-key`, which the app uses to run its commands (Save, Undo, Copy),
 ;; so the view never names a command.
 (require racket/class racket/gui/base racket/list racket/file racket/string
-         "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
-         "../../canopy/input-method.rkt"
+         "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../../canopy/gfx.rkt" "../ui/tokens.rkt"
+         "../../canopy/gui/input-method.rkt"
          "caret-stops.rkt"
          (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
          (only-in "state-kind.rkt" state-kind)

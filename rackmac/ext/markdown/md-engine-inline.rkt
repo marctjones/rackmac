@@ -25,7 +25,7 @@
 ;; a change to the reference definitions reads the whole tree). A state whose structure is not
 ;; Markdown's (paragraphs, before structure-install.rkt switches a new tab) has none.
 (require racket/class racket/draw racket/path racket/math racket/list net/uri-codec
-         "../../text-lib.rkt" "../../ui/gfx.rkt" "../../ui/tokens.rkt"
+         "../../text-lib.rkt" "../../../canopy/gfx.rkt" "../../ui/tokens.rkt"
          "../../text-engine/view-kinds.rkt" "../../text-engine/engine-extensions.rkt" "../../text-engine/view.rkt"
          (only-in "../../text-engine/structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-last-report structure-report-ranges structure-report-detail

@@ -13,7 +13,7 @@
 ;; As in simple.rkt, each draws through a pure function of a surface, a size and a state, so tests
 ;; render any state at 1x and 2x, light and dark.
 (require racket/class racket/gui/base
-         "../gfx.rkt" "../layout.rkt" "../icons.rkt" "look.rkt" "control.rkt" "simple.rkt")
+         "../../../canopy/gfx.rkt" "../icons.rkt" "../../../canopy/look.rkt" "../../../canopy/gui/control.rkt" "../../../canopy/gui/simple.rkt")
 (provide icon-button-control% bar-label-control%
          draw-icon-button icon-button-size icon-size)
 
