@@ -19,12 +19,13 @@
             (string->number (vector-ref a 2))
             (if (> (vector-length a) 3) (string->number (vector-ref a 3)) 1))))
 (define (tree-ref rel name) (dynamic-require (build-path tree rel) name))
-;; A binding that moved: taken from the first of `rels` that exists in this tree (the A/B runs two trees, one
-;; from before the move). Found at none of them is an error, not a skip.
-(define (tree-ref* rels name)
-  (define rel (for/first ([r (in-list rels)] #:when (file-exists? (build-path tree r))) r))
-  (unless rel (error 'keystroke-ab-worker "~a: none of ~a in ~a" name rels tree))
-  (tree-ref rel name))
+;; A module that moved: the first of `rels` that exists in this tree (the A/B runs two trees, one from before the
+;; move). Found at none of them is an error, not a skip.
+(define (tree-module rels)
+  (or (for/first ([r (in-list rels)] #:when (file-exists? (build-path tree r))) r)
+      (error 'keystroke-ab-worker "none of ~a in ~a" rels tree)))
+;; A binding of a module that moved, taken from where tree-module finds it.
+(define (tree-ref* rels name) (tree-ref (tree-module rels) name))
 (define note-path (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md"))
 
 (define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
@@ -66,9 +67,14 @@
                                                       'markdown-structure-provider))))
   (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
   ;; Find's matches and the misspellings are fields of every note's state in the app; since ENGINE-CUT the engine no
-  ;; longer loads them itself, so both trees load the features' own modules and their states carry the same fields
-  (for ([m '("rackmac/find-highlight.rkt" "rackmac/spell-engine.rkt")])
-    (when (file-exists? (build-path tree m)) (dynamic-require (build-path tree m) #f)))
+  ;; longer loads them itself, so both trees load the features' own modules and their states carry the same fields.
+  ;; Each is looked up at its path before its move into rackmac/ext/ and after it; it prints the path it loaded ("loaded
+  ;; ...", not read by keystroke-ab.rkt), so a run on two trees shows they loaded the same modules.
+  (for ([rels '(("rackmac/find-highlight.rkt" "rackmac/ext/find/find-highlight.rkt")
+                ("rackmac/spell-engine.rkt"))])
+    (define m (tree-module rels))
+    (printf "loaded ~a\n" m)
+    (dynamic-require (build-path tree m) #f))
   (when (eq? mode 'formatted)   ; these register Markdown's engine extensions (as the app's requires do)
     (for ([m '("rackmac/lang-markdown-engine.rkt" "rackmac/text-engine/md-engine-folds.rkt"
                "rackmac/text-engine/md-engine-styles.rkt")])
