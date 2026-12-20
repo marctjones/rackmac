@@ -9,8 +9,8 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          db/base db/sqlite3
          "timing.rkt"
-         "../rackmac/library/index.rkt" "../rackmac/library/index-facts.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/library/watch.rkt"
+         "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/index-facts.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/watch.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt")
 
 (define home (make-temporary-file "rackmac-index~a" 'directory))

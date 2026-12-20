@@ -12,8 +12,8 @@
 ;; places these and says what they do. Drawing is split into plain functions over a surface of
 ;; the drawing layer (ui/gfx.rkt), so tests render to a bitmap-dc% without showing a window.
 (require racket/class racket/gui/base
-         "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "../command.rkt" "bench-list.rkt"
-         (except-in "gfx.rkt" text-width))
+         "../../../ui/tokens.rkt" "../../../ui/icons.rkt" "../../../ui/layout.rkt" "../../../theme.rkt" "../../../command.rkt" "../../../ui/bench-list.rkt"
+         (except-in "../../../ui/gfx.rkt" text-width))
 (provide filter-row% section-header% rule-column%
          draw-filter-row draw-section-header)
 

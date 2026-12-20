@@ -4,14 +4,6 @@
          racket/class racket/gui/base
          "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt"
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
-         "library/recents.rkt"
-         "library/open-recent.rkt"
-         "library/folders.rkt"
-         "library/new-note.rkt"
-         "library/start-screen.rkt"
-         "library/sidebar.rkt"           ; #273: the Library sidebar and View > Show Library
-         "library/watch.rkt"             ; #303: external changes to Library folders, live
-         "library/index.rkt"             ; #302: SQLite index of every Library file, kept current
          "appearance.rkt"
          "recovery.rkt"
          "ui/settings-dialog.rkt"
@@ -33,10 +25,6 @@
          "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason
          "shortcuts-file.rkt"            ; <config>/shortcuts.rkt, #lang rackmac/keymap
          "toolbar-file.rkt"              ; <config>/toolbar.rkt, #lang rackmac/toolbar; Add to Toolbar…
-         "saved-searches.rkt"            ; Saved Searches…, a note of searches in the Library
-         "library/drop-link.rkt"         ; #411: a file dropped into a note becomes a link
-         "library/search-ui.rkt"         ; #306: Search Library… (⇧⌘F)
-         "library/wiki-ui.rkt"           ; #304: [[ offers notes; ⌘-click on [[Title]] (the core's link openers)
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main launch-documents!)
@@ -75,12 +63,11 @@
   (when launch-points? (run-launch-point! 'launch-before-extensions))
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
-  ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (session.rkt, an
-  ;; extension: next) are functions on it; Library's skip-the-start-screen follows them.
+  ;; Crash recovery's offer (recovery.rkt, core: first on this point), the session's restore (session.rkt, an
+  ;; extension, priority 20) and Library's skip-the-start-screen (start-screen.rkt, priority 30) are functions on it.
   (when launch-points?
     (run-launch-point! 'launch-documents-opened args)
-    (set-launch-finished!))          ; hook.rkt: the real launch is over; a reload's re-run sees it set
-  (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
+    (set-launch-finished!)))         ; hook.rkt: the real launch is over; a reload's re-run sees it set
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.
 (module+ main

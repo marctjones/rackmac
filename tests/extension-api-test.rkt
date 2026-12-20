@@ -12,16 +12,16 @@
          ;; VIEW-API-A's handler names: this test uses view.rkt's own (view pos) forms, required below
          (except-in "../rackmac/api.rkt" setting-set! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
-         (only-in "../rackmac/eval.rkt" load-extension! extension-ref load-builtin-extensions!)
-         "../rackmac/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
+         (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
+         "../rackmac/ext/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
          (only-in racket/contract/combinator exn:fail:contract:blame?) ; a plain exn:fail:contract? would pass without the contracts
-         (prefix-in raw: (only-in "../rackmac/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
+         (prefix-in raw: (only-in "../rackmac/ext/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/commands.rkt"
          (only-in "../rackmac/command.rkt" command-checked?)
          (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
          (only-in "../rackmac/hook.rkt" error-reporter)
-         (only-in "../rackmac/library/index.rkt" enable-library-index! disable-library-index! library-index-wait!)
+         (only-in "../rackmac/ext/library/index.rkt" enable-library-index! disable-library-index! library-index-wait!)
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
@@ -36,6 +36,7 @@
 
 ;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt).
 (define-runtime-path root "..")
+(define-runtime-path docling-main "../rackmac/ext/docling/main.rkt")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path bookmark-example "../docs/examples/bookmark-and-highlights.rkt")
 (define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
@@ -664,8 +665,9 @@ EOS
   (for-each unload-extension! (reverse word)))
 
 (test-case "buffer-outline of a Docling page: a text tab whose Language gives its outline, as the Outline lists it"
-  ;; Docling is an extension: loaded through the loader, as the app does (rule 6: no static require of ext/ here)
-  (define docling (load-builtin-extensions! #:only '("docling")))
+  ;; Docling is an extension: here a plain module (rule 6: this file requires Library's modules, so no built-in loads
+  ;; through the loader here; tests/extension-api-loader-test.rkt has the loader cases)
+  (dynamic-require docling-main #f)
   (define p (build-path dir "comments.docx.json"))
   (copy-file (build-path docling-fixtures "docx_comments.docx.json") p #t)
   (define b (open-file! p))
@@ -677,8 +679,7 @@ EOS
                 (for/list ([h (in-list (buffer-headings b))])
                   (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
                 "the Outline's reader (headings.rkt) and the query agree")
-  (close! b)
-  (for-each unload-extension! (reverse docling)))
+  (close! b))
 
 ;; ---- the Library index, read-only (G3; M1, M2, M6) ------------------------------------------------
 
@@ -704,22 +705,7 @@ EOS
 (enable-library-index! #:file 'memory)
 (check-true (library-index-wait!))
 
-(test-case "an extension that requires rackmac/library/api gets the app's own index, not a second one"
-  (define d (make-temporary-file "ext-api-libdoor-~a" 'directory))
-  (define f (build-path d "library-door-probe.rkt"))
-  (display-to-file (string-append "#lang racket/base\n(require rackmac/library/api)\n"
-                                  "(provide note? titles)\n(define note? index-note?)\n"
-                                  "(define (titles) (map index-note-title (library-index-notes)))\n")
-                   f)
-  (define ext (load-extension! f))
-  (check-not-false ext "it loads")
-  ;; index-note? has no contract, so it is one value however often it is imported (a contracted export is
-  ;; wrapped per importing module, so library-index-notes itself is not eq? across modules)
-  (check-eq? (extension-ref ext 'note?) index-note? "the same instance of the Library's modules as the app's")
-  (check-equal? ((extension-ref ext 'titles)) (map index-note-title (library-index-notes)))
-  (check-equal? ((extension-ref ext 'titles)) '("Letter" "Plain.txt" "Smith v. Jones") "it reads the open index")
-  (unload-extension! ext)
-  (delete-directory/files d))
+;; An extension requiring rackmac/ext/library/api gets the loaded Library: tests/extension-api-loader-test.rkt.
 
 (test-case "the Library door's own names are contracted, and its parameter is New Note's own"
   (check-equal? (library-folder-paths) (list (path->string lib-dir)))

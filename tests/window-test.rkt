@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/gui/base racket/string racket/list racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/ui/layout.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/find/find-highlight.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

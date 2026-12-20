@@ -11,7 +11,7 @@
          "../rackmac/toolbar.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
          "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/hook.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt" "../rackmac/settings.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! insert-text))
 
 ;; #276: the toolbar's "New" button is now New Note, which needs a Library folder.

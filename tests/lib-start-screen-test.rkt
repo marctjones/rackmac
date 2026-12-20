@@ -5,11 +5,11 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
-         "../rackmac/library/start-screen.rkt" "../rackmac/library/recents.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
+         "../rackmac/ext/library/start-screen.rkt" "../rackmac/ext/library/recents.rkt"
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
-         "../rackmac/ui/start-screen.rkt" "../rackmac/ui/tokens.rkt" "ui-harness.rkt"
+         "../rackmac/ext/library/ui/start-screen.rkt" "../rackmac/ui/tokens.rkt" "ui-harness.rkt"
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/buffer-api.rkt" insert-text))
 

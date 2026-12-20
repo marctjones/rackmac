@@ -1,18 +1,18 @@
 #lang racket/base
 ;; Wiki links in the whole app (the `[[` test ENGINE-CUT owed, Library's cut 4d): nothing in the core requires
-;; library/wiki-ui.rkt any more (Markdown asks the core's link openers), so the app loads it only through its own
-;; line in app.rkt until Library's move (then through Library's main.rkt). This file requires app.rkt and never
-;; wiki-ui.rkt, so it fails if the app stops loading it: typing `[[` offers the Library's notes and ⌘-click on
-;; [[Title]] opens the note. The picker's parameter is reached with dynamic-require, which returns the instance
-;; the app already made (checked first, through the core's opener list).
+;; library/wiki-ui.rkt (Markdown asks the core's link openers), so the app loads it only through Library's main.rkt
+;; (since Library's move). This file requires app.rkt and tests/builtins.rkt, every built-in as the app has them, and never
+;; wiki-ui.rkt, so it fails if Library's main.rkt stops loading it: typing `[[` offers the Library's notes and ⌘-click
+;; on [[Title]] opens the note. The picker's parameter is reached with dynamic-require, which returns the instance
+;; builtins.rkt already made (checked first, through the core's opener list).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/runtime-path
-         "../rackmac/app.rkt"
+         "../rackmac/app.rkt" "builtins.rkt"     ; the core as the app has it, then every built-in (no loader: rule 6)
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/editor.rkt" new-buffer! set-current-buffer! current-buffer)
          (only-in "../rackmac/settings.rkt" setting-set!)
-         (only-in "../rackmac/library/index.rkt" enable-library-index! library-index-wait! disable-library-index!
+         (only-in "../rackmac/ext/library/index.rkt" enable-library-index! library-index-wait! disable-library-index!
                   index-note-title)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
@@ -20,7 +20,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
 
-(define-runtime-path wiki-ui "../rackmac/library/wiki-ui.rkt")
+(define-runtime-path wiki-ui "../rackmac/ext/library/wiki-ui.rkt")
 
 (define f (make-main-frame))
 (send f reflow-container)

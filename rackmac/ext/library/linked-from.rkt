@@ -8,9 +8,9 @@
 ;;
 ;; "Live after save": library/sidebar.rkt rebuilds the section on 'library-index-changed, which
 ;; the index runs once its worker has committed a save, and when the open document changes.
-(require racket/class "../buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/list racket/string racket/path
-         "index.rkt" "../ui/outline.rkt" "../editor.rkt" "../document-view.rkt")
+         "index.rkt" "ui/outline.rkt" "../../editor.rkt" "../../document-view.rkt")
 (provide linked-from-rows linked-from-mentions open-linked! empty-linked-from-text
          (struct-out link-ref) (struct-out mention-ref))
 

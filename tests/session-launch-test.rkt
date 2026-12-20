@@ -9,7 +9,7 @@
 (require rackunit racket/file racket/class racket/list racket/gui/base
          "../rackmac/recovery.rkt" "../rackmac/ext/session-and-file-changes/session.rkt"
          "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
-         "../rackmac/library/folders.rkt"                   ; defines the library-folders setting session.rkt reads
+         "../rackmac/ext/library/folders.rkt"                   ; defines the library-folders setting session.rkt reads
          (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define dir (make-temporary-file "rackmac-session-launch~a" 'directory))

@@ -9,8 +9,8 @@
 ;;
 ;; A space-separated string, so the generated Settings dialog edits it as an ordinary text field.
 (require racket/string
-         "../settings.rkt" "../hook.rkt" (only-in "../owner.rkt" register-undo!)
-         (only-in "../../rackmac-markdown/ast.rkt" set-heading-keywords! default-heading-keywords))
+         "../../settings.rkt" "../../hook.rkt" (only-in "../../owner.rkt" register-undo!)
+         (only-in "../../../rackmac-markdown/ast.rkt" set-heading-keywords! default-heading-keywords))
 (provide sync-heading-keywords!)
 
 (define-setting heading-state-keywords

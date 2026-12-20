@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
-         "../rackmac/library/recents.rkt" "../rackmac/library/open-recent.rkt")
+         "../rackmac/ext/library/recents.rkt" "../rackmac/ext/library/open-recent.rkt")
 
 (define dir (make-temporary-file "rackmac-openrecent~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

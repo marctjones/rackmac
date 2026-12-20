@@ -12,7 +12,7 @@
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt"
-         "../rackmac/library/recents.rkt"
+         "../rackmac/ext/library/recents.rkt"
          ;; VIEW-API-A's public names that view.rkt and view-kinds.rkt hold in their own (internal) forms
          (except-in "../rackmac/buffer-api.rkt" register-replace-kind! register-widget-kind! register-style-source! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!)
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)

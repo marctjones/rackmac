@@ -5,16 +5,16 @@
 ;;
 ;; A tag is `#name` in a note's text or `tags:` in its front matter. The Library index finds them
 ;; (never inside code, matching without regard to case); this extension only reads it, through
-;; the Library's door (rackmac/library/api: its library-index-* queries), and shows the result as a 'sidebar panel, which the
+;; the Library's door (rackmac/ext/library/api: its library-index-* queries), and shows the result as a 'sidebar panel, which the
 ;; Library sidebar hosts between Folders and the Outline. Search Library's `tag:name` reads the same
 ;; index and stays in core.
 ;;
-;; Written as an outside author would: it requires rackmac/api, the Library's door rackmac/library/api
+;; Written as an outside author would: it requires rackmac/api, the Library's door rackmac/ext/library/api
 ;; (fast path rule 4: the one Library module another extension may require) and Racket's own libraries,
 ;; and nothing else (tests/tags-ext-test.rkt checks the imports).
 (require racket/list racket/string
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
-         "../library/api.rkt")                ; ... and (require rackmac/library/api)
+         "library/api.rkt")                ; ... and (require rackmac/ext/library/api)
 
 (provide tag-rows open-tag! choose-tagged-note empty-tags-text)
 

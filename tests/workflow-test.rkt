@@ -22,14 +22,14 @@
          "../rackmac/context-defaults.rkt"
          "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/settings.rkt"
-         "../rackmac/library/recents.rkt" "../rackmac/library/open-recent.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
-         "../rackmac/library/start-screen.rkt" "../rackmac/library/sidebar.rkt"
+         "../rackmac/ext/library/recents.rkt" "../rackmac/ext/library/open-recent.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
+         "../rackmac/ext/library/start-screen.rkt" "../rackmac/ext/library/sidebar.rkt"
          "../rackmac/recovery.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt" "../rackmac/md-tables.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/tables/paste-table.rkt"
-         "../rackmac/ui/palette.rkt" "../rackmac/ui/outline.rkt"
+         "../rackmac/ui/palette.rkt" "../rackmac/ext/library/ui/outline.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text buffer-selection-or-false text-model-document))
 

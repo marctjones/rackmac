@@ -11,7 +11,7 @@
 ;; about to show it. Words that match are found in the note's own text, so a line is whatever
 ;; the person would see, and `pos` is where Enter puts the caret.
 (require racket/list racket/string racket/file
-         "index.rkt" "../saved-searches.rkt" "../fileio.rkt")
+         "index.rkt" "saved-searches.rkt" "../../fileio.rkt")
 (provide (struct-out search-result) (struct-out search-match)
          search-library result-matches query-words search-query-problem)
 

@@ -133,8 +133,8 @@
 
 (test-case "with-builtin-extensions loads through the real loader and unloads after"
   (clean!) (unload-all-extensions!)
-  (with-builtin-extensions '(matters)
-    (check-equal? (map extension-name (loaded-extensions)) '("matters"))
+  (with-builtin-extensions '(library matters)             ; Matters requires Library's api.rkt (rule 4)
+    (check-equal? (map extension-name (loaded-extensions)) '("library" "matters"))
     (check-not-false (find-command 'show-matters))
     (check-equal? ((extension-ref (quote matters) (quote matter-field))) "matter"
                   "extension-ref reaches the loaded instance's exports"))
@@ -310,7 +310,7 @@
   (run-hook 'lp-probe b2)
   (check-false (unbox b2) "and went with it"))
 
-(test-case "launch-documents-opened runs after recover and restore and before skip-start-screen (app.rkt)"
+(test-case "launch-documents-opened runs after recover and restore; the skip-start-screen is a function on it (app.rkt)"
   ;; Whichever of Safety (recover, restore) and Library (skip) moves first, the order stays recover, restore, skip.
   ;; Read from source: a test runs no launch point. The calls a move deletes drop out of the list; the rest keep order.
   (define text (file->string (build-path root "rackmac" "app.rkt")))

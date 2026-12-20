@@ -9,12 +9,12 @@
 ;; `ask-library-search`, a parameter, so tests answer it without a window. The window is a
 ;; `dialog%` holding Rackmac's own controls (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome", step 4):
 ;; a text field, a list and a status line; the keys are the dialog's, as in picker.rkt.
-(require racket/class "../buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/gui/base racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
-         "../ui/controls/list.rkt" "../ui/controls/text-field.rkt" "../ui/controls/simple.rkt"
-         (only-in "../ui/controls/look.rkt" focus-margin) (only-in "../ui/layout.rkt" list-inset)
-         "../command.rkt" "../editor.rkt" "../owner.rkt" "../document-view.rkt")
+         "../../ui/controls/list.rkt" "../../ui/controls/text-field.rkt" "../../ui/controls/simple.rkt"
+         (only-in "../../ui/controls/look.rkt" focus-margin) (only-in "../../ui/layout.rkt" list-inset)
+         "../../command.rkt" "../../editor.rkt" "../../owner.rkt" "../../document-view.rkt")
 (provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
 
 ;; Where Enter goes: a note and the match in it.

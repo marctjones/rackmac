@@ -9,9 +9,9 @@
 ;;
 ;; frame.rkt cannot require library/ (folders.rkt requires it), so this module registers its
 ;; handler with `set-file-drop-handler!` when it is loaded (rackmac/app.rkt requires it).
-(require racket/class "../buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/path racket/string racket/list
-         "wiki.rkt" "index.rkt" "../frame.rkt" "../editor.rkt")
+         "wiki.rkt" "index.rkt" "../../frame.rkt" "../../editor.rkt")
 (provide drop-link-text insert-dropped-link!)
 
 (define image-extensions '(#"png" #"jpg" #"jpeg" #"gif" #"bmp" #"tif" #"tiff" #"webp" #"heic" #"svg"))

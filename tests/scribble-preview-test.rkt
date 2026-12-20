@@ -9,7 +9,7 @@
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
          "../rackmac/ext/publishing/scribble-preview.rkt" "../rackmac/ext/publishing/scribble-build.rkt"
-         "../rackmac/library/folders.rkt" "../rackmac/settings.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/settings.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define home (make-temporary-directory "rackmac-preview-test-~a"))

@@ -46,7 +46,7 @@
 ;; an undo, so unloading the Library (whose launch function enables it) stops every watcher.
 ;; The manager functions are called from the GUI thread only.
 (require racket/list racket/gui/base
-         "../hook.rkt" "folders.rkt" (only-in "../owner.rkt" register-undo!))
+         "../../hook.rkt" "folders.rkt" (only-in "../../owner.rkt" register-undo!))
 (provide enable-library-watching! disable-library-watching!
          sync-library-watches! stop-all-library-watches! rescan-library-watches!
          library-watched-folders library-watcher-for

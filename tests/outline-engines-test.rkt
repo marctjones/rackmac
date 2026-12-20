@@ -15,14 +15,14 @@
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/editor.rkt" open-file! new-buffer! set-current-buffer! kill-buffer! current-buffer)
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
-         (only-in "../rackmac/frame.rkt" make-main-frame main-sidebar) "../rackmac/library/sidebar.rkt"
+         (only-in "../rackmac/frame.rkt" make-main-frame main-sidebar) "../rackmac/ext/library/sidebar.rkt"
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
                   "../rackmac/headings.rkt"
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
                                  doc-heading-start doc-heading-end doc-heading-text))
-         (only-in "../rackmac/library/outline.rkt" outline-rows-for heading-at-caret row-at-caret empty-outline-text)
-         (only-in "../rackmac/ui/outline.rkt" outline-row-label outline-row-level outline-row-data)
+         (only-in "../rackmac/ext/library/outline.rkt" outline-rows-for heading-at-caret row-at-caret empty-outline-text)
+         (only-in "../rackmac/ext/library/ui/outline.rkt" outline-row-label outline-row-level outline-row-data)
          "../rackmac/outline-structure.rkt" "../rackmac/commands.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" buffer-document)

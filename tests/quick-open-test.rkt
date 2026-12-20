@@ -2,12 +2,12 @@
 ;; Quick Open in the whole app. The project search lives in the core's quick-open.rkt (fast path §4: the
 ;; Library needs nothing of commands.rkt); commands.rkt defines `quick-open` with it, and the Library
 ;; (library/folders.rkt) redefines `quick-open` to search the Library first. The Library's must win, so it
-;; must load after commands.rkt: app.rkt's order. This file requires app.rkt before any other app module,
-;; so it sees the app's own order (tests that require library files directly do not).
+;; must load after commands.rkt: the app loads built-ins after the core. This file requires app.rkt, then
+;; tests/builtins.rkt, before any other app module, so it sees that order (tests that require library files directly do not).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
-         "../rackmac/app.rkt"
+         "../rackmac/app.rkt" "builtins.rkt"     ; the core in the app's order, then the built-ins (Library) after it
          (only-in "../rackmac/command.rkt" find-command command-doc command-title)
          (only-in "../rackmac/commands.rkt" builtin-command-names)
          (only-in "../rackmac/editor.rkt" open-file! set-current-buffer! kill-buffer!)

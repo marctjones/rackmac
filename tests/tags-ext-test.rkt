@@ -3,13 +3,14 @@
 ;; sidebar's section host (library/sidebar.rkt, G2's smallest host): it reads only the public API;
 ;; loaded after the sidebar exists, its section appears between Folders and the Outline, shows the
 ;; empty state, refreshes on its own hook, collapses with its state saved under 'tags, opens a note on
-;; Return, sits in Tab order, and goes, hooks and all, when the extension unloads. Headless.
+;; Return, sits in Tab order. Headless. Every built-in is a plain module here (rule 6); unloading and reloading Tags
+;; is tests/tags-ext-loader-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
-         "../rackmac/eval.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
-         "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/library/index.rkt"
-         "../rackmac/library/sidebar.rkt" "../rackmac/ui/outline.rkt")
+         "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/ext/library/index.rkt"
+         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/ui/outline.rkt")
 
 (define-runtime-path tags-file "../rackmac/ext/tags.rkt")
 
@@ -19,7 +20,7 @@
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (and (member s '("../api.rkt" "../library/api.rkt")) #t)]   ; rackmac/api, the Library's door
+    (cond [(string? s) (and (member s '("../api.rkt" "library/api.rkt")) #t)]   ; rackmac/api, the Library's door (ext/library/api.rkt)
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))
@@ -44,7 +45,10 @@
   (check-false (send p get-tags-list))
   (check-eq? (send p next-focus (send p get-folders-list) #f) (send p get-outline-list)))
 
-(void (load-builtin-extensions!))
+;; Every built-in as a plain module, here, after the window (rule 6: Library's modules are required above, so the
+;; built-ins are too, never through the loader, which would make a second Library). Tags registers its section now.
+(define-runtime-path builtins "builtins.rkt")
+(dynamic-require builtins #f)
 
 (test-case "loaded into a sidebar that exists, the section appears between Folders and the Outline"
   (check-equal? (send p hosted-section-names) '(tags))
@@ -80,20 +84,6 @@
   (check-eq? (send p next-focus (send p get-folders-list) #f) (send p get-outline-list) "a collapsed list is skipped")
   (send p toggle-section! 'tags)
   (check-false (memq 'tags (setting-ref 'library-collapsed-sections))))
-
-(test-case "unloading the extension takes the section, its panel and its hook away; reloading brings one back"
-  (define column-size (length (send (send (send p get-tags-list) get-parent) get-children)))
-  (define column (send (send p get-tags-list) get-parent))
-  (unload-all-extensions!)
-  (check-false (find-panel 'tags))
-  (check-equal? (send p hosted-section-names) '())
-  (check-false (send p get-tags-list))
-  (check-equal? (length (send column get-children)) (- column-size 2) "the header and the list are deleted")
-  (check-not-exn (lambda () (run-hook 'library-index-changed (list memo))))
-  (load-init!)
-  (check-equal? (send p hosted-section-names) '(tags))
-  (check-equal? (length (send column get-children)) column-size)
-  (check-equal? (map string-foldcase (labels)) '("#billing  2" "#client  1")))
 
 (test-case "Search Library's tag: still reads the same tags (core)"
   (check-equal? (map index-note-path (library-index-notes-with-tag "billing")) (list memo plan)))

@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)
-         "../rackmac/commands.rkt" "../rackmac/library/start-screen.rkt"
+         "../rackmac/commands.rkt"
          ;; Markdown's Language registers the smoke's "markdown" check (app.rkt requires it in the app)
          (only-in "../rackmac/lang-markdown-engine.rkt"))
 
@@ -19,6 +19,9 @@
 
 (define dir (make-temporary-file "rackmac-smoke~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
+;; The built-ins first, as main loads them before the window (Library fills its sidebar and start-screen slots, and
+;; owns the library-folders setting): loader only, no ext/ module is required here (rule 6).
+(void (load-builtin-extensions!))
 (setting-set! 'library-folders '())
 
 ;; A fake pandoc 3, so the test does not depend on the machine's.

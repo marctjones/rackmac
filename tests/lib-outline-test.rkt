@@ -9,20 +9,23 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/list
+(require rackunit racket/runtime-path racket/class racket/gui/base racket/list
          "ui-harness.rkt"
          "../rackmac/headings.rkt" "../rackmac-markdown/main.rkt"
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
                                  doc-heading-start doc-heading-end doc-heading-text))
-         "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
-         "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
+         "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
+         "../rackmac/ext/library/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length
                   buffer-selection-start buffer-selection-end set-buffer-selection!))
 
 ;; Tags (a built-in extension's sidebar section since G3) sits between Folders and the Outline.
-(void (load-builtin-extensions!))
+;; Every built-in as a plain module, here, after the window (rule 6: Library's modules are required above, so the
+;; built-ins are too, never through the loader, which would make a second Library).
+(define-runtime-path builtins "builtins.rkt")
+(dynamic-require builtins #f)
 
 ;; ---- heading extraction and indentation (pure) -----------------------------------------------
 
