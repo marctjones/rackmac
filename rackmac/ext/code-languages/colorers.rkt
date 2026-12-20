@@ -38,7 +38,7 @@
 ;;   (whole-text-colorer spans-of)       for a pure (string -> spans) function: the whole text, every time
 ;;   (token-type-key lexeme type)        a token's key from its type alone, for a lexer whose types
 ;;                                       are the keys' names or racket-lexer's
-(require racket/list "../text-lib.rkt" (only-in "../owner.rkt" register-undo!)
+(require racket/list "../../text-lib.rkt" (only-in "../../owner.rkt" register-undo!)
          (only-in "colors.rkt" code-style-key code-key-style))
 (provide register-code-colorer! code-colorer-for code-colorer-registered? lexer-colorer whole-text-colorer
          token-type-key old-spans)

@@ -8,7 +8,7 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! buffer-selection-start
                   text-engine-buffer?)
          (only-in racket/gui/base sleep/yield)
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the engine's colors (E1)
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the engine's colors (E1)
 
 (define dir (make-temporary-file "rm-files~a" 'directory))
 (define (file name content) (define p (build-path dir name)) (display-to-file content p #:exists 'truncate) p)

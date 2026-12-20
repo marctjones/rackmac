@@ -3,7 +3,7 @@
 ;; engine tabs (no window needed) and synthetic key events.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/platform.rkt"

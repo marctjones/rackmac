@@ -11,11 +11,11 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
          "../rackmac/modes.rkt" "../rackmac/md-view.rkt"
-         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/lang-code-engine.rkt" code-colors-request!
+         "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-request!
                   code-colors-job-of code-colors-deliver!)
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/theme.rkt" prose-face mono-face)
-         (only-in "../rackmac/code/colors.rkt" state-has-code-colors? state-code-in-flight)
+         (only-in "../rackmac/ext/code-languages/colors.rkt" state-has-code-colors? state-code-in-flight)
          (only-in "../rackmac/text-engine/layout.rkt" state-folds lay-font lay-styles)
          (only-in "../rackmac-text/main.rkt" state-decorations editor-state-selection selection-main
                   sel-range-from sel-range-to)

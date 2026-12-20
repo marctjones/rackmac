@@ -2,7 +2,7 @@
 ;; Built-in modes. Every one uses the same public define-mode that user code gets.
 ;; The Languages that hold a codec are defined with it, in the text engine's modules (wave 3, R):
 ;; text-mode, the root, in lang-plain-text.rkt; markdown-mode in lang-markdown-engine.rkt; prog-mode,
-;; the parent of the code Languages, in lang-code-engine.rkt. Here: their keys, and Racket.
+;; the parent of the code Languages, and racket-mode, in lang-code-engine.rkt (Code languages). Here: their keys.
 (require "mode.rkt" "keymap.rkt")
 (provide code-keymap markdown-key-pairs)
 
@@ -10,14 +10,6 @@
 ;; #:key-keymap) live only for prog-mode and its children -- ⌘Return does nothing in a note
 ;; because it is simply unbound there, not merely disabled. prog-mode's keymap.
 (define code-keymap (make-keymap 'code))
-
-(define-mode racket-mode
-  #:label "Racket"
-  #:parent 'prog-mode
-  #:files '("*.rkt" "*.rktl" "*.ss")             ; *.scrbl is Scribble's (lang-scribble.rkt)
-  #:locals '((comment-start . ";"))
-  #:doc "Racket source: syntax coloring and ; comments.")
-
 
 ;; Enter/Tab/Shift-Tab in a list (#337, md-lists.rkt), Enter/Tab/Shift-Tab in a pipe table (#343,
 ;; #414, md-tables.rkt), and Promote/Demote heading and Move Section Up/Down on a heading line

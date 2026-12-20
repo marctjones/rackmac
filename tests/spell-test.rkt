@@ -13,7 +13,7 @@
          "../rackmac/frame.rkt" "../rackmac/md-view.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
-         (only-in "../rackmac/lang-code-engine.rkt")
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/ext/spelling/spell-marks.rkt" state-spell-ranges)

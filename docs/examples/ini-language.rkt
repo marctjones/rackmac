@@ -1,6 +1,6 @@
 #lang racket/base
 ;; An example code Language (#584): `.ini` settings files, colored in Rackmac's text engine by a small
-;; lexer. It uses only rackmac/api.
+;; lexer. It uses only rackmac/api and Code languages' door, rackmac/ext/code-languages/api.
 ;;
 ;;     ; a comment                 comment
 ;;     [section]                   heading
@@ -20,7 +20,7 @@
 ;;
 ;; The colorer runs on a worker thread, over a snapshot of the text: it reads only the port it is given
 ;; and calls nothing of the app's. Everything registered here goes when the extension unloads.
-(require rackmac/api)
+(require rackmac/api rackmac/ext/code-languages/api)   ; the colorer protocol is Code languages' door
 
 (declare-extension! #:name "INI Settings Files" #:version "0.1"
                     #:doc "Colors .ini settings files: sections, keys, values and comments.")

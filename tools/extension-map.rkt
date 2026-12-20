@@ -18,7 +18,8 @@
                "library/outline.rkt" "library/recents.rkt" "library/search-ui.rkt" "library/search.rkt"
                "library/sidebar.rkt" "library/start-screen.rkt" "library/watch.rkt" "library/wiki-ui.rkt"
                "library/wiki.rkt" "saved-searches.rkt" "ui/outline.rkt" "ui/start-screen.rkt" "ui/sidebar.rkt")
-    ("code-languages" "code/colorers.rkt" "code/colors.rkt" "code/worker.rkt" "highlight.rkt" "lang-code-engine.rkt")
+    ("code-languages" "code/colorers.rkt" "code/colors.rkt" "code/worker.rkt" "highlight.rkt" "lang-code-engine.rkt"
+                      "code-languages-api.rkt")
     ("markdown" "md-fold.rkt" "md-format.rkt" "md-links-open.rkt" "md-lists.rkt" "md-tables.rkt" "md-toolbar.rkt"
                 "md-view-commands.rkt" "md-view.rkt" "outline-structure.rkt" "lang-markdown-engine.rkt"
                 "text-engine/md-engine-edit.rkt" "text-engine/md-engine-folds.rkt" "text-engine/md-engine-inline.rkt"

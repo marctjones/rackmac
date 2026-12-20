@@ -8,7 +8,7 @@
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/commands.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
-         (only-in "../rackmac/lang-code-engine.rkt")
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          (only-in "../rackmac/command.rkt" run-command))

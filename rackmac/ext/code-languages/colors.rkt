@@ -23,8 +23,8 @@
 ;; The view keeps its text-style runs by mapping them through each edit (layout.rkt's
 ;; text-style-runs-update); this provider tells it where a result restyled (register-style-source!),
 ;; so a result costs a sweep of those windows, not of every mark.
-(require "../text-lib.rkt" "../text-engine/engine-extensions.rkt" "../text-engine/view-kinds.rkt"
-         "../text-engine/dirty-regions.rkt")
+(require "../../text-lib.rkt" "../../text-engine/engine-extensions.rkt" "../../text-engine/view-kinds.rkt"
+         "../../text-engine/dirty-regions.rkt")
 (provide code-colors-field code-colors-extension
          code-request-transaction code-result-transaction code-reset-transaction
          state-has-code-colors? state-code-marks state-code-dirty state-code-in-flight

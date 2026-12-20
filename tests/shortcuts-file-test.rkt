@@ -4,7 +4,7 @@
 ;; file's bindings, patches that keep comments, init.rkt's bind-key! winning and locking its
 ;; shortcut with its line, and the lens laws on generated shortcut files.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
          "../rackmac/shortcuts-file.rkt" "../rackmac/settings/grammar.rkt" "../rackmac/keymap/shape.rkt"
