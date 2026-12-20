@@ -279,5 +279,8 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   added it (`call-as-extension`, `rackmac/owner.rkt`, also in `rackmac/api` for timers and callbacks). What they
   register or start after load is undone and shut down at that extension's unload. `tests/run-as-extension-test.rkt`.
   A core command still runs in its caller's context. F8 is 20,856 lines.
+- **Item 8, done.** `tests/unload-leak-test.rkt` loads an extension that registers through the main doors (a command,
+  a hook, a wrap, a Language, and a hook added by a command after load), unloads it, and asks the garbage collector:
+  its record and its own values must be gone. They are.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.
