@@ -14,7 +14,8 @@
 ;;
 ;; Markdown's editing commands (Enter and Tab in lists and tables, the Format menu and toolbar,
 ;; Promote/Demote and Move Section) read and edit the note through rackmac/api, so they run here as
-;; in text% (G3): this Language binds modes.rkt's markdown-key-pairs, and names `link-at`.
+;; in text% (G3): this Language binds its markdown-key-pairs (below; they moved here from the core's modes.rkt,
+;; hardening item 11), and names `link-at`.
 (require "../../mode.rkt" "../../lang-plain-text.rkt" "../../keymap.rkt"
          (only-in "md-doc.rkt" current-md-document)
          (only-in "md-spell-mask.rkt" markdown-spell-mask)  ; what spell check skips: code, link targets, ...
@@ -33,13 +34,32 @@
          (only-in "md-engine-folds.rkt")
          (only-in "md-engine-edit.rkt")
          (only-in "md-engine-view.rkt")
-         (only-in "../../modes.rkt" markdown-key-pairs)
          (only-in "../../smoke-registry.rkt" register-smoke-check!)
          (only-in "../../../rackmac-markdown/main.rkt" parse-document document-blocks style-runs)
          (only-in "../../text-engine/structure.rkt"))           ; the structure-provider registry md-structure.rkt fills
 (provide markdown-mode-name)
 
 (define markdown-mode-name 'markdown-mode)
+
+;; Enter/Tab/Shift-Tab in a list (#337, md-lists.rkt), Enter/Tab/Shift-Tab in a pipe table (#343,
+;; #414, md-tables.rkt), and Promote/Demote heading and Move Section Up/Down on a heading line
+;; (#299, outline-structure.rkt), are bound ahead of the global keymap's plain "Enter"/"Tab"/
+;; "Shift-Tab", "Outdent/Indent Lines" and "Move Line Up/Down" commands, by NAME: a keymap only
+;; ever stores command symbols (keymap.rkt), so this module does not require md-lists.rkt,
+;; md-tables.rkt or outline-structure.rkt (which would cycle back through editor.rkt -- see
+;; md-view.rkt's note on why it avoids the same thing). md-tables.rkt's table-tab/table-shift-tab/
+;; table-enter take "Tab"/"Shift-Tab"/"Enter" here instead of md-lists.rkt's own markdown-indent/
+;; markdown-outdent/markdown-enter, and fall through BY NAME to those exactly when the caret is
+;; not inside a pipe table, so list behavior is unchanged.
+;; markdown-mode's keymap (lang-markdown-engine.rkt).
+(define markdown-key-pairs
+  (list (cons "Enter" 'table-enter)
+        (cons "Tab" 'table-tab)
+        (cons "Shift-Tab" 'table-shift-tab)
+        (cons "Mod-[" 'promote-heading)
+        (cons "Mod-]" 'demote-heading)
+        (cons "Alt-Up" 'move-section-up)
+        (cons "Alt-Down" 'move-section-down)))
 
 ;; The engine holds no editor (tools/layers.rkt): Markdown's inline field finds the tab of a view through the tabs,
 ;; handed over here (md-engine-inline.rkt's set-all-buffers!). Tests that load the engine alone keep no tabs.

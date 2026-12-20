@@ -210,3 +210,11 @@
                          library-changed library-file-changed setting-changed))
   #:actions (list (panel-action "Open" open-note! #:default? #t #:when note-row?)
                   (panel-action "New Note for Matter" new-note-here!)))
+;; The startup smoke's check of Matters (hardening item 11: the feature's own check, not the core's): Show Matters
+;; runs and shows its panel, and Hide Matters puts it away.
+(register-smoke-check! "matters"
+  (lambda ()
+    (run-command 'show-matters)
+    (define shown? (panel-shown? 'matters))
+    (when shown? (run-command 'hide-matters))
+    (list shown? (if shown? "Show Matters ran and showed its panel" "Show Matters ran but the Matters panel is not shown"))))

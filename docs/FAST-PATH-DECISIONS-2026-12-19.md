@@ -263,3 +263,13 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
 | 12b and the developer-tools and no-code-modes plan | Beside the architecture, at lower priority. They build on A2 and A4. **Owner (2026-12-20, that plan's decision 1):** the IDE is an opt-in extension for developers, which an office worker working with Markdown and Word documents never loads |
 | Capabilities for third-party extensions (A6) | **Owner (2026-12-20):** yes, with a grant in Settings. Built-ins stay trusted |
 | The plan's other §8 questions | Taken as recommended unless the owner says otherwise: a slow extension is offered for disabling, and disabled automatically only after it has blocked typing three times; one shared worker place, measured before adding more |
+
+**Progress on the order (2026-12-20, branch `claude/project-thread-nogf02`):**
+- **A0, started.** The Linux CI job gates, against `tools/linux-known-failures.rktd`. The recorded failures still run;
+  a new failure fails the job, and a recorded one that passes fails it too until its line is removed. The macOS
+  shards run each file in its own process. A Windows job reports and does not gate. 25 Linux failures turned out to be
+  tests reading settings before their throwaway home was set; those are fixed.
+- **Item 2, done.** Each feature declares its own hooks with `declare-hook!` (`rackmac/hook-names.rkt`), and
+  `tests/seam-test.rkt` checks each built-in against the hooks it runs.
+- **Item 11, done.** Markdown binds its own keys. Matters, Tags, Text tools and Library's Getting Started register
+  their own smoke checks (`register-smoke-check!` is now in `rackmac/api`). F10 is 16 places, and F8 is 20,859 lines.

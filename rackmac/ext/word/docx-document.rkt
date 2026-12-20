@@ -442,3 +442,7 @@
   (add1 (for/sum ([r (in-list (drop rows (add1 ri)))])
           #:break (not (let ([c (cell-at r col)]) (and c (eq? (cell-view-v-merge c) 'continue))))
           1)))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'docx-reprojected '(buffer) "a .docx tab's text was rebuilt from its model" #:public? #f)

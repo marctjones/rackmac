@@ -1068,3 +1068,7 @@
         (define bs (string->bytes/utf-8 (jdoc->string (docling-edited-document b))))
         (send b local-set! 'docling-saved (cons v bs))
         bs])]))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'docling-headings-changed '(editor) "a Docling page's headings may have changed: the Outline refreshes" #:public? #f)

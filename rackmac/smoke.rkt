@@ -6,13 +6,13 @@
 ;; built app bundle is verified headless (tools/build-mac-app.rkt --smoke, CI), including on a
 ;; PATH without Racket or pandoc.
 ;;
-;; Run it with a throwaway RACKMAC_HOME: the Getting Started check writes that note into the
-;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
+;; Run it with a throwaway RACKMAC_HOME: Library's Getting Started check writes that note into the
+;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does. Each feature's own
+;; check is registered by the feature (smoke-registry.rkt; hardening item 11) and runs after the core's.
 (require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt"
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
-         (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
-         (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
+         (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document))
 (provide smoke-requested? smoke-checks run-smoke!)
 
 (define (smoke-requested?) (and (getenv "RACKMAC_SMOKE") #t))
@@ -76,26 +76,17 @@
     (define missing (unloaded))
     (cond
       [(pair? missing) (list "builtins" #f (format "~a did not load: ~a" (car missing) (last-activity)))]
-      [(and (builtin "matters") (not (find-command 'show-matters))) (list "builtins" #f "Show Matters is not in the app's commands")]
-      [(and (builtin "tags") (not (find-panel 'tags))) (list "builtins" #f "the Tags panel is not in the app's panels")]
-      [(not (and (builtin "matters") (builtin "tags")))       ; F5, one left out: each wanted one loaded, nothing more
+      [(pair? (builtins-wanted))                                ; F5, some left out: each wanted one loaded, nothing more
        (list "builtins" #t (format "loaded: ~a (RACKMAC_BUILTINS=~a)" (string-join (map extension-name (loaded-extensions)) ", ")
                                    (getenv "RACKMAC_BUILTINS")))]
       [else
+       ;; Each feature's own working check is its smoke-registry check (Matters', Tags', ...; hardening item 11)
        (define counts (string-join (for/list ([n names]) (format "~a (~a registered)" n (registered (builtin n)))) ", "))
-       (run-command 'show-matters)
-       (define shown? (panel-shown? 'matters))
-       (when shown? (run-command 'hide-matters))
-       (define rows ((view-rows (panel-view (find-panel 'tags)))))
        (for ([n (in-list names)]) (reload-extension! n))   ; a real reload of each (#407), not load-init!
        (define again (unloaded))
-       (cond
-         [(not shown?) (list "builtins" #f "Show Matters ran but the Matters panel is not shown")]
-         [(not (list? rows)) (list "builtins" #f "the Tags panel's rows are not a list")]
-         [(pair? again) (list "builtins" #f (format "after a reload ~a registered nothing: ~a" (car again) (last-activity)))]
-         [(not (find-command 'show-matters)) (list "builtins" #f "after a reload Show Matters is gone")]
-         [else (list "builtins" #t (format "~a; Show Matters ran, Tags listed ~a row~a, a reload loaded both again"
-                                           counts (length rows) (if (= 1 (length rows)) "" "s")))])])))
+       (if (pair? again)
+           (list "builtins" #f (format "after a reload ~a registered nothing: ~a" (car again) (last-activity)))
+           (list "builtins" #t (format "~a; a reload loaded each again" counts)))])))
 
 ;; The API boundary holds here as in a checkout: an extension that requires a private core module
 ;; is refused, with the checkout's message. Inside Rackmac.app there are no core files to compare
@@ -151,25 +142,6 @@
                                                 (if (= 1 (length folders)) "" "s")
                                                 (if (null? folders) "" (string-append ": " (string-join folders ", ")))))]))
 
-;; text-tools, the first feature moved into an extension (GATE part 2): loaded as a built-in, its command registered
-;; as its own, and it runs (Change Case on a scratch .txt). Inside Rackmac.app its three modules are embedded ones.
-(define (check-text-tools)
-  (define e (builtin "text-tools"))
-  (define dir (make-temporary-directory "rackmac-tt~a"))
-  (define file (build-path dir "case.txt"))
-  (display-to-file "smoke\n" file)
-  (define result
-    (with-handlers ([exn:fail? (lambda (x) (list "text-tools" #f (exn-message x)))])
-      (cond
-        [(not e) (list "text-tools" #f (format "not loaded: ~a" (last-activity)))]
-        [(not (find-command 'change-case-upper)) (list "text-tools" #f "Change Case is not in the app's commands")]
-        [else
-         (set-current-buffer! (open-file! file))
-         (run-command 'change-case-upper)
-         (list "text-tools" #t (format "loaded (~a registered); Change Case ran" (registered e)))])))
-  (delete-directory/files dir #:must-exist? #f)
-  result)
-
 ;; The checks features registered (smoke-registry.rkt): smoke.rkt is private, so a feature that has something a
 ;; bundled app needs at runtime adds its check there. Export's pandoc.rkt adds "pandoc" (by absolute path: a
 ;; double-clicked app has no shell PATH). When Export is wanted and its check is missing, that fails: a bundle
@@ -181,15 +153,6 @@
           (if (and want-export? (not (smoke-check-registered? "pandoc")))
               (list (list "pandoc" #f "no pandoc check registered: the export extension did not load"))
               '())))
-
-;; The bundled Getting Started note opens (its text lives in the app, not in a file beside it).
-(define (check-getting-started)
-  (with-handlers ([exn:fail? (lambda (e) (list "getting-started" #f (exn-message e)))])
-    (unless (find-command 'open-getting-started) (error "Open Getting Started is not in the app's commands"))
-    (run-command 'open-getting-started)
-    (define b (current-buffer))
-    (define ok? (string-prefix? (buffer-text b) "# Getting Started with Rackmac"))
-    (list "getting-started" ok? (format "~a" (send b get-path)))))
 
 ;; Every file named on the command line is open.
 (define (check-files files)
@@ -244,9 +207,7 @@
   (define none? (eq? (builtins-wanted) 'none))
   (append
    (list (check-window frame) (check-files files) (check-init) (check-extensions))
-   (if none? '() (append (if (member "library" (wanted-builtin-names)) (list (check-getting-started)) '())   ; Library's note
-                         (list (check-builtins) (check-folder-builtin))))
-   (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
+   (if none? '() (list (check-builtins) (check-folder-builtin)))
    (check-registered)
    (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
 

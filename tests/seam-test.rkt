@@ -19,6 +19,9 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/ext/base/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
          "../rackmac/ext/tables/lang-table.rkt" "../rackmac/ext/word/lang-docx.rkt")   ; the model-owned tabs below
+(require (only-in racket/path path-only)
+         (only-in "../rackmac/hook-names.rkt" core-hooks)
+         (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!))
 
 (define-runtime-path core-dir "../rackmac")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
@@ -298,21 +301,65 @@
 
 ;; ---- the hook table --------------------------------------------------------------------------
 
-(test-case "every hook the core runs is in the table, and every entry is run somewhere"
-  (define ran
-    (remove-duplicates
-     (for*/list ([p (in-directory core-dir)]
-                 #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                 #:unless (regexp-match? #rx"/compiled/" (path->string p))
-                 [m (in-list (regexp-match* #px"\\(run-(?:hook|launch-point!) '([a-z!?-]+)" (file->string p) #:match-select cadr))])
-       (string->symbol m))))
-  (for ([h (in-list ran)])
-    (check-not-false (memq h (hook-names)) (format "~a is run by the core but not in rackmac/hook-names.rkt" h)))
-  (for ([h (in-list (hook-names))])
-    (check-not-false (memq h ran) (format "~a is in the table but nothing runs it" h)))
+(define (rkt-files dir)
+  (for/list ([p (in-directory dir)]
+             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+             #:unless (regexp-match? #rx"/compiled/" (path->string p)))
+    p))
+(define (hooks-run-in files)
+  (remove-duplicates
+   (for*/list ([p (in-list files)]
+               [m (in-list (regexp-match* #px"\\(run-(?:hook|launch-point!) '([a-z!?-]+)" (file->string p) #:match-select cadr))])
+     (string->symbol m))))
+(define (hooks-declared-in files)
+  (remove-duplicates
+   (for*/list ([p (in-list files)]
+               [m (in-list (regexp-match* #px"\\(declare-hook! '([a-z!?-]+)" (file->string p) #:match-select cadr))])
+     (string->symbol m))))
+(define core-hook-names (map car core-hooks))
+(define ext-dir (build-path core-dir "ext"))
+(define ext-folders   ; each built-in's folder, or its single file
+  (for/list ([p (in-list (directory-list ext-dir #:build? #t))]
+             #:unless (regexp-match? #rx"/compiled$" (path->string p)))
+    (if (directory-exists? p) (rkt-files p) (list p))))
+
+(test-case "every hook the core runs is in the core's table, and every entry is run somewhere"
+  (define core-files (filter (lambda (p) (not (regexp-match? #rx"/ext/" (path->string p)))) (rkt-files core-dir)))
+  (define ran-by-core (hooks-run-in core-files))
+  (define ran-anywhere (hooks-run-in (rkt-files core-dir)))
+  (for ([h (in-list ran-by-core)])
+    (check-not-false (memq h core-hook-names) (format "~a is run by the core but not in rackmac/hook-names.rkt" h)))
+  (for ([h (in-list core-hook-names)])
+    (check-not-false (memq h ran-anywhere) (format "~a is in the table but nothing runs it" h)))
   (check-true (hook-public? 'text-changed))
   (check-false (hook-public? 'text-edited) "gone with text% (wave 3, K): the engine carries positions through its change sets")
   (check-false (hook-public? 'document-attached))
   (check-false (memq 'paint-document (hook-names)) "text%'s paint hooks went with it (wave 3, K)")
   (check-regexp-match #rx"^\\(buffer\\)" (hook-description 'text-changed))
   (check-false (hook-description 'no-such-hook)))
+
+(test-case "hardening item 2: each built-in declares the hooks only it runs, and runs each hook it declares"
+  (for ([files (in-list ext-folders)])
+    (define ran (hooks-run-in files))
+    (define declared (hooks-declared-in files))
+    (for ([h (in-list ran)] #:unless (memq h core-hook-names))
+      (check-not-false (memq h declared)
+                       (format "~a is run in ~a but neither in the core's table nor declared there with declare-hook!"
+                               h (path-only (car files)))))
+    (for ([h (in-list declared)])
+      (check-not-false (memq h ran) (format "~a is declared in ~a but nothing there runs it" h (path-only (car files)))))))
+
+(test-case "hardening item 2: a declared hook is in the table while its extension is loaded, and gone after"
+  (define e (make-extension "hook-declaring-test"))
+  (parameterize ([current-extension e])
+    (declare-hook! 'seam-test-hook '(buffer) "a hook a test extension runs" #:public? #f))
+  (check-not-false (memq 'seam-test-hook (hook-names)))
+  (check-equal? (hook-description 'seam-test-hook) "(buffer): a hook a test extension runs")
+  (check-false (hook-public? 'seam-test-hook))
+  (check-equal? (hook-owner 'seam-test-hook) "hook-declaring-test")
+  (check-equal? (hook-owner 'text-changed) "the core")
+  (unload-extension! e)
+  (check-false (memq 'seam-test-hook (hook-names)))
+  (check-false (hook-owner 'seam-test-hook))
+  (check-exn exn:fail:contract? (lambda () (declare-hook! 'text-changed '() "a core hook")))
+  (check-exn exn:fail:contract? (lambda () (declare-hook! "not a symbol" '() "x"))))

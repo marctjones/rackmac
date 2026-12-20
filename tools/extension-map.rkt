@@ -83,7 +83,7 @@
     "frame.rkt"                           ; the main window
     "fuzzy.rkt"                           ; fuzzy matching for the picker
     "headings.rkt"                        ; the outline's heading providers (Markdown's parse leaves with Markdown out of the core)
-    "hook-names.rkt"                      ; the core's hooks and their arguments (feature hooks leave: hardening item 2)
+    "hook-names.rkt"                      ; the core's hooks and the ones loaded extensions declare (hardening item 2)
     "hook.rkt"                            ; named hooks and launch points
     "info.rkt"                            ; the package: makes rackmac/ the collection
     "inline-format.rkt"                   ; Bold, Italic, Link for any Language that names the local

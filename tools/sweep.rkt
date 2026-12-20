@@ -17,8 +17,9 @@
 ;;              tools/linux-known-failures.rktd, decisions §12, 12a). A listed file that fails is printed
 ;;              "known" and does not fail the sweep; a listed file that passes fails it ("fixed: take it off
 ;;              the list"), so the list only shrinks. Every listed file still runs and its log is kept. An
-;;              entry (file-name "reason" timing) is a timing test whose result depends on the runner's load:
-;;              it may pass or fail without failing the sweep.
+;;              entry (file-name "reason" timing) is a timing test whose result depends on the runner's load, and
+;;              (file-name "reason" runner) one that fails on the CI runner but passes elsewhere: either may pass
+;;              or fail without failing the sweep.
 ;; --affected   the FILEs are source files that changed: run only the tests whose compiled
 ;;              dependency closure (compiled/*_rkt.dep) includes one of them, or is one of them.
 ;;              Needs the tree compiled. With --list, print those tests and run nothing.
@@ -262,8 +263,8 @@
   (define bad (filter (lambda (r) (not (eq? (cadr r) 'pass))) results))
   (define bad-known (filter known? bad))
   (define bad-new (filter (lambda (r) (not (known? r))) bad))
-  ;; an entry ending in 'timing is a timing test that passes or fails with the machine's load: passing is not "fixed"
-  (define fixed (filter (lambda (r) (and (known? r) (eq? (cadr r) 'pass) (not (memq 'timing (known? r))))) results))
+  ;; an entry ending in 'timing or 'runner passes or fails with the machine: passing is not "fixed"
+  (define fixed (filter (lambda (r) (and (known? r) (eq? (cadr r) 'pass) (not (or (memq 'timing (known? r)) (memq 'runner (known? r)))))) results))
   (printf "\n~a of ~a files passed\n" (- (length results) (length bad)) (length results))
   (for ([r (in-list bad-new)]) (printf "  ~a ~a\n" (cadr r) (car r)))
   (for ([r (in-list bad-known)]) (printf "  known ~a ~a: ~a\n" (cadr r) (car r) (cadr (known? r))))

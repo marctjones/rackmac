@@ -215,3 +215,7 @@
            [else (set! last-steps steps)
                  (message "Recorded ~a command~a" (length steps) (if (= (length steps) 1) "" "s"))])
      (run-hook 'recording-changed)]))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'recording-changed '() "Record Actions started or stopped" #:public? #f)

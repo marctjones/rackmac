@@ -94,6 +94,11 @@ in `tools/extension-map.rkt`.
    of `rackmac/ext/` or `tests/builtins.rkt` at any depth, together with a loader call, fails.
 7. **Every registration can be undone.** Whatever a person or an extension can register calls `register-undo!`
    (`rackmac/owner.rkt`) so it unloads with its extension.
+8. **A feature's hooks are its own** (hardening item 2). `rackmac/hook-names.rkt` lists only the hooks the core
+   runs. An extension that runs a hook of its own declares it with `declare-hook!` (name, arguments, what it means,
+   `#:public?`) in the module that runs it, so `hook-names`, `hook-description` and `hook-owner` show it while the
+   extension is loaded. `tests/seam-test.rkt` checks that each built-in declares every hook it runs and runs every hook
+   it declares.
 
 Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
 the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
@@ -136,7 +141,7 @@ lowers its number in the same commit.
 | F5 | The smoke passes with each built-in (and its dependents) left out | passes; exception list empty |
 | F6 | Each built-in loads, runs its launch functions, unloads to the registries' counts, loads again | passes; exception list empty |
 | F7 | An extension requires public core modules, its own folder and another's `api.rkt` only, and loads after it | 0 |
-| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size | 127 modules and 20,914 lines (final at Closing, decisions §10) |
+| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size | 127 modules and 20,859 lines (20,914 at Closing, decisions §10; hardening 11 took 55 off) |
 | F9 | Requires from outside `ext/` into a format library or a format's module | 0 |
 | F10 | Places a core module names a feature's command, setting, Language or hook | a recorded list, each entry tied to a hardening item |
 | rule 6 | Tests and tools that require an `ext/` module statically and call the loader | 0 |

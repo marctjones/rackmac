@@ -242,6 +242,9 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1600x1200x24" racket tools/sweep.rkt --jobs 2 --log sweep-logs \
             --known-failures tools/linux-known-failures.rktd
+      - name: What failed (each failing file's report)
+        if: always()
+        run: grep -B1 -A10 -E '^(FAILURE|ERROR)$' sweep-logs/*.log | head -600 || true
       - name: Keep the sweep's logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -269,7 +272,8 @@ jobs:
       - name: Compile
         run: |
           # shellcheck disable=SC2086  # the globs are meant to expand
-          raco make -v $COMPILE_GLOBS \
+          # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
+          racket -l- raco make -v $COMPILE_GLOBS \
             rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt
       - name: Library tests
         run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
@@ -286,6 +290,9 @@ jobs:
           done
       - name: App tests, one file at a time
         run: racket tools/sweep.rkt --jobs 2 --log sweep-logs
+      - name: What failed (each failing file's report)
+        if: always()
+        run: grep -B1 -A10 -E '^(FAILURE|ERROR)$' sweep-logs/*.log | head -600 || true
       - name: Keep the sweep's logs
         if: always()
         uses: actions/upload-artifact@v4
