@@ -181,9 +181,10 @@
 ;; ---- scoping: prose only ----------------------------------------------------------------------
 
 (test-case "outside Markdown, Tab keeps its plain behavior"
-  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
+  ;; prog-mode, the plain code Language: racket-mode's own Tab reindents by Racket's rules (racket-editing.rkt).
+  (check-not-false (find-mode 'prog-mode) "prog-mode is registered: its Language is required above")
   (parameterize ([current-platform 'mac])
-    (define b (new-buffer! "lists.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
+    (define b (new-buffer! "lists.txt" #:mode 'prog-mode #:text "(+ 1 2)"))
     (set-current-buffer! b)
     (sel! b 0)
     (key! b (kev #\tab))
@@ -294,12 +295,12 @@
 ;; Before regions the step was table-tab, which does not apply outside Markdown, so F4 in a code tab
 ;; said so; the key step is Tab, which applies there, so F4 indents the code line as Tab would.
 (test-case "Repeat after Tab in a list, in a code tab: Tab's own meaning there"
-  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
+  (check-not-false (find-mode 'prog-mode) "prog-mode is registered: its Language is required above")
   (parameterize ([current-platform 'mac])
     (define b (note "- a\n- b"))
     (sel! b 7)
     (frame-key! b (kev #\tab))
-    (define r (new-buffer! "repeat.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
+    (define r (new-buffer! "repeat.txt" #:mode 'prog-mode #:text "(+ 1 2)"))
     (set-current-buffer! r)
     (sel! r 0)
     (run-command 'repeat)

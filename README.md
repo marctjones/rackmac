@@ -400,6 +400,7 @@ everything, including commands without a shortcut.
 | File | New Note | ⌘N, ⌘T | Ctrl+N, Ctrl+T |
 | File | Open… | ⌘O | Ctrl+O |
 | File | Quick Open… | ⇧⌘O | Ctrl+Shift+O |
+| File | Quick Capture… | ⇧⌘I | Ctrl+Shift+I |
 | File | Close Tab | ⌘W | Ctrl+W, Ctrl+F4 |
 | File | Reopen Closed Tab | ⇧⌘T | Ctrl+Shift+T |
 | File | Save | ⌘S | Ctrl+S |
@@ -483,6 +484,10 @@ everything, including commands without a shortcut.
 | Editing | Delete Word Back | ⌥⌫ | Ctrl+Backspace |
 | Editing | Delete Word Forward | ⌥⌦ | Ctrl+Delete |
 | Editing | Delete to Line Start | ⌘⌫ | — |
+| Editing | Next Expression | ⌃⌥→ | Ctrl+Alt+Right |
+| Editing | Previous Expression | ⌃⌥← | Ctrl+Alt+Left |
+| Editing | Up to Enclosing Form | ⌃⌥↑ | Ctrl+Alt+Up |
+| Editing | Select Expression | ⌃⌥Space | Ctrl+Alt+Space |
 | Editing | Track Changes | ⇧⌘E | Ctrl+Shift+E |
 
 Native macOS text navigation (Ctrl+A/E/K/F/B/N/P) is left alone on Mac. On Windows and Linux, unbound

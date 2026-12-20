@@ -124,13 +124,17 @@
     (toggle-comments ,documents)
     (set-language ,text-documents)
     (run-selection (code)) (run-document (code))        ; not Scribble (its own Preview), not the text-first files
-    (show-word-count ,documents)))
+    (show-word-count ,documents)
+    (explain-this-spot ,(cons 'start text-documents))   ; Help: a text tab's Language, line and marks
+    (time-current-note (docling docling-json text-first))))   ; Tools: a note saved to a file, named by it
 
 (define always-on
   '(new-note open-file quick-open library-search add-library-folder open-settings quit
     toggle-toolbar toggle-library toggle-full-screen show-activity-log command-palette
     edit-templates new-document open-scratch-pad
-    describe-key show-cheat-sheet describe-command list-keybindings about))
+    describe-key show-cheat-sheet describe-command list-keybindings about
+    quick-capture new-note-of-kind show-notes-by-kind show-note-fields show-today   ; Library features: no tab needed
+    start-timer stop-timer show-time-report explain-setting explain-language))
 
 ;; Lit or dimmed by something other than the tab: pandoc on this machine, the Library's folders, the
 ;; unsaved tabs, the closed ones, a recording, the last command that changed a document (Repeat), the
@@ -258,7 +262,7 @@
                         (remove "Go to Line…" edit-code-only)))
   (check-equal? (cdr (assoc "View" (cadr g)))
                 '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "Set Language…"))
-  (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Word Count"))
+  (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Word Count" "Start Timer on This Note"))
   (check-equal? (cdr (assoc "Help" (cadr g))) '()))
 
 (test-case "golden: a Markdown note, Formatted and Source -- the code editor's lines are dimmed, nothing else"
@@ -272,22 +276,22 @@
     ;; Collapse All and Expand All Sections fold only a note in the new engine (F2)
     (check-equal? (cdr (assoc "View" (cadr g)))
                   (if (null? engine-notes) '("Collapse All Sections" "Expand All Sections") '()))
-    (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document"))))
+    (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Start Timer on This Note"))))
 
 (test-case "golden: plain text and code"
   (define text (golden/stable 'text))
   (check-equal? (car text) fixed)
   (check-equal? (cdr (assoc "View" (cadr text))) '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections"))
-  (check-equal? (cdr (assoc "Tools" (cadr text))) '("Run Selection" "Run Document"))
+  (check-equal? (cdr (assoc "Tools" (cadr text))) '("Run Selection" "Run Document" "Start Timer on This Note"))
   (define code (golden/stable 'code))
   (check-equal? (car code) fixed)
   (check-equal? (cdr (assoc "Edit" (cadr code))) '())
   (check-equal? (cdr (assoc "View" (cadr code))) '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections"))
-  (check-equal? (cdr (assoc "Tools" (cadr code))) '()))
+  (check-equal? (cdr (assoc "Tools" (cadr code))) '("Start Timer on This Note")))
 
 (test-case "golden: Scribble runs through its Preview, so Run Selection and Run Document are dimmed"
   (define g (golden/stable 'scribble))
-  (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document")))
+  (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Start Timer on This Note")))
 
 (test-case "golden: the text-first files edit like code but are not programs to run"
   (define g (golden/stable 'text-first))
