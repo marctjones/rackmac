@@ -9,8 +9,8 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path
          "timing.rkt"
-         "../rackmac/library/watch.rkt" "../rackmac/library/folders.rkt"
-         "../rackmac/library/sidebar.rkt" "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt"
+         "../rackmac/ext/library/watch.rkt" "../rackmac/ext/library/folders.rkt"
+         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt"
          "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt")
 
 (define dir (make-temporary-file "rackmac-watch~a" 'directory))

@@ -14,7 +14,7 @@
 ;; decode-file returns it (line endings normalized to "\n"), i.e. the text% position of the open
 ;; note; `line` is 1-based. `context` is that whole source line, for a result list.
 (require racket/list racket/string racket/path
-         "../markdown-lib.rkt" "../document-headings.rkt")
+         "../../markdown-lib.rkt" "../../document-headings.rkt")
 (provide (struct-out note-facts)
          (struct-out heading-fact) (struct-out tag-fact) (struct-out link-fact)
          (struct-out task-fact) (struct-out date-fact)

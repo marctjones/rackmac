@@ -103,12 +103,12 @@
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
          db/base db/sqlite3
-         "../hook.rkt" "../platform.rkt" "../fileio.rkt"
+         "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
          "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
-         (only-in "../../rackmac-markdown/ast.rkt" heading-keywords)
+         (only-in "../../../rackmac-markdown/ast.rkt" heading-keywords)
          "folders.rkt" "watch.rkt" "index-facts.rkt"
-         (only-in "../note-source.rkt" register-note-source!)
-         (only-in "../owner.rkt" register-undo!))
+         (only-in "../../note-source.rkt" register-note-source!)
+         (only-in "../../owner.rkt" register-undo!))
 (provide (struct-out index-note) (struct-out index-heading) (struct-out index-link)
          (struct-out index-task) (struct-out index-date) (struct-out index-hit)
          library-index-note library-index-notes library-index-headings

@@ -26,10 +26,10 @@
 (require racket/class racket/gui/base racket/list racket/path racket/file racket/string
          "folders.rkt" "recents.rkt" "open-recent.rkt" "outline.rkt"
          "linked-from.rkt"                             ; #305 Linked From
-         "../panel.rkt"                                ; 'sidebar panels: extension sections
-         "../command.rkt" "../editor.rkt" "../frame.rkt" "../hook.rkt"
-         "../settings.rkt" "../platform.rkt" "../input.rkt" "../context-menu.rkt" "../owner.rkt"
-         "../ui/sidebar.rkt" "../ui/bench-list.rkt" "../ui/outline.rkt" "../ui/context-menu.rkt" "../buffer-caret.rkt")
+         "../../panel.rkt"                                ; 'sidebar panels: extension sections
+         "../../command.rkt" "../../editor.rkt" "../../frame.rkt" "../../hook.rkt"
+         "../../settings.rkt" "../../platform.rkt" "../../input.rkt" "../../context-menu.rkt" "../../owner.rkt"
+         "ui/sidebar.rkt" "../../ui/bench-list.rkt" "ui/outline.rkt" "../../ui/context-menu.rkt" "../../buffer-caret.rkt")
 (provide sidebar-panel% library-tree-extensions folder-children library-row-label
          library-context-groups library-target set-library-target!
          ask-library-name confirm-delete-permanently? move-to-trash-runner trash-argv

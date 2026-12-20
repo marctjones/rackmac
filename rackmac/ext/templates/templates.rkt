@@ -16,7 +16,7 @@
          "../../command.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "insert-date.rkt"
          (only-in "../../text-engine/note-view.rkt" set-buffer-note-view!)   ; the note opens Formatted, with Markdown loaded
          "../../picker.rkt" "../../hook.rkt" "../../frame.rkt"
-         "../../library/api.rkt"                 ; the Library's door: the folder, the add-folder question, safe names
+         "../library/api.rkt"                 ; the Library's door: the folder, the add-folder question, safe names
          (only-in "../../buffer-api.rkt" buffer-length set-buffer-selection!))
 (provide ask-template-title pick-template edit-templates-folder!
          templates-dir scan-templates template-title-for render-template

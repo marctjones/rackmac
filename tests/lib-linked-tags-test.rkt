@@ -6,9 +6,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path racket/runtime-path
-         "../rackmac/library/index.rkt" "../rackmac/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
-         "../rackmac/library/sidebar.rkt" "../rackmac/library/folders.rkt"
-         "../rackmac/ui/outline.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
+         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/folders.rkt"
+         "../rackmac/ext/library/ui/outline.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))

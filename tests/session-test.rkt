@@ -7,7 +7,7 @@
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/file racket/class racket/list racket/path
          "../rackmac/ext/session-and-file-changes/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt"
-         "../rackmac/library/folders.rkt"   ; defines the library-folders setting
+         "../rackmac/ext/library/folders.rkt"   ; defines the library-folders setting
          (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! buffer-selection-start))
 
 (define dir (make-temporary-file "rackmac-session~a" 'directory))

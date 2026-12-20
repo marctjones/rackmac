@@ -17,7 +17,7 @@
 ;; Get Started as a link in `accent`. Keyboard focus is a 2 px `accent` outline (a box or the
 ;; link) or a 2 px `accent` marker at a row's left edge -- a change of shape, not only color.
 (require racket/class racket/gui/base racket/list
-         "tokens.rkt" "layout.rkt" "../theme.rkt")
+         "../../../ui/tokens.rkt" "../../../ui/layout.rkt" "../../../theme.rkt")
 (provide start-view% (struct-out start-model) (struct-out sv-item)
          layout-start-view draw-start-view focusable-items
          empty-recent-text)

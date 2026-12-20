@@ -8,7 +8,7 @@
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          "../rackmac/commands.rkt"   ; Undo (library/folders.rkt no longer brings commands.rkt in), loaded first as app.rkt does
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-length))
 
 (define-runtime-path matters-file "../rackmac/ext/matters.rkt")

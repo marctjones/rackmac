@@ -13,15 +13,15 @@
          (except-in "../rackmac/api.rkt" setting-set! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension! extension-ref load-builtin-extensions!)
-         "../rackmac/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
+         "../rackmac/ext/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
          (only-in racket/contract/combinator exn:fail:contract:blame?) ; a plain exn:fail:contract? would pass without the contracts
-         (prefix-in raw: (only-in "../rackmac/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
+         (prefix-in raw: (only-in "../rackmac/ext/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/commands.rkt"
          (only-in "../rackmac/command.rkt" command-checked?)
          (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
          (only-in "../rackmac/hook.rkt" error-reporter)
-         (only-in "../rackmac/library/index.rkt" enable-library-index! disable-library-index! library-index-wait!)
+         (only-in "../rackmac/ext/library/index.rkt" enable-library-index! disable-library-index! library-index-wait!)
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
@@ -702,10 +702,10 @@ EOS
 (enable-library-index! #:file 'memory)
 (check-true (library-index-wait!))
 
-(test-case "an extension that requires rackmac/library/api gets the app's own index, not a second one"
+(test-case "an extension that requires rackmac/ext/library/api gets the app's own index, not a second one"
   (define d (make-temporary-file "ext-api-libdoor-~a" 'directory))
   (define f (build-path d "library-door-probe.rkt"))
-  (display-to-file (string-append "#lang racket/base\n(require rackmac/library/api)\n"
+  (display-to-file (string-append "#lang racket/base\n(require rackmac/ext/library/api)\n"
                                   "(provide note? titles)\n(define note? index-note?)\n"
                                   "(define (titles) (map index-note-title (library-index-notes)))\n")
                    f)

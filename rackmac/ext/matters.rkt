@@ -12,7 +12,7 @@
 (require racket/list racket/string racket/file racket/path
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
          "../markdown-api.rkt"                ; ... and (require rackmac/markdown-api)
-         (only-in "../library/api.rkt" library-folder-paths))   ; ... and (require rackmac/library/api)
+         (only-in "library/api.rkt" library-folder-paths))   ; ... and (require rackmac/library/api)
 
 (provide matter-field
          note-matter note-title scan-matters matter-names

@@ -4,14 +4,6 @@
          racket/class racket/gui/base
          "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt"
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
-         "library/recents.rkt"
-         "library/open-recent.rkt"
-         "library/folders.rkt"
-         "library/new-note.rkt"
-         "library/start-screen.rkt"
-         "library/sidebar.rkt"           ; #273: the Library sidebar and View > Show Library
-         "library/watch.rkt"             ; #303: external changes to Library folders, live
-         "library/index.rkt"             ; #302: SQLite index of every Library file, kept current
          "appearance.rkt"
          "recovery.rkt"
          "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
@@ -36,10 +28,6 @@
          "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason
          "shortcuts-file.rkt"            ; <config>/shortcuts.rkt, #lang rackmac/keymap
          "toolbar-file.rkt"              ; <config>/toolbar.rkt, #lang rackmac/toolbar; Add to Toolbar…
-         "saved-searches.rkt"            ; Saved Searches…, a note of searches in the Library
-         "library/drop-link.rkt"         ; #411: a file dropped into a note becomes a link
-         "library/search-ui.rkt"         ; #306: Search Library… (⇧⌘F)
-         "library/wiki-ui.rkt"           ; #304: [[ offers notes; ⌘-click on [[Title]] (the core's link openers)
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main launch-documents!)

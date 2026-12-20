@@ -14,8 +14,8 @@
          "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
                                  doc-heading-start doc-heading-end doc-heading-text))
-         "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
-         "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
+         "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
+         "../rackmac/ext/library/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length

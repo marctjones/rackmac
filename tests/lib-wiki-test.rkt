@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/library/index.rkt" "../rackmac/library/wiki.rkt" "../rackmac/library/wiki-ui.rkt"
+         "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/wiki.rkt" "../rackmac/ext/library/wiki-ui.rkt"
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links-open.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)

@@ -17,10 +17,10 @@
 ;; rows from the current document's headings (rackmac/headings.rkt) and says what activating a
 ;; row does (move the caret there).
 (require racket/class racket/gui/base racket/list racket/string
-         "tokens.rkt" "layout.rkt"
-         (only-in "bench-list.rkt" row-font row-text-color marker-width text-width line-height
+         "../../../ui/tokens.rkt" "../../../ui/layout.rkt"
+         (only-in "../../../ui/bench-list.rkt" row-font row-text-color marker-width text-width line-height
                   truncate-to wrap-to double-click-ms wheel-step focus-ring! find-next-row)
-         "../projection.rkt" (except-in "gfx.rkt" text-width))
+         "../../../projection.rkt" (except-in "../../../ui/gfx.rkt" text-width))
 (provide (struct-out outline-row) heading-row empty-outline-row
          outline-list% layout-outline-rows draw-outline-rows (struct-out outline-slot))
 

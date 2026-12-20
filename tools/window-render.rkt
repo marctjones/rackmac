@@ -38,7 +38,7 @@
          "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/eval.rkt"
-         (only-in "../rackmac/library/index.rkt" enable-library-index! library-index-wait!))
+         (only-in "../rackmac/ext/library/index.rkt" enable-library-index! library-index-wait!))
 (provide render-window! render-settings!)
 
 (define-cstruct _P ([x _double] [y _double]))

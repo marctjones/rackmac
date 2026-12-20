@@ -15,8 +15,8 @@
 ;; commands.rkt first, and once the Library is an extension the loader runs after the core.
 (require racket/list racket/string racket/path racket/file
          racket/class racket/gui/base
-         "../settings.rkt" "../command.rkt" "../frame.rkt" "../editor.rkt" "../picker.rkt" "../fuzzy.rkt"
-         "../quick-open.rkt")
+         "../../settings.rkt" "../../command.rkt" "../../frame.rkt" "../../editor.rkt" "../../picker.rkt" "../../fuzzy.rkt"
+         "../../quick-open.rkt")
 (provide library-folder-paths add-library-folder-path! remove-library-folder-path!
          selected-library-folder library-target-folder candidate-library-folders
          skip-library-dirs

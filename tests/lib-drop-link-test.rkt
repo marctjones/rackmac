@@ -9,7 +9,7 @@
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 (require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/library/index.rkt" "../rackmac/library/drop-link.rkt"
+         "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/drop-link.rkt"
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt")
 
 (define dir (make-temporary-file "rackmac-droplink~a" 'directory))

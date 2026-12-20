@@ -9,8 +9,8 @@
 ;; rackmac/library/sidebar.rkt places the section (header + list) in the panel and wires the
 ;; live-update hook: 'headings-changed, which headings.rkt runs when a document's headings may have
 ;; changed (after a Formatted-view restyle, an edit in an engine tab, a Language change).
-(require racket/class racket/list "../headings.rkt" "../ui/outline.rkt" "../panel.rkt"
-         (only-in "../document-view.rkt" buffer-document))
+(require racket/class racket/list "../../headings.rkt" "ui/outline.rkt" "../../panel.rkt"
+         (only-in "../../document-view.rkt" buffer-document))
 (provide empty-outline-text outline-rows-for heading-at-caret row-at-caret jump-to-heading!
          outline-panel-rows outline-panel-view)
 

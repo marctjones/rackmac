@@ -10,7 +10,7 @@
          "../rackmac/command.rkt" "../rackmac/document-kind.rkt" "../rackmac/md-view.rkt"
          "../rackmac/md-view-commands.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
-         (only-in "../rackmac/library/drop-link.rkt" insert-dropped-link!)
+         (only-in "../rackmac/ext/library/drop-link.rkt" insert-dropped-link!)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring call-with-edit-group)
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)

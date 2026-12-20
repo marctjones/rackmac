@@ -8,9 +8,9 @@
 ;; The old New Document behavior (an empty, mode-less tab) moves to Tools > New Code File…,
 ;; keeping its command symbol `new-document` (rackmac/commands.rkt) so nothing that refers to
 ;; it by name breaks; this module only changes what Cmd+N does.
-(require racket/class "../buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/gui/base racket/string racket/list racket/path racket/file
-         "folders.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../owner.rkt")
+         "folders.rkt" "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../owner.rkt")
 (provide new-library-note! existing-library-folder confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
          first-heading-title sanitize-note-filename)
 

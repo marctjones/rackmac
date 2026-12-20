@@ -9,7 +9,7 @@
 ;; a note's title, file name or file name without extension, in any case. Titles change as notes
 ;; change, so nothing is stored resolved.
 (require racket/list racket/string racket/path net/uri-codec
-         "index.rkt" "index-facts.rkt" "../settings.rkt")
+         "index.rkt" "index-facts.rkt" "../../settings.rkt")
 (provide wiki-target-name wiki-matches wiki-completions wiki-insert-text rewrite-wiki-links wiki-export-text)
 
 (define-setting wiki-link-export

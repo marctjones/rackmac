@@ -7,9 +7,9 @@
 (require (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end buffer-substring))
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/date
          "timing.rkt"
-         "../rackmac/library/index.rkt" "../rackmac/library/search.rkt" "../rackmac/library/search-ui.rkt"
+         "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/search.rkt" "../rackmac/ext/library/search-ui.rkt"
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
-         "../rackmac/keymap.rkt" "../rackmac/command.rkt" "../rackmac/saved-searches.rkt")
+         "../rackmac/keymap.rkt" "../rackmac/command.rkt" "../rackmac/ext/library/saved-searches.rkt")
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))

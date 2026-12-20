@@ -24,8 +24,8 @@
 ;;                         needs its words together, in that order
 ;; The parsing is pure; running a query asks the Library index (rackmac/library/index.rkt).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/date
-         "patch.rkt" "text-first.rkt" "command.rkt" "editor.rkt" "picker.rkt" "platform.rkt"
-         "library/index.rkt" "library/folders.rkt")
+         "../../patch.rkt" "../../text-first.rkt" "../../command.rkt" "../../editor.rkt" "../../picker.rkt" "../../platform.rkt"
+         "index.rkt" "folders.rkt")
 (provide (struct-out saved-search) parse-saved-searches saved-search-edits
          parse-query (struct-out query-term) query-problem
          run-query saved-searches-path saved-searches-header saved-search-now

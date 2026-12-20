@@ -12,7 +12,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/editor.rkt" new-buffer! set-current-buffer! current-buffer)
          (only-in "../rackmac/settings.rkt" setting-set!)
-         (only-in "../rackmac/library/index.rkt" enable-library-index! library-index-wait! disable-library-index!
+         (only-in "../rackmac/ext/library/index.rkt" enable-library-index! library-index-wait! disable-library-index!
                   index-note-title)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
@@ -20,7 +20,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
 
-(define-runtime-path wiki-ui "../rackmac/library/wiki-ui.rkt")
+(define-runtime-path wiki-ui "../rackmac/ext/library/wiki-ui.rkt")
 
 (define f (make-main-frame))
 (send f reflow-container)

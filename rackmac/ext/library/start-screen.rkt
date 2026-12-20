@@ -5,9 +5,9 @@
 ;; makes sure ⌘Return in a note still does nothing). Registers itself with rackmac/frame.rkt,
 ;; which decides *when* to show it; this module only builds it and supplies its commands.
 (require racket/class racket/gui/base racket/list racket/file racket/path
-         "folders.rkt" "recents.rkt" "open-recent.rkt" "../command.rkt" "../editor.rkt" "../frame.rkt"
-         "../hook.rkt" "../settings.rkt" "../platform.rkt" "../input.rkt" "../ui/start-screen.rkt"
-         (only-in "../owner.rkt" register-undo!))
+         "folders.rkt" "recents.rkt" "open-recent.rkt" "../../command.rkt" "../../editor.rkt" "../../frame.rkt"
+         "../../hook.rkt" "../../settings.rkt" "../../platform.rkt" "../../input.rkt" "ui/start-screen.rkt"
+         (only-in "../../owner.rkt" register-undo!))
 
 (provide maybe-skip-start-screen! start-screen-subtitle)
 

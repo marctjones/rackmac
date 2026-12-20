@@ -5,8 +5,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/date
-         "../rackmac/saved-searches.rkt" "../rackmac/patch.rkt" "../rackmac/command.rkt"
-         "../rackmac/editor.rkt" "../rackmac/library/index.rkt")
+         "../rackmac/ext/library/saved-searches.rkt" "../rackmac/patch.rkt" "../rackmac/command.rkt"
+         "../rackmac/editor.rkt" "../rackmac/ext/library/index.rkt")
 
 (define note (string-append "# Saved searches\n\nMy searches, by matter.\n\n"
                             "- **Smith matter, open tasks**: `#smith TODO`\n"

@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)
-         "../rackmac/commands.rkt" "../rackmac/library/start-screen.rkt")
+         "../rackmac/commands.rkt" "../rackmac/ext/library/start-screen.rkt")
 
 (define-runtime-path root "..")
 ;; Export's pandoc.rkt is a built-in in a namespace of its own (fast path rule 6: this file calls the loader, so it

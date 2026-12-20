@@ -20,7 +20,7 @@
 ;; Loaded only once the tests run (below): requiring rackmac/library/*.rkt statically changes the
 ;; order modules are instantiated in, so commands.rkt's `builtin-command-names` snapshot would
 ;; take in the feature commands too.
-(define-runtime-path library-sidebar "../rackmac/library/sidebar.rkt")
+(define-runtime-path library-sidebar "../rackmac/ext/library/sidebar.rkt")
 (define-runtime-path feature-templates "../rackmac/ext/templates/templates.rkt")     ; #353
 (define-runtime-path feature-preview "../rackmac/ext/publishing/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
 (define-runtime-path feature-pollen "../rackmac/ext/publishing/lang-pollen.rkt")      ; #428

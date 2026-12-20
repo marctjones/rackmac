@@ -9,14 +9,14 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path racket/string
          "ui-harness.rkt"
          "../rackmac/commands.rkt"   ; Show Toolbar, Save All (library/folders.rkt no longer brings commands.rkt in), first as app.rkt does
-         "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
-         "../rackmac/library/start-screen.rkt" "../rackmac/library/recents.rkt"
-         "../rackmac/library/sidebar.rkt"
-         "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
+         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
+         "../rackmac/ext/library/start-screen.rkt" "../rackmac/ext/library/recents.rkt"
+         "../rackmac/ext/library/sidebar.rkt"
+         "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/settings.rkt" "../rackmac/store.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt" "../rackmac/eval.rkt"
-         (only-in "../rackmac/ui/start-screen.rkt" sv-item-kind))
+         (only-in "../rackmac/ext/library/ui/start-screen.rkt" sv-item-kind))
 
 (define dir (make-temporary-file "rackmac-sidebar~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

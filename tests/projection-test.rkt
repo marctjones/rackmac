@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/projection.rkt" "../rackmac/ui/projection-copy.rkt" "../rackmac/projection-commands.rkt"
-         "../rackmac/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/outline.rkt" "../rackmac/picker.rkt"
+         "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ext/library/ui/outline.rkt" "../rackmac/picker.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/context-menu.rkt"
          "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))

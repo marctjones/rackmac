@@ -3,7 +3,7 @@
 ;; from it every time the submenu opens (frame.rkt's register-submenu!, since it is data-driven
 ;; rather than a fixed command like the rest of the File menu), plus Clear Recent Files.
 (require racket/class racket/gui/base racket/list racket/path
-         "recents.rkt" "../frame.rkt" "../editor.rkt")
+         "recents.rkt" "../../frame.rkt" "../../editor.rkt")
 (provide entry-label)   ; the sidebar's Recent section labels its rows the same way (#273)
 
 ;; The sidebar's own Recent list shows the last 10 (docs/UI-DESIGN.md); Open Recent matches it.

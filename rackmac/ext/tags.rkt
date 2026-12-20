@@ -14,7 +14,7 @@
 ;; and nothing else (tests/tags-ext-test.rkt checks the imports).
 (require racket/list racket/string
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
-         "../library/api.rkt")                ; ... and (require rackmac/library/api)
+         "library/api.rkt")                ; ... and (require rackmac/library/api)
 
 (provide tag-rows open-tag! choose-tagged-note empty-tags-text)
 

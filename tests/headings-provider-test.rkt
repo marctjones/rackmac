@@ -7,8 +7,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/list
-         "../rackmac/headings.rkt" "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
-         "../rackmac/ui/outline.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/headings.rkt" "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
+         "../rackmac/ext/library/ui/outline.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring replace-range!)
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)

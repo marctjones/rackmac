@@ -9,8 +9,8 @@
 ;; `enable-recent-tracking!` is called (app.rkt does this at startup) so merely requiring this
 ;; module -- as every test that exercises it must -- never touches the real user's disk.
 (require racket/class racket/list racket/path
-         "../hook.rkt" "../platform.rkt" "../store.rkt" "../buffer-caret.rkt"
-         (only-in "../text-engine/note-view.rkt" register-note-view-memory!))
+         "../../hook.rkt" "../../platform.rkt" "../../store.rkt" "../../buffer-caret.rkt"
+         (only-in "../../text-engine/note-view.rkt" register-note-view-memory!))
 (provide (struct-out recent-entry) recent-entry-name
          recent-files-cap recents-file-path
          recent-entries find-recent reload-recents!
