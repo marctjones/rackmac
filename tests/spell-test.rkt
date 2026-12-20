@@ -5,6 +5,7 @@
 ;; Learn and Ignore, and the typing rules are tests/text-engine-spell-test.rkt. Every test but the macOS ones
 ;; runs a fake checker.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/lazy-require
          "../rackmac/spell.rkt" "../rackmac/spell-engine.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"

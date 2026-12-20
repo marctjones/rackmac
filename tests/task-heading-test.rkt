@@ -6,6 +6,7 @@
 ;; coloring, cycling through states (including an unknown/stale word and an empty configured
 ;; list), the per-Library keyword-list setting, and that save/export round-trips the word intact.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "ui-harness.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"

@@ -4,6 +4,7 @@
 ;; for a good start, and each failure is reported rather than raised. The same checks run
 ;; against the built Rackmac.app in tools/build-mac-app.rkt --smoke and in CI.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)

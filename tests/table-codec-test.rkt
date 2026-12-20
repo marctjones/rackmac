@@ -5,6 +5,7 @@
 ;; encoding and line ending it has; an edit changes only the characters of the field it touches; a file that
 ;; is not a table says why. No window: a stand-in tab.
 (require "no-front.rkt")
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path
          "../rackmac/ext/tables/table-codec.rkt" "../rackmac/ext/tables/table-document.rkt" "../rackmac/fileio.rkt"
          "../rackmac/text-lib.rkt" "../rackmac/ext/tables/csv-structure.rkt"

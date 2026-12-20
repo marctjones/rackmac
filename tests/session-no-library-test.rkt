@@ -3,6 +3,7 @@
 ;; library-folders setting, so nothing is reported as an unknown setting and the saved session holds no folders.
 ;; This file does not require library/folders.rkt, which defines that setting.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class
          "../rackmac/ext/session-and-file-changes/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt")
 
