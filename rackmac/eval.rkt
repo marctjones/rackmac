@@ -222,8 +222,19 @@
    (let ([n (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference)))])
      (and (symbol? n)
           (let ([m (regexp-match #rx"^(.*/)eval:$" (symbol->string n))]) (and m (cadr m)))))))
+;; Tests only (submodule `for-tests`; nothing else sets it): a directory whose folders the resolver takes as built-ins
+;; under ext/, so tests/ext-loader-test.rkt can check rule 4 with throwaway extensions without writing into
+;; rackmac/ext/ (which concurrent sweeps and the lints read). A file there is named "ext/<its path below the directory>".
+(define test-builtin-root (make-parameter #f))
+(define (test-builtin-name p)
+  (define root (test-builtin-root))
+  (and root
+       (let ([rel (find-relative-path (simple-form-path root) (simple-form-path p))])
+         (and (relative-path? rel)
+              (not (equal? (car (explode-path rel)) 'up))
+              (string-append "ext/" (slashed rel))))))
 (module+ for-tests
-  (provide embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents
+  (provide test-builtin-root embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents
            add-dependent! share-from-extension! exn:needs-extension?))
 (define (compiled-builtin-names) (map builtin-name compiled-builtins))
 
@@ -231,7 +242,7 @@
 (define (core-name n)
   (let ([n (if (pair? n) (car n) n)])
     (cond
-      [(path? n) (hash-ref core-names-on-disk (identity n) #f)]
+      [(path? n) (or (hash-ref core-names-on-disk (identity n) #f) (test-builtin-name n))]
       [(and (symbol? n) (embedded-prefix))
        (define s (symbol->string n))
        (define prefix (embedded-prefix))

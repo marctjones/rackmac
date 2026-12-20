@@ -6,7 +6,7 @@
 (require (only-in compiler/cm managed-compile-zo) rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?
-                  extension-resolver embedded-prefix)
+                  extension-resolver embedded-prefix test-builtin-root)
          "../rackmac/hook.rkt" (only-in (submod "../rackmac/hook.rkt" for-tests) forget-launch!)
          (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          "../rackmac/commands.rkt"   ; the core's own commands (Quit), checked below: rackmac/api no longer brings them in
@@ -389,3 +389,70 @@
   (with-builtin-extensions '(text-tools)
     (check-true (command-recorder-set?) "Record Actions installed its recorder"))
   (check-false (command-recorder-set?) "its unload took it out"))
+
+;; ---- three extensions: A; B needs A; C needs A and B (Fable's extension model §1.3; the case Publishing is in) ----
+;; Throwaway built-ins in a temporary folder the resolver takes as ext/ (eval.rkt's test-builtin-root), so rule 4
+;; applies to them as to rackmac/ext/, and nothing is written under rackmac/.
+(test-case "three extensions: reload B, reload A, leave B out; each needs the other's api.rkt only"
+  (clean!) (unload-all-extensions!)
+  (define dir (make-temporary-directory "rackmac-three~a"))
+  (define (put! rel . lines)
+    (define p (build-path dir rel))
+    (make-directory* (path-only p))
+    (display-to-file (apply string-append lines) p #:exists 'truncate))
+  (put! "zz3-a/api.rkt" "#lang racket/base\n(provide token)\n(define token (gensym 'a))\n")
+  (put! "zz3-a/main.rkt" "#lang racket/base\n(require rackmac/api)\n(define-command (zz3-a-cmd) #:menu #f (void))\n")
+  (put! "zz3-b/api.rkt" "#lang racket/base\n(require \"../zz3-a/api.rkt\")\n(provide b-token a-seen)\n"
+        "(define b-token (gensym 'b))\n(define a-seen token)\n")
+  (put! "zz3-b/main.rkt" "#lang racket/base\n(require rackmac/api \"api.rkt\")\n(define-command (zz3-b-cmd) #:menu #f (void))\n")
+  (put! "zz3-c/main.rkt" "#lang racket/base\n(require rackmac/api \"../zz3-a/api.rkt\" \"../zz3-b/api.rkt\")\n"
+        "(provide seen)\n(define seen (list token b-token a-seen))\n(define-command (zz3-c-cmd) #:menu #f (void))\n")
+  (put! "zz3-c/helper.rkt" "#lang racket/base\n")
+  (define (load! n) (load-extension! (build-path dir n "main.rkt") #:name n))
+  (define (named n) (findf (lambda (e) (equal? (extension-name e) n)) (loaded-extensions)))
+  (define (names l) (map extension-name l))
+  (define commands-before (length (all-commands)))
+  (test-builtin-root dir)
+  (dynamic-wind
+   void
+   (lambda ()
+     (for-each load! '("zz3-a" "zz3-b" "zz3-c"))
+     (check-equal? (names (filter (lambda (e) (member (extension-name e) '("zz3-a" "zz3-b" "zz3-c"))) (loaded-extensions)))
+                   '("zz3-a" "zz3-b" "zz3-c") "all three load, in order")
+     (check-equal? (sort (names (extension-dependents (named "zz3-a"))) string<?) '("zz3-b" "zz3-c") "B and C depend on A")
+     (check-equal? (names (extension-dependents (named "zz3-b"))) '("zz3-c") "C depends on B")
+     (define seen (extension-ref "zz3-c" 'seen))
+     (check-eq? (car seen) (caddr seen) "C and B see one instance of A's api.rkt")
+     ;; a module of another extension that is not its api.rkt is refused (rule 4)
+     (put! "zz3-d/main.rkt" "#lang racket/base\n(require \"../zz3-c/helper.rkt\")\n")
+     (check-false (load! "zz3-d") "zz3-d may not require zz3-c's helper.rkt")
+
+     ;; reload B: B and C go and come back; A stays, and C gets the same A as before
+     (check-equal? (names (reload-extension! "zz3-b")) '("zz3-b" "zz3-c"))
+     (define seen-2 (extension-ref "zz3-c" 'seen))
+     (check-eq? (car seen-2) (car seen) "A's api.rkt is the same instance after B reloads")
+     (check-not-eq? (cadr seen-2) (cadr seen) "B's api.rkt is a new instance")
+     (check-equal? (names (filter (lambda (e) (member (extension-name e) '("zz3-a" "zz3-b" "zz3-c"))) (loaded-extensions)))
+                   '("zz3-a" "zz3-b" "zz3-c") "each at its old place")
+
+     ;; reload A: all three go (C, then B, then A) and come back in load order
+     (check-equal? (names (reload-extension! "zz3-a")) '("zz3-a" "zz3-b" "zz3-c"))
+     (define seen-3 (extension-ref "zz3-c" 'seen))
+     (check-not-eq? (car seen-3) (car seen) "A's api.rkt is a new instance after A reloads")
+     (check-eq? (car seen-3) (caddr seen-3) "and B and C share it")
+     (for ([c '(zz3-a-cmd zz3-b-cmd zz3-c-cmd)]) (check-not-false (find-command c) (format "~a is back" c)))
+
+     ;; leave B out: unload all three, load A and C only; C is not loaded (it needs B), A is
+     (for-each unload-extension! (reverse (filter (lambda (e) (member (extension-name e) '("zz3-a" "zz3-b" "zz3-c")))
+                                                  (loaded-extensions))))
+     (check-equal? (length (all-commands)) commands-before "the commands are back at their count")
+     (check-not-false (load! "zz3-a"))
+     (check-false (load! "zz3-c") "C needs B, which is not loaded")
+     (check-not-false (named "zz3-a")) (check-false (named "zz3-c")) (check-false (find-command 'zz3-c-cmd))
+     (for-each unload-extension! (filter (lambda (e) (member (extension-name e) '("zz3-a" "zz3-b" "zz3-c")))
+                                         (loaded-extensions)))
+     (check-equal? (length (all-commands)) commands-before "and again after the left-out run"))
+   (lambda ()
+     (test-builtin-root #f)
+     (delete-directory/files dir #:must-exist? #f)
+     (clean!) (load-init!))))
