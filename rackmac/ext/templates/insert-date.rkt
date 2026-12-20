@@ -3,8 +3,8 @@
 ;; meeting and call note starts with. ISO form (2026-09-30), which the Library index and
 ;; task dates (#295) read; Insert Date and Time adds the time. The shortcut follows Word:
 ;; Alt+Shift+D on Windows, ⌃⇧D on the Mac (⇧⌘D is Duplicate Line).
-(require racket/class "buffer-api.rkt"
-         "command.rkt" "editor.rkt" "document-kind.rkt" "date-text.rkt")
+(require racket/class "../../buffer-api.rkt"
+         "../../command.rkt" "../../editor.rkt" "../../document-kind.rkt" "../../date-text.rkt")
 (provide current-clock date-string date-time-string)   ; the three live in date-text.rkt
 
 ;; Replaces the selection (or inserts at the caret) as a single undo step.

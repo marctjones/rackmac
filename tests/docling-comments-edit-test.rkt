@@ -9,7 +9,7 @@
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/panels.rkt" "../rackmac/panel.rkt"
-         "../rackmac/frame.rkt" "../rackmac/insert-date.rkt" "../rackmac/settings.rkt" "../rackmac/document.rkt"
+         "../rackmac/frame.rkt" "../rackmac/ext/templates/insert-date.rkt" "../rackmac/settings.rkt" "../rackmac/document.rkt"
          "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
          "docling-oracle.rkt")

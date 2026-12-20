@@ -16,7 +16,6 @@
          "recovery.rkt"
          "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
          "ui/settings-dialog.rkt"
-         "insert-date.rkt"
          "md-view.rkt"
          "md-view-commands.rkt"
          "md-links-open.rkt"
@@ -27,7 +26,6 @@
          "md-toolbar.rkt"
          "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
          "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
-         "templates.rkt"                 ; #353: File > New from Template, Tools > Edit Templates
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-docling.rkt"              ; Docling documents (JSON) shown as pages; read-only for now
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)

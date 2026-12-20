@@ -13,11 +13,11 @@
 ;; other {{...}} is left exactly as typed -- render-template only ever substitutes the four
 ;; known names.
 (require racket/class racket/gui/base racket/string racket/path racket/file racket/format
-         "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "insert-date.rkt"
-         (only-in "text-engine/note-view.rkt" set-buffer-note-view!)   ; the note opens Formatted, with Markdown loaded
-         "picker.rkt" "hook.rkt" "frame.rkt"
-         "library/api.rkt"                 ; the Library's door: the folder, the add-folder question, safe names
-         (only-in "buffer-api.rkt" buffer-length set-buffer-selection!))
+         "../../command.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "insert-date.rkt"
+         (only-in "../../text-engine/note-view.rkt" set-buffer-note-view!)   ; the note opens Formatted, with Markdown loaded
+         "../../picker.rkt" "../../hook.rkt" "../../frame.rkt"
+         "../../library/api.rkt"                 ; the Library's door: the folder, the add-folder question, safe names
+         (only-in "../../buffer-api.rkt" buffer-length set-buffer-selection!))
 (provide ask-template-title pick-template edit-templates-folder!
          templates-dir scan-templates template-title-for render-template
          create-note-from-template!)
