@@ -9,7 +9,6 @@
                   extension-resolver embedded-prefix test-builtin-root)
          "../rackmac/hook.rkt" (only-in (submod "../rackmac/hook.rkt" for-tests) forget-launch!)
          (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
-         "../rackmac/ext/base/commands.rkt"   ; the core's own commands (Quit), checked below: rackmac/api no longer brings them in
          (only-in "../tools/layers.rkt" edge-rule submodule-rule)
          (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")
@@ -218,7 +217,7 @@
   ;; declared yet, chosen when the test runs (the feature modules move to ext/ one by one; any such module will do).
   (define private '("main.rkt" "app.rkt" "eval.rkt" "smoke.rkt" "no-front.rkt" "builtin-extensions.rkt"))
   (define candidate
-    (for*/first ([p (in-list (sort (directory-list (build-path root "rackmac") #:build? #t) path<?))]
+    (for*/first ([p (in-list (sort (for/list ([p (in-directory (build-path root "rackmac") (lambda (d) (not (member (path->string (file-name-from-path d)) '("compiled" "ext")))))]) p) path<?))]
                  #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                  #:unless (member (path->string (file-name-from-path p)) private)
                  #:unless (module-declared? (simplify-path p) #f)

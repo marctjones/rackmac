@@ -7,7 +7,6 @@
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path racket/string
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
-         "../rackmac/ext/base/commands.rkt"   ; Undo (library/folders.rkt no longer brings commands.rkt in), loaded first as app.rkt does
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-length))
 
 (define-runtime-path matters-file "../rackmac/ext/matters.rkt")

@@ -31,10 +31,10 @@
 ;; batch 1 (2026-12-18): it only shrinks, and every entry says why it is still here.
 (define allowed
   '(;; batch 2: these five are in commands.rkt, which WRAP edited; batch 2 converts them after it
-    ("rackmac/commands.rkt" quick-open)
-    ("rackmac/commands.rkt" set-line-endings)
-    ("rackmac/commands.rkt" goto-line)
-    ("rackmac/commands.rkt" set-language)
+    ("rackmac/ext/base/commands.rkt" quick-open)
+    ("rackmac/ext/base/commands.rkt" set-line-endings)
+    ("rackmac/ext/base/commands.rkt" goto-line)
+    ("rackmac/ext/base/commands.rkt" set-language)
     ;; batch 2: Find's list half (moved from commands.rkt with the find bar, SHELL-CUT)
     ("rackmac/ext/find/find-bar.rkt" find)
     ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open

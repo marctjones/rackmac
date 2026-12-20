@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/path racket/runtime-path
-         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/ext/base/commands.rkt"
+         "../rackmac/command.rkt" "../rackmac/eval.rkt"
          "../rackmac/editor.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt")
 
 (define-runtime-path root "..")

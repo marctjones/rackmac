@@ -28,7 +28,7 @@
     (check-equal? lib '() (format "~a reaches ~a" m lib))))
 
 (test-case "Templates and the status bar's defaults require no Markdown view module"
-  (for ([m (in-list '("rackmac/ext/templates/templates.rkt" "rackmac/status-defaults.rkt"))])
+  (for ([m (in-list '("rackmac/ext/templates/templates.rkt" "rackmac/ext/base/status-defaults.rkt"))])
     (define reqs (map relative-to-root (filter checkout-file? (module-requires (build-path root m)))))
     (check-false (member "rackmac/ext/markdown/md-view.rkt" reqs) m)
     (check-false (member "rackmac/ext/markdown/md-view-commands.rkt" reqs) m)))
