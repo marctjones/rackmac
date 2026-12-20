@@ -218,10 +218,8 @@
 ;; feature in a place not listed, when a listed name's count differs (up: a new use; down: lower it here, on purpose),
 ;; and when a listed name is gone (take its entry off).
 (define f10-recorded
-  '(;; hardening 1, a document-kind registry: the core's per-kind questions name the kinds' Languages and settings
-    ("document-kind.rkt" "prog-mode" 1 1) ("document-kind.rkt" "docling-mode" 1 1)
-    ("document-kind.rkt" "table-mode" 1 1) ("document-kind.rkt" "docx-mode" 1 1)
-    ("document-kind.rkt" "docling-show-labels" 2 1)
+  '(;; hardening 1's registry is done (2026-12-20): each built-in Language names its kind (define-mode #:kind) and
+    ;; Markdown and Docling register their views (register-kind-view!), so document-kind.rkt names none of them.
     ;; hardening 1: doc-style.rkt's heading-1..3 are Markdown's and Docling's role names (Word styles its own headings)
     ("doc-style.rkt" "heading-1" 1 1) ("doc-style.rkt" "heading-2" 1 1) ("doc-style.rkt" "heading-3" 1 1)
     ;; hardening 7, the commands split: the core reaches Base's (or Library's) commands by name

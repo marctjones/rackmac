@@ -16,7 +16,8 @@
 ;; Promote/Demote and Move Section) read and edit the note through rackmac/api, so they run here as
 ;; in text% (G3): this Language binds its markdown-key-pairs (below; they moved here from the core's modes.rkt,
 ;; hardening item 11), and names `link-at`.
-(require "../../mode.rkt" "../../lang-plain-text.rkt" "../../keymap.rkt"
+(require racket/class "../../mode.rkt" "../../lang-plain-text.rkt" "../../keymap.rkt"
+         (only-in "../../document-kind.rkt" register-kind-view!)
          (only-in "md-doc.rkt" current-md-document)
          (only-in "md-spell-mask.rkt" markdown-spell-mask)  ; what spell check skips: code, link targets, ...
          (only-in "md-format.rkt" md-inline-format)        ; Markdown's Bold, Italic, Strikethrough, Insert Link
@@ -95,6 +96,7 @@
 
 (define-mode markdown-mode
   #:label "Markdown"
+  #:kind 'markdown
   #:parent 'text-mode
   #:files '("*.md" "*.markdown")
   #:keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs)
@@ -104,3 +106,5 @@
              (inline-format . ,md-inline-format))
   #:codec (text-codec load! engine-save)
   #:doc "Markdown: headings, emphasis, code, links, lists and quotes are formatted as you type.")
+;; A note's view, for the menus (document-kind.rkt's active-view): formatted, or its Markdown source.
+(register-kind-view! 'markdown (lambda (b) (send b local-ref 'markdown-view 'formatted)))

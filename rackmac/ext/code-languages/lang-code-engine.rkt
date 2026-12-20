@@ -243,6 +243,7 @@
 
 (define-mode prog-mode
   #:label "Code"
+  #:kind 'code                                   ; every Language under it is code (document-kind.rkt)
   #:doc "Parent of programming modes: the code face, coloring, and long lines scrolled sideways."
   #:keymap code-keymap
   #:locals '((wrap-lines . #f) (indent-string . "  "))
