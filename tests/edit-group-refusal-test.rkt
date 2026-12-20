@@ -16,7 +16,7 @@
          (only-in "../rackmac/editor.rkt" messages-buffer)
          (only-in "../rackmac/patch.rkt" edit apply-edits!)
          "../rackmac/annotations.rkt" "../rackmac/ext/docling/lang-docling.rkt" "docling-page-util.rkt"
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans)
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab))
 

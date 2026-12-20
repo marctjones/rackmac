@@ -15,18 +15,18 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/commands.rkt"
          "../rackmac/ext/publishing/lang-scribble.rkt" "../rackmac/ext/publishing/lang-pollen.rkt" "../rackmac/ext/publishing/pollen-detect.rkt"
-         "../rackmac/lang-code-engine.rkt"
-         (only-in "../rackmac/highlight.rkt" racket-token-key)
+         "../rackmac/ext/code-languages/lang-code-engine.rkt"
+         (only-in "../rackmac/ext/code-languages/highlight.rkt" racket-token-key)
          (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)
          (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/code/colors.rkt" state-code-marks state-code-dirty
+         (only-in "../rackmac/ext/code-languages/colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
          ;; lexer-colorer and register-code-colorer! are Code languages' door's (#584), as an extension gets them
-         (only-in "../rackmac/code/colorers.rkt" old-spans code-colorer-registered?)
+         (only-in "../rackmac/ext/code-languages/colorers.rkt" old-spans code-colorer-registered?)
                   (only-in "../rackmac/editor.rkt" messages-buffer)
          racket/runtime-path
-         (only-in "../rackmac/code/worker.rkt" make-code-job run-code-job)
+         (only-in "../rackmac/ext/code-languages/worker.rkt" make-code-job run-code-job)
          (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
                   editor-state-text))
 

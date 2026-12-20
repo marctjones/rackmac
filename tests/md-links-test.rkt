@@ -11,7 +11,7 @@
          "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
          (only-in "../rackmac/lang-markdown-engine.rkt")
-         (only-in "../rackmac/lang-code-engine.rkt")
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))

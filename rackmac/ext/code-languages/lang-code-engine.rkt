@@ -29,16 +29,16 @@
 ;; the edit, layout.rkt) and its line is colored again about 37 ms after it, 20 of them the idle delay.
 (require racket/class racket/gui/base
          syntax-color/racket-lexer
-         "mode.rkt" "hook.rkt" "lang-plain-text.rkt"
-         (only-in "backup-restorers.rkt" register-backup-restorer!)
+         "../../mode.rkt" "../../hook.rkt" "../../lang-plain-text.rkt"
+         (only-in "../../backup-restorers.rkt" register-backup-restorer!)
          (only-in "highlight.rkt" racket-token-key)
-         (only-in "buffer.rkt" set-engine-claimer!)
-         (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
-         (only-in "modes.rkt" code-keymap)
-         (only-in "text-engine/document.rkt" engine-document-of)
-         (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
-         "code/colors.rkt" "code/colorers.rkt" "code/worker.rkt"
-         "text-lib.rkt")
+         (only-in "../../buffer.rkt" set-engine-claimer!)
+         (only-in "../../editor.rkt" register-tab-engine! all-buffers log-message)
+         (only-in "../../modes.rkt" code-keymap)
+         (only-in "../../text-engine/document.rkt" engine-document-of)
+         (only-in "../../text-engine/view.rkt" shared-doc-state doc-dispatch!)
+         "colors.rkt" "colorers.rkt" "worker.rkt"
+         "../../text-lib.rkt")
 (provide code-engine-language? code-colors-idle? code-color-spans code-color-job
          code-colors-schedule! code-colors-request!
          code-colors-job-of code-colors-deliver!)           ; tests: a document's job, a batch delivered

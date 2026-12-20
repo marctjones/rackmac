@@ -5,7 +5,7 @@
 ;; count cache, and an extension's own segment.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/list racket/draw racket/file racket/string
          "../rackmac/ui/status-bar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"

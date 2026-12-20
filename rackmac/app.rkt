@@ -19,7 +19,6 @@
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "lang-markdown-engine.rkt"      ; Markdown in the new text engine (on by default)
-         "lang-code-engine.rkt"          ; code files in the new text engine (on by default; E1)
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
          "projection-commands.rkt"       ; Open as Document, for the lists that are not documents
          "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason

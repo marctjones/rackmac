@@ -17,7 +17,7 @@
                   set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
          (only-in "../rackmac/lang-markdown-engine.rkt")
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the Markdown engine Language
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the Markdown engine Language
 
 (define dir (make-temporary-file "rackmac-pollen~a" 'directory))
 (define (write-file! name text) (define p (build-path dir name)) (display-to-file text p) p)

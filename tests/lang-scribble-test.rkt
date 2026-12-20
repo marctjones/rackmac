@@ -10,7 +10,7 @@
          "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/ext/publishing/lang-scribble.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle? code-color-spans)   ; Scribble's engine child (E1)
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans)   ; Scribble's engine child (E1)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
                   text-engine-buffer?
                   buffer-selection-start))

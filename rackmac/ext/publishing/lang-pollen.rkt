@@ -39,7 +39,7 @@
          (only-in "../../buffer-api.rkt" set-buffer-text!)
          ;; Code languages' door; it loads the code engine Language first, so Pollen's engine Language is made as
          ;; Pollen's is registered, under Pollen's bookkeeping (below), and goes when it goes
-         (only-in "../../code-languages-api.rkt" register-code-colorer! whole-text-colorer))
+         (only-in "../code-languages/api.rkt" register-code-colorer! whole-text-colorer))
 (provide pollen-spans pollen-lang-line-rx pollen-file-globs
          refresh-pollen-languages! pollen-languages-registered? pollen-note-text)
 

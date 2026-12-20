@@ -8,7 +8,7 @@
 (require racket/class racket/gui/base racket/list
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle?))
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle?))
 (provide render-bitmap bitmap-pixel-hex bitmap-colors dominant-color ink-contrast
          render-tab with-appearance appearances scales write-tour-png!)
 

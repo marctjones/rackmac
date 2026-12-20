@@ -10,7 +10,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
@@ -22,7 +22,7 @@
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
          (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view md-styles-build-count)
          (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-note engine-markdown-view)
-         (only-in "../rackmac/code/colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
+         (only-in "../rackmac/ext/code-languages/colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
          "../rackmac-text/main.rkt")
 
 (define f (make-main-frame))                  ; hidden: show is never called

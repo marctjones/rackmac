@@ -13,7 +13,7 @@
 ;; A Racket thread is not an OS thread: Racket preempts it, so the GUI thread runs between its steps
 ;; (measured on a 5 MB Racket file: the whole file lexes in about 0.3 s here, and the GUI thread waits
 ;; at most a few ms at a time meanwhile).
-(require racket/list "../text-lib.rkt" "colors.rkt")
+(require racket/list "../../text-lib.rkt" "colors.rkt")
 (provide (struct-out code-job) make-code-job submit-code-job! cancel-code-job! code-job-done?
          run-code-job)
 

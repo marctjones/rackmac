@@ -16,7 +16,7 @@
 ;; "ZIPX" file full of null bytes, as the .docx Language will claim a zip.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/file racket/class racket/string racket/list racket/gui/base
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
          "../rackmac/document.rkt" "../rackmac/settings.rkt"

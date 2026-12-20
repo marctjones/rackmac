@@ -5,7 +5,7 @@
 ;; and a link there; setting-save! is how a script means to write the file; and reloading without
 ;; the line gives the file's value back.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/gui/base racket/runtime-path racket/list
          "../rackmac/settings.rkt" "../rackmac/eval.rkt" "../rackmac/platform.rkt"

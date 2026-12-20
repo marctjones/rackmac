@@ -9,7 +9,7 @@
          "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt"
          (only-in "../rackmac/editor.rkt" new-buffer! kill-buffer!)
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
-         (only-in "../rackmac/lang-code-engine.rkt" code-colors-idle?))
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle?))
 
 ;; A document as the window draws it: in the engine, its view's frame (ui-harness.rkt's render-tab).
 (define (render-note text #:scale scale) (render-tab text 'markdown-mode #:scale scale))

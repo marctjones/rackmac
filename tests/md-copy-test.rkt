@@ -12,7 +12,7 @@
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/md-view.rkt"
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/lang-markdown-engine.rkt")
-         (only-in "../rackmac/lang-code-engine.rkt")
+         (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 

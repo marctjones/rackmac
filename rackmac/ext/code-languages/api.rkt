@@ -7,7 +7,7 @@
 ;; Every name is contracted here, at the door, as rackmac/api contracted them (shared rules: an api.rkt's names are
 ;; contracted from birth).
 (require racket/contract/base
-         (prefix-in cc: (only-in "code/colorers.rkt" register-code-colorer! lexer-colorer whole-text-colorer token-type-key))
+         (prefix-in cc: (only-in "colorers.rkt" register-code-colorer! lexer-colorer whole-text-colorer token-type-key))
          (only-in "lang-code-engine.rkt"))
 (provide
  (contract-out
