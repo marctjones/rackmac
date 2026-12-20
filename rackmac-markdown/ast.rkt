@@ -4,7 +4,7 @@
 ;; Inline nodes (mdlib-inlines, inlines.rkt) hang off paragraphs and headings through an
 ;; inline-cell (below); `block-inlines` in main.rkt is the accessor consumers use.
 (require racket/promise)
-(provide (all-defined-out))
+(provide (except-out (all-defined-out) configured-heading-keywords))
 
 ;; --- Tokens -----------------------------------------------------------------------------------
 
@@ -123,7 +123,22 @@
 ;; heading-keywords: a heading whose content starts with one of these and a space carries it as
 ;; `heading-keyword` and a `state-keyword` inline. date-keywords: a date preceded by one of these
 ;; and a space is a date-ref with that keyword (matched without regard to case).
-(define heading-keywords (make-parameter '("TODO" "WAITING" "DONE")))
+;;
+;; The heading list's configured value lives in a box, not in the parameter's own cell: setting a
+;; parameter by calling it changes only the calling thread's value, and the engine's colorers and
+;; workers run in threads that would never see it. `set-heading-keywords!` writes the box, which
+;; every thread reads; `parameterize` still overrides it for one extent (the Library's indexer and
+;; tests). Whoever owns the setting (the Library) pushes it in; without one the defaults hold.
+(define default-heading-keywords '("TODO" "WAITING" "DONE"))
+(define configured-heading-keywords (box default-heading-keywords))
+(define (set-heading-keywords! keywords)
+  (unless (and (list? keywords) (andmap string? keywords))
+    (raise-argument-error 'set-heading-keywords! "(listof string?)" keywords))
+  (set-box! configured-heading-keywords keywords))
+(define heading-keywords
+  (make-derived-parameter (make-parameter #f)
+                          values
+                          (lambda (v) (or v (unbox configured-heading-keywords)))))
 (define date-keywords (make-parameter '("due")))
 
 ;; The heading keyword a heading's content starts with, or #f.
