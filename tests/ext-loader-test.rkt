@@ -10,7 +10,7 @@
          "../rackmac/hook.rkt" (only-in (submod "../rackmac/hook.rkt" for-tests) forget-launch!)
          (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          "../rackmac/commands.rkt"   ; the core's own commands (Quit), checked below: rackmac/api no longer brings them in
-         (only-in "../tools/layers.rkt" edge-rule)
+         (only-in "../tools/layers.rkt" edge-rule submodule-rule)
          (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")
 
@@ -55,7 +55,13 @@
   (check-regexp-match #rx"only through its api.rkt"
                       (edge-rule "rackmac/ext/templates/main.rkt" "rackmac/ext/library/recents.rkt"))
   (check-regexp-match #rx"private to the app" (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/app.rkt"))
-  (check-regexp-match #rx"nothing requires a built-in" (edge-rule "rackmac/editor.rkt" "rackmac/ext/tags.rkt")))
+  (check-regexp-match #rx"nothing requires a built-in" (edge-rule "rackmac/editor.rkt" "rackmac/ext/tags.rkt"))
+  (check-regexp-match #rx"for-loader submodule" (submodule-rule "rackmac/ext/tags.rkt" "rackmac/owner.rkt" 'for-loader))
+  (check-regexp-match #rx"for-tests submodule" (submodule-rule "rackmac/ext/tags.rkt" "rackmac/hook.rkt" 'for-tests))
+  (check-false (submodule-rule "rackmac/ext/tags.rkt" "rackmac/editor.rkt" 'reader) "another submodule is fine")
+  (check-false (submodule-rule "rackmac/eval.rkt" "rackmac/owner.rkt" 'for-loader) "the core's own seams are its own")
+  (check-false (submodule-rule "rackmac/ext/tables/main.rkt" "rackmac/ext/tables/model.rkt" 'for-tests)
+               "an extension's own submodules"))
 
 ;; ---- 2. the built-in list writes itself ------------------------------------------------------------------------
 
@@ -456,3 +462,22 @@
      (test-builtin-root #f)
      (delete-directory/files dir #:must-exist? #f)
      (clean!) (load-init!))))
+
+(test-case "an extension may not require a core module's for-loader or for-tests submodule: they are the app's seams"
+  (clean!) (unload-all-extensions!)
+  (define owner (path->string (simplify-path (build-path root "rackmac" "owner.rkt"))))
+  (define hook (path->string (simplify-path (build-path root "rackmac" "hook.rkt"))))
+  (write! "ext/seam-a.rkt" (format "#lang racket/base\n(require (submod (file ~s) for-loader))\n" owner))
+  (write! "ext/seam-b.rkt" (format "#lang racket/base\n(require (submod (file ~s) for-tests))\n" hook))
+  (write! "ext/seam-ok.rkt" (format "#lang racket/base\n(require (file ~s))\n" hook))
+  (define echoed '())
+  (define (echo! s) (set! echoed (cons s echoed)))
+  (add-hook! 'echo echo!)
+  (for ([f (in-list '("seam-a.rkt" "seam-b.rkt"))])
+    (set! echoed '())
+    (check-false (load-extension! (build-path home "ext" f)) f)
+    (check-not-false (findf (lambda (s) (regexp-match? #rx"may not require the for-(loader|tests) submodule" s)) echoed)
+                     (format "~a is refused for the seam: ~s" f echoed)))
+  (remove-hook! 'echo echo!)
+  (check-not-false (load-extension! (build-path home "ext" "seam-ok.rkt")) "the module itself is still public")
+  (unload-all-extensions!) (clean!))

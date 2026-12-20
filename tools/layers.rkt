@@ -38,7 +38,7 @@
 ;; fails the lint nor goes unseen: an unlisted module is a feature.
 (require racket/list racket/path racket/string racket/file racket/runtime-path syntax/modcode)
 
-(provide repo-root relative-to-root
+(provide repo-root relative-to-root submodule-rule
          source-files module-requires
          (struct-out layer) layers layer-of rank-of
          pure-header? pure-labelled pure-support
@@ -299,6 +299,29 @@
 
 (define (edge-allowed? from to) (not (edge-rule from to)))
 
+;; Why an extension's require of a core module's submodule `sub` is out of bounds, or #f: for-loader and for-tests
+;; are the loader's and the tests' seams (eval.rkt's check-require! refuses them at load too).
+(define (submodule-rule from to sub)
+  (and (eq? (layer-of from) 'ext) (not (eq? (layer-of to) 'ext)) (memq sub '(for-loader for-tests))
+       (format "an extension may not require the ~a submodule of a core module" sub)))
+
+;; The submodules of checkout files that the module at `p` names: (list path sub ...).
+(define (submodule-requires p0)
+  (define p (simple-form-path p0))
+  (define code (parameterize ([current-namespace (or walker-namespace (make-base-namespace))]
+                              [read-accept-reader #t] [read-accept-lang #t])
+                 (get-module-code p)))
+  (define dir (let-values ([(d n x) (split-path p)]) d))
+  (remove-duplicates
+   (for*/list ([phase+mpis (in-list (module-compiled-imports code))]
+               [mpi (in-list (cdr phase+mpis))]
+               [name (in-value (let-values ([(name base) (module-path-index-split mpi)]) name))]
+               #:when (and (pair? name) (eq? (car name) 'submod) (not (member (cadr name) '("." ".."))))
+               [to (in-value (resolve-require (cadr name) dir))]
+               #:when (path? to)
+               [sub (in-list (cddr name))])
+     (list to sub))))
+
 ;; Every violation of the table today: (list from to reason). `to` is a relative path for a bad require
 ;; and the symbol 'placement for a module in the wrong directory. Sorted.
 (define (violations)
@@ -310,6 +333,15 @@
                  #:when (checkout-file? r)
                  [to (in-value (relative-to-root r))]
                  [why (in-value (edge-rule from to))]
+                 #:when why)
+       (list from to why))
+     (for*/list ([p (in-list (source-files))]
+                 [from (in-value (relative-to-root p))]
+                 #:when (eq? (layer-of from) 'ext)
+                 [r+sub (in-list (submodule-requires p))]
+                 #:when (checkout-file? (car r+sub))
+                 [to (in-value (relative-to-root (car r+sub)))]
+                 [why (in-value (submodule-rule from to (cadr r+sub)))]
                  #:when why)
        (list from to why))
      (for*/list ([p (in-list (source-files))]
