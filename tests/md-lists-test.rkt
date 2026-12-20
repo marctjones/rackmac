@@ -7,6 +7,7 @@
 ;; Driven through the real (hidden) window and the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
@@ -364,7 +365,7 @@
     (for ([path (in-list key-paths)])
       (define b (note "- one\n- two"))
       (sel! b 8)                                      ; in "two"
-      (define steps (record (lambda () ((cdr path) b (new key-event% [key-code #\a] [meta-down #t])))))
+      (define steps (record (lambda () ((cdr path) b (new key-event% [key-code #\a] [meta-down (mod-meta? #t)] [control-down (mod-control? #t)])))))
       (check-equal? steps '(select-all) (format "Command-A by ~a" (car path)))))
   (define b (note "- one\n- two"))
   (sel! b 8)

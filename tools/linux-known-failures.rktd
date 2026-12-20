@@ -7,17 +7,16 @@
 (
  ;; Tests that build a macOS key event (meta-down = Command) under (current-platform 'mac). Keymaps resolve
  ;; "Mod" when a binding is made, with the real platform, so on Linux the bindings are Ctrl and the faked
- ;; Command key matches nothing. Fix: build the event with the host's Mod key (tests/mod-key.rkt).
+ ;; Command key matches nothing. Fix: build the event with the host's Mod key (tests/mod-key.rkt), and assert a
+ ;; Mac-only key rule (Cmd+Option+1, Command-Right) only on the Mac, with the Windows and Linux rule elsewhere.
  ("find-row-test.rkt" "faked Command key: Command-G")
  ("lib-search-test.rkt" "expects the Mac's shortcut label ⇧⌘F; Linux shows Ctrl+Shift+F")
- ("md-format-test.rkt" "faked Command key: Cmd+B")
- ("md-engine-commands-test.rkt" "faked Command key: Cmd+B")
+ ("md-format-test.rkt" "asserts the Mac's Cmd+Option+1 for Heading 1")
+ ("md-engine-commands-test.rkt" "asserts the Mac's Cmd+Option+1 for Heading 1")
  ("md-toolbar-test.rkt" "expects the Mac's shortcut labels (⌥⌘1) in the Heading popup")
- ("md-lists-test.rkt" "faked Command key: Command-A by the view")
- ("outline-structure-test.rkt" "faked Command key: ⌘] demotes")
  ("menu-kinds-test.rkt" "faked Command key: toggle-comment in a code file")
- ("panel-chrome-test.rkt" "faked Command key: Command-S")
- ("text-engine-plain-text-test.rkt" "faked Command key: ⌘Z through the frame")
+ ("panel-chrome-test.rkt" "Command-S and a form field's own Command keys, asserted with the Mac's rules")
+ ("text-engine-plain-text-test.rkt" "asserts the Mac's Command-Right (line end); Linux uses End")
  ("workflow-test.rkt" "faked Command keys: ⇧⌘P, ⌥⌘F")
  ("table-grid-test.rkt" "faked Command keys on the grid")
  ("text-engine-features-test.rkt" "faked Command key: selection after a key")

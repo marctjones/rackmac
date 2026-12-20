@@ -9,6 +9,7 @@
 ;;   on-subwindow-char (its menu bar first), each panel down to the control, then its on-char.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
+(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/runtime-path
          "ui-harness.rkt"
          "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/hook.rkt"
@@ -22,7 +23,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view))
 
 (define (key code #:cmd [cmd #f] #:shift [shift #f])
-  (new key-event% [key-code code] [meta-down cmd] [shift-down shift]))
+  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [shift-down shift]))
 
 ;; As dispatch-on-char, for a key that is not one keyboard traversal reads (find-row-test.rkt's
 ;; deliver! for such keys): the window that took it in on-subwindow-char, or 'on-char.

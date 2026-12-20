@@ -8,6 +8,7 @@
 ;; Left out: the "outside Markdown" cases (a Racket tab is not a note). The pure table-model checks stay in md-tables-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
+(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac/settings.rkt"
@@ -52,7 +53,7 @@
 ;; Keys go to the engine's view, which hands Return, Tab and the shortcuts to the tab's keymaps; the
 ;; command runs once the key's callback returns (text-engine/document.rkt's route-key), so pump.
 (define (kev code #:cmd [cmd #f] #:shift [shift #f] #:alt [alt #f])
-  (new key-event% [key-code code] [meta-down cmd] [alt-down alt] [shift-down shift]))
+  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [alt-down alt] [shift-down shift]))
 (define (key! b ev) (send (send (doc b) current-view) on-char ev) (pump))
 
 ;; ==== lists (md-lists-test.rkt) ===================================================================
