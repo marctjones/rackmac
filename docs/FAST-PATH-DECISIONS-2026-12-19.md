@@ -236,7 +236,7 @@ macOS only, and what that means for new and existing features. A review of the t
 - Only macOS CI gates a merge. Linux has a CI job that does not gate, and Windows has no job.
 - The owner's manual testing in a Linux VM on the Mac was not written down anywhere.
 - `docs/PRODUCT.md` described the product in Mac terms.
-- The first audience (lawyers) works mostly on Windows.
+- Most of the audience (professional office workers) works on Windows.
 
 The owner asked for the plans to be updated with the review's recommendations. This section records them.
 
@@ -248,3 +248,17 @@ The owner asked for the plans to be updated with the review's recommendations. T
 | The rework list (12b), in order | 1. **Rich clipboard** (`rackmac/pasteboard.rkt`): Paste from Word and Copy as Rich Text need HTML/RTF on the Windows clipboard and `text/html` on Linux. Today every rich type is absent there, so the Word handoff (PRODUCT job 4) is plain text. 2. **Word view** (`ext/word/docx-view.rkt`, NSTextView, off elsewhere): onto the engine (F5b). 3. **Table grid** (`ext/tables/table-view.rkt`, NSTableView, off elsewhere): a grid drawn by the engine. 4. **Spelling** (`ext/spelling/spell-mac.rkt`): today it marks no word on Windows or Linux. It needs the Windows spell-checking API and Hunspell or Enchant on Linux, behind Spelling's existing interface. 5. **Packaging**: `tools/build-mac-app.rkt` makes only `Rackmac.app`. Add a Windows installer and a Linux package, each with its bundle smoke in CI. 6. **Recovery's process check** (`rackmac/recovery.rkt`, `kill -0`): on Windows the answer is always "not running". Recovery still works, but another running Rackmac's backups can be offered to a second window. It needs a Windows process check. 7. **Small ones:** Trash (`ext/library/sidebar.rkt`, osascript; Recycle Bin on Windows, `gio trash` on Linux, otherwise the current "delete permanently" question); Reveal after export (`ext/export/office.rkt`: Explorer's `/select`, the Linux file manager); dark mode (`theme.rkt`, `appearance.rkt`: Windows' app theme, the desktop portal on Linux); paper size (`ext/export/pdf-export.rkt`); the Scribble build's memory check (`ext/publishing/scribble-build.rkt`, `ps`); the toolbar's native look (`ui/toolbar-panel.rkt`). 8. **Designed, not built:** the assistant's key in the Keychain (`docs/ASSISTANT-DESIGN.md`) is designed with Credential Manager on Windows and libsecret on Linux from the start. Pages through osascript stays a Mac-only extra with a recorded fallback |
 | The Skia work in the sibling repos | Not on Rackmac's path now: Rackmac draws with `racket/draw` (UI-DESIGN §5.1). It is recorded so that it is not forgotten: before racket-gui's `skia` platform could carry Rackmac on all three systems, it needs a Win32 host (it has Cocoa, GTK, iOS, Android and headless) and a GPU path other than Metal |
 | `docs/PRODUCT.md` | The product description is made system-neutral: a note that ⌘ means Ctrl on Windows and Linux, "the system's file manager", the print dialog, sync folders "on this computer", and the audience being mostly on Windows |
+
+## 13. Architecture first: a better-designed Emacs (owner, 2026-12-20)
+
+The owner set the priority: make Rackmac's architecture a better, more modern Emacs, and lean into what Racket offers
+rather than copy Emacs. The audience is professional office workers in general, not lawyers first. The research, the
+principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
+
+| Question | Decision |
+|---|---|
+| What comes first after Closing | **Owner:** the architecture. Office-worker usability counts as one of its requirements (a developer's extension must come out usable by someone who never reads its code), not as a separate track |
+| The audience | **Owner:** professional office workers. `docs/PRODUCT.md` is updated, and lawyers are one example among several |
+| The order of hardening | **Proposal, adopted as the working order unless the owner changes it:** the plan's §7 stages A0 to A7. A0 is §12's 12a. A1 is items 1, 2 and 11. A2 is items 10, 8 and 9, plus contracts on every door and the bundle boundary. A3 adds new work (typing never waits). A4 adds new work (nothing changes behaviour invisibly). A5 is items 3 to 7. A6 adds new work (capabilities). A7 is ARGS-SWEEP. This supersedes §10's numeric order and matches the other planning thread's request that items 2, 8, 9 and 10 come before 3 to 7 |
+| 12b and the other thread's developer-tools and no-code-modes plan | Beside the architecture, at lower priority. They build on A2 and A4 |
+| Open for the owner | The plan's §8: capabilities for third-party extensions, disabling a slow extension for the session, and worker places |
