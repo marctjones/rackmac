@@ -7,6 +7,7 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/platform.rkt" "../rackmac/cheatsheet.rkt"
          "../rackmac/app.rkt"   ; every feature module, so their shortcuts are checked and listed too
+         "builtins.rkt"         ; and every built-in extension's, since the moved features left app.rkt
          racket/file racket/runtime-path)
 (define-runtime-path readme "../README.md")
 
