@@ -17,7 +17,9 @@
 ;; --find QUERY opens the Find and Replace row, with Advanced disclosed, searching for QUERY, as
 ;; <file>-<theme>-find.png (the chrome, step 2). --library DIR makes DIR the only Library folder, builds the
 ;; Library index for it and loads the built-in extensions (load-init!) as the app does at launch, so the
-;; sidebar's index sections (Tags, Linked From) and extension sections have something to show.
+;; sidebar's index sections (Tags, Linked From) and extension sections have something to show. Without
+;; --library the built-in extensions still load, as at launch, before the first window: Word, Docling,
+;; Tables and the rest are extensions now, so a .docx opens only with Word loaded.
 ;; <file>-<theme>-find.png (the chrome, step 2). --set NAME turns a boolean setting on (NAME=VALUE
 ;; sets it to VALUE, read as a Racket datum) for this run only, before any file opens: for instance
 ;; --set docling-show-labels, a Docling page with its structure labels.
