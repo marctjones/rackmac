@@ -54,6 +54,9 @@ Both stay on `tools/extension-map.rkt`'s core list until deleted.
 - F1 82 → 83 (`md-structure.rkt`; the base's 82 already counts Spelling's `md-spell-mask.rkt`). F2 1 (unchanged).
   F8-lines 24979 → 24734 (`9da027f`, measured on train b). layer-lint R2 8 → 7.
 - Core modules requiring `markdown-lib.rkt` (grep, F9 not yet on main): 13 at the base → 9 (`git grep -l`, comments included).
+- Keystroke A/B (`tools/keystroke-ab.rkt --rounds 10`, 300 KB note; A = `7d9041d` in its own worktree, B = `c0cc7c8`; B per round against the mean of A and A'):
+  formatted exit 0, A 3.880 / B 3.788 ms, B leads 7 of 10, median B - A -28.8 µs; plain exit 0, A 1.630 / B 1.627 ms,
+  B leads 6 of 10, median B - A -7.8 µs. Neither side leads 8 of 10, so no change by the 8/10, >0.2 µs rule.
 
 ### Owed
 
