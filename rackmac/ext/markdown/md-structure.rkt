@@ -10,11 +10,11 @@
 ;; because a heading's plain text forces its lazy inline parse, which writes to the memo; a worker then
 ;; reads only immutable block-level fields and the outline.
 (require racket/string
-         "text-lib.rkt"
-         (only-in "text-engine/structure.rkt" make-structure-provider register-structure-provider!
+         "../../text-lib.rkt"
+         (only-in "../../text-engine/structure.rkt" make-structure-provider register-structure-provider!
                   structure-report structure-heading structure-heading-from structure-heading-to)
-         (only-in "../rackmac-markdown/headings.rkt" inlines->text)
-         (prefix-in md: "../rackmac-markdown/main.rkt"))
+         (only-in "../../../rackmac-markdown/headings.rkt" inlines->text)
+         (prefix-in md: "../../../rackmac-markdown/main.rkt"))
 (provide markdown-structure-provider)
 
 (struct md-tree (doc outline))

@@ -12,7 +12,7 @@
 ;; setting that changes it, `heading-state-keywords`, is the Library's, which pushes the list in with
 ;; `set-heading-keywords!`; with Library left out the defaults hold. Markdown's open notes are
 ;; reparsed on a change through the library's listener (text-engine/md-engine-styles.rkt).
-(require racket/list "../rackmac-markdown/main.rkt")
+(require racket/list "../../../rackmac-markdown/main.rkt")
 (provide heading-keyword-style-role heading-line-at?
          cycle-heading-keyword-edits)
 

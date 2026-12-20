@@ -15,7 +15,7 @@
 
 ;; Edits and reads through the seam: every tab is an engine tab (G2).
 (require (only-in "../rackmac/lang-plain-text.rkt"))   ; its setting, set by a test below
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 ;; An engine tab's autosave runs on a worker: wait for it, as recovery-engine-test does.
 (define (autosave-now! b)
   (autosave-buffer! b)

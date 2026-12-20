@@ -5,11 +5,11 @@
 ;; dispatches through the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
-         "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
+         "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection! buffer-selection)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

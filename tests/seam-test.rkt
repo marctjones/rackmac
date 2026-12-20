@@ -14,8 +14,8 @@
          (only-in "../rackmac/document.rkt" document-supports?)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)
-         (only-in "../rackmac/text-engine/md-engine-folds.rkt" state-front-matter)
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/md-engine-folds.rkt" state-front-matter)
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
          "../rackmac/ext/tables/lang-table.rkt" "../rackmac/ext/word/lang-docx.rkt")   ; the model-owned tabs below

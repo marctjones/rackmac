@@ -8,12 +8,12 @@
 ;; Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt) and the tab's document
 ;; (the text engine's document).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
-         "../rackmac/outline-structure.rkt" "../rackmac/md-outline.rkt"
+         "../rackmac/ext/markdown/outline-structure.rkt" "../rackmac/ext/markdown/md-outline.rkt"
          "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!
                   insert-text)

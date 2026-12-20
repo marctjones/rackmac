@@ -22,10 +22,10 @@
 ;;
 ;; It reads and edits the note through rackmac/api (md-doc.rkt), so a table works in a
 ;; note in the text engine (G3).
-(require racket/list "buffer-api.rkt"
-         "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-table-model.rkt"
+(require racket/list "../../buffer-api.rkt"
+         "../../command.rkt" "../../editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-table-model.rkt"
          "md-lists.rkt"                  ; binds the list-item region's keys, which table-tab/-shift-tab/-enter fall through to by name
-         "../rackmac-markdown/main.rkt")
+         "../../../rackmac-markdown/main.rkt")
 
 ;; ---- shared glue ------------------------------------------------------------------------------
 

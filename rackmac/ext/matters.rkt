@@ -11,7 +11,7 @@
 ;; marked "API gap M<n>" and recorded in docs/PLATFORM-DESIGN.md, "Findings from Matters".
 (require racket/list racket/string racket/file racket/path
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
-         "../markdown-api.rkt"                ; ... and (require rackmac/markdown-api)
+         "markdown/api.rkt"                ; ... and (require rackmac/markdown-api)
          (only-in "library/api.rkt" library-folder-paths))   ; ... and (require rackmac/ext/library/api)
 
 (provide matter-field

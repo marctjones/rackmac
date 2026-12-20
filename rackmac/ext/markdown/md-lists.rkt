@@ -14,11 +14,11 @@
 ;;
 ;; They read the note through rackmac/api (md-doc.rkt), so they work on a note in the text
 ;; engine (G3).
-(require "buffer-api.rkt" "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt"
+(require "../../buffer-api.rkt" "../../command.rkt" "../../editor.rkt" "md-doc.rkt" "md-view-commands.rkt"
          (only-in "md-view.rkt" markdown-view)
-         (only-in "buffer.rkt" region-keymap set-region-label!)
-         (only-in "keymap.rkt" keymap-bind!)
-         "../rackmac-markdown/main.rkt")
+         (only-in "../../buffer.rkt" region-keymap set-region-label!)
+         (only-in "../../keymap.rkt" keymap-bind!)
+         "../../../rackmac-markdown/main.rkt")
 
 ;; Enter in Formatted, where a heading's `## ` and a quote's `> ` are hidden (UI-DESIGN §5.3), as a
 ;; word processor does: at a heading's text start an empty paragraph goes above (the heading

@@ -8,7 +8,7 @@
 (require (only-in "../rackmac/ext/docling/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
          rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
-         "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt" "../rackmac/md-format.rkt"
+         "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-breaks~a" 'directory))

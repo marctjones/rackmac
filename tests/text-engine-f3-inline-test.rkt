@@ -9,13 +9,13 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
-         "../rackmac/hook.rkt" "../rackmac/md-links-open.rkt" "../rackmac/command.rkt"
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!) (only-in "../rackmac/md-format.rkt")
-         "../rackmac/lang-markdown-engine.rkt"
+         "../rackmac/hook.rkt" "../rackmac/ext/markdown/md-links-open.rkt" "../rackmac/command.rkt"
+         (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!) (only-in "../rackmac/ext/markdown/md-format.rkt")
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-inline.rkt"
+         "../rackmac/text-engine/layout.rkt" "../rackmac/ext/markdown/md-engine-inline.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
-         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
+         (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          (only-in "../rackmac/ui/tokens.rkt" token) (only-in "ui-harness.rkt" with-appearance)
          "../rackmac-text/main.rkt")
 

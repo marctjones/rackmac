@@ -10,12 +10,12 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/document-view.rkt" "../rackmac/modes.rkt"
-         "../rackmac/lang-markdown-engine.rkt"
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
-         "../rackmac/text-engine/md-engine-folds.rkt" "../rackmac/text-engine/md-engine-styles.rkt"
+         "../rackmac/ext/markdown/md-engine-folds.rkt" "../rackmac/ext/markdown/md-engine-styles.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
-         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
+         (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")

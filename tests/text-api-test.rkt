@@ -13,16 +13,16 @@
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of)
          (prefix-in t: "../rackmac/text-api.rkt")
          (only-in "../tools/api-backlog.rkt" uses-of use-nominal use-name feature-modules)
          (only-in "../tools/layers.rkt" public-module?)
-         (only-in "../rackmac/md-view.rkt" markdown-view) (only-in "../rackmac/md-view-commands.rkt")
+         (only-in "../rackmac/ext/markdown/md-view.rkt" markdown-view) (only-in "../rackmac/ext/markdown/md-view-commands.rkt")
          (only-in "../rackmac/buffer-api.rkt" call-with-edit-group)
          (only-in "../rackmac/text-engine/engine-extensions.rkt" engine-extensions)
          (only-in "../rackmac/text-engine/note-view.rkt" note-view-transaction)
-         (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view))
+         (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-view))
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
@@ -242,7 +242,7 @@
   (check-false (t:buffer-note-view b))
   (kill-buffer! b))
 
-(test-case "one module requires rackmac/api, rackmac/markdown-api and rackmac/text-api: no name is in two of them"
+(test-case "one module requires rackmac/api, rackmac/ext/markdown/api and rackmac/text-api: no name is in two of them"
   ;; the Markdown inline-text predicate is `md-text?` so that `text?` is the immutable text's alone
   ;; (rackmac/services-api joins this check in the train that merges it)
   (define (path-of . parts) (path->string (apply build-path root parts)))

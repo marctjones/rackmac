@@ -15,7 +15,7 @@
          "../rackmac/hook.rkt" "../rackmac/theme.rkt"
          "../rackmac/settings.rkt" "../rackmac/ext/export/office.rkt" "../rackmac/ui/tokens.rkt"
          "../rackmac/frame.rkt" "engine-test-language.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt") (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?))
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?))
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-pdf~a" 'directory))))
 (define dir (make-temporary-file "rackmac-pdf-docs~a" 'directory))

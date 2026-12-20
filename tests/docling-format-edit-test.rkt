@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
-         "../rackmac/md-format.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
+         "../rackmac/ext/markdown/md-format.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-page-util.rkt"
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt")
 

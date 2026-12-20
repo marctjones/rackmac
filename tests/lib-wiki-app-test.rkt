@@ -18,7 +18,7 @@
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/link-openers.rkt" link-opener-names)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!))
 
 (define-runtime-path wiki-ui "../rackmac/ext/library/wiki-ui.rkt")
 

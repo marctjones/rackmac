@@ -19,10 +19,10 @@
 ;;
 ;; The commands run on a tab whose structure is Markdown's: a Markdown note in the text engine,
 ;; whose Language binds the same keys.
-(require racket/class "buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/list
-         "command.rkt" "editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-outline.rkt"
-         "../rackmac-markdown/main.rkt")
+         "../../command.rkt" "../../editor.rkt" "md-doc.rkt" "md-view-commands.rkt" "md-outline.rkt"
+         "../../../rackmac-markdown/main.rkt")
 (provide markdown-structure move-section! retarget-headings!)
 
 ;; `b`'s structure when it is Markdown's, else #f.

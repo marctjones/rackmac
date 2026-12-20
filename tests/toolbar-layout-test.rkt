@@ -10,7 +10,7 @@
          "../rackmac/toolbar/shape.rkt" "../rackmac/owner.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt"
          "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt"
-         "../rackmac/md-toolbar.rkt" (only-in "../rackmac/lang-markdown-engine.rkt"))
+         "../rackmac/ext/markdown/md-toolbar.rkt" (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))
 (define (shown-commands [mode 'text-mode] #:document? [document? #t])

@@ -53,7 +53,7 @@
   (for ([c (all-commands)] #:when (regexp-match? #rx"matter" (symbol->string (command-name c))))
     (check-false (regexp-match? #rx"(?i:emacs)" (string-append (command-title c) (command-help c) (command-doc c))))))
 
-(test-case "it reads only the public API (rackmac/api, rackmac/markdown-api and the Library's door)"
+(test-case "it reads only the public API (rackmac/api, rackmac/ext/markdown/api and the Library's door)"
   (define forms (call-with-input-file matters-file
                   (lambda (in) (parameterize ([read-accept-reader #t]) (read in)))))
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))

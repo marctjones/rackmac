@@ -4,7 +4,7 @@
 ;; and the insert is one undo step. Driven through the drop handler with a temporary Library.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/buffer-api.rkt" insert-text text-engine-buffer? set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

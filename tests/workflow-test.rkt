@@ -14,7 +14,7 @@
 ;; The process has its own throwaway RACKMAC_HOME (isolated-home.rkt, required before any
 ;; rackmac module, so even settings read at load time never see ~/.config/rackmac).
 (require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/list racket/path
          "timing.rkt"
@@ -26,8 +26,8 @@
          "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
          "../rackmac/ext/library/start-screen.rkt" "../rackmac/ext/library/sidebar.rkt"
          "../rackmac/recovery.rkt" "../rackmac/pasteboard.rkt"
-         "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
-         "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt" "../rackmac/md-tables.rkt"
+         "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
+         "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-toolbar.rkt" "../rackmac/ext/markdown/md-tables.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/tables/paste-table.rkt"
          "../rackmac/ui/palette.rkt" "../rackmac/ext/library/ui/outline.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length)

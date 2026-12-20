@@ -25,13 +25,13 @@
 ;; Everything a plan makes is one transaction, so one undo step. Nothing in Source, nothing for a
 ;; state that is not a Markdown note.
 (require racket/list
-         "../text-lib.rkt" "view-kinds.rkt" "caret-stops.rkt"
-         (only-in "view.rkt" view-clipboard-owner)
-         (only-in "edit-planners.rkt" register-edit-planner! register-clipboard-filter!)
-         (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
+         "../../text-lib.rkt" "../../text-engine/view-kinds.rkt" "../../text-engine/caret-stops.rkt"
+         (only-in "../../text-engine/view.rkt" view-clipboard-owner)
+         (only-in "../../text-engine/edit-planners.rkt" register-edit-planner! register-clipboard-filter!)
+         (only-in "../../text-engine/structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-provider-name)
          (only-in "md-engine-styles.rkt" state-source-view? hidden-spans)
-         (prefix-in md: "../../rackmac-markdown/main.rkt"))
+         (prefix-in md: "../../../rackmac-markdown/main.rkt"))
 (provide md-plan md-visible-deletion md-visible-text md-copy-text md-paste-text)
 
 (define (formatted-doc s)

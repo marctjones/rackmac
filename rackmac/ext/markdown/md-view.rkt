@@ -8,14 +8,14 @@
 ;; No editor.rkt here: modes.rkt requires this module, and editor.rkt requires modes.rkt. The
 ;; command, the status segment and the per-document memory's hooks are in md-view-commands.rkt.
 (require racket/class
-         "hook.rkt" "settings.rkt"
+         "../../hook.rkt" "../../settings.rkt"
          ;; a note in the engine: its view is a field of its state (md-engine-styles.rkt)
-         "text-engine/md-engine-view.rkt"
+         "md-engine-view.rkt"
          ;; the core's view registries: the setter Templates calls, the hook, and "view for this path" (the
          ;; Library's recents answers it; with the Library left out nothing is remembered)
-         (only-in "text-engine/note-view.rkt" state-note-view register-note-view-setter!
+         (only-in "../../text-engine/note-view.rkt" state-note-view register-note-view-setter!
                   remembered-note-view remember-note-view!)
-         (only-in "buffer.rkt" large-file-threshold))
+         (only-in "../../buffer.rkt" large-file-threshold))
 (provide markdown-view set-markdown-view! markdown-view-label
          enable-markdown-view-memory! remember-markdown-view!
          markdown-engine-view-open! markdown-long-note?)

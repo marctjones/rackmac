@@ -4,13 +4,13 @@
 ;; checks the document's element, the native view's storage (patched per paragraph, and equal to a full
 ;; fill), the file as saved and read again, and Undo. The core's rules are in rackmac-docx/tests/format-test.rkt.
 (require "no-front.rkt")
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/list racket/string racket/file racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/toolbar.rkt" "../rackmac/input.rkt"
          "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/commands.rkt"
-         "../rackmac/md-format.rkt" "../rackmac/ext/word/docx-format.rkt"
+         "../rackmac/ext/markdown/md-format.rkt" "../rackmac/ext/word/docx-format.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-formatting paragraph-format docx-body all-paragraphs para-id)
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)
          "../rackmac-docx/tests/build.rkt")

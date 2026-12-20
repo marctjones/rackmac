@@ -25,18 +25,18 @@
 ;; Left out on purpose (docs/MARKDOWN-API-DESIGN.md §2): the incremental parser (the engine keeps the tree: read
 ;; it with `current-md-document`), layout and role tables, every constructor but `edit` and `run`.
 (require racket/contract/base
-         (only-in "buffer-caret.rkt" text-buffer?)
-         (rename-in (only-in "../rackmac-markdown/main.rkt" edit run) [edit ast:edit] [run ast:run])
-         (except-in "../rackmac-markdown/main.rkt" edit run)
+         (only-in "../../buffer-caret.rkt" text-buffer?)
+         (rename-in (only-in "../../../rackmac-markdown/main.rkt" edit run) [edit ast:edit] [run ast:run])
+         (except-in "../../../rackmac-markdown/main.rkt" edit run)
          ;; the style words (STYLE-WORDS): the role stacks folded into what the text looks like
-         (only-in "text-engine/role-styles.rkt" fx? fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline
+         (only-in "../../text-engine/role-styles.rkt" fx? fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline
                   plain-fx apply-role stack->fx fx->text-style fx->mark-style)
-         (only-in "text-engine/view-kinds.rkt" text-style?)
-         (only-in "text-engine/mark-style.rkt" mark-style?)
+         (only-in "../../text-engine/view-kinds.rkt" text-style?)
+         (only-in "../../text-engine/mark-style.rkt" mark-style?)
          (only-in "md-doc.rkt" current-md-document apply-md-edits!)
          (only-in "md-heading-state.rkt" cycle-heading-keyword-edits heading-line-at?
                   heading-keyword-style-role)
-         (only-in "../rackmac-markdown/links.rkt" link-target-at resolve-link)
+         (only-in "../../../rackmac-markdown/links.rkt" link-target-at resolve-link)
          ;; the two pure modules the door re-exports as they are (docs/MARKDOWN-API-DESIGN.md §5): their own files
          ;; stay uncontracted, so md-tables.rkt's calls cost what they cost; the contracts are on this provide
          (only-in "md-outline.rkt" outline-heading? outline-heading-level outline-heading-start outline-heading-end

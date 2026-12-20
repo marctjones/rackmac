@@ -12,7 +12,7 @@
          "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring replace-range!)
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/settings.rkt" setting-set!))
 
 

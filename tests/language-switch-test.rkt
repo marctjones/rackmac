@@ -10,10 +10,10 @@
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
-         "../rackmac/modes.rkt" "../rackmac/md-view.rkt"
+         "../rackmac/modes.rkt" "../rackmac/ext/markdown/md-view.rkt"
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-request!
                   code-colors-job-of code-colors-deliver!)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/theme.rkt" prose-face mono-face)
          (only-in "../rackmac/ext/code-languages/colors.rkt" state-has-code-colors? state-code-in-flight)
          (only-in "../rackmac/text-engine/layout.rkt" state-folds lay-font lay-styles)

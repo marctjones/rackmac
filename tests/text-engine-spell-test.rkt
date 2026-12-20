@@ -20,7 +20,7 @@
          (only-in "../rackmac/command.rkt" find-command command-enabled? run-command)
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
          (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)

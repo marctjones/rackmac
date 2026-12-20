@@ -5,7 +5,7 @@
 ;; on activate and after saves, and bench colors checked headless in both appearances.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/runtime-path racket/class racket/gui/base racket/file racket/list racket/path racket/string
          "ui-harness.rkt"
          "../rackmac/commands.rkt"   ; Show Toolbar, Save All (library/folders.rkt no longer brings commands.rkt in), first as app.rkt does

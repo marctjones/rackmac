@@ -12,12 +12,12 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac/settings.rkt"
          "../rackmac/buffer-api.rkt"
-         "../rackmac/lang-markdown-engine.rkt"
-         "../rackmac/md-lists.rkt" "../rackmac/md-tables.rkt" "../rackmac/md-format.rkt"
-         "../rackmac/md-toolbar.rkt" "../rackmac/outline-structure.rkt"
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
+         "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-tables.rkt" "../rackmac/ext/markdown/md-format.rkt"
+         "../rackmac/ext/markdown/md-toolbar.rkt" "../rackmac/ext/markdown/outline-structure.rkt"
          racket/list (only-in "../rackmac/toolbar.rkt" toolbar-items-for toolbar-item-command)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!))
+         (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "md-engine-~a" 'directory))

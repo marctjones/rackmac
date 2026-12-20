@@ -15,28 +15,28 @@
 ;; Markdown's editing commands (Enter and Tab in lists and tables, the Format menu and toolbar,
 ;; Promote/Demote and Move Section) read and edit the note through rackmac/api, so they run here as
 ;; in text% (G3): this Language binds modes.rkt's markdown-key-pairs, and names `link-at`.
-(require "mode.rkt" "lang-plain-text.rkt" "keymap.rkt"
+(require "../../mode.rkt" "../../lang-plain-text.rkt" "../../keymap.rkt"
          (only-in "md-doc.rkt" current-md-document)
          (only-in "md-spell-mask.rkt" markdown-spell-mask)  ; what spell check skips: code, link targets, ...
          (only-in "md-format.rkt" md-inline-format)        ; Markdown's Bold, Italic, Strikethrough, Insert Link
-         (only-in "inline-format.rkt")                     ; the core's commands that run `inline-format`
-         (only-in "../rackmac-markdown/links.rkt" link-target-at)
+         (only-in "../../inline-format.rkt")                     ; the core's commands that run `inline-format`
+         (only-in "../../../rackmac-markdown/links.rkt" link-target-at)
          (only-in "md-structure.rkt")                      ; Markdown's structure provider, registered for markdown-mode
          (only-in "md-view.rkt" markdown-engine-view-open!)
-         (only-in "buffer.rkt" set-engine-claimer!)
-         (only-in "editor.rkt" register-tab-engine! all-buffers)
-         (only-in "backup-restorers.rkt" register-backup-restorer!)
-         (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!)
+         (only-in "../../buffer.rkt" set-engine-claimer!)
+         (only-in "../../editor.rkt" register-tab-engine! all-buffers)
+         (only-in "../../backup-restorers.rkt" register-backup-restorer!)
+         (only-in "md-engine-inline.rkt" set-all-buffers!)
          ;; Markdown's engine parts, which document.rkt no longer loads (ENGINE-CUT 5): the Formatted styles,
          ;; the folds, editing where Formatted hides markup, and how its panes show the two views
-         (only-in "text-engine/md-engine-styles.rkt")
-         (only-in "text-engine/md-engine-folds.rkt")
-         (only-in "text-engine/md-engine-edit.rkt")
-         (only-in "text-engine/md-engine-view.rkt")
-         (only-in "modes.rkt" markdown-key-pairs)
-         (only-in "smoke-registry.rkt" register-smoke-check!)
-         (only-in "../rackmac-markdown/main.rkt" parse-document document-blocks style-runs)
-         (only-in "text-engine/structure.rkt"))           ; the structure-provider registry md-structure.rkt fills
+         (only-in "md-engine-styles.rkt")
+         (only-in "md-engine-folds.rkt")
+         (only-in "md-engine-edit.rkt")
+         (only-in "md-engine-view.rkt")
+         (only-in "../../modes.rkt" markdown-key-pairs)
+         (only-in "../../smoke-registry.rkt" register-smoke-check!)
+         (only-in "../../../rackmac-markdown/main.rkt" parse-document document-blocks style-runs)
+         (only-in "../../text-engine/structure.rkt"))           ; the structure-provider registry md-structure.rkt fills
 (provide markdown-mode-name)
 
 (define markdown-mode-name 'markdown-mode)

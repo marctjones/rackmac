@@ -3,7 +3,7 @@
 (require "no-front.rkt")
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit
-         (only-in "../rackmac/text-engine/md-engine-edit.rkt")   ; Markdown's planner and filters for 'markdown
+         (only-in "../rackmac/ext/markdown/md-engine-edit.rkt")   ; Markdown's planner and filters for 'markdown
          "../rackmac/text-engine/edit-planners.rkt"
          (only-in "../rackmac/text-engine/state-kind.rkt" state-kind)
          (only-in "../rackmac/text-engine/document.rkt" make-engine-state)

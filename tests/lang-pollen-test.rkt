@@ -16,7 +16,7 @@
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring
                   set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the Markdown engine Language
 
 (define dir (make-temporary-file "rackmac-pollen~a" 'directory))

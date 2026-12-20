@@ -12,11 +12,11 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! replace-current! main-find-bar)
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
-         "../rackmac/lang-markdown-engine.rkt"
+         (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          (only-in "../rackmac/ext/find/find-highlight.rkt" find-highlight-ranges)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         (only-in "../rackmac/text-engine/md-engine-edit.rkt" md-copy-text md-visible-text)
+         (only-in "../rackmac/ext/markdown/md-engine-edit.rkt" md-copy-text md-visible-text)
          "../rackmac-text/main.rkt")
 
 (define f (make-main-frame))                ; hidden: show is never called

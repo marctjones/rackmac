@@ -3,8 +3,8 @@
 ;; entry point runs (View menu, ⌥⌘U, the status segment below, and the Format
 ;; group's last button once it exists), so they never disagree. The views themselves are in
 ;; md-view.rkt; this module adds the command and the hooks that need the open documents.
-(require racket/class "command.rkt" "editor.rkt" "hook.rkt" "md-view.rkt" "document-kind.rkt"
-         (only-in "status.rkt" add-status-segment!))
+(require racket/class "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "md-view.rkt" "../../document-kind.rkt"
+         (only-in "../../status.rkt" add-status-segment!))
 (provide markdown-document? markdown-text? markdown-text-editable?)
 
 ;; markdown-document? is the mode alone (hooks ask it of buffers that are not

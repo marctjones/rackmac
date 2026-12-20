@@ -8,7 +8,7 @@
 ;; Headings nested inside a block quote or list item describe THAT container's content, not the
 ;; note's own structure -- a Markdown outline is conventionally the document's own top-level
 ;; headings -- so `document-outline` only looks at `document-blocks` (top level).
-(require racket/list "../rackmac-markdown/main.rkt")
+(require racket/list "../../../rackmac-markdown/main.rkt")
 (provide (struct-out outline-heading) document-outline previous-sibling next-sibling heading-subtree-end)
 
 ;; level: 1-6. start/end: the heading's own source span (block-start/block-end of the AST node,

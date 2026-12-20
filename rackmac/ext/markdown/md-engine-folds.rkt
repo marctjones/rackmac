@@ -22,12 +22,12 @@
 ;; The field's decorations are mapped through every change like any `replace`: a fold survives an
 ;; edit inside it, and Undo and Redo map it as any edit does.
 (require racket/class racket/list racket/string
-         "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
-         "engine-extensions.rkt" "structure.rkt"
-         "../ui/gfx.rkt" "../ui/tokens.rkt"
-         (prefix-in md: "../../rackmac-markdown/main.rkt")
+         "../../text-lib.rkt" "../../text-engine/layout.rkt" "../../text-engine/view-kinds.rkt" (only-in "../../text-engine/view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
+         "../../text-engine/engine-extensions.rkt" "../../text-engine/structure.rkt"
+         "../../ui/gfx.rkt" "../../ui/tokens.rkt"
+         (prefix-in md: "../../../rackmac-markdown/main.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
-         (only-in "../hook.rkt" add-hook!))
+         (only-in "../../hook.rkt" add-hook!))
 (provide md-folds-field md-folds-extension
          section-fold-effect front-matter-effect
          state-section-folds state-front-matter state-section-disclosures state-section-hover

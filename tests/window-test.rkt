@@ -12,7 +12,7 @@
          "../rackmac/ext/find/find-highlight.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
-(require (only-in "../rackmac/lang-markdown-engine.rkt") 
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") 
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
          (only-in "../rackmac/text-engine/layout.rkt" lay-wrap prose-wrap-width))   ; the Markdown engine Language
 

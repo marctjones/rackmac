@@ -9,7 +9,7 @@
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length)
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 
 (define dir (make-temporary-file "rackmac-newnote~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

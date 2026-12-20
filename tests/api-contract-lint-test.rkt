@@ -188,7 +188,7 @@
 ;; contract wrapper costs about 35 ns a call whatever it checks (6 ms bare, 18 to 23 ms contracted: the design
 ;; note's §4, 61 interleaved rounds); the struct already raises on a wrong argument. R3 (above) is `rackmac/api`'s
 ;; count and does not include these. To try another public module, add it to `library-modules`.
-(define library-modules (list "../rackmac/markdown-api.rkt" "../rackmac/text-api.rkt"
+(define library-modules (list "../rackmac/ext/markdown/api.rkt" "../rackmac/text-api.rkt"
                              "../rackmac/services-api.rkt"))
 (define library-values
   (hasheq 'all-extensions "a value (the extension set with every extension on), not a function"

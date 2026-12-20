@@ -11,7 +11,7 @@
 ;;   RACKMAC_STRUCTURE_OPS=20000 RACKMAC_STRUCTURE_SEED=7 raco test tests/text-engine-structure-test.rkt
 (require rackunit racket/list racket/string
          "../rackmac/text-engine/structure.rkt"
-         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
+         (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rackmac/ext/find/find-marks.rkt"
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/mode.rkt"

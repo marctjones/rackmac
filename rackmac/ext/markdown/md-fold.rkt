@@ -8,8 +8,8 @@
 ;; This module is only the commands now: the fold snip, the front-matter snip and their text% hooks
 ;; went with the old editor. The commands are not moved to the engine's module (app.rkt requires
 ;; this one for them); U may do so.
-(require "command.rkt" "editor.rkt" "document-kind.rkt"
-         (prefix-in engine: "text-engine/md-engine-folds.rkt"))
+(require "../../command.rkt" "../../editor.rkt" "../../document-kind.rkt"
+         (prefix-in engine: "md-engine-folds.rkt"))
 
 (define (engine-note?) (and (document-open?) (engine:engine-markdown-document? (current-document))))
 

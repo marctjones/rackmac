@@ -7,7 +7,7 @@
 ;; buttons are #:edits?, so a read-only note shows only Export and the view toggle. The export
 ;; commands live in office.rkt and pdf-export.rkt; a popup item whose command is not loaded is
 ;; left out, and Export to Word dims without pandoc (its #:when).
-(require "editor.rkt" "command.rkt" "toolbar.rkt" "md-view-commands.rkt" "md-format.rkt")
+(require "../../editor.rkt" "../../command.rkt" "../../toolbar.rkt" "md-view-commands.rkt" "md-format.rkt")
 
 ;; The Heading button's backing command (toolbar.rkt's `#:items`): never on a key or in the
 ;; Format menu, since Heading 1-3 and Body Text already are (md-format.rkt); it exists only so

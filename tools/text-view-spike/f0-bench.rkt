@@ -26,7 +26,7 @@
 (require racket/class racket/gui/base racket/list racket/string racket/math racket/format racket/file
          racket/system racket/runtime-path
          "../../rackmac/text-engine/document.rkt" "../../rackmac/text-engine/view.rkt"
-         "../../rackmac/text-engine/layout.rkt" "../../rackmac/text-engine/structure.rkt" (only-in "../../rackmac/md-structure.rkt" markdown-structure-provider)
+         "../../rackmac/text-engine/layout.rkt" "../../rackmac/text-engine/structure.rkt" (only-in "../../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../../rackmac-text/main.rkt")
 
 (define-runtime-path fixture "../../rackmac-markdown/tests/fixtures/notes-300k.md")

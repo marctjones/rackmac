@@ -11,9 +11,9 @@
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/tools-menu.rkt"
-         "../rackmac/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/ext/spelling/spell.rkt"
-         "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
-         "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
+         "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/ext/spelling/spell.rkt"
+         "../rackmac/ext/markdown/md-format.rkt" "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-toolbar.rkt"
+         "../rackmac/ext/markdown/outline-structure.rkt" "../rackmac/ext/markdown/md-fold.rkt" "../rackmac/ext/markdown/md-tables.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
          "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          racket/runtime-path)

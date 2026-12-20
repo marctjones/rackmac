@@ -27,7 +27,7 @@
          (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/document-view.rkt" buffer-document detach-document!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
-         (only-in "../rackmac/lang-markdown-engine.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
 
 (define dir (make-temporary-file "rackmac-codec~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

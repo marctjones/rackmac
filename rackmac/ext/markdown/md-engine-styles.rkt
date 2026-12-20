@@ -32,15 +32,15 @@
 ;; Source's uncentered measure and code line spacing are the view's, asked through view-kinds.rkt's
 ;; page look (register-page-look! below).
 (require racket/list racket/string
-         "../text-lib.rkt" "view-kinds.rkt" "mark-style.rkt" "engine-extensions.rkt" "structure.rkt"
-         "line-decorations.rkt"
-         (only-in "note-view.rkt" note-view-effect note-view-transaction state-source-view?)
-         (prefix-in md: "../../rackmac-markdown/main.rkt")
-         "role-styles.rkt"
-         (only-in "../md-heading-state.rkt" heading-keyword-style-role)
-         (only-in "../owner.rkt" register-undo!)
-         (only-in "live-docs.rkt" each-live-doc!)
-         (only-in "../hook.rkt" add-hook!))
+         "../../text-lib.rkt" "../../text-engine/view-kinds.rkt" "../../text-engine/mark-style.rkt" "../../text-engine/engine-extensions.rkt" "../../text-engine/structure.rkt"
+         "../../text-engine/line-decorations.rkt"
+         (only-in "../../text-engine/note-view.rkt" note-view-effect note-view-transaction state-source-view?)
+         (prefix-in md: "../../../rackmac-markdown/main.rkt")
+         "../../text-engine/role-styles.rkt"
+         (only-in "md-heading-state.rkt" heading-keyword-style-role)
+         (only-in "../../owner.rkt" register-undo!)
+         (only-in "../../text-engine/live-docs.rkt" each-live-doc!)
+         (only-in "../../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
          hidden-spans                                ; the hidden markup's spans (tests, editing)
          ;; the fold, for tests against md-style.rkt's text% styles

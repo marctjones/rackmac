@@ -4,7 +4,7 @@
 ;; disappeared meanwhile, a changed Library folder, the off switch, and files named on launch.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/file racket/class racket/list racket/path
          "../rackmac/ext/session-and-file-changes/session.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/library/folders.rkt"   ; defines the library-folders setting

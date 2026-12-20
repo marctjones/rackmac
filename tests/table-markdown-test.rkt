@@ -5,12 +5,12 @@
 ;; Table by Column run the model's operations, so "PRIV-9" sorts before "PRIV-10" in a note too.
 (require "no-front.rkt")   ; first: the note-level cases drive the real (hidden) window
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/list racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
-         "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/md-tables.rkt"
+         "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/ext/markdown/md-tables.rkt"
          "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt" "../rackmac/table/markdown.rkt"
-         (only-in "../rackmac/md-table-model.rkt" sort-by-column insert-row-below delete-column insert-column-right
+         (only-in "../rackmac/ext/markdown/md-table-model.rkt" sort-by-column insert-row-below delete-column insert-column-right
                   delete-row column-ascending?)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection!)

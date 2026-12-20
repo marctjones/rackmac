@@ -18,7 +18,7 @@
          (only-in "../rackmac/theme.rkt" font-size set-font-size! default-font-size)
          (only-in "../rackmac/ui/tokens.rkt" token current-appearance set-appearance!)
          "../rackmac/ext/export/pdf-export.rkt" (only-in "../rackmac/ext/export/office.rkt" reveal-after-export)
-         "../rackmac/lang-plain-text.rkt" "../rackmac/lang-markdown-engine.rkt"
+         "../rackmac/lang-plain-text.rkt" "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac-text/main.rkt")

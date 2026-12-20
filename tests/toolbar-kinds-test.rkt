@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
-         "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/hook.rkt" "../rackmac/toolbar.rkt"
+         "../rackmac/projection.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/hook.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/app.rkt"    ; every feature module, so every toolbar item that exists is registered
          "builtins.rkt")         ; and every built-in extension's (Comments, Tables…), since they left app.rkt
 

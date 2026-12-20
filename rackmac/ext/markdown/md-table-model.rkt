@@ -19,10 +19,10 @@
 ;; the change is inert to anything that reads the Markdown by its own parser (a Word/PDF
 ;; exporter): parsers trim cell whitespace the same way, so realigning columns can't change what
 ;; they see (#343's "export unchanged").
-(require racket/list "../rackmac-markdown/main.rkt"
-         (only-in "table/ops.rkt" apply-op! op:insert-rows op:delete-rows op:insert-columns op:delete-columns
+(require racket/list "../../../rackmac-markdown/main.rkt"
+         (only-in "../../table/ops.rkt" apply-op! op:insert-rows op:delete-rows op:insert-columns op:delete-columns
                   op:sort-rows natural-compare)
-         "table/markdown.rkt")
+         "../../table/markdown.rkt")
 (provide (struct-out table-at) table-at-caret
          extract-header extract-rows render-table   ; render-table now lives in table/markdown.rkt
          tab-target row-blank? list-insert blank-row

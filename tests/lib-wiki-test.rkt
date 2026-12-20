@@ -4,15 +4,15 @@
 ;; through a note, with the questions answered by parameters.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/wiki.rkt" "../rackmac/ext/library/wiki-ui.rkt"
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
-         "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links-open.rkt"
+         "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-links-open.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!))
 
 (define f (make-main-frame))
 (send f reflow-container)

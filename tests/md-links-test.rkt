@@ -7,14 +7,14 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/platform.rkt" "../rackmac/md-view.rkt" "../rackmac-markdown/links.rkt"
-         "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt"
+         "../rackmac/platform.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac-markdown/links.rkt"
+         "../rackmac/ext/markdown/md-links-open.rkt" "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/md-engine-inline.rkt" engine-follow-link!))
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!))
 
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown

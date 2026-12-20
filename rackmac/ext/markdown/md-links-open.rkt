@@ -6,8 +6,8 @@
 ;; (text-engine/link-openers.rkt) are asked first: the Library's wiki opener follows "[[Title]]" by its
 ;; titles (library/wiki-ui.rkt); with none answering, "[[Title]]" opens a note of that name beside this one.
 (require racket/class racket/system racket/gui/base net/sendurl
-         "editor.rkt" "hook.rkt" "platform.rkt" "../rackmac-markdown/links.rkt"
-         (only-in "text-engine/link-openers.rkt" open-link-by-openers))
+         "../../editor.rkt" "../../hook.rkt" "../../platform.rkt" "../../../rackmac-markdown/links.rkt"
+         (only-in "../../text-engine/link-openers.rkt" open-link-by-openers))
 (provide open-externally follow-link!)
 
 ;; How a URL or a file is handed to the system: a parameter so tests never launch anything.

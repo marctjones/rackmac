@@ -25,7 +25,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
-         (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown notes in the engine
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown notes in the engine
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"

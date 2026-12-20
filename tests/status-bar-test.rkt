@@ -13,7 +13,7 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length insert-text set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
-         (only-in "../rackmac/lang-markdown-engine.rkt"))   ; the Markdown engine Language
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 
 ;; ---- pure layout ------------------------------------------------------------------------
 

@@ -25,17 +25,17 @@
 ;; a change to the reference definitions reads the whole tree). A state whose structure is not
 ;; Markdown's (paragraphs, before structure-install.rkt switches a new tab) has none.
 (require racket/class racket/draw racket/path racket/math racket/list net/uri-codec
-         "../text-lib.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
-         "view-kinds.rkt" "engine-extensions.rkt" "view.rkt"
-         (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
+         "../../text-lib.rkt" "../../ui/gfx.rkt" "../../ui/tokens.rkt"
+         "../../text-engine/view-kinds.rkt" "../../text-engine/engine-extensions.rkt" "../../text-engine/view.rkt"
+         (only-in "../../text-engine/structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-last-report structure-report-ranges structure-report-detail
                   structure-provider-name)
-         (prefix-in md: "../../rackmac-markdown/main.rkt")
+         (prefix-in md: "../../../rackmac-markdown/main.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
-         (only-in "../../rackmac-markdown/links.rkt" link-target-at)
-         (only-in "../hook.rkt" run-hook)
-         (only-in "../platform.rkt" mac?)
-         (only-in "../document-view.rkt" buffer-document))
+         (only-in "../../../rackmac-markdown/links.rkt" link-target-at)
+         (only-in "../../hook.rkt" run-hook)
+         (only-in "../../platform.rkt" mac?)
+         (only-in "../../document-view.rkt" buffer-document))
 (provide md-inline-extension md-inline-field image-size-cache-clear!
          state-checkboxes state-images engine-link-at engine-follow-link! engine-link-hover view-tab
          set-all-buffers!)

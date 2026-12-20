@@ -7,12 +7,12 @@
 ;; Driven through the real (hidden) window and the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
-         "../rackmac/md-lists.rkt"
-         "../rackmac/md-tables.rkt"   ; markdown-mode's keymap binds table-tab/-enter first, falling through to md-lists
+         "../rackmac/ext/markdown/md-lists.rkt"
+         "../rackmac/ext/markdown/md-tables.rkt"   ; markdown-mode's keymap binds table-tab/-enter first, falling through to md-lists
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection! buffer-selection-start buffer-regions-at)
          (only-in "../rackmac/cheatsheet.rkt" region-shortcut-rows)

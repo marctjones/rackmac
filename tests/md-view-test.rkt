@@ -11,14 +11,14 @@
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/hook.rkt" "../rackmac/theme.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
-         "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt"
+         "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt"
          "../rackmac/ext/library/recents.rkt"
          ;; VIEW-API-A's public names that view.rkt and view-kinds.rkt hold in their own (internal) forms
          (except-in "../rackmac/buffer-api.rkt" register-replace-kind! register-widget-kind! register-style-source! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
-         (only-in "../rackmac/text-engine/md-engine-view.rkt" engine-markdown-view)
+         (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-view)
          "../rackmac/text-engine/view.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))

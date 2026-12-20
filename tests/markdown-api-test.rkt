@@ -16,9 +16,9 @@
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring)
-         (only-in "../rackmac/lang-markdown-engine.rkt")            ; Markdown notes in the engine
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")            ; Markdown notes in the engine
          (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of extension-resolver)
-         (prefix-in md: "../rackmac/markdown-api.rkt")
+         (prefix-in md: "../rackmac/ext/markdown/api.rkt")
          (only-in "../tools/api-backlog.rkt" uses-of use-nominal use-name feature-modules)
          (only-in "../tools/layers.rkt" public-module? door-fronted-module? door-fronted-modules))
 
@@ -215,7 +215,7 @@
     (check-false (member rel (feature-modules)) (format "~a is no feature module any more" rel))))
 
 ;; ---- 3. no clash with rackmac/api ------------------------------------------------------------------------------
-(test-case "a module that requires rackmac/api and rackmac/markdown-api compiles: no name is in both"
+(test-case "a module that requires rackmac/api and rackmac/ext/markdown/api compiles: no name is in both"
   (define api (path->string (build-path root "rackmac" "api.rkt")))
   (define mdapi (path->string api-file))
   (check-not-exn
@@ -237,9 +237,9 @@
 (define (reload!) (set! last-echo #f) (load-init!) last-echo)
 (define f (make-main-frame))
 
-(test-case "an extension requires rackmac/markdown-api, and its document? accepts the document the app parsed"
+(test-case "an extension requires rackmac/ext/markdown/api, and its document? accepts the document the app parsed"
   (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/markdown-api)\n"
+  (write-init! "#lang rackmac\n(require rackmac/ext/markdown/api)\n"
                "(define-command (mda-probe) #:title \"Probe\"\n"
                "  (define b (current-buffer))\n"
                "  (define d (current-md-document b))\n"
@@ -260,7 +260,7 @@
   ;; door needs no place in eval.rkt's pre-attached list (Markdown's own module from its move on).
   (define md-doc-file (build-path root "rackmac" "md-doc.rkt"))
   (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/markdown-api (prefix-in doc: (file \"" (path->string md-doc-file) "\")))\n"
+  (write-init! "#lang rackmac\n(require rackmac/ext/markdown/api (prefix-in doc: (file \"" (path->string md-doc-file) "\")))\n"
                "(add-hook! 'mda-same (lambda (k) (k current-md-document doc:current-md-document document? heading?)))\n")
   (void (reload!))
   (define got #f)
@@ -301,7 +301,7 @@
   (check-eq? (extension-ref "init" 'v) (dynamic-require (string->path library-ast) 'document?)
              "the extension's rackmac-markdown/ast is the app's instance")
   (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/markdown-api)\n(define-command (mda-ok) (void))\n")
+  (write-init! "#lang rackmac\n(require rackmac/ext/markdown/api)\n(define-command (mda-ok) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!) "the door itself loads, though it requires the library")
   (check-not-false (find-command 'mda-ok))
   (clean!) (void (reload!)))
@@ -312,10 +312,10 @@
   (define prefix "#%embedded:rackmac/")
   (parameterize ([embedded-prefix prefix])
     (define (sym s) (string->symbol (string-append "#%embedded:" s ":")))
-    (check-equal? (core-name (sym "rackmac/markdown-api")) "markdown-api.rkt")
+    (check-equal? (core-name (sym "rackmac/ext/markdown/api")) "markdown-api.rkt")
     (check-equal? (library-of (sym "rackmac-markdown/main")) "rackmac-markdown")
     (check-equal? (library-of (sym "rackmac-markdown/ast")) "rackmac-markdown")
-    (check-false (library-of (sym "rackmac/markdown-api")) "the door is not a library")
+    (check-false (library-of (sym "rackmac/ext/markdown/api")) "the door is not a library")
     (check-false (library-of (sym "rackmac/editor")))
     (check-equal? (library-of (sym "rackmac-text/main")) "rackmac-text" "TEXT-API's library is refused the same way")
     (check-false (core-name (sym "rackmac-markdown/main")) "the library is not core: its own rule applies")
@@ -323,7 +323,7 @@
     (write-init! "#lang racket/base\n(require (quote |#%embedded:rackmac-markdown/main:|))\n(define-command (mda-embedded) (void))\n")
     (check-false (regexp-match? #rx"may not require" (or (reload!) "")) "a sibling library is public by its bundle name")
     (clean!)
-    (write-init! "#lang racket/base\n(require (quote |#%embedded:rackmac/markdown-api:|))\n")
+    (write-init! "#lang racket/base\n(require (quote |#%embedded:rackmac/ext/markdown/api:|))\n")
     (check-false (regexp-match? #rx"may not require" (or (reload!) ""))
                  "the public module's embedded name passes"))
   (check-false (library-of '|#%embedded:rackmac-markdown/main:|) "a checkout has no embedded names")

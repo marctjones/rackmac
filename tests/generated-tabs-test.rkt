@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/file
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? insert-text buffer-length buffer-substring
                   buffer-selection-start replace-range!)

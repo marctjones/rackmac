@@ -8,7 +8,7 @@
 ;; a sideways scroll when unwrapped, a light or dark change) is driven through its handlers, never by a
 ;; keystroke to the window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
          racket/runtime-path
@@ -16,7 +16,7 @@
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
          "../rackmac/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
-         "../rackmac/modes.rkt" "../rackmac/md-view.rkt"           ; markdown-mode, for Save As .md
+         "../rackmac/modes.rkt" "../rackmac/ext/markdown/md-view.rkt"           ; markdown-mode, for Save As .md
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! load-session restore-session!)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"

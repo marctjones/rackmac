@@ -7,14 +7,14 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt"
-         "../rackmac/command.rkt" "../rackmac/document-kind.rkt" "../rackmac/md-view.rkt"
-         "../rackmac/md-view-commands.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
+         "../rackmac/command.rkt" "../rackmac/document-kind.rkt" "../rackmac/ext/markdown/md-view.rkt"
+         "../rackmac/ext/markdown/md-view-commands.rkt"
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/ext/library/drop-link.rkt" insert-dropped-link!)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring call-with-edit-group)
          (only-in "../rackmac/buffer.rkt" large-file-threshold)
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
-         "../rackmac/text-engine/md-engine-view.rkt")
+         "../rackmac/ext/markdown/md-engine-view.rkt")
 
 (define f (make-main-frame))
 (send f reflow-container)                             ; geometry only; the frame is never shown

@@ -8,7 +8,7 @@
 ;; and on a code tab, whose colors must stay as they were.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path (only-in racket/gui/base sleep/yield)
          "../rackmac/api.rkt"
@@ -18,7 +18,7 @@
          "../rackmac/annotations.rkt" "../rackmac/ext/docling/lang-docling.rkt" "docling-page-util.rkt"
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab))
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" view-tab))
 
 (define f (make-main-frame))                ; hidden: show is never called
 (define dir (make-temporary-file "edit-group-refusal-~a" 'directory))

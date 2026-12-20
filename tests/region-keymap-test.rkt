@@ -12,7 +12,7 @@
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          "../rackmac/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
-         "../rackmac/lang-markdown-engine.rkt"
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/input.rkt" dispatch-key-event)
          (only-in "../rackmac/keymap.rkt" lookup-key parse-key)

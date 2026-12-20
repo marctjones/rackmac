@@ -5,7 +5,7 @@
 ;; decorations), in that order.
 (require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit racket/list racket/class
-         (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab set-all-buffers!)
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" view-tab set-all-buffers!)
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/text-engine/document.rkt"      ; requires every registering module
          "../rackmac/text-engine/layout.rkt" "../rackmac/ext/find/find-marks.rkt"

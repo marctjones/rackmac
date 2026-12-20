@@ -12,8 +12,8 @@
 ;; This module sits below editor.rkt (md-format.rkt and through it app.rkt require it), and
 ;; buffer-api.rkt sits above it, so the seam's functions are loaded when first called: by then the
 ;; app, or the test, has loaded buffer-api.rkt, and this is the same instance.
-(require racket/lazy-require "../rackmac-markdown/main.rkt")
-(lazy-require ["buffer-api.rkt" (buffer-structure structure-provider-name structure-root
+(require racket/lazy-require "../../../rackmac-markdown/main.rkt")
+(lazy-require ["../../buffer-api.rkt" (buffer-structure structure-provider-name structure-root
                                  buffer-substring buffer-length buffer-selection
                                  replace-range! call-with-edit-group)])
 (provide current-md-document apply-md-edits! selection-range)

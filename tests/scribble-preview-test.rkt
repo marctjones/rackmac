@@ -5,7 +5,7 @@
 ;; dialog is a parameter, answered here. No window is created, no browser opened.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base
          "../rackmac/ext/publishing/scribble-preview.rkt" "../rackmac/ext/publishing/scribble-build.rkt"

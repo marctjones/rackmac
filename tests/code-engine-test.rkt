@@ -18,7 +18,7 @@
          "../rackmac/ext/code-languages/lang-code-engine.rkt"
          (only-in "../rackmac/ext/code-languages/highlight.rkt" racket-token-key)
          (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)
-         (only-in "../rackmac/lang-markdown-engine.rkt" markdown-mode-name)
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/ext/code-languages/colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)

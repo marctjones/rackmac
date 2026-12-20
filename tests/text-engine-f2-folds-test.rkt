@@ -11,13 +11,13 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt" "../rackmac/command.rkt"
-         (only-in "../rackmac/md-fold.rkt")
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!)   ; the View menu's commands, which fold in the engine too
-         "../rackmac/lang-markdown-engine.rkt"
+         (only-in "../rackmac/ext/markdown/md-fold.rkt")
+         (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)   ; the View menu's commands, which fold in the engine too
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-folds.rkt"
+         "../rackmac/text-engine/layout.rkt" "../rackmac/ext/markdown/md-engine-folds.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
-         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
+         (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rackmac-text/main.rkt")
 
 (define dir (make-temporary-file "f2-folds-~a" 'directory))

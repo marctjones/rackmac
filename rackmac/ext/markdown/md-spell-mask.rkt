@@ -11,7 +11,7 @@
 ;; out, as offsets into the text. The mask runs on the spell worker's thread and reads only the
 ;; parse, which is immutable.
 (require (only-in "md-doc.rkt" current-md-document)
-         (only-in "../rackmac-markdown/main.rkt" document-text style-runs run-start run-end run-roles
+         (only-in "../../../rackmac-markdown/main.rkt" document-text style-runs run-start run-end run-roles
                   run-node link? link-kind))
 (provide markdown-spell-mask)
 

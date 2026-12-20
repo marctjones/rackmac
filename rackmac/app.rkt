@@ -7,18 +7,8 @@
          "appearance.rkt"
          "recovery.rkt"
          "ui/settings-dialog.rkt"
-         "md-view.rkt"
-         "md-view-commands.rkt"
-         "md-links-open.rkt"
          ;; feature modules: one per line, so parallel work doesn't collide here
-         "md-format.rkt"
-         "md-lists.rkt"
-         "md-toolbar.rkt"
-         "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
-         "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
-         "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
-         "lang-markdown-engine.rkt"      ; Markdown in the new text engine (on by default)
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
          "projection-commands.rkt"       ; Open as Document, for the lists that are not documents
          "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason

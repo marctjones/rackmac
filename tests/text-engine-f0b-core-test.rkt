@@ -10,7 +10,7 @@
 (require rackunit racket/class racket/gui/base racket/list racket/string
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
-         "../rackmac/text-engine/md-engine-styles.rkt"
+         "../rackmac/ext/markdown/md-engine-styles.rkt"
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/text-engine/mark-style.rkt" make-mark-style)
          (only-in "../rackmac/ext/find/find-marks.rkt")   ; Find's 'match mark kind (not printed)

@@ -10,16 +10,16 @@
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "ui-harness.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
-         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-format.rkt"
-         "../rackmac/md-heading-state.rkt"
+         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-format.rkt"
+         "../rackmac/ext/markdown/md-heading-state.rkt"
          (only-in "../rackmac-markdown/main.rkt" set-heading-keywords! heading-keywords)
          "../rackmac/ui/tokens.rkt"
-         (only-in "../rackmac/lang-markdown-engine.rkt")
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/document.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
-         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
+         (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rackmac-text/main.rkt")
 
 ;; Isolated config dir (like settings-test.rkt/settings-dialog-test.rkt): setting-set! below

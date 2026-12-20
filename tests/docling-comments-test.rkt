@@ -9,7 +9,7 @@
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/document.rkt"
          "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"
-         "../rackmac/md-format.rkt"
+         "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/docling/model/json.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-comments~a" 'directory))

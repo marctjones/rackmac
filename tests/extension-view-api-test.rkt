@@ -19,12 +19,12 @@
          (only-in "../rackmac/eval.rkt" load-extension!)
          "../rackmac/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
-         "../rackmac/lang-markdown-engine.rkt"
+         "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view.rkt" shared-doc-state)
-         (only-in "../rackmac/text-engine/md-engine-styles.rkt" state-md-view)
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
+         (only-in "../rackmac/ext/markdown/md-engine-styles.rkt" state-md-view)
+         (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/text-engine/layout.rkt" seg-from seg-to seg-kind row-segs row-containing)
          (only-in "../rackmac/text-engine/view-kinds.rkt" replace-kind-of widget-kind-of gutter-kind-of
                   register-gutter-kind! style-source-kinds)

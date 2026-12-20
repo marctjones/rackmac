@@ -8,7 +8,7 @@
 ;; this runs on whichever editor Markdown opens in.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/runtime-path racket/class racket/gui/base racket/list
          "ui-harness.rkt"
          "../rackmac/headings.rkt" "../rackmac-markdown/main.rkt"
@@ -17,7 +17,7 @@
          "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
          "../rackmac/ext/library/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
-         (only-in "../rackmac/md-view.rkt" set-markdown-view!)
+         (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length
                   buffer-selection-start buffer-selection-end set-buffer-selection!))
 
