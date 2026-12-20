@@ -10,6 +10,8 @@
                     [line+col->offset line+col->offset/index]))
 
 (provide (all-from-out "ast.rkt")
+         ;; rackmac-text's patch functions (edits.rkt there), contracted there, re-exported unchanged
+         apply-edits normalize-edits map-position
          leaf-block?
          parser? parse-memo? (struct-out change-report)
          (struct-out run) (struct-out layout) style-roles
@@ -43,13 +45,6 @@
           [line+col->offset (-> document? exact-nonnegative-integer? exact-nonnegative-integer?
                                 exact-nonnegative-integer?)]
           ;; edit operations (edits.rkt): edits sorted, non-overlapping, offsets into the old text
-          [apply-edits (-> string? (listof edit?) string?)]
-          ;; sorted by (start, end), insertions at one point merged, no-ops (an edit whose text
-          ;; equals what it replaces) dropped; overlap raises. Exported for the app's patch
-          ;; library (rackmac/patch.rkt), so every grammar's edits are normalized the same way.
-          [normalize-edits (-> string? (listof edit?) (listof edit?))]
-          [map-position (->* ((listof edit?) exact-nonnegative-integer?) ((or/c 'after 'before))
-                             exact-nonnegative-integer?)]
           [toggle-emphasis-edits (-> document? exact-nonnegative-integer? exact-nonnegative-integer?
                                      (or/c 'emph 'strong 'strike 'code)
                                      (values (listof edit?) exact-nonnegative-integer? exact-nonnegative-integer?))]
