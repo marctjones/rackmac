@@ -3,6 +3,7 @@
 ;; line of `#lang scribble/...`, listed in Set Language and the status bar, colors `@` forms
 ;; apart from prose, and Toggle Comment and Enter understand `@`.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt"

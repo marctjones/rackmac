@@ -3,6 +3,7 @@
 ;; (dialogs as parameters, per docs/DEVELOPMENT.md), OneDrive/SharePoint/iCloud Drive
 ;; suggestions from a fake home tree, and a missing folder that is reported, never fatal.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/list racket/path
          "../rackmac/library/folders.rkt" "../rackmac/settings.rkt" "../rackmac/command.rkt"
          "../rackmac/platform.rkt" "../rackmac/hook.rkt")

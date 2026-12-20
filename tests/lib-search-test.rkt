@@ -3,6 +3,7 @@
 ;; tag:, folder:, due:), results best first with the lines that matched, Enter opening the note at
 ;; the match, ⇧⌘F reachable, and 5,000 notes answered in under 200 ms.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end buffer-substring))
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/date
          "timing.rkt"

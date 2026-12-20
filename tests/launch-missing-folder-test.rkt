@@ -3,6 +3,7 @@
 ;; first folder is gone. (Launching the built app this way on 2026-10-21 created no note and showed
 ;; no error; this keeps it so.)
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/library/start-screen.rkt"

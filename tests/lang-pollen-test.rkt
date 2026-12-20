@@ -6,6 +6,7 @@
 ;; and a `#lang pollen` first line open as Pollen, the ◊ command and its name are colored, ◊;
 ;; toggles, and Run Selection/Run Document never evaluate the text.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/hook.rkt"

@@ -6,6 +6,7 @@
 ;; polling. Waits are bounded loops on a condition, never a fixed sleep, except where the test
 ;; is that nothing happens.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path
          "timing.rkt"
          "../rackmac/library/watch.rkt" "../rackmac/library/folders.rkt"
