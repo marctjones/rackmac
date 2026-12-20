@@ -20,7 +20,7 @@
          (only-in "md-spell-mask.rkt" markdown-spell-mask)  ; what spell check skips: code, link targets, ...
          (only-in "md-format.rkt" md-inline-format)        ; Markdown's Bold, Italic, Strikethrough, Insert Link
          (only-in "inline-format.rkt")                     ; the core's commands that run `inline-format`
-         (only-in "md-links.rkt" link-target-at)
+         (only-in "../rackmac-markdown/links.rkt" link-target-at)
          (only-in "md-view.rkt" markdown-engine-view-open!)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers)
@@ -67,7 +67,7 @@
   #:parent 'text-mode
   #:files '("*.md" "*.markdown")
   #:keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs)
-  ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
+  ;; (document position) -> the link's target or #f, from the structure's parse (rackmac-markdown/links.rkt)
   #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos)))
              (spell-mask . ,markdown-spell-mask)
              (inline-format . ,md-inline-format))

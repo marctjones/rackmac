@@ -32,7 +32,7 @@
                   markdown-structure-provider)
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
-         (only-in "../md-links.rkt" link-target-at)
+         (only-in "../../rackmac-markdown/links.rkt" link-target-at)
          (only-in "../hook.rkt" run-hook)
          (only-in "../platform.rkt" mac?)
          (only-in "../document-view.rkt" buffer-document))

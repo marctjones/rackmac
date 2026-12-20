@@ -19,6 +19,8 @@
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
                   "../rackmac/headings.rkt"
+         (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
+                                 doc-heading-start doc-heading-end doc-heading-text))
          (only-in "../rackmac/library/outline.rkt" outline-rows-for heading-at-caret row-at-caret empty-outline-text)
          (only-in "../rackmac/ui/outline.rkt" outline-row-label outline-row-level outline-row-data)
          "../rackmac/outline-structure.rkt" "../rackmac/commands.rkt" "../rackmac/lang-plain-text.rkt"
@@ -70,8 +72,8 @@
 
 ;; A fresh parse's headings, as (level start end text): what the Outline must show.
 (define (fresh-headings s)
-  (for/list ([h (in-list (document-headings (parse-document s #:extensions all-extensions)))])
-    (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h))))
+  (for/list ([h (in-list (md:document-headings (parse-document s #:extensions all-extensions)))])
+    (list (md:doc-heading-level h) (md:doc-heading-start h) (md:doc-heading-end h) (md:doc-heading-text h))))
 (define (headings b)
   (for/list ([h (in-list (buffer-headings b))])
     (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h))))

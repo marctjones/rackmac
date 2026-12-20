@@ -1,14 +1,7 @@
 #lang racket/base
-;; The heading outline of a parsed Markdown document (#298 outline-panel;
-;; docs/UI-DESIGN.md §2.1, §2.5): every top-level `heading` block (ATX or setext, levels 1-6), in document
-;; order (none nested in a block quote or list item, #413), with its span and its plain text (markup and inline styling stripped, for display).
-;;
-;; This walks the AST rackmac-markdown/main.rkt already exposes (document-blocks, block-inlines,
-;; and every block/inline struct), so it needs no new mdlib API: `document-headings` is a pure
-;; function of a `document?` the parser gives (rackmac-markdown/main.rkt). Reusable beyond the
-;; Outline sidebar (rackmac/library/outline.rkt) -- anything else that wants "the headings in
-;; this document" (a heading picker, promote/demote commands, a table of contents export) can
-;; require this module instead of re-walking the tree.
+;; A document's heading outline: `doc-heading`s (level 1-6, span, plain text), in document order.
+;; The struct is every format's: Word, Docling and the structure outline build it. Markdown's walk
+;; of its own parse is the Markdown library's (rackmac-markdown/headings.rkt), not this module's.
 ;;
 ;; Headings are also a Language capability (docs/TEXT-FIRST-SURFACES-DESIGN.md §8; DESIGN.md §1,
 ;; who owns the shared files): a Language registers a provider, a function from a tab (read through buffer-api.rkt) to its
@@ -21,12 +14,16 @@
 ;; buffer-structure and structure-outline; TEXT-ENGINE-DESIGN §4.5, S4 #561): Markdown's is its
 ;; top-level headings, on either engine and in either view, with no parse of the Outline's own.
 ;; A Language whose structure is paragraphs has none.
-(require racket/class racket/list racket/string "document-headings.rkt" "mode.rkt" "hook.rkt" "owner.rkt"
+(require racket/class racket/list racket/string "mode.rkt" "hook.rkt" "owner.rkt"
          (only-in "buffer-api.rkt" buffer-structure structure-outline structure-provider-for
                   paragraph-structure-provider text-buffer? text-engine-buffer?
                   structure-heading-level structure-heading-from structure-heading-to structure-heading-text))
-(provide (struct-out doc-heading) document-headings inlines->text
+(provide (struct-out doc-heading)
          register-headings-provider! headings-provider-for buffer-headings structure-headings)
+
+;; level: 1-6. start/end: the heading's span, as offsets into the document text (the numbers the
+;; selection and the seam's positions use). text: its plain text.
+(struct doc-heading (level start end text) #:transparent)
 
 ;; ---- the capability ---------------------------------------------------------------------------
 

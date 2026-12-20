@@ -12,6 +12,8 @@
 (require rackunit racket/class racket/gui/base racket/list
          "ui-harness.rkt"
          "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"
+         (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
+                                 doc-heading-start doc-heading-end doc-heading-text))
          "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"
          "../rackmac/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
@@ -24,7 +26,10 @@
 
 ;; ---- heading extraction and indentation (pure) -----------------------------------------------
 
-(define (headings-of text) (document-headings (parse-document text)))
+;; The Markdown library's walk, as the core's doc-heading (the Outline's value type, every format's)
+(define (headings-of text)
+  (for/list ([h (in-list (md:document-headings (parse-document text)))])
+    (doc-heading (md:doc-heading-level h) (md:doc-heading-start h) (md:doc-heading-end h) (md:doc-heading-text h))))
 (define (levels+labels text) (map (lambda (h) (cons (doc-heading-level h) (doc-heading-text h))) (headings-of text)))
 
 (test-case "every ATX level, in document order, with plain text"

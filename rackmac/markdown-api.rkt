@@ -36,7 +36,7 @@
          (only-in "md-doc.rkt" current-md-document apply-md-edits!)
          (only-in "md-heading-state.rkt" cycle-heading-keyword-edits heading-line-at?
                   heading-keyword-style-role sync-heading-keywords!)
-         (only-in "md-links.rkt" link-target-at resolve-link)
+         (only-in "../rackmac-markdown/links.rkt" link-target-at resolve-link)
          ;; the two pure modules the door re-exports as they are (docs/MARKDOWN-API-DESIGN.md §5): their own files
          ;; stay uncontracted, so md-tables.rkt's calls cost what they cost; the contracts are on this provide
          (only-in "md-outline.rkt" outline-heading? outline-heading-level outline-heading-start outline-heading-end
@@ -132,7 +132,7 @@
   [heading-line-at? (-> document? nat boolean?)]
   [heading-keyword-style-role (-> any/c symbol?)]
   [sync-heading-keywords! (-> any)]
-  ;; links (md-links.rkt): the link under a position as written, and where a target points for a note at a path
+  ;; links (rackmac-markdown/links.rkt): the link under a position as written, and where a target points for a note at a path
   [link-target-at (-> document? nat (or/c string? #f))]
   [resolve-link (-> string? (or/c path-string? #f) (values symbol? (or/c string? path?)))]
   ;; the heading outline (md-outline.rkt): the top-level headings, and the subtree and sibling lookups on them
