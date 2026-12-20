@@ -37,6 +37,7 @@
 ;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt).
 (define-runtime-path root "..")
 (define-runtime-path docling-main "../rackmac/ext/docling/main.rkt")
+(define-runtime-path word-main "../rackmac/ext/word/main.rkt")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path bookmark-example "../docs/examples/bookmark-and-highlights.rkt")
 (define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
@@ -647,8 +648,9 @@ EOS
   (close! note))
 
 (test-case "buffer-outline of a .docx is its document's outline, the same headings the Outline lists"
-  ;; Word is an extension: loaded through the loader, as the app does (rule 6: no static require of ext/ here)
-  (define word (load-builtin-extensions! #:only '("word")))
+  ;; Word is an extension: here a plain module (rule 6: this file requires Library's modules, so no built-in loads
+  ;; through the loader here; tests/extension-api-loader-test.rkt has the loader cases)
+  (dynamic-require word-main #f)
   (define p (build-path dir "contract.docx"))
   (copy-file (build-path docx-corpus "pandoc-contract.docx") p #t)
   (define b (open-file! p))
@@ -661,8 +663,7 @@ EOS
                 (for/list ([h (in-list (buffer-headings b))])
                   (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
                 "the Outline's reader (headings.rkt) and the query agree")
-  (close! b)
-  (for-each unload-extension! (reverse word)))
+  (close! b))
 
 (test-case "buffer-outline of a Docling page: a text tab whose Language gives its outline, as the Outline lists it"
   ;; Docling is an extension: here a plain module (rule 6: this file requires Library's modules, so no built-in loads
