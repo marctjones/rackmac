@@ -40,7 +40,10 @@
      (define target
        (if note-path
            (let-values ([(base n d) (split-path (path->complete-path note-path))])
-             (path->string (find-relative-path (simplify-path base) f)))
+             ;; a Markdown link's parts are joined with /, on Windows too (its \ would be an escape)
+             (string-join (for/list ([e (in-list (explode-path (find-relative-path (simplify-path base) f)))])
+                            (case e [(up) ".."] [(same) "."] [else (path->string e)]))
+                          "/"))
            (path->string f)))
      (format "[~a](~a)" name (encode-target target))]))
 
