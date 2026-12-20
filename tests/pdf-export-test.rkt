@@ -7,6 +7,7 @@
 ;; The file opens in Preview: checked by hand with `qlmanage -t` (not here: CI has no window
 ;; server), docs/UI-DESIGN.md §5.4.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/string racket/port racket/list racket/gui/base
          file/gunzip
          "ui-harness.rkt"

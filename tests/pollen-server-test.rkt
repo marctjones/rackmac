@@ -9,6 +9,7 @@
 ;; tested. No window is created, and no dialog: `with-pollen` fails any test that is asked without
 ;; answering.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
          racket/gui/base

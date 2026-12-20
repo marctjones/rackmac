@@ -2,6 +2,7 @@
 ;; Tools > Scratch Pad, run as the command (2026-12-17): the tab is the engine's and shows its starter
 ;; comment, unmodified. Before the fix the comment was sent to the tab's own locked text% and lost, so
 ;; the Scratch Pad opened empty; the other Scratch Pad tests build the tab with new-buffer! #:text.
+(require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/string
          "../rackmac/app.rkt"
          "builtins.rkt"   ; Scratch Pad is a built-in extension's command since its move

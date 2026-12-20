@@ -3,6 +3,7 @@
 ;; the real dispatch (run-command, the key dispatcher, the palette). The acceptance
 ;; criterion is "survives rebinding": a recording names commands, not the keys pressed.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"

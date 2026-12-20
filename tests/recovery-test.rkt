@@ -5,6 +5,7 @@
 ;; cache, so a struct-serialization bug cannot hide behind an in-memory assertion. #78's
 ;; crash-and-kill test lives in crash-test.rkt, which drives a real subprocess.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/path racket/list racket/gui/base racket/os
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/commands.rkt"
