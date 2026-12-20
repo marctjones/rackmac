@@ -26,7 +26,7 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules           81  ; modules the map moves that are still outside ext/ (target 0)
+  (hash 'F1-modules           82  ; modules the map moves that are still outside ext/ (target 0); + md-spell-mask.rkt, Markdown's (Spelling's cut; lead fp3's yes); falls at Markdown's move
         'F2-requires           1  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
         'F3-requires          37  ; app.rkt's requires of modules the map moves (target 0); + ENGINE-CUT 5c's add-only wiki-ui line (old lead fp's answer (a)); Tables and Comments moved (first merge 2026-12-20): -3
         'F3-launch-calls       7  ; app.rkt's direct launch calls, `launch-calls` below (target 0); Spelling's cut: -1; Session and file changes: -5

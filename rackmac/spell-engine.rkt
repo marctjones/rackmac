@@ -28,8 +28,7 @@
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          (only-in "text-engine/caret-stops.rkt" hidden-at)
          "text-engine/spell-marks.rkt" "text-engine/spell-worker.rkt" "text-engine/dirty-regions.rkt"
-         "text-lib.rkt" "md-doc.rkt"
-         (only-in "../rackmac-markdown/main.rkt" document-text))
+         "text-lib.rkt")
 (provide engine-spell-doc engine-spell-checkable? engine-misspellings engine-misspelling-at-selection
          engine-range-text engine-replace-misspelling! engine-drop-word! engine-ignore-word!
          engine-check-document! engine-spell-reset-all! engine-spell-request! engine-spell-idle?
@@ -73,21 +72,19 @@
         (and (not (hash-ref jobs d #f)) (not (state-spell-in-flight s)) (null? (state-spell-dirty s))))))
 (define (engine-spell-held b) (let ([d (engine-spell-doc b)]) (if d (state-spell-held (state-of d)) '())))
 
-;; The note's Markdown document for snapshot text snap (so code, link targets and the like are masked,
-;; as the old editor's check did), or #f for any other Language. Taken on the GUI thread,
-;; from the structure field, which the transaction keeps in step with the text; a parse whose text is
-;; not the snapshot's length is not used.
-(define (markdown-doc-for b snap)
-  (and (eq? (send b get-mode) (quote markdown-mode))
-       (let ([doc (current-md-document b)])
-         (and (= (string-length (document-text doc)) (text-length snap)) doc))))
+;; The mask tab b's Language names for snapshot text snap (its `spell-mask` local: Markdown's skips
+;; code, link targets and the like, as the old editor's check did), or #f. Taken on the GUI thread,
+;; where the Language reads its parse; the mask it gives runs on the worker.
+(define (language-mask-for b snap)
+  (define spell-mask (mode-local (send b get-mode) 'spell-mask #f))
+  (and spell-mask (spell-mask b (text-length snap))))
 
-(define (make-job d text regions post! [doc #f])
+(define (make-job d text regions post! [language-mask #f])
   (define checker (current-spell-checker))
   (define ignored (hash-ref ignored-words d (hash)))
   (make-spell-job text regions
                   #:misspellings (spell-checker-misspellings checker)
-                  #:mask (lambda (s start) (check-text-mask s start doc))
+                  #:mask (lambda (s start) (check-text-mask s start language-mask))
                   #:ignored? (lambda (w) (hash-ref ignored w #f))
                   #:post! post!))
 
@@ -116,7 +113,7 @@
                     (lambda (rs found final?)   ; on the worker's thread
                       (parameterize ([current-eventspace es])
                         (queue-callback (lambda () (deliver! d token snap rs found final?)))))
-                    (markdown-doc-for b snap)))
+                    (language-mask-for b snap)))
         (hash-set! jobs d job)
         (submit-spell-job! job)])]))
 
@@ -257,7 +254,7 @@
      (define batches '())
      (run-spell-check (make-job d (editor-state-text s1) regions
                                 (lambda (rs found final?) (set! batches (cons (list rs found final?) batches)))
-                                (markdown-doc-for b (editor-state-text s1)))
+                                (language-mask-for b (editor-state-text s1)))
                       #:yield? #f)
      ;; as while typing: a word in markup Formatted hides is not prose (the text is s1's: nothing
      ;; ran in between)

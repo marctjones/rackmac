@@ -3,7 +3,7 @@
 ;; `error` color, drawn by the text engine's view. Prose Languages only (Plain Text, Markdown and
 ;; other children of text-mode); code Languages are never checked. In a note, code spans and
 ;; blocks, link targets, bare URLs, [[wiki links]], #tags, raw HTML and front matter are skipped
-;; (spell-checker.rkt's check-text-mask); in any document, URLs and email addresses are.
+;; (Markdown's `spell-mask` local, md-spell-mask.rkt); in any document, URLs and email addresses are.
 ;;
 ;; A tab is checked on a worker thread and its misspellings drawn by the engine's view
 ;; (spell-engine.rkt, docs/TEXT-ENGINE-DESIGN.md §8 Phase 3, step 4). This module holds what the
