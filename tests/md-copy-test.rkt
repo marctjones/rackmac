@@ -6,6 +6,7 @@
 ;; no heading sizes, and pasting into a note formats it there. The user's clipboard text is put
 ;; back afterwards. A note is driven through rackmac/api, so this runs on either editor.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/md-view.rkt"

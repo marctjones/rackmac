@@ -5,6 +5,7 @@
 ;; the root, is never removed. lang-plain-text.rkt is NOT required statically: editor.rkt loads it on the first tab,
 ;; and the first case checks that load is the app's even when it happens inside an extension's load.
 (require "no-front.rkt")
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/runtime-path
          (only-in "../rackmac/editor.rkt" tab-engine-for register-tab-engine!)
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension extension-counts)

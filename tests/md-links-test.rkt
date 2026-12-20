@@ -4,6 +4,7 @@
 ;; go to the browser, Markdown files open in Rackmac, other files in their default app; relative
 ;; paths resolve against the note's folder. Opening is a parameter, so nothing is launched.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links.rkt"

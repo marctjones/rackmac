@@ -4,6 +4,7 @@
 ;; commented paragraph's text, carried across edits by Track 3's session store, shown with their
 ;; author and time, and never written unless they are changed: the file's notes layer is as it was.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/document.rkt"

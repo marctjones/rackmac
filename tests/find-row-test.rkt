@@ -10,6 +10,7 @@
 ;; performKeyEquivalent: handing a Command key to the key window's first responder
 ;; (wx/cocoa/menu-bar.rkt) -- is read from the source, not driven: no keystrokes are sent.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt"
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"

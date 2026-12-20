@@ -3,6 +3,7 @@
 ;; at 1x and 2x, icons are distinguishable from each other, and the Workbench outlines are
 ;; interpreted as SVG would draw them. All headless (bitmaps).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/draw racket/list racket/string
          "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt")
 

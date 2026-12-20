@@ -4,6 +4,7 @@
 ;; inert (no disk access) until enable-recent-tracking! is called -- which is what app.rkt
 ;; does at startup, and what the end-to-end group below does explicitly.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/list racket/path racket/class
          "../rackmac/library/recents.rkt" "../rackmac/platform.rkt"
          "../rackmac/editor.rkt" "../rackmac/hook.rkt"

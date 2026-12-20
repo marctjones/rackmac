@@ -2,6 +2,7 @@
 ;; A file changed, deleted or renamed behind an open document's back (#79, #80, #81):
 ;; every check does real disk writes and a real open-file!, never a stubbed stamp.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/path racket/list
          "../rackmac/ext/session-and-file-changes/external-change.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/recovery.rkt"

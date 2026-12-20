@@ -3,6 +3,7 @@
 ;; that frame.rkt shows only while one of its commands applies, and a toolbar group scoped to
 ;; 'docling-mode. Other documents see neither (tests/menu-snapshot-test.rkt pins their menus).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/lang-docling.rkt"

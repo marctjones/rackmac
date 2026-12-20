@@ -5,6 +5,7 @@
 ;; keystrokes. Windows here are never shown; a frame laid out with reflow-container gives the
 ;; controls their sizes.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt"
          (only-in "../rackmac/ui/gfx.rkt" measure-gfx))

@@ -5,6 +5,7 @@
 ;; both ways; find and copy work on that text; and each paragraph's and run's look is plain data
 ;; the view translates (alignment, indents, spacing, line height, tabs, the drawn label; fonts,
 ;; revisions coloured by author, highlight, super- and subscript).
+(require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/list racket/string
          "../rackmac/docx-document.rkt" "../rackmac/docx-render.rkt"
          (only-in "../rackmac/docx-lib.rkt" open-docx para-view span label)

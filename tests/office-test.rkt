@@ -4,6 +4,7 @@
 ;; user as its own words; the commands grey out without pandoc and never overwrite a note.
 ;; Tests that need pandoc skip cleanly when it is not installed (docs/UI-DESIGN.md §5.4).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/string
          "../rackmac/ext/export/office.rkt" "../rackmac/ext/export/pandoc.rkt" "../rackmac/command.rkt"
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"

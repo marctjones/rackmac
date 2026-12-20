@@ -9,6 +9,7 @@
 ;; worker thread, its backup keeping the text and the encoding apart), and the worker says which kind
 ;; of tab each document really was.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/port racket/runtime-path racket/string)
 
 (define-runtime-path worker-path "../rackmac/recovery-worker.rkt")

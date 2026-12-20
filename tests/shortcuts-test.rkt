@@ -3,6 +3,7 @@
 ;; The expected table below is the contract; the rules after it check EVERY default
 ;; binding, so a new command with an un-modern shortcut fails here.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list racket/string
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/platform.rkt" "../rackmac/cheatsheet.rkt"

@@ -4,6 +4,7 @@
 ;; modal dialog so a regression fails instead of hanging. docs/UI-DESIGN.md §2, §7.3;
 ;; issues #257, #30, #31, #39.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-start buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"

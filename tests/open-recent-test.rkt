@@ -4,6 +4,7 @@
 ;; RM-065's other on-demand menus are (context-menu-test.rkt): (send (menu-for-title ...)
 ;; on-demand), then read its items.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/library/recents.rkt" "../rackmac/library/open-recent.rkt")

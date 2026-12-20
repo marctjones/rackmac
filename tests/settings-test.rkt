@@ -4,6 +4,7 @@
 ;; The settings file (settings.rkt; settings.rktd before 2026-10-17) is tested at the bottom: restart
 ;; survival, an unreadable file, and a corrupt settings.rktd met during migration.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/runtime-path
          "../rackmac/settings.rkt" "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/eval.rkt")

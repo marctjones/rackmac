@@ -3,6 +3,7 @@
 ;; opens it in Markdown, asks to add a folder first if there is none, and offers to rename it
 ;; to its first heading after the first save.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/path racket/list
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"

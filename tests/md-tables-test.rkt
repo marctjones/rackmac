@@ -7,6 +7,7 @@
 ;; here too, the same way it requires itself, so table-tab/table-shift-tab/table-enter's fallback
 ;; commands (markdown-indent/markdown-outdent/markdown-enter) are registered.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/string
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"

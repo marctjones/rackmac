@@ -5,6 +5,7 @@
 ;; appearances; then the surfaces that cache styles (notes, the canvas) are checked to
 ;; really switch when the theme does. The .docx page has its own test (docx-theme-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/theme.rkt" (except-in "../rackmac/text-engine/md-engine-styles.rkt" stack->fx fx->text-style fx->mark-style) (only-in "../rackmac/markdown-api.rkt" stack->fx fx->text-style fx->mark-style) "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt" "../rackmac/doc-style.rkt"
          "../rackmac/ui/tokens.rkt")

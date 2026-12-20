@@ -8,6 +8,7 @@
 ;; tools/api-backlog.rkt); the F5 and F6 exception lists are below. F4 is smoke.rkt's core-alone check (run by
 ;; tools/build-mac-app.rkt --smoke and by F5's runs here).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit compiler/find-exe racket/file racket/list racket/string racket/path racket/port racket/system racket/runtime-path
          "../tools/extension-map.rkt"
          (only-in "../tools/layers.rkt" module-requires checkout-file? relative-to-root violations extension-of)

@@ -5,6 +5,7 @@
 ;; Comment and Indent/Outdent Lines are #:when code, and a document with nothing open shows the
 ;; start screen, never a Racket Scratch Pad.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "engine-test-language.rkt")

@@ -3,6 +3,7 @@
 ;; native button row in the real (hidden) window: buttons run commands, dim from #:when,
 ;; follow the Language, show hover hints, and the row can be hidden.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "engine-test-language.rkt")

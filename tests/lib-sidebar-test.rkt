@@ -4,6 +4,7 @@
 ;; its state persisted, keyboard reachability, right-click actions, the empty state, refresh
 ;; on activate and after saves, and bench colors checked headless in both appearances.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path racket/string
          "ui-harness.rkt"

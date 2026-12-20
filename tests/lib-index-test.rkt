@@ -5,6 +5,7 @@
 ;; follows 'library-file-changed, 'after-save and the settings, and announces
 ;; 'library-index-changed).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          db/base db/sqlite3
          "timing.rkt"

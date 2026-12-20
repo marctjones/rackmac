@@ -5,6 +5,7 @@
 ;; default view is a setting; each note's view is remembered in recents.rktd; long notes open in
 ;; Source; a 5,000-line note switches in under a second. Driven through the real hidden window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require "timing.rkt" rackunit racket/class racket/gui/base racket/list racket/file racket/string
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/hook.rkt" "../rackmac/theme.rkt"

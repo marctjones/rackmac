@@ -4,6 +4,7 @@
 ;; cases drive the real palette with palette-test.rkt's polling timer: no fixed sleeps, and a watchdog
 ;; closes the dialog so a regression fails instead of hanging.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/port syntax/macro-testing
          "../rackmac/ui/controls/main.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/picker.rkt"

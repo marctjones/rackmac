@@ -6,6 +6,7 @@
 ;; are the thing to update, deliberately, alongside it. They differ by the Format menu, which
 ;; only prose documents show (md-format.rkt's #:when; frame.rkt hides an empty top menu).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/string racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/command.rkt"

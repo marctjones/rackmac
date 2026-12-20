@@ -3,6 +3,7 @@
 ;; forcing a theme, the system appearance re-read when the window is activated, and
 ;; 'theme-changed firing once per real change. The OS is stood in for by appearance-detector.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/appearance.rkt" "../rackmac/settings.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"

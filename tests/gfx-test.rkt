@@ -4,6 +4,7 @@
 ;; are undone after their thunk, even on an escape; text measures the same on every surface, and
 ;; text-index-at inverts text-x-at.
 (require "no-front.rkt")
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/draw "ui-harness.rkt" "../rackmac/ui/gfx.rkt")
 
 (define font (make-font #:size 13 #:family 'swiss))

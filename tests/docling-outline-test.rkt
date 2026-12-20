@@ -3,6 +3,7 @@
 ;; ⌥⌘U): the title and section headers are the headings, at the levels the page draws them, and
 ;; Show JSON puts the document's JSON, with the edits, in the editor read-only and Show Page returns.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/headings.rkt" "../rackmac/hook.rkt" "../rackmac/annotations.rkt"

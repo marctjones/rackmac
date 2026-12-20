@@ -5,6 +5,7 @@
 ;; save-to! wiring, so fixtures are built independently of fileio.rkt's own encoder (Racket's
 ;; built-in string->bytes/utf-8, and integer->integer-bytes for UTF-16LE code units).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))

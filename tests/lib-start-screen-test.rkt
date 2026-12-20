@@ -3,6 +3,7 @@
 ;; (the first live look put native controls on the grey panel color), leaves once a document
 ;; opens, a command reopens it, and it is keyboard reachable (Tab and arrows move, Return opens).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/library/start-screen.rkt" "../rackmac/library/recents.rkt"

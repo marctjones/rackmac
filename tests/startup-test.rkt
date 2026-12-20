@@ -5,6 +5,7 @@
 ;; #277/#288: there is no Scratch Pad here any more -- the start screen is what a person
 ;; with no documents actually sees; see tests/lib-start-screen-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt")
 

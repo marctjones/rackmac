@@ -33,6 +33,10 @@
   (check-equal? (summary par) (summary serial))
   (check-equal? (length lines2) 4 "one report line per file"))
 
+(test-case "every file runs with RACKMAC_TEST and RACKMAC_NO_FRONT set, so a test cannot reach the real home"
+  (define-values (r _t _l) (run (list (fx "env-e.rkt")) 1))
+  (check-equal? (summary r) '(("env-e.rkt" pass))))
+
 (test-case "a LOG in one file fails it although it exited 0"
   (define-values (r _t _l) (run (list (fx "pass-a.rkt") (fx "log-d.rkt")) 2))
   (check-equal? (summary r) '(("pass-a.rkt" pass) ("log-d.rkt" log))))

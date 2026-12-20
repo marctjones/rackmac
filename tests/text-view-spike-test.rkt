@@ -5,6 +5,7 @@
 ;; following), with the layout's own invariants. Criteria 1 and 2 are timings on a shown window:
 ;; tools/text-view-spike/bench.rkt.
 (require "no-front.rkt")
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string "ui-harness.rkt"
          "../tools/text-view-spike/layout.rkt" "../tools/text-view-spike/view.rkt"
          "../rackmac/ui/gfx.rkt" "../rackmac/ui/tokens.rkt"

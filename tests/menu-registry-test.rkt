@@ -2,6 +2,7 @@
 ;; The menu bar's registries (rackmac/menu-registry.rkt): a group's scope, a submenu, undo with an extension, and the
 ;; window's rebuild handler. frame.rkt re-exports the two `register-` forms, which tests/menu-kinds-test.rkt exercises
 ;; through the bar itself; this checks the registries with no window.
+(require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit "../rackmac/menu-registry.rkt" "../rackmac/owner.rkt" (prefix-in frame: "../rackmac/frame.rkt"))
 
 (define changes 0)

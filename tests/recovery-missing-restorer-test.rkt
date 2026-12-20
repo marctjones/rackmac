@@ -4,6 +4,7 @@
 ;; offered and stays on disk, and a restore that raises keeps its file. On every other launch today's behaviour stands:
 ;; a missing Language falls back to plain text, and a restore that raises moves the backup aside.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))
 (require rackunit racket/file racket/class racket/list racket/gui/base
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"

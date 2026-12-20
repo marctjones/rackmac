@@ -4,6 +4,7 @@
 ;; Tags is a built-in extension (rackmac/ext/tags.rkt) since G3: loaded here as the app loads it,
 ;; its names reached through the extension namespace (tests/tags-ext-test.rkt tests the extension).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path racket/runtime-path
          "../rackmac/library/index.rkt" "../rackmac/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
          "../rackmac/library/sidebar.rkt" "../rackmac/library/folders.rkt"

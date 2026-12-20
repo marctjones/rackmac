@@ -3,6 +3,7 @@
 ;; suggested marker in the pattern of the one it follows, no marker changes unless the person runs
 ;; Renumber List, and Renumber List rewrites only the list the caret is in.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-view.rkt" "docling-page-util.rkt"

@@ -4,6 +4,7 @@
 ;; what it was when the extension unloads (owner.rkt), unless something replaced it since. The Library fills
 ;; all three (library/sidebar.rkt, start-screen.rkt, drop-link.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list
          "../rackmac/frame.rkt" (submod "../rackmac/frame.rkt" for-test) "../rackmac/owner.rkt")
 

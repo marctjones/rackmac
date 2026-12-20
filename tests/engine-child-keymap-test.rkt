@@ -5,6 +5,7 @@
 ;; 'markdown-mode), below the child's own (mode.rkt's mode-keymaps; K's gap, wave 3; since R the engine
 ;; Languages have the old names, so this is the Language chain itself).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require "engine-test-language.rkt")
 (require rackunit racket/class racket/list
          (only-in "../rackmac/editor.rkt" kill-buffer!)

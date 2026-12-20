@@ -5,6 +5,7 @@
 ;; parsed or fails the contract is reported (rackmac/hook.rkt) and left unapplied. "Edit as
 ;; Code" closes the dialog and runs the existing `customize-with-code` command.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/appearance.rkt"

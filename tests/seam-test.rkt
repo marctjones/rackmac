@@ -7,6 +7,7 @@
 ;;
 ;; The seam functions come from rackmac/api only. Tabs are the engine's (G2).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          (except-in "../rackmac/api.rkt" attach-document! detach-document!)
          "marker-model.rkt"

@@ -3,6 +3,7 @@
 ;; comment fill and table colors follow the tokens; a file's own colors are kept when readable and
 ;; lightened just enough when not; light changes nothing. Pure data, no window.
 (require "no-front.rkt")
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list
          "../rackmac/docx-theme.rkt" "../rackmac/docx-render.rkt" "../rackmac/doc-style.rkt"
          (only-in "../rackmac/ui/tokens.rkt" token-hex contrast-ratio))
