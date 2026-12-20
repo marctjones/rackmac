@@ -281,3 +281,17 @@ Every registration and hook in `rackmac/library/`, by when it is made (undo reco
   (unload Library with the window built; no hook left that calls into its panel or view).
 - **Checks, `raco test` exit 0:** `lib-launch`, `lib-sidebar`, `lib-start-screen`, `lib-index`, `lib-watch`,
   `frame-slots`, `ext-loader`, `layer-lint`, `migration`, `launch-missing-folder`.
+
+## Library's cut, part 4: the `[[` test (4d)
+
+- **What ENGINE-CUT owed:** since commit 6 no core module requires `library/wiki-ui.rkt` (Markdown asks the core's link
+  openers), so the app loads it only through the add-only line in `app.rkt`. `lib-wiki-test` requires `wiki-ui.rkt` itself,
+  so it could not notice that line going.
+- **New `tests/lib-wiki-app-test.rkt`:** requires `app.rkt` and never `wiki-ui.rkt`. It checks, through the core's
+  `link-opener-names`, that `'library-wiki` is registered; then (with `choose-wiki-completion` from `dynamic-require`, the
+  app's instance) a typed `[` after `[` offers the Library's notes and puts the choice between the brackets; and ⌘-click on
+  `[[Engagement letter]]` opens its note. With `app.rkt`'s line deleted the first case fails (exit 1); the other two then
+  pass only because `dynamic-require` loads the module, which is why the opener check comes first.
+- **At Library's move:** the line goes from `app.rkt`; the test then requires the built-ins (`tests/builtins.rkt`) in
+  place of `app.rkt` (rule 6: not both) and keeps its three cases: Library's `main.rkt` must load `wiki-ui.rkt`.
+- **Checks, `raco test` exit 0:** `lib-wiki-app`, `lib-wiki`, `note-view-registries`, `quick-open`, `migration`, `layer-lint`.
