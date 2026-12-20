@@ -5,12 +5,8 @@
 ;;
 ;; The kinds a tab can be (`active-kind`):
 ;;   start       no document: the start screen is showing (also while "Start Screen" is forced over tabs)
-;;   markdown    a Markdown note -- `active-view` says 'formatted or 'source
-;;   text        plain text
-;;   code        Racket, Scribble, Pollen and every other Language under prog-mode
-;;   docling     a Docling page -- `active-view` says 'reading, 'structure or 'json
-;;   docx        a Word document in its native view
-;;   table       a CSV or TSV file in the table grid
+;;   text        plain text, and the built-in kinds: markdown (`active-view` 'formatted or 'source), code
+;;               (every Language under prog-mode), docling ('reading, 'structure or 'json), docx, table
 ;;   text-first  the settings, shortcuts and toolbar layout files: text that Rackmac itself reads
 ;; Every kind but start and text-first is one a Language names with `define-mode #:kind` (PLATFORM-DESIGN
 ;; §10.3 point 3; #560; hardening 1): the built-in Languages name the ones above, an extension's names

@@ -4,7 +4,7 @@
 ;; be unloaded and a reload replaces it instead of piling up duplicates. Pure (no GUI).
 (require "version.rkt")
 (provide (struct-out extension) current-extension make-extension extension-loaded?
-         register-undo! unload-extension! declare-extension!)
+         register-undo! unload-extension! declare-extension! call-as-extension)
 
 ;; custodian: what its threads, ports and subprocesses started while loading belong to (eval.rkt sets it), or #f.
 ;; unloaded?: set by `unload-extension!`; an unloaded record is never loaded again (a reload makes a new one).
@@ -15,6 +15,14 @@
 
 (define (make-extension name [path #f]) (extension name path (hasheq) '() (hasheq) #f #f))
 (define (extension-loaded? e) (not (extension-unloaded? e)))
+
+;; Runs thunk as e's work (hardening 10): what it registers and starts is e's, undone and shut down at e's unload.
+;; Hooks, commands and wraps run as the extension that added them; e #f is the core's (or live code's) work.
+(define (call-as-extension e thunk)
+  (cond [(not e) (thunk)]
+        [(extension-unloaded? e) (error 'call-as-extension "~a was unloaded, so its code no longer runs" (extension-name e))]
+        [else (parameterize ([current-extension e] [current-custodian (or (extension-custodian e) (current-custodian))])
+                (thunk))]))
 
 ;; Called by the registries. A no-op outside extension loading (e.g. for built-ins). Registering under a record that
 ;; was unloaded raises: unload-extension! runs once per record, so what it registered now could never be undone

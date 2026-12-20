@@ -99,6 +99,10 @@ in `tools/extension-map.rkt`.
    `#:public?`) in the module that runs it, so `hook-names`, `hook-description` and `hook-owner` show it while the
    extension is loaded. `tests/seam-test.rkt` checks that each built-in declares every hook it runs and runs every hook
    it declares.
+9. **Work an extension starts later is still its own** (hardening item 10). Hooks, commands and wraps run as the
+   extension that added them, so what they register, and the threads and subprocesses they start, go at its unload.
+   A timer or a GUI callback the extension sets up runs outside all of these: wrap its body in
+   `(call-as-extension me thunk)`, with `me` read from `(current-extension)` while the extension loads.
 
 Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
 the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,

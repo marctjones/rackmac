@@ -120,6 +120,8 @@
           ;; a check the startup smoke runs for this extension (RACKMAC_SMOKE=1): a thunk -> (list ok? detail)
           [rename register-smoke-check!* register-smoke-check! (-> string? (-> any) void?)]
           [rename declare-hook!* declare-hook! (->* (symbol? (listof symbol?) string?) (#:public? boolean?) void?)]
+          ;; runs a thunk as that extension's work: a timer's or a callback's registrations are then undone at its unload
+          [call-as-extension (-> (or/c extension? #f) (-> any) any)]
           ;; (run-command name v ...): the values fill the arguments the command asks for, in order; the
           ;; rest are asked (docs/COMMAND-ARGS-DESIGN.md §4)
           [run-command (->* (symbol?) () #:rest list? any)]

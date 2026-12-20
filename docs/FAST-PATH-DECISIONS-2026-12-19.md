@@ -272,4 +272,12 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
 - **Item 2, done.** Each feature declares its own hooks with `declare-hook!` (`rackmac/hook-names.rkt`), and
   `tests/seam-test.rkt` checks each built-in against the hooks it runs.
 - **Item 11, done.** Markdown binds its own keys. Matters, Tags, Text tools and Library's Getting Started register
-  their own smoke checks (`register-smoke-check!` is now in `rackmac/api`). F10 is 16 places, and F8 is 20,859 lines.
+  their own smoke checks (`register-smoke-check!` is now in `rackmac/api`).
+- **Item 1, done.** Each built-in Language names its document kind (`define-mode #:kind`), and Markdown and Docling
+  register their views (`register-kind-view!`), so `document-kind.rkt` names no Language. F10 is 11 places.
+- **Item 10, done (A2's first).** A command's body runs as the extension that registered it, and a wrap as the one that
+  added it (`call-as-extension`, `rackmac/owner.rkt`, also in `rackmac/api` for timers and callbacks). What they
+  register or start after load is undone and shut down at that extension's unload. `tests/run-as-extension-test.rkt`.
+  A core command still runs in its caller's context. F8 is 20,856 lines.
+- **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
+  system's own way (brew, winget, apt). The Windows smoke had failed on it.

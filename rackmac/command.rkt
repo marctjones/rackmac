@@ -80,12 +80,15 @@
              (command name title doc category menu
                       (or menu-order (* 1000 (hash-ref definition-order name)))
                       proc aliases help icon when-thunk checked checked-title checked-icon arguments))
+  (define old-owner (hash-ref owners name #f))
+  (hash-set! owners name (current-extension))
   (refresh-composed! name)
   (define old-site (set-site! 'command name site))
   (register-undo! 'command
                   (lambda ()
                     (restore-site! 'command name old-site)
                     (if old (hash-set! registry name old) (hash-remove! registry name))
+                    (hash-set! owners name old-owner)
                     (refresh-composed! name)
                     (run-hook 'command-registered name)))
   ;; The declared keys are always recorded for display (cheat sheet, README, the palette's
@@ -513,11 +516,15 @@
 (define composed (make-hasheq))   ; command name -> procedure, for registered commands only
 (define wrap-counter 0)
 
+(define owners (make-hasheq))     ; command name -> the extension that registered it, or #f
+;; The body runs as its owner, each wrap as its extension (call-as-extension; hardening 10).
 (define (refresh-composed! name)
   (define c (hash-ref registry name #f))
+  (define-values (owner p) (values (hash-ref owners name #f) (and c (command-proc c))))
+  (define body (if owner (lambda args (call-as-extension owner (lambda () (apply p args)))) p))
   (if c
       (hash-set! composed name
-                 (for/fold ([f (command-proc c)]) ([w (in-list (reverse (hash-ref wraps name '())))])
+                 (for/fold ([f body]) ([w (in-list (reverse (hash-ref wraps name '())))])
                    (wrap-layer name w f)))
       (hash-remove! composed name)))
 
@@ -597,7 +604,8 @@
                            [(memq e raised-inside) (cons 'raise e)]                  ; re-raised from next
                            [(eq? last-next 'raised) (cons 'raise (car raised-inside))] ; next failed: that wins
                            [else (report-wrap-failure! cmd who e) (cons 'skip #f)]))])
-        (call-with-values (lambda () (apply proc next args)) (lambda vs (cons 'ok vs)))))
+        (call-with-values (lambda () (call-as-extension ext (lambda () (apply proc next args))))
+                          (lambda vs (cons 'ok vs)))))
     (when who (report-slow-wrap! cmd who (own-time)))
     (case (car outcome)
       [(ok) (apply values (cdr outcome))]
