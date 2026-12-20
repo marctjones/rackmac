@@ -6,6 +6,9 @@
 ;; alone. The core's rules, one test each, are in rackmac-docx/tests/track-test.rkt.
 (require "no-front.rkt")
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/ext/docling/lang-docling.rkt"))   ; docling-mode, checked below
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/list racket/string racket/file racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/settings.rkt"
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/toolbar.rkt" "../rackmac/status.rkt"
@@ -186,7 +189,8 @@
       g))
   (check-equal? (toolbar-item-command (car group)) 'docx-track-changes)
   (check-true (toolbar-item-edits? (car group)) "gone from a read-only tab with the other editing buttons")
-  (for ([m '(docling-mode markdown-mode text-mode)])
+  (for ([m '(docling-mode markdown-mode text-mode)])   ; real Languages: an unregistered name would pass for the wrong reason
+    (check-not-false (find-mode m) (format "~a is registered" m))
     (check-false (memq 'docx-track-changes (map toolbar-item-command (append* (toolbar-items-for m)))))))
 
 (delete-directory/files dir #:must-exist? #f)

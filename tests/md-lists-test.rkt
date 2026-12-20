@@ -7,6 +7,8 @@
 ;; Driven through the real (hidden) window and the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
@@ -179,6 +181,7 @@
 ;; ---- scoping: prose only ----------------------------------------------------------------------
 
 (test-case "outside Markdown, Tab keeps its plain behavior"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (parameterize ([current-platform 'mac])
     (define b (new-buffer! "lists.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
     (set-current-buffer! b)
@@ -291,6 +294,7 @@
 ;; Before regions the step was table-tab, which does not apply outside Markdown, so F4 in a code tab
 ;; said so; the key step is Tab, which applies there, so F4 indents the code line as Tab would.
 (test-case "Repeat after Tab in a list, in a code tab: Tab's own meaning there"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (parameterize ([current-platform 'mac])
     (define b (note "- a\n- b"))
     (sel! b 7)

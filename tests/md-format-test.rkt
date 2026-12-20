@@ -5,6 +5,8 @@
 ;; dispatches through the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
@@ -238,6 +240,7 @@
 ;; ---- scoping: prose only ----------------------------------------------------------------------
 
 (test-case "formatting commands are no-ops outside prose documents"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (define b (new-buffer! "format.rkt" #:mode 'racket-mode #:text "(+ 1 2)"))
   (set-current-buffer! b)
   (sel! b 0 (buffer-length b))
@@ -246,6 +249,7 @@
   (check-equal? (text b) "(+ 1 2)" "the command guards itself and does nothing"))
 
 (test-case "the Format menu appears only for prose documents"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (define md (note "x" #:name "menu.md"))
   (check-not-false (menu-for-title "Format") "shown for Markdown")
   (define rkt (new-buffer! "menu.rkt" #:mode 'racket-mode))
@@ -308,6 +312,7 @@
   (check-equal? (let ([s (sel b)]) (buffer-substring (car s) (cdr s) b)) "Column 1"))
 
 (test-case "Insert Horizontal Rule and Insert Table are prose commands (dimmed for code)"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (define b (new-buffer! "code.rkt" #:mode 'racket-mode))
   (set-current-buffer! b)
   (check-false (command-enabled? (find-command 'insert-horizontal-rule)))

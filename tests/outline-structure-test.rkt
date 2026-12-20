@@ -10,6 +10,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
@@ -117,6 +119,7 @@
   (check-equal? (text b) "  plain"))
 
 (test-case "outside Markdown, Promote/Demote fall through unchanged"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (define b (new-buffer! "t.rkt" #:mode 'racket-mode))
   (insert-text "  (+ 1 2)" b)
   (set-current-buffer! b)
@@ -186,6 +189,7 @@
   (check-equal? (text b) "one\ntwo\nthree"))
 
 (test-case "outside Markdown, Move Section falls through unchanged"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (define b (new-buffer! "t2.rkt" #:mode 'racket-mode))
   (insert-text "one\ntwo" b)
   (set-current-buffer! b)

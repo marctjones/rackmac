@@ -5,6 +5,8 @@
 ;; issues #257, #30, #31, #39.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-start buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
@@ -50,6 +52,7 @@
 ;; ---- palette items: columns, category, recents -----------------------------
 
 (test-case "palette items carry title, shortcut, name, search fields and a category"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   ;; with no document open, Paste and Select All do not apply and rank last (menus follow the document)
   (set-current-buffer! (new-buffer! "palette-items.md" #:mode 'markdown-mode))
   (define items (palette-items))
@@ -75,6 +78,7 @@
 ;; above those whose #:when says they do not, so a note writer's palette leads with what works
 ;; in a note; the code-only commands stay listed, further down.
 (test-case "commands that apply to the document rank above the ones that do not"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   (define b (new-buffer! "palette-rank.md" #:mode 'markdown-mode))
   (set-current-buffer! b)
   (define names (map caddr (palette-items)))
@@ -112,6 +116,7 @@
 
 ;; FIX-LIVE-1: the palette dims what does not apply instead of only ordering it last.
 (test-case "an inapplicable command's item says so, and an applicable one's does too"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   (set-current-buffer! (new-buffer! "palette-applies.md" #:mode 'markdown-mode))
   (define items (palette-items))
   (define (item-for name) (findf (lambda (it) (eq? (caddr it) name)) items))
@@ -120,6 +125,7 @@
   (check-equal? (length (item-for 'zoom-in)) 6))
 
 (test-case "a recent command that no longer applies is dimmed, with 'Does not apply here' in the footer"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   (set-current-buffer! (new-buffer! "palette-dim.md" #:mode 'markdown-mode))
   (void
    (run-dialog

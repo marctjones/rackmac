@@ -156,6 +156,7 @@
 
 (test-case "Start and Stop are enabled only when they apply"
   (with-pollen #t
+    ;; (the .pmd file below, which does enable Start, shows this tab is disabled for being unsaved, not for its Language)
     (define unsaved (new-buffer! "unsaved.pmd" #:mode 'pollen-mode))
     (set-current-buffer! unsaved)
     (check-false (command-enabled? (find-command 'start-pollen-server)) "no project folder yet")

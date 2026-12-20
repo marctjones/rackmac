@@ -7,6 +7,8 @@
 ;; and Save go to a focused list first; Go to Tab and the palette say where a command was defined.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base racket/list racket/string
          "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/document.rkt" "../rackmac/document-view.rkt" "../rackmac/projection.rkt"
@@ -100,6 +102,7 @@
   (kill-buffer! b))
 
 (test-case "the palette lists only what applies to a document that is not text"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (define-values (b d) (open-stub!))
   (define names (map caddr (palette-items)))
   (check-not-false (memq 'copy names))
