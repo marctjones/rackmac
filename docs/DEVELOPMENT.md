@@ -98,7 +98,7 @@ the edit planners and clipboard filters keyed by document kind, the bars and tab
 
 **Load order.** Built-ins load by `load-order` priority, lowest first, then by name: Base 10; Session and file changes
 20; Library and Code languages 30; Markdown, Find, Spelling, Tables, Docling, Word, Comments, Text tools and Clipboard
-history 40; Templates, Export and Publishing 50; Matters, Tags, Today and Quick Capture the default, 100. A person's files come after every
+history 40; Templates, Export and Publishing 50; Matters, Tags, Today, Quick Capture and Explain the default, 100. A person's files come after every
 built-in. At launch, `main` (`rackmac/app.rkt`) loads the built-ins, runs `launch-enable`, makes the window, runs
 `launch-before-extensions`, loads the person's `init.rkt` and `ext/`, opens the files named on the command line, then
 runs `launch-documents-opened` (crash recovery's offer first, as core, then Session's restore, then Library's
