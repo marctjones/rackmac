@@ -164,7 +164,7 @@
   '("rackmac/hook.rkt" "rackmac/platform.rkt" "rackmac/definition-site.rkt" "rackmac/version.rkt"
     "rackmac/store.rkt" "rackmac/patch.rkt" "rackmac/settings/grammar.rkt" "rackmac/settings/shape.rkt"
     "rackmac/keymap/shape.rkt" "rackmac/document.rkt" "rackmac/document-view.rkt"
-    "rackmac/ui/layout.rkt" "rackmac/docling/markers.rkt" "rackmac/docling/floats.rkt"
+    "rackmac/ui/layout.rkt"
     "rackmac/table/ops.rkt" "rackmac/table/markdown.rkt"))
 
 ;; ---------------------------------------------------------------------------------------------

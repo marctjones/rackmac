@@ -165,3 +165,32 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
   (`docx-comments-test`, `docx-review-test`, `docling-comments-edit-test`) now require `ext/comments/annotation-panel.rkt`
   by path, legal beside no loader call.
 - **Live check:** View > Show Comments on a `.docx` and on a note; New Comment…; Save Review as Note.
+
+## docling (moved; Document kinds 3, main `305ea44`, 2026-12-20)
+
+- **Cut:** `ae91d36` (from `e180d95`): `table/formats.rkt` becomes a registry (`register-table-format!` with owner
+  undo; `registered-formats` a function); `table/docling.rkt` registers Docling's format when required. The nine
+  Docling libraries leave F8's core list for Docling's map entry. F9 26 -> 24 (formats.rkt's two Docling requires).
+  `table/formats.rkt` keeps its requires of `table/markdown.rkt` and `table/delimited.rkt` (decisions §11: decided when
+  F8's final numbers are set).
+- **Move (generated, `a4e407e`):**
+  `racket tools/move-feature.rkt --priority 40 docling docling-document.rkt docling-edit.rkt docling-kinds.rkt docling-kv.rkt docling-open.rkt docling-page.rkt docling-picture.rkt docling-source-page.rkt docling-table.rkt docling-view.rkt lang-docling.rkt docling/check.rkt:model/check.rkt docling/floats.rkt:model/floats.rkt docling/format.rkt:model/format.rkt docling/json.rkt:model/json.rkt docling/markers.rkt:model/markers.rkt docling/model.rkt:model/model.rkt docling/structure.rkt:model/structure.rkt docling/sync.rkt:model/sync.rkt table/docling.rkt:model/table.rkt`
+  Exit 0: 20 files, paths rewritten in 50 files (`tools/docling-render.rkt` included), `app.rkt`'s line deleted,
+  old-path check clean. Looked at once: `model/table.rkt`'s `"model.rkt"` (the core table model) became
+  `"../../../table/model.rkt"`, not Docling's own `model/model.rkt`; `formats.rkt` likewise.
+  The tool's "fix by hand" list, left as is: `tools/move-formats.rkt` (wave 5's record of older moves, history) and
+  `migration-test`'s F9 classifier naming `table/docling.rkt` and `^docling/` (dead names now; the map still classes
+  them as Docling's).
+- **Hand commit:** `ext/docling/main.rkt` without `model/table.rkt`, so loading Docling does not pull in
+  `table/formats.rkt`, `delimited.rkt` and `markdown.rkt` at launch (whoever needs table formats requires it; today
+  only tests). `tools/layers.rkt`'s `pure-support` loses `docling/markers.rkt` and `docling/floats.rkt` (they class as
+  ext like their neighbours). Rule 6: `extension-api-test` loader only (its static require of `lang-docling.rkt`
+  dropped; the Docling outline test loads `docling` with `load-builtin-extensions! #:only` and unloads it).
+  `migration-test`: F1 94 -> 74, F3-requires 37 -> 36, F9 24 -> 23, F8-lines 22,112 -> 22,111 (`app.rkt`'s line).
+  `platform-lint-test`: no Docling entry.
+- **F5/F6:** pass with `docling` built in (migration-test, 12 passed). Rule 6: 0.
+- **For Closing:** a first require of `model/table.rkt` outside loading records no undo (its format stays
+  registered). The Docling view's split-view special cases in `frame.rkt` and `document-kind.rkt`'s names stay
+  (hardening items 1 and 4).
+- **Owed:** the full sweep and the bundle smoke ride train d (lead fp3). Live check: open a `.docling.json` in
+  `Rackmac.app`.

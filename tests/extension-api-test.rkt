@@ -12,7 +12,7 @@
          ;; VIEW-API-A's handler names: this test uses view.rkt's own (view pos) forms, required below
          (except-in "../rackmac/api.rkt" setting-set! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
-         (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
+         (only-in "../rackmac/eval.rkt" load-extension! extension-ref load-builtin-extensions!)
          "../rackmac/library/api.rkt"     ; the Library's door (the index, its folders, new-note!)
          (only-in racket/contract/combinator exn:fail:contract:blame?) ; a plain exn:fail:contract? would pass without the contracts
          (prefix-in raw: (only-in "../rackmac/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
@@ -27,7 +27,6 @@
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown notes in the engine
          (only-in "../rackmac/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
-         (only-in "../rackmac/ext/docling/lang-docling.rkt") ; and Docling's, for the outline of a Docling page
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
@@ -663,6 +662,8 @@ EOS
   (close! b))
 
 (test-case "buffer-outline of a Docling page: a text tab whose Language gives its outline, as the Outline lists it"
+  ;; Docling is an extension: loaded through the loader, as the app does (rule 6: no static require of ext/ here)
+  (define docling (load-builtin-extensions! #:only '("docling")))
   (define p (build-path dir "comments.docx.json"))
   (copy-file (build-path docling-fixtures "docx_comments.docx.json") p #t)
   (define b (open-file! p))
@@ -674,7 +675,8 @@ EOS
                 (for/list ([h (in-list (buffer-headings b))])
                   (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
                 "the Outline's reader (headings.rkt) and the query agree")
-  (close! b))
+  (close! b)
+  (for-each unload-extension! (reverse docling)))
 
 ;; ---- the Library index, read-only (G3; M1, M2, M6) ------------------------------------------------
 
