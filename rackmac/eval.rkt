@@ -97,7 +97,11 @@
             (with-handlers ([exn:fail? (lambda (e) #f)])
               (define r (parameterize ([current-namespace app-namespace]) (orig mp rel stx #f)))
               (and (embedded-name? r) (not (extension-module? (resolved-module-path-name r))) r))))
+     ;; An extension's own embedded module reached after load by dynamic-require or lazy-require (spell.rkt's spell-mac.rkt):
+     ;; raco exe declares it in the app's registry only, and the load's declare-from-app! walk saw no static require of it.
+     (define own-late (and load? (not from-app) (late-own-module mp rel stx orig)))
      (cond
+       [own-late (declare-from-app! (list 'quote (resolved-module-path-name own-late))) own-late]
        [from-app
         ;; A submodule the app lacks (the `reader` probe `#lang` makes) is left undeclared.
         (when (and load?
@@ -491,6 +495,15 @@
 
 ;; ext -> (namespace . the spec it was required by): where its own instance lives, for `extension-ref`.
 (define extension-modules (make-weak-hasheq))
+;; share-embedded-libraries' late load: mp resolved in the app, when it is an embedded module of a loaded extension's own
+;; folder, asked for from that extension's own namespace (rule 4), declared in the app and not yet here; else #f.
+(define (late-own-module mp rel stx orig)
+  (define r (with-handlers ([exn:fail? (lambda (e) #f)]) (parameterize ([current-namespace app-namespace]) (orig mp rel stx #f))))
+  (define n (and r (embedded-name? r) (resolved-module-path-name r)))
+  (define m (let ([o (and (symbol? n) (extension-module? n) (loaded-extension-named (extension-of (core-name n))))])
+              (and o (hash-ref extension-modules o #f))))
+  (and m (eq? (namespace-module-registry (car m)) (namespace-module-registry (current-namespace)))
+       (parameterize ([current-namespace app-namespace]) (module-declared? r #f)) (not (module-declared? r #f)) r))
 
 ;; The value `sym` an extension's entry module exports, from that extension's own instance (requiring its file
 ;; again from elsewhere would make a second instance). `which` is a loaded extension or its name ("matters",
