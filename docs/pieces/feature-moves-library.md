@@ -226,3 +226,72 @@ against its ratchet 140** (the two new core modules; F8-lines still passes, sinc
   - The `templates.rkt` freeze. Its three Library names are already at the door.
   - ENGINE-CUT commit 6, for `set-markdown-view!`.
   - `insert-date.rkt`, which the core `annotation-panel.rkt` shares; this belongs to the comments cut.
+
+## Templates' cut (Library 2, 2026-12-20, on `main` `7d299f6`)
+
+- **Lane sweep first, on the base:** 89 files, `racket tools/sweep.rkt --jobs 3` exit 0; `raco test tests/migration-test.rkt`
+  exit 0 (F1 81, F2 1, F3 37 and 7 launch calls, F7 0, rule 6 0, F8 146 modules / 24,833 lines). `~/.config/rackmac` unchanged.
+- **The three things it waited on are gone:** the freeze was lifted; ENGINE-CUT commit 6 replaced `set-markdown-view!` with
+  the core `set-buffer-note-view!`; and Comments' cut moved `annotation-panel.rkt` to `date-text.rkt`, so only `app.rkt` and
+  `templates.rkt` require `insert-date.rkt`.
+- **The cut:** `templates.rkt` requires `library/api.rkt` in place of `library/folders.rkt` and `library/new-note.rkt`. It uses
+  `selected-library-folder`, `confirm-add-folder-first?` and `sanitize-note-filename`, all contracted at the door.
+- **Checks, `raco test` exit codes:** `templates-test`, `vocab-test`, `command-prompt-lint-test`, `layer-lint-test`,
+  `api-contract-lint-test`, `platform-lint-test`, `migration-test` all 0; the ratchets do not move (Templates is still outside `ext/`).
+- **Next for Templates:** the move, `racket tools/move-feature.rkt --priority 50 templates templates.rkt insert-date.rkt`,
+  after the gate (the Loader session's items 3 and 4 on `main`).
+
+## Library's cut, part 2: the three enables onto `launch-enable` (4a)
+
+- `enable-recent-tracking!` (`library/recents.rkt`), `enable-library-watching!` (`library/watch.rkt`) and
+  `enable-library-index!` (`library/index.rkt`, called with no arguments) are added to `'launch-enable` at module level, and
+  `app.rkt`'s `main` no longer calls them. F3-launch-calls 7 → 4 (ratchet lowered). `enable-markdown-view-memory!` stays a
+  direct call: it is Markdown's to move.
+- **Order (lead's ruling):** `hook.rkt`'s `launch-order` runs a point's core functions first, in the order added, then each
+  extension's by rank. Until Library's move the three run at the start of `'launch-enable`, before Session and file
+  changes' (20), clipboard history's and Spelling's enables; after the move they run at Library's rank (30). Before, they ran
+  after every launch-enable function. None depends on another: they only add hooks, a watcher thread and the index's worker.
+- **Not in this cut: the start-screen skip (4b).** As a launch function it would run before Session's restore while
+  `start-screen.rkt` is still core, so a saved session would open on top of the most recent note. It moves in Library's move
+  hand commit, with its `launch-finished?` guard, `app.rkt`'s direct call and a recover → restore → skip test (lead's ruling).
+- **New test** `tests/lib-launch-test.rkt`: before `'launch-enable` nothing is tracked, watched or indexed; after it, an
+  opened file is a recent, the Library folder is watched and the index finishes its first pass. Checked that it fails
+  (exit 1, "an opened file is a recent") with recents' launch line removed.
+- **Checks, `raco test` exit 0:** `lib-launch`, `migration` (F3-launch-calls 4), `session-launch`, `ext-loader`,
+  `launch-extensions`, `launch-missing-folder`, `lib-start-screen`, `lib-index`, `lib-watch`. The full `launch-*`/`lib-*` sweep
+  follows under the lock.
+
+## Library's cut, part 3: registry joins with owner undo (4c)
+
+Every registration and hook in `rackmac/library/`, by when it is made (undo records only while an extension is current,
+`owner.rkt:20-24`; until the move every one is the core's, so this commit changes nothing a person sees):
+
+| When | Joins | Undo after the move |
+|---|---|---|
+| Module load | `register-note-source!` (index), `register-note-view-memory!` (recents), `register-link-opener!` and `'text-changed` (wiki-ui), `register-submenu!` (open-recent), `'after-save` (new-note), `register-sidebar!`, `register-start-screen!` | Each registry's own `register-undo!` (checked: all six call it); `add-hook!` records its own |
+| Launch functions (`'launch-enable`, 4a) | recents' three hooks; the watchers' two hooks, threads and exit flush; the index's three hooks, worker and exit flush | Hooks: `add-hook!`'s own. **New:** enabling the watchers records `disable-library-watching!`, enabling the index records `disable-library-index!`. Undos run before the custodian is shut down, so the index's worker stops between files instead of being killed (which can leave the database locked) |
+| When the frame builds the window | The sidebar builder's 14 hooks and each section's refresh hooks (`sidebar.rkt`); the start screen builder's two hooks | **New:** the frame runs builders with no extension current, so these record nothing. Each module keeps them in a list (`add-panel-hook!`, `add-view-hook!`) and registers, at load, one undo that removes them. The built panel stays in the window until the frame's slots can drop it (hardening item 3) |
+
+- **No join from a command** was found (the shared rule: callers join only while loading or from a launch function).
+- **Test:** `tests/lib-launch-test.rkt`'s third case enables the three with an extension record current (as
+  `run-launch-entry` will after the move), unloads it, and checks that the index is closed, every watcher stopped and
+  recents no longer tracks. Fails (exit 1, "unloading closed the index") without the index's undo. A launch point
+  runs each entry as its own extension, so until the move the test calls the enables directly.
+- **Owed at the move (F6):** the sidebar's and start screen's hook undos can only be tested once Library is an extension
+  (unload Library with the window built; no hook left that calls into its panel or view).
+- **Checks, `raco test` exit 0:** `lib-launch`, `lib-sidebar`, `lib-start-screen`, `lib-index`, `lib-watch`,
+  `frame-slots`, `ext-loader`, `layer-lint`, `migration`, `launch-missing-folder`.
+
+## Library's cut, part 4: the `[[` test (4d)
+
+- **What ENGINE-CUT owed:** since commit 6 no core module requires `library/wiki-ui.rkt` (Markdown asks the core's link
+  openers), so the app loads it only through the add-only line in `app.rkt`. `lib-wiki-test` requires `wiki-ui.rkt` itself,
+  so it could not notice that line going.
+- **New `tests/lib-wiki-app-test.rkt`:** requires `app.rkt` and never `wiki-ui.rkt`. It checks, through the core's
+  `link-opener-names`, that `'library-wiki` is registered; then (with `choose-wiki-completion` from `dynamic-require`, the
+  app's instance) a typed `[` after `[` offers the Library's notes and puts the choice between the brackets; and ⌘-click on
+  `[[Engagement letter]]` opens its note. With `app.rkt`'s line deleted the first case fails (exit 1); the other two then
+  pass only because `dynamic-require` loads the module, which is why the opener check comes first.
+- **At Library's move:** the line goes from `app.rkt`; the test then requires the built-ins (`tests/builtins.rkt`) in
+  place of `app.rkt` (rule 6: not both) and keeps its three cases: Library's `main.rkt` must load `wiki-ui.rkt`.
+- **Checks, `raco test` exit 0:** `lib-wiki-app`, `lib-wiki`, `note-view-registries`, `quick-open`, `migration`, `layer-lint`.

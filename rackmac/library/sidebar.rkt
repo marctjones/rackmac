@@ -355,11 +355,11 @@
       (set! h (hosted name p header lst '()))
       (set-hosted-hooks! h (for/list ([hook (in-list (view-refresh-on (panel-view p)))])
                              (define proc (lambda args (refresh-section! h)))
-                             (add-hook! hook proc)
+                             (add-panel-hook! hook proc)
                              (cons hook proc)))
       h)
     (define (drop-section! h)
-      (for ([n+p (in-list (hosted-hooks h))]) (remove-hook! (car n+p) (cdr n+p)))
+      (for ([n+p (in-list (hosted-hooks h))]) (remove-panel-hook! (car n+p) (cdr n+p)))
       ;; taken out of the column for good (a collapsed list is already out of it; never re-added)
       (send column change-children (lambda (cs) (remq* (list (hosted-header h) (hosted-list h)) cs))))
 
@@ -665,28 +665,42 @@
 
 ;; ---- wiring -------------------------------------------------------------------------------
 
+;; The frame runs the builder below when it builds the window, with no extension current, so the hooks it (and a
+;; section) adds record no undo of their own. They are kept here, and an undo registered while the Library loads
+;; removes them, so unloading the Library leaves no hook calling into its panel (fast path: registrations take owner
+;; undo). The built panel itself stays in the window until the frame's slots learn to drop it (hardening item 3).
+(define panel-hooks '())   ; (cons hook-name proc), newest first
+(define (add-panel-hook! name proc #:priority [priority 0])
+  (add-hook! name proc #:priority priority)
+  (set! panel-hooks (cons (cons name proc) panel-hooks)))
+(define (remove-panel-hook! name proc)
+  (remove-hook! name proc)
+  (set! panel-hooks (filter (lambda (n+p) (not (eq? (cdr n+p) proc))) panel-hooks)))
+(register-undo! 'sidebar-hooks
+                (lambda () (for ([n+p (in-list panel-hooks)]) (remove-hook! (car n+p) (cdr n+p))) (set! panel-hooks '())))
+
 (register-sidebar!
  (lambda (parent)
    (define panel (new sidebar-panel% [parent parent]))
-   (add-hook! 'window-activated (lambda () (send panel refresh-all!)))
-   (add-hook! 'library-changed (lambda () (send panel refresh-all!)))
+   (add-panel-hook! 'window-activated (lambda () (send panel refresh-all!)))
+   (add-panel-hook! 'library-changed (lambda () (send panel refresh-all!)))
    ;; below recents.rkt's own after-save (priority 0), so Recent already has the save
-   (add-hook! 'after-save (lambda (b) (send panel refresh-all!)) #:priority -5)
-   (add-hook! 'buffers-changed (lambda () (send panel refresh-modified!)))
-   (add-hook! 'buffer-modified-changed (lambda (b) (send panel refresh-modified!)))
-   (add-hook! 'current-buffer-changed (lambda (b) (send panel follow-current!)))
+   (add-panel-hook! 'after-save (lambda (b) (send panel refresh-all!)) #:priority -5)
+   (add-panel-hook! 'buffers-changed (lambda () (send panel refresh-modified!)))
+   (add-panel-hook! 'buffer-modified-changed (lambda (b) (send panel refresh-modified!)))
+   (add-panel-hook! 'current-buffer-changed (lambda (b) (send panel follow-current!)))
    ;; The Outline (#298): rebuilds after every restyle -- the whole document (open, Language
    ;; change) or just the edited region (md-restyle-region) -- and when the current document
    ;; changes; its selection follows the caret on every move.
    ;; 'headings-changed relays each Language's own headings hook (rackmac/headings.rkt).
-   (add-hook! 'headings-changed (lambda (b) (when (eq? b (current-buffer)) (send panel refresh-outline!))))
-   (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-outline!)))
-   (add-hook! 'current-buffer-changed (lambda (b) (send panel refresh-linked!)))
-   (add-hook! 'library-index-changed (lambda (paths) (send panel refresh-linked!)))   ; #305; sections have their own #:refresh-on
-   (add-hook! 'panels-changed (lambda () (send panel sync-sections!)))                ; G2: sections come and go with panels
-   (add-hook! 'status-changed (lambda () (send panel follow-caret!)))
-   (add-hook! 'setting-changed (lambda (name)
+   (add-panel-hook! 'headings-changed (lambda (b) (when (eq? b (current-buffer)) (send panel refresh-outline!))))
+   (add-panel-hook! 'current-buffer-changed (lambda (b) (send panel refresh-outline!)))
+   (add-panel-hook! 'current-buffer-changed (lambda (b) (send panel refresh-linked!)))
+   (add-panel-hook! 'library-index-changed (lambda (paths) (send panel refresh-linked!)))   ; #305; sections have their own #:refresh-on
+   (add-panel-hook! 'panels-changed (lambda () (send panel sync-sections!)))                ; G2: sections come and go with panels
+   (add-panel-hook! 'status-changed (lambda () (send panel follow-caret!)))
+   (add-panel-hook! 'setting-changed (lambda (name)
                                  (when (memq name '(library-folders library-show-all-files))
                                    (send panel refresh-all!))))
-   (add-hook! 'theme-changed (lambda () (send panel refresh-colors!)))
+   (add-panel-hook! 'theme-changed (lambda () (send panel refresh-colors!)))
    (values panel (setting-ref 'show-library))))

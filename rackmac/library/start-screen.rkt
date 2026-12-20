@@ -6,7 +6,8 @@
 ;; which decides *when* to show it; this module only builds it and supplies its commands.
 (require racket/class racket/gui/base racket/list racket/file racket/path
          "folders.rkt" "recents.rkt" "open-recent.rkt" "../command.rkt" "../editor.rkt" "../frame.rkt"
-         "../hook.rkt" "../settings.rkt" "../platform.rkt" "../input.rkt" "../ui/start-screen.rkt")
+         "../hook.rkt" "../settings.rkt" "../platform.rkt" "../input.rkt" "../ui/start-screen.rkt"
+         (only-in "../owner.rkt" register-undo!))
 
 (provide maybe-skip-start-screen! start-screen-subtitle)
 
@@ -135,9 +136,18 @@ TEXT
     (define/public (focus-default!) (focus-first!))
     (define/public (refresh-recent!) (refresh))))
 
+;; The frame runs the builder when it builds the window, with no extension current, so its two hooks record no undo
+;; of their own: an undo registered while the Library loads removes them (as library/sidebar.rkt's panel hooks).
+(define view-hooks '())   ; (cons hook-name proc)
+(define (add-view-hook! name proc)
+  (add-hook! name proc)
+  (set! view-hooks (cons (cons name proc) view-hooks)))
+(register-undo! 'start-screen-hooks
+                (lambda () (for ([n+p (in-list view-hooks)]) (remove-hook! (car n+p) (cdr n+p))) (set! view-hooks '())))
+
 (register-start-screen!
  (lambda (parent)
    (define view (new start-screen% [parent parent]))
-   (add-hook! 'buffers-changed (lambda () (send view refresh-recent!)))
-   (add-hook! 'theme-changed (lambda () (send view refresh-colors!)))
+   (add-view-hook! 'buffers-changed (lambda () (send view refresh-recent!)))
+   (add-view-hook! 'theme-changed (lambda () (send view refresh-colors!)))
    view))
