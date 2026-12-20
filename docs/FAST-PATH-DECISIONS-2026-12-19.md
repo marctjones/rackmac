@@ -287,3 +287,14 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   fails on a name added or gone; `racket tools/door-names.rkt write` records a change made on purpose.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.
+- **Windows, first full sweep (2026-12-20).** The smoke passes with every built-in and with none. The sweep failed 84 of
+  271 files, then 75 once the checkout kept LF line ends. Fixed since: crash recovery could not make its folder (Windows
+  refuses the 0700 and 0600 modes, so no backup was ever written), and a dropped file's Markdown link used `\`. What is
+  left, by cause, for 12b and for the Windows known-failures list that lets the job gate:
+  - tests and tools that compare paths with `/` (layer-lint, module-map, migration, seam, platform-lint, docs-paths,
+    move-feature, show-definition, definition-site, command-wrap, lib-index's fixtures);
+  - the Mac's key rules and faked Command keys, as on Linux; the Word view (macOS-only), as on Linux; text measured
+    with macOS fonts (the text-engine pins, typography, pdf-export's page count);
+  - to look into as possible product bugs: Library search and saved searches find nothing (lib-search,
+    saved-searches, lib-linked-tags), a loaded extension's file cannot be deleted (ext-loader: an open port?), a
+    rename reported as a delete (change-banner), and the Scribble and Pollen builds.
