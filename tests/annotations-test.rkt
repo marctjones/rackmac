@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/list racket/string
          "../rackmac/annotations.rkt" "../rackmac/document.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
-         "../rackmac/ext/templates/insert-date.rkt"
+         "../rackmac/date-text.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          "engine-test-language.rkt")

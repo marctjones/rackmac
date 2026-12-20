@@ -53,7 +53,7 @@
     ;; stays: the empty list says "No templates yet…" (the same empty-state option); the title it asks next
     ;; defaults to the chosen template's name, which a spec cannot see (needs an #:initial that reads an earlier
     ;; answer); and create-note-from-template! asks it, also for File > New from Template
-    ("rackmac/templates.rkt" new-from-template)))
+    ("rackmac/ext/templates/templates.rkt" new-from-template)))
 
 ;; ---- the walker -----------------------------------------------------------------------------------
 

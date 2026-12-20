@@ -316,3 +316,18 @@ Every registration and hook in `rackmac/library/`, by when it is made (undo reco
   `~/.config/rackmac` unchanged.
 - **Live check:** set custom keywords; unload the Library (they fall back to TODO/WAITING/DONE); reload it (they follow
   the setting again).
+
+## Templates' move (Library 2, 2026-12-20, on `main` `305ea44`)
+
+- **Move (generated), `6d2269c`:** `racket tools/move-feature.rkt --priority 50 templates templates.rkt insert-date.rkt`.
+  It moved 2 files, rewrote 9 files and deleted `app.rkt`'s 2 requires. It wrote `ext/templates/main.rkt` with load-order 50.
+  The old-path check was clean. Two path strings named relative to the root were left to fix by hand.
+- **Hand commit after it:**
+  - `command-prompt-lint-test` and `note-view-registries-test`: `"rackmac/templates.rkt"` → `"rackmac/ext/templates/templates.rkt"`.
+  - `annotations-test` and `docling-comments-edit-test` require core `date-text.rkt`, where `current-clock` and
+    `date-string` live, not the extension. `text-engine-features-test` keeps `ext/templates/insert-date.rkt`
+    because it runs the `insert-date` command.
+  - Ratchets: F1 84 → 82, F3-requires 37 → 35, F8-lines 24,691 → 24,689 (`app.rkt`'s two requires). Rule 6 0, F7 0,
+    and F5/F6 pass with `templates` as a built-in. The extension map's row stays, as Export's did.
+- **Live check:** New from Template, Edit Templates and Insert Date work as before. With `RACKMAC_BUILTINS=-templates`
+  they are gone and nothing else is.
