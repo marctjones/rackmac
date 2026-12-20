@@ -3,6 +3,7 @@
 ;; "A native app, not Emacs."; docs/REPLAN.md §8 "default-no-emacs"). No Emacs preset ships
 ;; (dropped 2026-10-10); this file makes sure nothing in the default registry leaks Emacs names.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list racket/string racket/file racket/runtime-path racket/port
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/mode.rkt")
 

@@ -4,6 +4,7 @@
 ;;   - text-engine/link-openers.rkt: the openers md-links-open.rkt asks first (the Library's wiki opener joins);
 ;;   - text-engine/note-view.rkt: set-buffer-note-view! (a setter per mode), "view for this path" (the Library's
 ;;     recents answers), and the 'note-view-changed hook.
+(require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/list racket/path racket/runtime-path
          "../rackmac/owner.rkt"
          "../rackmac/text-engine/link-openers.rkt"

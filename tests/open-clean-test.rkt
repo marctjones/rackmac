@@ -2,6 +2,7 @@
 ;; A note that was only opened, never edited, is not "modified" (no • on its tab, no Save prompt
 ;; on quit), whatever restyling, spell checking or autosave did to it while it opened.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list
          "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt")
 

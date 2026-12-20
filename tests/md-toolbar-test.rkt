@@ -4,6 +4,7 @@
 ;; PDF) and the Formatted/Source toggle, shown only for Markdown (the same #:mode scoping that already shows Run only for
 ;; Racket) and dimming from #:when. Driven through the real (hidden) window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt" (only-in "../rackmac/ui/controls/main.rkt" toolbar-button-control%)

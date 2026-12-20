@@ -12,6 +12,7 @@
 ;; kinds. And a golden per kind: the titles on the bar and the dimmed items of the always-present
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require "engine-test-language.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
