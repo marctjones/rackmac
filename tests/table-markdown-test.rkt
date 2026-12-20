@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/list racket/gui/base
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/ext/markdown/md-tables.rkt"
-         "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt" "../rackmac/table/markdown.rkt"
+         "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt" "../rackmac/ext/markdown/pipe-table.rkt"
          (only-in "../rackmac/ext/markdown/md-table-model.rkt" sort-by-column insert-row-below delete-column insert-column-right
                   delete-row column-ascending?)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring

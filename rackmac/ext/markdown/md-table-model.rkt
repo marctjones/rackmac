@@ -22,7 +22,7 @@
 (require racket/list "../../../rackmac-markdown/main.rkt"
          (only-in "../../table/ops.rkt" apply-op! op:insert-rows op:delete-rows op:insert-columns op:delete-columns
                   op:sort-rows natural-compare)
-         "../../table/markdown.rkt")
+         "pipe-table.rkt")
 (provide (struct-out table-at) table-at-caret
          extract-header extract-rows render-table   ; render-table now lives in table/markdown.rkt
          tab-target row-blank? list-insert blank-row

@@ -11,7 +11,7 @@
 ;; Writing is canonical (every column padded to its widest cell, `render-table`, which md-table-model.rkt
 ;; used to hold and re-exports), except for a table read from text and not changed since: that is written as
 ;; the text it was read from, so opening and saving a note never reflows a table nobody touched.
-(require racket/list racket/string "model.rkt")
+(require racket/list racket/string "../../table/model.rkt")
 (provide render-table
          markdown-table markdown-table-parts read-markdown-table write-markdown-table
          decode-markdown-cell encode-markdown-cell)
