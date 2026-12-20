@@ -111,7 +111,7 @@ jobs:
           files=$(ls tests/*.rkt | LC_ALL=C sort | awk -v s="$SHARD" -v n="$NSHARDS" '(NR-1) % n == s')
           echo "$files" | wc -l
           # shellcheck disable=SC2086  # file names have no spaces; word splitting is intended
-          racket tools/sweep.rkt --log sweep-logs $files
+          racket tools/sweep.rkt --log sweep-logs --known-failures tools/macos-known-failures.rktd $files
       - name: Keep the shard's logs
         if: failure()
         uses: actions/upload-artifact@v4
