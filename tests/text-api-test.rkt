@@ -5,7 +5,8 @@
 ;;     and the APP's state passes the extension's predicates (one instance).
 ;;  3. The contracts at the door refuse wrong arguments; the layer table calls it public; no clash with rackmac/api.
 ;;  4. `rackmac-text/` is refused from an extension, naming the door.
-;;  5. (part 2) the view a state is shown in: see the end of the file.
+;;  5. (part 2) the view a state is shown in: tests/text-api-view-test.rkt (split at Markdown's move: it requires
+;;     Markdown's modules, and this file loads the built-ins through the loader; rule 6).
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -13,16 +14,10 @@
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
-         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of)
          (prefix-in t: "../rackmac/text-api.rkt")
          (only-in "../tools/api-backlog.rkt" uses-of use-nominal use-name feature-modules)
-         (only-in "../tools/layers.rkt" public-module?)
-         (only-in "../rackmac/ext/markdown/md-view.rkt" markdown-view) (only-in "../rackmac/ext/markdown/md-view-commands.rkt")
-         (only-in "../rackmac/buffer-api.rkt" call-with-edit-group)
-         (only-in "../rackmac/text-engine/engine-extensions.rkt" engine-extensions)
-         (only-in "../rackmac/text-engine/note-view.rkt" note-view-transaction)
-         (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-view))
+         (only-in "../tools/layers.rkt" public-module?))
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
@@ -193,55 +188,6 @@
     (check-equal? (library-of (sym "rackmac-text/rope")) "rackmac-text")
     (check-false (library-of (sym "rackmac/text-api")))))
 
-;; ---- 5. part 2: the view a state is shown in ---------------------------------------------------------------------
-(test-case "the view is a core state field set by the transaction alone; no character, no undo step"
-  (define s0 (t:make-editor-state "# Title\n" #:extensions (engine-extensions 'markdown #:with '(plain-text))))
-  (check-eq? (t:state-note-view s0) 'formatted)
-  (check-false (t:state-source-view? s0))
-  (define s1 (t:apply-transaction s0 (note-view-transaction s0 'source)))
-  (check-eq? (t:state-note-view s1) 'source)
-  (check-true (t:state-source-view? s1))
-  (check-equal? (t:text->string (t:editor-state-text s1)) "# Title\n")
-  (check-false (t:history-can-undo? (t:state-history s1)) "switching is not an undo step")
-  (define s2 (t:apply-transaction s1 (t:make-transaction s1 #:changes (list (list 0 0 "x")))))
-  (check-eq? (t:state-note-view s2) 'source "an edit keeps the view")
-  (check-eq? (t:state-note-view (t:apply-transaction s2 (note-view-transaction s2 'formatted))) 'formatted)
-  (check-exn exn:fail:contract? (lambda () (note-view-transaction s0 'both)))
-  (define plain (t:make-editor-state "abc"))
-  (check-false (t:state-note-view plain) "a state without the field")
-  (check-false (t:state-source-view? plain))
-  (check-exn exn:fail:contract? (lambda () (t:state-note-view "no state"))))
-
-(test-case "a tab's view: buffer-note-view, markdown-view and the engine's own view agree, and a refused switch leaves them"
-  (define b (new-buffer! "view.md" #:mode 'markdown-mode))
-  (insert-text "# Title\n\nSome **bold** words.\n" b)
-  (set-current-buffer! b)
-  (define d (send b local-ref 'document #f))
-  (check-eq? (t:buffer-note-view b) 'formatted)
-  (check-eq? (markdown-view b) 'formatted)
-  (check-eq? ((loaded-ref 'buffer-note-view) b) 'formatted "the extension's own read")
-  (run-command 'toggle-markdown-view)
-  (check-eq? (t:buffer-note-view b) 'source)
-  (check-eq? (markdown-view b) 'source "markdown-view answers from the core field")
-  (check-eq? (engine-markdown-view d) 'source "and Markdown's own copy follows the same effect")
-  (check-true (t:state-source-view? (send d get-state)))
-  ;; the tab's own record no longer decides: put it out of step, the state wins
-  (send b local-set! 'markdown-view 'formatted)
-  (check-eq? (markdown-view b) 'source)
-  (call-with-edit-group (lambda () (run-command 'toggle-markdown-view)) b)
-  (check-eq? (t:buffer-note-view b) 'source "a switch inside an edit group is refused")
-  (run-command 'toggle-markdown-view)
-  (check-eq? (t:buffer-note-view b) 'formatted)
-  (check-eq? (markdown-view b) 'formatted)
-  (kill-buffer! b))
-
-(test-case "a tab with no engine document, and a value that is not a tab, have no view"
-  (check-false (t:buffer-note-view 'not-a-tab))
-  (check-false (t:buffer-note-view #f))
-  (define b (new-buffer! "plain.txt"))
-  (check-false (t:buffer-note-view b))
-  (kill-buffer! b))
-
 (test-case "one module requires rackmac/api, rackmac/ext/markdown/api and rackmac/text-api: no name is in two of them"
   ;; the Markdown inline-text predicate is `md-text?` so that `text?` is the immutable text's alone
   ;; (rackmac/services-api joins this check in the train that merges it)
@@ -250,5 +196,5 @@
    (lambda ()
      (parameterize ([current-namespace (make-base-namespace)])
        (expand `(module clash-check3 racket/base
-                  (require (file ,(path-of "rackmac" "api.rkt")) (file ,(path-of "rackmac" "markdown-api.rkt"))
+                  (require (file ,(path-of "rackmac" "api.rkt")) (file ,(path-of "rackmac" "ext" "markdown" "api.rkt"))
                            (file ,(path-of "rackmac" "text-api.rkt")))))))))

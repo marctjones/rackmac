@@ -28,15 +28,8 @@
 ;;          md-engine-edit, the Formatted view's editing: no wave 7 row names it; HM2 put it here).
 ;;   NONE   no piece of the plan removes it (a gap in the plan: the lead decides).
 (define allowed
-  '(;; --- file-format code in text-engine/ ---------------------------------------------------------
-    ("rackmac/text-engine/md-engine-edit.rkt"   placement MD-3)   ; HM2: the Formatted view's editing, beside its styles
-    ("rackmac/text-engine/md-engine-folds.rkt"  placement MD-3)
-    ("rackmac/text-engine/md-engine-inline.rkt" placement MD-1)
-    ("rackmac/text-engine/md-engine-styles.rkt" placement MD-3)
-    ("rackmac/text-engine/md-engine-view.rkt"   placement MD-3)
-    ;; --- format code in text-engine/ requires other formats (gone when it moves) -------------------
+  '(;; --- format code in text-engine/ requires other formats (gone when it moves) -------------------
     ("rackmac/text-engine/role-styles.rkt"      "rackmac/doc-style.rkt"                  MD-3)   ; STYLE-WORDS: the fold moved, and its need of the heading sizes with it
-    ("rackmac/text-engine/md-engine-styles.rkt" "rackmac/md-heading-state.rkt"           MD-3)
     ))
 
 

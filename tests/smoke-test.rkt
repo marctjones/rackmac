@@ -8,9 +8,8 @@
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)
-         "../rackmac/commands.rkt"
-         ;; Markdown's Language registers the smoke's "markdown" check (app.rkt requires it in the app)
-         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))
+         "../rackmac/commands.rkt")
+;; Markdown's Language registers the smoke's "markdown" check when the loader loads Markdown (below), as in the app
 
 (define-runtime-path root "..")
 ;; Export's pandoc.rkt is a built-in in a namespace of its own (fast path rule 6: this file calls the loader, so it

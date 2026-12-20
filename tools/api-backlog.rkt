@@ -2,7 +2,7 @@
 ;; The API backlog, found by a tool and not by guess (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4, BACKLOG).
 ;;
 ;; Its rows are the extension map (tools/extension-map.rkt, below); private still means the old doors (api.rkt, the
-;; three *-api.rkt, lang/*: `door-module?`), though rule 1 made every core module public (layers.rkt `public-module?`).
+;; two *-api.rkt, lang/*: `door-module?`), though rule 1 made every core module public (layers.rkt `public-module?`).
 ;; A built-in feature that is not under `ext/` is held to no such rule: it requires whatever core module it
 ;; likes. This tool says WHAT it takes. For every feature module (the map moves it; see `r1-module?`),
 ;; it lists each identifier that the module
@@ -50,7 +50,7 @@
 ;; rows were R1's name patterns, md-*, docling-*, docx-*, lang-*, and the layer table's file formats: R1 = 51 and the
 ;; wider R1w = 129, which counted the root Language, the document protocol and libraries that stay.)
 (define (door-module? rel)
-  (or (and (member rel '("rackmac/api.rkt" "rackmac/markdown-api.rkt" "rackmac/services-api.rkt" "rackmac/text-api.rkt")) #t)
+  (or (and (member rel '("rackmac/api.rkt" "rackmac/services-api.rkt" "rackmac/text-api.rkt")) #t)
       (regexp-match? #rx"^rackmac/lang/" rel)))
 (define (r1-module? rel)
   (define m (regexp-match #rx"^rackmac/(.*)$" rel))

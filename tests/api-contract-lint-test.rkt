@@ -178,7 +178,7 @@
   (for ([e (in-list own-bare-found)])
     (check-true (non-empty-string? (hash-ref reason-of (export-name e))) (symbol->string (export-name e)))))
 
-;; ==== the public library modules: rackmac/markdown-api (MD-LIB; docs/MARKDOWN-API-DESIGN.md §4) =========
+;; ==== the public library modules: rackmac/ext/markdown/api (MD-LIB; docs/MARKDOWN-API-DESIGN.md §4) =====
 ;; A second target, sorted by the same compiled-module method, with a RULE and no name list. Every export of
 ;; the module must be (a) a function under a contract (`contract-out`, here or in the library it re-exports,
 ;; which is not wrapped twice), (b) a macro, (c) a struct accessor or predicate, checked on the VALUE with
@@ -207,7 +207,7 @@
           'current-extension "a parameter (the extension being loaded), not a function"
           'large-file-threshold "a parameter (the syntax-coloring cutoff), not a function"
           'time-annotation "an annotation type (a value a transaction is tagged with), not a function"
-          ;; rackmac/markdown-api (STYLE-WORDS): the fold's empty effects, a struct instance
+          ;; rackmac/ext/markdown/api (STYLE-WORDS): the fold's empty effects, a struct instance
           'plain-fx "a value (the style effects of no role), not a function; listed by name because its module needs doc-style.rkt (racket/gui), which this lint cannot instantiate"
           'fx? "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
           'fx-size "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
@@ -255,7 +255,7 @@
   (test-case (format "every export of ~a is under a contract, a macro, a struct accessor or predicate, or a named value"
                      (path->string (find-relative-path rackmac-dir file)))
     (check-equal? problems '()))
-  (when (regexp-match? #rx"markdown-api" (path->string file))
+  (when (regexp-match? #rx"ext/markdown/api[.]rkt$" (path->string file))
    (test-case (format "~a: the sorting works (canaries)" (path->string (find-relative-path rackmac-dir file)))
     (define (kind n) (let ([e (for/first ([e (in-list es)] #:when (eq? (export-name e) n)) e)]) (and e (export-kind e))))
     (check-eq? (kind 'parse-document) 'contracted "a library function under contract-out, re-exported as it is")

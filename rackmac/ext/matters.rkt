@@ -5,13 +5,13 @@
 ;; note's YAML front matter. This extension lists the matters and the notes under each in a
 ;; panel, starts a new note for a matter, and sets the matter of the open note.
 ;;
-;; Written the way an outside author would write it: it requires rackmac/api, rackmac/markdown-api (the front
+;; Written the way an outside author would write it: it requires rackmac/api, rackmac/ext/markdown/api (the front
 ;; matter), the Library's door rackmac/ext/library/api (its folders; fast path rule 4) and Racket's own libraries
 ;; and nothing else (tests/matters-test.rkt checks the imports). Where the API could not do what was needed, the workaround is
 ;; marked "API gap M<n>" and recorded in docs/PLATFORM-DESIGN.md, "Findings from Matters".
 (require racket/list racket/string racket/file racket/path
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
-         "markdown/api.rkt"                ; ... and (require rackmac/markdown-api)
+         "markdown/api.rkt"                   ; ... and (require rackmac/ext/markdown/api)
          (only-in "library/api.rkt" library-folder-paths))   ; ... and (require rackmac/ext/library/api)
 
 (provide matter-field
@@ -33,7 +33,7 @@
 
 (define (matter-field) (setting-ref 'matters-field))
 
-;; ---- reading front matter (API gap M2, closed: rackmac/markdown-api) ----------------------------------
+;; ---- reading front matter (API gap M2, closed: rackmac/ext/markdown/api) -----------------------------
 
 (define (lines-of text) (regexp-split #rx"\r?\n" text))
 

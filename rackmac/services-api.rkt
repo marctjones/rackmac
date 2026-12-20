@@ -21,7 +21,7 @@
 ;;  * extension handles (owner.rkt): `make-extension`, `unload-extension!`, `current-extension`, `register-undo!`,
 ;;    `extension?`, `extension-name`
 ;;
-;; NOT here: `edit`, `apply-edits`, `map-position` (rackmac/markdown-api already exports them: a module requiring both
+;; NOT here: `edit`, `apply-edits`, `map-position` (rackmac/ext/markdown/api already exports them: a module requiring both
 ;; would clash); `current-buffer` and the rest of what rackmac/api exports. Left out on purpose, the shell's setters:
 ;; `error-reporter` (the app's one reporter), `add-hook!`, `register-mode!`/`define-mode`, and owner.rkt's
 ;; `declare-extension!` and the `extension` constructor (an extension makes its record through `make-extension`).

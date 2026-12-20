@@ -33,7 +33,7 @@
    "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
    "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
    "rackmac/ext/export/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
-   "rackmac/md-links-open.rkt"     "/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."
+   "rackmac/ext/markdown/md-links-open.rkt""/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."
    "rackmac/ext/export/office.rkt"            "/usr/bin/open -R to reveal an export in Finder; only under (mac?), else nothing is revealed."
    "rackmac/recovery.rkt"          "/bin/kill or /usr/bin/kill, whichever exists, to check a backup's process is gone; POSIX (macOS and Linux). Windows: platform:windows."
    "rackmac/ext/library/sidebar.rkt"   "osascript to reveal a folder in Finder; only under (mac?) and when osascript is found."

@@ -133,8 +133,8 @@
 
 (test-case "with-builtin-extensions loads through the real loader and unloads after"
   (clean!) (unload-all-extensions!)
-  (with-builtin-extensions '(library matters)             ; Matters requires Library's api.rkt (rule 4)
-    (check-equal? (map extension-name (loaded-extensions)) '("library" "matters"))
+  (with-builtin-extensions '(library markdown matters)    ; Matters requires Library's and Markdown's api.rkt (rule 4)
+    (check-equal? (map extension-name (loaded-extensions)) '("library" "markdown" "matters"))
     (check-not-false (find-command 'show-matters))
     (check-equal? ((extension-ref (quote matters) (quote matter-field))) "matter"
                   "extension-ref reaches the loaded instance's exports"))

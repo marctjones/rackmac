@@ -2,14 +2,14 @@
 ;; Markdown's public library (MD-LIB, docs/MARKDOWN-API-DESIGN.md; PLAN-2026-12-18-BEYOND-EMACS.md §4, wave 7):
 ;; the one door an extension uses to read and edit a Markdown note. Require it beside rackmac/api:
 ;;
-;;   (require rackmac/api rackmac/markdown-api)
+;;   (require rackmac/api rackmac/ext/markdown/api)
 ;;
 ;; It holds the parsed note (the node vocabulary, `parse-document`, `block-at`, `style-runs`), the list and
 ;; format edits, heading keywords, links and front matter. It is a library, not a feature: the code stays in
-;; rackmac-markdown/ and in md-doc.rkt, md-links.rkt and md-heading-state.rkt, and this module only RE-EXPORTS.
-;; Nothing is defined here but two wrappers (`edit`, `run`) that give a constructor a contract. eval.rkt lists
-;; it as public and attaches the app's own instance to every extension (one instance of the door), and it refuses an
-;; extension that requires rackmac-markdown/ directly: the contracted door stays the only way in.
+;; rackmac-markdown/ and in md-doc.rkt and md-heading-state.rkt beside it, and this module only RE-EXPORTS.
+;; Nothing is defined here but two wrappers (`edit`, `run`) that give a constructor a contract. Since Markdown's move
+;; it is the Markdown extension's api.rkt (fast path rule 4): another extension that requires it gets the loaded
+;; Markdown's instance, and ext/markdown/main.rkt does not require it (an extension that wants it says so).
 ;;
 ;; Every export is exactly one of:
 ;;  * a function under a contract (`contract-out` here, or already so in rackmac-markdown/main.rkt and re-exported

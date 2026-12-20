@@ -1,5 +1,7 @@
 # Markdown's public library: `rackmac/markdown-api.rkt` (MD-LIB; design note, 2026-12-19)
 
+_Since Markdown's move (fast path, 2026-12-20) the module is `rackmac/ext/markdown/api.rkt`, the Markdown extension's door (rule 4), and `md-outline`, `md-table-model`, `md-doc` and `md-heading-state` moved with it into `rackmac/ext/markdown/`. eval.rkt no longer pre-attaches it, and `rackmac-markdown/` is no longer refused (rule 1). The note below is the design as written then._
+
 _Piece MD-LIB of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§4, wave 7). Cut from `main` at `da839df`. This note is the
 design the lead answers before any code is written. Numbers are from `racket tools/api-backlog.rkt --modules` run on
 this worktree today (R1 = 53; 75 identifiers through `markdown-lib.rkt`, 49 through `rackmac-markdown/main.rkt` by

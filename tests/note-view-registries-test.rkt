@@ -23,15 +23,15 @@
   (map relative-to-root (hash-keys seen)))
 
 (test-case "Markdown's view and link modules require nothing of the Library"
-  (for ([m (in-list '("rackmac/md-view.rkt" "rackmac/md-links-open.rkt" "rackmac/md-view-commands.rkt"))])
-    (define lib (filter (lambda (f) (regexp-match? #rx"^rackmac/library/" f)) (closure m)))
+  (for ([m (in-list '("rackmac/ext/markdown/md-view.rkt" "rackmac/ext/markdown/md-links-open.rkt" "rackmac/ext/markdown/md-view-commands.rkt"))])
+    (define lib (filter (lambda (f) (regexp-match? #rx"^rackmac/(ext/)?library/" f)) (closure m)))
     (check-equal? lib '() (format "~a reaches ~a" m lib))))
 
 (test-case "Templates and the status bar's defaults require no Markdown view module"
   (for ([m (in-list '("rackmac/ext/templates/templates.rkt" "rackmac/status-defaults.rkt"))])
     (define reqs (map relative-to-root (filter checkout-file? (module-requires (build-path root m)))))
-    (check-false (member "rackmac/md-view.rkt" reqs) m)
-    (check-false (member "rackmac/md-view-commands.rkt" reqs) m)))
+    (check-false (member "rackmac/ext/markdown/md-view.rkt" reqs) m)
+    (check-false (member "rackmac/ext/markdown/md-view-commands.rkt" reqs) m)))
 
 ;; ---- link openers ----------------------------------------------------------------------------------------
 (test-case "openers are asked by priority; none answering leaves the link to md-links-open.rkt"

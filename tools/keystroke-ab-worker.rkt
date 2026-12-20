@@ -63,7 +63,7 @@
             (tree-ref "rackmac/text-engine/view.rkt" 'text-view%)
             (tree-ref "rackmac/text-engine/document.rkt" 'make-engine-state)
             (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'structure-provider-transaction))
-            (and (eq? mode 'formatted) (tree-ref* '("rackmac/md-structure.rkt" "rackmac/text-engine/structure.rkt")   ; Markdown out of the core
+            (and (eq? mode 'formatted) (tree-ref* '("rackmac/ext/markdown/md-structure.rkt" "rackmac/md-structure.rkt" "rackmac/text-engine/structure.rkt")   ; Markdown out of the core
                                                       'markdown-structure-provider))))
   (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
   ;; Find's matches and the misspellings are fields of every note's state in the app; since ENGINE-CUT the engine no
@@ -76,9 +76,10 @@
     (printf "loaded ~a\n" m)
     (dynamic-require (build-path tree m) #f))
   (when (eq? mode 'formatted)   ; these register Markdown's engine extensions (as the app's requires do)
-    (for ([m '("rackmac/lang-markdown-engine.rkt" "rackmac/text-engine/md-engine-folds.rkt"
-               "rackmac/text-engine/md-engine-styles.rkt")])
-      (dynamic-require (build-path tree m) #f)))
+    (for ([rels '(("rackmac/ext/markdown/lang-markdown-engine.rkt" "rackmac/lang-markdown-engine.rkt")
+                  ("rackmac/ext/markdown/md-engine-folds.rkt" "rackmac/text-engine/md-engine-folds.rkt")
+                  ("rackmac/ext/markdown/md-engine-styles.rkt" "rackmac/text-engine/md-engine-styles.rkt"))])
+      (dynamic-require (build-path tree (tree-module rels)) #f)))
   (define state
     (if (eq? mode 'formatted)
         (let ([s0 (make-engine-state text #:kind 'markdown)]) (apply-transaction s0 (sp-tr s0 md-provider)))

@@ -220,7 +220,7 @@
 
 (define (remote? dest) (regexp-match? #px"^(?i:[a-z][a-z0-9+.-]*):" dest))
 ;; The file a destination names, or #f: a relative path against the note's folder, percent-escapes
-;; decoded and a #fragment dropped (md-links.rkt's resolve-link reads paths the same way).
+;; decoded and a #fragment dropped (rackmac-markdown/links.rkt's resolve-link reads paths the same way).
 (define (resolve spec ctx)
   (define dest (cadr spec))
   (define dir (hash-ref ctx 'resource-dir #f))
@@ -275,7 +275,7 @@
 
 ;; ---- links -------------------------------------------------------------------------------------------
 
-;; The target of the link at pos in state s, as written (md-links.rkt's link-target-at: a URL or a
+;; The target of the link at pos in state s, as written (rackmac-markdown/links.rkt's link-target-at: a URL or a
 ;; path, "[[Target]]" for a wiki link), or #f: no link there, or the structure is not Markdown's.
 (define (engine-link-at s pos)
   (define st (markdown-structure s))
@@ -299,7 +299,7 @@
 
 (add-view-command-click-handler! engine-follow-link!)
 
-;; Hover (md-links.rkt's link-hover-at! on text%): the status line names the link under the pointer,
+;; Hover (rackmac-markdown/links.rkt's link-hover-at! on text%): the status line names the link under the pointer,
 ;; once per link, and clears when the pointer leaves it; with Command held (Ctrl off the Mac) the
 ;; pointer over a link is a hand.
 (define hovered (make-weak-hasheq))   ; view -> the target last named, or #f

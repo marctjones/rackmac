@@ -1,39 +1,31 @@
 #lang racket/base
-;; rackmac/markdown-api (MD-LIB; docs/MARKDOWN-API-DESIGN.md §7): Markdown's public library, the one door an
-;; extension uses for the parsed note, list and format edits, heading keywords, links and front matter.
-;;  1. Everything the Markdown features take from markdown-lib.rkt, md-doc.rkt, md-heading-state.rkt, md-links.rkt and
-;;     rackmac-markdown/main.rkt is exported (BACKLOG's `uses-of`), md-engine-inline's 36 + 1 above all.
+;; rackmac/ext/markdown/api (MD-LIB; docs/MARKDOWN-API-DESIGN.md §7): Markdown's public door, the one module another
+;; extension requires for the parsed note, list and format edits, heading keywords, links and front matter (rule 4:
+;; another extension's api.rkt). Since Markdown's move it is ext/markdown/api.rkt, no longer a core module.
+;;  1. What it leaves out on purpose is still left out.
 ;;  2. The vocabulary and the edits work through the module's names alone.
 ;;  3. It never clashes with rackmac/api.
-;;  4. Through the loader: an extension requires it and gets the APP's instance (a `document?` that accepts the
-;;     app's documents); a private core module is still refused; `rackmac-markdown/` is refused, naming the door.
-;;  5. The layer table calls it public.
-;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's. The front-matter
-;; functions' own cases are rackmac-markdown/tests/front-matter-field-test.rkt.
+;;  4. The bundle's resolver lets the library's own modules require each other while an extension loads.
+;;  5. The layer table: rackmac/api is public, the door is an extension's (not the core's).
+;; Static only (rule 6): the loader cases (an extension requires the door, the same instance, the bundle's names) are
+;; tests/markdown-api-loader-test.rkt. The sorting of its exports (contract / struct name / value) is
+;; tests/api-contract-lint-test.rkt's. The front-matter functions' own cases are
+;; rackmac-markdown/tests/front-matter-field-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
-         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
-         "../rackmac/hook.rkt" "../rackmac/owner.rkt"
-         (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring)
-         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")            ; Markdown notes in the engine
-         (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of extension-resolver)
+(require rackunit racket/list racket/string racket/runtime-path
+         (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix extension-resolver)
          (prefix-in md: "../rackmac/ext/markdown/api.rkt")
-         (only-in "../tools/api-backlog.rkt" uses-of use-nominal use-name feature-modules)
-         (only-in "../tools/layers.rkt" public-module? door-fronted-module? door-fronted-modules))
+         (only-in "../tools/layers.rkt" public-module? edge-rule))
 
 (define-runtime-path root "..")
-(current-library-collection-paths (cons root (current-library-collection-paths)))
 
-;; ---- 1. what the features take is exported -------------------------------------------------------------------
-(define api-file (build-path root "rackmac" "markdown-api.rkt"))
+;; ---- 1. what is left out on purpose ------------------------------------------------------------------------------
+(define api-file (build-path root "rackmac" "ext" "markdown" "api.rkt"))
 (define exported
   (let-values ([(vars stxs) (module->exports api-file)])
     (for*/hasheq ([l (in-list (list vars stxs))] [ph (in-list l)] [e (in-list (cdr ph))]) (values (car e) #t))))
 
-;; The sources a Markdown feature takes the library from, as BACKLOG names them (repo-relative paths).
-(define sources '("rackmac-markdown/links.rkt" "rackmac/md-doc.rkt" "rackmac/md-heading-state.rkt"
-                  "rackmac-markdown/main.rkt" "rackmac/md-outline.rkt" "rackmac/md-table-model.rkt"))
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
@@ -46,30 +38,6 @@
           'reparse "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
           'covering-edit "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
           'change-report-inline-changed "the incremental parser's report: read by md-structure.rkt's outline reuse"))
-;; taken under one name and exported under another, so that rackmac/text-api's `text?` (the immutable text) is free
-(define renamed (hasheq 'text? 'md-text?))
-(define (wanted rel)
-  (for/list ([u (in-list (uses-of rel))] #:when (member (use-nominal u) sources)) (use-name u)))
-(define (missing rel) (filter (lambda (n) (not (or (hash-ref exported (hash-ref renamed n n) #f) (hash-ref left-out n #f)))) (wanted rel)))
-
-(test-case "every identifier md-engine-inline takes from markdown-lib.rkt and md-links.rkt is exported (the done-when)"
-  ;; MD-1 moves this file to ext/markdown-inline.rkt, which takes the same names from markdown-api.rkt: the check then
-  ;; has nothing left to say about the old sources, and MD-1 retires it (its job is done when no feature module
-  ;; takes the library by a private path)
-  (define rel "rackmac/text-engine/md-engine-inline.rkt")
-  (cond
-    [(file-exists? (build-path root "rackmac" "text-engine" "md-engine-inline.rkt"))
-     (define ids (wanted rel))
-     (check-true (>= (length ids) 37) (format "md-engine-inline takes ~a identifiers from the library and md-links.rkt" (length ids)))
-     (check-not-false (member 'link-target-at ids))
-     (check-equal? (missing rel) '())]
-    [else (printf "markdown-api-test: md-engine-inline.rkt has moved (MD-1); this check is retired\n")]))
-
-(test-case "everything the Markdown feature modules take from the library's five sources is exported, or left out on purpose"
-  ;; MD-1, MD-2 and MD-3 move these modules into ext/, one by one, so the list shrinks; each one still here is checked
-  (define mods (filter (lambda (m) (regexp-match? #rx"/(md-|lang-markdown)" m)) (feature-modules)))
-  (for ([m (in-list mods)])
-    (check-equal? (missing m) '() m)))
 
 (test-case "what is left out is still a name the library has (so the list does not rot)"
   (for ([(n why) (in-hash left-out)])
@@ -203,16 +171,6 @@
   (check-exn exn:fail:contract? (lambda () (md:insert-row-below "header" rows '(left right) 0 1)))
   (check-exn exn:fail:contract? (lambda () (md:table-at-caret table-doc -1))))
 
-(test-case "the two modules the door re-exports are listed as such, and (rule 1) public by their own path too"
-  ;; the layer table keeps them non-public (the layer lint must not call them requirable) and the backlog tool's
-  ;; R1 skips them, because markdown-api requires them (the list is held to that here)
-  (define text (file->string api-file))
-  (for ([rel (in-list door-fronted-modules)])
-    (check-true (public-module? rel) (format "~a: rule 1 made the whole core public" rel))
-    (check-true (door-fronted-module? rel) rel)
-    (check-true (string-contains? text (string-append "\"" (cadr (regexp-match #rx"rackmac/(.*)$" rel)) "\""))
-                (format "markdown-api.rkt requires ~a" rel))
-    (check-false (member rel (feature-modules)) (format "~a is no feature module any more" rel))))
 
 ;; ---- 3. no clash with rackmac/api ------------------------------------------------------------------------------
 (test-case "a module that requires rackmac/api and rackmac/ext/markdown/api compiles: no name is in both"
@@ -224,114 +182,10 @@
        (expand `(module clash-check racket/base
                   (require racket/list racket/string racket/class (file ,api) (file ,mdapi))))))))
 
-;; ---- 4. through the loader ---------------------------------------------------------------------------------------
-(define dir (make-temporary-file "rackmac-mdapi~a" 'directory))
-(void (putenv "RACKMAC_HOME" (path->string dir)))
-(define (write! path . lines) (make-parent-directory* path) (display-to-file (string-append* lines) path #:exists 'truncate))
-(define (write-init! . lines) (apply write! (build-path dir "init.rkt") lines))
-(define (clean!)
-  (when (file-exists? (build-path dir "init.rkt")) (delete-file (build-path dir "init.rkt")))
-  (when (directory-exists? (build-path dir "ext")) (delete-directory/files (build-path dir "ext"))))
-(define last-echo #f)
-(add-hook! 'echo (lambda (s) (set! last-echo s)))
-(define (reload!) (set! last-echo #f) (load-init!) last-echo)
-(define f (make-main-frame))
-
-(test-case "an extension requires rackmac/ext/markdown/api, and its document? accepts the document the app parsed"
-  (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/ext/markdown/api)\n"
-               "(define-command (mda-probe) #:title \"Probe\"\n"
-               "  (define b (current-buffer))\n"
-               "  (define d (current-md-document b))\n"
-               "  (message \"probe doc=~a blocks=~a matter=~a task-edits=~a\" (document? d) (length (document-blocks d))\n"
-               "           (front-matter-field (buffer-string b) \"matter\")\n"
-               "           (length (toggle-task-edits d (string-length (buffer-string b))))))\n")
-  (check-regexp-match #rx"Loaded 1" (reload!))
-  (define b (new-buffer! "probe.md" #:mode 'markdown-mode))
-  (insert-text note b)
-  (set-current-buffer! b)
-  (run-command 'mda-probe)
-  (check-regexp-match #rx"probe doc=#t blocks=[0-9]+ matter=Roe v. Doe" (buffer-string (messages-buffer))
-                      "the extension's `document?` is the app's, so it accepts the app's own parse")
-  (clean!) (void (reload!)))
-
-(test-case "the same instance: an extension gets the app's markdown-api and md-doc, not second copies"
-  ;; Through a real extension load: eval.rkt's resolver attaches the app's instance on first use (rule 2), so the
-  ;; door needs no place in eval.rkt's pre-attached list (Markdown's own module from its move on).
-  (define md-doc-file (build-path root "rackmac" "md-doc.rkt"))
-  (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/ext/markdown/api (prefix-in doc: (file \"" (path->string md-doc-file) "\")))\n"
-               "(add-hook! 'mda-same (lambda (k) (k current-md-document doc:current-md-document document? heading?)))\n")
-  (void (reload!))
-  (define got #f)
-  (run-hook 'mda-same (lambda vs (set! got vs)))
-  (check-not-false got "the extension loaded and added its hook")
-  (when got
-    (define app-current (dynamic-require md-doc-file 'current-md-document))
-    ;; (first got) is markdown-api's contracted export: a contract wraps it per requiring module, so not eq?-comparable
-    (check-true (procedure? (first got)))
-    (check-eq? (second got) app-current "md-doc.rkt by its own path is the app's instance")
-    (check-eq? (third got) md:document?)
-    (check-true ((fourth got) (cadr (md:document-blocks doc))) "the extension's `heading?` accepts the app's parse"))
-  (clean!) (void (reload!)))
-
-(define private-app (path->string (build-path root "rackmac" "app.rkt")))
-(define library-main (path->string (build-path root "rackmac-markdown" "main.rkt")))
-(define library-ast (path->string (build-path root "rackmac-markdown" "ast.rkt")))
-
-(test-case "only the private list is refused; the pieces behind the door load by their own path (rule 1)"
-  (clean!)
-  (write-init! "#lang racket/base\n(require (file \"" private-app "\"))\n")
-  (check-regexp-match #rx"may not require app.rkt: it is private" (reload!))
-  (for ([m (in-list '("md-doc.rkt" "md-outline.rkt" "md-table-model.rkt"))])
-    (clean!)
-    (write-init! "#lang racket/base\n(require (file \"" (path->string (build-path root "rackmac" m)) "\"))\n")
-    (check-regexp-match #rx"Loaded 1" (reload!) m))
-  (clean!) (void (reload!)))
-
-(test-case "rackmac-markdown/ loads in an extension, as the app's own instance (rules 1 and 2)"
-  (for ([lib (list library-main library-ast)])
-    (clean!)
-    (write-init! "#lang rackmac\n(require (file \"" lib "\"))\n(define-command (mda-lib) (void))\n")
-    (check-regexp-match #rx"Loaded 1" (or (reload!) "") lib)
-    (check-not-false (find-command 'mda-lib)))
-  (clean!)
-  (write-init! "#lang racket/base\n(require (file \"" library-ast "\"))\n(provide v)\n(define v document?)\n")
-  (void (reload!))
-  (check-eq? (extension-ref "init" 'v) (dynamic-require (string->path library-ast) 'document?)
-             "the extension's rackmac-markdown/ast is the app's instance")
-  (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/ext/markdown/api)\n(define-command (mda-ok) (void))\n")
-  (check-regexp-match #rx"Loaded 1" (reload!) "the door itself loads, though it requires the library")
-  (check-not-false (find-command 'mda-ok))
-  (clean!) (void (reload!)))
-
-(test-case "the bundle's names: the library is a library, the module a public core module (checked in a checkout)"
-  ;; In Rackmac.app there are no files; raco exe names modules by collection path (BUNDLE's probe of a built app
-  ;; for rackmac/…; the name of the library's modules is the same convention and is NOT observed: MD-1's bundle smoke run).
-  (define prefix "#%embedded:rackmac/")
-  (parameterize ([embedded-prefix prefix])
-    (define (sym s) (string->symbol (string-append "#%embedded:" s ":")))
-    (check-equal? (core-name (sym "rackmac/ext/markdown/api")) "markdown-api.rkt")
-    (check-equal? (library-of (sym "rackmac-markdown/main")) "rackmac-markdown")
-    (check-equal? (library-of (sym "rackmac-markdown/ast")) "rackmac-markdown")
-    (check-false (library-of (sym "rackmac/ext/markdown/api")) "the door is not a library")
-    (check-false (library-of (sym "rackmac/editor")))
-    (check-equal? (library-of (sym "rackmac-text/main")) "rackmac-text" "TEXT-API's library is refused the same way")
-    (check-false (core-name (sym "rackmac-markdown/main")) "the library is not core: its own rule applies")
-    (clean!)
-    (write-init! "#lang racket/base\n(require (quote |#%embedded:rackmac-markdown/main:|))\n(define-command (mda-embedded) (void))\n")
-    (check-false (regexp-match? #rx"may not require" (or (reload!) "")) "a sibling library is public by its bundle name")
-    (clean!)
-    (write-init! "#lang racket/base\n(require (quote |#%embedded:rackmac/ext/markdown/api:|))\n")
-    (check-false (regexp-match? #rx"may not require" (or (reload!) ""))
-                 "the public module's embedded name passes"))
-  (check-false (library-of '|#%embedded:rackmac-markdown/main:|) "a checkout has no embedded names")
-  (clean!) (void (reload!)))
 
 (test-case "Rackmac.app: the library's own modules require each other while an extension loads"
   ;; Since MD-LIB, Rackmac.app refused every extension (init.rkt, ext/, the built-ins): an extension's require of
-  ;; rackmac/markdown-api reaches rackmac-markdown/main, which requires rackmac-markdown/ast. The requirer is an
+  ;; rackmac/markdown-api (now rackmac/ext/markdown/api) reaches rackmac-markdown/main, which requires rackmac-markdown/ast. The requirer is an
   ;; embedded symbol that is not a core name, so the resolver took it for the extension being declared and refused
   ;; the library's own require. Driven here through the real resolver wrapper with the bundle's names: `orig` stands
   ;; in for raco exe's resolver and answers with the target's embedded name.
@@ -349,9 +203,9 @@
                   (make-resolved-module-path (sym "rackmac-markdown/ast"))
                   "and so may an extension now (rule 1)")))
 
-;; ---- 5. the layer table ---------------------------------------------------------------------------------------------
-(test-case "the layer table calls markdown-api public, and the pieces behind it are not"
-  (check-true (public-module? "rackmac/markdown-api.rkt"))
+(test-case "the layer table: rackmac/api is public; the door is an extension's api.rkt, not a core module"
   (check-true (public-module? "rackmac/api.rkt"))
-  (check-true (public-module? "rackmac/md-doc.rkt") "rule 1")
+  (check-false (public-module? "rackmac/ext/markdown/api.rkt") "an extension's module, not the core's")
+  (check-false (edge-rule "rackmac/ext/matters.rkt" "rackmac/ext/markdown/api.rkt") "rule 4: another extension may require it")
+  (check-not-false (edge-rule "rackmac/ext/matters.rkt" "rackmac/ext/markdown/md-doc.rkt") "but only through its api.rkt")
   (check-false (public-module? "rackmac/app.rkt") "the private list"))

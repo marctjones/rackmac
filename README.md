@@ -185,33 +185,33 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
 - **Compile-time checks.** Key strings in `define-command` are validated when the file is compiled, so
   `#:keys ("Mod-Bogus")` is a syntax error pointing at that string. `(extension-info #:requires-api N)`
   is checked against the API version (currently 1) at compile time as well.
-- **Public API only.** While an extension loads, `require` is limited to `rackmac/api`, `rackmac/markdown-api`,
+- **Public API only.** While an extension loads, `require` is limited to `rackmac/api`,
   `rackmac/text-api`, `rackmac/services-api`, `rackmac/lang/*`, a built-in extension's own `api.rkt` (such as
-  `rackmac/ext/code-languages/api`, once that extension is loaded) and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
+  `rackmac/ext/markdown/api` or `rackmac/ext/code-languages/api`, once that extension is loaded) and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
   is refused with an error naming the module, however the path is spelled (files are compared by identity).
   This keeps the API the contract; it is *not* a security sandbox. Extension code runs with the editor's
   full privileges, so only load extensions you trust.
-- **Markdown's library.** `(require rackmac/markdown-api)` gives an extension the parsed note and what edits it:
+- **Markdown's library.** `(require rackmac/ext/markdown/api)` (the Markdown extension's door) gives an extension the parsed note and what edits it:
   `parse-document`, every node of the tree (`heading?`, `link?`, `list-item-task`, `block-start`, ...), `style-runs`,
   the list and format edits (`toggle-list-edits`, `toggle-task-edits`, `toggle-emphasis-edits`, ...) with `apply-edits`,
   the tab's own parse (`current-md-document`), heading keywords, `link-target-at` and `resolve-link`, and
   `front-matter-field` and `front-matter-field-edit` for a field of a note's front matter (`ext/matters.rkt` reads
   and sets `matter:` with them). Its functions are under contracts; the node readers are plain struct accessors, kept
-  bare because a view calls them hundreds of thousands of times over a long note. Requiring `rackmac-markdown/`
-  itself is refused: this module is the way in.
+  bare because a view calls them hundreds of thousands of times over a long note. `rackmac-markdown/`, the parser
+  library itself, can be required too; this module adds the app's side (the tab's parse, the edits' contracts).
 - **The text model.** `(require rackmac/text-api)` gives an extension what a view is built from: the immutable text
   (`text-length`, `text-ref-string`, `text-offset->line`, ...), change sets and `changes-map-pos`, selections,
   decorations (`decoration-mark`, `decoration-replace`, `decoration-widget`, `decoration-line`) and decoration sets,
   `state-field` and `decoration-provider`, and the transaction vocabulary (effects, annotations, `make-transaction`,
   `apply-transaction`, the undo tree's reads). A struct's constructors are under contracts and its readers bare, as in
-  `markdown-api`. `editor-state?`, `editor-state-length`, `transaction?` and `state-field?` come from `rackmac/api`.
+  Markdown's `api.rkt`. `editor-state?`, `editor-state-length`, `transaction?` and `state-field?` come from `rackmac/api`.
   Requiring `rackmac-text/` itself is refused: this module is the way in.
 - **The app's services.** `(require rackmac/services-api)` gives an extension what features share from the shell:
   the platform (`mac?`, `windows?`, `config-dir`), `report-error!` and `run-command/safe`, the mode readers
   (`mode-chain`, `find-mode`, `mode-for-path`, `mode-display-name`), file bytes (`decode-file`, `encode-text`,
   `safe-write-bytes!`), tab lookups (`find-buffer-by-path`, `visible-buffers`, `buffer-text`, `reload-buffer!`, ...),
   the preferences store (`store-ref`, `store-set!`) and the extension handles (`make-extension`, `unload-extension!`,
-  `register-undo!`). `edit`, `apply-edits` and `map-position` stay in `rackmac/markdown-api`. Functions are under
+  `register-undo!`). `edit`, `apply-edits` and `map-position` stay in `rackmac/ext/markdown/api`. Functions are under
   contracts; setters of the shell's globals are not exported.
 - **Drawing inside a note** (text engine; `docs/VIEW-API-DESIGN.md`). A *decoration* is a range of the text with a
   spec, a list headed by a kind's name. A **replace kind** draws in place of its range (a checkbox drawn over `[ ]`); a

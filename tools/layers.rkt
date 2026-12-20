@@ -14,8 +14,8 @@
 ;; Layers, lowest first (a layer may require its own layer and any lower one, except where said):
 ;;
 ;;   text      rackmac-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
-;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims markdown-lib.rkt and
-;;             docx-lib.rkt. Libraries a person could use without Rackmac: the same GUI rule as `text`.
+;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
+;;             could use without Rackmac: the same GUI rule as `text`.
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
 ;;   engine    rackmac/text-engine/ without its format modules, plus ui/gfx.rkt and ui/tokens.rkt, theme.rkt
@@ -25,7 +25,7 @@
 ;;             (editor, buffer, buffer-api, modes, document-kind, status, toolbar, input ...). Not in
 ;;             the plan's list; the code needs a layer between the engine and the formats because a
 ;;             format may use `editor.rkt` and the engine may not.
-;;   formats   one file format each: Markdown (md-*, the four md-engine-*), Docling (docling*), Word
+;;   formats   one file format each: Markdown (md-*; the files moved to ext/markdown/), Docling (docling*), Word
 ;;             (docx-*), tables and CSV (table*, table/csv-structure), code (code/), the document style sheet.
 ;;   features  everything else in rackmac/: windows, panels, the Library, spelling, search, the Languages
 ;;             (lang-*), the public API (api.rkt, lang/*) and app.rkt. Default for an unlisted module.
@@ -42,7 +42,7 @@
          source-files module-requires
          (struct-out layer) layers layer-of rank-of
          pure-header? pure-labelled pure-support
-         gui-library? checkout-file? public-module? private-module? private-modules extension-of door-fronted-module? door-fronted-modules
+         gui-library? checkout-file? public-module? private-module? private-modules extension-of
          edge-allowed? edge-rule misplaced engine-format? gui-chain violations header-text
          lib-roots)
 
@@ -199,8 +199,8 @@
     "rackmac/picker.rkt" "rackmac/fuzzy.rkt" "rackmac/projection.rkt" "rackmac/ui/projection-copy.rkt"))
 
 ;; text-engine/ files that are a file format, not the engine. MOVE (wave 5) took docling-*, csv-structure and
-;; code-* out (to rackmac/, rackmac/table/ and rackmac/code/); the pattern keeps them out. The four
-;; md-engine-* leave in wave 7.
+;; code-* out (to rackmac/, rackmac/table/ and rackmac/code/); the pattern keeps them out. The md-engine-*
+;; files left with Markdown's move (ext/markdown/).
 (define engine-format-rx
   #rx"^rackmac/text-engine/(md-engine-[^/]*|docling-[^/]*|csv-structure|code-[^/]*)[.]rkt$")
 (define (engine-format? rel) (regexp-match? engine-format-rx rel))
@@ -262,14 +262,6 @@
   (and m (cadr m)))
 (define (extension-api? rel) (regexp-match? #rx"^rackmac/ext/[^/]+/api[.]rkt$" rel))
 
-;; Pure modules a public module re-exports, so the extension API already carries them: md-outline and
-;; md-table-model reach an extension through rackmac/markdown-api (MD-LIB), with the contracts on that provide.
-;; They are NOT `public-module?`: an extension still may not require them by their own path (eval.rkt refuses
-;; it), so the layer lint must not call them requirable. The backlog tool (R1) stops counting them as features
-;; to move: nothing is left to move for a module that is already a public door's content.
-;; tests/markdown-api-test.rkt holds this list to markdown-api.rkt's requires.
-(define door-fronted-modules '("rackmac/md-outline.rkt" "rackmac/md-table-model.rkt"))
-(define (door-fronted-module? rel) (and (member rel door-fronted-modules) #t))
 
 ;; ---------------------------------------------------------------------------------------------
 ;; The rule

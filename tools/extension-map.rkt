@@ -24,7 +24,8 @@
                 "md-view-commands.rkt" "md-view.rkt" "outline-structure.rkt" "lang-markdown-engine.rkt"
                 "text-engine/md-engine-edit.rkt" "text-engine/md-engine-folds.rkt" "text-engine/md-engine-inline.rkt"
                 "md-spell-mask.rkt"
-                "text-engine/md-engine-styles.rkt" "text-engine/md-engine-view.rkt" "md-structure.rkt")
+                "text-engine/md-engine-styles.rkt" "text-engine/md-engine-view.rkt" "md-structure.rkt"
+                "md-doc.rkt" "md-outline.rkt" "md-table-model.rkt" "md-heading-state.rkt" "markdown-api.rkt")
     ("find" "find-highlight.rkt" "text-engine/find-marks.rkt" "ui/find-bar.rkt")
     ("spelling" "spell-checker.rkt" "spell-engine.rkt" "spell-mac.rkt" "spell.rkt" "text-engine/spell-marks.rkt"
                 "text-engine/spell-worker.rkt")
@@ -95,12 +96,6 @@
     "lang/rackmac.rkt"                    ; #lang rackmac, the extension language
     "lang/reader.rkt"                     ; reader for #lang rackmac
     "list-search.rkt"                     ; finding in a list that is not a document
-    "markdown-api.rkt"                    ; leaves by F9 when its format goes: Markdown out of the core (becomes ext/markdown's api.rkt)
-    "md-doc.rkt"                          ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
-    "md-heading-state.rkt"                ; leaves by F9 when its format goes: Markdown out of the core (split; parse to rackmac-markdown/)
-    "md-links.rkt"                        ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)
-    "md-outline.rkt"                      ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
-    "md-table-model.rkt"                  ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
     "menu-registry.rkt"                   ; the menu bar's registries (no GUI)
     "mode.rkt"                            ; major and minor modes
     "modes.rkt"                           ; the built-in modes (racket-mode leaves with Code languages)

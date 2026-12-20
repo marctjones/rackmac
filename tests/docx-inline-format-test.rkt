@@ -19,22 +19,16 @@
 ;; Declared in this namespace means some require reached it.
 (define (loaded? name) (module-declared? (build-path rackmac-dir name) #f))
 
-;; Every Markdown module in rackmac/: its md-* files and its Language.
-;; Known exception: one md-* file still loads with the engine core, through the layer lint's allow-listed
-;; edge text-engine/document.rkt -> md-engine-styles.rkt -> md-heading-state.rkt (MD-3). Markdown's move takes
-;; it out of the core; then this exception goes. (The links are rackmac-markdown/links.rkt now, not an md-* file.)
-(define engine-core-markdown '("md-heading-state.rkt"))
+;; Every module of the Markdown extension (rackmac/ext/markdown/, Markdown's move): none loads with Word.
 (define markdown-modules
-  (cons "lang-markdown-engine.rkt"
-        (for/list ([p (in-list (directory-list rackmac-dir))]
-                   #:when (regexp-match? #rx"^md-.*[.]rkt$" (path->string p))
-                   #:unless (member (path->string p) engine-core-markdown))
-          (path->string p))))
+  (for/list ([p (in-list (directory-list (build-path rackmac-dir "ext" "markdown")))]
+             #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (string-append "ext/markdown/" (path->string p))))
 
 (test-case "the probe sees what this file loaded, and no Markdown module"
   (check-true (loaded? "ext/word/docx-format.rkt") "the probe sees a module this file requires")
   (check-true (loaded? "inline-format.rkt"))
-  (check-true (> (length markdown-modules) 10) "the md-* files were found")
+  (check-true (> (length markdown-modules) 10) "the Markdown extension's files were found")
   (for ([m (in-list markdown-modules)])
     (check-false (loaded? m) m)))
 

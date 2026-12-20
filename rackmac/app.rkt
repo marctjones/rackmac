@@ -28,7 +28,6 @@
   ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
   (load-builtin-extensions!)
   (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
-  (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
   ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
   (application-quit-handler (lambda () (quit-app!)))
   (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))

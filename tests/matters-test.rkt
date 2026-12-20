@@ -59,7 +59,7 @@
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt" "library/api.rkt")) #t)]   ; rackmac/api, rackmac/markdown-api, rackmac/ext/library/api
+    (cond [(string? s) (and (member s '("../api.rkt" "markdown/api.rkt" "library/api.rkt")) #t)]   ; rackmac/api, rackmac/ext/markdown/api, rackmac/ext/library/api
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))

@@ -85,6 +85,53 @@ On `main` `305ea44` (train c: part 1 and Library's keyword half). One commit:
 
 Counts: F8-modules 147 -> 145, F8-lines 24691 -> 24655, F9 26 -> 25, F1 84 (unchanged; falls at the move), F2 1.
 
+## The eval.rkt cut
+
+`c67a03b` + `bb14a5e` (train e): `markdown-api.rkt` leaves eval.rkt's pre-attached list; an extension gets the app's
+instance through the resolver on first use. F8-lines - 2.
+
 ## Markdown's move (item 19)
 
-Waits on part 2, the Loader session's items 3 and 4 on `main`, and this session's `eval.rkt:56, :61` cut.
+On `main` `fd4bebd` (train e: Library's move, part 2, the eval.rkt cut). Two commits (rule 7):
+
+- **Generated** (`racket tools/move-feature.rkt --priority 40 markdown ...`): 22 files into `rackmac/ext/markdown/`:
+  the map row's 17 (the five `text-engine/md-engine-*` drop their folder), plus `md-doc`, `md-outline`,
+  `md-table-model`, `md-heading-state` and `markdown-api.rkt` as `api.rkt` (rule 4's door, `rackmac/ext/markdown/api`).
+  95 files rewritten, app.rkt's ten requires deleted, `ext/markdown/main.rkt` written (every file but `api.rkt`).
+- **Hand:**
+  - The map: the four core-list modules and `markdown-api.rkt` join Markdown's row; they and `md-links.rkt` leave
+    the core list. The `md-links.rkt` forwarder is deleted (nothing names it after Library's move).
+  - Launch: app.rkt's `(enable-markdown-view-memory!)` is a function on `'launch-enable` in `md-view.rkt` (rule 5).
+  - Rule 6: `markdown-api-test` is split; the loader cases (an extension requires the door, the same instance, the
+    private list, `rackmac-markdown/` in an extension, the bundle's names) are `markdown-api-loader-test.rkt`, which
+    requires no Markdown module and builds its require forms with `format`. `services-api-test`,
+    `session-reload-test` and `smoke-test` drop their static `lang-markdown-engine` require (the loader loads
+    Markdown there). `text-api-test` required Markdown's view modules and called `load-init!`: two Markdowns once
+    Markdown is an extension (its view test failed on the field `md-styles`). Its part 2 (the view a state is shown
+    in, three cases) is now `text-api-view-test.rkt`, static only; text-api-test is loader only. Migration's rule-6
+    grep did not see it: its require pattern stops at one level of nested parentheses, and that file's require has
+    `(only-in (submod ...))`. Reported to the lead, not changed here. `ext-loader-test` loads Markdown with Matters.
+    The door-fronted list (`tools/layers.rkt`, its test case) is gone: both modules are Markdown's.
+  - Paths the tool lists: `platform-lint-test` (`md-links-open.rkt`), `note-view-registries-test`,
+    `services-api-test`, `text-api-test`, `matters-test`, `api-backlog.rkt`, `autosave-measure.rkt`,
+    `keystroke-ab-worker.rkt` (new path first, the old one kept for a base tree). `layer-lint-test` loses the five
+    md-engine placements and the md-engine-styles -> md-heading-state edge (R2 7 -> 1, measured on both trees).
+    `docx-inline-format-test` lists `ext/markdown/`'s files; its md-heading-state exception is gone.
+  - Stale "markdown-api": `api-contract-lint-test`'s canary match (it would have stopped running), `services-api.rkt`,
+    `role-styles.rkt`, `matters.rkt`, the door's own header, the README's extension section. eval.rkt's comments name
+    none. `MARKDOWN-API-DESIGN.md` gets a line saying where the module is now; the other dated notes stay as written.
+- **Dependents:** Matters requires the door, so Matters depends on Markdown. With `RACKMAC_BUILTINS=-markdown` the
+  loader records `("matters" "markdown")` as left out, nothing fails, and the smoke passes. Library takes only
+  `rackmac-markdown/` (no `ext/library` -> `ext/markdown` edge).
+
+Counts, from a whole-tree make and migration on both trees (base `fd4bebd`, then the move):
+
+| Ratchet | Before | After | Why |
+|---|---|---|---|
+| F1 | 30 | 13 | - 17: Markdown's row (12 rackmac/ modules and the five md-engine-*) |
+| F3-requires | 19 | 9 | - 10: app.rkt's Markdown requires |
+| F3-launch-calls | 1 | 0 | - 1: the view memory is a `'launch-enable` function |
+| F8-modules | 135 | 129 | - 6: markdown-api, md-doc, md-heading-state, md-outline, md-table-model; md-links deleted |
+| F8-lines | 22073 | 21505 | - 568: those six (557) and app.rkt (11) |
+| F9 | 17 | 0 | - 17: app.rkt -> ten Markdown modules; markdown-api -> main, links; md-doc, md-heading-state, md-outline, md-table-model -> main; md-links -> links |
+| F2 | 1 | 1 | unchanged |

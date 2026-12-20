@@ -1,6 +1,6 @@
 #lang racket/base
 ;; rackmac/services-api (SERVICES; PLAN-2026-12-18-BEYOND-EMACS.md §10): the app's shared services, public.
-;;  1. Every name of the brief's list is exported, and nothing else; no name is in rackmac/api, markdown-api or
+;;  1. Every name of the brief's list is exported, and nothing else; no name is in rackmac/api, Markdown's api.rkt or
 ;;     text-api too (a module requiring them all compiles).
 ;;  2. An extension loaded through eval.rkt calls `mac?` and `find-buffer-by-path` from this module alone, and gets
 ;;     the APP's tabs (one instance).
@@ -8,7 +8,6 @@
 ;;  4. The layer table calls the module public.
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
@@ -36,19 +35,19 @@
     make-extension unload-extension! current-extension register-undo!))
 ;; the predicates and accessors an extension needs to use what those return
 (define extra '(mode? extension? extension-name))
-;; taken from rackmac/markdown-api, which exports them already
-(define from-markdown-api '(edit apply-edits map-position))
+;; taken from rackmac/ext/markdown/api, which exports them already
+(define from-markdown-door '(edit apply-edits map-position))
 
 (test-case "every name on the list is exported, and nothing else"
   (define exported (exports-of api-file))
   (check-equal? (sort (remove* (append listed extra) exported) symbol<?) '())
   (check-equal? (remove* exported (append listed extra)) '())
-  (for ([n (in-list from-markdown-api)])
-    (check-false (memq n exported) (format "~a stays in markdown-api, not twice" n))))
+  (for ([n (in-list from-markdown-door)])
+    (check-false (memq n exported) (format "~a stays in Markdown's api.rkt, not twice" n))))
 
-(test-case "services-api clashes with no other public module (markdown-api and text-api share names with each other, not with it)"
+(test-case "services-api clashes with no other public module (Markdown's api.rkt and text-api share names with each other, not with it)"
   (define (path-of . p) (path->string (apply build-path root p)))
-  (for ([other (in-list '("api.rkt" "markdown-api.rkt" "text-api.rkt"))])
+  (for ([other (in-list '("api.rkt" "ext/markdown/api.rkt" "text-api.rkt"))])
     (check-not-exn
      (lambda ()
        (parameterize ([current-namespace (make-base-namespace)])

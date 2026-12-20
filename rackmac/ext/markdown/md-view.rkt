@@ -30,11 +30,12 @@
   #:doc "How Markdown notes open: formatted like a page, or as plain Markdown source.")
 
 ;; ---- per-document memory ("view for this path", text-engine/note-view.rkt) --------------------
-;; Off until the app turns it on (app.rkt), like recent-files tracking, so tests that open notes
-;; never read or write the real recents store. The memory itself is whoever registered it (the Library's
+;; Off until the launch turns it on (the 'launch-enable launch point, fast path rule 5), like recent-files tracking,
+;; so tests that open notes never read or write the real recents store. The memory itself is whoever registered it (the Library's
 ;; recents.rktd, library/recents.rkt).
 (define memory? #f)
 (define (enable-markdown-view-memory! [on? #t]) (set! memory? (and on? #t)))
+(add-hook! 'launch-enable enable-markdown-view-memory!)   ; #269: each note's view, remembered in recents.rktd
 
 (define (remembered-view b)
   (define p (and memory? (send b get-path)))
