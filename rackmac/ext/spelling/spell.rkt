@@ -15,8 +15,8 @@
 ;; (`enable-spell-checking!`, on the launch-enable launch point; macOS's NSSpellChecker, spell-mac.rkt).
 ;; Tests run no launch point, so they never start it.
 (require racket/class racket/gui/base racket/list racket/lazy-require
-         "command.rkt" "editor.rkt" "hook.rkt" "settings.rkt" "platform.rkt"
-         "context-menu.rkt" "frame.rkt" "document-kind.rkt"
+         "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../settings.rkt" "../../platform.rkt"
+         "../../context-menu.rkt" "../../frame.rkt" "../../document-kind.rkt"
          "spell-checker.rkt" "spell-engine.rkt")
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
          enable-spell-checking! spell-misspellings

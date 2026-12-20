@@ -21,14 +21,14 @@
 ;; Check Document Now runs the same check on the GUI thread, all at once (an explicit command,
 ;; which then selects the next misspelling and says how many there are).
 (require racket/class racket/gui/base racket/list
-         "spell-checker.rkt" "hook.rkt" "mode.rkt" "settings.rkt"
-         (only-in "editor.rkt" all-buffers messages-buffer?)
-         (only-in "buffer.rkt" large-file-threshold)
-         (only-in "text-engine/document.rkt" engine-document-of)
-         (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
-         (only-in "text-engine/caret-stops.rkt" hidden-at)
-         "text-engine/spell-marks.rkt" "text-engine/spell-worker.rkt" "text-engine/dirty-regions.rkt"
-         "text-lib.rkt")
+         "spell-checker.rkt" "../../hook.rkt" "../../mode.rkt" "../../settings.rkt"
+         (only-in "../../editor.rkt" all-buffers messages-buffer?)
+         (only-in "../../buffer.rkt" large-file-threshold)
+         (only-in "../../text-engine/document.rkt" engine-document-of)
+         (only-in "../../text-engine/view.rkt" shared-doc-state doc-dispatch!)
+         (only-in "../../text-engine/caret-stops.rkt" hidden-at)
+         "spell-marks.rkt" "spell-worker.rkt" "../../text-engine/dirty-regions.rkt"
+         "../../text-lib.rkt")
 (provide engine-spell-doc engine-spell-checkable? engine-misspellings engine-misspelling-at-selection
          engine-range-text engine-replace-misspelling! engine-drop-word! engine-ignore-word!
          engine-check-document! engine-spell-reset-all! engine-spell-request! engine-spell-idle?

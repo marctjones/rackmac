@@ -19,7 +19,7 @@
          (only-in "../rackmac/ext/templates/insert-date.rkt" current-clock date-string)
          (only-in "../rackmac/ext/find/find-highlight.rkt" set-find-highlights! find-highlight-ranges)
          (only-in "../rackmac/document-kind.rkt" text-document? zoomable-document? line-tools-document?)
-         "../rackmac/ext/text-tools/selection-tools.rkt" (only-in "../rackmac/spell.rkt")
+         "../rackmac/ext/text-tools/selection-tools.rkt" (only-in "../rackmac/ext/spelling/spell.rkt")
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          (only-in "../rackmac/ext/export/pdf-export.rkt" ask-pdf-path)
          (only-in "../rackmac/ext/export/office.rkt" ask-export-path reveal-after-export)
