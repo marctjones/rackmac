@@ -71,7 +71,7 @@
   ;; Each is looked up at its path before its move into rackmac/ext/ and after it; it prints the path it loaded ("loaded
   ;; ...", not read by keystroke-ab.rkt), so a run on two trees shows they loaded the same modules.
   (for ([rels '(("rackmac/find-highlight.rkt" "rackmac/ext/find/find-highlight.rkt")
-                ("rackmac/spell-engine.rkt"))])
+                ("rackmac/spell-engine.rkt" "rackmac/ext/spelling/spell-engine.rkt"))])
     (define m (tree-module rels))
     (printf "loaded ~a\n" m)
     (dynamic-require (build-path tree m) #f))

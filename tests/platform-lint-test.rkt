@@ -27,7 +27,7 @@
   (hash
    "rackmac/docx-view.rkt"         "NSTextView for editing a Word document; off elsewhere (docx-view-available? is (mac?)). Portable fix: F5b, the Word view on the engine."
    "rackmac/ext/tables/table-view.rkt" "NSTableView for the table grid; off elsewhere (table-view-available?). Portable fix: the grid drawn by the engine."
-   "rackmac/spell-mac.rkt"         "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
+   "rackmac/ext/spelling/spell-mac.rkt" "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
    "rackmac/pasteboard.rkt"        "NSPasteboard's rich types; read only under (mac?), else every rich type is absent."
    "rackmac/appearance.rkt"        "NSApplication's light or dark appearance; set only under (mac?)."
    "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
@@ -96,4 +96,4 @@
 
 (test-case "the scan reads the app: it finds the sources and the known calls"
   (check-true (> (length (sources)) 100) "the source walk found the app's modules")
-  (check-not-false (assoc "rackmac/spell-mac.rkt" hits) "a known call is seen"))
+  (check-not-false (assoc "rackmac/ext/spelling/spell-mac.rkt" hits) "a known call is seen"))
