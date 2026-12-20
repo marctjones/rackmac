@@ -18,11 +18,10 @@
 (define (loaded? name) (module-declared? (build-path rackmac-dir name) #f))
 
 ;; Every Markdown module in rackmac/: its md-* files and its Language.
-;; Known exceptions: two md-* files still load with the engine core, through the layer lint's allow-listed
-;; edges: text-engine/document.rkt -> md-engine-styles.rkt -> md-heading-state.rkt (MD-3), and
-;; text-engine/document.rkt -> md-engine-inline.rkt -> md-links.rkt (MD-1). Markdown's move takes them out of
-;; the core; then these exceptions go.
-(define engine-core-markdown '("md-heading-state.rkt" "md-links.rkt"))
+;; Known exception: one md-* file still loads with the engine core, through the layer lint's allow-listed
+;; edge text-engine/document.rkt -> md-engine-styles.rkt -> md-heading-state.rkt (MD-3). Markdown's move takes
+;; it out of the core; then this exception goes. (The links are rackmac-markdown/links.rkt now, not an md-* file.)
+(define engine-core-markdown '("md-heading-state.rkt"))
 (define markdown-modules
   (cons "lang-markdown-engine.rkt"
         (for/list ([p (in-list (directory-list rackmac-dir))]

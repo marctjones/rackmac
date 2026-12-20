@@ -31,7 +31,7 @@
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-provider-name)
          (only-in "md-engine-styles.rkt" state-source-view? hidden-spans)
-         (prefix-in md: "../markdown-lib.rkt"))
+         (prefix-in md: "../../rackmac-markdown/main.rkt"))
 (provide md-plan md-visible-deletion md-visible-text md-copy-text md-paste-text)
 
 (define (formatted-doc s)

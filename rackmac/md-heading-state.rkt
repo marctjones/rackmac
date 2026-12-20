@@ -12,16 +12,12 @@
 ;; setting that changes it, `heading-state-keywords`, is the Library's, which pushes the list in with
 ;; `set-heading-keywords!`; with Library left out the defaults hold. Markdown's open notes are
 ;; reparsed on a change through the library's listener (text-engine/md-engine-styles.rkt).
-(require racket/list "markdown-lib.rkt")
-(provide heading-state-keyword-list heading-keyword-style-role heading-line-at?
+(require racket/list "../rackmac-markdown/main.rkt")
+(provide heading-keyword-style-role heading-line-at?
          cycle-heading-keyword-edits)
 
-;; The configured words, in order: the first is the "not started" state (colored `error`), the
-;; last is "done" (`success`); anything between is "in progress" (`warning`). Kept by this name for
-;; library/index.rkt until the Library reads the library's list itself (then part 2 removes it).
-(define (heading-state-keyword-list) (heading-keywords))
-
 ;; ---- coloring -----------------------------------------------------------------------------
+;; The configured words, in order: the first is "not started", the last "done", any between "in progress".
 
 ;; `node` is a style run's node (rackmac-markdown/runs.rkt: "a `keyword` run's node is the
 ;; state-keyword whose value it shows"); text-engine/md-engine-styles.rkt substitutes this role for the plain
@@ -30,7 +26,7 @@
 ;; follows) -- bold with no color, rather than a role this run cannot justify.
 (define (heading-keyword-style-role node)
   (define kw (and (state-keyword? node) (state-keyword-keyword node)))
-  (define ks (heading-state-keyword-list))
+  (define ks (heading-keywords))
   (define i (and kw (index-of ks kw)))
   (cond
     [(not i) 'keyword]
@@ -60,7 +56,7 @@
 ;; edits.
 (define (cycle-heading-keyword-edits doc pos)
   (define h (block-at doc pos))
-  (define ks (heading-state-keyword-list))
+  (define ks (heading-keywords))
   (cond
     [(or (not (heading? h)) (null? ks)) '()]
     [else

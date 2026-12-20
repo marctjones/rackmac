@@ -71,9 +71,9 @@ Rules for anyone (person or agent) changing this repository.
   multi-collection root would install tests/ and tools/ as collections, and its nested
   rackmac-markdown/ conflicts with the library package (if you linked the root under the old
   instructions, `raco pkg remove` it first; `raco pkg show` names it). A `--link`ed app with a copied library
-  loads two instances of the library, so link both or copy both. The app reaches the library
-  through `rackmac/markdown-lib.rkt`: the sibling directory when present (checkout, link install),
-  else the installed collection. Nothing needs installing to work from the checkout: `racket
+  loads two instances of the library, so link both or copy both. The app requires the libraries
+  by relative path (`../rackmac-markdown/main.rkt`), which holds in a checkout and when the packages
+  are installed side by side, as `raco pkg install` puts them. Nothing needs installing to work from the checkout: `racket
   main.rkt` puts the checkout on the collection path itself. CI tests the uninstalled checkout,
   then installs both packages and checks `racket -l rackmac/api`.
 - CI (`.github/workflows/test.yml`, macOS, Apple-silicon Racket 9.3 CS): `build` compiles once and caches

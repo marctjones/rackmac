@@ -32,7 +32,7 @@
     (for*/hasheq ([l (in-list (list vars stxs))] [ph (in-list l)] [e (in-list (cdr ph))]) (values (car e) #t))))
 
 ;; The sources a Markdown feature takes the library from, as BACKLOG names them (repo-relative paths).
-(define sources '("rackmac/markdown-lib.rkt" "rackmac-markdown/links.rkt" "rackmac/md-doc.rkt" "rackmac/md-heading-state.rkt"
+(define sources '("rackmac-markdown/links.rkt" "rackmac/md-doc.rkt" "rackmac/md-heading-state.rkt"
                   "rackmac-markdown/main.rkt" "rackmac/md-outline.rkt" "rackmac/md-table-model.rkt"))
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
@@ -346,5 +346,4 @@
   (check-true (public-module? "rackmac/markdown-api.rkt"))
   (check-true (public-module? "rackmac/api.rkt"))
   (check-true (public-module? "rackmac/md-doc.rkt") "rule 1")
-  (check-true (public-module? "rackmac/markdown-lib.rkt") "rule 1")
   (check-false (public-module? "rackmac/app.rkt") "the private list"))

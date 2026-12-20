@@ -25,7 +25,7 @@
          "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
          "engine-extensions.rkt" "structure.rkt"
          "../ui/gfx.rkt" "../ui/tokens.rkt"
-         (prefix-in md: "../markdown-lib.rkt")
+         (prefix-in md: "../../rackmac-markdown/main.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
          (only-in "../hook.rkt" add-hook!))
 (provide md-folds-field md-folds-extension

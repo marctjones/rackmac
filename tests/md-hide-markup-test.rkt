@@ -14,7 +14,7 @@
          (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown's engine parts (document.rkt loads none)
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
-         (prefix-in md: "../rackmac/markdown-lib.rkt")
+         (prefix-in md: "../rackmac-markdown/main.rkt")
          "../rackmac-text/main.rkt")
 
 (define hidden-frame (new frame% [label "hide"]))

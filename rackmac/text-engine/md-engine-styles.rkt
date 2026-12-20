@@ -35,7 +35,7 @@
          "../text-lib.rkt" "view-kinds.rkt" "mark-style.rkt" "engine-extensions.rkt" "structure.rkt"
          "line-decorations.rkt"
          (only-in "note-view.rkt" note-view-effect note-view-transaction state-source-view?)
-         (prefix-in md: "../markdown-lib.rkt")
+         (prefix-in md: "../../rackmac-markdown/main.rkt")
          "role-styles.rkt"
          (only-in "../md-heading-state.rkt" heading-keyword-style-role)
          (only-in "../owner.rkt" register-undo!)

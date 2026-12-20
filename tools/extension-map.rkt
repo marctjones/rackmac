@@ -71,7 +71,6 @@
     "docling/model.rkt"                   ; leaves by F9 when its format goes: Docling (§10)
     "docling/structure.rkt"               ; leaves by F9 when its format goes: Docling (§10)
     "docling/sync.rkt"                    ; leaves by F9 when its format goes: Docling (§10)
-    "document-headings.rkt"               ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)
     "document-kind.rkt"                   ; what the active tab is, for the menus (registry: hardening item 1)
     "document-view.rkt"                   ; documents shown in a view of their own
     "document.rkt"                        ; the names every document kind shares
@@ -100,7 +99,6 @@
     "lang/reader.rkt"                     ; reader for #lang rackmac
     "list-search.rkt"                     ; finding in a list that is not a document
     "markdown-api.rkt"                    ; leaves by F9 when its format goes: Markdown out of the core (becomes ext/markdown's api.rkt)
-    "markdown-lib.rkt"                    ; leaves by F9 when its format goes: Markdown out of the core (deleted in its part 2)
     "md-doc.rkt"                          ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
     "md-heading-state.rkt"                ; leaves by F9 when its format goes: Markdown out of the core (split; parse to rackmac-markdown/)
     "md-links.rkt"                        ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)

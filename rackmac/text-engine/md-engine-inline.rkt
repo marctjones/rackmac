@@ -30,7 +30,7 @@
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-last-report structure-report-ranges structure-report-detail
                   structure-provider-name)
-         (prefix-in md: "../markdown-lib.rkt")
+         (prefix-in md: "../../rackmac-markdown/main.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
          (only-in "../../rackmac-markdown/links.rkt" link-target-at)
          (only-in "../hook.rkt" run-hook)

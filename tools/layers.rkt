@@ -225,7 +225,7 @@
     [(regexp-match? #rx"^rackmac-text/" rel) 'text]
     [(equal? rel "rackmac/text-lib.rkt") 'text]
     [(regexp-match? #rx"^rackmac-(markdown|docx|lens)/" rel) 'libs]
-    [(member rel '("rackmac/markdown-lib.rkt" "rackmac/docx-lib.rkt")) 'libs]
+    [(equal? rel "rackmac/docx-lib.rkt") 'libs]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
     [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
     [(member rel engine-chrome) 'engine]
