@@ -5,9 +5,11 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/ext/docling/lang-docling.rkt"
-         "../rackmac/app.rkt")   ; every feature module, so the other documents' menus are the real ones
+         "../rackmac/mode.rkt"
+         (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
+         "../rackmac/app.rkt")   ; the core's startup; Base's commands and toolbar defaults (save, undo) are required above, not by app.rkt
 
 (define dir (make-temporary-file "rackmac-docling-menu~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -63,6 +65,9 @@
   (check-false (send (menu-item-for 'docling-type-heading-1) is-checked?)))
 
 (test-case "other documents have no Paragraph menu"
+  ;; the two Languages are required above (app.rkt loads no feature now), so these are real Markdown and code tabs
+  (check-not-false (find-mode 'markdown-mode))
+  (check-not-false (find-mode 'racket-mode))
   (set-current-buffer! (new-buffer! "note.md" #:mode 'markdown-mode))
   (check-false (member "Paragraph" (top-menu-titles)))
   (set-current-buffer! (new-buffer! "code.rkt" #:mode 'racket-mode))

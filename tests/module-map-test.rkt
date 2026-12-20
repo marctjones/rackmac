@@ -9,7 +9,7 @@
 (check-true (string-contains? entry "rackmac/picker.rkt"))     ; used by
 
 (check-not-false (member "rackmac/picker.rkt" (dependents-of "rackmac/fuzzy.rkt")))   ; direct
-(check-not-false (member "rackmac/app.rkt" (dependents-of "rackmac/fuzzy.rkt")))      ; through others
+(check-not-false (member "rackmac/ui/palette.rkt" (dependents-of "rackmac/fuzzy.rkt")))   ; through others (picker.rkt)
 
 ;; check-syntax: the definition, and a use in another module found from its compiled requires
 (define-values (providers hits) (who-uses 'fuzzy-filter* '("rackmac/picker.rkt")))
