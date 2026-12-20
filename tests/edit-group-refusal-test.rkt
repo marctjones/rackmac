@@ -7,9 +7,9 @@
 ;; filter, on a Docling page whose guard refuses an AI patch with one hunk across a paragraph's head,
 ;; and on a code tab, whose colors must stay as they were.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path (only-in racket/gui/base sleep/yield)
          "../rackmac/api.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)

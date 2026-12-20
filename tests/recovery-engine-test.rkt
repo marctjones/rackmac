@@ -7,8 +7,8 @@
 ;; never put in place; restore builds a state with the caret, attached or detached. Every check reads the backup back from disk.
 ;; The crash itself (a real SIGKILL) is crash-test.rkt's.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/hook.rkt"
