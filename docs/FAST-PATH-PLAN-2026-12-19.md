@@ -262,7 +262,9 @@ launch work on its launch point (rule 5), its `main.rkt`, its `load-order`, and 
   lines conflict; the resolution is always "both deletions", and the tool redoes it.
 - **Hardening, after done, in any order and never blocking:** contracts on the public core (R3, with a new
   count), the remaining single slots, `commands.rkt` split by theme, loading Word, Docling and Publishing on first
-  use if launch needs it, then CURSORS and MULTI-REPARSE.
+  use if launch needs it, then CURSORS and MULTI-REPARSE. Item 11 (decisions §11, 2026-12-20): feature bindings and
+  checks the core still holds move to their owners (Markdown registers its keys; each owner's smoke-registry check
+  replaces `smoke.rkt`'s named ones).
 
 ## 7. Risks, and the owner's two decisions
 
