@@ -1,12 +1,13 @@
 #lang racket/base
-;; The fast path's eight checks, F1-F8 (docs/FAST-PATH-PLAN-2026-12-19.md §1), and rule 6's grep: the migration is done
+;; The fast path's checks, F1-F10 (docs/FAST-PATH-PLAN-2026-12-19.md §1; F9 and F10: decisions §10), and rule 6's grep: the migration is done
 ;; when every number below is at its target. Each is a ratchet: it may only fall. A Feature moves lane lowers its
 ;; numbers HERE, in `ratchets`, one number a check, in the commit that lowers the count; a conflict between two lanes
 ;; is two numbers: take the lower, then run this test.
 ;;
 ;; Where things are: the extension map and F8's core list are tools/extension-map.rkt (one place, also read by
 ;; tools/api-backlog.rkt); the F5 and F6 exception lists are below. F4 is smoke.rkt's core-alone check (run by
-;; tools/build-mac-app.rkt --smoke and by F5's runs here).
+;; tools/build-mac-app.rkt --smoke and by F5's runs here). F4's target: with no built-in loaded the window still
+;; closes and the app quits (decisions §9: the quit sequence becomes a core function, Base's lane); not checked yet.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit compiler/find-exe racket/file racket/list racket/string racket/path racket/port racket/system racket/runtime-path
@@ -32,8 +33,10 @@
         'F3-requires          37  ; app.rkt's requires of modules the map moves (target 0); + ENGINE-CUT 5c's add-only wiki-ui line (old lead fp's answer (a)); Tables and Comments moved (first merge 2026-12-20): -3
         'F3-launch-calls       2  ; app.rkt's direct launch calls, `launch-calls` below (target 0); Spelling's cut: -1; Session and file changes: -5; Library's cut: -3; Base cut 2: -2
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
-        'F8-modules          148  ; modules outside ext/ named in core-modules (target: at most 135); train 2026-12-19, measured: base v3 (GATE p2 ce94b15) + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + the Library lane's two approved core modules, smoke-registry.rkt and quick-open.rkt (lead fp2); + text-engine/dirty-regions.rkt: generic dirty-range helper shared by spell marks and code colors (Writing tools; lead fp2's yes); + recovery.rkt and recovery-worker.rkt (crash recovery stays core, decisions §10); + inline-format.rkt (Document kinds lane); + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move
-        'F8-lines          24979  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); + 20 ENGINE-CUT part 2 (commits 5, 5b, 5c); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt; + inline-format.rkt, measured at the first merge (2026-12-20); - 3, Library's cut moved its three enables out of app.rkt; + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move
+        'F8-modules          147  ; modules outside ext/ named in core-modules (target: at most 135); train 2026-12-19, measured: base v3 (GATE p2 ce94b15) + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + the Library lane's two approved core modules, smoke-registry.rkt and quick-open.rkt (lead fp2); + text-engine/dirty-regions.rkt: generic dirty-range helper shared by spell marks and code colors (Writing tools; lead fp2's yes); + recovery.rkt and recovery-worker.rkt (crash recovery stays core, decisions §10); + inline-format.rkt (Document kinds lane); + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move; - recovery-worker.rkt, a test driver, to tests/ (decisions §7, loader item 4)
+        'F8-lines          24936  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); + 20 ENGINE-CUT part 2 (commits 5, 5b, 5c); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt; + inline-format.rkt, measured at the first merge (2026-12-20); - 3, Library's cut moved its three enables out of app.rkt; + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move; - 54, recovery-worker.rkt to tests/; + 11, eval.rkt's test-builtin-root for the three-extension test (lead fp3's yes asked)
+        'F9-requires          25  ; requires from outside ext/ into a format library: rackmac-markdown/, rackmac-docx/, docling/*, table/docling.rkt, the two gateways (markdown-lib.rkt, docx-lib.rkt) or a module the map gives Markdown, Word, Docling or Tables (target 0; decisions §10)
+        'F10-names            43  ; places a core module names a feature's command, setting, Language or hook, as 'name or "name" (target at Closing: the recorded count, each name tied to a hardening item; zero is hardening items 1 and 2: decisions §11)
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
@@ -138,6 +141,79 @@
     (printf "migration: F7 ~a requires ~a's api.rkt but does not load after it (give ~a the lower load-order priority)\n"
             (car v) (cadr v) (cadr v)))
   (check-ratchet 'F7-violations (+ (length ext-violations) (length (remove-duplicates order-violations)))))
+
+;; ---- F9: no module outside ext/ requires a format library --------------------------------------------------------
+;; A format's own modules (the targets below) may require each other: F9 counts what reaches a format from the rest.
+(define format-extensions '("markdown" "word" "docling" "tables"))
+(define (format-target? to)
+  (cond
+    [(symbol? to) (memq to '(rackmac-markdown rackmac-docx))]
+    [(string? to) (regexp-match? #rx"^rackmac-(markdown|docx)(/|$)" to)]
+    [(not (checkout-file? to)) #f]
+    [(regexp-match? #rx"^rackmac-(markdown|docx)/" (relative-to-root to)) #t]
+    [(not (inside-rackmac? to)) #f]
+    [else (format-module? (rel-of to))]))
+(define (format-module? rel)
+  (or (regexp-match? #rx"^docling/" rel)
+      (member rel '("table/docling.rkt" "markdown-lib.rkt" "docx-lib.rkt"))
+      (member (module-destination rel) format-extensions)))
+
+(test-case "F9: requires from outside ext/ into a format library"
+  (define edges
+    (for*/list ([rel (in-list outside-ext)]
+                #:unless (format-module? rel)
+                [to (in-list (module-requires (build-path rackmac-dir rel)))]
+                #:when (format-target? to))
+      (list rel (if (path? to) (relative-to-root to) to))))
+  (for ([e (in-list edges)]) (printf "migration: F9 edge ~a -> ~a\n" (car e) (cadr e)))
+  (check-ratchet 'F9-requires (length edges)))
+
+;; ---- F10: the core names no feature ------------------------------------------------------------------------------
+;; Counted from the source (what is practical, not proof): the names features declare -- (define-command (name ...)),
+;; (define-setting name ...), (define-mode name ...) in a module the map moves or under ext/, and the hooks only
+;; features run, (run-hook 'name ...) -- less any a core module declares or runs too; then every place a core module
+;; (core-modules) spells one of them as 'name or "name", comments left out. A name built at run time, or passed in a
+;; variable, is not seen.
+(define (code-of p)   ; the text with ; comments removed (a ; inside a string is rare enough to ignore)
+  (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
+(define (declared text)   ; top-level forms only: an indented one is a macro's template (its `name`, `cmd`)
+  (append (regexp-match* #px"(?m:^[(]define-command\\s+[(]?([^\\s()]+))" text #:match-select cadr)
+          (regexp-match* #px"(?m:^[(]define-setting\\s+([^\\s()]+))" text #:match-select cadr)
+          (regexp-match* #px"(?m:^[(]define-mode\\s+([^\\s()#]+))" text #:match-select cadr)))
+;; Read by hand: the symbol is the same word but names no feature (file, name, what it is).
+(define f10-not-feature
+  '(("buffer-api.rkt" "replace" "a decoration kind") ("text-engine/layout.rkt" "replace" "a decoration kind")
+    ("text-engine/caret-stops.rkt" "replace" "a decoration kind") ("text-engine/view.rkt" "replace" "a decoration kind")
+    ("text-engine/view.rkt" "paste" "the user event of an edit") ("text-engine/document.rkt" "paste" "the user event of an edit")
+    ("ui/controls/text-field.rkt" "paste" "the user event of an edit")
+    ("ui/controls/field-model.rkt" "word-left" "a caret move") ("ui/controls/field-model.rkt" "word-right" "a caret move")
+    ("ui/controls/text-field.rkt" "word-left" "a caret move") ("ui/controls/text-field.rkt" "word-right" "a caret move")))
+(define (hooks-run text) (regexp-match* #px"[(]run-hook\\s+'([^\\s()]+)" text #:match-select cadr))
+(define feature-files
+  (append (for/list ([rel (in-list outside-ext)] #:when (moving? rel)) (build-path rackmac-dir rel))
+          (for/list ([p (in-directory (build-path rackmac-dir "ext"))]
+                     #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+            p)))
+(define core-files (for/list ([rel (in-list outside-ext)] #:when (member rel core-modules)) rel))
+(define core-texts (for/list ([rel (in-list core-files)]) (cons rel (code-of (build-path rackmac-dir rel)))))
+(define feature-names
+  (let* ([texts (map code-of feature-files)]
+         [core-own (append* (for/list ([t (in-list core-texts)]) (append (declared (cdr t)) (hooks-run (cdr t)))))])
+    (remove-duplicates
+     (for*/list ([t (in-list texts)] [n (in-list (append (declared t) (hooks-run t)))]
+                 #:unless (member n core-own))
+       n))))
+
+(test-case "F10: places a core module names a feature's command, setting, Language or hook"
+  (define hits
+    (for*/list ([t (in-list core-texts)] [n (in-list feature-names)]
+                #:unless (member (list (car t) n) (map (lambda (e) (list (car e) (cadr e))) f10-not-feature))
+                [m (in-list (regexp-match-positions*
+                             (pregexp (string-append "(?:'|\")" (regexp-quote n) "(?=[\\s()\"\\]]|$)")) (cdr t)))])
+      (list (car t) n)))
+  (for ([h (in-list (remove-duplicates hits))])
+    (printf "migration: F10 ~a names ~a (~a)\n" (car h) (cadr h) (count (lambda (x) (equal? x h)) hits)))
+  (check-ratchet 'F10-names (length hits)))
 
 ;; ---- rule 6: a test requires an ext/ module statically, or loads it through the loader, never both ----------------
 ;; The calls that load built-ins (load-extension! of a person's file loads none, so it is not one).

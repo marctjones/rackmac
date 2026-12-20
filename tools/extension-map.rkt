@@ -42,156 +42,158 @@
     ("publishing" "lang-pollen.rkt" "lang-scribble.rkt" "pollen-detect.rkt" "pollen-server.rkt" "preview-sanitize.rkt"
                   "publish-settings.rkt" "scribble-build.rkt" "scribble-preview.rkt" "scribble-worker.rkt")))
 
-;; F8: the core, one module a line (what stays outside ext/ when the migration is done).
+;; F8: the core, one module a line (what stays outside ext/ when the migration is done), each with a one-phrase
+;; reason (decisions §10: what every document needs whatever its format, plus what must work with every extension left
+;; out). "leaves by F9" marks a format's module still here until its move. A new line brings its reason; reasons only,
+;; never reorder (other sessions delete lines).
 (define core-modules
-  '("annotations.rkt"
-    "api.rkt"
-    "app.rkt"
-    "appearance.rkt"
-    "backup-restorers.rkt"
-    "basic-document.rkt"
-    "buffer-api.rkt"
-    "buffer-caret.rkt"
-    "buffer.rkt"
-    "builtin-extensions.rkt"
-    "cheatsheet.rkt"
-    "command.rkt"
-    "context-menu.rkt"
-    "date-text.rkt"
-    "definition-site.rkt"
-    "doc-style.rkt"
-    "docling/check.rkt"
-    "docling/floats.rkt"
-    "docling/format.rkt"
-    "docling/json.rkt"
-    "docling/markers.rkt"
-    "docling/model.rkt"
-    "docling/structure.rkt"
-    "docling/sync.rkt"
-    "document-headings.rkt"
-    "document-kind.rkt"
-    "document-view.rkt"
-    "document.rkt"
-    "docx-lib.rkt"
-    "editor.rkt"
-    "eval.rkt"
-    "loader-info.rkt"
-    "saving.rkt"
-    "event-key.rkt"
-    "extension-budget.rkt"
-    "fileio.rkt"
-    "frame.rkt"
-    "fuzzy.rkt"
-    "headings.rkt"
-    "hook-names.rkt"
-    "hook.rkt"
-    "info.rkt"
-    "inline-format.rkt"
-    "input.rkt"
-    "keymap.rkt"
-    "keymap/lang/reader.rkt"
-    "keymap/language.rkt"
-    "keymap/shape.rkt"
-    "lang-plain-text.rkt"
-    "lang/rackmac.rkt"
-    "lang/reader.rkt"
-    "list-search.rkt"
-    "markdown-api.rkt"
-    "markdown-lib.rkt"
-    "md-doc.rkt"
-    "md-heading-state.rkt"
-    "md-links.rkt"
-    "md-outline.rkt"
-    "md-table-model.rkt"
-    "menu-registry.rkt"
-    "mode.rkt"
-    "modes.rkt"
-    "no-front.rkt"
-    "note-source.rkt"
-    "owner.rkt"
-    "panel.rkt"
-    "panels.rkt"
-    "paste-dispatch.rkt"
-    "pasteboard.rkt"
-    "patch.rkt"
-    "picker.rkt"
-    "platform.rkt"
-    "projection.rkt"
-    "quick-open.rkt"
-    "recovery-worker.rkt"
-    "recovery.rkt"
-    "search.rkt"
-    "services-api.rkt"
-    "settings.rkt"
-    "settings/grammar.rkt"
-    "settings/lang/reader.rkt"
-    "settings/language.rkt"
-    "settings/shape.rkt"
-    "show-definition.rkt"
-    "smoke-registry.rkt"
-    "smoke.rkt"
-    "status.rkt"
-    "store.rkt"
-    "table/delimited.rkt"
-    "table/docling.rkt"
-    "table/formats.rkt"
-    "table/markdown.rkt"
-    "table/model.rkt"
-    "table/ops.rkt"
-    "text-api.rkt"
-    "text-engine/caret-stops.rkt"
+  '("annotations.rkt"                     ; the comment model every document kind shares
+    "api.rkt"                             ; the public API extensions and init files require
+    "app.rkt"                             ; the app's launch: window, launch points, loader
+    "appearance.rkt"                      ; light or dark, for every window
+    "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
+    "basic-document.rkt"                  ; the document provider base every kind builds on
+    "buffer-api.rkt"                      ; the tab/document seam the API and extensions use
+    "buffer-caret.rkt"                    ; the seam's low part: text and caret of any tab
+    "buffer.rkt"                          ; a tab: name, file, Language, document
+    "builtin-extensions.rkt"              ; the loader: finds the built-in extensions
+    "cheatsheet.rkt"                      ; the shortcut table, from the command registry
+    "command.rkt"                         ; the command registry every menu and key goes through
+    "context-menu.rkt"                    ; the right-click registry (no GUI)
+    "date-text.rkt"                       ; today's date as text, for the core and any extension
+    "definition-site.rkt"                 ; where each command, setting and key was defined
+    "doc-style.rkt"                       ; the document style sheet (Word's page setting leaves: hardening item 5)
+    "docling/check.rkt"                   ; leaves by F9 when its format goes: Docling (§10)
+    "docling/floats.rkt"                  ; leaves by F9 when its format goes: Docling (§10)
+    "docling/format.rkt"                  ; leaves by F9 when its format goes: Docling (§10)
+    "docling/json.rkt"                    ; leaves by F9 when its format goes: Docling (§10)
+    "docling/markers.rkt"                 ; leaves by F9 when its format goes: Docling (§10)
+    "docling/model.rkt"                   ; leaves by F9 when its format goes: Docling (§10)
+    "docling/structure.rkt"               ; leaves by F9 when its format goes: Docling (§10)
+    "docling/sync.rkt"                    ; leaves by F9 when its format goes: Docling (§10)
+    "document-headings.rkt"               ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)
+    "document-kind.rkt"                   ; what the active tab is, for the menus (registry: hardening item 1)
+    "document-view.rkt"                   ; documents shown in a view of their own
+    "document.rkt"                        ; the names every document kind shares
+    "docx-lib.rkt"                        ; leaves by F9 when its format goes: Word (§10)
+    "editor.rkt"                          ; global editor state: tabs, current tab, echo area
+    "eval.rkt"                            ; the loader and live evaluation
+    "loader-info.rkt"                     ; the loader's safe reads and actions for core code (eval.rkt is private)
+    "saving.rkt"                          ; save and the quit sequence every window needs, with any extension left out (Base's cut)
+    "event-key.rkt"                       ; a GUI key event as a normalized key
+    "extension-budget.rkt"                ; says which extension is slow or failed
+    "fileio.rkt"                          ; file bytes to text and back, lossless
+    "frame.rkt"                           ; the main window
+    "fuzzy.rkt"                           ; fuzzy matching for the picker
+    "headings.rkt"                        ; the outline's heading providers (Markdown's parse leaves with Markdown out of the core)
+    "hook-names.rkt"                      ; the core's hooks and their arguments (feature hooks leave: hardening item 2)
+    "hook.rkt"                            ; named hooks and launch points
+    "info.rkt"                            ; the package: makes rackmac/ the collection
+    "inline-format.rkt"                   ; Bold, Italic, Link for any Language that names the local
+    "input.rkt"                           ; key events to commands
+    "keymap.rkt"                          ; keys and keymaps
+    "keymap/lang/reader.rkt"              ; reader for #lang rackmac/keymap (the shortcuts file)
+    "keymap/language.rkt"                 ; the shortcuts file's language
+    "keymap/shape.rkt"                    ; one entry of the shortcuts file
+    "lang-plain-text.rkt"                 ; plain text: the Language every file can open in
+    "lang/rackmac.rkt"                    ; #lang rackmac, the extension language
+    "lang/reader.rkt"                     ; reader for #lang rackmac
+    "list-search.rkt"                     ; finding in a list that is not a document
+    "markdown-api.rkt"                    ; leaves by F9 when its format goes: Markdown out of the core (becomes ext/markdown's api.rkt)
+    "markdown-lib.rkt"                    ; leaves by F9 when its format goes: Markdown out of the core (deleted in its part 2)
+    "md-doc.rkt"                          ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
+    "md-heading-state.rkt"                ; leaves by F9 when its format goes: Markdown out of the core (split; parse to rackmac-markdown/)
+    "md-links.rkt"                        ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)
+    "md-outline.rkt"                      ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
+    "md-table-model.rkt"                  ; leaves by F9 when its format goes: Markdown out of the core (to ext/markdown/)
+    "menu-registry.rkt"                   ; the menu bar's registries (no GUI)
+    "mode.rkt"                            ; major and minor modes
+    "modes.rkt"                           ; the built-in modes (racket-mode leaves with Code languages)
+    "no-front.rkt"                        ; never take keyboard focus in tests and smokes
+    "note-source.rkt"                     ; where the notes a command can ask for come from
+    "owner.rkt"                           ; extension bookkeeping: what each one registered, for unload
+    "panel.rkt"                           ; panel descriptions
+    "panels.rkt"                          ; the window's right-hand slot
+    "paste-dispatch.rkt"                  ; paste converters for rich clipboard contents
+    "pasteboard.rkt"                      ; reads the system clipboard's rich kinds
+    "patch.rkt"                           ; the one patch library
+    "picker.rkt"                          ; the one picker: palette, quick open, switchers
+    "platform.rkt"                        ; platform detection and the config folder
+    "projection.rkt"                      ; lists that are not documents
+    "quick-open.rkt"                      ; Quick Open's project search (approved core, lead fp2)
+    "recovery.rkt"                        ; crash recovery: backups written, kept and offered (core by the owner, §10)
+    "search.rkt"                          ; find/replace matching, shared by Find and the Library
+    "services-api.rkt"                    ; the shared services extensions use
+    "settings.rkt"                        ; the one settings system
+    "settings/grammar.rkt"                ; the settings file's grammar
+    "settings/lang/reader.rkt"            ; reader for #lang rackmac/settings
+    "settings/language.rkt"               ; the settings file's language
+    "settings/shape.rkt"                  ; one entry of the settings file
+    "show-definition.rkt"                 ; Show Definition for commands, settings and keys
+    "smoke-registry.rkt"                  ; the smoke checks extensions add
+    "smoke.rkt"                           ; the startup smoke test
+    "status.rkt"                          ; the status-bar registry (no GUI)
+    "store.rkt"                           ; corruption-safe preference files
+    "table/delimited.rkt"                 ; CSV and TSV on the table model (goes to Tables when F8's final numbers are set)
+    "table/docling.rkt"                   ; leaves by F9 when its format goes: Docling (to ext/docling/model/)
+    "table/formats.rkt"                   ; the table format registry
+    "table/markdown.rkt"                  ; pipe tables on the table model (goes to Markdown when F8's final numbers are set)
+    "table/model.rkt"                     ; the generic table model
+    "table/ops.rkt"                       ; operations on a table
+    "text-api.rkt"                        ; the text model's public library
+    "text-engine/caret-stops.rkt"         ; where the caret may stop past hidden text
     "text-engine/dirty-regions.rkt"            ; generic dirty-range helper shared by spell marks and code colors
-    "text-engine/document.rkt"
-    "text-engine/edit-planners.rkt"
-    "text-engine/engine-extensions.rkt"
-    "text-engine/ext-marks.rkt"
-    "text-engine/ext-transactions.rkt"
-    "text-engine/layout.rkt"
-    "text-engine/line-decorations.rkt"
-    "text-engine/link-openers.rkt"
-    "text-engine/live-docs.rkt"
-    "text-engine/mark-style.rkt"
-    "text-engine/note-view.rkt"
-    "text-engine/role-styles.rkt"
-    "text-engine/state-kind.rkt"
-    "text-engine/structure-install.rkt"
-    "text-engine/structure.rkt"
-    "text-engine/style-sources.rkt"
-    "text-engine/view-kinds.rkt"
-    "text-engine/view.rkt"
-    "text-first.rkt"
-    "text-lib.rkt"
-    "theme.rkt"
-    "toolbar.rkt"
-    "toolbar/lang/reader.rkt"
-    "toolbar/language.rkt"
-    "toolbar/shape.rkt"
-    "ui/bench-list.rkt"
-    "ui/bench-table.rkt"
-    "ui/context-menu.rkt"
-    "ui/controls/bar.rkt"
-    "ui/controls/control.rkt"
-    "ui/controls/field-model.rkt"
-    "ui/controls/group.rkt"
-    "ui/controls/list.rkt"
-    "ui/controls/look.rkt"
-    "ui/controls/main.rkt"
-    "ui/controls/simple.rkt"
-    "ui/controls/text-block.rkt"
-    "ui/controls/text-field.rkt"
-    "ui/controls/toolbar-button.rkt"
-    "ui/definition-menu.rkt"
-    "ui/gfx.rkt"
-    "ui/icons.rkt"
-    "ui/layout.rkt"
-    "ui/palette.rkt"
-    "ui/panel-view.rkt"
-    "ui/projection-copy.rkt"
-    "ui/settings-dialog.rkt"
-    "ui/status-bar.rkt"
-    "ui/tokens.rkt"
-    "ui/toolbar-panel.rkt"
-    "version.rkt"))
+    "text-engine/document.rkt"            ; the engine document every Language uses
+    "text-engine/edit-planners.rkt"       ; the view's edit slots, by document kind
+    "text-engine/engine-extensions.rkt"   ; the registry of engine extensions
+    "text-engine/ext-marks.rkt"           ; extensions' decorations as marks
+    "text-engine/ext-transactions.rkt"    ; extensions' transaction filters and fields
+    "text-engine/layout.rkt"              ; the engine's layout
+    "text-engine/line-decorations.rkt"    ; decorations kept line by line
+    "text-engine/link-openers.rkt"        ; who opens a followed link
+    "text-engine/live-docs.rkt"           ; every shared document still open
+    "text-engine/mark-style.rkt"          ; how the view draws a mark
+    "text-engine/note-view.rkt"           ; which view a note shows in
+    "text-engine/role-styles.rkt"         ; the style words for roles
+    "text-engine/state-kind.rkt"          ; which kind of engine document a state is
+    "text-engine/structure-install.rkt"   ; installs a Language's structure provider
+    "text-engine/structure.rkt"           ; a document's structure field (Markdown's provider leaves with Markdown out of the core)
+    "text-engine/style-sources.rkt"       ; the view's change notifier and style sources
+    "text-engine/view-kinds.rkt"          ; what the view draws for an unknown decoration
+    "text-engine/view.rkt"                ; the engine's view
+    "text-first.rkt"                      ; reading and patching text-first files
+    "text-lib.rkt"                        ; the rackmac-text library, found for the app
+    "theme.rkt"                           ; colors, faces and size
+    "toolbar.rkt"                         ; the toolbar registry (no GUI)
+    "toolbar/lang/reader.rkt"             ; reader for #lang rackmac/toolbar
+    "toolbar/language.rkt"                ; the toolbar file's language
+    "toolbar/shape.rkt"                   ; one entry of the toolbar file
+    "ui/bench-list.rkt"                   ; the painted list
+    "ui/bench-table.rkt"                  ; the painted table
+    "ui/context-menu.rkt"                 ; builds right-click menus
+    "ui/controls/bar.rkt"                 ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/control.rkt"             ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/field-model.rkt"         ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/group.rkt"               ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/list.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/look.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/main.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/simple.rkt"              ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/text-block.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/text-field.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/toolbar-button.rkt"      ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/definition-menu.rkt"              ; the Show Definition item
+    "ui/gfx.rkt"                          ; the drawing layer
+    "ui/icons.rkt"                        ; the line icons
+    "ui/layout.rkt"                       ; layout metrics
+    "ui/palette.rkt"                      ; the command palette and cheat sheet
+    "ui/panel-view.rkt"                   ; draws panel descriptions
+    "ui/projection-copy.rkt"              ; Copy from a list that is not a document
+    "ui/settings-dialog.rkt"              ; the Settings dialog
+    "ui/status-bar.rkt"                   ; the status bar
+    "ui/tokens.rkt"                       ; design tokens
+    "ui/toolbar-panel.rkt"                ; the toolbar row
+    "version.rkt"))                       ; the public API's version
 
 ;; Every module named in the map, with its extension: (list file extension).
 (define (moving-modules)

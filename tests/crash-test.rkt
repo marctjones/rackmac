@@ -1,6 +1,6 @@
 #lang racket/base
 ;; #78: crash and kill test. Rackmac's editor core runs in a real subprocess -- never the GUI,
-;; never main.rkt, nothing shown or focused -- driven by rackmac/recovery-worker.rkt (the
+;; never main.rkt, nothing shown or focused -- driven by tests/recovery-worker.rkt (the
 ;; "headless core entry point"). It edits a document, waits for the autosave timer to write a
 ;; snapshot, and is then killed with a real SIGKILL (subprocess-kill's force? argument); a
 ;; second subprocess relaunches the same core and must recover the unsaved text from disk.
@@ -12,7 +12,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/port racket/runtime-path racket/string)
 
-(define-runtime-path worker-path "../rackmac/recovery-worker.rkt")
+(define-runtime-path worker-path "recovery-worker.rkt")
 ;; Not (find-system-path 'run-file): under `raco test` that names the `raco` launcher, not a
 ;; plain `racket` that can run a single .rkt file as a script.
 (define racket-exe (or (find-executable-path (string->path "racket"))
