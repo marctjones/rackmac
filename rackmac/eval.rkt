@@ -305,6 +305,12 @@
     (when (private-module? t)
       (error 'require "extensions may not require ~a: it is private to the app (main, app, eval, smoke, no-front, builtin-extensions)"
              (core-name t)))
+    ;; a core module's for-loader and for-tests submodules are the loader's and the tests' seams, not an API
+    (define sub (let ([n (and (resolved-module-path? target) (resolved-module-path-name target))])
+                  (and (pair? n) (core-module? t) (ormap (lambda (s) (memq s '(for-loader for-tests))) (cdr n)))))
+    (when sub
+      (error 'require "extensions may not require the ~a submodule of ~a: it is the app's own seam"
+             (car sub) (core-name t)))
     (define tc (core-name t))
     (define owner (extension-of tc))
     (when (and owner
