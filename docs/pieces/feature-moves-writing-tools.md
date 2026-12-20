@@ -192,6 +192,10 @@ Plain run 1's slow rounds were 4–7, while the load average rose; run 2, at a h
 
 **Tests.** `raco test`, every test that names a Code languages module (36), all exit 0, plus layer-lint, api-contract-lint, ext-loader, smoke, lang and settings-provenance, all 0. The home listing was unchanged.
 
+**Known false positive (fix at Closing).** Rule 6's scan in `migration-test` reads `(require ...)` forms as text, so it also matches string literals. A test that writes an extension requiring the door is counted as a static require. `code-language-extensions-test` builds the door name as a separate string to get past it; the lead accepts this for now.
+
+**At the rebase onto train e.** Library's hand commit makes the same F6 change (owners first, through a shared `owners-of`) and adds an assertion: after the target unloads, its owners stay loaded with their command counts unchanged. Train e's version wins. This branch's F6 and `owners-of` edit is dropped, and Publishing → Code languages is checked under Library's version.
+
 **For the release notes.** A person's extension that colored a code Language through `rackmac/api` must now also require `rackmac/ext/code-languages/api`.
 
 **For the live check.**
