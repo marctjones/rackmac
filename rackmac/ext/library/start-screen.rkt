@@ -19,13 +19,18 @@
   #:doc "Skip the start screen and open your most recent note instead."
   #:category "Startup")
 
-;; Called once from app.rkt's `main`, after any command-line files are already open: with the
-;; setting on and nothing open yet, the most recent existing note is opened instead of showing
-;; the screen (UI-DESIGN S2.8); with nothing to open, the screen shows anyway.
+;; With the setting on and nothing open yet, the most recent existing note is opened instead of
+;; showing the screen (UI-DESIGN S2.8); with nothing to open, the screen shows anyway.
 (define (maybe-skip-start-screen!)
   (when (and (setting-ref 'skip-start-screen) (no-document-open?))
     (define hit (findf (lambda (e) (file-exists? (recent-entry-path e))) (recent-entries)))
     (when hit (set-current-buffer! (open-file! (recent-entry-path hit))))))
+
+;; Launch point (fast-path rule 5): after the files named on the command line, crash recovery's offer (core, first)
+;; and the session's restore (priority 20; Library is 30), so "nothing open" sees what those opened. Only at the real
+;; launch: a re-run of Library's launch functions (a reload, a late load) finds launch-finished? set and skips nothing.
+(add-hook! 'launch-documents-opened
+           (lambda (args) (unless (launch-finished?) (maybe-skip-start-screen!))))
 
 ;; The Recent list here matches the sidebar's own Recent section (docs/UI-DESIGN.md S2.1/S2.8)
 ;; and shows only while the sidebar is hidden (see "the screen" below):

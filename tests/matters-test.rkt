@@ -8,7 +8,6 @@
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          "../rackmac/commands.rkt"   ; Undo (library/folders.rkt no longer brings commands.rkt in), loaded first as app.rkt does
-         "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-length))
 
 (define-runtime-path matters-file "../rackmac/ext/matters.rkt")
@@ -25,11 +24,12 @@
 (define bare (note! "bare.md" "# No front matter\nmatter: not in a front matter block\n"))
 (define other (note! "other.txt" "---\nmatter: Not a note file\n---\n"))
 (define hidden (note! ".git/hid.md" "---\nmatter: Hidden\n---\n"))
-(setting-set! 'library-folders (list (path->string lib)))
-
 ;; ---- loading through the normal loader --------------------------------------------------------
 
+;; Library too (Matters needs its door; the library-folders setting is Library's): loader only, no Library module is
+;; required here (rule 6).
 (define loaded (load-builtin-extensions!))
+(setting-set! 'library-folders (list (path->string lib)))
 ;; Other built-ins (export, publishing, ...) load too as features move to ext/; this file checks only its own two.
 (define (own names) (filter (lambda (n) (member n '("matters" "tags"))) names))
 (check-equal? (own (map extension-name loaded)) '("matters" "tags") "the built-in loads through load-extension!")
@@ -59,7 +59,7 @@
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt" "../library/api.rkt")) #t)]   ; rackmac/api, rackmac/markdown-api, rackmac/library/api
+    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt" "library/api.rkt")) #t)]   ; rackmac/api, rackmac/markdown-api, rackmac/ext/library/api
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))

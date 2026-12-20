@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)
-         "../rackmac/commands.rkt" "../rackmac/ext/library/start-screen.rkt")
+         "../rackmac/commands.rkt")
 
 (define-runtime-path root "..")
 ;; Export's pandoc.rkt is a built-in in a namespace of its own (fast path rule 6: this file calls the loader, so it
@@ -17,6 +17,9 @@
 
 (define dir (make-temporary-file "rackmac-smoke~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
+;; The built-ins first, as main loads them before the window (Library fills its sidebar and start-screen slots, and
+;; owns the library-folders setting): loader only, no ext/ module is required here (rule 6).
+(void (load-builtin-extensions!))
 (setting-set! 'library-folders '())
 
 ;; A fake pandoc 3, so the test does not depend on the machine's.

@@ -38,18 +38,18 @@
     ;; batch 2: Find's list half (moved from commands.rkt with the find bar, SHELL-CUT)
     ("rackmac/ui/find-bar.rkt" find)
     ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open
-    ("rackmac/library/folders.rkt" quick-open)
+    ("rackmac/ext/library/folders.rkt" quick-open)
     ;; stays: the body reads the sidebar's target after asking, and a refresh while the palette is up (the
     ;; window coming back to the front runs refresh-all!) moves the target to the open document
     ;; (tests/lib-sidebar-test.rkt "the sidebar's target does not survive a refresh"); needs the target
     ;; kept or captured when asking starts
-    ("rackmac/library/sidebar.rkt" new-library-folder)
-    ("rackmac/library/sidebar.rkt" rename-library-item)
+    ("rackmac/ext/library/sidebar.rkt" new-library-folder)
+    ("rackmac/ext/library/sidebar.rkt" rename-library-item)
     ;; batch 2: needs a file-type filter on ask-file (.docx)
     ("rackmac/ext/export/office.rkt" import-word)
     ;; stays: the empty list says "No saved searches yet. Choose Save Search… to add one." and ask-choice says
     ;; "Nothing to choose from." (needs an empty-state option); and the search's results, a second list, stay a pick
-    ("rackmac/saved-searches.rkt" saved-searches)
+    ("rackmac/ext/library/saved-searches.rkt" saved-searches)
     ;; stays: the empty list says "No templates yet…" (the same empty-state option); the title it asks next
     ;; defaults to the chosen template's name, which a spec cannot see (needs an #:initial that reads an earlier
     ;; answer); and create-note-from-template! asks it, also for File > New from Template

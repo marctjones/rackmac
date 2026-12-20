@@ -66,12 +66,11 @@
   (when launch-points? (run-launch-point! 'launch-before-extensions))
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
-  ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (session.rkt, an
-  ;; extension: next) are functions on it; Library's skip-the-start-screen follows them.
+  ;; Crash recovery's offer (recovery.rkt, core: first on this point), the session's restore (session.rkt, an
+  ;; extension, priority 20) and Library's skip-the-start-screen (start-screen.rkt, priority 30) are functions on it.
   (when launch-points?
     (run-launch-point! 'launch-documents-opened args)
-    (set-launch-finished!))          ; hook.rkt: the real launch is over; a reload's re-run sees it set
-  (maybe-skip-start-screen!))        ; #277: honors "skip the start screen" if nothing opened above
+    (set-launch-finished!)))         ; hook.rkt: the real launch is over; a reload's re-run sees it set
 
 ;; Installed launch (#285): `racket -l- rackmac/app [file ...]`. From a checkout, `racket main.rkt`.
 (module+ main

@@ -28,14 +28,14 @@
 
 ;; ---- the ratchets: one number a check; they only fall ----------------------------------------------------------
 (define ratchets
-  (hash 'F1-modules           72  ; modules the map moves that are still outside ext/ (target 0); + md-spell-mask.rkt, Markdown's (Spelling's cut; lead fp3's yes); + md-structure.rkt (Markdown out of the core part 1, the provider leaves the engine; coordinator's yes); both fall at Markdown's move; +1 library/heading-keywords.rkt, the keyword setting out of Markdown, until Library's move, where it falls back (lead fp3's yes, 2026-12-20); Docling's cut: + its nine libraries (docling/*, table/docling.rkt) from F8's list, Word's cut: + docx-lib.rkt, until their moves; Docling moved: -20 (its 11 modules and the nine libraries); - 2, Templates' move (templates.rkt, insert-date.rkt)
+  (hash 'F1-modules           49  ; modules the map moves that are still outside ext/ (target 0); + md-spell-mask.rkt, Markdown's (Spelling's cut; lead fp3's yes); + md-structure.rkt (Markdown out of the core part 1, the provider leaves the engine; coordinator's yes); both fall at Markdown's move; +1 library/heading-keywords.rkt, the keyword setting out of Markdown, until Library's move, where it falls back (lead fp3's yes, 2026-12-20); Docling's cut: + its nine libraries (docling/*, table/docling.rkt) from F8's list, Word's cut: + docx-lib.rkt, until their moves; Docling moved: -20 (its 11 modules and the nine libraries); - 2, Templates' move (templates.rkt, insert-date.rkt); - 23, Library's move (its 23 files, library/heading-keywords.rkt's +1 among them, back down as promised)
         'F2-requires           1  ; requires from a core module into a feature still in the core, or into ext/ (target 0)
-        'F3-requires          34  ; app.rkt's requires of modules the map moves (target 0); + ENGINE-CUT 5c's add-only wiki-ui line (old lead fp's answer (a)); Tables and Comments moved (first merge 2026-12-20): -3; Docling moved: -1 (lang-docling.rkt); Templates' move: -2
-        'F3-launch-calls       2  ; app.rkt's direct launch calls, `launch-calls` below (target 0); Spelling's cut: -1; Session and file changes: -5; Library's cut: -3; Base cut 2: -2
+        'F3-requires          22  ; app.rkt's requires of modules the map moves (target 0); + ENGINE-CUT 5c's add-only wiki-ui line (old lead fp's answer (a)); Tables and Comments moved (first merge 2026-12-20): -3; Docling moved: -1 (lang-docling.rkt); Templates' move: -2; Library's move: - 12 (app.rkt's requires of Library's files, the wiki-ui line among them)
+        'F3-launch-calls       1  ; app.rkt's direct launch calls, `launch-calls` below (target 0); Spelling's cut: -1; Session and file changes: -5; Library's cut: -3; Base cut 2: -2; Library's move: - 1 (maybe-skip-start-screen! is a function on 'launch-documents-opened)
         'F7-violations         0  ; the layer lint's ext rule and rule 4's load-order check (target 0)
         'F8-modules          137  ; modules outside ext/ named in core-modules (target: at most 135); train 2026-12-19, measured: base v3 (GATE p2 ce94b15) + ENGINE-CUT's six (5 + link-openers), lang-engines gone; + the Library lane's two approved core modules, smoke-registry.rkt and quick-open.rkt (lead fp2); + text-engine/dirty-regions.rkt: generic dirty-range helper shared by spell marks and code colors (Writing tools; lead fp2's yes); + recovery.rkt and recovery-worker.rkt (crash recovery stays core, decisions §10); + inline-format.rkt (Document kinds lane); + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move; - recovery-worker.rkt, a test driver, to tests/ (decisions §7, loader item 4); - Docling's nine libraries and docx-lib.rkt (Parser ruling)
-        'F8-lines          22115  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); + 20 ENGINE-CUT part 2 (commits 5, 5b, 5c); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt; + inline-format.rkt, measured at the first merge (2026-12-20); - 3, Library's cut moved its three enables out of app.rkt; + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move; - 54, recovery-worker.rkt to tests/; + 11, eval.rkt's test-builtin-root for the three-extension test (inside a net fall); - 245, Markdown out of the core part 1; train c measured 24691 (lead fp3, 2026-12-20); - 2,560, Docling's nine libraries leave the list (its cut); - 19, docx-lib.rkt (Word's cut); - 1, app.rkt's lang-docling.rkt line (Docling moved); - 2, Templates' move (app.rkt's two requires); + 6, eval.rkt's submodule check (Loader (d)); train d measured
-        'F9-requires          23  ; requires from outside ext/ into a format library: rackmac-markdown/, rackmac-docx/, docling/*, table/docling.rkt, the two gateways (markdown-lib.rkt, docx-lib.rkt) or a module the map gives Markdown, Word, Docling or Tables (target 0; decisions §10); train c measured 26: + library/heading-keywords.rkt and library/index.rkt -> rackmac-markdown/ast.rkt (the Library pushes the keyword list into the library; both leave at Library's move); - 2, Docling's cut: table/formats.rkt no longer requires table/docling.rkt or docling/json.rkt; - 1, Docling moved: app.rkt -> lang-docling.rkt
+        'F8-lines          22103  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); + 20 ENGINE-CUT part 2 (commits 5, 5b, 5c); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt; + inline-format.rkt, measured at the first merge (2026-12-20); - 3, Library's cut moved its three enables out of app.rkt; + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move; - 54, recovery-worker.rkt to tests/; + 11, eval.rkt's test-builtin-root for the three-extension test (inside a net fall); - 245, Markdown out of the core part 1; train c measured 24691 (lead fp3, 2026-12-20); - 2,560, Docling's nine libraries leave the list (its cut); - 19, docx-lib.rkt (Word's cut); - 1, app.rkt's lang-docling.rkt line (Docling moved); - 2, Templates' move (app.rkt's two requires); + 6, eval.rkt's submodule check (Loader (d)); train d measured; - 12, Library's move: app.rkt - 13 (its Library requires and the skip call), smoke.rkt + 1 (Getting Started only when Library is wanted; the lead's +2, measured +1)
+        'F9-requires          20  ; requires from outside ext/ into a format library: rackmac-markdown/, rackmac-docx/, docling/*, table/docling.rkt, the two gateways (markdown-lib.rkt, docx-lib.rkt) or a module the map gives Markdown, Word, Docling or Tables (target 0; decisions §10); train c measured 26: + library/heading-keywords.rkt and library/index.rkt -> rackmac-markdown/ast.rkt (the Library pushes the keyword list into the library; both leave at Library's move); - 2, Docling's cut: table/formats.rkt no longer requires table/docling.rkt or docling/json.rkt; - 1, Docling moved: app.rkt -> lang-docling.rkt; - 3, Library's move: library/heading-keywords.rkt and library/index.rkt -> rackmac-markdown/ast.rkt, library/index-facts.rkt -> markdown-lib.rkt (all three now ext/library's)
         'F10-names            42  ; places a core module names a feature's command, setting, Language or hook, as 'name or "name" (target at Closing: the recorded count, each name tied to a hardening item; zero is hardening items 1 and 2: decisions §11); train c measured 42
         'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
 
@@ -121,6 +121,22 @@
 (define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority essential?)
 (define (rank name) (index-where builtins-in-order (lambda (b) (equal? (car b) name))))
 
+;; The built-ins whose modules `b`'s modules require (another extension's api.rkt, rule 4), lowest load order first:
+;; F7's order check and F6 both use it. Several owners are one list (Publishing: Library and Code languages); an owner
+;; with no load order (F7 reports it) sorts last. One level: no owner has an owner of its own yet.
+(define (owners-of b)
+  (define os
+    (remove-duplicates
+     (for*/list ([p (in-directory (path-only (build-path rackmac-dir (cadr b))))]
+                 #:when (and (regexp-match? #rx"[.]rkt$" (path->string p))
+                             (equal? (extension-of (relative-to-root p)) (car b)))
+                 [to (in-list (module-requires p))]
+                 #:when (and (path? to) (checkout-file? to))
+                 [owner (in-value (extension-of (relative-to-root to)))]
+                 #:when (and owner (not (equal? owner (car b)))))
+       owner)))
+  (sort os < #:key (lambda (o) (or (rank o) +inf.0))))
+
 (test-case "F7: an extension requires public core modules, its own folder, another extension's api.rkt only; and loads after it"
   (define ext-violations
     (filter (lambda (v) (regexp-match? #rx"^rackmac/ext/" (car v))) (violations)))
@@ -128,13 +144,7 @@
   ;; rule 4: a depended-on built-in has the lower load order (essential first, then priority, then name)
   (define order-violations
     (for*/list ([b (in-list builtins-in-order)]
-                [p (in-directory (path-only (build-path rackmac-dir (cadr b))))]
-                #:when (and (regexp-match? #rx"[.]rkt$" (path->string p))
-                            (equal? (extension-of (relative-to-root p)) (car b)))
-                [to (in-list (module-requires p))]
-                #:when (and (path? to) (checkout-file? to))
-                [owner (in-value (extension-of (relative-to-root to)))]
-                #:when (and owner (not (equal? owner (car b))))
+                [owner (in-list (owners-of b))]
                 #:unless (and (rank owner) (< (rank owner) (rank (car b)))))
       (list (car b) owner)))
   (for ([v (in-list (remove-duplicates order-violations))])
@@ -244,10 +254,19 @@
         'submenus (length (submenu-specs)) 'menu-scopes (length (group-scope-keys))))
 (define (named n) (findf (lambda (e) (equal? (extension-name e) n)) (loaded-extensions)))
 
+
+(define (command-count e) (hash-ref (extension-counts e) 'command 0))
+
 (test-case "F6: each built-in loads, runs its launch functions, unloads to the registries' counts, and loads again"
   (unload-all-extensions!)
   (for ([b (in-list builtins-in-order)] #:unless (assoc (car b) f6-exceptions))
     (define name (car b))
+    ;; its owners first (Tags, Matters, Export, Publishing and Templates require Library's api.rkt), kept loaded through
+    ;; its cycle: a dependent must unload cleanly from a live dependency
+    (define owners (owners-of b))
+    (define held (if (null? owners) '() (load-builtin-extensions! #:only owners)))
+    (check-equal? (map extension-name held) owners (format "~a's owners load" name))
+    (define owner-commands (map command-count held))
     ;; once first, so the core modules it uses for the first time are in (they are the app's, and stay: rule 2)
     (for-each unload-extension! (reverse (load-builtin-extensions! #:only (list name))))
     (define before (registry-counts))
@@ -259,9 +278,12 @@
           (run-launch-handlers-of name point)))
     (for-each unload-extension! (reverse loaded))
     (check-equal? (registry-counts) before (format "~a: the registries are back at their counts after unload" name))
+    (check-true (andmap extension-loaded? held) (format "~a's owners are still loaded after it unloads" name))
+    (check-equal? (map command-count held) owner-commands (format "~a's owners keep their commands" name))
     (define again (load-builtin-extensions! #:only (list name)))
     (check-equal? (map extension-name again) (list name) (format "~a loads again" name))
-    (for-each unload-extension! (reverse again))))
+    (for-each unload-extension! (reverse again))
+    (for-each unload-extension! (reverse held))))
 
 ;; ---- F5: leave each built-in out, and the app's smoke passes (F4 is the same smoke with none) ----------------------
 ;; One smoke run of the real app per built-in, in a fresh process (RACKMAC_SMOKE=1, the window never shown).

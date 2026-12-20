@@ -1,8 +1,9 @@
 #lang racket/base
 ;; Linked From (#305 backlinks-panel) and Tags (#296 tags): the rows over a small Library, that
 ;; they follow a save (live after save), what choosing a row does, and the sidebar showing them.
-;; Tags is a built-in extension (rackmac/ext/tags.rkt) since G3: loaded here as the app loads it,
-;; its names reached through the extension namespace (tests/tags-ext-test.rkt tests the extension).
+;; Tags is a built-in extension (rackmac/ext/tags.rkt) since G3. Library is one too since its move, and this file
+;; requires Library's modules, so every built-in is a plain module here (tests/builtins.rkt; rule 6) and Tags' names
+;; are read from that instance (tests/tags-ext-loader-test.rkt unloads and reloads Tags through the loader).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path racket/runtime-path
@@ -30,9 +31,12 @@
 (enable-library-index! #:file 'memory)
 (check-true (library-index-wait!))
 (define idx (current-library-index))
-(void (load-builtin-extensions!))
+;; Every built-in as a plain module, here, after the window (rule 6: Library's modules are required above, so the
+;; built-ins are too, never through the loader, which would make a second Library).
+(define-runtime-path builtins "builtins.rkt")
+(dynamic-require builtins #f)
 (define-runtime-path tags-file "../rackmac/ext/tags.rkt")
-(define (ext-ref name) (extension-ref "tags" name))   ; the loaded instance (EXT-LOADER: its own namespace)
+(define (ext-ref name) (dynamic-require tags-file name))   ; the instance builtins.rkt made
 (define (tag-rows) ((ext-ref 'tag-rows)))
 (define (open-tag! t) ((ext-ref 'open-tag!) t))
 (define choose-tagged-note (ext-ref 'choose-tagged-note))

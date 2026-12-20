@@ -6,13 +6,13 @@
 ;; panel, starts a new note for a matter, and sets the matter of the open note.
 ;;
 ;; Written the way an outside author would write it: it requires rackmac/api, rackmac/markdown-api (the front
-;; matter), the Library's door rackmac/library/api (its folders; fast path rule 4) and Racket's own libraries
+;; matter), the Library's door rackmac/ext/library/api (its folders; fast path rule 4) and Racket's own libraries
 ;; and nothing else (tests/matters-test.rkt checks the imports). Where the API could not do what was needed, the workaround is
 ;; marked "API gap M<n>" and recorded in docs/PLATFORM-DESIGN.md, "Findings from Matters".
 (require racket/list racket/string racket/file racket/path
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
          "../markdown-api.rkt"                ; ... and (require rackmac/markdown-api)
-         (only-in "library/api.rkt" library-folder-paths))   ; ... and (require rackmac/library/api)
+         (only-in "library/api.rkt" library-folder-paths))   ; ... and (require rackmac/ext/library/api)
 
 (provide matter-field
          note-matter note-title scan-matters matter-names
@@ -50,7 +50,7 @@
 
 (define (take-up-to l n) (if (> (length l) n) (take l n) l))
 
-;; ---- finding notes (API gap M1, closed: the Library's folders from rackmac/library/api) ----------
+;; ---- finding notes (API gap M1, closed: the Library's folders from rackmac/ext/library/api) ----------
 
 (define note-extensions '(#".md" #".markdown"))
 (define skipped-dirs '(".git" "node_modules" "compiled" ".svn" ".hg" "__pycache__"))

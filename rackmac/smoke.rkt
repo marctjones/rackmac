@@ -252,7 +252,8 @@
   (append
    (list (check-window frame) (check-files files) (check-init) (check-extensions)
          (check-markdown))
-   (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
+   (if none? '() (append (if (member "library" (wanted-builtin-names)) (list (check-getting-started)) '())   ; Library's note
+                         (list (check-builtins) (check-folder-builtin))))
    (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
    (check-registered)
    (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))

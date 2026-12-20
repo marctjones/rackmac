@@ -331,3 +331,40 @@ Every registration and hook in `rackmac/library/`, by when it is made (undo reco
     and F5/F6 pass with `templates` as a built-in. The extension map's row stays, as Export's did.
 - **Live check:** New from Template, Edit Templates and Insert Date work as before. With `RACKMAC_BUILTINS=-templates`
   they are gone and nothing else is.
+
+## Library's move (Library 2, 2026-12-20, on `main` `9fa4014`, train e)
+
+- **Move (generated), `e813390`:** `racket tools/move-feature.rkt --priority 30 library` with its 23 files (`library/*`,
+  `saved-searches.rkt`, and `ui/outline.rkt`, `ui/start-screen.rkt`, `ui/sidebar.rkt` kept in a `ui/` subfolder, since
+  three names collide with `library/*`). It rewrote 67 files and deleted `app.rkt`'s requires. Old-path check clean.
+- **Hand commit after it:**
+  - `main.rkt` does not require `index-api.rkt`: it and `index.rkt` both export `library-index-field-values`, so the
+    generated file did not compile. `index-api.rkt` is the Library's surface for extensions, like `api.rkt`, which
+    requires it.
+  - **4b:** the skip-start-screen is a function on `'launch-documents-opened`, guarded by `(launch-finished?)`, after
+    recovery (core) and Session's restore (priority 20). `app.rkt`'s direct call is gone. `ext-loader-test`'s
+    title string only.
+  - Markdown's part 2 (lead): `wiki-ui.rkt` requires `rackmac-markdown/links.rkt`, and `index-facts.rkt` requires
+    `rackmac-markdown/main.rkt` and `headings.rkt`, written at their post-move paths.
+  - `smoke.rkt`: Getting Started is checked only when Library is wanted (F5 `-library`).
+  - `migration-test` F6 loads a built-in's owners first (F7's requires → owner walk), keeps them through its cycle
+    and checks they are still loaded, with their commands, after it unloads. Tags, Matters, Export, Publishing and
+    Templates depend on Library now.
+  - Rule 6, one Library instance per test file:
+    - static, every built-in a plain module through `builtins.rkt`: `lib-outline`, `lib-sidebar` (its hang was the
+      second Library), `lib-linked-tags`, `tags-ext`, `extension-api` (Docling as a plain module), `quick-open` and
+      `lib-wiki-app` (`app.rkt` then `builtins.rkt`);
+    - loader only: `matters`, `smoke`, and the new `tags-ext-loader-test` (unload and reload Tags) and
+      `extension-api-loader-test` (two extensions through the door read the one loaded Library);
+    - `ext-loader-test` loads `'(library matters)`.
+  - New tests: `lib-launch-order-test`, loader only (recover → restore → skip; no session → skip; a re-run does
+    nothing; the keyword setting drives rackmac-markdown's list across the loader and the default comes back on
+    unload). `lib-unload-window-test`: F6 with the window built. Each was mutation-checked.
+  - Lint strings: `command-prompt-lint` ×4, `platform-lint`, the Tags and Matters allow-lists. Comments in
+    `ext/tags.rkt` and `ext/matters.rkt` name `rackmac/ext/library/api`.
+  - Ratchets: F1 72 → 49, F3-requires 34 → 22, F3-launch-calls 2 → 1, F8-lines 22,115 → 22,103, F9 23 → 20,
+    rule 6 0, F7 0. F5 and F6 pass with no exceptions.
+- **Live check:** the sidebar, start screen, Quick Open, `[[` completion and ⌘-click, and Tags and Matters work as
+  before. "Skip the start screen" opens the most recent note only when nothing was restored. With
+  `RACKMAC_BUILTINS=-library`, the app starts on the core alone: no sidebar, no Library commands, and
+  Tags, Matters, Export, Publishing and Templates are left out with it.

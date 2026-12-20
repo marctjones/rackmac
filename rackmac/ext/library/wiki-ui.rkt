@@ -9,7 +9,7 @@
 (require racket/class "../../buffer-api.rkt"
          racket/gui/base racket/list racket/string racket/path racket/file
          "wiki.rkt" "index.rkt" "folders.rkt" "new-note.rkt"
-         "../../editor.rkt" "../../hook.rkt" "../../picker.rkt" "../../owner.rkt" "../../md-links.rkt"
+         "../../editor.rkt" "../../hook.rkt" "../../picker.rkt" "../../owner.rkt" "../../../rackmac-markdown/links.rkt"
          (only-in "../../text-engine/link-openers.rkt" register-link-opener!))
 (provide follow-wiki! offer-wiki-completions! choose-wiki-note choose-wiki-completion
          confirm-create-wiki-note)
