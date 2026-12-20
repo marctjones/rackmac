@@ -14,7 +14,7 @@ Rules for anyone (person or agent) changing this repository.
   `tests/vocab-test.rkt` pins them (add new names there).
 - **Native controls, modern layout.** Follow `docs/UI-DESIGN.md`. Colors come from `rackmac/ui/tokens.rkt`
   (roles, light and dark); spacing from `rackmac/ui/layout.rkt`; icons from `rackmac/ui/icons.rkt`.
-- **Fully cross-platform.** macOS, Windows and Linux are equal targets (owner, 2026-12-19); releases cover all
+- **Fully cross-platform.** macOS, Windows and Linux are equal targets (owner, 2026-12-19); releases are to cover all
   three. A call that exists on one system only lives in a module `tests/platform-lint-test.rkt` lists, behind one
   interface with an implementation or a working fallback on the other two. Prefer drawing with `racket/draw` to a
   native view. An issue that breaks one system is a bug, not later work (label `platform:windows` / `platform:linux`
