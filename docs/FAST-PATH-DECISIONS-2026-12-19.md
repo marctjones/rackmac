@@ -298,3 +298,16 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   - to look into as possible product bugs: Library search and saved searches find nothing (lib-search,
     saved-searches, lib-linked-tags), a loaded extension's file cannot be deleted (ext-loader: an open port?), a
     rename reported as a delete (change-banner), and the Scribble and Pollen builds.
+
+## 14. No limit on the core's size; Rally is the widget framework's name (owner, 2026-12-20)
+
+**Owner:** "Remove the limits on the size of rackmac core. [We aren't] going to arbitrarily limit its size. It should be
+as large as it needs to be to be a better emacs than emacs. Rally is a good name for the modern widgets/GUI framework."
+
+- The F8 ratchets on the core's module and line counts are gone. `tests/migration-test.rkt` prints the size and no
+  longer fails on it. Hardening items no longer need to offset their lines.
+- What stays checked is architecture, not size: every module outside `ext/` is named in `tools/extension-map.rkt`
+  (F8's first check), and the core names no feature (F10's recorded places). A feature still belongs in an extension;
+  the core grows by what a better Emacs needs from its platform (registries, isolation, contracts, workers).
+- **Rally** names the modern widgets and GUI framework: the own-drawn controls on racket/draw that the architecture
+  plan proposes pulling out into a reusable library.

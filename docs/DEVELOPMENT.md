@@ -149,7 +149,7 @@ lowers its number in the same commit.
 | F5 | The smoke passes with each built-in (and its dependents) left out | passes; exception list empty |
 | F6 | Each built-in loads, runs its launch functions, unloads to the registries' counts, loads again | passes; exception list empty |
 | F7 | An extension requires public core modules, its own folder and another's `api.rkt` only, and loads after it | 0 |
-| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size | 127 modules and 20,859 lines (20,914 at Closing, decisions §10; hardening 11 took 55 off) |
+| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size is printed, not limited (decisions §14) | no cap |
 | F9 | Requires from outside `ext/` into a format library or a format's module | 0 |
 | F10 | Places a core module names a feature's command, setting, Language or hook | a recorded list, each entry tied to a hardening item |
 | rule 6 | Tests and tools that require an `ext/` module statically and call the loader | 0 |

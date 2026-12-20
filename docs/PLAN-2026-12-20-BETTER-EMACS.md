@@ -45,7 +45,7 @@ These are the properties to keep, though not necessarily in Emacs's form.
 | Rendering looks dated (proportional fonts, images, scrolling) | The display engine is built around a character grid | A modern display engine and a separate toolkit |
 | Poor integration with the OS | Emacs is its own environment | Native conventions, clipboard, files and system services on every OS |
 | Packages run with full privilege | No sandbox, no permissions | Capabilities and isolation for third-party code |
-| The C core is hard to change | 268 C files with little documentation | A core in the same language as extensions, small and documented |
+| The C core is hard to change | 268 C files with little documentation | A core in the same language as extensions, documented, as large as the platform needs (decisions §14) |
 | Rich documents are awkward | Everything is a character buffer | A document protocol with text as one kind |
 
 The things people say must survive a rewrite are a real Lisp with a REPL, keyboard-driven work, self-documentation, and
