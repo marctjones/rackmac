@@ -14,7 +14,6 @@
          "library/index.rkt"             ; #302: SQLite index of every Library file, kept current
          "appearance.rkt"
          "recovery.rkt"
-         "ui/find-bar.rkt"               ; Find: the find bar below the document and Find's four commands
          "ui/settings-dialog.rkt"
          "md-view.rkt"
          "md-view-commands.rkt"

@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/frame.rkt" "../rackmac/owner.rkt"
-         "../rackmac/ui/find-bar.rkt" "../rackmac/ext/session-and-file-changes/external-change.rkt")
+         "../rackmac/ext/find/find-bar.rkt" "../rackmac/ext/session-and-file-changes/external-change.rkt")
 
 (define f (make-main-frame))
 

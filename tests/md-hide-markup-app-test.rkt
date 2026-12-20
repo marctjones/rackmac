@@ -10,11 +10,11 @@
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file!)
          (only-in "../rackmac/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         (only-in "../rackmac/ui/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
+         (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! replace-current! main-find-bar)
          (only-in "../rackmac/md-view.rkt" set-markdown-view!)
          "../rackmac/lang-markdown-engine.rkt"
-         (only-in "../rackmac/find-highlight.rkt" find-highlight-ranges)
+         (only-in "../rackmac/ext/find/find-highlight.rkt" find-highlight-ranges)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          (only-in "../rackmac/text-engine/md-engine-edit.rkt" md-copy-text md-visible-text)
          "../rackmac-text/main.rkt")

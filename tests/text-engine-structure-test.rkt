@@ -12,7 +12,7 @@
 (require rackunit racket/list racket/string
          "../rackmac/text-engine/structure.rkt"
          (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
-         "../rackmac/text-engine/find-marks.rkt"
+         "../rackmac/ext/find/find-marks.rkt"
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/mode.rkt"
          "../rackmac-text/main.rkt"

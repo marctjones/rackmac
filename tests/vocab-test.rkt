@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/mode.rkt"
+         "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/tools-menu.rkt"
          "../rackmac/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/spell.rkt"

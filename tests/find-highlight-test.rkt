@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
-         "../rackmac/find-highlight.rkt" "../rackmac/ui/tokens.rkt"
+         "../rackmac/ext/find/find-highlight.rkt" "../rackmac/ui/tokens.rkt"
          "ui-harness.rkt")
 
 ;; ---- state: set / get / clear -----------------------------------------------------------

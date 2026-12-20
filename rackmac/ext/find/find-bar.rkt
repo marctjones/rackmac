@@ -23,15 +23,15 @@
 ;; Find and Replace, Find Next, Find Previous -- live here with it. A list with the keyboard is
 ;; searched instead (list-search.rkt, core), so Base's commands and Find's need each other not.
 (require racket/class racket/gui/base
-         "../search.rkt" "../editor.rkt" "../find-highlight.rkt" "../hook.rkt"
-         (only-in "../input.rkt" dispatch-key-event)
-         (only-in "../document.rkt" document-supports? text-model<%>)
-         (only-in "../frame.rkt" register-bar! main-bar set-bar-shown!)
-         (only-in "../command.rkt" define-command)
-         (only-in "../document-kind.rkt" document-open? editable-document?)
-         (only-in "../projection.rkt" list-projection<%>)
-         "../list-search.rkt"
-         "controls/main.rkt" "layout.rkt" "status-bar.rkt")
+         "../../search.rkt" "../../editor.rkt" "find-highlight.rkt" "../../hook.rkt"
+         (only-in "../../input.rkt" dispatch-key-event)
+         (only-in "../../document.rkt" document-supports? text-model<%>)
+         (only-in "../../frame.rkt" register-bar! main-bar set-bar-shown!)
+         (only-in "../../command.rkt" define-command)
+         (only-in "../../document-kind.rkt" document-open? editable-document?)
+         (only-in "../../projection.rkt" list-projection<%>)
+         "../../list-search.rkt"
+         "../../ui/controls/main.rkt" "../../ui/layout.rkt" "../../ui/status-bar.rkt")
 (provide find-bar% find-field%
          show-find-bar! hide-find-bar! main-find-bar
          find! replace-current! replace-all! set-find-options! ask-find-in-list)

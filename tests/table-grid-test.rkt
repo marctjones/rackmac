@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require ffi/unsafe ffi/unsafe/objc rackunit racket/class racket/gui/base racket/list racket/string racket/file
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/ext/tables/table-document.rkt"
          "../rackmac/ext/tables/table-view.rkt" "../rackmac/ext/tables/lang-table.rkt" "../rackmac/status-defaults.rkt"
          "../rackmac/status.rkt" "../rackmac/keymap.rkt"

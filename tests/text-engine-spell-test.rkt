@@ -28,7 +28,7 @@
          "../rackmac/spell.rkt" "../rackmac/spell-engine.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         "../rackmac/text-engine/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
+         "../rackmac/ext/find/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
          "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/spell-worker.rkt" "../rackmac/text-engine/dirty-regions.rkt"

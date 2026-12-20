@@ -8,7 +8,7 @@
 ;; setter and the pure drawing helpers the view uses.
 (require racket/class racket/gui/base
          ;; Find's matches in the engine: the field, its provider and the 'match mark kind register there
-         (only-in "text-engine/find-marks.rkt"))
+         (only-in "find-marks.rkt"))
 (provide set-find-highlights! clear-find-highlights! find-highlight-ranges
          paint-match-wash! paint-match-outline!)
 
