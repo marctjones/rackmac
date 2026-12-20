@@ -4,8 +4,8 @@
 ;; checks the document's element, the native view's storage (patched per paragraph, and equal to a full
 ;; fill), the file as saved and read again, and Undo. The core's rules are in rackmac-docx/tests/format-test.rkt.
 (require "no-front.rkt")
-(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/list racket/string racket/file racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/toolbar.rkt" "../rackmac/input.rkt"

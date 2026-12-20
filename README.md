@@ -218,8 +218,10 @@ folder, for example `(require rackmac/ext/library/api)`. That extension must alr
 on has a lower `load-order` priority than its dependents, and your files load after every built-in. If it is missing,
 failed or was left out, yours is not loaded either, and the Activity log says it "needs the extension". When an
 extension unloads or reloads, every extension that required its `api.rkt` unloads and reloads with it. If you only
-need to be told that something happened (a note opened, a view changed), use a core hook or registry instead: your
-extension then works with the other one left out. Matters, for instance, requires Markdown's and Library's
+need to be told that something happened (a note opened, a view changed), use a hook or registry instead: your
+extension then works with the other one left out. `hook-names` lists the hooks you can add to: the core's, and the
+ones loaded extensions declare with `declare-hook!` (`hook-owner` names who runs each). Declare the hooks your own
+extension runs the same way, so others can find them. Matters, for instance, requires Markdown's and Library's
 `api.rkt`, so leaving Markdown out leaves Matters out.
 
 **Unloading removes what you added.** Everything an extension registers is recorded against it: commands, keys,

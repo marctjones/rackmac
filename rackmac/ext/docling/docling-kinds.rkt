@@ -201,3 +201,7 @@
            (define open (vector-copy spec))
            (vector-set! open 4 (not (vector-ref spec 4)))
            (and u (list (effect page-effect (list 'add (list (list (car u) (cadr u) (dl-float (vector->immutable-vector open))))))))))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'docling-show-source-page '(editor) "Show Source Page should follow the caret" #:public? #f)

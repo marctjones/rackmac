@@ -8,3 +8,7 @@
 ;; Instantiated with no extension current: what the built-ins register is the core's, never unloaded.
 (require (only-in "../rackmac/builtin-extensions.rkt" require-builtin-extensions))
 (require-builtin-extensions "../rackmac/ext")
+
+;; A helper, not a test: `raco test` and tools/sweep.rkt run this empty submodule instead of the module, so
+;; the helper is not instantiated on its own (without tests/isolated-home.rkt, under RACKMAC_TEST).
+(module test racket/base)

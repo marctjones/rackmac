@@ -11,6 +11,7 @@
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
 (require racket/class racket/string racket/gui/base (only-in "../../hook.rkt" add-hook!)
          "../../mode.rkt" "../../command.rkt" "../../toolbar.rkt" "model/structure.rkt" "model/model.rkt" "model/check.rkt" "../../editor.rkt" "../../settings.rkt" "../../keymap.rkt" "../../annotations.rkt" "../../headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
+         (only-in "../../document-kind.rkt" register-kind-view!)
          (only-in "../../text-engine/structure.rkt" structure-heading)
          (only-in "../../lang-plain-text.rkt" register-engine-language!)
          (only-in "../../backup-restorers.rkt" register-backup-restorer!)
@@ -35,6 +36,7 @@
 
 (define-mode docling-mode
   #:label "Docling Document"
+  #:kind 'docling
   #:parent 'text-mode
   #:keymap docling-keymap
   #:locals `((inline-format . ,docling-inline-format)
@@ -44,6 +46,10 @@
   #:on-enable docling-view-enable!
   #:on-disable docling-view-disable!
   #:doc "A Docling document (JSON), shown as the page it describes: its labels, lists, tables, pictures and comments, exactly as the file says. Text is edited in place; only what Docling can say is written back.")
+;; A page's view, for the menus (document-kind.rkt's active-view): its JSON, or the page with or without Structure.
+(register-kind-view! 'docling (lambda (b) (cond [(docling-source-view? b) 'json]
+                                                [(setting-ref 'docling-show-labels) 'structure]
+                                                [else 'reading])))
 
 ;; Whether a document is a Docling document shown as its page (a .json set to this Language that
 ;; is not one shows as text). docling/model.rkt's `docling-document?` asks the same of a parsed file.

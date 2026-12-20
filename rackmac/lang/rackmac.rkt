@@ -11,7 +11,7 @@
 ;;   * module-level values are not printed (racket/base would print them to stdout);
 ;;   * `extension-info` declares metadata and is checked against the API version at COMPILE time.
 (require (for-syntax racket/base syntax/parse "../version.rkt")
-         "../api.rkt" "../owner.rkt")
+         "../api.rkt" (only-in "../owner.rkt" declare-extension!))
 (provide (except-out (all-from-out racket/base) #%module-begin)
          (all-from-out "../api.rkt")
          (rename-out [module-begin #%module-begin])

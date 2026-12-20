@@ -5,27 +5,19 @@
 ;;
 ;; The kinds a tab can be (`active-kind`):
 ;;   start       no document: the start screen is showing (also while "Start Screen" is forced over tabs)
-;;   markdown    a Markdown note -- `active-view` says 'formatted or 'source
-;;   text        plain text
-;;   code        Racket, Scribble, Pollen and every other Language under prog-mode
-;;   docling     a Docling page -- `active-view` says 'reading, 'structure or 'json
-;;   docx        a Word document in its native view
-;;   table       a CSV or TSV file in the table grid
+;;   text        plain text, and the built-in kinds: markdown (`active-view` 'formatted or 'source), code
+;;               (every Language under prog-mode), docling ('reading, 'structure or 'json), docx, table
 ;;   text-first  the settings, shortcuts and toolbar layout files: text that Rackmac itself reads
-;; and any kind a Language registers with `define-mode #:kind` (PLATFORM-DESIGN §10.3 point 3; #560): a
-;; tab whose Language (or an ancestor) names one answers it before the list above is tried, so an
-;; extension's provider gets its own menus instead of plain text's. The predicates below stay keyed
-;; on the built-in Languages' names, since core sends their documents methods of their own classes:
-;; a Language that names a built-in kind (D5b's table-mode, 'table) gets the menus that ask
-;; `active-kind`, and the commands that ask a predicate keep asking for that Language by name.
+;; Every kind but start and text-first is one a Language names with `define-mode #:kind` (PLATFORM-DESIGN
+;; §10.3 point 3; #560; hardening 1): the built-in Languages name the ones above, an extension's names
+;; its own, and a child Language inherits its parent's. So the core names no Language here, and an
+;; extension's provider gets its own menus instead of plain text's. A kind with more than one view
+;; registers how to tell them apart (`register-kind-view!`), as Markdown and Docling do.
 ;; Read-only and "a list has the keyboard" are not kinds but states a tab (or the window) can be in
 ;; on top of its kind: `document-read-only?` here, and commands.rkt's `projection-in-focus`.
-;;
-;; A kind owned by another module is recognised by its Language's name (docx-mode, docling-mode) or by
-;; the local the owner sets, so this file needs none of those modules and nothing cycles.
 (require racket/class racket/path
-         "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt" (only-in "document.rkt" document-supports?))
-(provide document-open? active-kind active-view kind-signature registered-kind
+         "editor.rkt" "mode.rkt" "settings.rkt" "platform.rkt" "owner.rkt" (only-in "document.rkt" document-supports?))
+(provide document-open? active-kind active-view kind-signature registered-kind register-kind-view!
          set-start-screen-probe!
          document-read-only? editable-document? editable-text-document? text-document? zoomable-document?
          code-language? markdown-note? docling-page? docx-document? table-document? text-first-file?
@@ -40,17 +32,13 @@
 (define (document-open?)
   (and (not (no-document-open?)) (not (start-screen-probe))))
 
-(define (mode-of [b (current-buffer)]) (send b get-mode))
-(define (in-chain? sym [b (current-buffer)])
-  (and (memq sym (map mode-name (mode-chain (mode-of b)))) #t))
-
-;; A Markdown note: the engine Language (lang-markdown-engine.rkt), or its old name, markdown-mode.
-(define (markdown-note? [b (current-buffer)])
-  (and (document-open?) (memq (mode-of b) '(markdown-mode)) #t))
-(define (docx-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docx-mode)))
-(define (table-document? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'table-mode)))
-(define (docling-page? [b (current-buffer)]) (and (document-open?) (eq? (mode-of b) 'docling-mode)))
-(define (code-language? [b (current-buffer)]) (and (document-open?) (in-chain? 'prog-mode b)))
+;; The tab's document is of this kind: the kind its Language (or an ancestor) names.
+(define ((kind? k) [b (current-buffer)]) (and (document-open?) (eq? (registered-kind b) k)))
+(define markdown-note? (kind? 'markdown))
+(define docx-document? (kind? 'docx))
+(define table-document? (kind? 'table))
+(define docling-page? (kind? 'docling))
+(define code-language? (kind? 'code))
 
 ;; Settings, Keyboard Shortcuts and Toolbar Layout are files of Racket that Rackmac itself reads
 ;; (docs/TEXT-FIRST-SURFACES-DESIGN.md): they edit like code but are not programs to Run.
@@ -71,29 +59,20 @@
 (define (active-kind)
   (define b (current-buffer))
   (cond [(not (document-open?)) 'start]
+        [(text-first-file? b) 'text-first]   ; before the kind: settings.rkt is a code Language's file
         [(registered-kind b) => values]
-        [(docx-document? b) 'docx]
-        [(table-document? b) 'table]
-        [(docling-page? b) 'docling]
-        [(markdown-note? b) 'markdown]
-        [(text-first-file? b) 'text-first]
-        [(code-language? b) 'code]
         [else 'text]))
 
-;; Show Structure is a global setting registered by the Docling view; absent in a build without it.
-(define (structure-shown?)
-  (and (find-setting 'docling-show-labels) (setting-ref 'docling-show-labels) #t))
-
 ;; The view within a kind, or #f for a kind with one: 'formatted / 'source for a note,
-;; 'reading / 'structure / 'json for a Docling page.
+;; 'reading / 'structure / 'json for a Docling page. The kind's owner registers (buffer -> symbol).
+(define views (make-hasheq))
+(define (register-kind-view! kind view)
+  (define old (hash-ref views kind #f))
+  (hash-set! views kind view)
+  (register-undo! 'kind-view (lambda () (if old (hash-set! views kind old) (hash-remove! views kind)))))
 (define (active-view)
-  (define b (current-buffer))
-  (case (active-kind)
-    [(markdown) (send b local-ref 'markdown-view 'formatted)]
-    [(docling) (cond [(send b local-ref 'docling-source #f) 'json]
-                     [(structure-shown?) 'structure]
-                     [else 'reading])]
-    [else #f]))
+  (define view (hash-ref views (active-kind) #f))
+  (and view (view (current-buffer))))
 
 (define (document-read-only?)
   (and (document-open?) (send (current-document) read-only-reason) #t))

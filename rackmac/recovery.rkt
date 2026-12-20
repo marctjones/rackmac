@@ -84,21 +84,21 @@
 ;; also the proof that a backup exists on disk (tests/recovery-worker.rkt waits on it).
 (define (buffer-recovery-id b) (hash-ref ids b #f))
 
-;; Snapshots hold whatever the user typed, so the store is private to them: the folder is 0700
-;; and each file 0600, whatever the umask. A folder that already exists only ever loses
-;; group/other bits here, never gains any.
+;; Snapshots hold what the user typed, so the store is private: folder 0700, files 0600, whatever the umask (an existing
+;; folder only loses group/other bits). Windows has no such modes; its per-user profile folder's ACL keeps it private.
+(define posix-modes? (not (eq? (system-type 'os) 'windows)))
 (define (ensure-recovery-dir!)
   (define d (recovery-dir))
   (unless (directory-exists? d) (make-directory* d))
   (define bits (file-or-directory-permissions d 'bits))
-  (unless (zero? (bitwise-and bits #o077))
+  (unless (or (not posix-modes?) (zero? (bitwise-and bits #o077)))
     (file-or-directory-permissions d (bitwise-and bits #o700))))
 
 (define (write-snapshot! s)
   (ensure-recovery-dir!)
   (define out (open-output-bytes))
   (write s out)
-  (safe-write-bytes! (snapshot-file-path (snapshot-id s)) (get-output-bytes out) #:permissions #o600))
+  (safe-write-bytes! (snapshot-file-path (snapshot-id s)) (get-output-bytes out) #:permissions (and posix-modes? #o600)))
 
 ;; ---- the payload format: written by any thread, put in place by the GUI thread ----
 
@@ -113,7 +113,7 @@
   (define dir (recovery-dir))
   (define tmp (make-temporary-file (string-append "." (snapshot-id s) ".~a.tmp") #f dir))
   (with-handlers ([(lambda (e) #t) (lambda (e) (when (file-exists? tmp) (delete-file tmp)) (raise e))])
-    (file-or-directory-permissions tmp #o600)
+    (when posix-modes? (file-or-directory-permissions tmp #o600))
     (call-with-output-file tmp #:exists 'truncate
       (lambda (o)
         (write (struct-copy snapshot s [text ""]) o)

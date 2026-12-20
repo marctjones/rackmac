@@ -11,7 +11,8 @@
                   [detach-document! core:detach-document!] [buffer-document core:buffer-document])
          (only-in "buffer.rkt" buffer% region-keymap region-keymap-ref)
          "basic-document.rkt"
-         (only-in "hook-names.rkt" hook-names hook-description hook-public?))
+         (only-in "smoke-registry.rkt" [register-smoke-check! register-smoke-check!*])
+         (only-in "hook-names.rkt" hook-names hook-description hook-public? hook-owner [declare-hook! declare-hook!*]))
 ;; An answer a recording can `write` and read back; #f is refused, since an answer of #f means cancel.
 (define arg-value/c (or/c string? symbol? real? #t))
 (define arg-item/c (or/c string? (list/c string? arg-value/c) (list/c string? string? arg-value/c)))
@@ -110,12 +111,17 @@
          ;; from basic-document% (basic-document.rkt) and overrides what it does. attach-document! refuses
          ;; a document that is not a document-view<%>, naming the methods it lacks.
          document<%> document-view<%> basic-document%
-         ;; the hooks the core runs, with their arguments (rackmac/hook-names.rkt)
-         hook-names hook-description hook-public?
+         ;; the hooks the core runs and the ones loaded extensions declare (rackmac/hook-names.rkt; hardening 2)
+         hook-names hook-description hook-public? hook-owner
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the
          ;; caller. The rest of the exports are macros, constructors with many keywords, or values
          ;; whose arguments are checked where they are used.
          (contract-out
+          ;; a check the startup smoke runs for this extension (RACKMAC_SMOKE=1): a thunk -> (list ok? detail)
+          [rename register-smoke-check!* register-smoke-check! (-> string? (-> any) void?)]
+          [rename declare-hook!* declare-hook! (->* (symbol? (listof symbol?) string?) (#:public? boolean?) void?)]
+          ;; runs a thunk as that extension's work: a timer's or a callback's registrations are then undone at its unload
+          [call-as-extension (-> (or/c extension? #f) (-> any) any)]
           ;; (run-command name v ...): the values fill the arguments the command asks for, in order; the
           ;; rest are asked (docs/COMMAND-ARGS-DESIGN.md §4)
           [run-command (->* (symbol?) () #:rest list? any)]

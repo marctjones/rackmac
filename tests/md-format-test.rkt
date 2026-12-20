@@ -5,6 +5,7 @@
 ;; dispatches through the real keymaps.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
@@ -261,7 +262,7 @@
 ;; ---- key dispatch through the real keymaps ---------------------------------------------------
 
 (define (kev code #:cmd [cmd #f] #:shift [shift #f] #:alt [alt #f])
-  (new key-event% [key-code code] [meta-down cmd] [alt-down alt] [shift-down shift]))
+  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [alt-down alt] [shift-down shift]))
 ;; An engine note takes keys in its view, which runs the command after the key's callback returns.
 (define (key! b ev)
   (send (send (engine-document-of b) current-view) on-char ev)

@@ -154,6 +154,7 @@
 
 (define-mode docx-mode
   #:label "Word Document"
+  #:kind 'docx
   #:parent 'text-mode
   #:files '("*.docx")
   #:sniff docx-sniff

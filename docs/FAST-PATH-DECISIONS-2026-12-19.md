@@ -228,3 +228,87 @@ sessions and the charter for the code still to write. `docs/HANDOFF-2026-12-19-F
 | Hardening item 12 (2026-12-20) | **Coordinator, on Fable's Closing docs review:** "Windows and Linux CI jobs that build, run the sweep and the bundle smoke, gating merges like macOS; then the four macOS-only gaps (the .docx view on NSTextView, Pages via osascript, the rich pasteboard, Keychain) each get a cross-platform path or a recorded per-system fallback." It follows item 11. Until it is done the README says Rackmac is built and tested on macOS, Linux has a non-gating CI run and Windows is untested |
 | Hardening item 13 (2026-12-20) | **Coordinator, on lead fp3's notes from the closing trains:** three small items, none blocking. (a) A test that one person's extension may require another's `api.rkt` (loads, and unloads with it), is refused any other file of it (the error names the file), and is left out when the other is left out, in a fresh `RACKMAC_HOME`'s `ext/` (rule 4 is tested for built-ins only; Fable's Closing docs review M2). (b) The shortcut table's column generator heads its column "Windows and Linux", not "Windows", and the README's table is regenerated. (c) The leftover `essential?` is removed from `rackmac/builtin-extensions.rkt` and `tests/ext-loader-test.rkt`; nothing sets it since §10 dropped Safety's essential machinery |
 | Developer tools and no-code modes (2026-12-20) | **Owner**, on the plan "a home for extension developers, friendlier modes for everyone" (Claude Doc, linked from `docs/PRODUCT.md`): (1) the IDE is an extension, off by default and never loaded for an office worker; (2) hardening items 2, 8, 9 and 10 move ahead of items 3 to 7, because the developer live-reload loop, Explain Hook and the API reference depend on them; (3) Racket language smarts come from in-process libraries (check-syntax, the indenter, the documentation index) in a worker, not racket-langserver; (4) no stepping debugger in the first pass; (5) note types are `#lang rackmac/note-type` files, editable by form or as code |
+
+## 12. Cross-platform in the plan, not only in the goal (owner, 2026-12-20)
+
+The owner asked whether it is clear that Windows, Linux and macOS are the primary platforms while testing happens on
+macOS only, and what that means for new and existing features. A review of the tree at `1ad1c3e` found:
+- The goal is stated in `docs/PRODUCT.md`, `docs/DEVELOPMENT.md` and the README.
+- Only macOS CI gates a merge. Linux has a CI job that does not gate, and Windows has no job.
+- The owner's manual testing in a Linux VM on the Mac was not written down anywhere.
+- `docs/PRODUCT.md` described the product in Mac terms.
+- Most of the audience (professional office workers) works on Windows.
+
+The owner asked for the plans to be updated with the review's recommendations. This section records them.
+
+| Question | Decision |
+|---|---|
+| Where hardening item 12 goes | **Split, and its first part moves to the front.** **12a** (before item 1): the Linux CI job gates merges as macOS's does. Anything it finds is fixed, not marked to skip. A Windows CI job builds, runs the sweep and the core smoke (`RACKMAC_BUILTINS=none`), then the full smoke. It starts as non-gating and gates once it is green. **12b** is the rework list below. It runs as its own lane beside items 1–11, because its files (`pasteboard.rkt`, the platform modules, the two native views) barely overlap theirs. Items 1–11 and 13 keep their order |
+| Rules for new work (also in `docs/DEVELOPMENT.md`) | (1) No new native view. New UI is drawn with `racket/draw`, on the engine or as an own-drawn control. (2) A system service goes behind one interface, with an implementation or a fallback on each system, and a test that exercises the fallback runs in the Linux CI job. (3) Specs, help and docs say `Mod`, or ⌘/Ctrl, and "the file manager", not ⌘ and Finder alone. (4) Until Windows CI gates, a change to the GUI or to a system service is also checked by hand in the Linux VM, and the commit or as-built note says so (or says that it was not checked) |
+| What "done" means for a feature until 12a lands | Works on macOS, passes the Linux CI job, and has a recorded Windows path: either code that uses no system service, or a fallback named in `tests/platform-lint-test.rkt`. Anything else is `platform:windows` work tied to 12b, never "later" |
+| The rework list (12b), in order | 1. **Rich clipboard** (`rackmac/pasteboard.rkt`): Paste from Word and Copy as Rich Text need HTML/RTF on the Windows clipboard and `text/html` on Linux. Today every rich type is absent there, so the Word handoff (PRODUCT job 4) is plain text. 2. **Word view** (`ext/word/docx-view.rkt`, NSTextView, off elsewhere): onto the engine (F5b). 3. **Table grid** (`ext/tables/table-view.rkt`, NSTableView, off elsewhere): a grid drawn by the engine. 4. **Spelling** (`ext/spelling/spell-mac.rkt`): today it marks no word on Windows or Linux. It needs the Windows spell-checking API and Hunspell or Enchant on Linux, behind Spelling's existing interface. 5. **Packaging**: `tools/build-mac-app.rkt` makes only `Rackmac.app`. Add a Windows installer and a Linux package, each with its bundle smoke in CI. 6. **Recovery's process check** (`rackmac/recovery.rkt`, `kill -0`): on Windows the answer is always "not running". Recovery still works, but another running Rackmac's backups can be offered to a second window. It needs a Windows process check. 7. **Small ones:** Trash (`ext/library/sidebar.rkt`, osascript; Recycle Bin on Windows, `gio trash` on Linux, otherwise the current "delete permanently" question); Reveal after export (`ext/export/office.rkt`: Explorer's `/select`, the Linux file manager); dark mode (`theme.rkt`, `appearance.rkt`: Windows' app theme, the desktop portal on Linux); paper size (`ext/export/pdf-export.rkt`); the Scribble build's memory check (`ext/publishing/scribble-build.rkt`, `ps`); the toolbar's native look (`ui/toolbar-panel.rkt`). 8. **Designed, not built:** the assistant's key in the Keychain (`docs/ASSISTANT-DESIGN.md`) is designed with Credential Manager on Windows and libsecret on Linux from the start. Pages through osascript stays a Mac-only extra with a recorded fallback |
+| The Skia work in the sibling repos | Not on Rackmac's path now: Rackmac draws with `racket/draw` (UI-DESIGN §5.1). It is recorded so that it is not forgotten: before racket-gui's `skia` platform could carry Rackmac on all three systems, it needs a Win32 host (it has Cocoa, GTK, iOS, Android and headless) and a GPU path other than Metal |
+| `docs/PRODUCT.md` | The product description is made system-neutral: a note that ⌘ means Ctrl on Windows and Linux, "the system's file manager", the print dialog, sync folders "on this computer", and the audience being mostly on Windows |
+
+## 13. Architecture first: a better-designed Emacs (owner, 2026-12-20)
+
+The owner set the priority: make Rackmac's architecture a better, more modern Emacs, and lean into what Racket offers
+rather than copy Emacs. The audience is professional office workers in general, not lawyers first. The research, the
+principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
+
+| Question | Decision |
+|---|---|
+| What comes first after Closing | **Owner:** the architecture. Office-worker usability counts as one of its requirements (a developer's extension must come out usable by someone who never reads its code), not as a separate track |
+| The audience | **Owner:** professional office workers. `docs/PRODUCT.md` is updated, and lawyers are one example among several |
+| The order of hardening | **Proposal, adopted as the working order unless the owner changes it:** the plan's §7 stages A0 to A7. A0 is §12's 12a. A1 is items 1, 2 and 11. A2 is items 10, 8 and 9, plus contracts on every door and the bundle boundary. A3 adds new work (typing never waits). A4 adds new work (nothing changes behaviour invisibly). A5 is items 3 to 7. A6 adds new work (capabilities). A7 is ARGS-SWEEP. This supersedes §10's numeric order. **Owner (2026-12-20, developer-tools plan, decision 2): items 2, 8, 9 and 10 come before items 3 to 7.** A1 and A2 do exactly that |
+| 12b and the developer-tools and no-code-modes plan | Beside the architecture, at lower priority. They build on A2 and A4. **Owner (2026-12-20, that plan's decision 1):** the IDE is an opt-in extension for developers, which an office worker working with Markdown and Word documents never loads |
+| Capabilities for third-party extensions (A6) | **Owner (2026-12-20):** yes, with a grant in Settings. Built-ins stay trusted |
+| The plan's other §8 questions | Taken as recommended unless the owner says otherwise: a slow extension is offered for disabling, and disabled automatically only after it has blocked typing three times; one shared worker place, measured before adding more |
+
+**Progress on the order (2026-12-20, branch `claude/project-thread-nogf02`):**
+- **A0, started.** The Linux CI job gates, against `tools/linux-known-failures.rktd`. The recorded failures still run;
+  a new failure fails the job, and a recorded one that passes fails it too until its line is removed. The macOS
+  shards run each file in its own process. A Windows job reports and does not gate. 25 Linux failures turned out to be
+  tests reading settings before their throwaway home was set; those are fixed.
+- **Item 2, done.** Each feature declares its own hooks with `declare-hook!` (`rackmac/hook-names.rkt`), and
+  `tests/seam-test.rkt` checks each built-in against the hooks it runs.
+- **Item 11, done.** Markdown binds its own keys. Matters, Tags, Text tools and Library's Getting Started register
+  their own smoke checks (`register-smoke-check!` is now in `rackmac/api`).
+- **Item 1, done.** Each built-in Language names its document kind (`define-mode #:kind`), and Markdown and Docling
+  register their views (`register-kind-view!`), so `document-kind.rkt` names no Language. F10 is 11 places.
+- **Item 10, done (A2's first).** A command's body runs as the extension that registered it, and a wrap as the one that
+  added it (`call-as-extension`, `rackmac/owner.rkt`, also in `rackmac/api` for timers and callbacks). What they
+  register or start after load is undone and shut down at that extension's unload. `tests/run-as-extension-test.rkt`.
+  A core command still runs in its caller's context. F8 is 20,856 lines.
+- **Item 8, done.** `tests/unload-leak-test.rkt` loads an extension that registers through the main doors (a command,
+  a hook, a wrap, a Language, and a hook added by a command after load), unloads it, and asks the garbage collector:
+  its record and its own values must be gone. They are.
+- **Item 9, done.** `tools/door-names.rktd` records each door's names (rackmac/api, the core's other `*-api` modules,
+  `#lang rackmac` less racket/base, and each built-in's `api.rkt`), read from compiled code. `tests/door-names-test.rkt`
+  fails on a name added or gone; `racket tools/door-names.rkt write` records a change made on purpose.
+- **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
+  system's own way (brew, winget, apt). The Windows smoke had failed on it.
+- **Windows, first full sweep (2026-12-20).** The smoke passes with every built-in and with none. The sweep failed 84 of
+  271 files, then 75 once the checkout kept LF line ends. Fixed since: crash recovery could not make its folder (Windows
+  refuses the 0700 and 0600 modes, so no backup was ever written), and a dropped file's Markdown link used `\`. What is
+  left, by cause, for 12b and for the Windows known-failures list that lets the job gate:
+  - tests and tools that compare paths with `/` (layer-lint, module-map, migration, seam, platform-lint, docs-paths,
+    move-feature, show-definition, definition-site, command-wrap, lib-index's fixtures);
+  - the Mac's key rules and faked Command keys, as on Linux; the Word view (macOS-only), as on Linux; text measured
+    with macOS fonts (the text-engine pins, typography, pdf-export's page count);
+  - to look into as possible product bugs: Library search and saved searches find nothing (lib-search,
+    saved-searches, lib-linked-tags), a loaded extension's file cannot be deleted (ext-loader: an open port?), a
+    rename reported as a delete (change-banner), and the Scribble and Pollen builds.
+
+## 14. No limit on the core's size; Rally is the widget framework's name (owner, 2026-12-20)
+
+**Owner:** "Remove the limits on the size of rackmac core. [We aren't] going to arbitrarily limit its size. It should be
+as large as it needs to be to be a better emacs than emacs. Rally is a good name for the modern widgets/GUI framework."
+
+- The F8 ratchets on the core's module and line counts are gone. `tests/migration-test.rkt` prints the size and no
+  longer fails on it. Hardening items no longer need to offset their lines.
+- What stays checked is architecture, not size: every module outside `ext/` is named in `tools/extension-map.rkt`
+  (F8's first check), and the core names no feature (F10's recorded places). A feature still belongs in an extension;
+  the core grows by what a better Emacs needs from its platform (registries, isolation, contracts, workers).
+- **Rally** names the modern widgets and GUI framework: the own-drawn controls on racket/draw that the architecture
+  plan proposes pulling out into a reusable library.

@@ -1,11 +1,13 @@
-# Runs the whole test suite on macOS on every push and pull request (#284), and on Linux (GTK, a virtual
-# display) to keep Rackmac cross-platform; the Linux job reports and does not gate yet.
-# There is no Windows job yet (macOS, Windows and Linux are equal targets; the platform:windows label only sorts).
+# Runs the whole test suite on every push and pull request (#284) on macOS and on Linux (GTK, a virtual
+# display), both gating, and on Windows, which reports and does not gate until it is green
+# (decisions §12, hardening item 12a). macOS, Windows and Linux are equal targets.
 #
 # Shape (was one serial job of 21-24 minutes that finally hit its 30-minute timeout):
 #   build ──► app-tests (4 shards) ─┐
-#   library-tests ──────────────────┼──► ci-ok   (require this one check in the branch ruleset)
-#   package-and-app ────────────────┘
+#   library-tests ──────────────────┤
+#   package-and-app ────────────────┼──► ci-ok   (require this one check in the branch ruleset)
+#   linux ──────────────────────────┘
+#   windows (reports only, not in ci-ok's needs until it is green)
 # `build` compiles once and saves compiled/ under a key of the Racket version, the architecture and a
 # hash of every source file; the shards restore it and still run `raco make`, which recompiles
 # anything stale instead of failing with "instantiate-linklet: mismatch".
@@ -94,19 +96,35 @@ jobs:
         run: |
           # shellcheck disable=SC2086  # the globs are meant to expand
           raco make $COMPILE_GLOBS
-      # Every .rkt under tests/ (what `raco test tests` ran), dealt round-robin to NSHARDS shards in
-      # sorted order, so a new test file is picked up automatically and neighbouring heavy files
-      # (docling-*, docx-*, lib-*) land on different shards.
+      # Every tests/*.rkt (what tools/sweep.rkt runs: not tests/data/, whose sweep fixtures fail on
+      # purpose, nor tests/live/), dealt round-robin to NSHARDS shards in sorted order, so a new test file is
+      # picked up automatically and neighbouring heavy files (docling-*, docx-*, lib-*) land on different
+      # shards. The sweep runs each file in its own process with RACKMAC_TEST=1, as the lead's sweep and the
+      # Linux job do: one `raco test` of many files shared one process, so a file's hooks and buffers
+      # leaked into the next (headings-provider-test saw three buffers, 2026-12-20).
       - name: App tests (shard ${{ matrix.shard }} of 4)
         env:
           RACKMAC_NO_FRONT: '1'
           SHARD: ${{ matrix.shard }}
           NSHARDS: '4'
         run: |
-          files=$(find tests -name '*.rkt' -not -path '*/compiled/*' | LC_ALL=C sort | awk -v s="$SHARD" -v n="$NSHARDS" '(NR-1) % n == s')
+          files=$(ls tests/*.rkt | LC_ALL=C sort | awk -v s="$SHARD" -v n="$NSHARDS" '(NR-1) % n == s')
           echo "$files" | wc -l
           # shellcheck disable=SC2086  # file names have no spaces; word splitting is intended
-          raco test $files
+          racket tools/sweep.rkt --log sweep-logs --known-failures tools/macos-known-failures.rktd $files
+      - name: What failed (each failing file's first report)
+        if: failure()
+        run: |
+          for f in $(grep -l -E '^(FAILURE|ERROR)$' sweep-logs/*.log 2>/dev/null); do
+            echo "== $f"; grep -m1 -B1 -A12 -E '^(FAILURE|ERROR)$' "$f" | cut -c1-400
+          done || true
+      - name: Keep the shard's logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-sweep-logs-${{ matrix.shard }}
+          path: sweep-logs
+          if-no-files-found: ignore
 
   library-tests:
     runs-on: macos-latest
@@ -185,8 +203,9 @@ jobs:
 
   # Rackmac stays cross-platform (owner, 2026-12-17): racket/gui runs on GTK here, so the whole app compiles
   # and every test file runs under a virtual display, as the sweep runs them on a Mac (tools/sweep.rkt,
-  # one file at a time). This job reports and does not gate yet (it is not in
-  # ci-ok's needs) until the Linux failures it finds are fixed or filed. Then add it to ci-ok.
+  # one file at a time). This job gates (decisions §12, 12a). The failures found when it started gating
+  # are recorded in tools/linux-known-failures.rktd, each with its reason: they still run, a new failure
+  # fails the job, and a recorded one that passes fails it too until it is taken off the list.
   # tests/platform-lint-test.rkt is the guard that gates, on every job: it fails when a macOS-only call
   # appears outside the listed platform modules.
   linux:
@@ -214,8 +233,28 @@ jobs:
       - name: Library tests
         run: |
           raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
+      - name: App smoke, with every built-in and with none (the core alone)
+        run: |
+          for b in "" none; do
+            H=$(mktemp -d)
+            printf '#lang rackmac\n(define-command (ci-smoke) (insert-text "x"))\n' > "$H/init.rkt"
+            printf '# CI\n' > "$H/CI.md"
+            RACKMAC_BUILTINS=$b RACKMAC_HOME="$H" RACKMAC_SMOKE=1 RACKMAC_NO_FRONT=1 \
+              xvfb-run -a racket main.rkt "$H/CI.md" > "$H/out.txt" 2>&1 || { cat "$H/out.txt"; exit 1; }
+            cat "$H/out.txt"
+            grep -qx ok "$H/out.txt"
+          done
       - name: App tests, one file at a time under a virtual display
-        run: xvfb-run -a -s "-screen 0 1600x1200x24" racket tools/sweep.rkt --log sweep-logs
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1200x24" racket tools/sweep.rkt --jobs 2 --log sweep-logs \
+            --known-failures tools/linux-known-failures.rktd
+      - name: What failed (each failing file's report)
+        if: always()
+        # each failing file's first report, so every file shows (the whole of each is in the uploaded logs)
+        run: |
+          for f in $(grep -l -E '^(FAILURE|ERROR)$' sweep-logs/*.log 2>/dev/null); do
+            echo "== $f"; grep -m1 -B1 -A12 -E '^(FAILURE|ERROR)$' "$f" | cut -c1-400
+          done || true
       - name: Keep the sweep's logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -224,11 +263,68 @@ jobs:
           path: sweep-logs
           if-no-files-found: ignore
 
+  # Windows (decisions §12, 12a): compiles everything, runs the library tests, the app smoke with every
+  # built-in and with none, and the sweep. It reports and does not gate (it is not in ci-ok's needs) until
+  # it is green or its failures are recorded the way Linux's are; then add it to ci-ok.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # the files as they are in the repository: Git for Windows would check text out with CRLF line ends, and the
+      # tests compare bytes (codecs, JSON, tables). Rackmac's own handling of CRLF files is tested on purpose.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install pandoc (Word export/import tests and the smoke's pandoc check)
+        run: choco install pandoc -y --no-progress
+      - name: Compile
+        run: |
+          # shellcheck disable=SC2086  # the globs are meant to expand
+          # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
+          racket -l- raco make -v $COMPILE_GLOBS \
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt
+      - name: Library tests
+        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
+      - name: App smoke, with every built-in and with none (the core alone)
+        run: |
+          for b in "" none; do
+            H=$(mktemp -d)
+            printf '#lang rackmac\n(define-command (ci-smoke) (insert-text "x"))\n' > "$H/init.rkt"
+            printf '# CI\n' > "$H/CI.md"
+            RACKMAC_BUILTINS=$b RACKMAC_HOME="$(cygpath -w "$H")" RACKMAC_SMOKE=1 RACKMAC_NO_FRONT=1 \
+              racket main.rkt "$(cygpath -w "$H/CI.md")" > "$H/out.txt" 2>&1 || { cat "$H/out.txt"; exit 1; }
+            cat "$H/out.txt"
+            grep -qx ok "$H/out.txt"
+          done
+      - name: App tests, one file at a time
+        run: racket tools/sweep.rkt --jobs 2 --log sweep-logs
+      - name: What failed (each failing file's report)
+        if: always()
+        # each failing file's first report, so every file shows (the whole of each is in the uploaded logs)
+        run: |
+          for f in $(grep -l -E '^(FAILURE|ERROR)$' sweep-logs/*.log 2>/dev/null); do
+            echo "== $f"; grep -m1 -B1 -A12 -E '^(FAILURE|ERROR)$' "$f" | cut -c1-400
+          done || true
+      - name: Keep the sweep's logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-sweep-logs
+          path: sweep-logs
+          if-no-files-found: ignore
+
   # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
   # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).
   ci-ok:
     if: always()
-    needs: [build, app-tests, library-tests, package-and-app]
+    needs: [build, app-tests, library-tests, package-and-app, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

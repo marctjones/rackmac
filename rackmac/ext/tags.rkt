@@ -52,3 +52,8 @@
                           #:empty empty-tags-text
                           #:refresh-on '(library-index-changed))
   #:actions (list (panel-action "Open" (lambda (r) (open-tag! (panel-row-data r))) #:default? #t)))
+;; The startup smoke's check of Tags (hardening item 11): the panel's rows come back as a list.
+(register-smoke-check! "tags"
+  (lambda ()
+    (define rows (tag-rows))
+    (list (list? rows) (format "the Tags panel lists ~a row~a" (length rows) (if (= 1 (length rows)) "" "s")))))

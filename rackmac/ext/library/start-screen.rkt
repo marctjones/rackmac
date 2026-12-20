@@ -156,3 +156,12 @@ TEXT
    (add-view-hook! 'buffers-changed (lambda () (send view refresh-recent!)))
    (add-view-hook! 'theme-changed (lambda () (send view refresh-colors!)))
    view))
+;; The startup smoke's check of the bundled Getting Started note (its text lives in the app, not in a file beside it;
+;; hardening item 11: the Library's own check). It writes the note into the Library as the Get Started button does.
+(require (only-in "../../smoke-registry.rkt" register-smoke-check!) (only-in "../../buffer-caret.rkt" buffer-text)
+         (only-in racket/string string-prefix?))
+(register-smoke-check! "getting-started"
+  (lambda ()
+    (run-command 'open-getting-started)
+    (define b (current-buffer))
+    (list (string-prefix? (buffer-text b) "# Getting Started with Rackmac") (format "~a" (send b get-path)))))

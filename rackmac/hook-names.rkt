@@ -1,13 +1,11 @@
 #lang racket/base
 ;; The hooks Rackmac itself runs, with their arguments and when they run (docs/PLATFORM-DESIGN.md
 ;; §9.2, M7): the table an extension reads to know what it can add a function to with `add-hook!`.
-;; tests/seam-test.rkt checks it against every `(run-hook '...)` in rackmac/, so a hook added to the
-;; core without a line here fails a test. An extension may still run and add hooks of its own names;
-;; this table lists only the core's.
-;;
-;; Marked "public" are the ones an extension is meant to use; the rest are how the core's own parts
-;; talk to each other, listed so nothing is hidden, but they may change without notice.
-(provide core-hooks hook-names hook-description hook-public?)
+;; A feature's hooks are its own (hardening item 2): an extension declares each hook it runs with `declare-hook!`,
+;; and the entry goes when it unloads. tests/seam-test.rkt checks both against every `(run-hook '...)`.
+;; "Public" hooks are for extensions; the rest are how the core's parts talk, and may change without notice.
+(require "owner.rkt")
+(provide core-hooks hook-names hook-description hook-public? hook-owner declare-hook!)   ; rackmac/api adds contracts
 
 ;; name, arguments, public?, when it runs
 (define core-hooks
@@ -31,15 +29,11 @@
     (command-registered (name) #t "a command was defined")
     (mode-registered (name) #t "a Language was defined")
     (theme-changed () #t "the light or dark theme changed")
-    (library-changed () #t "a folder or file was added, renamed or removed in a Library folder")
-    (library-file-changed (change path root) #t "a file in a Library folder changed outside Rackmac (root: its Library folder)")
-    (library-index-changed (paths) #t "the Library index committed changes for these files")
     (headings-changed (document) #t "a document's headings changed (the Outline follows them)")
     (annotations-changed (document) #t "a document's comments or suggestions changed")
     (panels-changed () #t "a panel was registered or removed")
     (window-activated () #t "the window came to the front")
     (main-window-changed () #f "another main window became the current one: frame.rkt's main-* accessors answer for it now")
-    (follow-link (buffer target) #t "a link was followed (target: what it points to)")
     (text-copied (document text) #t "text was copied (Clipboard History records it)")
     ;; the three launch points (fast-path rule 5): run by app.rkt's main only, never by a test, each in load order
     (launch-enable () #t "launch: the built-ins have loaded, before the window is made: start timers, watchers, trackers")
@@ -49,24 +43,29 @@
     (launch-handler-failed (name hook message) #f "a launch-point function raised (name: its extension, or \"the core\"); launch goes on")
     ;; how the core's parts talk to each other
     (context-menu-changed () #f "the context menu registry changed")
-    (docling-show-source-page (editor) #f "Show Source Page should follow the caret")
-    (docling-headings-changed (editor) #f "a Docling page's headings may have changed: the Outline refreshes")
     (document-attached (buffer) #f "a document was attached to a tab (attach-document!, rackmac/document-view.rkt)")
     (document-styles-changed () #f "the document styles changed")
-    (docx-reprojected (buffer) #f "a .docx tab's text was rebuilt from its model")
     (echo (text) #f "a line for the status bar's message area")
-    (external-change-changed (buffer) #f "what Rackmac knows about a file changed on disk changed")
     (focus-editor () #f "the keyboard should go back to the document")
     (keyboard-focus-changed () #f "a list or the document took the keyboard")
     (note-view-changed (buffer) #f "a tab's view switched (Formatted or Source): text-engine/note-view.rkt")
-    (recording-changed () #f "Record Actions started or stopped")
-    (reveal-range (document start end) #f "a range should be shown (a fold around it opened)")
     (status-changed () #f "the status bar should redraw")
     (status-segments-changed () #f "a status bar segment was added or removed")
     (toolbar-changed () #f "the toolbar registry changed")))
 
-(define (hook-names) (map car core-hooks))
-(define (entry name) (assq name core-hooks))
+;; name -> (list name args public? doc owner). Declaring again replaces; an unload removes only its own entry.
+(define declared (make-hasheq))
+(define (declare-hook! name args doc #:public? [public? #t])
+  (when (assq name core-hooks)
+    (raise-arguments-error 'declare-hook! "a core hook is not declared by an extension" "name" name))
+  (define e (current-extension))
+  (define entry (list name args public? doc (and e (extension-name e))))
+  (hash-set! declared name entry)
+  (register-undo! 'hook-declaration (lambda () (when (eq? (hash-ref declared name #f) entry) (hash-remove! declared name)))))
+(define (hook-names) (append (map car core-hooks) (sort (hash-keys declared) symbol<?)))
+(define (entry name) (or (assq name core-hooks) (hash-ref declared name #f)))
+;; "the core", the declaring extension's name, or #f for a hook nobody declared.
+(define (hook-owner name) (let ([e (entry name)]) (and e (or (and (= (length e) 5) (list-ref e 4)) "the core"))))
 ;; "(buffer start old-end new-length): the text from ..." or #f for a name the core does not run.
 (define (hook-description name)
   (define e (entry name))

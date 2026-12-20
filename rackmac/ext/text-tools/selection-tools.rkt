@@ -312,3 +312,18 @@
     (define ns (map-position edits s 'after)) (define ne (map-position edits e 'before))
     (apply-edits! b edits)
     (set-buffer-selection! ns (max ns ne) b)))
+;; The startup smoke's check of Text tools (hardening item 11): Change Case runs on a scratch .txt. Inside Rackmac.app
+;; this extension's modules are embedded ones, so this also proves a folder built-in's commands run there.
+(require (only-in "../../smoke-registry.rkt" register-smoke-check!) (only-in racket/file make-temporary-directory
+                                                                            display-to-file delete-directory/files))
+(register-smoke-check! "text-tools"
+  (lambda ()
+    (define dir (make-temporary-directory "rackmac-tt~a"))
+    (define file (build-path dir "case.txt"))
+    (display-to-file "smoke\n" file)
+    (dynamic-wind void
+                  (lambda ()
+                    (set-current-buffer! (open-file! file))
+                    (run-command 'change-case-upper)
+                    (list #t "Change Case ran"))
+                  (lambda () (delete-directory/files dir #:must-exist? #f)))))

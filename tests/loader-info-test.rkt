@@ -2,6 +2,7 @@
 ;; rackmac/loader-info.rkt: the loader's reads and actions for core code. Nothing it returns is an extension
 ;; record or shares a table with one, and Reload Extensions refuses to run from an extension that is loading.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads settings
 (require rackunit racket/file racket/list racket/path racket/runtime-path
          "../rackmac/loader-info.rkt" "../rackmac/owner.rkt" (only-in "../rackmac/eval.rkt" load-init! loaded-extensions) (only-in "../rackmac/hook.rkt" add-hook!))
 
