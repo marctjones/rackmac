@@ -7,4 +7,7 @@
          "spell.rkt"
          "spell-marks.rkt"
          "spell-worker.rkt")
+;; What a loader-only test reads from this extension's own instance (eval.rkt's extension-ref; another extension
+;; may require only an api.rkt, so these are no one's API): tests/spell-fallback-test.rkt.
+(provide current-spell-checker null-spell-checker spell-mac-loaded?)
 (module load-order racket/base (provide priority) (define priority 40))
