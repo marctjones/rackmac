@@ -50,7 +50,7 @@
   (check-equal? (table-format-name (find-format 'docling)) "Docling document"))
 
 ;; As an extension loads it: a fresh instance of this module and of the registry, owner.rkt shared (it holds
-;; `current-extension`), the extension current. Its unload takes the format out; the built-ins stay.
+;; `current-extension`), the extension current. Its unload takes the format out.
 (test-case "loaded by an extension, Docling's format leaves when the extension unloads"
   (define here (current-namespace))
   (define ns (make-base-namespace))
@@ -60,9 +60,9 @@
     (parameterize ([current-namespace ns])
       (map (dynamic-require formats-module 'table-format-key) ((dynamic-require formats-module 'registered-formats)))))
   (parameterize ([current-namespace ns] [current-extension e]) (dynamic-require docling-table-module #f))
-  (check-equal? (keys) '(csv tsv semicolon markdown docling))
+  (check-equal? (keys) '(docling) "a fresh registry holds only what loaded into it")
   (unload-extension! e)
-  (check-equal? (keys) '(csv tsv semicolon markdown))
+  (check-equal? (keys) '())
   (check-equal? (table-format-name (find-format 'docling)) "Docling document"))
 
 (test-case "the 3 x 3 table: texts, a header row, no merges, the original cell objects kept"

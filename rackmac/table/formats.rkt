@@ -15,10 +15,10 @@
 ;; Nothing is lost silently and nothing is refused that the person can decide (decision 13): a table with
 ;; merged cells saved as CSV lists them before anything is written, and the writer then does what the list said.
 ;;
-;; The registry holds the built-in delimited and Markdown formats; any other format (Docling's, from its own
-;; folder) joins with `register-table-format!`. No format library is required here (F9).
+;; The registry starts empty: each format joins with `register-table-format!` from the extension that owns its reader
+;; (Tables: CSV, TSV, semicolon; Markdown: pipe tables; Docling: its own). No format library is required here (F9).
 (require racket/list racket/string
-         "model.rkt" "ops.rkt" "delimited.rkt" "markdown.rkt" "../owner.rkt")
+         "model.rkt" "../owner.rkt")
 (provide (struct-out capabilities) (struct-out table-format) (struct-out saved)
          registered-formats register-table-format! find-format format-for-path format-capabilities
          format-losses loss-message
@@ -36,63 +36,10 @@
 ;; text written (so the host need not read the file back).
 (struct saved (text losses rebased?) #:transparent)
 
-;; ---- the formats -------------------------------------------------------------------------------
+;; ---- the formats are registered by the extensions that own their readers (Tables: CSV, TSV, semicolon; Markdown: pipe tables)
 
-(define (delimited-reader d0)
-  (lambda (text ext)
-    (define-values (t p) (read-delimited text #:extension ext #:dialect (and d0 d0)))
-    (values t (and p (unclosed-quote-message p)))))
-
-(define (unclosed-quote-message p)
-  (format "A quote mark on line ~a never closes, so this file is shown as text. Fix it, then choose Show as Table."
-          (add-commas (unclosed-quote-line p))))
-
-(define (add-commas n)
-  (let loop ([s (number->string n)])
-    (if (> (string-length s) 3)
-        (string-append (loop (substring s 0 (- (string-length s) 3))) "," (substring s (- (string-length s) 3)))
-        s)))
-
-;; The dialect to write in. `own?`: may the table's own dialect stand (CSV keeps a semicolon file's semicolons).
-(define (dialect-for t delim own-ok?)
-  (define own (table-meta-ref t 'dialect))
-  (cond [(and own (own-ok? (dialect-delimiter own))) own]
-        [own (dialect delim (dialect-quote own) (dialect-style own))]
-        [else (dialect delim #\" 'minimal)]))
-
-(define (delimited-writer delim own-ok?)
-  (lambda (t) (write-delimited t #:dialect (dialect-for t delim own-ok?))))
-
-(define (delimited-rebase delim own-ok?)
-  (lambda (t text slice)
-    (define own (table-meta-ref t 'dialect))
-    (define d (dialect-for t delim own-ok?))
-    (table-rebase! t (delimited-source text d) slice)
-    (unless (equal? own d) (apply-op! t (op:set-meta t 'dialect d)))
-    (void)))
-
-(define delimited-caps (capabilities #f 'first #f #f #f 'quoted #f #t))
-(define markdown-caps (capabilities #f 'one #f #f #t 'br #f #t))
-(define csv-format
-  (table-format 'csv "CSV" '("csv") delimited-caps (delimited-reader #f) (delimited-writer #\, (lambda (c) (memv c '(#\, #\;))))
-                (delimited-rebase #\, (lambda (c) (memv c '(#\, #\;))))))
-(define tsv-format
-  (table-format 'tsv "Tab-separated text" '("tsv" "tab") delimited-caps (delimited-reader #f)
-                (delimited-writer #\tab (lambda (c) (eqv? c #\tab))) (delimited-rebase #\tab (lambda (c) (eqv? c #\tab)))))
-(define semicolon-format
-  (table-format 'semicolon "Semicolon-separated text" '() delimited-caps (delimited-reader #f)
-                (delimited-writer #\; (lambda (c) (eqv? c #\;))) (delimited-rebase #\; (lambda (c) (eqv? c #\;)))))
-
-(define markdown-format
-  (table-format 'markdown "Markdown table" '("md" "markdown") markdown-caps
-                (lambda (text ext)
-                  (define t (read-markdown-table text))
-                  (values t (and (not t) "This text is not a Markdown pipe table.")))
-                (lambda (t) (values (write-markdown-table t) #f))
-                #f))
-
-;; The formats, in the order they were registered: the built-ins first.
-(define formats (list csv-format tsv-format semicolon-format markdown-format))
+;; The formats, in the order they were registered.
+(define formats '())
 (define (registered-formats) formats)
 
 ;; Adds `fmt` after the others; one with the same key is replaced. While an extension loads, its unload takes

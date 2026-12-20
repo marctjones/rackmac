@@ -23,14 +23,14 @@
     ("markdown" "md-fold.rkt" "md-format.rkt" "md-links-open.rkt" "md-lists.rkt" "md-tables.rkt" "md-toolbar.rkt"
                 "md-view-commands.rkt" "md-view.rkt" "outline-structure.rkt" "lang-markdown-engine.rkt"
                 "text-engine/md-engine-edit.rkt" "text-engine/md-engine-folds.rkt" "text-engine/md-engine-inline.rkt"
-                "md-spell-mask.rkt"
+                "md-spell-mask.rkt" "table/markdown.rkt"
                 "text-engine/md-engine-styles.rkt" "text-engine/md-engine-view.rkt" "md-structure.rkt"
                 "md-doc.rkt" "md-outline.rkt" "md-table-model.rkt" "md-heading-state.rkt" "markdown-api.rkt")
     ("find" "find-highlight.rkt" "text-engine/find-marks.rkt" "ui/find-bar.rkt")
     ("spelling" "spell-checker.rkt" "spell-engine.rkt" "spell-mac.rkt" "spell.rkt" "text-engine/spell-marks.rkt"
                 "text-engine/spell-worker.rkt")
     ("tables" "lang-table.rkt" "paste-table.rkt" "table-codec.rkt" "table-document.rkt" "table-view.rkt"
-              "table/csv-structure.rkt")
+              "table/csv-structure.rkt" "table/delimited.rkt")
     ("docling" "docling-document.rkt" "docling-edit.rkt" "docling-kinds.rkt" "docling-kv.rkt" "docling-open.rkt"
                "docling-page.rkt" "docling-picture.rkt" "docling-source-page.rkt" "docling-table.rkt"
                "docling-view.rkt" "lang-docling.rkt"
@@ -124,9 +124,7 @@
     "smoke.rkt"                           ; the startup smoke test
     "status.rkt"                          ; the status-bar registry (no GUI)
     "store.rkt"                           ; corruption-safe preference files
-    "table/delimited.rkt"                 ; CSV and TSV on the table model (goes to Tables when F8's final numbers are set)
     "table/formats.rkt"                   ; the table format registry
-    "table/markdown.rkt"                  ; pipe tables on the table model (goes to Markdown when F8's final numbers are set)
     "table/model.rkt"                     ; the generic table model
     "table/ops.rkt"                       ; operations on a table
     "text-api.rkt"                        ; the text model's public library

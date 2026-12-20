@@ -6,5 +6,6 @@
          "table-codec.rkt"
          "table-document.rkt"
          "table-view.rkt"
-         "csv-structure.rkt")
+         "csv-structure.rkt"
+         "delimited-formats.rkt")   ; CSV, TSV and semicolon join table/formats.rkt's registry
 (module load-order racket/base (provide priority) (define priority 40))

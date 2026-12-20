@@ -21,5 +21,6 @@
          "md-doc.rkt"
          "md-outline.rkt"
          "md-table-model.rkt"
-         "md-heading-state.rkt")
+         "md-heading-state.rkt"
+         "pipe-table-format.rkt")   ; the pipe-table format joins table/formats.rkt's registry
 (module load-order racket/base (provide priority) (define priority 40))
