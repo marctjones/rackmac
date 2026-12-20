@@ -4,7 +4,7 @@
 ;; Export does not; the slices the writer reports make the next save of untouched rows verbatim.
 (require rackunit racket/list racket/file racket/string racket/runtime-path
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
-         "../rackmac/table/delimited.rkt" "../rackmac/table/formats.rkt"
+         "../rackmac/ext/tables/delimited.rkt" "../rackmac/table/formats.rkt"
          ;; the registry starts empty: each extension registers its formats when its module is required, in this order
          "../rackmac/ext/tables/delimited-formats.rkt" "../rackmac/ext/markdown/pipe-table-format.rkt" "../rackmac/ext/docling/model/table.rkt"
          "../rackmac/owner.rkt")

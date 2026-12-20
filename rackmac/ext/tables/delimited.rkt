@@ -21,7 +21,7 @@
 ;;
 ;; Never raises on malformed input. A quote that never closes is reported (`unclosed-quote`, with its line);
 ;; the rest of the text is then one last record, so the caller can still show the file as text.
-(require racket/list racket/string racket/unsafe/ops "model.rkt")
+(require racket/list racket/string racket/unsafe/ops "../../table/model.rkt")
 (provide (struct-out dialect) (struct-out unclosed-quote)
          csv-dialect tsv-dialect dialect-tag dialect-for-extension sniff-dialect
          read-delimited write-delimited table->delimited-text delimited-source

@@ -23,7 +23,7 @@
 ;; (rackmac-text's `changes` takes them as they are), or '() for no change, or a string: why it was refused.
 (require racket/list racket/string
          "../../fileio.rkt" "../../text-lib.rkt" "csv-structure.rkt"
-         (only-in "../../table/delimited.rkt" needs-quotes? quote-text numeric? sniff-style)
+         (only-in "delimited.rkt" needs-quotes? quote-text numeric? sniff-style)
          (only-in "../../table/ops.rkt" natural-compare))
 (provide decode-table-bytes table-file-bytes table-file-extension unclosed-quote-note
          (struct-out table-dialect) table-dialect-of

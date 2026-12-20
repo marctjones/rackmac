@@ -17,7 +17,7 @@
          "../rackmac/ext/tables/csv-structure.rkt"
          "../rackmac/text-engine/structure.rkt"
          "../rackmac/mode.rkt"
-         "../rackmac/table/delimited.rkt"
+         "../rackmac/ext/tables/delimited.rkt"
          "../rackmac/table/model.rkt"
          (only-in "../rackmac/fileio.rkt" decode-text)
          "../rackmac-text/main.rkt")

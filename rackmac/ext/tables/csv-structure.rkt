@@ -47,7 +47,7 @@
 ;; rest of the file one field until it is closed: that rescans to the end, by the rules, not by accident.
 (require racket/fixnum racket/list racket/string
          "../../text-lib.rkt" "../../text-engine/structure.rkt"
-         (only-in "../../table/delimited.rkt" sniff-dialect dialect-delimiter))
+         (only-in "delimited.rkt" sniff-dialect dialect-delimiter))
 (provide (struct-out csv-change)
          csv-tree? csv-tree-delimiter csv-tree-unclosed csv-tree-length
          csv-record-count csv-record-start csv-record-end csv-record-terminator-length csv-record-next

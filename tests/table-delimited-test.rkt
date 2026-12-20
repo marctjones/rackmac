@@ -5,7 +5,7 @@
 ;; reported, never raised.
 (require rackunit racket/list racket/file racket/string racket/runtime-path
          "../rackmac/fileio.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
-         "../rackmac/table/delimited.rkt")
+         "../rackmac/ext/tables/delimited.rkt")
 
 (define-runtime-path data "data/tabular")
 

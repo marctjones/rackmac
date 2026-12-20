@@ -3,7 +3,7 @@
 ;; delimited reader and writer: registered when the Tables extension loads, taken out again when it unloads (owner
 ;; undo), so a Rackmac without Tables has no delimited format and Save As / Export do not offer one.
 (require racket/list
-         "../../table/model.rkt" "../../table/ops.rkt" "../../table/delimited.rkt" "../../table/formats.rkt")
+         "../../table/model.rkt" "../../table/ops.rkt" "delimited.rkt" "../../table/formats.rkt")
 
 (define (delimited-reader d0)
   (lambda (text ext)

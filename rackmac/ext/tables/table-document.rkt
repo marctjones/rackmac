@@ -28,7 +28,7 @@
          (only-in "../../text-engine/structure.rkt" structure-field state-structure structure-tree
                   structure-provider-transaction)
          "csv-structure.rkt" "table-codec.rkt"
-         (only-in "../../table/delimited.rkt" read-delimited tsv-dialect)
+         (only-in "delimited.rkt" read-delimited tsv-dialect)
          (only-in "../../table/model.rkt" table-texts))
 (provide table-document% table-view-maker table-clipboard-writer table-clipboard-reader
          table-document-of column-label cells->tsv tsv->rows)
