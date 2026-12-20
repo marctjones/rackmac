@@ -9,6 +9,7 @@
 ;;   undo         one undo gives back the file that was opened, byte for byte
 ;;   soundness    the file written has a sound tree
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac-lens/main.rkt"
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"

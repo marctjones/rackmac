@@ -5,6 +5,7 @@
 ;; parameters. A test for each refusal (read-only, Word's owner file at opening and since, the file
 ;; changed on disk), for Save a Copy, for autosave and for recovery through the codec.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/path
          "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/recovery.rkt" "../rackmac/mode.rkt"
          "../rackmac/lang-docx.rkt" "../rackmac/docx-document.rkt" "../rackmac/hook.rkt"

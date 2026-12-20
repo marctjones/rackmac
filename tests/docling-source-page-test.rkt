@@ -3,6 +3,7 @@
 ;; page and box of the paragraph the caret is in, read from `prov` and `pages`, and painted to scale on
 ;; the page's picture, or on its outline when the document has no picture.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path net/base64
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-source-page.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/settings.rkt")

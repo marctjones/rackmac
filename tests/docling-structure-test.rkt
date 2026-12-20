@@ -5,6 +5,7 @@
 ;; Body change the layer. Each is one undo step, the file written has a sound tree, and what is
 ;; saved reads back as the page that was edited.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "docling-page-util.rkt"

@@ -4,6 +4,7 @@
 ;; commands change the runs of the paragraphs the selection touches, never the text, as one undo
 ;; step, and Save writes the runs as an inline group.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/md-format.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"

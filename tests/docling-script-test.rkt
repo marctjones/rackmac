@@ -3,6 +3,7 @@
 ;; processor draws them: the engine's style gives a shifted font (view-kinds.rkt `shifted-style`), the layout
 ;; measures it with the shift, so the seg is drawn above or below the baseline and the row's band holds it.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
          "docling-page-util.rkt" "docling-build.rkt"

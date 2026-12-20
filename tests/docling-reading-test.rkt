@@ -4,6 +4,7 @@
 ;; of the ten real samples (§11.1), from those. Every check that changes the look also checks that an
 ;; unedited file still saves byte for byte.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-view.rkt" "docling-page-util.rkt" "../rackmac/docling-table.rkt"

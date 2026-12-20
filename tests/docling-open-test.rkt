@@ -5,6 +5,7 @@
 ;; is converted to a Docling JSON file beside it and opened in Docling mode, an existing file is never
 ;; overwritten, and docling's own error text is reported.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path racket/port
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/docling-open.rkt")
