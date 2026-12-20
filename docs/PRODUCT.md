@@ -12,7 +12,7 @@ documents that leave the building as PDF, Word or Markdown, keep a lot of files 
 script that renames exhibits, a Racket script that fills a template. They also review scripts and small programs
 written by others and need to read them comfortably without being able to break them.
 
-Their daily tools are Outlook, Chrome, SharePoint, Word for the web, Pages and Keynote. Their colleagues use
+Their daily tools are Outlook, Chrome, SharePoint, Word for the web, and on a Mac Pages and Keynote. Most of them, and most firms, are on Windows. Their colleagues use
 Word and PowerPoint and nothing else. Rackmac is the place they stay in as much as possible, and it has to make
 the handoff to those colleagues painless in both directions.
 
@@ -33,11 +33,14 @@ the handoff to those colleagues painless in both directions.
 
 ## The default experience
 
+Shortcuts below are written with the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux (`Mod` in the code).
+"Reveals" means the system's file manager: Finder, File Explorer, or the Linux desktop's.
+
 **First launch.** A window that looks like a small office app: a toolbar of familiar buttons (New, Open, Save,
 Undo, Cut, Copy, Paste, Find, and, for notes, Bold, Italic, Link, Heading, lists, checklist, Export), a
 Library sidebar on the left, a start screen in the middle with three buttons (New Note, Add Folder…, Open…) and
 a Recent list. Adding a folder is the only setup: the dialog suggests Documents, the OneDrive and SharePoint
-folders the sync client already keeps on the Mac, and iCloud Drive. A "Getting started" note is one click away and
+folders the sync client already keeps on this computer, and iCloud Drive where it is present. A "Getting started" note is one click away and
 is itself a note with checkboxes to tick. Nothing asks about keyboard styles, languages or configuration files.
 
 **A day of notes.** ⌘N makes a note in the selected folder. Typing `# Call with J. Roe` shows a heading, sized and
@@ -50,8 +53,8 @@ Folders, Tags, the note's Outline and what links here. ⇧⌘F searches every no
 ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would show the same words.
 
 **Sharing with a Word user.** File > Export > Word… writes a `.docx` (with the firm's template if one is set) and
-reveals it; Export > PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and macOS's
-print dialog saves a PDF too. A `.docx` that comes back is imported as a Markdown note with headings, lists and
+reveals it; Export > PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
+system's print dialog can save a PDF too. A `.docx` that comes back is imported as a Markdown note with headings, lists and
 tables intact. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
 text into an Outlook reply. Conversion uses pandoc when it is installed (the app finds it; Export items explain
 how to install it otherwise) and Racket's own PDF output always.
@@ -64,7 +67,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 
 - **The file is the truth.** Every document is a plain file a colleague can open elsewhere; rendering is styles
   over the same characters, and a test proves the file round-trips byte for byte.
-- **An office app, not an editor for programmers.** Proportional text, page width, Office and Pages shortcuts
+- **An office app, not an editor for programmers.** Proportional text, page width, Office shortcuts
   (⌘B, ⌘I, ⌘K, ⌥⌘1–3, ⇧⌘L, ⌘,), menus called File, Edit, Format, View. Code looks like code only when the
   document is code.
 - **Nothing named after Emacs** in the default product; the flexibility stays underneath and returns as an
@@ -79,7 +82,8 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **Fully cross-platform.** Rackmac is an improved Emacs used as a platform for building office-worker apps, and it
   runs on macOS, Windows and Linux as equal targets (owner, 2026-12-19). A feature is done when it works on all three.
   A system service (spelling, the clipboard's rich types, key storage, the Trash, a native view) sits behind one
-  interface with an implementation, or a working fallback, on each system.
+  interface with an implementation, or a working fallback, on each system. Because the first audience works mostly on
+  Windows, a feature that works only on the Mac does not meet this audience's needs ([FAST-PATH-DECISIONS-2026-12-19.md](FAST-PATH-DECISIONS-2026-12-19.md) §12).
 - **Pre-release forever.** Releases are `v0.x`; each phase ends in a tag with a one-line meaning.
 
 ## What it is not

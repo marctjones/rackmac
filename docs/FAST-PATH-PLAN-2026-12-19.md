@@ -10,7 +10,7 @@ time with no regard for backwards compatibility"._
 
 ## Current state (lead fp3, 2026-12-20): read this first
 
-**`docs/FAST-PATH-DECISIONS-2026-12-19.md` §7–§11 override the body below wherever they differ.** The body is the
+**`docs/FAST-PATH-DECISIONS-2026-12-19.md` §7–§12 override the body below wherever they differ.** The body is the
 morning's plan and is not rewritten. The restart's plan is Fable's restart plan (`fable-restart-plan-2026-12-19.md`
 in the session notes): its section 3 says who does what, its section 4.1 lists the code still to write.
 
@@ -37,7 +37,8 @@ in the session notes): its section 3 says who does what, its section 4.1 lists t
   with a fresh `RACKMAC_HOME`.
 - **Ratchets:** F1–F8 as below, plus **F9** (no core module requires a format library or a format's module) and
   **F10** (no core module names a feature's mode, setting, hook or command). F8's core list gives a reason per module.
-- **After the moves:** the hardening order in §10.
+- **After the moves:** the hardening order in §10, with item 12 split: **12a** (Linux CI gating, a Windows CI job)
+  first, and **12b** (the macOS-only rework list) as its own lane beside items 1–11 (decisions §12).
 ## 0. Summary
 
 1. **The move was never the slow part; the rule was.** An extension may `require` only a hand-made door (`api.rkt`

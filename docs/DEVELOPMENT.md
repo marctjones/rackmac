@@ -16,10 +16,14 @@ Rules for anyone (person or agent) changing this repository.
   (roles, light and dark); spacing from `rackmac/ui/layout.rkt`; icons from `rackmac/ui/icons.rkt`.
 - **Fully cross-platform.** macOS, Windows and Linux are equal targets (owner, 2026-12-19); releases are to cover all
   three. A call that exists on one system only lives in a module `tests/platform-lint-test.rkt` lists, behind one
-  interface with an implementation or a working fallback on the other two. Prefer drawing with `racket/draw` to a
-  native view. An issue that breaks one system is a bug, not later work (label `platform:windows` / `platform:linux`
-  only to sort, never to defer). Today Rackmac is built and tested on macOS; Linux has a non-gating CI run and
-  Windows is untested, until hardening item 12 (decisions §11).
+  interface with an implementation or a working fallback on the other two, and a test of the fallback runs in the Linux
+  CI job. No new native view: new UI is drawn with `racket/draw`. Specs, help and docs name keys as `Mod` (or
+  ⌘/Ctrl) and say "the file manager", not ⌘ and Finder alone. An issue that breaks one system is a bug, not later work
+  (label `platform:windows` / `platform:linux` only to sort, never to defer). Today Rackmac is built and tested on
+  macOS, Linux has a non-gating CI run plus the owner's manual checks in a Linux VM, and Windows is untested. Until
+  Windows CI gates, a change to the GUI or a system service is also checked by hand in the Linux VM, and the commit says
+  so or says it was not. Hardening item 12a (Linux CI gating, a Windows job) comes first, and 12b's rework list runs
+  beside the other hardening items (decisions §12).
 - **Pre-release.** Versions are v0.x. Do not create, plan or mention a v1.0.
 
 ## Workflow
