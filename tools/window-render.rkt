@@ -17,7 +17,9 @@
 ;; --find QUERY opens the Find and Replace row, with Advanced disclosed, searching for QUERY, as
 ;; <file>-<theme>-find.png (the chrome, step 2). --library DIR makes DIR the only Library folder, builds the
 ;; Library index for it and loads the built-in extensions (load-init!) as the app does at launch, so the
-;; sidebar's index sections (Tags, Linked From) and extension sections have something to show.
+;; sidebar's index sections (Tags, Linked From) and extension sections have something to show. Without
+;; --library the built-in extensions still load, as at launch, before the first window: Word, Docling,
+;; Tables and the rest are extensions now, so a .docx opens only with Word loaded.
 ;; <file>-<theme>-find.png (the chrome, step 2). --set NAME turns a boolean setting on (NAME=VALUE
 ;; sets it to VALUE, read as a Racket datum) for this run only, before any file opens: for instance
 ;; --set docling-show-labels, a Docling page with its structure labels.
@@ -58,7 +60,11 @@
 ;; One window per process, built in the theme asked for first: the toolbar's icons take the label
 ;; color of the appearance they were drawn in.
 (define frame #f)
+;; The built-in extensions, as the app loads them at launch, unless --library's load-init! already did.
+(define (ensure-builtins!)
+  (when (null? (loaded-extensions)) (load-builtin-extensions!)))
 (define (the-frame w h theme)
+  (ensure-builtins!)
   (unless frame (appearance! theme) (set-theme! theme) (set! frame (make-main-frame)))
   (send frame resize w h)
   frame)
@@ -69,6 +75,7 @@
                         #:panel [panel #f] #:setting [setting #f] #:find [query #f] #:zoom [zoom 0])
   (cond
     [setting                              ; as a person would: View > Editor Theme, the app does the rest
+     (ensure-builtins!)
      (unless frame (set! frame (make-main-frame)))
      (send frame resize w h)
      (setting-set! 'editor-theme setting)
@@ -119,6 +126,7 @@
 
 ;; Draws the Settings dialog, never shown, into out-file. theme: 'light or 'dark.
 (define (render-settings! out-file #:theme [theme 'light])
+  (ensure-builtins!)                    ; the extensions' settings are in the dialog, as in the app
   (appearance! theme)
   (set-theme! theme)
   (run-hook 'theme-changed)
