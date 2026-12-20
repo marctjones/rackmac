@@ -4,7 +4,7 @@
 ;; absolute path first, then PATH. Pandoc 3.0 or later is required. The answer is cached until
 ;; reset-pandoc! (after the user installs pandoc). Nothing here raises: a missing or broken
 ;; pandoc is a status, and the Export/Import commands grey out with a hint.
-(require racket/list racket/string racket/port racket/system)
+(require racket/list racket/string racket/port racket/system "../../smoke-registry.rkt")
 (provide find-pandoc pandoc-status pandoc-available? pandoc-version-of reset-pandoc!
          pandoc-candidates pandoc-minimum pandoc-install-hint)
 
@@ -63,3 +63,16 @@
 
 (define (pandoc-available?) (eq? (car (pandoc-status)) 'ok))
 (define (find-pandoc) (and (pandoc-available?) (cadr (pandoc-status))))
+
+;; The startup smoke's pandoc check (smoke-registry.rkt): a double-clicked app has no shell PATH, so pandoc
+;; must be found by absolute path. The same line smoke.rkt's own check-pandoc prints; smoke.rkt runs this one
+;; instead once Export moves to ext/ (fast path §4).
+(register-smoke-check!
+ "pandoc"
+ (lambda ()
+   (define s (pandoc-status))
+   (case (car s)
+     [(ok) (list (absolute-path? (cadr s))
+                 (format "~a (version ~a)" (cadr s) (string-join (map number->string (caddr s)) ".")))]
+     [(too-old) (list #f (format "~a is too old" (cadr s)))]
+     [else (list #f "not found")])))

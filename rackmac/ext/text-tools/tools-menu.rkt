@@ -6,7 +6,7 @@
 ;; (docs/REPLAN.md §8), rebuilt from the command registry every time it opens like every other
 ;; submenu here (rackmac/library/open-recent.rkt is the existing example).
 (require racket/class racket/gui/base
-         "command.rkt" "editor.rkt" "frame.rkt")
+         "../../command.rkt" "../../editor.rkt" "../../frame.rkt")
 
 (define (find-scratch-pad)
   (for/first ([b (in-list (all-buffers))] #:when (equal? (send b get-name) "Scratch Pad")) b))

@@ -6,7 +6,7 @@
 ;; keep one output folder for Scribble and another for slides, or turn refresh on for one file.
 ;; Only the settings live here; the build (#420) and the preview panes read them through
 ;; `publish-setting`. They show in the generated Settings dialog with the labels and help below.
-(require racket/class "settings.rkt")
+(require racket/class "../../settings.rkt")
 (provide publish-setting)
 
 (define-setting publish-output-folder

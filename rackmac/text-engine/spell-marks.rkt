@@ -28,7 +28,7 @@
          spell-request-transaction spell-result-transaction spell-drop-word-transaction
          spell-reset-transaction
          state-spell-ranges state-spell-held state-spell-dirty state-spell-in-flight
-         state-has-spell-marks? dirty->regions touched-by? spell-word-char?)
+         state-has-spell-marks? touched-by? spell-word-char?)
 
 ;; marks: a decoration set; held, dirty: sorted lists of (from . to); base: the token of the check
 ;; in flight, or #f; log: the change sets since its request, newest first.
@@ -224,12 +224,3 @@
 (define (state-spell-dirty s) (spell-val-dirty (val s)))
 (define (state-spell-in-flight s) (spell-val-base (val s)))
 
-;; The whole lines (a line's start to its end, before its line break) that hold every dirty range,
-;; merged: what a check reads, so no word is cut.
-(define (dirty->regions t dirty)
-  (define len (text-length t))
-  (merge-ranges
-   (for/list ([d (in-list dirty)])
-     (define a (max 0 (min len (car d))))
-     (define b (max a (min len (cdr d))))
-     (cons (text-line->offset t (text-offset->line t a)) (text-line-end t (text-offset->line t b))))))

@@ -30,7 +30,7 @@
 ;; of Pollen's start-up line, and that `racket -l- raco pollen start` reaches it. Tests use a
 ;; stand-in launcher and prove the process handling, not Pollen.
 (require racket/class racket/gui/base racket/list racket/path racket/string
-         "command.rkt" "editor.rkt" "hook.rkt" "owner.rkt"
+         "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../owner.rkt"
          "pollen-detect.rkt" "publish-settings.rkt"
          (only-in "scribble-build.rkt" find-scribble-racket racket-install-hint)
          (only-in "scribble-preview.rkt" enclosing-library-folder))

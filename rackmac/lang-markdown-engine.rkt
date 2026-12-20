@@ -23,6 +23,12 @@
          (only-in "editor.rkt" register-tab-engine! all-buffers)
          (only-in "backup-restorers.rkt" register-backup-restorer!)
          (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!)
+         ;; Markdown's engine parts, which document.rkt no longer loads (ENGINE-CUT 5): the Formatted styles,
+         ;; the folds, editing where Formatted hides markup, and how its panes show the two views
+         (only-in "text-engine/md-engine-styles.rkt")
+         (only-in "text-engine/md-engine-folds.rkt")
+         (only-in "text-engine/md-engine-edit.rkt")
+         (only-in "text-engine/md-engine-view.rkt")
          (only-in "modes.rkt" markdown-key-pairs)
          (only-in "text-engine/structure.rkt"))           ; registers markdown-mode's structure provider
 (provide markdown-mode-name)

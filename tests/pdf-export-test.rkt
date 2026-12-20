@@ -10,9 +10,9 @@
 (require rackunit racket/class racket/file racket/string racket/port racket/list racket/gui/base
          file/gunzip
          "ui-harness.rkt"
-         "../rackmac/pdf-export.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/export/pdf-export.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/theme.rkt"
-         "../rackmac/settings.rkt" "../rackmac/office.rkt" "../rackmac/ui/tokens.rkt"
+         "../rackmac/settings.rkt" "../rackmac/ext/export/office.rkt" "../rackmac/ui/tokens.rkt"
          "../rackmac/frame.rkt" "engine-test-language.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt") (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?))
 

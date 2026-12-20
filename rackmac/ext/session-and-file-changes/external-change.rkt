@@ -22,9 +22,9 @@
 ;; Our own saves and reloads restamp the document (hooks 'after-save, 'after-reload and
 ;; 'after-open-file), so they never look like an outside change.
 (require racket/class racket/file racket/list racket/path
-         "hook.rkt" "editor.rkt" "recovery.rkt"
-         (only-in "command.rkt" run-command/safe call-outside-command)
-         (only-in "frame.rkt" register-bar! main-bar set-bar-shown! register-tab-note! refresh-tabs! focus-editor!)
+         "../../hook.rkt" "../../editor.rkt" "../../recovery.rkt"
+         (only-in "../../command.rkt" run-command/safe call-outside-command)
+         (only-in "../../frame.rkt" register-bar! main-bar set-bar-shown! register-tab-note! refresh-tabs! focus-editor!)
          "ui/change-banner.rkt")
 (provide (struct-out stamp) file-stamp buffer-stamp
          (struct-out pending)
@@ -189,15 +189,18 @@
 (define (on-tab-switched b) (unless (placeholder-buffer? b) (check-buffer! b)))
 (define (on-before-close b) (hash-remove! pendings b))
 
+;; Launch point (fast-path rule 5): before the window.
+(add-hook! 'launch-enable (lambda () (enable-external-change-detection!)))
+
 (define (enable-external-change-detection!)
-  (add-hook! 'after-open-file on-state-known)
-  (add-hook! 'after-save on-state-known)
-  (add-hook! 'after-reload on-state-known)
-  (add-hook! 'reload-refused on-state-known)
-  (add-hook! 'text-changed on-text-edited)
-  (add-hook! 'window-activated check-all-buffers!)
-  (add-hook! 'current-buffer-changed on-tab-switched)
-  (add-hook! 'before-close-buffer on-before-close))
+  (add-hooks-or-none! (list (list 'after-open-file on-state-known)
+                            (list 'after-save on-state-known)
+                            (list 'after-reload on-state-known)
+                            (list 'reload-refused on-state-known)
+                            (list 'text-changed on-text-edited)
+                            (list 'window-activated check-all-buffers!)
+                            (list 'current-buffer-changed on-tab-switched)
+                            (list 'before-close-buffer on-before-close))))
 
 ;; ---- the window part: the banner and the tab label's note ------------------------------------
 ;; #80: the row above the document that says the current document's file changed, was deleted or

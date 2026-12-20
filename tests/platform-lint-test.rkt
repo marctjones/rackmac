@@ -32,12 +32,12 @@
    "rackmac/appearance.rkt"        "NSApplication's light or dark appearance; set only under (mac?)."
    "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
    "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
-   "rackmac/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
+   "rackmac/ext/export/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
    "rackmac/md-links-open.rkt"     "/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."
-   "rackmac/office.rkt"            "/usr/bin/open -R to reveal an export in Finder; only under (mac?), else nothing is revealed."
+   "rackmac/ext/export/office.rkt"            "/usr/bin/open -R to reveal an export in Finder; only under (mac?), else nothing is revealed."
    "rackmac/recovery.rkt"          "/bin/kill or /usr/bin/kill, whichever exists, to check a backup's process is gone; POSIX (macOS and Linux). Windows: platform:windows."
    "rackmac/library/sidebar.rkt"   "osascript to reveal a folder in Finder; only under (mac?) and when osascript is found."
-   "rackmac/scribble-build.rkt"    "/bin/ps for a build worker's memory; POSIX (macOS and Linux), inside exn:fail? so elsewhere the memory limit is not checked. Windows: platform:windows."))
+   "rackmac/ext/publishing/scribble-build.rkt"    "/bin/ps for a build worker's memory; POSIX (macOS and Linux), inside exn:fail? so elsewhere the memory limit is not checked. Windows: platform:windows."))
 
 ;; The code on a line: what comes before a ; that is not inside a string.
 (define (code-of line)

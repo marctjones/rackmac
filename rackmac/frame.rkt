@@ -56,7 +56,12 @@
 (define sidebar #f)
 (define (main-sidebar) sidebar)
 (define sidebar-builder #f)
-(define (register-sidebar! builder) (set! sidebar-builder builder))
+;; One slot (rule 8): a second registration replaces the first. Registered while an extension loads, it
+;; goes back to what it was when the extension unloads (owner.rkt), unless something replaced it since.
+(define (register-sidebar! builder)
+  (define old sidebar-builder)
+  (set! sidebar-builder builder)
+  (register-undo! 'sidebar (lambda () (when (eq? sidebar-builder builder) (set! sidebar-builder old)))))
 (define show-sidebar? #f)
 (define (sidebar-shown?) (and sidebar show-sidebar?))
 (define (set-sidebar-shown! on?)
@@ -176,7 +181,11 @@
 (define start-panel #f)
 (define (main-start-panel) start-panel)
 (define start-screen-builder #f)
-(define (register-start-screen! builder) (set! start-screen-builder builder))
+(define (register-start-screen! builder)        ; one slot, with owner undo, like register-sidebar!
+  (define old start-screen-builder)
+  (set! start-screen-builder builder)
+  (register-undo! 'start-screen
+                  (lambda () (when (eq? start-screen-builder builder) (set! start-screen-builder old)))))
 
 (define show-start-screen? #f)
 ;; Set by the `show-start-screen` command below; stays #t (even with documents open) until a
@@ -267,7 +276,15 @@
 ;; The link-on-drop hook (#411): (buffer path position) -> boolean. Set from rackmac/library/, which
 ;; this module cannot require.
 (define file-drop-handler #f)
-(define (set-file-drop-handler! f) (set! file-drop-handler f))
+(define (set-file-drop-handler! f)              ; one slot, with owner undo, like register-sidebar!
+  (define old file-drop-handler)
+  (set! file-drop-handler f)
+  (register-undo! 'file-drop (lambda () (when (eq? file-drop-handler f) (set! file-drop-handler old)))))
+
+;; What the three single slots hold, for tests (tests/frame-slots-test.rkt). Not public.
+(module+ for-test
+  (provide slot-values)
+  (define (slot-values) (list sidebar-builder start-screen-builder file-drop-handler)))
 
 ;; Where the pointer is, on the screen, when a file is dropped: (-> (values x y)), #f each when it is not
 ;; known. Tests replace it, as nothing moves a pointer in them.
@@ -389,7 +406,7 @@
     (add-chrome-hook! 'current-buffer-changed (lambda (b) (show-buffer! b) (refresh-tabs!) (send status-bar refresh)))
     (add-chrome-hook! 'status-changed (lambda () (send status-bar refresh)))
     (add-chrome-hook! 'mode-changed (lambda (b) (send status-bar refresh)))
-    (add-chrome-hook! 'markdown-view-changed (lambda (b) (send status-bar refresh)))   ; #269
+    (add-chrome-hook! 'note-view-changed (lambda (b) (send status-bar refresh)))   ; #269
     (add-chrome-hook! 'status-segments-changed (lambda () (send status-bar refresh)))
     ;; An edit that leaves the caret where it was (e.g. Replace All at position 0) fires
     ;; 'text-changed but not 'status-changed; the word count still needs a repaint.
@@ -406,7 +423,7 @@
     ;; to the front checks too, in case a file changed under it. Focus moving into a list changes no
     ;; shape (Save, Copy and Find are re-asked at the next open), so it has no hook.
     (add-chrome-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (rebuild-menus!))))
-    (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (for ([h '(after-command note-view-changed read-only-changed window-activated)])
       (add-chrome-hook! h (lambda _ (refresh-menu-shape!))))
     (add-chrome-hook! 'focus-editor focus-editor!)
     ;; every window's, the ones in the background too
@@ -422,13 +439,13 @@
     ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
     ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
     ;; buttons are re-asked when the keyboard moves between the document and a list.
-    (for ([h '(after-command markdown-view-changed read-only-changed window-activated)])
+    (for ([h '(after-command note-view-changed read-only-changed window-activated)])
       (add-chrome-hook! h (lambda _ (send toolbar ensure-mode!))))
     (add-chrome-hook! 'keyboard-focus-changed (lambda _ (send toolbar refresh-enabled!)))
     (add-chrome-hook! 'current-buffer-changed (lambda (b) (send toolbar ensure-mode! (send b get-mode))))
     (add-chrome-hook! 'mode-changed (lambda (b) (when (eq? b (current-buffer)) (send toolbar ensure-mode! (send b get-mode)))))
     (for ([h '(after-command status-changed buffer-modified-changed current-buffer-changed
-              read-only-changed markdown-view-changed window-activated)])
+              read-only-changed note-view-changed window-activated)])
       (add-chrome-hook! h (lambda _ (send toolbar refresh-enabled!)))))
 
   (send toolbar rebuild!)

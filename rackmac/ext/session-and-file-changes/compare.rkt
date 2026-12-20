@@ -3,8 +3,8 @@
 ;; tab that lists the document's lines against the file's, as a unified diff -- unchanged lines
 ;; plain, "−" for lines only in your version, "+" for lines only on disk -- with long unchanged
 ;; stretches folded to a line saying how many. Your document is never touched.
-(require racket/class racket/list racket/string racket/file (only-in "buffer-caret.rkt" buffer-text)
-         "command.rkt" "editor.rkt" "mode.rkt" "fileio.rkt")
+(require racket/class racket/list racket/string racket/file (only-in "../../buffer-caret.rkt" buffer-text)
+         "../../command.rkt" "../../editor.rkt" "../../mode.rkt" "../../fileio.rkt")
 (provide line-diff unified-diff comparison-text compare-with-disk!)
 
 ;; Both arguments are lists of lines. Returns a list of (cons tag line), tag 'same, 'mine (only in

@@ -19,7 +19,7 @@
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (equal? s "../api.rkt")]
+    (cond [(string? s) (and (member s '("../api.rkt" "../library/api.rkt")) #t)]   ; rackmac/api, the Library's door
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))

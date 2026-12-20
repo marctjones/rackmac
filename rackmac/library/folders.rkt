@@ -9,14 +9,14 @@
 ;; unreadable that way (rackmac/library/recents.rkt hit the same thing first).
 ;;
 ;; Pure data plus the Add/Remove Folder commands; the sidebar is rackmac/library/sidebar.rkt (#273).
-;; Requires rackmac/commands.rkt (for quick-open-fallback!, below) rather than the reverse --
-;; commands.rkt's `builtin-command-names` is a snapshot taken when IT finishes loading, and
-;; must only ever see the commands commands.rkt itself defines (docs/DEVELOPMENT.md's collision
-;; rule: new features' commands live in their own module).
+;; Quick Open's project search (quick-open-fallback!, below) comes from the core's quick-open.rkt,
+;; not commands.rkt, so the Library needs nothing of commands.rkt (fast path §4). Its `quick-open`
+;; redefines commands.rkt's, so this module must load after commands.rkt: app.rkt requires
+;; commands.rkt first, and once the Library is an extension the loader runs after the core.
 (require racket/list racket/string racket/path racket/file
          racket/class racket/gui/base
          "../settings.rkt" "../command.rkt" "../frame.rkt" "../editor.rkt" "../picker.rkt" "../fuzzy.rkt"
-         "../commands.rkt")
+         "../quick-open.rkt")
 (provide library-folder-paths add-library-folder-path! remove-library-folder-path!
          selected-library-folder library-target-folder candidate-library-folders
          skip-library-dirs
@@ -160,7 +160,7 @@
 
 ;; Redefines `quick-open` (still the same command symbol and shortcut; docs/DEVELOPMENT.md:
 ;; never rename a command's symbol) to search the Library when it has folders, falling back to
-;; commands.rkt's own project-root search otherwise.
+;; the core's project-root search (quick-open.rkt) otherwise.
 (define-command (quick-open)
   #:icon "search"
   #:aliases ("find file in project" "fuzzy open" "go to file" "find note" "open note")

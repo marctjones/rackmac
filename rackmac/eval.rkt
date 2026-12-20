@@ -441,6 +441,8 @@
       (when (embedded-module-spec? spec) (declare-from-app! spec))
       (dynamic-require spec #f))
     (set! loaded (append loaded (list ext)))
+    ;; loaded after a launch point passed (a reload, a late load): its functions for those points run now (hook.rkt)
+    (run-passed-launch-points! ext)
     ext))
 
 ;; An extension's name from its file, without ".rkt": "init", "notes", or a folder extension's folder

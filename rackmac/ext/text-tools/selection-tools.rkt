@@ -14,9 +14,9 @@
 ;; variants, so it is its own submenu (the same register-submenu! shape as "Spelling"); its
 ;; items carry no #:menu of their own, so they are exempt from icons-test.rkt's "every menu
 ;; command needs an icon" rule the same way Check Spelling While Typing/Check Document Now are.
-(require racket/class "buffer-api.rkt"
+(require racket/class "../../buffer-api.rkt"
          racket/gui/base racket/list racket/string
-         "command.rkt" "editor.rkt" "frame.rkt" "document-kind.rkt" (only-in "document-view.rkt" buffer-document) "settings.rkt" "md-doc.rkt" "mode.rkt" "../rackmac-markdown/main.rkt")
+         "../../command.rkt" "../../editor.rkt" "../../frame.rkt" "../../document-kind.rkt" (only-in "../../document-view.rkt" buffer-document) "../../settings.rkt" "../../md-doc.rkt" "../../mode.rkt" "../../../rackmac-markdown/main.rkt")
 
 ;; Sort Lines and Change Case are for anyone (Word has both); Wrap to Width, Trim Trailing
 ;; Whitespace and Swap Words/Lines are code-editor habits with no office-app counterpart, so they

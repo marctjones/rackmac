@@ -7,7 +7,7 @@
 ;; without a window. Its label and buttons are Rackmac's own controls (ui/controls/, §8 of
 ;; docs/TEXT-ENGINE-DESIGN.md, "The chrome", step 2); the buttons take no keyboard focus, so a click
 ;; leaves it in the document, and the banner can go away under the pointer with nothing focused in it.
-(require racket/class racket/gui/base "layout.rkt" "controls/main.rkt")
+(require racket/class racket/gui/base "../../../ui/layout.rkt" "../../../ui/controls/main.rkt")
 (provide change-banner%)
 
 (define change-banner%

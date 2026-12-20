@@ -4,7 +4,7 @@
 ;; the Edit menu (or, for Change Case, its own submenu) and the palette.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/string racket/file
-         "../rackmac/selection-tools.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/text-tools/selection-tools.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection! buffer-selection)

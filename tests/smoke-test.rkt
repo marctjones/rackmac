@@ -6,10 +6,15 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
-         "../rackmac/frame.rkt" "../rackmac/pandoc.rkt" "../rackmac/settings.rkt"
+         "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)
          "../rackmac/commands.rkt" "../rackmac/library/start-screen.rkt")
 
 (define-runtime-path root "..")
+;; Export's pandoc.rkt, reached as the loader loaded it (fast path rule 6: this file calls the loader, so it requires
+;; no ext/ module statically): load-init! loads the export built-in into eval-namespace, where this finds that instance.
+(define-runtime-path pandoc-module "../rackmac/ext/export/pandoc.rkt")
+(define (pandoc-ref sym) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require pandoc-module sym)))
+(define (reset-pandoc!) ((pandoc-ref 'reset-pandoc!)))
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 
 (define dir (make-temporary-file "rackmac-smoke~a" 'directory))
@@ -29,7 +34,7 @@
 
 (define (smoke)
   (define out (open-output-string))
-  (define ok? (parameterize ([pandoc-candidates (list (lambda () fake-pandoc))])
+  (define ok? (parameterize ([(pandoc-ref 'pandoc-candidates) (list (lambda () fake-pandoc))])
                 (reset-pandoc!)
                 (run-smoke! f (list (path->string note)) out)))
   (values ok? (string-split (get-output-string out) "\n")))
@@ -50,9 +55,9 @@
   (check-equal? (last lines) "ok")
   (for ([name '("window" "files" "init" "extensions" "pandoc" "markdown" "getting-started" "builtins" "boundary")])
     (check-regexp-match #rx" ok " (or (line-for lines name) "") name))
-  (check-regexp-match #rx"matters[.]rkt [(][1-9][0-9]* registered[)], tags[.]rkt [(][1-9]" (line-for lines "builtins"))
+  (check-regexp-match #rx"matters [(][1-9][0-9]* registered[)], tags [(][1-9]" (line-for lines "builtins"))
   (check-regexp-match #rx"a reload loaded both again" (line-for lines "builtins"))
-  (check-regexp-match #rx"rackmac/editor is refused" (line-for lines "boundary"))
+  (check-regexp-match #rx"rackmac/app is refused" (line-for lines "boundary"))
   (check-regexp-match #rx"1 command registered" (line-for lines "init"))
   (check-regexp-match #rx"version 3[.]1[.]2" (line-for lines "pandoc"))
   (check-false (send f is-shown?) "the smoke check never shows the window")
@@ -62,16 +67,26 @@
   (display-to-file "#lang rackmac\n(this is not defined)\n" (build-path dir "init.rkt") #:exists 'truncate)
   (load-init!)
   (define out (open-output-string))
-  (define ok? (parameterize ([pandoc-candidates '()])
+  (define ok? (parameterize ([(pandoc-ref 'pandoc-candidates) '()])
                 (reset-pandoc!)
                 (run-smoke! f (list (path->string (build-path dir "never-opened.md"))) out)))
   (define lines (string-split (get-output-string out) "\n"))
   (check-false ok?)
   (check-equal? (last lines) "FAIL")
-  (check-regexp-match #rx"^smoke: init FAIL .*init.rkt did not load: init.rkt failed" (line-for lines "init"))
+  (check-regexp-match #rx"^smoke: init FAIL .*init.rkt did not load: init failed" (line-for lines "init"))
   (check-regexp-match #rx"^smoke: pandoc FAIL not found" (line-for lines "pandoc"))
   (check-regexp-match #rx"^smoke: files FAIL not open" (line-for lines "files"))
   (check-regexp-match #rx"^smoke: markdown ok" (line-for lines "markdown")))
+
+(test-case "with the export built-in unloaded, the default smoke fails: no pandoc check is registered"
+  (define export (findf (lambda (e) (equal? (extension-name e) "export")) (loaded-extensions)))
+  (check-not-false export "load-init! loaded export")
+  (unload-extension! export)
+  (define out (open-output-string))
+  (check-false (run-smoke! f (list (path->string note)) out))
+  (check-regexp-match #rx"^smoke: pandoc FAIL no pandoc check registered"
+                      (line-for (string-split (get-output-string out) "\n") "pandoc"))
+  (load-init!))                                    ; loads it again for what follows
 
 (test-case "RACKMAC_SMOKE turns the mode on"
   (define old (getenv "RACKMAC_SMOKE"))

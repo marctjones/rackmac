@@ -55,13 +55,13 @@
 ;; commands it runs are, as for recording. A Play command (#122, not built) that is excluded and
 ;; replays its steps from its body leaves as the step its last step that changed the document.
 ;;
-;; How: the recorder below is installed once, when this module loads, and is never removed;
+;; How: the recorder below is installed once, when this module loads, and removed only when its extension unloads;
 ;; recording is `session` alone. command.rkt asks it about every top-level command it does not
 ;; decline, and runs its commit only when that command returns normally (the step goes to the
 ;; recording, if one is on, and is kept for Repeat if the document moved).
-(require racket/class "command.rkt" "hook.rkt" "owner.rkt" "editor.rkt" "document-view.rkt"
-         (only-in "keymap.rkt" parse-key key->string)
-         (only-in "buffer.rkt" region-key call-with-region-key))
+(require racket/class "../../command.rkt" "../../hook.rkt" "../../owner.rkt" "../../editor.rkt" "../../document-view.rkt"
+         (only-in "../../keymap.rkt" parse-key key->string)
+         (only-in "../../buffer.rkt" region-key call-with-region-key))
 (provide recording? recording-steps last-recording
          step-command step-values step-extends-selection? replay-step!
          exclude-from-recording! excluded-from-recording?
@@ -157,6 +157,8 @@
              (unless (eqv? now v)
                (set! kept (repeat-mark step (make-weak-box d) now))))))))
 (set-command-recorder! steps-recorder)
+;; The slot is single (fast-path rule 8): as an extension, unloading takes the recorder out again.
+(register-undo! 'recorder (lambda () (set-command-recorder! #f)))
 
 ;; #f when Repeat applies now, else why not, for its message.
 (define (repeat-refusal)

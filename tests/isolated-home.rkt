@@ -11,3 +11,5 @@
 
 (define isolated-home (make-temporary-file "rackmac-home~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string isolated-home)))
+;; A test: a subprocess it starts that drops RACKMAC_HOME is refused the real home (platform.rkt's config-dir).
+(void (putenv "RACKMAC_TEST" "1"))

@@ -35,7 +35,7 @@
 ;; has, so this does not depend on which modules a version of Pollen contains.
 (define (collection-path-in-process coll)
   (with-handlers ([exn:fail? (lambda (e) #f)])
-    (collection-file-path "info.rkt" coll #:fail (lambda (msg) #f))))
+    (collection-file-path "../../info.rkt" coll #:fail (lambda (msg) #f))))
 
 ;; The same lookup made by another `racket`: prints the path, or nothing. Waits at most five
 ;; seconds. The expression is fixed; no document text is ever part of it.
