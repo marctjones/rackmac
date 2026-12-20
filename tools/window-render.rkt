@@ -37,9 +37,25 @@
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
          "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/eval.rkt"
-         (only-in "../rackmac/ext/library/index.rkt" enable-library-index! library-index-wait!))
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/eval.rkt")
 (provide render-window! render-settings!)
+
+;; The built-ins first, as main loads them before the window: Library fills the sidebar and start-screen slots the
+;; frame reads. Through the loader, so there is one Library (no ext/ module is required here: a static require
+;; next to the loader would make a second one).
+(void (load-builtin-extensions!))
+
+;; --library: Library's launch functions run as at launch (the index opens), then the first pass is waited for. The
+;; index's own wait is Library's, in its namespace, so this watches what it announces: the first batch on
+;; 'library-index-changed (at most 10 s), then until half a second passes with no more.
+(define (open-library-index!)
+  (define last-at #f)
+  (define (note! . _) (set! last-at (current-inexact-milliseconds)))
+  (add-hook! 'library-index-changed note!)
+  (run-launch-point! 'launch-enable)
+  (for ([i (in-range 500)] #:break last-at) (sleep/yield 0.02))
+  (let loop () (when (and last-at (< (- (current-inexact-milliseconds) last-at) 500)) (sleep/yield 0.05) (loop)))
+  (remove-hook! 'library-index-changed note!))
 
 (define-cstruct _P ([x _double] [y _double]))
 (define-cstruct _S ([w _double] [h _double]))
@@ -186,8 +202,7 @@
   (make-directory* out)
   (when library
     (setting-set! 'library-folders (list library))
-    (enable-library-index!)
-    (library-index-wait!)
+    (open-library-index!)
     (load-init!))
   (when settings?
     (define file (build-path out (format "settings-~a.png" theme)))
