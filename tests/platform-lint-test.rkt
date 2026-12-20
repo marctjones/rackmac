@@ -25,7 +25,7 @@
 ;; The modules allowed to make such calls, relative to the checkout, with the guard and the fallback.
 (define allowed
   (hash
-   "rackmac/docx-view.rkt"         "NSTextView for editing a Word document; off elsewhere (docx-view-available? is (mac?)). Portable fix: F5b, the Word view on the engine."
+   "rackmac/ext/word/docx-view.rkt" "NSTextView for editing a Word document; off elsewhere (docx-view-available? is (mac?)). Portable fix: F5b, the Word view on the engine."
    "rackmac/ext/tables/table-view.rkt" "NSTableView for the table grid; off elsewhere (table-view-available?). Portable fix: the grid drawn by the engine."
    "rackmac/spell-mac.rkt"         "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
    "rackmac/pasteboard.rkt"        "NSPasteboard's rich types; read only under (mac?), else every rich type is absent."

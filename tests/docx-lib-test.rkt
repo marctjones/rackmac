@@ -1,5 +1,5 @@
 #lang racket/base
-;; rackmac/docx-lib.rkt: in a checkout, the rackmac-docx it re-exports is the sibling directory's main file,
+;; ext/word/docx-lib.rkt: in a checkout, the rackmac-docx it re-exports is the sibling directory's main file,
 ;; required by a relative path, never the installed `rackmac-docx` collection (which it falls back to only
 ;; when no sibling is found). The lookup walks up from the file's own directory, so this holds wherever the
 ;; file sits (rackmac/ before Word's move, rackmac/ext/word/ after it).

@@ -26,7 +26,6 @@
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown notes in the engine
-         (only-in "../rackmac/ext/word/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
@@ -647,6 +646,8 @@ EOS
   (close! note))
 
 (test-case "buffer-outline of a .docx is its document's outline, the same headings the Outline lists"
+  ;; Word is an extension: loaded through the loader, as the app does (rule 6: no static require of ext/ here)
+  (define word (load-builtin-extensions! #:only '("word")))
   (define p (build-path dir "contract.docx"))
   (copy-file (build-path docx-corpus "pandoc-contract.docx") p #t)
   (define b (open-file! p))
@@ -659,7 +660,8 @@ EOS
                 (for/list ([h (in-list (buffer-headings b))])
                   (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h)))
                 "the Outline's reader (headings.rkt) and the query agree")
-  (close! b))
+  (close! b)
+  (for-each unload-extension! (reverse word)))
 
 (test-case "buffer-outline of a Docling page: a text tab whose Language gives its outline, as the Outline lists it"
   ;; Docling is an extension: loaded through the loader, as the app does (rule 6: no static require of ext/ here)
