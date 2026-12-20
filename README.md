@@ -136,9 +136,12 @@ they are removed when their extension unloads.
 
 A code Language is a Language whose `#:parent` is `'prog-mode` (or one of its children, such as
 `'racket-mode`): its files open in the code face, with Toggle Comment and the line commands. Rackmac's text
-engine colors it with a *colorer* the extension registers for it:
+engine colors it with a *colorer* the extension registers for it. The colorer functions are the Code
+languages extension's, not `rackmac/api`'s: require `rackmac/ext/code-languages/api` beside `rackmac/api`
+(an extension that does so loads after Code languages, and unloads with it):
 
 ```racket
+(require rackmac/api rackmac/ext/code-languages/api)
 (define-mode ini-mode #:label "INI Settings" #:parent 'prog-mode #:files '("*.ini")
   #:locals '((comment-start . ";")))
 (register-code-colorer! 'ini-mode (lambda (path) (lexer-colorer ini-lexer)))
@@ -183,7 +186,8 @@ A code Language with no colorer opens uncolored, and the Activity log says so on
   `#:keys ("Mod-Bogus")` is a syntax error pointing at that string. `(extension-info #:requires-api N)`
   is checked against the API version (currently 1) at compile time as well.
 - **Public API only.** While an extension loads, `require` is limited to `rackmac/api`, `rackmac/markdown-api`,
-  `rackmac/text-api`, `rackmac/services-api`, `rackmac/lang/*` and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
+  `rackmac/text-api`, `rackmac/services-api`, `rackmac/lang/*`, a built-in extension's own `api.rkt` (such as
+  `rackmac/ext/code-languages/api`, once that extension is loaded) and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
   is refused with an error naming the module, however the path is spelled (files are compared by identity).
   This keeps the API the contract; it is *not* a security sandbox. Extension code runs with the editor's
   full privileges, so only load extensions you trust.
