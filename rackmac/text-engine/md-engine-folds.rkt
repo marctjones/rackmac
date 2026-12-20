@@ -23,8 +23,7 @@
 ;; edit inside it, and Undo and Redo map it as any edit does.
 (require racket/class racket/list racket/string
          "../text-lib.rkt" "layout.rkt" "view-kinds.rkt" (only-in "view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
-         ;; first, so its hover handler is set before this file wraps it (the hover, below)
-         (only-in "md-engine-inline.rkt") "engine-extensions.rkt" "structure.rkt"
+         "engine-extensions.rkt" "structure.rkt"
          "../ui/gfx.rkt" "../ui/tokens.rkt"
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)

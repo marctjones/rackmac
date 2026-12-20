@@ -20,10 +20,10 @@
          (only-in "live-docs.rkt" set-live-doc-runner!)
          "structure-install.rkt"            ; the structure field (structure.rkt) and its provider by Language
          (only-in "structure.rkt" state-has-structure? state-structure structure-outline)
-         ;; Markdown in the engine (Phase 4, F0): kind 'markdown. One file per Wave F piece, each
-         ;; required here once, so F1 to F3 never edit this list: styles F1, folds F2, inline F3
-         "md-engine-styles.rkt" "md-engine-folds.rkt" "md-engine-inline.rkt"
-         "md-engine-edit.rkt"                ; editing where the Formatted view hides markup
+         ;; a kind's views (Formatted / Source): the state's view, the effect that switches it, and what each
+         ;; kind registered for its panes (Markdown's: md-engine-view.rkt, loaded by lang-markdown-engine.rkt)
+         (only-in "note-view.rkt" state-note-view note-view-effect kind-views-ref
+                  kind-views-deriver kind-views-visible-text kind-views-switched)
          (only-in "view-kinds.rkt" set-style-mono-face!)
          ;; registers extensions' filters, listeners and fields (#547); a field set inside a group (#558)
          (only-in "ext-transactions.rkt" set-field-effect set-field-effect-field state-ext-field-value
@@ -130,7 +130,7 @@
           (unless (eq? v view)
             (define mode (hash-ref view-modes v #f))
             (send v deactivate! (or (send v get-own-selection) (editor-state-selection s))
-                  (and mode (markdown-deriver mode))))
+                  (pane-deriver mode)))
           (send v kinds-changed! 'style-source))))
     ;; Work from outside the document (live-docs.rkt: a restyle or reparse of every open note) waits
     ;; for an edit group in progress to end: a transaction between the group's start and its one
@@ -307,7 +307,7 @@
           (define own (or (send v get-own-selection) (editor-state-selection s)))
           (define mode (view-mode-of s))
           (hash-set! view-modes v mode)
-          (send v deactivate! own (and mode (markdown-deriver mode))))
+          (send v deactivate! own (pane-deriver mode)))
         (send v set-resource-dir! (let ([p (send tab get-path)]) (and p (path-only p))))   ; Save As moved it
         (send v set-decorated! (not (eq? kind 'plain-text)))
         (send v set-font! (view-font))
@@ -624,7 +624,8 @@
     (define/public (visible-text [start 0] [end 'eof])
       (define len (text-length))
       (define e (if (eq? end 'eof) len (min end len)))
-      (md-visible-text (st) (max 0 (min start e)) e))
+      (define kv (kind-views-ref kind))
+      (and kv ((kind-views-visible-text kv) (st) (max 0 (min start e)) e)))
     ;; Replace [start, end) by str as typing over that selection would: in Formatted only what shows
     ;; goes, and the spans keep their markup. Returns the new end, after str.
     (define/public (replace-visible! start end str)
@@ -739,29 +740,23 @@
         (set! view v)
         (define switch? (and mode (not (eq? mode (view-mode-of s)))))
         (doc-dispatch! sd (make-transaction s #:selection sel
-                                            #:effects (if switch? (list (effect md-view-effect mode)) '())))
-        ;; the tab's record of the view (md-view.rkt: the status segment, View's checkmark) follows
-        (when switch? (send tab local-set! 'markdown-view mode) (run-hook 'markdown-view-changed tab))))
-    (define (view-mode-of s) (with-handlers ([exn:fail? (lambda (e) #f)]) (state-md-view s)))
+                                            #:effects (if switch? (list (effect note-view-effect mode)) '())))
+        ;; the tab's own record of the view follows (the kind's: Markdown's in md-engine-view.rkt), then the core's hook
+        (when switch?
+          (define kv (kind-views-ref kind))
+          (when kv ((kind-views-switched kv) tab mode))
+          (run-hook 'note-view-changed tab))))      ; frame.rkt: the status bar, the toolbar; headings.rkt
+    ;; the state's view, 'formatted or 'source; #f for a state of a kind with one view (note-view.rkt)
+    (define (view-mode-of s) (state-note-view s))
     (define (deactivate-view! v s)
       (define mode (view-mode-of s))
       (hash-set! view-modes v mode)
-      (send v deactivate! (editor-state-selection s) (and mode (markdown-deriver mode))))
-    ;; What an inactive Markdown pane draws, for a shared state s and its own selection sel: s in its
-    ;; own view (Formatted or Source), with sel, so what follows the caret (the inline markup shown
-    ;; around it) follows its own. The view is applied again only when s changed more than what
-    ;; follows the selection (the text, or a decoration set other than the inline one): a caret
-    ;; moved in the active pane costs the inline field's update, not a restyle of the note.
-    (define (markdown-deriver mode)
-      (define base-of #f) (define base #f)
-      (define (sets s) (for/list ([p (in-list (state-decorations s))] #:unless (eq? (car p) 'md-inline)) (cdr p)))
-      (lambda (s sel)
-        (unless (and base-of (eq? (editor-state-text s) (editor-state-text base-of))
-                     ;; a provider added or removed (an extension loaded with the tab open): derive again
-                     (let ([a (sets s)] [b (sets base-of)]) (and (= (length a) (length b)) (andmap eq? a b))))
-          (set! base (if (eq? (view-mode-of s) mode) s (apply-transaction s (md-view-transaction s mode))))
-          (set! base-of s))
-        (apply-transaction base (make-transaction base #:selection sel))))
+      (send v deactivate! (editor-state-selection s) (pane-deriver mode)))
+    ;; What an inactive pane in view `mode` draws: its kind's deriver (Markdown's: md-engine-view.rkt), or #f
+    ;; (the active one's state as it is) for no view or a kind that registered none.
+    (define (pane-deriver mode)
+      (define kv (and mode (kind-views-ref kind)))
+      (and kv ((kind-views-deriver kv) mode)))
     ;; Draws the text on dc a page at a time (view.rkt's paint-state-pages!), each page w by h with
     ;; margin m on every side, in the print font and dark ink, as this document's view would show it:
     ;; Markdown's styles, checkboxes and pictures too. The number of pages. For Print and Export as PDF.

@@ -1,0 +1,167 @@
+# Feature moves · Document kinds lane (as built so far)
+
+Lane: Tables, Comments, Docling, Word into `rackmac/ext/`. Prompts: `feature-moves-document-kinds-prompt.md` and
+`feature-moves-document-kinds-early-prompt.md` (side-session notes, coordinator `local_df37695d…`). Lead: lead fp.
+
+## Status: on `fp/feature-moves-base` v2 (`7e17aa3`), branch `fp/doc-kinds-v2`
+
+Restacked twice: first onto `bfe5f0f` (`fp/doc-kinds-restack`, superseded), then onto v2, rerunning each
+generated move (rule 7). On v2: `b9aa9cd` comments cut, `fd89e68` item 4 (F8 141 / 23,987 = v2's 140 / 23,929 + 1 / 58),
+`4ac42de` tables generated, `ef304b9` tables hand, `e44ff0f` comments generated, `2a22a0e` comments hand.
+The tool's exit code is 1 on both moves (step 6's known `"/main.rkt"` crash; an earlier "exit 0" was a pipe).
+
+The empty tables and docling cut commits were dropped at the restack (lead fp); this note is their record.
+Below, the early-cuts history.
+
+## Early cuts (provisional base)
+
+Branch `fp/doc-kinds-early-cuts`, cut from `fp/doc-kinds-provisional-base` at `2b2e498` (main `ca39c38` with
+SHELL-CUT + GATE part 1 `9bf7e54` + ENGINE-CUT commit 2 `8dd5a8b`). The move tool (`tools/move-feature.rkt`) and
+`fp/feature-moves-base` do not exist yet, so only rule 7's cut commits are here, in the lane's order. They are to
+be restacked onto `fp/feature-moves-base`; the generated and hand commits follow there.
+
+| Commit | Feature | What |
+|---|---|---|
+| `c6283fe` | comments | `annotation-panel.rkt:16`: `(only-in "date-text.rkt" date-time-string)` in place of `insert-date.rkt` |
+| `9f790a2` | tables | empty: nothing left to cut (checked) |
+| `e5311a3` | docling | empty: nothing left to cut (checked) |
+
+Word's inline formatting (the early prompt's item 4) is held until the lead says go.
+
+## Base results (step 0)
+
+On `2b2e498`, the lane's named tests (the four greps of the lane prompt, `paste-dispatch`, `md-format-test`,
+`menu-kinds-test`: 89 files) and the five lints: **94/94 pass**. No base failure to charge.
+
+## comments (cut `c6283fe`)
+
+- **Cut edge:** `annotation-panel.rkt` → `insert-date.rkt` (Templates). The panel used only `date-time-string`,
+  which `insert-date.rkt:8` re-provides from the core `date-text.rkt`. Now required from `date-text.rkt`.
+- **Owner undo, already in place:** `define-panel` → `register-panel!` (`panel.rkt:161`, `register-undo! 'panel`);
+  its commands through `define-command`; its `status-changed` hook through `add-hook!`. No change needed.
+- **Inbound:** only `app.rkt` (the tool's line). Tests that require `insert-date.rkt` themselves
+  (`docling-comments-edit-test` sets `current-clock` from it) are unchanged: they name it directly.
+- **Tests:** `grep -rln annotation tests` (19) + lints: 24/24. `text-engine-spell-test`'s GUI-wait timing check
+  failed once at load 36 and passes alone (timing, not this change).
+
+## tables (cut `9f790a2`, empty)
+
+- Inbound: no module outside the feature requires `lang-table`, `paste-table`, `table-codec`, `table-document`,
+  `table-view` or `table/csv-structure` but `app.rkt`.
+- `paste-table.rkt:275` `add-paste-converter! … #:priority 100` records `register-undo! 'paste-converter`
+  (`paste-dispatch.rkt:21`); its `text-copied` hook goes through `add-hook!`.
+- `lang-table.rkt` registers no backup restorer (tables are not an engine Language), so `backup-restorers.rkt` has
+  nothing to take. Its menu scope (`frame.rkt` `register-menu-scope!`) and `csv-structure.rkt:443`'s structure
+  provider (`text-engine/structure.rkt`) record owner undo.
+- Its status segment (`status.rkt:32`) and `define-mode table-mode` (`mode.rkt:68`) record owner undo too. The
+  native table view is made per tab by `lang-table.rkt`, not registered at load.
+- Outbound, all five files checked: `lang-plain-text`, `frame`, `status`, `document-view`, `document`, `input`,
+  `platform`, `paste-dispatch`, `pasteboard`, `buffer-api`, `table/delimited`, `table/model`, `table/ops`,
+  `text-engine/structure`, `text-engine/view`, `text-lib` and the shell's modules: all core. No feature file.
+- **After the move (hand commit):** `tools/csv-structure-bench.rkt:12`; `platform-lint-test`'s `table-view` entry.
+- **Not run yet:** bundle smoke after `tables` (risk 1, second proof): needs the move.
+
+## docling (cut `e5311a3`, empty)
+
+- Both leftovers the lane prompt names are already cut by ENGINE-CUT: `docling-page.rkt:33` takes its style
+  names from `text-engine/role-styles.rkt`; `lang-docling.rkt:16` registers its restorer with
+  `backup-restorers.rkt`.
+- Inbound: only `app.rkt` requires `lang-docling.rkt`; the other ten files are required only inside the feature.
+- Outbound: `docling/*`, `annotations.rkt`, `lang-plain-text.rkt`, `headings.rkt`, `doc-style.rkt`,
+  `text-engine/*`: core. **No `table/*` file** (the lane prompt lists `table/model.rkt` and `table/docling.rkt`;
+  grep finds neither in Docling's files). No Tables or Comments file, so F5 with either left out holds.
+- Two comments in `docling-page.rkt` (`:155`, `:173`) mention `md-engine-styles.rkt` as history; left as they are.
+- **After the move (hand commit):** `tools/docling-render.rkt:21`; `extension-api-test` loader only (drop its static
+  require of `lang-docling.rkt`).
+
+## Tests at the tip
+
+Named set + lints at `e5311a3`: 93/94 at load ~74; `docling-structure-law-test` hit the 240 s timeout (188 s on
+the base at lower load) and passes alone with `--timeout 900` (load ~47). So the tip is 94/94 with that rerun.
+
+## Not checked here
+
+- `tests/migration-test.rkt` is not in this base (GATE part 2), so no F1–F3 ratchet was run or lowered.
+
+## Live-check list (no test drives these)
+
+- Opening a `.csv` and a `.docx` in `Rackmac.app` (the Library lane's smoke-check registry is not in this base).
+
+## Word's inline formatting (early prompt item 4; taken over from ENGINE-CUT commit 6)
+
+- **New core module `rackmac/inline-format.rkt`** (layer `features`): Bold, Italic, Strikethrough, Insert Link and
+  the Format menu's scope, keyed only on the Language's `inline-format` local (`inline-formatter`,
+  `has-inline-format?`, `inline-formattable?`). Names, keys, menu orders and help unchanged.
+- **`md-format.rkt`** keeps Markdown's side: `md-inline-format` (`'strong 'emph 'strike` through
+  `md-toggle-emphasis!`, `'link` through `md-insert-link!`: Formatted asks the address, Source wraps or selects).
+  Inline Code stays Markdown's (`#:when markdown-text-editable?`) and calls `md-toggle-emphasis!` directly, off the
+  link path. It no longer requires `frame.rkt`.
+- **Markdown's Language** (`lang-markdown-engine.rkt`): `(inline-format . ,md-inline-format)` in `markdown-mode`'s
+  `#:locals`; two require lines added (`md-format.rkt`, `inline-format.rkt`).
+- **Layer choice (option A, sent to lead fp):** `docx-format.rkt` is `formats` (rank 5) and may not require a
+  `features` module, so its empty require of `md-format.rkt` is deleted, not repointed. Each Language that names the
+  local requires the core module: `lang-markdown-engine.rkt`, `lang-docx.rkt`, `lang-docling.rkt`. (Option B, not
+  taken unless the lead says: `inline-format.rkt` in the shell list, `frame.rkt` registering the Format scope.)
+- **Lints:** `layer-lint-test`: MD-2's `md-format.rkt -> frame.rkt` entry removed with the edge (R2 15 -> 14).
+  `command-prompt-lint-test`: `("rackmac/md-format.rkt" insert-link)` removed. R4 reads 11 **only because the lint
+  no longer sees the prompt** (reached through the Language's local); Insert Link was not converted. Its header
+  says so.
+- **New test `tests/docx-inline-format-test.rkt`:** Word's files and `inline-format.rkt` by path, no `md-*`
+  require; a positive control (`docx-format.rkt`, `inline-format.rkt` declared) and every `rackmac/md-*.rkt` plus
+  `lang-markdown-engine.rkt` not declared, before and after ⌘B. Mod-b is `toggle-bold` on a `.docx` and bolds the
+  run, saved, and toggles back. **Two named exceptions** load with the engine core: `md-heading-state.rkt`
+  (`text-engine/document.rkt -> md-engine-styles.rkt`, MD-3) and `md-links.rkt` (`-> md-engine-inline.rkt`, MD-1);
+  they go when Markdown moves.
+- **Behavior note:** Language locals are inherited (`mode.rkt` `mode-local`), so a child Language of
+  `markdown-mode` (none ships; tests make some) now has Bold, Italic, Strike, Link and the Format menu, where
+  before `markdown-text?` (exactly `markdown-mode`) gave it none. Inline Code still tests exactly `markdown-mode`.
+- `keystroke-ab-worker.rkt . formatted 20` runs (one run, not an A/B).
+- **Design change from the prompt (lead fp ruled A, 2026-12-19):** the prompt had `docx-format.rkt:23` require
+  the core module; built instead, each Language that names `inline-format` requires it, because the layer lint
+  forbids `formats` -> `features` (`docx-format.rkt` is `formats`, `inline-format.rkt` is `features`). No shared file
+  edited; R2 15 -> 14 (record for `migration-test`). R4 at 11 accepted (lead fp2); prompts reached through a
+  Language's local go on the Closing list.
+- **Checks asked by the lead:** `md-format.rkt` compiles without `frame.rkt` (nothing else of it was used);
+  `menu-snapshot-test` and `md-engine-commands-test` pass, so Inline Code keeps its Format menu place with Markdown
+  loaded. Word's closure (`lang-docx.rkt` + `inline-format.rkt`) loads no `rackmac/md-*.rkt` but the two engine-core
+  exceptions above (`text-engine/md-engine-*` files load with the engine too; Markdown's move takes them out).
+- **Timing (lead fp's A/B ruling: clean):** `repeat-test` fails on the base too; `code-engine-test` passed 2/2 on
+  both trees paired; `docling-structure-law-test` passes alone (`--timeout 1500`).
+- **F8 (done at the restack onto `fp/feature-moves-base` `bfe5f0f`):** `inline-format.rkt` is in
+  `tools/extension-map.rkt`'s `core-modules`, in the same commit as the module; `migration-test`'s F8 ratchets rise
+  by that one module (140 -> 141, 23539 -> 23597 lines), as ENGINE-CUT's five did.
+- **At Word's move (risk, Fable reviewer):** once the Languages are extensions, no core module requires
+  `inline-format.rkt`, so the first extension to load instantiates it; GATE's rule makes that the app's instance, so
+  Bold must survive that extension's unload. Test then: Markdown and Word loaded, unload `markdown`, Bold still
+  applies in a `.docx`. Fallback if needed: one require of `inline-format.rkt` in `app.rkt` (lead fp2 allows it;
+  say which was used).
+
+## tables (moved; branch `fp/doc-kinds-restack`)
+
+- **Cut:** none left (the empty cut commit was dropped; see "tables (cut …, empty)" above).
+- **Move (generated, `4ac42de` on v2):**
+  `racket tools/move-feature.rkt --priority 40 tables lang-table.rkt paste-table.rkt table-codec.rkt table-document.rkt table-view.rkt table/csv-structure.rkt`
+  6 files into `ext/tables/`, paths rewritten in 20 files (`tools/csv-structure-bench.rkt` included: the tool now
+  covers `tools/`), `app.rkt`'s two requires deleted, `main.rkt` at load-order 40. Step 6 (old-path check) crashed on
+  a `"/main.rkt"` string literal (known; GATE part 2 fixing); checked by hand: only comments, the extension map's
+  names and `platform-lint-test`'s string name the old paths.
+- **Hand commit:** `platform-lint-test`'s `table-view` entry -> `rackmac/ext/tables/table-view.rkt`;
+  `migration-test` F1 109 -> 103, F3-requires 54 -> 52. `main.rkt` unchanged (no lazy file, no launch function).
+- **F5/F6:** pass with `tables` among the built-ins (migration-test's F5/F6 cases). Rule 6: 0.
+- **Base issue (fixed by fp2's base v2 `7e17aa3`):** `migration-test`'s F8 failed on `bfe5f0f` (`lang-engines.rkt`
+  still listed; F8-lines under-recorded).
+- **Bundle smoke after `tables` (risk 1, second proof, ffi `table-view.rkt`): OWED.** Lead fp2 runs it in the train
+  once the screen is free (no app launch or `--smoke` from this lane until fp2 says; never against the real home).
+- **Live check:** open a `.csv` in `Rackmac.app` (no smoke-check registry in this base).
+
+## comments (moved; branch `fp/doc-kinds-restack`)
+
+- **Cut:** `4e39fe4` (`annotation-panel.rkt` takes `date-time-string` from `date-text.rkt`, not `insert-date.rkt`).
+- **Move (generated, `e44ff0f` on v2):** `racket tools/move-feature.rkt --priority 40 comments annotation-panel.rkt`.
+  Paths rewritten in 6 tests; `app.rkt`'s require deleted. Step 6 crashed (the known `"/main.rkt"` literal); checked
+  by hand: only comments and the extension map name the old path.
+- **Hand commit:** `migration-test` F1 103 -> 102, F3-requires 52 -> 51. `main.rkt` unchanged.
+- **F5/F6:** pass with `comments` built in. Rule 6: 0. Word's and Docling's comment tests
+  (`docx-comments-test`, `docx-review-test`, `docling-comments-edit-test`) now require `ext/comments/annotation-panel.rkt`
+  by path, legal beside no loader call.
+- **Live check:** View > Show Comments on a `.docx` and on a note; New Comment…; Save Review as Note.

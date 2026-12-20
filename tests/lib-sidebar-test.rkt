@@ -7,6 +7,7 @@
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/path racket/string
          "ui-harness.rkt"
+         "../rackmac/commands.rkt"   ; Show Toolbar, Save All (library/folders.rkt no longer brings commands.rkt in), first as app.rkt does
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          "../rackmac/library/start-screen.rkt" "../rackmac/library/recents.rkt"
          "../rackmac/library/sidebar.rkt"

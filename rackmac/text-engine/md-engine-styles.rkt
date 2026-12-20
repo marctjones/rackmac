@@ -505,9 +505,7 @@
 
 ;; F0b (the core keeps the view's text-style runs by mapping them, view-kinds.rkt's
 ;; register-style-source!): what one update restyled, beyond the lines its edit touched, from the
-;; regions the field recorded; 'all when new's value was not made from old's. Looked up at run time
-;; so this file builds on a core without F0b too (then the view sweeps every mark, as before); a
-;; plain require once F0b is on main.
+;; regions the field recorded; 'all when new's value was not made from old's.
 (define (md-styles-dirty old new tr)
   (define o (state-field-ref old md-styles-field))
   (define n (state-field-ref new md-styles-field))
@@ -515,15 +513,8 @@
     [(eq? o n) '()]
     [(eqv? (md-styles-base n) (md-styles-gen o)) (md-styles-regions n)]
     [else 'all]))
-(let ([register (dynamic-require (module-path-index-join "view-kinds.rkt" (variable-reference->module-path-index (#%variable-reference)))
-                                 'register-style-source! (lambda () #f))])
-  ;; marks only (F0b's #:kinds): the view skips this set when it gathers replaces, widgets and lines
-  (when register
-    ;; accepted keywords: #f means any; F0b before c128fa6 takes none
-    (define-values (_ keys) (procedure-keywords register))
-    (if (or (not keys) (memq '#:kinds keys))
-        (keyword-apply register '(#:kinds) '((mark)) (list 'md-styles md-styles-dirty))
-        (register 'md-styles md-styles-dirty))))
+;; marks only (#:kinds): the view skips this set when it gathers replaces, widgets and lines
+(register-style-source! 'md-styles md-styles-dirty #:kinds '(mark))
 
 ;; ---- list and quote indents, markers, quote rules, code boxes, rules --------------------------------
 ;; The Formatted view's paragraph margins (UI-DESIGN §2.2): every line of a block inside quotes and

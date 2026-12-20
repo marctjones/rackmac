@@ -10,7 +10,10 @@
 ;;
 ;; What it cannot see, so the list is honest about what it counts:
 ;; - a prompt reached through another module's function or parameter (Find in a list, in
-;;   ui/find-bar.rkt, is seen, because its prompt parameter is in the same file; a helper in another module is not);
+;;   ui/find-bar.rkt, is seen, because its prompt parameter is in the same file; a helper in another module is not).
+;;   Insert Link is one: the core's command (inline-format.rkt) runs the Language's `inline-format`, and in a note
+;;   that asks for the address in the Formatted view (md-format.rkt's md-link-prompt), as a .docx's does
+;;   (docx-format.rkt). It left the list when the command moved to the core (Document kinds lane), unconverted;
 ;; - a local definition inside a body that shadows a top-level name;
 ;; - palette-pick and cheat-sheet-pick (they are the palette), message boxes and the Save panel.
 ;;
@@ -20,7 +23,9 @@
 
 (define-runtime-path root "..")
 
-(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user))
+;; quick-open-fallback! (quick-open.rkt) is Quick Open's project picker, moved out of commands.rkt so the Library
+;; needs nothing of it (fast path §4); it is named here so moving it does not hide the prompt from R4.
+(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user quick-open-fallback!))
 
 ;; (file command) for every command that opens a prompt from its body. Today's list, after ARGS-SWEEP's
 ;; batch 1 (2026-12-18): it only shrinks, and every entry says why it is still here.
@@ -40,11 +45,8 @@
     ;; kept or captured when asking starts
     ("rackmac/library/sidebar.rkt" new-library-folder)
     ("rackmac/library/sidebar.rkt" rename-library-item)
-    ;; stays: asks only in the Formatted view and offers the current link's address; a declared argument is asked in
-    ;; every view, and the default cannot depend on the caret (needs a conditional ask and a thunk #:initial that reads the link)
-    ("rackmac/md-format.rkt" insert-link)
     ;; batch 2: needs a file-type filter on ask-file (.docx)
-    ("rackmac/office.rkt" import-word)
+    ("rackmac/ext/export/office.rkt" import-word)
     ;; stays: the empty list says "No saved searches yet. Choose Save Search… to add one." and ask-choice says
     ;; "Nothing to choose from." (needs an empty-state option); and the search's results, a second list, stay a pick
     ("rackmac/saved-searches.rkt" saved-searches)

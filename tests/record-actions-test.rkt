@@ -7,7 +7,7 @@
 (require rackunit racket/class racket/gui/base
          "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/hook.rkt"
-         "../rackmac/platform.rkt" "../rackmac/record-actions.rkt")
+         "../rackmac/platform.rkt" "../rackmac/ext/text-tools/record-actions.rkt")
 
 (define (doc text)
   (define b (new-buffer! "record"))

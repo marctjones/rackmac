@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Finding pandoc (#278): absolute install locations before PATH, version 3 or later, cached,
 ;; and never an error when pandoc is missing, too old, or hangs. Fake pandocs are shell scripts.
-(require rackunit racket/file racket/list racket/system "../rackmac/pandoc.rkt")
+(require rackunit racket/file racket/list racket/system "../rackmac/ext/export/pandoc.rkt")
 
 (define dir (make-temporary-file "rackmac-pandoc~a" 'directory))
 (define (fake! name body)

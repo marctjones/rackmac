@@ -4,6 +4,7 @@
 ;; the Scratch Pad opened empty; the other Scratch Pad tests build the tab with new-buffer! #:text.
 (require rackunit racket/class racket/string
          "../rackmac/app.rkt"
+         "builtins.rkt"   ; Scratch Pad is a built-in extension's command since its move
          (only-in "../rackmac/command.rkt" run-command)
          (only-in "../rackmac/editor.rkt" current-buffer kill-buffer!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)

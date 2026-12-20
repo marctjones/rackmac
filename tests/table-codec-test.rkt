@@ -6,8 +6,8 @@
 ;; is not a table says why. No window: a stand-in tab.
 (require "no-front.rkt")
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path
-         "../rackmac/table-codec.rkt" "../rackmac/table-document.rkt" "../rackmac/fileio.rkt"
-         "../rackmac/text-lib.rkt" "../rackmac/table/csv-structure.rkt"
+         "../rackmac/ext/tables/table-codec.rkt" "../rackmac/ext/tables/table-document.rkt" "../rackmac/fileio.rkt"
+         "../rackmac/text-lib.rkt" "../rackmac/ext/tables/csv-structure.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-tree state-structure))
 
 (define-runtime-path corpus "data/tabular")

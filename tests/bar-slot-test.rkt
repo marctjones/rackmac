@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/frame.rkt" "../rackmac/owner.rkt"
-         "../rackmac/ui/find-bar.rkt" "../rackmac/external-change.rkt")
+         "../rackmac/ui/find-bar.rkt" "../rackmac/ext/session-and-file-changes/external-change.rkt")
 
 (define f (make-main-frame))
 

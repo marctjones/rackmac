@@ -3,9 +3,9 @@
 ;; rackmac/lang-table.rkt is enough for `structure-provider-for 'table-mode` to give it.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit
-         "../rackmac/lang-table.rkt"
+         "../rackmac/ext/tables/lang-table.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-for)
-         (only-in "../rackmac/table/csv-structure.rkt" table-structure-provider))
+         (only-in "../rackmac/ext/tables/csv-structure.rkt" table-structure-provider))
 
 (test-case "table-mode's structure provider is the CSV/TSV one"
   (check-eq? (structure-provider-for 'table-mode) table-structure-provider))

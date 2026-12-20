@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: nothing here may touch the person's settings
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/record-actions.rkt"
+         "../rackmac/ext/text-tools/record-actions.rkt"
          ;; frame.rkt installs nothing until a window is made: the first test runs with none, as before CONTEXT
          (only-in "../rackmac/frame.rkt" make-main-frame main-tabs main-document-view main-frame close-main-frame!)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)

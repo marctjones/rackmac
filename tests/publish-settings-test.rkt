@@ -7,7 +7,7 @@
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/lang-scribble.rkt" "../rackmac/publish-settings.rkt"
+         "../rackmac/ext/publishing/lang-scribble.rkt" "../rackmac/ext/publishing/publish-settings.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
 
 ;; Isolated config dir, as in settings-test.rkt: writes never touch the real settings.rktd.

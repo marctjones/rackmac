@@ -13,7 +13,8 @@
 ;; other {{...}} is left exactly as typed -- render-template only ever substitutes the four
 ;; known names.
 (require racket/class racket/gui/base racket/string racket/path racket/file racket/format
-         "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "insert-date.rkt" "md-view.rkt"
+         "command.rkt" "editor.rkt" "settings.rkt" "platform.rkt" "insert-date.rkt"
+         (only-in "text-engine/note-view.rkt" set-buffer-note-view!)   ; the note opens Formatted, with Markdown loaded
          "picker.rkt" "hook.rkt" "frame.rkt"
          "library/folders.rkt" "library/new-note.rkt"
          (only-in "buffer-api.rkt" buffer-length set-buffer-selection!))
@@ -201,7 +202,7 @@ TEXT
          (define path (unique-md-path folder base))
          (display-to-file body path #:exists 'error)
          (define b (open-file! path))
-         (set-markdown-view! b 'formatted)
+         (set-buffer-note-view! b 'formatted)
          (let ([c (min cursor (buffer-length b))]) (set-buffer-selection! c c b))
          (set-current-buffer! b))])))
 

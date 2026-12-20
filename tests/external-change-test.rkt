@@ -3,7 +3,7 @@
 ;; every check does real disk writes and a real open-file!, never a stubbed stamp.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/path racket/list
-         "../rackmac/external-change.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/session-and-file-changes/external-change.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/recovery.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! set-buffer-selection! buffer-selection-start)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))

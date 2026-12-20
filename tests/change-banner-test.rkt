@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/external-change.rkt"
+         "../rackmac/ext/session-and-file-changes/external-change.rkt"
          (only-in "../rackmac/ui/controls/main.rkt" focus-order)
          (only-in "../rackmac/buffer-api.rkt" replace-range!))
 

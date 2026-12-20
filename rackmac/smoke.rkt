@@ -9,7 +9,8 @@
 ;; Run it with a throwaway RACKMAC_HOME: the Getting Started check writes that note into the
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does.
 (require racket/class racket/list racket/string racket/file
-         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "pandoc.rkt" "platform.rkt"
+         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt"
+         (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
@@ -61,11 +62,15 @@
 (define (builtin name)
   (findf (lambda (e) (equal? (extension-name e) name)) (loaded-extensions)))
 (define (registered e) (if e (for/sum ([n (in-hash-values (extension-counts e))]) n) 0))
+(define (wanted-builtin-names)                           ; RACKMAC_BUILTINS's choice, less their dependents
+  (define w (builtins-wanted))
+  (if (eq? w 'none)
+      '()
+      (filter (lambda (n) (not (or (and (pair? w) (member n (cdr w)))
+                                   (assoc n (left-out-builtin-extensions)))))   ; F5: dependents go too
+              (builtin-extension-names))))
 (define (check-builtins)
-  (define names (let ([w (builtins-wanted)])
-                  (filter (lambda (n) (not (or (and (pair? w) (member n (cdr w)))
-                                               (assoc n (left-out-builtin-extensions)))))   ; F5: dependents go too
-                          (builtin-extension-names))))
+  (define names (wanted-builtin-names))
   (define (unloaded) (filter (lambda (n) (zero? (registered (builtin n)))) names))
   (with-handlers ([exn:fail? (lambda (e) (list "builtins" #f (exn-message e)))])
     (define missing (unloaded))
@@ -146,14 +151,36 @@
                                                 (if (= 1 (length folders)) "" "s")
                                                 (if (null? folders) "" (string-append ": " (string-join folders ", ")))))]))
 
-;; pandoc by absolute path (a double-clicked app has no shell PATH).
-(define (check-pandoc)
-  (define s (pandoc-status))
-  (case (car s)
-    [(ok) (list "pandoc" (absolute-path? (cadr s))
-                (format "~a (version ~a)" (cadr s) (string-join (map number->string (caddr s)) ".")))]
-    [(too-old) (list "pandoc" #f (format "~a is too old" (cadr s)))]
-    [else (list "pandoc" #f "not found")]))
+;; text-tools, the first feature moved into an extension (GATE part 2): loaded as a built-in, its command registered
+;; as its own, and it runs (Change Case on a scratch .txt). Inside Rackmac.app its three modules are embedded ones.
+(define (check-text-tools)
+  (define e (builtin "text-tools"))
+  (define dir (make-temporary-directory "rackmac-tt~a"))
+  (define file (build-path dir "case.txt"))
+  (display-to-file "smoke\n" file)
+  (define result
+    (with-handlers ([exn:fail? (lambda (x) (list "text-tools" #f (exn-message x)))])
+      (cond
+        [(not e) (list "text-tools" #f (format "not loaded: ~a" (last-activity)))]
+        [(not (find-command 'change-case-upper)) (list "text-tools" #f "Change Case is not in the app's commands")]
+        [else
+         (set-current-buffer! (open-file! file))
+         (run-command 'change-case-upper)
+         (list "text-tools" #t (format "loaded (~a registered); Change Case ran" (registered e)))])))
+  (delete-directory/files dir #:must-exist? #f)
+  result)
+
+;; The checks features registered (smoke-registry.rkt): smoke.rkt is private, so a feature that has something a
+;; bundled app needs at runtime adds its check there. Export's pandoc.rkt adds "pandoc" (by absolute path: a
+;; double-clicked app has no shell PATH). When Export is wanted and its check is missing, that fails: a bundle
+;; where Export did not load must not pass with one line fewer. With export left out (RACKMAC_BUILTINS=-export,
+;; or none), no pandoc line is expected.
+(define (check-registered)
+  (define want-export? (and (member "export" (wanted-builtin-names)) #t))
+  (append (run-registered-smoke-checks)
+          (if (and want-export? (not (smoke-check-registered? "pandoc")))
+              (list (list "pandoc" #f "no pandoc check registered: the export extension did not load"))
+              '())))
 
 ;; The Markdown library is present and parses.
 (define (check-markdown)
@@ -208,13 +235,26 @@
               (format "inserted ~s, undone ~s, saved ~s" inserted undone saved)))))
 
 ;; What each RACKMAC_BUILTINS mode checks: "none" skips everything a built-in or a command provides (F4).
+;; No launch function raised: not at launch, and not in the re-runs the built-ins' reload above makes (hook.rkt runs a
+;; reloaded extension's functions for the points already passed). A launch function that raises fails the smoke as a
+;; built-in that did not load does. Run last, so every reload's re-runs are in.
+(define (check-launch-handlers)
+  (define failed (failed-launch-handlers))
+  (if (null? failed)
+      (list "launch-handlers" #t (format "none raised (points passed: ~a)"
+                                        (string-join (map symbol->string (launch-points-passed)) ", ")))
+      (list "launch-handlers" #f (string-join (for/list ([f (in-list failed)]) (format "~a on ~a: ~a" (first f) (second f) (third f)))
+                                              "; "))))
+
 (define (smoke-checks frame files)
   (define none? (eq? (builtins-wanted) 'none))
   (append
    (list (check-window frame) (check-files files) (check-init) (check-extensions)
-         (check-pandoc) (check-markdown))
+         (check-markdown))
    (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
-   (list (check-core-alone) (check-instances) (check-boundary))))
+   (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
+   (check-registered)
+   (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! frame files [out (current-output-port)])

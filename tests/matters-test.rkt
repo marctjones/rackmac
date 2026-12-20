@@ -7,6 +7,7 @@
 (require rackunit racket/class racket/file racket/list racket/path racket/runtime-path racket/string
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
+         "../rackmac/commands.rkt"   ; Undo (library/folders.rkt no longer brings commands.rkt in), loaded first as app.rkt does
          "../rackmac/library/folders.rkt" "../rackmac/library/new-note.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-length))
 
@@ -29,8 +30,10 @@
 ;; ---- loading through the normal loader --------------------------------------------------------
 
 (define loaded (load-builtin-extensions!))
-(check-equal? (map extension-name loaded) '("matters" "tags") "the built-in loads through load-extension!")
-(check-equal? (map extension-name (loaded-extensions)) '("matters" "tags"))
+;; Other built-ins (export, publishing, ...) load too as features move to ext/; this file checks only its own two.
+(define (own names) (filter (lambda (n) (member n '("matters" "tags"))) names))
+(check-equal? (own (map extension-name loaded)) '("matters" "tags") "the built-in loads through load-extension!")
+(check-equal? (own (map extension-name (loaded-extensions))) '("matters" "tags"))
 
 (define (ext-ref name) (extension-ref "matters" name))   ; the loaded instance (EXT-LOADER: its own namespace)
 (define (answer-with name thunk) (call-with-answers (list name) thunk))
@@ -50,13 +53,13 @@
   (for ([c (all-commands)] #:when (regexp-match? #rx"matter" (symbol->string (command-name c))))
     (check-false (regexp-match? #rx"(?i:emacs)" (string-append (command-title c) (command-help c) (command-doc c))))))
 
-(test-case "it reads only the public API (rackmac/api and rackmac/markdown-api)"
+(test-case "it reads only the public API (rackmac/api, rackmac/markdown-api and the Library's door)"
   (define forms (call-with-input-file matters-file
                   (lambda (in) (parameterize ([read-accept-reader #t]) (read in)))))
   (define specs (append* (for/list ([f (in-list (cdr (cadddr forms)))] #:when (and (pair? f) (eq? (car f) 'require)))
                            (cdr f))))
   (define (spec-ok? s)
-    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt")) #t)]   ; rackmac/api and rackmac/markdown-api
+    (cond [(string? s) (and (member s '("../api.rkt" "../markdown-api.rkt" "../library/api.rkt")) #t)]   ; rackmac/api, rackmac/markdown-api, rackmac/library/api
           [(symbol? s) (regexp-match? #rx"^racket/" (symbol->string s))]
           [(and (pair? s) (eq? (car s) 'only-in)) (spec-ok? (cadr s))]
           [else #f]))
@@ -158,7 +161,7 @@
   (check-equal? (loaded-extensions) '())
   ;; the app's own startup and Reload Extensions (load-init!) bring it back, once, in a fresh namespace
   (load-init!)
-  (check-equal? (map extension-name (loaded-extensions)) '("matters" "tags"))
+  (check-equal? (own (map extension-name (loaded-extensions))) '("matters" "tags"))
   (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'matters)) (all-panels))) 1)
   (load-init!)
   (check-equal? (length (filter (lambda (p) (eq? (panel-name p) 'matters)) (all-panels))) 1 "a reload replaces")

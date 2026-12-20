@@ -10,7 +10,9 @@
 (require rackunit racket/class racket/file racket/gui/base racket/runtime-path racket/list
          "../rackmac/settings.rkt" "../rackmac/eval.rkt" "../rackmac/platform.rkt"
          "../rackmac/definition-site.rkt" "../rackmac/show-definition.rkt" "../rackmac/editor.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/selection-tools.rkt" "../rackmac/pdf-export.rkt")
+         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
+;; wrap-width is text-tools' setting and pdf-paper-size the export extension's: load-init! loads both as built-ins
+;; (fast path rule 6: the loader, so no static require of ext/text-tools/ or ext/export/ here).
 
 ;; So `#lang rackmac` resolves as a collection, the way init-test.rkt sets it up.
 (define-runtime-path checkout "..")

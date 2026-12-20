@@ -8,7 +8,7 @@
 ;; and real documents are built through the real sandboxed worker.
 (require rackunit racket/file racket/list racket/path racket/string net/base64 xml
          (only-in file/sha1 bytes->hex-string)
-         "../rackmac/preview-sanitize.rkt" "../rackmac/scribble-build.rkt")
+         "../rackmac/ext/publishing/preview-sanitize.rkt" "../rackmac/ext/publishing/scribble-build.rkt")
 
 ;; ---- the independent checker -----------------------------------------------------------------
 
@@ -285,7 +285,7 @@
   (for ([name '("scribble-common.js" "manual-racket.js" "figure.js")])
     (define h (bytes->hex-string (sha256-bytes (file->bytes (standard-script name)))))
     (check-equal? (hash-ref reviewed-scripts h #f) name
-                  (format "~a has changed (sha256 ~a): review it and update reviewed-scripts in rackmac/preview-sanitize.rkt" name h))))
+                  (format "~a has changed (sha256 ~a): review it and update reviewed-scripts in rackmac/ext/publishing/preview-sanitize.rkt" name h))))
 
 ;; ---- the folder --------------------------------------------------------------------------------
 

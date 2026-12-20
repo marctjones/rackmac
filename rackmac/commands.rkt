@@ -4,7 +4,7 @@
 ;; and Windows differ (#:keys/mac, #:keys/windows).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/path
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "input.rkt"
-         "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "list-search.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
+         "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "list-search.rkt" "quick-open.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
          (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-language)
@@ -16,7 +16,7 @@
          "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes
-         builtin-command-names quick-open-fallback!)
+         builtin-command-names)
 
 (define (t) (current-buffer))
 (define (d) (current-document))
@@ -192,40 +192,6 @@
   (define ps (get-file-list "Open" (ui-parent)))
   (when ps
     (for ([p ps]) (set-current-buffer! (open-file! p)))))
-
-(define (project-root)
-  (define b (t))
-  (define start (if (send b get-path)
-                    (let-values ([(base n d?) (split-path (send b get-path))]) base)
-                    (current-directory)))
-  (or (let loop ([d (simplify-path start)])
-        (cond [(directory-exists? (build-path d ".git")) d]
-              [else (define-values (base n dir?) (split-path d))
-                    (and (path? base) (loop base))]))
-      start))
-
-(define skipped-dirs '(".git" "node_modules" "compiled" ".svn" ".hg" "__pycache__"))
-
-;; The project-root search: the default when there is no Library, and the fallback
-;; rackmac/library/folders.rkt uses (its own `quick-open` redefinition, #290 lib-quick-open)
-;; before any Library folder has been added. Exported so that module can reuse it instead of
-;; requiring commands.rkt to know about the Library -- see the collision rule in
-;; docs/DEVELOPMENT.md ("new features put their commands in their own module").
-(define (quick-open-fallback!)
-  (define root (project-root))
-  (cond
-    [(member (path->string (simplify-path root)) (list "/" (path->string (find-system-path 'home-dir))))
-     (message "Quick Open needs a project folder: open a file inside one first.")]
-    [else
-     (define started (current-inexact-milliseconds))
-     (define files
-       (for/list ([p (in-directory root (lambda (d) (not (member (path->string (file-name-from-path d)) skipped-dirs))))]
-                  [_ (in-range 20000)]
-                  #:when (and (file-exists? p)
-                              (< (- (current-inexact-milliseconds) started) 2500)))
-         (path->string (find-relative-path root p))))
-     (define choice (pick (format "Quick Open — ~a" root) (for/list ([f files]) (list f "" f))))
-     (when choice (set-current-buffer! (open-file! (build-path root choice))))]))
 
 (define-command (quick-open)
   #:icon "search"

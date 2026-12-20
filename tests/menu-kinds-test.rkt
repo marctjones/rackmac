@@ -18,7 +18,10 @@
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
-         "../rackmac/app.rkt")   ; every feature module, so every menu item that exists is on the bar
+         "../rackmac/app.rkt"   ; every feature module, so every menu item that exists is on the bar
+         "builtins.rkt"         ; and every built-in extension, since the moved features left app.rkt
+         "../rackmac/ext/publishing/main.rkt"   ; Scribble and Pollen: a built-in extension since its move, no longer in app.rkt
+         "../rackmac/ext/export/main.rkt")      ; Export as PDF and Word, Import Word: likewise
 
 (define home (make-temporary-file "rackmac-menu-kinds~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))

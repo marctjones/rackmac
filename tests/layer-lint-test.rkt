@@ -34,19 +34,11 @@
     ("rackmac/text-engine/md-engine-inline.rkt" placement MD-1)
     ("rackmac/text-engine/md-engine-styles.rkt" placement MD-3)
     ("rackmac/text-engine/md-engine-view.rkt"   placement MD-3)
-    ;; --- the engine core requires file-format code that sits beside it ----------------------------
-    ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-inline.rkt"  MD-1)
-    ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-edit.rkt"    MD-3)
-    ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-folds.rkt"   MD-3)
-    ("rackmac/text-engine/document.rkt"      "rackmac/text-engine/md-engine-styles.rkt"  MD-3)
     ;; --- format code in text-engine/ requires other formats (gone when it moves) -------------------
     ("rackmac/text-engine/md-engine-inline.rkt" "rackmac/md-links.rkt"                   MD-1)
     ("rackmac/text-engine/role-styles.rkt"      "rackmac/doc-style.rkt"                  MD-3)   ; STYLE-WORDS: the fold moved, and its need of the heading sizes with it
     ("rackmac/text-engine/md-engine-styles.rkt" "rackmac/md-heading-state.rkt"           MD-3)
-    ;; --- a format requires a feature ---------------------------------------------------------------
-    ("rackmac/md-format.rkt"                 "rackmac/frame.rkt"                         MD-2)
-    ("rackmac/md-links-open.rkt"             "rackmac/library/wiki-ui.rkt"               MD-1)
-    ("rackmac/md-view.rkt"                   "rackmac/library/recents.rkt"               MD-3)))
+    ))
 
 
 ;; ---------------------------------------------------------------------------------------------

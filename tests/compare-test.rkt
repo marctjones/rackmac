@@ -2,7 +2,7 @@
 ;; Compare view for a changed file (#82): the diff itself, and the tab it opens from the banner.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require rackunit racket/file racket/class racket/list racket/string
-         "../rackmac/compare.rkt" "../rackmac/editor.rkt" "../rackmac/external-change.rkt"
+         "../rackmac/ext/session-and-file-changes/compare.rkt" "../rackmac/editor.rkt" "../rackmac/ext/session-and-file-changes/external-change.rkt"
          "../rackmac/command.rkt" "../rackmac/commands.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! text-engine-buffer? buffer-length buffer-substring))
 

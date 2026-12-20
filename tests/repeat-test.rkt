@@ -12,7 +12,7 @@
          "../rackmac/hook.rkt" "../rackmac/input.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
          "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-lists.rkt" "../rackmac/md-tables.rkt"
-         "../rackmac/record-actions.rkt" "../rackmac/ui/palette.rkt"
+         "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ui/palette.rkt"
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

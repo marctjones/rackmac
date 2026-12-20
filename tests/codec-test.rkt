@@ -19,7 +19,7 @@
 (require rackunit racket/file racket/class racket/string racket/list racket/gui/base
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
          "../rackmac/document.rkt" "../rackmac/settings.rkt"
-         "../rackmac/lang-scribble.rkt"
+         "../rackmac/ext/publishing/lang-scribble.rkt"
          "engine-test-language.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" engine-load!)
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! register-decoration-set! set-buffer-decorations!)

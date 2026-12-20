@@ -17,12 +17,20 @@
 ;; in text% (G3): this Language binds modes.rkt's markdown-key-pairs, and names `link-at`.
 (require "mode.rkt" "lang-plain-text.rkt" "keymap.rkt"
          (only-in "md-doc.rkt" current-md-document)
+         (only-in "md-format.rkt" md-inline-format)        ; Markdown's Bold, Italic, Strikethrough, Insert Link
+         (only-in "inline-format.rkt")                     ; the core's commands that run `inline-format`
          (only-in "md-links.rkt" link-target-at)
          (only-in "md-view.rkt" markdown-engine-view-open!)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers)
          (only-in "backup-restorers.rkt" register-backup-restorer!)
          (only-in "text-engine/md-engine-inline.rkt" set-all-buffers!)
+         ;; Markdown's engine parts, which document.rkt no longer loads (ENGINE-CUT 5): the Formatted styles,
+         ;; the folds, editing where Formatted hides markup, and how its panes show the two views
+         (only-in "text-engine/md-engine-styles.rkt")
+         (only-in "text-engine/md-engine-folds.rkt")
+         (only-in "text-engine/md-engine-edit.rkt")
+         (only-in "text-engine/md-engine-view.rkt")
          (only-in "modes.rkt" markdown-key-pairs)
          (only-in "text-engine/structure.rkt"))           ; registers markdown-mode's structure provider
 (provide markdown-mode-name)
@@ -59,6 +67,7 @@
   #:files '("*.md" "*.markdown")
   #:keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs)
   ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
-  #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos))))
+  #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos)))
+             (inline-format . ,md-inline-format))
   #:codec (text-codec load! engine-save)
   #:doc "Markdown: headings, emphasis, code, links, lists and quotes are formatted as you type.")
