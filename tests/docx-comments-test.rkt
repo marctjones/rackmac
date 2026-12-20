@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path racket/date
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/document.rkt"
-         "../rackmac/lang-docx.rkt" "../rackmac/docx-comments.rkt"
+         "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-comments.rkt"
          "../rackmac-docx/tests/build.rkt")
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")

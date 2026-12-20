@@ -16,9 +16,9 @@
 ;; - Track Changes itself (recording edits as revisions, #497) is the first item of the group and of the
 ;;   submenu, a checked item (⇧⌘E, as Word's Mac has it) with "Track Changes" in the status bar while on.
 (require racket/class racket/list racket/string
-         "command.rkt" "editor.rkt" "toolbar.rkt" "menu-registry.rkt" "hook.rkt" "docx-document.rkt" "status.rkt"
+         "../../command.rkt" "../../editor.rkt" "../../toolbar.rkt" "../../menu-registry.rkt" "../../hook.rkt" "docx-document.rkt" "../../status.rkt"
          (only-in "docx-format.rkt" docx-keymap)
-         (only-in "document-kind.rkt" docx-document?)
+         (only-in "../../document-kind.rkt" docx-document?)
          (only-in "docx-lib.rkt" projection-suggestions suggestion-start suggestion-end
                   [accept docx-accept] [reject docx-reject]))
 (provide docx-changes change-at next-change previous-change

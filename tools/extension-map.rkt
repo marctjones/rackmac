@@ -67,7 +67,7 @@
     "context-menu.rkt"                    ; the right-click registry (no GUI)
     "date-text.rkt"                       ; today's date as text, for the core and any extension
     "definition-site.rkt"                 ; where each command, setting and key was defined
-    "doc-style.rkt"                       ; the document style sheet (Word's page setting leaves: hardening item 5)
+    "doc-style.rkt"                       ; the document style sheet and the page registry each kind joins
     "document-headings.rkt"               ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)
     "document-kind.rkt"                   ; what the active tab is, for the menus (registry: hardening item 1)
     "document-view.rkt"                   ; documents shown in a view of their own

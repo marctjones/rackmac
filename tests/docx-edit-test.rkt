@@ -7,8 +7,8 @@
 (require "no-front.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/docx-document.rkt"
-         (only-in "../rackmac/docx-lib.rkt" open-docx projection-suggestions suggestion-start suggestion-end [accept core-accept])
+         "../rackmac/ext/word/docx-document.rkt"
+         (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx projection-suggestions suggestion-start suggestion-end [accept core-accept])
          "../rackmac-docx/tests/build.rkt")
 
 ;; A stand-in for the tab: its text stays empty, as the real buffer%'s does (G5: no mirror). The

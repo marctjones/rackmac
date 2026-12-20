@@ -194,3 +194,43 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
   (hardening items 1 and 4).
 - **Owed:** the full sweep and the bundle smoke ride train d (lead fp3). Live check: open a `.docling.json` in
   `Rackmac.app`.
+
+## word (moved; Document kinds 3, main `9fa4014`, 2026-12-20)
+
+- **Cut:** `83a772f`, restacked with Docling's (on `main` since train d): `docx-lib.rkt` walks up to four levels for
+  the sibling `rackmac-docx/main.rkt` and requires it by the matching relative string, so it works from `ext/word/`
+  with no hand fix; `tests/docx-lib-test.rkt` checks the import is the checkout's file, not the collection.
+- **Move (generated, `ca7e1db`):**
+  `racket tools/move-feature.rkt --priority 40 word docx-banner.rkt docx-comments.rkt docx-document.rkt docx-format.rkt docx-render.rkt docx-review.rkt docx-theme.rkt docx-view.rkt lang-docx.rkt docx-lib.rkt`
+  Exit 0: 10 files into `ext/word/`, paths rewritten in 24 files, `app.rkt`'s `lang-docx.rkt` line deleted,
+  old-path check clean. Grep: no module outside `ext/word/` requires `docx-lib.rkt` by its old path.
+  `docx-view.rkt` (macOS-only, `NSTextView`) is required statically by `lang-docx.rkt`, so it stays in `main.rkt`;
+  not extended here (cross-platform follow-up: F5b, the Word view on the engine).
+- **Hand commit:** `tools/layers.rkt:228` loses `docx-lib.rkt` from the libs list (it classes as ext);
+  `platform-lint-test`'s `docx-view` entry -> `rackmac/ext/word/docx-view.rkt`; rule 6: `extension-api-test` loader
+  only (static `lang-docx.rkt` require dropped; the `.docx` outline test loads `word` with
+  `load-builtin-extensions! #:only` and unloads it). `migration-test`: F1 72 -> 62, F3-requires 34 -> 33,
+  F9 23 -> 22 (`app.rkt` -> `lang-docx.rkt`), F8-lines 22,115 -> 22,114. Left as is: the F9 classifier's
+  `"docx-lib.rkt"` name (dead after the move; the map still classes it as Word's).
+- **Bold test:** `tests/docx-inline-format-test.rkt` (Document kinds 2, item 4): Word's files and
+  `inline-format.rkt` by path, no `md-*` module loaded, ⌘B makes a `.docx` selection bold. Its probe now looks for
+  `ext/word/docx-format.rkt`. **Owed to Markdown's move (item 19):** load `word` and `markdown` through the loader,
+  unload `markdown` only, and ⌘B still works (named in the test's header).
+- **F5/F6:** pass with `word` built in (migration-test, 12 passed). Rule 6: 0.
+- **Owed:** the full sweep and the bundle smoke (ffi `docx-view.rkt`) ride train e (lead fp3). Live check: open a
+  `.docx` in `Rackmac.app`, ⌘B on a selection.
+
+## Word's page setting out of the core (hardening item 5, done early; Document kinds 3, 2026-12-20)
+
+- `doc-style.rkt` no longer defines `docx-page-follows-theme` or `docx-page-appearance` and no longer names the
+  `docx` kind. `page-paper` asks a small registry, `register-page-paper!` (owner undo), with a plain default:
+  the editor surface. `doc-style.rkt` drops its `settings.rkt` require.
+- `ext/word/docx-theme.rkt` defines the setting (same name, label, category and default; settings list by name,
+  so the Settings dialog's order is unchanged; its stored value is read again when it registers) and
+  `docx-page-appearance`, and registers Word's page rule. A person sees nothing change while Word is loaded.
+- Tests: `docx-theme-test` and `surface-themes-test` (which now requires `docx-theme.rkt`) show the `.docx` page as
+  before with Word loaded; `doc-style-test` checks Word left out (no Word module loaded; a `.docx` kind gets the
+  plain default, no error) and that a page rule registered under an extension leaves on its unload.
+- `migration-test`: F8-lines 22,114 -> 22,112; F8-modules 137 and F10 42 unchanged (the setting's own
+  definition was not counted). `appearance.rkt`'s help text still mentions the Word setting by its label (words a
+  person reads, unchanged).

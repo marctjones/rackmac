@@ -4,12 +4,14 @@
 ;; `inline-format` local, so a .docx keeps ⌘B with every md-* module left out. This file requires Word's files
 ;; and inline-format.rkt by path and no md-* file, and checks that none was loaded on the way (F5's question,
 ;; asked before Markdown has moved to ext/). docx-format-test covers the formatting itself, with Markdown loaded.
+;; Owed to Markdown's move (restart plan item 19): once Markdown loads through the loader, add the unload step:
+;; load word and markdown through the loader, unload markdown only, and ⌘B still makes a .docx selection bold.
 (require "no-front.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/runtime-path (only-in racket/gui/base sleep/yield)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
-         "../rackmac/inline-format.rkt" "../rackmac/lang-docx.rkt" "../rackmac/docx-format.rkt"
-         (only-in "../rackmac/docx-lib.rkt" open-docx docx-body all-paragraphs)
+         "../rackmac/inline-format.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-format.rkt"
+         (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-body all-paragraphs)
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)
          "../rackmac-docx/tests/build.rkt")
 
@@ -31,7 +33,7 @@
           (path->string p))))
 
 (test-case "the probe sees what this file loaded, and no Markdown module"
-  (check-true (loaded? "docx-format.rkt") "the probe sees a module this file requires")
+  (check-true (loaded? "ext/word/docx-format.rkt") "the probe sees a module this file requires")
   (check-true (loaded? "inline-format.rkt"))
   (check-true (> (length markdown-modules) 10) "the md-* files were found")
   (for ([m (in-list markdown-modules)])

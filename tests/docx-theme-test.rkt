@@ -5,7 +5,7 @@
 (require "no-front.rkt")
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list
-         "../rackmac/docx-theme.rkt" "../rackmac/docx-render.rkt" "../rackmac/doc-style.rkt"
+         "../rackmac/ext/word/docx-theme.rkt" "../rackmac/ext/word/docx-render.rkt" "../rackmac/doc-style.rkt"
          (only-in "../rackmac/ui/tokens.rkt" token-hex contrast-ratio))
 
 (define (bare role app) (substring (token-hex role app) 1))

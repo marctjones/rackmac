@@ -17,8 +17,8 @@
 ;; - The Format menu's Markdown groups (headings, lists, Mark Done, table rows) are hidden on a .docx;
 ;;   this module's groups (70 and up) are hidden everywhere else.
 (require racket/class racket/list racket/string racket/gui/base
-         "command.rkt" "editor.rkt" "toolbar.rkt" "menu-registry.rkt" "keymap.rkt"
-         (only-in "document-kind.rkt" docx-document?)
+         "../../command.rkt" "../../editor.rkt" "../../toolbar.rkt" "../../menu-registry.rkt" "../../keymap.rkt"
+         (only-in "../../document-kind.rkt" docx-document?)
          "docx-document.rkt"
          (only-in "docx-lib.rkt" selection-format paragraph-state toggle-run-format set-alignment change-indent
                   set-line-spacing toggle-space style-id-for set-paragraph-style

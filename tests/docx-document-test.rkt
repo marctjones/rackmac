@@ -7,8 +7,8 @@
 ;; revisions coloured by author, highlight, super- and subscript).
 (require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/docx-document.rkt" "../rackmac/docx-render.rkt"
-         (only-in "../rackmac/docx-lib.rkt" open-docx para-view span label)
+         "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/docx-render.rkt"
+         (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx para-view span label)
          "../rackmac-docx/tests/build.rkt")
 
 (define tab (new (class object% (super-new) (define/public (read-only-reason) "Read-only."))))

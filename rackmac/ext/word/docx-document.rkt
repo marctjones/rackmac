@@ -18,7 +18,7 @@
 ;; the core's new state and projects the document again (all of it: per paragraph is #448's job). The view is made by docx-view.rkt
 ;; through `docx-view-maker`, so this module needs no Cocoa and tests run anywhere.
 (require racket/class racket/list racket/string racket/gui/base
-         "document.rkt" (only-in "settings.rkt" setting-ref) "document-view.rkt" "hook.rkt" (only-in "editor.rkt" message)
+         "../../document.rkt" (only-in "../../settings.rkt" setting-ref) "../../document-view.rkt" "../../hook.rkt" (only-in "../../editor.rkt" message)
          (only-in "docx-lib.rkt" open-docx docx->bytes docx-projection docx-report report-warnings
                   make-projection-cache make-edit-state edit-state-docx edit-state-version edit-state-track exn:fail:docx-op exn:fail:docx-op?
                   [insert-text core-insert-text] [delete-range core-delete-range] [split-paragraph core-split-paragraph]
@@ -28,7 +28,7 @@
                   para-view? para-view-id para-view-text table-view? table-view-rows
                   cell-view-blocks cell-view-grid-span cell-view-v-merge island-view? island-view-text
                   para-view-props)
-         (only-in "text-engine/structure.rkt" structure-heading))
+         (only-in "../../text-engine/structure.rkt" structure-heading))
 (provide docx-document% (struct-out line) docx-view-maker docx-clipboard-writer docx-clipboard-reader docx-document-of docx-save-check)
 
 ;; One line of the document. kind: 'para, 'cell (a paragraph in a table cell) or 'island.

@@ -8,10 +8,10 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/string racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
-         "../rackmac/docx-document.rkt" "../rackmac/lang-docx.rkt" "../rackmac/docx-comments.rkt"
+         "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-comments.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/settings.rkt"
          "../rackmac/panels.rkt" "../rackmac/panel.rkt"
-         (only-in "../rackmac/docx-lib.rkt" open-docx docx-comments comment-text comment-id comment-parent comment-done? comment-anchor
+         (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-comments comment-text comment-id comment-parent comment-done? comment-anchor
                   comment-author)
          "../rackmac-docx/tests/build.rkt")
 

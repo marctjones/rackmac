@@ -8,6 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/theme.rkt" (except-in "../rackmac/text-engine/md-engine-styles.rkt" stack->fx fx->text-style fx->mark-style) (only-in "../rackmac/markdown-api.rkt" stack->fx fx->text-style fx->mark-style) "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt" "../rackmac/doc-style.rkt"
+         (only-in "../rackmac/ext/word/docx-theme.rkt")   ; Word, loaded: it registers the .docx page rule checked below
          "../rackmac/ui/tokens.rkt")
 
 (define (hex-of c) (color->hex c))

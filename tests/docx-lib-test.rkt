@@ -1,12 +1,12 @@
 #lang racket/base
-;; rackmac/docx-lib.rkt: in a checkout, the rackmac-docx it re-exports is the sibling directory's main file,
+;; ext/word/docx-lib.rkt: in a checkout, the rackmac-docx it re-exports is the sibling directory's main file,
 ;; required by a relative path, never the installed `rackmac-docx` collection (which it falls back to only
 ;; when no sibling is found). The lookup walks up from the file's own directory, so this holds wherever the
 ;; file sits (rackmac/ before Word's move, rackmac/ext/word/ after it).
 (require rackunit racket/runtime-path racket/string
-         (only-in "../rackmac/docx-lib.rkt"))   ; declared and compiled here, so module->imports can read it
+         (only-in "../rackmac/ext/word/docx-lib.rkt"))   ; declared and compiled here, so module->imports can read it
 
-(define-runtime-path docx-lib-module "../rackmac/docx-lib.rkt")
+(define-runtime-path docx-lib-module "../rackmac/ext/word/docx-lib.rkt")
 (define-runtime-path sibling-main "../rackmac-docx/main.rkt")
 
 ;; The imports of docx-lib.rkt at phase 0, as (cons name-as-written resolved-path).
