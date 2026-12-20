@@ -35,10 +35,17 @@
 
 (require racket/class racket/gui/base racket/path racket/list racket/cmdline racket/string racket/file
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
-         "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/theme.rkt"
+         "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/eval.rkt")
 (provide render-window! render-settings!)
+
+;; Find's bar, through the loaded find extension (one instance: no static require of ext/, migration rule 6).
+(define (find-ref sym) (extension-ref "find" sym))
+(define (show-find-bar! . a) (apply (find-ref 'show-find-bar!) a))
+(define (hide-find-bar!) ((find-ref 'hide-find-bar!)))
+(define (set-find-options! q #:replace [r #f]) ((find-ref 'set-find-options!) q #:replace r))
+(define (main-find-bar) ((find-ref 'main-find-bar)))
 
 ;; The built-ins first, as main loads them before the window: Library fills the sidebar and start-screen slots the
 ;; frame reads. Through the loader, so there is one Library (no ext/ module is required here: a static require
