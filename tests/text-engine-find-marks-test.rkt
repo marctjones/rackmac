@@ -13,15 +13,15 @@
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
          (only-in "../rackmac/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         (only-in "../rackmac/ui/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
+         (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! main-find-bar)
                   (only-in "../rackmac/document-view.rkt" buffer-document)
-         (only-in "../rackmac/find-highlight.rkt" find-highlight-ranges set-find-highlights!)
+         (only-in "../rackmac/ext/find/find-highlight.rkt" find-highlight-ranges set-find-highlights!)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex)
          (only-in "../rackmac/ui/gfx.rkt" make-image)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         "../rackmac/text-engine/find-marks.rkt"
+         "../rackmac/ext/find/find-marks.rkt"
          "../rackmac-text/main.rkt")
 
 (define f (make-main-frame))                ; hidden: show is never called

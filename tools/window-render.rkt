@@ -35,7 +35,7 @@
 
 (require racket/class racket/gui/base racket/path racket/list racket/cmdline racket/string racket/file
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
-         "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/theme.rkt"
+         "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/theme.rkt"
          "../rackmac/hook.rkt" "../rackmac/command.rkt" "../rackmac/settings.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/library/index.rkt" enable-library-index! library-index-wait!))

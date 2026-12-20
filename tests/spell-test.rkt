@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/lazy-require
-         "../rackmac/spell.rkt" "../rackmac/spell-engine.rkt"
+         "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/md-view.rkt" "../rackmac/ui/context-menu.rkt"
@@ -16,11 +16,11 @@
          (only-in "../rackmac/lang-code-engine.rkt")
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/spell-marks.rkt" state-spell-ranges)
+         (only-in "../rackmac/ext/spelling/spell-marks.rkt" state-spell-ranges)
          "ui-harness.rkt" "../rackmac-markdown/tests/notes-gen.rkt")
 
 ;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.
-(lazy-require ["../rackmac/spell-mac.rkt"
+(lazy-require ["../rackmac/ext/spelling/spell-mac.rkt"
                (mac-spell-available? mac-misspellings mac-guesses mac-learn-word! mac-unlearn-word!
                 mac-has-learned-word?)])
 

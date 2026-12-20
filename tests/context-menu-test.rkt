@@ -8,7 +8,7 @@
 (require (only-in "../rackmac/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/context-menu.rkt" "../rackmac/context-defaults.rkt" "../rackmac/owner.rkt"
-         "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/ui/find-bar.rkt" "../rackmac/editor.rkt"
+         "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it

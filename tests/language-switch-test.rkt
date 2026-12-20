@@ -5,7 +5,7 @@
 ;; the selection, the view (its scroll, a split's panes), Find's matches and the comments stay, and the
 ;; view's styling, face and wrapping follow the new Language.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
+(require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"

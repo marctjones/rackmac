@@ -7,7 +7,7 @@
 ;; the matches again. The view (view.rkt) draws every provider's `mark` decorations under the text;
 ;; it is the view, not this field, that tells the current match (the one the selection is exactly
 ;; on, as find-highlight.rkt does for text%).
-(require "../text-lib.rkt" "engine-extensions.rkt" "mark-style.rkt" (only-in "style-sources.rkt" register-style-source!))
+(require "../../text-lib.rkt" "../../text-engine/engine-extensions.rkt" "../../text-engine/mark-style.rkt" (only-in "../../text-engine/style-sources.rkt" register-style-source!))
 (provide find-marks-effect find-marks-field find-marks-extension
          find-marks-transaction state-find-mark-ranges)
 

@@ -8,8 +8,8 @@
          (only-in "../rackmac/text-engine/md-engine-inline.rkt" view-tab set-all-buffers!)
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/text-engine/document.rkt"      ; requires every registering module
-         "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/find-marks.rkt"
-         "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/ext-marks.rkt"
+         "../rackmac/text-engine/layout.rkt" "../rackmac/ext/find/find-marks.rkt"
+         "../rackmac/ext/spelling/spell-marks.rkt" "../rackmac/text-engine/ext-marks.rkt"
          "../rackmac/text-engine/structure.rkt"     ; S2 (#555): the structure field, priority 100
          (only-in "../rackmac/text-engine/ext-transactions.rkt" ext-transactions-extension)
          "../rackmac-text/main.rkt")

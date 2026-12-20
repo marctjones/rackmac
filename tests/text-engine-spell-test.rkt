@@ -25,17 +25,17 @@
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
          (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)
          (only-in "../rackmac/context-defaults.rkt")
-         "../rackmac/spell.rkt" "../rackmac/spell-engine.rkt"
+         "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         "../rackmac/text-engine/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
+         "../rackmac/ext/find/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
-         "../rackmac/text-engine/spell-marks.rkt" "../rackmac/text-engine/spell-worker.rkt" "../rackmac/text-engine/dirty-regions.rkt"
+         "../rackmac/ext/spelling/spell-marks.rkt" "../rackmac/ext/spelling/spell-worker.rkt" "../rackmac/text-engine/dirty-regions.rkt"
          "../rackmac-text/main.rkt")
 
 ;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.
-(lazy-require ["../rackmac/spell-mac.rkt" (mac-spell-available? mac-misspellings)])
+(lazy-require ["../rackmac/ext/spelling/spell-mac.rkt" (mac-spell-available? mac-misspellings)])
 
 ;; ---- a fake checker: flags the words in `bad`; can block or spin; records its threads ----------
 

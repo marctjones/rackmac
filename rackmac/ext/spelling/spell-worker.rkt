@@ -10,7 +10,7 @@
 ;; (spell-mac.rkt) runs each call atomically. So the text goes to the checker in chunks of whole
 ;; lines, about `chunk-size` characters (a few milliseconds of the system checker), with a yield
 ;; between them: a check of a whole long document never holds the GUI thread for more than one chunk.
-(require "../text-lib.rkt")
+(require "../../text-lib.rkt")
 (provide (struct-out spell-job) make-spell-job submit-spell-job! cancel-spell-job! spell-job-done?
          run-spell-check spell-worker-thread chunk-size)
 

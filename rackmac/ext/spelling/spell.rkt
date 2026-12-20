@@ -15,8 +15,9 @@
 ;; (`enable-spell-checking!`, on the launch-enable launch point; macOS's NSSpellChecker, spell-mac.rkt).
 ;; Tests run no launch point, so they never start it.
 (require racket/class racket/gui/base racket/list racket/lazy-require
-         "command.rkt" "editor.rkt" "hook.rkt" "settings.rkt" "platform.rkt"
-         "context-menu.rkt" "frame.rkt" "document-kind.rkt"
+         "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../settings.rkt" "../../platform.rkt"
+         "../../context-menu.rkt" "../../frame.rkt" "../../document-kind.rkt"
+         (only-in "../../smoke-registry.rkt" register-smoke-check!)
          "spell-checker.rkt" "spell-engine.rkt")
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
          enable-spell-checking! spell-misspellings
@@ -33,6 +34,30 @@
     (engine-spell-reset-all!)))
 ;; Before the window (fast-path rule 5): main runs launch-enable; tests run no launch point.
 (add-hook! 'launch-enable enable-spell-checking!)
+
+;; The startup smoke's "spelling" line (smoke-registry.rkt). On macOS it fails unless the system checker flags a made-up
+;; word ("zqxva", as tests/text-engine-spell-test.rkt uses; a real misspelling such as "teh" may be in the person's
+;; learned words): only the lazy require above loads spell-mac.rkt, so in Rackmac.app this proves that load end to end.
+;; Once launch-enable has run (main runs it before the smoke) the system checker must also be the current one; a smoke
+;; run with no launch point (tests/smoke-test.rkt) says so instead. Elsewhere it names the checker there is. There is
+;; none yet for Windows or Linux (still to come), and the line says so rather than passing with nothing to say.
+(register-smoke-check!
+ "spelling"
+ (lambda ()
+   (define c (current-spell-checker))
+   (define enabled? (and (memq 'launch-enable (launch-points-passed)) #t))
+   (cond
+     [(mac?)
+      (cond
+        [(not (mac-spell-available?)) (list #f "macOS: spell-mac.rkt loaded, but NSSpellChecker is not available")]
+        [(null? (mac-misspellings "zqxva")) (list #f "macOS: the system checker (NSSpellChecker) does not flag \"zqxva\"")]
+        [(eq? (spell-checker-misspellings c) mac-misspellings)
+         (list #t "macOS: the system checker (NSSpellChecker) is current and flags \"zqxva\"")]
+        [enabled? (list #f "macOS: launch-enable ran, but the system checker (NSSpellChecker) is not the current checker")]
+        [else (list #t (string-append "macOS: the system checker (NSSpellChecker) loads and flags \"zqxva\"; "
+                                      "not made current, since launch-enable has not run"))])]
+     [(eq? c null-spell-checker) (list #t "no checker: no word is marked")]
+     [else (list #t (format "checker: ~a" (or (object-name (spell-checker-misspellings c)) "unnamed")))])))
 
 (define-setting check-spelling-while-typing
   #:contract boolean?

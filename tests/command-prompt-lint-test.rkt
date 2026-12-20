@@ -36,7 +36,7 @@
     ("rackmac/commands.rkt" goto-line)
     ("rackmac/commands.rkt" set-language)
     ;; batch 2: Find's list half (moved from commands.rkt with the find bar, SHELL-CUT)
-    ("rackmac/ui/find-bar.rkt" find)
+    ("rackmac/ext/find/find-bar.rkt" find)
     ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open
     ("rackmac/library/folders.rkt" quick-open)
     ;; stays: the body reads the sidebar's target after asking, and a refresh while the palette is up (the

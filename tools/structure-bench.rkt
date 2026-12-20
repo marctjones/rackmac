@@ -11,7 +11,7 @@
          "../rackmac/text-engine/structure.rkt"
          (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          ;; the modules that register the rest of a plain-text state's extensions
-         "../rackmac/text-engine/find-marks.rkt" "../rackmac/text-engine/spell-marks.rkt"
+         "../rackmac/ext/find/find-marks.rkt" "../rackmac/ext/spelling/spell-marks.rkt"
          "../rackmac/text-engine/ext-marks.rkt" "../rackmac/text-engine/layout.rkt"
          (prefix-in md: "../rackmac-markdown/main.rkt"))
 
