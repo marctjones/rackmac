@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Compare view for a changed file (#82): the diff itself, and the tab it opens from the banner.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string
          "../rackmac/ext/session-and-file-changes/compare.rkt" "../rackmac/editor.rkt" "../rackmac/ext/session-and-file-changes/external-change.rkt"
          "../rackmac/command.rkt" "../rackmac/commands.rkt"

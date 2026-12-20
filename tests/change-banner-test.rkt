@@ -3,6 +3,7 @@
 ;; for the current document's pending question, its buttons do what they say, and a clean
 ;; document is simply reloaded with no banner at all.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/session-and-file-changes/external-change.rkt"

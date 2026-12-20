@@ -6,6 +6,8 @@
 ;; person's real ~/.config/rackmac (Library folders, theme, autosave interval...). Require this
 ;; module right after no-front.rkt and before any ../rackmac/ module, and the whole process
 ;; reads and writes its own empty home instead; nothing the test does reaches the real one.
+;; Only a test file requires this, never a helper it shares: when a helper in tests/ also requires it, a
+;; ../rackmac module required before that helper ran first and read the real home (codec-test, 2026-12-20).
 (require racket/file)
 (provide isolated-home)
 

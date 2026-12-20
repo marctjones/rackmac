@@ -13,6 +13,7 @@
 ;; Failures are collected and printed by file, not stopped at the first. RACKMAC_CORPUS_SEED and
 ;; RACKMAC_CORPUS_STEPS change the run.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
          "docling-page-util.rkt" "../rackmac/docling-view.rkt"

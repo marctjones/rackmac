@@ -6,6 +6,7 @@
 ;; `enable-clipboard-history!` is called (matches recents.rkt's own inert-until-enabled test
 ;; shape in tests/recents-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/gui/base
          "../rackmac/ext/clipboard-history/clipboard-history.rkt" "../rackmac/settings.rkt" "../rackmac/hook.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"

@@ -3,6 +3,7 @@
 ;; refreshed when the menu opens, and a toolbar button swaps to #:checked-title/#:checked-icon
 ;; while on. Driven through the real (hidden) window and registry.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/hook.rkt")

@@ -10,6 +10,7 @@
 ;;   undo         undoing the edit in the editor and saving gives back the old file
 ;;   locality     no other block changed, and the references are still a sound tree
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac-lens/main.rkt"
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "docling-page-util.rkt"
