@@ -10,11 +10,8 @@
          "../rackmac/commands.rkt" "../rackmac/library/start-screen.rkt")
 
 (define-runtime-path root "..")
-;; Export's pandoc.rkt, reached as the loader loaded it (fast path rule 6: this file calls the loader, so it requires
-;; no ext/ module statically): load-init! loads the export built-in into eval-namespace, where this finds that instance.
-(define-runtime-path pandoc-module "../rackmac/ext/export/pandoc.rkt")
-(define (pandoc-ref sym) (parameterize ([current-namespace (eval-namespace)]) (dynamic-require pandoc-module sym)))
-(define (reset-pandoc!) ((pandoc-ref 'reset-pandoc!)))
+;; Export's pandoc.rkt is a built-in in a namespace of its own (fast path rule 6: this file calls the loader, so it
+;; requires no ext/ module), so the test points it at pandoc through RACKMAC_PANDOC, which it reads on every check.
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 
 (define dir (make-temporary-file "rackmac-smoke~a" 'directory))
@@ -34,9 +31,8 @@
 
 (define (smoke)
   (define out (open-output-string))
-  (define ok? (parameterize ([(pandoc-ref 'pandoc-candidates) (list (lambda () fake-pandoc))])
-                (reset-pandoc!)
-                (run-smoke! f (list (path->string note)) out)))
+  (putenv "RACKMAC_PANDOC" (path->string fake-pandoc))
+  (define ok? (run-smoke! f (list (path->string note)) out))
   (values ok? (string-split (get-output-string out) "\n")))
 
 (define (line-for lines name)
@@ -67,9 +63,9 @@
   (display-to-file "#lang rackmac\n(this is not defined)\n" (build-path dir "init.rkt") #:exists 'truncate)
   (load-init!)
   (define out (open-output-string))
-  (define ok? (parameterize ([(pandoc-ref 'pandoc-candidates) '()])
-                (reset-pandoc!)
-                (run-smoke! f (list (path->string (build-path dir "never-opened.md"))) out)))
+  (putenv "RACKMAC_PANDOC" (path->string (build-path dir "no-pandoc-here")))
+  (define ok? (run-smoke! f (list (path->string (build-path dir "never-opened.md"))) out))
+  (putenv "RACKMAC_PANDOC" (path->string fake-pandoc))
   (define lines (string-split (get-output-string out) "\n"))
   (check-false ok?)
   (check-equal? (last lines) "FAIL")
@@ -95,4 +91,4 @@
   (if old (putenv "RACKMAC_SMOKE" old) (environment-variables-set! (current-environment-variables) #"RACKMAC_SMOKE" #f))
   (unless old (check-false (smoke-requested?))))
 
-(reset-pandoc!)
+(environment-variables-set! (current-environment-variables) #"RACKMAC_PANDOC" #f)

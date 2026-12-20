@@ -41,14 +41,23 @@
           [(< (car v) (car m)) #f]
           [else (loop (cdr v) (cdr m))])))
 
+;; RACKMAC_PANDOC, when set, is the only place looked: a pandoc outside the usual locations (any platform), and the
+;; smoke test's fake one (the loader gives each built-in its own namespace, so a test cannot reach this module's
+;; parameter). The cache holds the value it was computed for, so changing the variable is seen at once.
+(define (env-candidates)
+  (define e (getenv "RACKMAC_PANDOC"))
+  (and e (list (lambda () (string->path e)))))
+
 ;; 'ok with the path and version, 'too-old with the best one found, or 'missing.
-(define cache #f)
+(define cache #f)                       ; (cons RACKMAC_PANDOC's value status), or #f
 (define (reset-pandoc!) (set! cache #f))
 
 (define (pandoc-status)
-  (unless cache
+  (define env (getenv "RACKMAC_PANDOC"))
+  (unless (and cache (equal? (car cache) env))
     (set! cache
-          (let loop ([cs (pandoc-candidates)] [old #f])
+          (cons env
+          (let loop ([cs (or (env-candidates) (pandoc-candidates))] [old #f])
             (cond
               [(null? cs) (or old (list 'missing))]
               [else
@@ -58,8 +67,8 @@
                (cond
                  [(not v) (loop (cdr cs) old)]
                  [(version>=? v pandoc-minimum) (list 'ok p v)]
-                 [else (loop (cdr cs) (or old (list 'too-old p v)))])]))))
-  cache)
+                 [else (loop (cdr cs) (or old (list 'too-old p v)))])])))))
+  (cdr cache))
 
 (define (pandoc-available?) (eq? (car (pandoc-status)) 'ok))
 (define (find-pandoc) (and (pandoc-available?) (cadr (pandoc-status))))
