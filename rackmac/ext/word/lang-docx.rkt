@@ -13,14 +13,14 @@
 ;; The tab's own text% holds nothing (G5: no mirror of the document's text); the document claims the
 ;; `own-text` capability, so what reads a buffer's words (word count, the Library's index) goes through
 ;; buffer-caret.rkt's buffer-text to the model. The tab stays locked: nothing is typed into it.
-(require racket/class racket/file racket/list racket/path racket/string "mode.rkt" "document-view.rkt" "docx-document.rkt" "docx-view.rkt"
+(require racket/class racket/file racket/list racket/path racket/string "../../mode.rkt" "../../document-view.rkt" "docx-document.rkt" "docx-view.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
          "docx-format.rkt"                  ; Bold, Italic, Underline, alignment, lists, styles, links (#449)
-         (only-in "inline-format.rkt")      ; the core's Bold, Italic, Strikethrough, Insert Link, which run `inline-format`
-         "hook.rkt" "headings.rkt"
+         (only-in "../../inline-format.rkt")      ; the core's Bold, Italic, Strikethrough, Insert Link, which run `inline-format`
+         "../../hook.rkt" "../../headings.rkt"
          (only-in "docx-lib.rkt" open-docx [document-text docx-text])
-         (only-in "text-engine/structure.rkt" structure-heading-level structure-heading-from structure-heading-to
+         (only-in "../../text-engine/structure.rkt" structure-heading-level structure-heading-from structure-heading-to
                   structure-heading-text))
 (provide docx-sniff docx-typing-refusal docx-document-of docx-search-text
          docx-editing-enabled docx-owner-file-reason docx-save-refusal)

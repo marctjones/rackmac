@@ -7,11 +7,11 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/string racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
-         "../rackmac/toolbar.rkt" "../rackmac/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) "../rackmac/docx-view.rkt"
-         "../rackmac/lang-docx.rkt" "../rackmac/docx-review.rkt" "../rackmac/ext/docling/lang-docling.rkt"
+         "../rackmac/toolbar.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) "../rackmac/ext/word/docx-view.rkt"
+         "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-review.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/headings.rkt"
          "../rackmac/panels.rkt" "../rackmac/panel.rkt" (only-in "../rackmac/ui/panel-view.rkt" panel-list%)
-         (only-in "../rackmac/docx-lib.rkt" open-docx [document-text docx-text]))
+         (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx [document-text docx-text]))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
 (define redline (build-path corpus "pandoc-redline.docx"))

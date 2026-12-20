@@ -24,11 +24,11 @@
 ;; commentsExtended.xml on Save. The panel's shared actions hand the provider a whole changed annotation;
 ;; `#:update!` reads which change it is by comparing with the stored one (text, a reply more, state).
 (require racket/class racket/list racket/string racket/date
-         "annotations.rkt" "document.rkt" "docx-document.rkt"
+         "../../annotations.rkt" "../../document.rkt" "docx-document.rkt"
          (only-in "docx-lib.rkt" [accept docx-accept] [reject docx-reject] para-view-spans
                   [add-comment docx-add-comment] [reply-to-comment docx-reply] [set-comment-done docx-set-done]
                   [edit-comment docx-edit-comment] [delete-comment docx-delete-comment])
-         (only-in "settings.rkt" setting-ref)
+         (only-in "../../settings.rkt" setting-ref)
          (only-in "docx-render.rkt" author-colors author-palette)
          (only-in "docx-lib.rkt" projection-comments projection-suggestions
                   anchored-comment-comment anchored-comment-start anchored-comment-end

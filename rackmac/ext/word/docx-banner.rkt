@@ -8,7 +8,7 @@
 ;; Its label and buttons are Rackmac's own controls (ui/controls/; docs/TEXT-ENGINE-DESIGN.md §8,
 ;; "The chrome", step 2); the buttons take no keyboard focus, so a click leaves it in the document.
 (require racket/class racket/gui/base racket/list racket/string racket/system
-         "picker.rkt" "editor.rkt" "ui/layout.rkt" "ui/controls/main.rkt"
+         "../../picker.rkt" "../../editor.rkt" "../../ui/layout.rkt" "../../ui/controls/main.rkt"
          (only-in "docx-lib.rkt" content-item-message content-item-label content-item-examples))
 (provide docx-banner% banner-text banner-detail-items pick-banner-detail open-in-word)
 

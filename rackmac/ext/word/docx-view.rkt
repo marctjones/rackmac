@@ -30,8 +30,8 @@
          ffi/unsafe ffi/unsafe/atomic
          (only-in ffi/unsafe/objc tell tellv define-objc-class objc_lookUpClass objc_getProtocol
                   _id _BOOL super-tell self)
-         "docx-document.rkt" "docx-render.rkt" "platform.rkt" "hook.rkt" "command.rkt" "keymap.rkt"
-         "input.rkt" "docx-banner.rkt" "doc-style.rkt" "docx-theme.rkt" (only-in "ui/tokens.rkt" current-appearance set-appearance!)
+         "docx-document.rkt" "docx-render.rkt" "../../platform.rkt" "../../hook.rkt" "../../command.rkt" "../../keymap.rkt"
+         "../../input.rkt" "docx-banner.rkt" "../../doc-style.rkt" "docx-theme.rkt" (only-in "../../ui/tokens.rkt" current-appearance set-appearance!)
          (only-in "docx-lib.rkt" para-view-spans span-start span-end projection-comments
                   docx-page-geometry page-geometry-width page-geometry-left page-geometry-right
                   page-geometry-text-width))

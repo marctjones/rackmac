@@ -8,8 +8,8 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/runtime-path (only-in racket/gui/base sleep/yield)
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
-         "../rackmac/inline-format.rkt" "../rackmac/lang-docx.rkt" "../rackmac/docx-format.rkt"
-         (only-in "../rackmac/docx-lib.rkt" open-docx docx-body all-paragraphs)
+         "../rackmac/inline-format.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-format.rkt"
+         (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-body all-paragraphs)
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)
          "../rackmac-docx/tests/build.rkt")
 

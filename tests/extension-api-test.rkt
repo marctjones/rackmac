@@ -26,7 +26,7 @@
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/lang-markdown-engine.rkt")   ; Markdown notes in the engine
-         (only-in "../rackmac/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
+         (only-in "../rackmac/ext/word/lang-docx.rkt")   ; the Word document Language, for the outline of a .docx
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"

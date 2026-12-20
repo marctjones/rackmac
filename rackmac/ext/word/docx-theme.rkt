@@ -6,7 +6,7 @@
 ;; is readable and moved just far enough toward light (or dark) when it is not. Pure data over
 ;; ui/tokens.rkt, so docx-view.rkt only translates it into NSColor and every rule here is tested without
 ;; a window. Light is exactly what the view always drew: a white page and black text.
-(require racket/list racket/string "ui/tokens.rkt")
+(require racket/list racket/string "../../ui/tokens.rkt")
 (provide docx-palette readable-on adapt-run-colors docx-comment-fill table-palette)
 
 (define (bare hex) (substring hex 1))

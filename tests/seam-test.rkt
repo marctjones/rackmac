@@ -18,7 +18,7 @@
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
-         "../rackmac/ext/tables/lang-table.rkt" "../rackmac/lang-docx.rkt")   ; the model-owned tabs below
+         "../rackmac/ext/tables/lang-table.rkt" "../rackmac/ext/word/lang-docx.rkt")   ; the model-owned tabs below
 
 (define-runtime-path core-dir "../rackmac")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
