@@ -226,3 +226,17 @@ against its ratchet 140** (the two new core modules; F8-lines still passes, sinc
   - The `templates.rkt` freeze. Its three Library names are already at the door.
   - ENGINE-CUT commit 6, for `set-markdown-view!`.
   - `insert-date.rkt`, which the core `annotation-panel.rkt` shares; this belongs to the comments cut.
+
+## Templates' cut (Library 2, 2026-12-20, on `main` `7d299f6`)
+
+- **Lane sweep first, on the base:** 89 files, `racket tools/sweep.rkt --jobs 3` exit 0; `raco test tests/migration-test.rkt`
+  exit 0 (F1 81, F2 1, F3 37 and 7 launch calls, F7 0, rule 6 0, F8 146 modules / 24,833 lines). `~/.config/rackmac` unchanged.
+- **The three things it waited on are gone:** the freeze was lifted; ENGINE-CUT commit 6 replaced `set-markdown-view!` with
+  the core `set-buffer-note-view!`; and Comments' cut moved `annotation-panel.rkt` to `date-text.rkt`, so only `app.rkt` and
+  `templates.rkt` require `insert-date.rkt`.
+- **The cut:** `templates.rkt` requires `library/api.rkt` in place of `library/folders.rkt` and `library/new-note.rkt`. It uses
+  `selected-library-folder`, `confirm-add-folder-first?` and `sanitize-note-filename`, all contracted at the door.
+- **Checks, `raco test` exit codes:** `templates-test`, `vocab-test`, `command-prompt-lint-test`, `layer-lint-test`,
+  `api-contract-lint-test`, `platform-lint-test`, `migration-test` all 0; the ratchets do not move (Templates is still outside `ext/`).
+- **Next for Templates:** the move, `racket tools/move-feature.rkt --priority 50 templates templates.rkt insert-date.rkt`,
+  after the gate (the Loader session's items 3 and 4 on `main`).
