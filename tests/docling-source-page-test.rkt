@@ -5,8 +5,8 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path net/base64
-         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-source-page.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/settings.rkt")
+         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/docling/docling-source-page.rkt" "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/settings.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-source~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

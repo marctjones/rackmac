@@ -4,8 +4,8 @@
 ;; runs split at the spaces around the words and merge back when formatted alike, and what comes
 ;; out is what Save writes (docling/sync.rkt) and reads back.
 (require rackunit racket/list racket/string
-         "../rackmac/docling/format.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         "../rackmac/docling/sync.rkt" "docling-gen.rkt")
+         "../rackmac/ext/docling/model/format.rkt" "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
+         "../rackmac/ext/docling/model/sync.rkt" "docling-gen.rkt")
 
 (define (r t #:b [b #f] #:i [i #f] #:ref [ref #f] #:link [link #f])
   (run t b i #f #f 'baseline link ref))

@@ -13,8 +13,8 @@
 ;; size, its picture and the boxes out); `draw-source-page!` paints one onto any dc, so both are
 ;; tested without a window.
 (require racket/class racket/gui/base racket/list racket/string net/base64
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling-edit.rkt" "docling-view.rkt" "hook.rkt" "editor.rkt"
-         (rename-in "ui/tokens.rkt" [token color-token]))
+         "model/json.rkt" "model/model.rkt" "model/sync.rkt" "docling-edit.rkt" "docling-view.rkt" "../../hook.rkt" "../../editor.rkt"
+         (rename-in "../../ui/tokens.rkt" [token color-token]))
 (provide (struct-out page-info) source-page-info source-page-info-at draw-source-page!
          show-source-page! source-page-open?)
 

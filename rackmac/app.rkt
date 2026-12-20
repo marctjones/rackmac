@@ -27,7 +27,6 @@
          "outline-structure.rkt"         ; #299: Promote/Demote heading, Move Section Up/Down
          "md-fold.rkt"                   ; #300: Collapse/Expand Section (fold snip)
          "md-tables.rkt"                 ; #343, #414, #415: pipe-table alignment, editing, sort
-         "lang-docling.rkt"              ; Docling documents (JSON) shown as pages; read-only for now
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "lang-markdown-engine.rkt"      ; Markdown in the new text engine (on by default)
          "lang-code-engine.rkt"          ; code files in the new text engine (on by default; E1)

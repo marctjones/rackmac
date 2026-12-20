@@ -14,7 +14,7 @@
          "../rackmac/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/spell.rkt"
          "../rackmac/md-format.rkt" "../rackmac/md-lists.rkt" "../rackmac/md-toolbar.rkt"
          "../rackmac/outline-structure.rkt" "../rackmac/md-fold.rkt" "../rackmac/md-tables.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
-         "../rackmac/lang-docling.rkt"
+         "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          racket/runtime-path)
 ;; Loaded only once the tests run (below): requiring rackmac/library/*.rkt statically changes the

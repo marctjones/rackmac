@@ -5,7 +5,7 @@
 ;; floats are written as Python's repr() writes them. RACKMAC_DOCLING_CORPUS, if set to a
 ;; checkout of docling's repository (or any folder of Docling JSON), runs the same round trip
 ;; over every *.json under its tests/data/**/groundtruth.
-(require rackunit racket/file racket/list racket/runtime-path "../rackmac/docling/json.rkt")
+(require rackunit racket/file racket/list racket/runtime-path "../rackmac/ext/docling/model/json.rkt")
 
 (define-runtime-path fixtures "data/docling")
 (define (fixture-files)

@@ -4,8 +4,8 @@
 ;; as a forest, the blocks nested as the tree nests them with the lists as groups between, and
 ;; `expect`, which says what each command does to the forest by plain rules of its own (the
 ;; commands are docs/DOCLING-MODE-DESIGN.md §3 rules 3, 4, 6 and 7).
-(require racket/list racket/string "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         "../rackmac/docling/structure.rkt")
+(require racket/list racket/string "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
+         "../rackmac/ext/docling/model/structure.rkt")
 (provide get expect reached blocks-of)
 
 (define (blocks-of d) (docling-blocks d #:furniture? #t #:invisible? #t))

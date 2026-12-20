@@ -16,7 +16,7 @@
 ;; a folder of its own first and moved beside the source under a name that is not taken, so an
 ;; existing file is never overwritten.
 (require racket/class racket/gui/base racket/path racket/file racket/port racket/string racket/list
-         "command.rkt" "editor.rkt")
+         "../../command.rkt" "../../editor.rkt")
 (provide docling-candidates docling-executable docling-flags-ok? reset-docling!
          docling-target docling-convert! register-open-with!
          ask-docling-source docling-async?)

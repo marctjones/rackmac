@@ -12,8 +12,8 @@
 ;; Move Up and Down, Paragraph Type, and typing. Each is applied to the document the previous one
 ;; wrote, so the shapes Enter and Backspace make (hosts, groups, taken children) are edited again.
 (require rackunit racket/list racket/string
-         "../rackmac-lens/main.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         "../rackmac/docling/sync.rkt" "../rackmac/docling/structure.rkt" "docling-gen.rkt"
+         "../rackmac-lens/main.rkt" "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
+         "../rackmac/ext/docling/model/sync.rkt" "../rackmac/ext/docling/model/structure.rkt" "docling-gen.rkt"
          "docling-structure-model.rkt")
 
 ;; ---- the edits on the file --------------------------------------------------------------------------

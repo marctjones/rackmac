@@ -3,7 +3,7 @@
 ;; order into blocks, with only what the file says: labels, heading levels, list markers as
 ;; stored, the five formatting flags, links, layers, table cells, pictures and comments.
 (require rackunit racket/file racket/list racket/runtime-path
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt")
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt")
 
 (define-runtime-path fixtures "data/docling")
 (define (load name) (string->jdoc (file->string (build-path fixtures name))))

@@ -31,9 +31,14 @@
               "table/csv-structure.rkt")
     ("docling" "docling-document.rkt" "docling-edit.rkt" "docling-kinds.rkt" "docling-kv.rkt" "docling-open.rkt"
                "docling-page.rkt" "docling-picture.rkt" "docling-source-page.rkt" "docling-table.rkt"
-               "docling-view.rkt" "lang-docling.rkt")
+               "docling-view.rkt" "lang-docling.rkt"
+               ;; Docling's own libraries (Parser ruling: formats are extensions), into ext/docling/model/
+               "docling/check.rkt" "docling/floats.rkt" "docling/format.rkt" "docling/json.rkt" "docling/markers.rkt"
+               "docling/model.rkt" "docling/structure.rkt" "docling/sync.rkt" "table/docling.rkt")
     ("word" "docx-banner.rkt" "docx-comments.rkt" "docx-document.rkt" "docx-format.rkt" "docx-render.rkt"
-            "docx-review.rkt" "docx-theme.rkt" "docx-view.rkt" "lang-docx.rkt")
+            "docx-review.rkt" "docx-theme.rkt" "docx-view.rkt" "lang-docx.rkt"
+            ;; the rackmac-docx shim (Parser ruling: formats are extensions); rackmac-docx/ stays Word's library
+            "docx-lib.rkt")
     ("comments" "annotation-panel.rkt")
     ("text-tools" "selection-tools.rkt" "record-actions.rkt" "tools-menu.rkt")
     ("clipboard-history" "clipboard-history.rkt")
@@ -63,19 +68,10 @@
     "date-text.rkt"                       ; today's date as text, for the core and any extension
     "definition-site.rkt"                 ; where each command, setting and key was defined
     "doc-style.rkt"                       ; the document style sheet (Word's page setting leaves: hardening item 5)
-    "docling/check.rkt"                   ; leaves by F9 when its format goes: Docling (§10)
-    "docling/floats.rkt"                  ; leaves by F9 when its format goes: Docling (§10)
-    "docling/format.rkt"                  ; leaves by F9 when its format goes: Docling (§10)
-    "docling/json.rkt"                    ; leaves by F9 when its format goes: Docling (§10)
-    "docling/markers.rkt"                 ; leaves by F9 when its format goes: Docling (§10)
-    "docling/model.rkt"                   ; leaves by F9 when its format goes: Docling (§10)
-    "docling/structure.rkt"               ; leaves by F9 when its format goes: Docling (§10)
-    "docling/sync.rkt"                    ; leaves by F9 when its format goes: Docling (§10)
     "document-headings.rkt"               ; leaves by F9 when its format goes: Markdown out of the core (to rackmac-markdown/)
     "document-kind.rkt"                   ; what the active tab is, for the menus (registry: hardening item 1)
     "document-view.rkt"                   ; documents shown in a view of their own
     "document.rkt"                        ; the names every document kind shares
-    "docx-lib.rkt"                        ; leaves by F9 when its format goes: Word (§10)
     "editor.rkt"                          ; global editor state: tabs, current tab, echo area
     "eval.rkt"                            ; the loader and live evaluation
     "loader-info.rkt"                     ; the loader's safe reads and actions for core code (eval.rkt is private)
@@ -135,7 +131,6 @@
     "status.rkt"                          ; the status-bar registry (no GUI)
     "store.rkt"                           ; corruption-safe preference files
     "table/delimited.rkt"                 ; CSV and TSV on the table model (goes to Tables when F8's final numbers are set)
-    "table/docling.rkt"                   ; leaves by F9 when its format goes: Docling (to ext/docling/model/)
     "table/formats.rkt"                   ; the table format registry
     "table/markdown.rkt"                  ; pipe tables on the table model (goes to Markdown when F8's final numbers are set)
     "table/model.rkt"                     ; the generic table model

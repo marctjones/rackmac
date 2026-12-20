@@ -5,7 +5,7 @@
 ;; back, runs added and dropped) against Docling's own fixtures, always checking that the
 ;; references still form a sound tree; then Docling's deletion renumbering.
 (require rackunit racket/file racket/list racket/string racket/runtime-path
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt")
 
 (define-runtime-path fixtures "data/docling")
 (define (load name) (string->jdoc (file->string (build-path fixtures name))))

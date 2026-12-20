@@ -5,8 +5,8 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit "docling-page-util.rkt" racket/class racket/gui/base racket/file
-         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt"
-         "../rackmac/doc-style.rkt" "../rackmac/docling-view.rkt"
+         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt"
+         "../rackmac/doc-style.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-build.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt" (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"

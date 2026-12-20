@@ -6,12 +6,12 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
-         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "docling-page-util.rkt" "../rackmac/docling-table.rkt"
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
+         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt" "../rackmac/ext/docling/docling-table.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
          "docling-build.rkt" "docling-oracle.rkt"
-         (only-in "../rackmac/docling-page.rkt" dlopts-labels?)
-         (only-in "../rackmac/docling-kinds.rkt" picture-box kv-lines)
+         (only-in "../rackmac/ext/docling/docling-page.rkt" dlopts-labels?)
+         (only-in "../rackmac/ext/docling/docling-kinds.rkt" picture-box kv-lines)
          (only-in "../rackmac/text-engine/view-kinds.rkt" line-style? line-style-label)
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font)
          (rename-in "../rackmac/ui/tokens.rkt" [token color-token]))

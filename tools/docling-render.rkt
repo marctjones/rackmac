@@ -18,7 +18,7 @@
 
 (require racket/class racket/gui/base racket/path racket/list racket/file racket/cmdline
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/theme.rkt" "../rackmac/modes.rkt"
-         "../rackmac/lang-docling.rkt"
+         "../rackmac/ext/docling/lang-docling.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
          (only-in "../rackmac/text-engine/view.rkt" text-view%)
          (rename-in "../rackmac/ui/tokens.rkt" [token color-token]))

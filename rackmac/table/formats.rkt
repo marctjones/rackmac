@@ -4,7 +4,8 @@
 ;; that write a table in a chosen format: Save As… (the document goes on as that file) and Export… (a copy).
 ;; Pure (no GUI, no file access): the host asks the person, reads and writes the bytes, and binds the file.
 ;;
-;;   (find-format 'csv)  (format-for-path "matters.tsv")  registered-formats
+;;   (find-format 'csv)  (format-for-path "matters.tsv")  (registered-formats)
+;;   (register-table-format! fmt) -> void; an extension's format, removed again when the extension unloads
 ;;   (format-losses t fmt)        -> '() or a list of sentences: exactly what would be lost
 ;;   (loss-message t fmt)         -> #f, or one paragraph for the Save / Cancel sheet
 ;;   (export-table t fmt)         -> a `saved`; the table is not touched
@@ -13,10 +14,13 @@
 ;;
 ;; Nothing is lost silently and nothing is refused that the person can decide (decision 13): a table with
 ;; merged cells saved as CSV lists them before anything is written, and the writer then does what the list said.
+;;
+;; The registry holds the built-in delimited and Markdown formats; any other format (Docling's, from its own
+;; folder) joins with `register-table-format!`. No format library is required here (F9).
 (require racket/list racket/string
-         "model.rkt" "ops.rkt" "delimited.rkt" "markdown.rkt" "docling.rkt" "../docling/json.rkt")
+         "model.rkt" "ops.rkt" "delimited.rkt" "markdown.rkt" "../owner.rkt")
 (provide (struct-out capabilities) (struct-out table-format) (struct-out saved)
-         registered-formats find-format format-for-path format-capabilities
+         registered-formats register-table-format! find-format format-for-path format-capabilities
          format-losses loss-message
          read-format write-format export-table save-table-as!)
 
@@ -69,8 +73,6 @@
 
 (define delimited-caps (capabilities #f 'first #f #f #f 'quoted #f #t))
 (define markdown-caps (capabilities #f 'one #f #f #t 'br #f #t))
-(define docling-caps (capabilities #t 'any #t #t #f #t #t #t))
-
 (define csv-format
   (table-format 'csv "CSV" '("csv") delimited-caps (delimited-reader #f) (delimited-writer #\, (lambda (c) (memv c '(#\, #\;))))
                 (delimited-rebase #\, (lambda (c) (memv c '(#\, #\;))))))
@@ -89,28 +91,26 @@
                 (lambda (t) (values (write-markdown-table t) #f))
                 #f))
 
-(define docling-format
-  (table-format 'docling "Docling document" '("docling.json") docling-caps
-                (lambda (text ext)
-                  (with-handlers ([exn:fail:json-syntax? (lambda (e) (values #f (exn-message e)))])
-                    (define doc (string->jdoc text))
-                    (define t (read-docling-table doc 0))
-                    (values t (and (not t) "This Docling document has no table."))))
-                (lambda (t) (values (jdoc->string (table->docling-jdoc t #:name (docling-name t))) #f))
-                #f))
+;; The formats, in the order they were registered: the built-ins first.
+(define formats (list csv-format tsv-format semicolon-format markdown-format))
+(define (registered-formats) formats)
 
-(define (docling-name t) (let ([n (table-meta-ref t 'name)]) (if (string? n) n "table")))
+;; Adds `fmt` after the others; one with the same key is replaced. While an extension loads, its unload takes
+;; `fmt` out again (owner undo).
+(define (register-table-format! fmt)
+  (unless (table-format? fmt) (raise-argument-error 'register-table-format! "table-format?" fmt))
+  (define key (table-format-key fmt))
+  (set! formats (append (filter (lambda (f) (not (eq? (table-format-key f) key))) formats) (list fmt)))
+  (register-undo! 'table-format (lambda () (set! formats (remq fmt formats)))))
 
-(define registered-formats (list csv-format tsv-format semicolon-format markdown-format docling-format))
-
-(define (find-format key) (findf (lambda (f) (eq? (table-format-key f) key)) registered-formats))
+(define (find-format key) (findf (lambda (f) (eq? (table-format-key f) key)) formats))
 (define (format-capabilities key) (table-format-capabilities (find-format key)))
 
 ;; The format whose extension ends the file name ("a.docling.json" before "a.json"), or #f.
 (define (format-for-path path)
   (define name (string-downcase (let-values ([(base n dir?) (split-path path)]) (path->string* n))))
   (define candidates
-    (for*/list ([f (in-list registered-formats)] [e (in-list (table-format-extensions f))]
+    (for*/list ([f (in-list formats)] [e (in-list (table-format-extensions f))]
                 #:when (string-suffix? name (string-append "." e)))
       (cons (string-length e) f)))
   (and (pair? candidates) (cdr (argmax car candidates))))

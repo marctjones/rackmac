@@ -24,12 +24,12 @@
 ;; Switching to another Language puts the JSON back in the tab. Positions here are offsets in
 ;; the rendering, not in the file (docs/DOCLING-MODE-DESIGN.md §2).
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/date
-         "docling/json.rkt" "docling/model.rkt" "docling/sync.rkt" "docling/structure.rkt" "docling/floats.rkt" "docling/check.rkt" "docling/format.rkt"
+         "model/json.rkt" "model/model.rkt" "model/sync.rkt" "model/structure.rkt" "model/floats.rkt" "model/check.rkt" "model/format.rkt"
          "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt"
-         "hook.rkt" "settings.rkt" "editor.rkt" "annotations.rkt" "document.rkt" "headings.rkt" "document-view.rkt"
-         "text-lib.rkt"
+         "../../hook.rkt" "../../settings.rkt" "../../editor.rkt" "../../annotations.rkt" "../../document.rkt" "../../headings.rkt" "../../document-view.rkt"
+         "../../text-lib.rkt"
          "docling-page.rkt" "docling-kinds.rkt" "docling-document.rkt"
-         (only-in "text-engine/document.rkt" make-engine-state engine-document-of engine-document%))
+         (only-in "../../text-engine/document.rkt" make-engine-state engine-document-of engine-document%))
 (provide docling-sniff-rx docling-view-enable! docling-view-disable!
          docling-load! docling-save docling-rerender! docling-document-of
          docling-paragraph-label docling-paragraph-name docling-set-structure! docling-go-to-page! docling-paged? docling-compute-marks! docling-marks docling-paragraph-mark docling-goto-mark! docling-fix-mark! docling-map-paragraph! docling-use-original-text! docling-delete-picture-text! docling-strike-ranges

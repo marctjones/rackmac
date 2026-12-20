@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-page-util.rkt" "docling-build.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font)
          (only-in "../rackmac/text-engine/view-kinds.rkt" style-font text-style font-shift

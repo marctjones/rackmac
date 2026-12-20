@@ -7,7 +7,7 @@
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/headings.rkt" "../rackmac/hook.rkt" "../rackmac/annotations.rkt"
-         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "../rackmac/docling/json.rkt")
+         "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt" "../rackmac/ext/docling/model/json.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-outline~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
