@@ -49,8 +49,8 @@
 (define (plain-note-facts fallback-title) (note-facts fallback-title '() '() '() '() '() '()))
 
 ;; text: the note's text. note-path: its complete path (for resolving relative links).
-;; heading-keywords: the configured heading states (md-heading-state.rkt's list; first = not
-;; started, last = done).
+;; heading-keywords: the configured heading states (the Library's setting, library/heading-keywords.rkt, as
+;; rackmac-markdown holds it; first = not started, last = done).
 (define (extract-note-facts text note-path fallback-title
                             #:heading-keywords [keywords (heading-keywords)])
   (define doc (parameterize ([heading-keywords keywords])
