@@ -3,7 +3,7 @@
 [![test](https://github.com/marctjones/rackmac/actions/workflows/test.yml/badge.svg)](https://github.com/marctjones/rackmac/actions/workflows/test.yml)
 
 A modern, programmable editor and platform for office-worker apps, fully cross-platform (macOS,
-Windows and Linux as equal targets), that you can program in Racket. Native shortcuts (Cmd on macOS, Ctrl on Windows), a command
+Windows and Linux as equal targets), that you can program in Racket. Native shortcuts (Cmd on macOS, Ctrl on Windows and Linux), a command
 palette, tabs, and a live, redefinable core: extend or reshape the app with ordinary Racket
 code, no plugin API to learn beyond `#lang rackmac`. See [DESIGN.md](DESIGN.md) for the full
 design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
@@ -205,7 +205,7 @@ error that names it, however the path is spelled.
   `rackmac-markdown`, `rackmac-text`, `rackmac-docx` and `rackmac-lens`; and Racket's own libraries.
 - You get the app's own instance of each module, never a second copy: a command you register through
   `rackmac/command` is the command the app runs.
-- Your own folder's files are yours. Another extension's files are refused, except its `api.rkt` (next paragraph).
+- Your own folder's files are yours. A built-in extension's files are refused, except its `api.rkt` (next paragraph).
 - `rackmac/api` is the stable part, and its functions are under contracts: prefer it where it has what you need. The
   rest of the core is public but not guarded the same way, and its names may change.
 - This is not a security sandbox. Extension code runs with the editor's full privileges, so only load extensions you
@@ -260,7 +260,7 @@ a function meant only for the real launch returns early when `launch-finished?` 
 | Value | Result |
 |---|---|
 | unset or empty | Every built-in loads. |
-| `none` | No built-in loads. The core alone: you can open, type, undo and save a text file, with no menus or commands. |
+| `none` | No built-in loads. The core alone: a window opens with a text file named on the command line, and the app's smoke check inserts text, undoes and saves through the buffer API. There are no menus or commands, so do not expect to work this way: it is for checking the core. |
 | `-find,-spelling` | Every built-in except those named. |
 
 A name is the built-in's folder or file name, such as `markdown`, `library` or `base`. An extension that needs a
@@ -270,8 +270,8 @@ package, `Rackmac.app` (there is no Windows or Linux package yet).
 **When a load fails.** A built-in or one of your extensions that raises while loading is reported in the Activity
 log and skipped; the others load and the launch goes on. Crash recovery is part of the core, not an extension: on a
 launch where a built-in failed or was left out, a backup written in a Language that did not load is kept and not
-offered, so it comes back properly on the next full launch; a backup whose Language is gone for good comes back as
-plain text, its text intact.
+offered, so the next launch with every built-in loaded can restore it in its own Language; a backup whose Language
+is gone for good comes back as plain text, its text intact.
 
 **Markdown's library.** `(require rackmac/ext/markdown/api)` (the Markdown extension's `api.rkt`) gives an extension
 the parsed note and what edits it: `parse-document`, every node of the tree (`heading?`, `link?`, `list-item-task`,
@@ -378,7 +378,7 @@ The core borrows a handful of proven editor ideas, implemented fresh in Racket, 
 | Idea | Where |
 |---|---|
 | Everything is a command; menus, palette and keys all read one registry | `rackmac/command.rkt`, `rackmac/menu-registry.rkt` |
-| Layered keymaps: minor mode → major mode → global; key chords | `rackmac/keymap.rkt`, `rackmac/input.rkt` |
+| Layered keymaps: a Language's keys over the global ones; key chords | `rackmac/keymap.rkt`, `rackmac/input.rkt` |
 | Languages (modes) with inheritance, per-document settings, hooks | `rackmac/mode.rkt`, `rackmac/hook.rkt`, `rackmac/buffer.rkt` |
 | A live extension language, with ownership and unloading | `rackmac/eval.rkt`, `rackmac/owner.rkt`, `rackmac/api.rkt`, `rackmac/lang/` |
 | Its own text engine: an immutable rope, change sets, an undo tree and decorations, drawn by its own view | `rackmac-text/`, `rackmac/text-engine/` |
@@ -485,7 +485,7 @@ everything, including commands without a shortcut.
 | Editing | Delete to Line Start | ⌘⌫ | — |
 | Editing | Track Changes | ⇧⌘E | Ctrl+Shift+E |
 
-Native macOS text navigation (Ctrl+A/E/K/F/B/N/P) is left alone on Mac. On Windows, unbound
+Native macOS text navigation (Ctrl+A/E/K/F/B/N/P) is left alone on Mac. On Windows and Linux, unbound
 Ctrl/Alt combinations do nothing rather than falling into Racket's built-in Emacs bindings.
 
 ## Built vs. deferred
@@ -524,11 +524,13 @@ legal-workspace section (PDF/Word/Outlook integrations).
 Startup: the owner's budget for loading the built-in extensions at launch is 50 ms. It is not met yet; the owner
 accepted the miss until the hardening work that follows the move to extensions.
 
-**Platforms.** Rackmac runs on macOS, Windows and Linux, and every built-in loads on all three. Packages: only the
-macOS one (`Rackmac.app`, `tools/build-mac-app.rkt`) is built; the Windows and Linux packages are not built yet, so
-on those two run Rackmac from a checkout (`racket main.rkt`). The automated tests gate on macOS; on Linux, CI
-runs them under a virtual display and reports without gating yet; there is no Windows job yet. These built-ins and core parts use a macOS service, each listed in
-`tests/platform-lint-test.rkt` with its fallback; this is what you get on the other two systems today:
+**Platforms.** Rackmac is written for macOS, Windows and Linux as equal targets. Today it is tested on macOS; on
+Linux, CI runs the tests under a virtual display and reports without gating; nothing runs it on Windows yet, so the
+Linux CI run is the only evidence beyond macOS. The code switches no built-in off by system; the table below says what
+the ones that use a macOS service do elsewhere, as read from the code and its tests, not as seen on those systems.
+Packages: only the macOS one (`Rackmac.app`, `tools/build-mac-app.rkt`) is built; the Windows and Linux packages are
+not built yet, so on those two run Rackmac from a checkout (`racket main.rkt`). Each module that uses a macOS service
+is listed in `tests/platform-lint-test.rkt` with its fallback; opening a link works on all three and is not listed:
 
 | What | On macOS | On Windows and Linux today |
 |---|---|---|

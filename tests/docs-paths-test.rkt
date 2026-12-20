@@ -1,12 +1,19 @@
 #lang racket/base
 ;; The README and docs/DEVELOPMENT.md name modules and files; when one moves, the docs must follow (Closing,
 ;; 2026-12-20). Two checks:
-;; 1. Every module path in a `(require ...)` of a fenced Racket block, and every `rackmac/...`, `tests/...` or `tools/...`
-;;    path in backticks, names something in the tree. A path the docs name because it is gone (the README's "What
+;; 1. Every module path in a `(require ...)` of a fenced Racket block names a module file in the tree, and every
+;;    `rackmac/...`, `tests/...`, `tools/...`, `docs/...`, `.github/...` or sibling-library path in backticks names a
+;;    file or folder in the tree. A path the docs name because it is gone (the README's "What
 ;;    changed" subsection, which lists old require paths) is not checked; any other exception is in `allowed` with its
 ;;    reason. Never delete history to make this pass.
 ;; 2. Each fenced block that starts with `#lang` loads as a person's extension (with the built-ins loaded through the
 ;;    loader, rule 6: no static require of ext/ here) and unloads again, with nothing said in the Activity log.
+;;
+;; What it leaves out, so nobody assumes more: Markdown link targets and paths not in backticks; CLAUDE.md and every
+;; other document; names (functions, commands, hooks, menu places, environment variables, load-order numbers), which
+;; only a reader checks; fenced blocks not tagged `racket`; Racket fragments with no `#lang` line (the toolbar, context
+;; menu and status examples: the live-check list has them); and launch points, which no test runs, so the launch
+;; example's function is never called.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/file racket/list racket/string racket/path racket/runtime-path
@@ -18,9 +25,10 @@
 (define-runtime-path root "..")
 (define docs '("README.md" "docs/DEVELOPMENT.md"))
 
-;; Paths named on purpose although they are not in the tree, outside "What changed": (document path reason). Empty
-;; at Closing; an entry needs its reason, and the last test fails when its path comes back.
-(define allowed '())
+;; Paths named on purpose although they are not in the tree, outside "What changed": (document path reason). An entry
+;; needs its reason, and the last test fails when its path comes back.
+(define allowed
+  '(("docs/DEVELOPMENT.md" "docs/HANDOFF.md" "removed 2026-12-10; named as history, with `git log` to find it")))
 
 ;; ---- reading the documents -----------------------------------------------------------------------------------------
 
@@ -83,11 +91,12 @@
     [else (or (exists? p) (exists? (string-append p ".rkt"))
               (and (not (regexp-match? #rx"[.]" p)) (exists? (string-append p "/main.rkt"))))]))
 
-;; Paths worth checking in a backticked span: each word that starts rackmac/, tests/ or tools/ and holds no
+;; Paths worth checking in a backticked span: each word that starts rackmac/, tests/, tools/, docs/, .github/ or a
+;; sibling library's folder (rackmac-text/) and holds no
 ;; placeholder (<file>) and no build output (compiled/, which a fresh checkout does not have).
 (define (span-paths span)
   (for/list ([w (in-list (string-split span))]
-             #:when (regexp-match? #rx"^(rackmac|tests|tools)/" w)
+             #:when (regexp-match? #rx"^(rackmac|tests|tools|docs|[.]github|rackmac-[a-z]+)/" w)
              #:unless (regexp-match? #rx"[<>]|/compiled/" w))
     (regexp-replace #rx"[,;)]+$" w "")))
 
@@ -114,21 +123,24 @@
             [(memq (car x) '(quote quasiquote)) (void)]
             [else (walk (car x)) (walk (cdr x))])))
   (reverse out))
+;; A module, not a folder: rackmac/x/y is rackmac/x/y.rkt; a bare collection (rackmac-markdown) is its main.rkt.
 (define (module-resolves? sym)
   (define s (symbol->string sym))
-  (or (resolves? s) (and (not (regexp-match? #rx"/" s)) (file-exists? (build-path root s "main.rkt")))))
+  (if (regexp-match? #rx"/" s)
+      (file-exists? (build-path root (string-append s ".rkt")))
+      (file-exists? (build-path root s "main.rkt"))))
 
 ;; ---- 1. paths --------------------------------------------------------------------------------------------------------
 
 (for ([doc (in-list docs)])
   (define lines (checked-lines doc))
   (test-case (format "~a: every module in a Racket block's require is in the tree" doc)
-    (for* ([b (in-list (fenced-blocks lines))] #:when (member (car b) '("racket" "plain"))
+    (for* ([b (in-list (fenced-blocks lines))] #:when (equal? (car b) "racket")
            [s (in-list (require-specs (block-forms (cadr b))))])
       (check-true (module-resolves? s) (format "~a requires ~a, which names no module in the tree" doc s))))
   (test-case (format "~a: every rackmac/, tests/ and tools/ path in backticks is in the tree" doc)
     (for ([p (in-list (backticked-paths doc))]
-          #:unless (assoc p (filter (lambda (a) (equal? (car a) doc)) allowed) ))
+          #:unless (for/or ([a (in-list allowed)]) (and (equal? (car a) doc) (equal? (cadr a) p))))
       (check-true (resolves? p) (format "~a names `~a`, which is not in the tree (moved? fix the doc)" doc p)))))
 
 (test-case "the allow-list names only paths that are really missing"

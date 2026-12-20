@@ -8,8 +8,8 @@
 ;; through them, selections, decorations and decoration sets, state fields and decoration providers, the
 ;; transaction vocabulary (effects, annotations, filters) and the undo tree's reads. It is a library, not a feature:
 ;; the code stays in rackmac-text/ (reached through text-lib.rkt) and this module only RE-EXPORTS. Nothing is
-;; defined here but four wrappers that give a struct constructor a contract. eval.rkt lists it as public and attaches
-;; the app's own instance to every extension, and refuses an extension that requires rackmac-text/ directly.
+;; defined here but four wrappers that give a struct constructor a contract. eval.rkt attaches the app's own instance to
+;; every extension; rackmac-text/ is public too (a sibling library), without these contracts: this is the guarded door.
 ;;
 ;; Four names are NOT exported here because rackmac/api already exports them, under contracts, and a module that
 ;; requires both would clash: `editor-state?`, `editor-state-length`, `transaction?`, `state-field?`.

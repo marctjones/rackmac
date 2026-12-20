@@ -1,6 +1,6 @@
 # Runs the whole test suite on macOS on every push and pull request (#284), and on Linux (GTK, a virtual
 # display) to keep Rackmac cross-platform; the Linux job reports and does not gate yet.
-# Windows is deferred (label platform:windows); add a windows-latest job when that work starts.
+# There is no Windows job yet (macOS, Windows and Linux are equal targets; the platform:windows label only sorts).
 #
 # Shape (was one serial job of 21-24 minutes that finally hit its 30-minute timeout):
 #   build ──► app-tests (4 shards) ─┐
@@ -185,7 +185,7 @@ jobs:
 
   # Rackmac stays cross-platform (owner, 2026-12-17): racket/gui runs on GTK here, so the whole app compiles
   # and every test file runs under a virtual display, as the sweep runs them on a Mac (tools/sweep.rkt,
-  # one file at a time). macOS stays first: this job reports and does not gate yet (it is not in
+  # one file at a time). This job reports and does not gate yet (it is not in
   # ci-ok's needs) until the Linux failures it finds are fixed or filed. Then add it to ci-ok.
   # tests/platform-lint-test.rkt is the guard that gates, on every job: it fails when a macOS-only call
   # appears outside the listed platform modules.

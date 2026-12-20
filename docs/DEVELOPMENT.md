@@ -7,7 +7,7 @@ Rules for anyone (person or agent) changing this repository.
 - **Modern shortcuts only.** Defaults follow macOS, Windows, Microsoft Office and Chrome conventions.
   No Emacs-style key sequences in the defaults; `tests/shortcuts-test.rkt` enforces this. There is no Emacs
   preset (dropped 2026-10-10).
-- **A native app, not Emacs.** macOS and Windows users must never meet Emacs: no Emacs command names in
+- **A native app, not Emacs.** Nobody using Rackmac must meet Emacs: no Emacs command names in
   `#:aliases`, help text, titles, menus or dialogs, and no Emacs vocabulary ("buffer", "major mode", "kill",
   "yank", `*starred*` names). Use office words ("Document/Tab", "Language", "Activity log", "Cut", "Paste").
   Never rename a command's symbol;
@@ -156,7 +156,7 @@ package; the Windows and Linux packages are not built yet.
   failure and still exits 0. Several: `racket tools/sweep.rkt --log <folder> <files>`; everything:
   `racket tools/sweep.rkt` (`--jobs N` runs N files side by side). The sweep's exit code counts: a file whose log
   holds "send: no such method" is LOG, and LOG is a failure. In a pipe, take the test's own status (`set -o pipefail`), never a summary line or a grep.
-- **The sweep's serial list.** Timing tests, the load-sensitive ones (`command-context-test`, `code-engine-test`,
+- **The sweep's serial list.** Timing tests, the load-sensitive ones (among them `command-context-test`, `code-engine-test`,
   `status-bar-test`, `outline-engines-test`, `docling-structure-law-test`: they pass alone and fail or time out beside
   other files), the Scribble pair and the system-clipboard users run alone after the parallel part, one run each, no
   retry, and that run counts in the exit code (`serial-files` in `tools/sweep.rkt`).
