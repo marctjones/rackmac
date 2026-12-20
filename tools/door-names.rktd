@@ -653,6 +653,7 @@
   buffer-structure
   buffer-substring
   buffer-word-wrap?
+  call-as-extension
   call-with-answers
   call-with-clip
   call-with-edit-group
