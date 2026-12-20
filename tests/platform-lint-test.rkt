@@ -1,6 +1,6 @@
 #lang racket/base
-;; Rackmac stays cross-platform (owner, 2026-12-17): racket/gui runs on macOS, Linux and Windows, and so must
-;; Rackmac, macOS first. A call that only works on macOS (Objective-C, an AppKit or system framework, a
+;; Rackmac is cross-platform (owner, 2026-12-19): macOS, Windows and Linux are equal targets, and racket/gui runs on
+;; all three. A call that only works on macOS (Objective-C, an AppKit or system framework, a
 ;; program under /usr/bin, AppleScript, racket/gui's Cocoa internals) lives only in the modules listed
 ;; below. Each of them guards that call, behind (mac?), a #:fail, or an -available? flag, and gives the
 ;; feature a portable fallback or turns it off cleanly. Everything else goes through those modules.
@@ -36,7 +36,7 @@
    "rackmac/ext/markdown/md-links-open.rkt""/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."
    "rackmac/ext/export/office.rkt"            "/usr/bin/open -R to reveal an export in Finder; only under (mac?), else nothing is revealed."
    "rackmac/recovery.rkt"          "/bin/kill or /usr/bin/kill, whichever exists, to check a backup's process is gone; POSIX (macOS and Linux). Windows: platform:windows."
-   "rackmac/ext/library/sidebar.rkt"   "osascript to reveal a folder in Finder; only under (mac?) and when osascript is found."
+   "rackmac/ext/library/sidebar.rkt"   "osascript to move an item to the Trash through the Finder; only under (mac?) and when osascript is found, else it asks to delete permanently."
    "rackmac/ext/publishing/scribble-build.rkt"    "/bin/ps for a build worker's memory; POSIX (macOS and Linux), inside exn:fail? so elsewhere the memory limit is not checked. Windows: platform:windows."))
 
 ;; The code on a line: what comes before a ; that is not inside a string.
