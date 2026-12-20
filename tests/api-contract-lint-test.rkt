@@ -55,7 +55,7 @@
    (bare "takes the command struct `find-command` returns; no contract yet"
          'command-enabled? 'command-title 'command-icon 'command-help)
    (bare "a hook name in, a string or boolean out (or no argument); an unknown name answers #f; no contract yet"
-         'hook-names 'hook-description 'hook-public?)
+         'hook-names 'hook-description 'hook-public? 'hook-owner)
    (bare "takes a panel name (symbol); no contract yet"
          'panel-shown?)
    (bare "accessors of the row struct `panel-row` builds; the struct itself rejects a wrong argument"

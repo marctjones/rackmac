@@ -4,9 +4,9 @@
 ;; rows, the detail and note, actions enabled by the selection, the selection kept across a
 ;; refresh, Find, Select All, the default action on Return, and hooks removed on dispose.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
 (require rackunit racket/class racket/gui/base racket/list racket/string
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"

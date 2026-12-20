@@ -33,3 +33,7 @@
   (begin
     (printf "SKIPPED gap case ~s: ~a\n" name gap)
     (when #f (test-case name body ...))))
+
+;; A helper, not a test: `raco test` and tools/sweep.rkt run this empty submodule instead of the module, so
+;; the helper is not instantiated on its own (without tests/isolated-home.rkt, under RACKMAC_TEST).
+(module test racket/base)

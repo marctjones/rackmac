@@ -102,3 +102,7 @@
 (define (text-top b pos [w 900]) (let ([v (row-at b pos w)]) (+ (vector-ref v 1) (row-above (vector-ref v 0)))))
 (define (text-bottom b pos [w 900]) (let ([v (row-at b pos w)]) (+ (text-top b pos w) (row-text-h (vector-ref v 0)))))
 (define (row-starts b [w 900]) (for/list ([v (in-list (page-rows b w))]) (row-start (vector-ref v 0))))
+
+;; A helper, not a test: `raco test` and tools/sweep.rkt run this empty submodule instead of the module, so
+;; the helper is not instantiated on its own (without tests/isolated-home.rkt, under RACKMAC_TEST).
+(module test racket/base)

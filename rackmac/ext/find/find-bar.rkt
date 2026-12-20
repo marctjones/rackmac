@@ -430,3 +430,7 @@
   #:keys/mac ("Mod-Shift-g") #:keys/windows ("Shift-F3")
   (unless (find-in-list! 'backward) (find! 'backward)))
 
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'reveal-range '(document start end) "a range should be shown (a fold around it opened)" #:public? #f)

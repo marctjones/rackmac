@@ -5,9 +5,9 @@
 ;; selecting a thread selects its text and the caret selects a thread, the actions, a provider's
 ;; read-only reason, following the current document, and Save Review as Note beside the file.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-api.rkt" buffer-substring))
 (require "engine-test-language.rkt")
-(require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path

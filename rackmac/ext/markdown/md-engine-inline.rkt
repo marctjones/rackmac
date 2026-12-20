@@ -311,3 +311,7 @@
   (and target (memq (if (mac?) 'command 'control) mods) 'hand))
 
 (add-view-hover-handler! engine-link-hover)
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'follow-link '(buffer target) "a link was followed (target: what it points to)")

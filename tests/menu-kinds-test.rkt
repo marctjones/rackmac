@@ -437,7 +437,7 @@
   (check-not-false (menu-item-for 'kind-scope-probe) "shown in a .docx"))
 
 ;; A Language may name its own kind (define-mode #:kind; PLATFORM-DESIGN §10.3 point 3; #560): its tabs
-;; answer it before the built-in list, a child Language inherits it, and a menu scoped to it follows,
+;; answer it (the built-in Languages name theirs the same way), a child Language inherits it, and a menu scoped to it follows,
 ;; through register-menu-scope! as the Table menu does. The built-in kinds are not changed by it.
 (test-case "a registered kind: active-kind, the menus' shape and a menu scoped to it"
   (register-mode! 'brief-kind-mode #:label "Brief" #:parent 'markdown-mode #:kind 'brief)
@@ -462,7 +462,7 @@
   (check-eq? (active-kind) 'brief "a child Language inherits it")
   (note!)
   (check-eq? (active-kind) 'markdown "the built-in kinds are unchanged")
-  (check-false (registered-kind))
+  (check-eq? (registered-kind) 'markdown "a built-in kind is registered the same way (hardening 1)")
   (check-false (member "Brief" (top-titles)) "and the menu leaves the bar")
   (start!)
   (check-eq? (active-kind) 'start "no tab: the start screen, whatever is registered"))

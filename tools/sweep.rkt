@@ -12,6 +12,14 @@
 ;;              tally are the same as a serial run's; only their order differs (a line prints when its
 ;;              file finishes).
 ;; --times FILE write each file's wall time, slowest first, then the total of the file times.
+;; --known-failures FILE
+;;              FILE is a list of (file-name "reason") of failures recorded for this system (the Linux job:
+;;              tools/linux-known-failures.rktd, decisions §12, 12a). A listed file that fails is printed
+;;              "known" and does not fail the sweep; a listed file that passes fails it ("fixed: take it off
+;;              the list"), so the list only shrinks. Every listed file still runs and its log is kept. An
+;;              entry (file-name "reason" timing) is a timing test whose result depends on the runner's load, and
+;;              (file-name "reason" runner) one that fails on the CI runner but passes elsewhere: either may pass
+;;              or fail without failing the sweep.
 ;; --affected   the FILEs are source files that changed: run only the tests whose compiled
 ;;              dependency closure (compiled/*_rkt.dep) includes one of them, or is one of them.
 ;;              Needs the tree compiled. With --list, print those tests and run nothing.
@@ -211,6 +219,7 @@
   (define times-file #f)
   (define affected? #f)
   (define list-only? #f)
+  (define known '())   ; (file-name reason) recorded failures, from --known-failures
   (define files
     (command-line
      #:once-each
@@ -220,6 +229,8 @@
      [("--times") f "Write each file's wall time, slowest first" (set! times-file f)]
      [("--affected") "The FILEs are changed sources: run only the tests that depend on them" (set! affected? #t)]
      [("--list") "With --affected: print the tests and run nothing" (set! list-only? #t)]
+     [("--known-failures") f "Recorded failures for this system: they run, and may only be fixed"
+                           (set! known (call-with-input-file f read))]
      #:args fs fs))
   (make-directory* (log-dir))
   (define all (all-test-files))
@@ -248,7 +259,14 @@
         (for ([r (in-list (sort results > #:key caddr))])
           (printf "~a ~a\n" (real->decimal-string (caddr r) 1) (car r)))
         (printf "total ~a (sum of file times)\n" (real->decimal-string (apply + (map caddr results)) 1)))))
+  (define (known? r) (assoc (car r) known))
   (define bad (filter (lambda (r) (not (eq? (cadr r) 'pass))) results))
+  (define bad-known (filter known? bad))
+  (define bad-new (filter (lambda (r) (not (known? r))) bad))
+  ;; an entry ending in 'timing or 'runner passes or fails with the machine: passing is not "fixed"
+  (define fixed (filter (lambda (r) (and (known? r) (eq? (cadr r) 'pass) (not (or (memq 'timing (known? r)) (memq 'runner (known? r)))))) results))
   (printf "\n~a of ~a files passed\n" (- (length results) (length bad)) (length results))
-  (for ([r (in-list bad)]) (printf "  ~a ~a\n" (cadr r) (car r)))
-  (exit (if (null? bad) 0 1)))
+  (for ([r (in-list bad-new)]) (printf "  ~a ~a\n" (cadr r) (car r)))
+  (for ([r (in-list bad-known)]) (printf "  known ~a ~a: ~a\n" (cadr r) (car r) (cadr (known? r))))
+  (for ([r (in-list fixed)]) (printf "  fixed ~a: it passes now, take it off the known-failures list\n" (car r)))
+  (exit (if (and (null? bad-new) (null? fixed)) 0 1)))

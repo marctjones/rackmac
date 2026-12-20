@@ -85,3 +85,7 @@
     (send bm save-file (build-path dir (string-append name ".png")) 'png)))
 
 (define (make-directory* d) (unless (directory-exists? d) (make-directory d)))
+
+;; A helper, not a test: `raco test` and tools/sweep.rkt run this empty submodule instead of the module, so
+;; the helper is not instantiated on its own (without tests/isolated-home.rkt, under RACKMAC_TEST).
+(module test racket/base)

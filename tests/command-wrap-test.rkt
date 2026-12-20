@@ -6,8 +6,8 @@
 ;; command with no wraps costs about nothing more than its body.
 ;; Mostly no GUI: command.rkt and owner.rkt. The help cases need commands.rkt and a hidden window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
          "../rackmac/command.rkt" "../rackmac/hook.rkt"
          (only-in "../rackmac/api.rkt" [wrap-command! api:wrap-command!])

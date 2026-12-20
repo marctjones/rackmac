@@ -11,14 +11,27 @@
 (define pandoc-minimum '(3 0))
 
 (define pandoc-install-hint
-  "Word export and import need pandoc 3 or later. Install it from pandoc.org, or with Homebrew: brew install pandoc.")
+  (format "Word export and import need pandoc 3 or later. Install it from pandoc.org, or with ~a."
+          (case (system-type 'os)
+            [(macosx) "Homebrew: brew install pandoc"]
+            [(windows) "winget: winget install JohnMacFarlane.Pandoc"]
+            [else "your system's package manager, for example: sudo apt install pandoc"])))
 
-;; Where to look, in order. A parameter of thunks so tests can supply their own.
+;; Where to look, in order: each system's installers' absolute places first (an app started from the
+;; Dock, the Start menu or a desktop launcher may have no shell PATH), then PATH. A parameter of thunks
+;; so tests can supply their own; a thunk may answer #f.
+(define (under-env var . parts) (lambda () (let ([d (getenv var)]) (and d (apply build-path d parts)))))
 (define pandoc-candidates
   (make-parameter
-   (list (lambda () (string->path "/opt/homebrew/bin/pandoc"))     ; Homebrew on Apple silicon
-         (lambda () (string->path "/usr/local/bin/pandoc"))        ; Homebrew on Intel, the installer
-         (lambda () (find-executable-path "pandoc")))))            ; PATH, when there is one
+   (append
+    (case (system-type 'os)
+      [(macosx) (list (lambda () (string->path "/opt/homebrew/bin/pandoc"))   ; Homebrew on Apple silicon
+                      (lambda () (string->path "/usr/local/bin/pandoc")))]    ; Homebrew on Intel, the installer
+      [(windows) (list (under-env "LOCALAPPDATA" "Pandoc" "pandoc.exe")       ; the installer, for one person
+                       (under-env "ProgramFiles" "Pandoc" "pandoc.exe"))]     ; the installer, for everyone
+      [else (list (lambda () (string->path "/usr/bin/pandoc"))               ; the distribution's package
+                  (lambda () (string->path "/usr/local/bin/pandoc")))])
+    (list (lambda () (find-executable-path "pandoc"))))))                     ; PATH, when there is one
 
 ;; "pandoc 3.1.2" (first line of --version) -> '(3 1 2); #f when it can't be read. Waits at
 ;; most two seconds, so a hung binary can't stall the app.

@@ -262,3 +262,8 @@
   (remove-hook! 'window-activated on-window-activated)
   (when exit-flush (plumber-flush-handle-remove! exit-flush) (set! exit-flush #f))
   (stop-all-library-watches!))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'library-changed '() "a folder or file was added, renamed or removed in a Library folder")
+(declare-hook! 'library-file-changed '(change path root) "a file in a Library folder changed outside Rackmac (root: its Library folder)")

@@ -99,5 +99,5 @@
     (check-false (command-enabled? (find-command 'import-word)))
     (define-values (ok? err) (export-docx! "x" (build-path dir "x.docx")))
     (check-false ok?)
-    (check-true (regexp-match? #rx"brew install pandoc" err)))
+    (check-true (regexp-match? #rx"pandoc.org" err)))
   (reset-pandoc!))

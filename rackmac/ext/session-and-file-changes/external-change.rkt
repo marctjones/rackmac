@@ -235,3 +235,7 @@
 (register-tab-note! buffer-disk-note)
 (add-hook! 'external-change-changed
            (lambda (b) (call-outside-command (lambda () (refresh-change-banner!)))))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'external-change-changed '(buffer) "what Rackmac knows about a file changed on disk changed" #:public? #f)

@@ -16,10 +16,14 @@ Rules for anyone (person or agent) changing this repository.
   (roles, light and dark); spacing from `rackmac/ui/layout.rkt`; icons from `rackmac/ui/icons.rkt`.
 - **Fully cross-platform.** macOS, Windows and Linux are equal targets (owner, 2026-12-19); releases are to cover all
   three. A call that exists on one system only lives in a module `tests/platform-lint-test.rkt` lists, behind one
-  interface with an implementation or a working fallback on the other two. Prefer drawing with `racket/draw` to a
-  native view. An issue that breaks one system is a bug, not later work (label `platform:windows` / `platform:linux`
-  only to sort, never to defer). Today Rackmac is built and tested on macOS; Linux has a non-gating CI run and
-  Windows is untested, until hardening item 12 (decisions §11).
+  interface with an implementation or a working fallback on the other two, and a test of the fallback runs in the Linux
+  CI job. No new native view: new UI is drawn with `racket/draw`. Specs, help and docs name keys as `Mod` (or
+  ⌘/Ctrl) and say "the file manager", not ⌘ and Finder alone. An issue that breaks one system is a bug, not later work
+  (label `platform:windows` / `platform:linux` only to sort, never to defer). Today Rackmac is built and tested on
+  macOS, Linux has a non-gating CI run plus the owner's manual checks in a Linux VM, and Windows is untested. Until
+  Windows CI gates, a change to the GUI or a system service is also checked by hand in the Linux VM, and the commit says
+  so or says it was not. Hardening item 12a (Linux CI gating, a Windows job) comes first, and 12b's rework list runs
+  beside the other hardening items (decisions §12).
 - **Pre-release.** Versions are v0.x. Do not create, plan or mention a v1.0.
 
 ## Workflow
@@ -90,6 +94,19 @@ in `tools/extension-map.rkt`.
    of `rackmac/ext/` or `tests/builtins.rkt` at any depth, together with a loader call, fails.
 7. **Every registration can be undone.** Whatever a person or an extension can register calls `register-undo!`
    (`rackmac/owner.rkt`) so it unloads with its extension.
+8. **A feature's hooks are its own** (hardening item 2). `rackmac/hook-names.rkt` lists only the hooks the core
+   runs. An extension that runs a hook of its own declares it with `declare-hook!` (name, arguments, what it means,
+   `#:public?`) in the module that runs it, so `hook-names`, `hook-description` and `hook-owner` show it while the
+   extension is loaded. `tests/seam-test.rkt` checks that each built-in declares every hook it runs and runs every hook
+   it declares.
+9. **Work an extension starts later is still its own** (hardening item 10). Hooks, commands and wraps run as the
+   extension that added them, so what they register, and the threads and subprocesses they start, go at its unload.
+   A timer or a GUI callback the extension sets up runs outside all of these: wrap its body in
+   `(call-as-extension me thunk)`, with `me` read from `(current-extension)` while the extension loads.
+10. **A door's names change on purpose** (hardening item 9). `tests/door-names-test.rkt` compares what rackmac/api,
+   the core's other `*-api` modules, `#lang rackmac` and each built-in's `api.rkt` provide with
+   `tools/door-names.rktd`. After adding or removing a name, run `racket tools/door-names.rkt write` and say in the
+   commit message what changed; a removed name breaks the extensions that use it.
 
 Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
 the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
@@ -132,7 +149,7 @@ lowers its number in the same commit.
 | F5 | The smoke passes with each built-in (and its dependents) left out | passes; exception list empty |
 | F6 | Each built-in loads, runs its launch functions, unloads to the registries' counts, loads again | passes; exception list empty |
 | F7 | An extension requires public core modules, its own folder and another's `api.rkt` only, and loads after it | 0 |
-| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size | 127 modules and 20,914 lines (final at Closing, decisions §10) |
+| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size is printed, not limited (decisions §14) | no cap |
 | F9 | Requires from outside `ext/` into a format library or a format's module | 0 |
 | F10 | Places a core module names a feature's command, setting, Language or hook | a recorded list, each entry tied to a hardening item |
 | rule 6 | Tests and tools that require an `ext/` module statically and call the loader | 0 |

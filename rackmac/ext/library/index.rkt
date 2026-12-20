@@ -788,3 +788,7 @@
 ;; The notes a command's ask-note lists in the palette (note-source.rkt): every note of the index.
 (register-note-source!
  (lambda () (for/list ([n (in-list (library-index-notes))]) (cons (index-note-path n) (index-note-title n)))))
+
+;; The hooks this module runs, in the table extensions read (hardening item 2: a feature's hooks are its own).
+(require (only-in "../../hook-names.rkt" declare-hook!))
+(declare-hook! 'library-index-changed '(paths) "the Library index committed changes for these files")
