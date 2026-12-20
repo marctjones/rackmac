@@ -29,8 +29,8 @@ prints one line per check and quits without showing a window) with no Racket or 
 `PATH`. The app is not signed (#20): a copy built on this Mac opens normally, but one downloaded from
 elsewhere is refused at first launch until allowed in System Settings > Privacy & Security
 ("Open Anyway"). Pandoc (Word import and export) is found in `/opt/homebrew/bin` or `/usr/local/bin` even
-when the app is started from Finder. Inside the app, extensions may require `rackmac/api` and the
-libraries the app itself contains (`racket/base`, `racket/list`, `racket/string`, `racket/date`,
+when the app is started from Finder. Inside the app, extensions may require the app's public modules ("Writing an
+extension" below) and the libraries the app itself contains (`racket/base`, `racket/list`, `racket/string`, `racket/date`,
 `racket/gui/base`, ...), not other installed collections.
 
 What is verified: the automated tests (commands, keymaps, key-event normalization, the picker
@@ -55,7 +55,7 @@ the selected command. "Shortcuts as Text" keeps the plain-text list.
 
 ## Customize: `#lang rackmac`
 
-`Cmd+,` (Mac) / `Ctrl+,` (Windows) opens `~/.config/rackmac/init.rkt` (`%APPDATA%\rackmac\init.rkt`
+`Cmd+,` (macOS) / `Ctrl+,` (Windows and Linux) opens `~/.config/rackmac/init.rkt` (`%APPDATA%\rackmac\init.rkt`
 on Windows), creating it from a template. Extension files are ordinary Racket modules written in
 the `rackmac` module language: `racket/base` plus the whole public API, with nothing to require.
 
@@ -71,7 +71,7 @@ the `rackmac` module language: `racket/base` plus the whole public API, with not
 (add-hook! 'after-save (lambda (b) (message "saved ~a" (send b get-name))))
 ```
 
-`Mod` means Cmd on macOS and Ctrl on Windows. Select code anywhere and press `Mod-Enter` to
+`Mod` means Cmd on macOS and Ctrl on Windows and Linux. Select code anywhere and press `Mod-Enter` to
 evaluate it in the running editor; redefining a command takes effect immediately.
 Set `RACKMAC_HOME` to use a different config directory, `RACKMAC_THEME=dark|light` to force a theme, and
 `RACKMAC_NO_FRONT=1` to open the window without taking keyboard focus, and
@@ -173,109 +173,220 @@ unloads.
 A code Language with no colorer opens uncolored, and the Activity log says so once. (`define-mode` has no
 `#:highlighter` any more: the old editor's coloring function went with it.) `docs/examples/ini-language.rkt` is a complete example.
 
-### How extensions work
+### Writing an extension
 
-- **Files.** `init.rkt` loads first, then every `ext/*.rkt` next to it in name order. Each file is its
-  own extension; one that fails is reported in the Activity log and skipped, and the others still load.
-- **Ownership and reload.** Everything a file registers (commands, key bindings, hooks, modes) is
-  recorded against it. **Reload Init File** unloads all of it first, so reloading replaces instead of
-  duplicating. An extension that redefines a built-in command restores the original when unloaded,
-  and a file that fails partway through leaves nothing behind. *List Extensions* (Help menu) shows
-  what each file registered.
+**What an extension is.** An extension is one `.rkt` file, or a folder with a `main.rkt` in it. Rackmac's own
+features are extensions too: Markdown, Library, Find, Spelling and the rest each live in `rackmac/ext/`, most as a
+folder (`rackmac/ext/find/main.rkt`), Tags and Matters as single files (`rackmac/ext/tags.rkt`). Yours take either
+form and sit in your config folder: `~/.config/rackmac` on macOS and Linux, `%APPDATA%\rackmac` on Windows, or the
+folder `RACKMAC_HOME` names.
+
+    init.rkt              ; loads first
+    ext/my-shout.rkt      ; a single-file extension, named my-shout
+    ext/my-tools/         ; a folder extension, named my-tools
+      main.rkt            ;   its entry
+      helpers.rkt         ;   anything else it needs
+
+The built-in extensions load first. Then `init.rkt`, then each `ext/*.rkt` and `ext/*/main.rkt` in name order. Each
+file or folder is its own extension, named without `.rkt`. One that fails is reported in the Activity log and
+skipped; the others still load. Write it in `#lang rackmac` (`racket/base` and `rackmac/api` with nothing to
+require) or in `#lang racket/base` with `(require rackmac/api)`; both load the same way.
+
 - **Compile-time checks.** Key strings in `define-command` are validated when the file is compiled, so
   `#:keys ("Mod-Bogus")` is a syntax error pointing at that string. `(extension-info #:requires-api N)`
   is checked against the API version (currently 1) at compile time as well.
-- **Public API only.** While an extension loads, `require` is limited to `rackmac/api`,
-  `rackmac/text-api`, `rackmac/services-api`, `rackmac/lang/*`, a built-in extension's own `api.rkt` (such as
-  `rackmac/ext/markdown/api` or `rackmac/ext/code-languages/api`, once that extension is loaded) and ordinary Racket libraries. Requiring a private core module (`rackmac/editor`, `rackmac/commands`, ...)
-  is refused with an error naming the module, however the path is spelled (files are compared by identity).
-  This keeps the API the contract; it is *not* a security sandbox. Extension code runs with the editor's
-  full privileges, so only load extensions you trust.
-- **Markdown's library.** `(require rackmac/ext/markdown/api)` (the Markdown extension's door) gives an extension the parsed note and what edits it:
-  `parse-document`, every node of the tree (`heading?`, `link?`, `list-item-task`, `block-start`, ...), `style-runs`,
-  the list and format edits (`toggle-list-edits`, `toggle-task-edits`, `toggle-emphasis-edits`, ...) with `apply-edits`,
-  the tab's own parse (`current-md-document`), heading keywords, `link-target-at` and `resolve-link`, and
-  `front-matter-field` and `front-matter-field-edit` for a field of a note's front matter (`ext/matters.rkt` reads
-  and sets `matter:` with them). Its functions are under contracts; the node readers are plain struct accessors, kept
-  bare because a view calls them hundreds of thousands of times over a long note. `rackmac-markdown/`, the parser
-  library itself, can be required too; this module adds the app's side (the tab's parse, the edits' contracts).
-- **The text model.** `(require rackmac/text-api)` gives an extension what a view is built from: the immutable text
-  (`text-length`, `text-ref-string`, `text-offset->line`, ...), change sets and `changes-map-pos`, selections,
-  decorations (`decoration-mark`, `decoration-replace`, `decoration-widget`, `decoration-line`) and decoration sets,
-  `state-field` and `decoration-provider`, and the transaction vocabulary (effects, annotations, `make-transaction`,
-  `apply-transaction`, the undo tree's reads). A struct's constructors are under contracts and its readers bare, as in
-  Markdown's `api.rkt`. `editor-state?`, `editor-state-length`, `transaction?` and `state-field?` come from `rackmac/api`.
-  Requiring `rackmac-text/` itself is refused: this module is the way in.
-- **The app's services.** `(require rackmac/services-api)` gives an extension what features share from the shell:
-  the platform (`mac?`, `windows?`, `config-dir`), `report-error!` and `run-command/safe`, the mode readers
-  (`mode-chain`, `find-mode`, `mode-for-path`, `mode-display-name`), file bytes (`decode-file`, `encode-text`,
-  `safe-write-bytes!`), tab lookups (`find-buffer-by-path`, `visible-buffers`, `buffer-text`, `reload-buffer!`, ...),
-  the preferences store (`store-ref`, `store-set!`) and the extension handles (`make-extension`, `unload-extension!`,
-  `register-undo!`). `edit`, `apply-edits` and `map-position` stay in `rackmac/ext/markdown/api`. Functions are under
-  contracts; setters of the shell's globals are not exported.
-- **Drawing inside a note** (text engine; `docs/VIEW-API-DESIGN.md`). A *decoration* is a range of the text with a
-  spec, a list headed by a kind's name. A **replace kind** draws in place of its range (a checkbox drawn over `[ ]`); a
-  **widget kind** draws a block below the row holding its position (a picture's preview). The text stays the text:
-  Copy and Save see `[ ]`, not the drawing. A document's state carries the decorations: an **engine field**
-  (`make-engine-field`, a value kept up to date on every edit) and an **engine provider** (`make-engine-provider`,
-  the decorations read from the state), registered for a document kind with `register-engine-extension!`.
-  `register-style-source!` tells the view what your provider never holds, so typing does not sweep it.
-  A kind draws with `g` and the drawing words (`fill-rect!`, `fill-rounded-rect!`, `stroke-line!`,
-  `stroke-rounded-rect!`, `draw-text!`, `make-path` and `fill-path!`, `call-with-clip`, `draw-image-scaled!`) in
-  colors from `theme-token`, so it follows light and dark. **Draw only inside the box `(x y w h)` the view gives
-  you**: the rule is not enforced, but nothing else is yours. `ctx` holds `'font`, `'resource-dir` (the note's
-  folder), and while painting `'ink` and `'quiet`. A click on a replaced range calls `#:click` with the tab, the
-  spec and the range. It returns edits `(list from to string)`, applied as one undo step. Command-click and the
-  pointer over the text reach `add-view-command-click-handler!` and `add-view-hover-handler!`, also with the tab.
-  All of it goes when the extension unloads, and every open note shows the change at once. A procedure that
-  fails or is slow is named in the Activity log and skipped. A box over every "TODO" in a Markdown note:
-
-  ```racket
-  #lang racket/base
-  (require rackmac/api rackmac/text-api)
-  (define (todos s)                       ; one replace decoration per "TODO"
-    (decoration-set (for/list ([m (regexp-match-positions* #rx"TODO" (text->string (editor-state-text s)))])
-                      (decoration-replace (car m) (cdr m) (list 'todo-box)))))
-  (register-replace-kind! 'todo-box
-    #:width (lambda (spec font) 44)
-    #:draw (lambda (g spec x y w h ctx)
-             (fill-rounded-rect! g (theme-token 'warning) x (+ y 2) (- w 4) (- h 4) 4)
-             (draw-text! g "TODO" (+ x 6) (+ y 3) (hash-ref ctx 'font) (theme-token 'surface)))
-    #:click (lambda (tab spec from to) (list (list from to "DONE"))))
-  (register-style-source! 'todos 'none #:kinds '(replace))
-  (define todo-field (make-engine-field 'todos #:init todos #:update (lambda (v tr s) (todos s))))
-  (register-engine-extension! 'markdown 'todos
-    (list todo-field (make-engine-provider 'todos (lambda (s) (state-field-ref s todo-field))))
-    #:priority 300)
-  ```
-
-  (This reads the whole note on every edit, which is fine for an example. A real extension reads again only what
-  an edit touched: `structure-last-report` and `structure-report-ranges` say where.)
 - **Quiet modules.** Module-level values are not printed (plain `#lang racket/base` would print them).
-- **Plain Racket works too.** `#lang racket/base` with `(require rackmac/api)` is loaded the same way;
-  `#lang rackmac` adds the conveniences above.
 
-Known limits: live-evaluated code (`Mod-Enter`) is not tracked as an extension, and the API restriction
-applies to `require` at load time, not to code that runs later.
+**What an extension may require.** Every module of `rackmac/` outside `rackmac/ext/` is public, except six that
+belong to the app: main, app, eval, smoke, no-front and builtin-extensions. Requiring one of those is refused with an
+error that names it, however the path is spelled.
+
+- Any other core module by its own path, such as `rackmac/pasteboard` or `rackmac/command`; the libraries
+  `rackmac-markdown`, `rackmac-text`, `rackmac-docx` and `rackmac-lens`; and Racket's own libraries.
+- You get the app's own instance of each module, never a second copy: a command you register through
+  `rackmac/command` is the command the app runs.
+- Your own folder's files are yours. Another extension's files are refused, except its `api.rkt` (next paragraph).
+- `rackmac/api` is the stable part, and its functions are under contracts: prefer it where it has what you need. The
+  rest of the core is public but not guarded the same way, and its names may change.
+- This is not a security sandbox. Extension code runs with the editor's full privileges, so only load extensions you
+  trust.
+- `eval-string` comes from `rackmac/api`. `reload-extensions!` and `extension-infos` (one read-only entry per loaded
+  extension: its name, path, metadata and counts) come from `rackmac/loader-info`.
+
+**Depending on another extension.** To use another extension's work, require its `api.rkt` and nothing else of its
+folder, for example `(require rackmac/ext/library/api)`. That extension must already be loaded: a built-in it depends
+on has a lower `load-order` priority than its dependents, and your files load after every built-in. If it is missing,
+failed or was left out, yours is not loaded either, and the Activity log says it "needs the extension". When an
+extension unloads or reloads, every extension that required its `api.rkt` unloads and reloads with it. If you only
+need to be told that something happened (a note opened, a view changed), use a core hook or registry instead: your
+extension then works with the other one left out. Matters, for instance, requires Markdown's and Library's
+`api.rkt`, so leaving Markdown out leaves Matters out.
+
+**Unloading removes what you added.** Everything an extension registers is recorded against it: commands, keys,
+menu items, toolbar and context items, hooks, Languages, panels, status segments, bars and tab notes, settings,
+colorers, view kinds and engine extensions, among others. Threads, ports and subprocesses it starts while loading
+belong to it too. When it unloads, all of it goes, and a built-in command it replaced is restored. A file that fails
+partway leaves nothing behind. If you add a new kind of registration in your own code, call `register-undo!`
+(`rackmac/owner`, also in `rackmac/services-api`) so it goes with the extension. **Reload Extensions** unloads your
+files and loads them again (a reload replaces, it does not duplicate); the built-ins stay loaded. **List Extensions**
+shows what each extension registered. Both are in Tools > Extensions and in the command palette (only the palette
+when the Text tools built-in is left out).
+
+**Launch points.** Nothing in an extension should start itself when its file loads. Add a function to a launch
+point, and the app runs it at the right moment of a real launch. Tests run no launch point.
+
+| Launch point | When it runs |
+|---|---|
+| `launch-enable` | The built-in extensions have loaded; the window is not made yet. |
+| `launch-before-extensions` | Before your `init.rkt` and `ext/` load, so your code wins. |
+| `launch-documents-opened` | The files named on the command line are open. Receives their paths. |
+
+```racket
+#lang rackmac
+(define ticks 0)
+(define (start-ticking!) (thread (lambda () (let loop () (sleep 60) (set! ticks (add1 ticks)) (loop)))))
+(add-hook! 'launch-enable start-ticking!)
+```
+
+Functions on a launch point run as their extension: hooks and threads they add go when it unloads. Within one point
+they run in load order, then in the order added. One that raises is logged and skipped, and the launch goes on. An
+extension loaded or reloaded after launch runs its functions for the points already passed, with the same arguments;
+a function meant only for the real launch returns early when `launch-finished?` (`rackmac/hook`) is true.
+
+**Leaving a built-in out.** Set `RACKMAC_BUILTINS` before starting Rackmac, for example
+`RACKMAC_BUILTINS=-find,-spelling racket main.rkt` on macOS and Linux, or
+`$env:RACKMAC_BUILTINS="-find,-spelling"; racket main.rkt` in Windows PowerShell.
+
+| Value | Result |
+|---|---|
+| unset or empty | Every built-in loads. |
+| `none` | No built-in loads. The core alone: you can open, type, undo and save a text file, with no menus or commands. |
+| `-find,-spelling` | Every built-in except those named. |
+
+A name is the built-in's folder or file name, such as `markdown`, `library` or `base`. An extension that needs a
+left-out one is left out too, and logged as left out, not as failed. This works in a checkout and in the macOS
+package, `Rackmac.app` (there is no Windows or Linux package yet).
+
+**When a load fails.** A built-in or one of your extensions that raises while loading is reported in the Activity
+log and skipped; the others load and the launch goes on. Crash recovery is part of the core, not an extension: on a
+launch where a built-in failed or was left out, a backup written in a Language that did not load is kept and not
+offered, so it comes back properly on the next full launch; a backup whose Language is gone for good comes back as
+plain text, its text intact.
+
+**Markdown's library.** `(require rackmac/ext/markdown/api)` (the Markdown extension's `api.rkt`) gives an extension
+the parsed note and what edits it: `parse-document`, every node of the tree (`heading?`, `link?`, `list-item-task`,
+`block-start`, ...), `style-runs`, the list and format edits (`toggle-list-edits`, `toggle-task-edits`,
+`toggle-emphasis-edits`, ...) with `apply-edits`, the tab's own parse (`current-md-document`), heading keywords,
+`link-target-at` and `resolve-link`, and `front-matter-field` and `front-matter-field-edit` for a field of a note's
+front matter (`rackmac/ext/matters.rkt` reads and sets `matter:` with them). Its functions are under contracts; the
+node readers are plain struct accessors, kept bare because a view calls them hundreds of thousands of times over a
+long note. `rackmac-markdown`, the parser library itself, can be required too; this module adds the app's side (the
+tab's parse, the edits' contracts). An extension that requires it is left out when Markdown is.
+
+**The text model.** `(require rackmac/text-api)` gives an extension what a view is built from: the immutable text
+(`text-length`, `text-ref-string`, `text-offset->line`, ...), change sets and `changes-map-pos`, selections,
+decorations (`decoration-mark`, `decoration-replace`, `decoration-widget`, `decoration-line`) and decoration sets,
+`state-field` and `decoration-provider`, and the transaction vocabulary (effects, annotations, `make-transaction`,
+`apply-transaction`, the undo tree's reads). A struct's constructors are under contracts and its readers bare, as in
+Markdown's `api.rkt`. `editor-state?`, `editor-state-length`, `transaction?` and `state-field?` come from
+`rackmac/api`.
+
+**The app's services.** `(require rackmac/services-api)` gives an extension what features share from the shell: the
+platform (`mac?`, `windows?`, `config-dir`), `report-error!` and `run-command/safe`, the mode readers (`mode-chain`,
+`find-mode`, `mode-for-path`, `mode-display-name`), file bytes (`decode-file`, `encode-text`, `safe-write-bytes!`),
+tab lookups (`find-buffer-by-path`, `visible-buffers`, `buffer-text`, `reload-buffer!`, ...), the preferences store
+(`store-ref`, `store-set!`) and the extension handles (`make-extension`, `unload-extension!`, `register-undo!`).
+Functions are under contracts; setters of the shell's globals are not exported.
+
+**Drawing inside a note** (text engine; `docs/VIEW-API-DESIGN.md`). A *decoration* is a range of the text with a
+spec, a list headed by a kind's name. A **replace kind** draws in place of its range (a checkbox drawn over `[ ]`); a
+**widget kind** draws a block below the row holding its position (a picture's preview). The text stays the text:
+Copy and Save see `[ ]`, not the drawing. A document's state carries the decorations: an **engine field**
+(`make-engine-field`, a value kept up to date on every edit) and an **engine provider** (`make-engine-provider`,
+the decorations read from the state), registered for a document kind with `register-engine-extension!`.
+`register-style-source!` tells the view what your provider never holds, so typing does not sweep it.
+A kind draws with `g` and the drawing words (`fill-rect!`, `fill-rounded-rect!`, `stroke-line!`,
+`stroke-rounded-rect!`, `draw-text!`, `make-path` and `fill-path!`, `call-with-clip`, `draw-image-scaled!`) in
+colors from `theme-token`, so it follows light and dark. **Draw only inside the box `(x y w h)` the view gives
+you**: the rule is not enforced, but nothing else is yours. `ctx` holds `'font`, `'resource-dir` (the note's
+folder), and while painting `'ink` and `'quiet`. A click on a replaced range calls `#:click` with the tab, the
+spec and the range. It returns edits `(list from to string)`, applied as one undo step. Command-click and the
+pointer over the text reach `add-view-command-click-handler!` and `add-view-hover-handler!`, also with the tab.
+All of it goes when the extension unloads, and every open note shows the change at once. A procedure that
+fails or is slow is named in the Activity log and skipped. A box over every "TODO" in a Markdown note:
+
+```racket
+#lang racket/base
+(require rackmac/api rackmac/text-api)
+(define (todos s)                       ; one replace decoration per "TODO"
+  (decoration-set (for/list ([m (regexp-match-positions* #rx"TODO" (text->string (editor-state-text s)))])
+                    (decoration-replace (car m) (cdr m) (list 'todo-box)))))
+(register-replace-kind! 'todo-box
+  #:width (lambda (spec font) 44)
+  #:draw (lambda (g spec x y w h ctx)
+           (fill-rounded-rect! g (theme-token 'warning) x (+ y 2) (- w 4) (- h 4) 4)
+           (draw-text! g "TODO" (+ x 6) (+ y 3) (hash-ref ctx 'font) (theme-token 'surface)))
+  #:click (lambda (tab spec from to) (list (list from to "DONE"))))
+(register-style-source! 'todos 'none #:kinds '(replace))
+(define todo-field (make-engine-field 'todos #:init todos #:update (lambda (v tr s) (todos s))))
+(register-engine-extension! 'markdown 'todos
+  (list todo-field (make-engine-provider 'todos (lambda (s) (state-field-ref s todo-field))))
+  #:priority 300)
+```
+
+(This reads the whole note on every edit, which is fine for an example. A real extension reads again only what
+an edit touched: `structure-last-report` and `structure-report-ranges` say where.)
+
+Known limits: live-evaluated code (`Mod-Enter`) is not tracked as an extension, and the rules on what may be required
+apply to `require` while an extension loads, not to code that runs later.
+
+### What changed, for an extension written before
+
+Rackmac's own features moved out of the core into extensions under `rackmac/ext/`. If you wrote an `init.rkt` or an
+`ext/` file before that, check these:
+
+- **Markdown's door moved.** `rackmac/markdown-api` is gone: require `rackmac/ext/markdown/api` instead.
+- **Code colouring is the Code languages extension's.** `register-code-colorer!`, `lexer-colorer`,
+  `whole-text-colorer` and `token-type-key` no longer come from `rackmac/api`: require
+  `rackmac/ext/code-languages/api` beside it (see "Coloring a code Language" above).
+- **The Library's index is the Library extension's.** `library-folders`, the `library-index-*` queries and
+  `new-note!` no longer come from `rackmac/api`: require `rackmac/ext/library/api`.
+- **The core is public.** Any module of `rackmac/` outside `rackmac/ext/` may be required, except the six private
+  ones; so may `rackmac-markdown` and `rackmac-text` directly. Before, only `rackmac/api`, `rackmac/text-api`,
+  `rackmac/services-api` and a few doors were allowed.
+- **New loader functions.** `reload-extensions!` and `extension-infos` come from `rackmac/loader-info`. The loader
+  module itself is private: use `eval-string` from `rackmac/api`.
+- **Folders.** Your `ext/` folder may hold folder extensions (a folder with `main.rkt`) beside single files.
+- **Reload Init File is now Reload Extensions.** Its old name is still one of its aliases in the palette.
+- **Markdown's editing rules follow the document.** A structure provider on a plain-text tab no longer gets
+  Markdown's list, format and delete behaviour; only a Markdown note does.
+- **Launch points.** A built-in no longer starts its timers and watchers when its file loads but from a launch
+  point; an extension that needs one running does the same (above).
 
 ## Architecture (for developers)
 
-Rackmac's core borrows a handful of proven editor ideas — implemented fresh in Racket, not
-inherited code:
+Rackmac is a small core and a set of extensions. The core is what every document needs whatever its format, and
+what must work with every extension left out: open a window, show a document, type, undo, save, back up, quit and
+load extensions. Every feature that knows one format, or that a person could switch off and still have an editor, is
+an extension in `rackmac/ext/`, loaded by the same loader as a person's own: Base (the menus' everyday commands, the
+shortcuts and toolbar files), Session and file changes, Library, Code languages, Markdown, Find, Spelling, Tables,
+Docling, Word, Comments, Text tools, Clipboard history, Templates, Export, Publishing, Matters and Tags.
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) has the rules and the checks that keep it that way.
+
+The core borrows a handful of proven editor ideas, implemented fresh in Racket, not inherited code:
 
 | Idea | Where |
 |---|---|
-| Everything is a command; menus, palette and keys all read one registry | `rackmac/command.rkt` |
+| Everything is a command; menus, palette and keys all read one registry | `rackmac/command.rkt`, `rackmac/menu-registry.rkt` |
 | Layered keymaps: minor mode → major mode → global; key chords | `rackmac/keymap.rkt`, `rackmac/input.rkt` |
-| Major/minor modes with inheritance, buffer-local variables, hooks | `rackmac/mode.rkt`, `rackmac/hook.rkt`, `rackmac/buffer.rkt` |
-| A live extension language, with ownership and unloading | `rackmac/eval.rkt`, `rackmac/api.rkt`, `rackmac/owner.rkt`, `rackmac/lang/` |
-| Self-documenting: describe key, describe command, a searchable shortcut cheat sheet | `rackmac/commands.rkt`, `rackmac/ui/palette.rkt` |
+| Languages (modes) with inheritance, per-document settings, hooks | `rackmac/mode.rkt`, `rackmac/hook.rkt`, `rackmac/buffer.rkt` |
+| A live extension language, with ownership and unloading | `rackmac/eval.rkt`, `rackmac/owner.rkt`, `rackmac/api.rkt`, `rackmac/lang/` |
+| Its own text engine: an immutable rope, change sets, an undo tree and decorations, drawn by its own view | `rackmac-text/`, `rackmac/text-engine/` |
+| Self-documenting: every command has a title, help and aliases; a searchable shortcut list | `rackmac/command.rkt`, `rackmac/ui/palette.rkt` |
 
-Storage, rendering, selection and undo come from Racket's `text%`. Several of these ideas —
-the command registry, layered keymaps, buffer-local state, a live extension language — trace
-back to Emacs, reimplemented here for a native desktop UI with office-style vocabulary and
-shortcuts throughout; nothing in the product names Emacs or uses its terms, and no Emacs
-compatibility preset is planned. 
+Several of these ideas (the command registry, layered keymaps, per-document state, a live extension language) trace
+back to Emacs, reimplemented here for a desktop UI with office-style vocabulary and shortcuts throughout; nothing in
+the product names Emacs or uses its terms, and no Emacs compatibility preset is planned.
 
 ## Shortcuts
 
@@ -390,10 +501,10 @@ and nothing more: titles and section headers, paragraphs with Docling's formatti
 lists with their stored markers, tables as a grid with merged cells, pictures from their embedded
 images, page headers and footers dimmed, comments in the Comments panel (read-only for now), a "Page n" line
 where the source page changes, and each block's Docling label in the left margin. Save, Save As
-and recovery write the JSON back byte for byte (`rackmac/docling/json.rkt` keeps key order and
+and recovery write the JSON back byte for byte (`rackmac/ext/docling/model/json.rkt` keeps key order and
 number spellings; every ground-truth file in Docling's own repository round-trips). The text of a
 paragraph can be edited in place: typing, deleting, pasting and undo change only that item's `text`
-and `orig` in the saved file (`rackmac/docling/sync.rkt`). Enter splits an item in two of the same label
+and `orig` in the saved file (`rackmac/ext/docling/model/sync.rkt`). Enter splits an item in two of the same label
 (the new one takes the first's children), Backspace at a paragraph's start joins it to the one before when
 both are the same kind of text, Paragraph Type (Paragraph menu: Title, Heading 1–6, Text, List Item, Code, Formula,
 Caption, Footnote, Checkbox) changes the label, ⌥↑ and ⌥↓ move a paragraph with what is under it, and Move
@@ -404,12 +515,34 @@ that follows the cursor and outlines the paragraph's box on the page it came fro
 Tables, pictures, comments and the joining spaces between runs are not editable yet. A schema newer than Rackmac reads opens read-only. Bold, Italic, Strikethrough, Underline, Superscript, Subscript and Insert Link apply to whole words (Docling joins
 runs with a space) as one undo step; Show JSON (⌥⌘U) shows the document's JSON, read-only; the Outline lists
 titles and section headers. A Paragraph menu and a toolbar group appear on Docling pages only. Show Block
-Labels and Show Page Headers and Footers are in the command palette. Code: `rackmac/docling/`,
-`rackmac/docling-*.rkt`, `rackmac/lang-docling.rkt`.
+Labels and Show Page Headers and Footers are in the command palette. Code: the Docling extension, `rackmac/ext/docling/`.
 
-Deferred (in DESIGN.md, not built): Rackorg (Org-compatible mode), multiple cursors, splits,
-a piece-tree text store and custom renderer, undo tree, tree-sitter, LSP, session restore,
-line-number gutter, and everything in the legal-workspace section (PDF/Word/Outlook integrations).
+Deferred (in DESIGN.md, not built): Rackorg (Org-compatible mode), multiple cursors (the text model holds several
+selections; no command makes them yet), tree-sitter, LSP, a line-number gutter, and everything in the
+legal-workspace section (PDF/Word/Outlook integrations).
+
+Startup: the owner's budget for loading the built-in extensions at launch is 50 ms. It is not met yet; the owner
+accepted the miss until the hardening work that follows the move to extensions.
+
+**Platforms.** Rackmac runs on macOS, Windows and Linux, and every built-in loads on all three. Packages: only the
+macOS one (`Rackmac.app`, `tools/build-mac-app.rkt`) is built; the Windows and Linux packages are not built yet, so
+on those two run Rackmac from a checkout (`racket main.rkt`). The automated tests gate on macOS; on Linux, CI
+runs them under a virtual display and reports without gating yet; there is no Windows job yet. These built-ins and core parts use a macOS service, each listed in
+`tests/platform-lint-test.rkt` with its fallback; this is what you get on the other two systems today:
+
+| What | On macOS | On Windows and Linux today |
+|---|---|---|
+| Word documents (`.docx`), Word built-in | shown and edited with their formatting | the tab says "Word documents can be shown on macOS only for now." |
+| Tables (`.csv`, `.tsv`, `.tab`), Tables built-in | shown as a grid | the tab says "Tables can be shown on macOS only for now." Pipe tables in a Markdown note work everywhere |
+| Spelling built-in | misspelled words are underlined (the system's checker) | no word is marked: there is no checker yet |
+| Pasting a spreadsheet range, Tables built-in (core pasteboard) | a copied range of cells becomes a Markdown table | the plain text is pasted |
+| Light or dark (core) | follows the system, and the window's own look changes with it | chosen from the system's panel colour at launch, or `RACKMAC_THEME` |
+| Toolbar (core) | buttons carry the system tooltip and accessibility label | the same buttons, without those two |
+| PDF export, Export built-in | paper size from the system's region | from `LC_PAPER`, `LC_ALL` or `LANG`, else the setting |
+| Reveal an export in Finder, Export built-in | Finder shows the exported file | nothing is revealed |
+| Move to Trash in the Library sidebar, Library built-in | the item goes to the Trash | Rackmac asks to delete it permanently instead |
+| Crash recovery (core) | a backup another running Rackmac still keeps is not offered | Linux as macOS; on Windows every backup is offered |
+| Scribble builds, Publishing built-in | a build worker's memory is limited | Linux as macOS; on Windows the limit is not checked |
 
 ## Third-party material
 

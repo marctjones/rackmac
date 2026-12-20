@@ -38,14 +38,137 @@ Rules for anyone (person or agent) changing this repository.
   per platform (`#:keys`, `#:keys/mac`, `#:keys/windows`). `#:when` for "does it apply right now".
 - Anything a user or an extension can register (commands, keys, hooks, modes, toolbar items, context items,
   status segments, settings) must call `register-undo!` (`rackmac/owner.rkt`) so it unloads with its extension.
-- Dialogs that ask the user something are parameters (see `confirm-save-changes`, `confirm-discard-changes`
-  in `rackmac/commands.rkt`) so tests can answer them.
+- Dialogs that ask the user something are parameters (see `confirm-save-changes` in `rackmac/saving.rkt` and
+  `confirm-discard-changes` in `rackmac/ext/base/commands.rkt`) so tests can answer them.
 - Painted widgets keep drawing in a pure function of their inputs so they can be tested on a `bitmap-dc%`.
 - No new dependencies beyond the standard Racket distribution without asking.
 
+## Architecture and extensions
+
+**The shape.** Every feature is an extension under `rackmac/ext/`, a folder with a `main.rkt` or a single `.rkt`
+file, loaded by the same loader a person's extensions use (`rackmac/eval.rkt`). What stays outside `ext/` is the core:
+what every document needs whatever its format, and what must work with every extension left out (open a window,
+show, type, undo, save, back up, quit, load extensions). The text engine, the shell, the window and its own-drawn
+controls, the document protocol, plain text, crash recovery (`rackmac/recovery.rkt`) and the loader are core.
+Anything that knows one format, or that a person could switch off and still have an editor, is an extension; a format
+parser is a library with an owner, and no core module requires it. The core's modules are listed, each with a reason,
+in `tools/extension-map.rkt`.
+
+**The rules.**
+
+1. **Public by default.** An extension may require any module of `rackmac/` outside `ext/`, and the sibling
+   libraries, except six: main, app, eval, smoke, no-front and builtin-extensions. `rackmac/eval.rkt` refuses them
+   and `tools/layers.rkt` lints them; the two lists are the same. No new `*-api.rkt` doors are written for the core.
+   Core code that needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`,
+   `eval-string`), since `eval.rkt` is private.
+2. **One instance.** The loader's resolver answers any core module or sibling library from the app's registry,
+   instantiating it there first when needed; an extension never holds a second copy. Inside `Rackmac.app` a
+   built-in's imports are declared from the app's embedded modules before it is attached.
+3. **The built-in list is found, not written.** `rackmac/builtin-extensions.rkt` reads `ext/*.rkt` and
+   `ext/*/main.rkt` when `eval.rkt` and `app.rkt` compile (a checkout also scans at run time), with each `load-order`
+   read from the source. Names carry no `.rkt`. Because the list is fixed at compile time, after a merge, rebase or
+   checkout that adds or removes an `ext/` folder or file run
+   `rm -f rackmac/compiled/eval_rkt.* rackmac/compiled/app_rkt.* tests/compiled/builtins_rkt.*` before `raco make`:
+   `raco make` does not see a new folder, and a stale list fails `tests/ext-loader-test.rkt` and drops built-ins from
+   the bundle. (In Windows PowerShell: `Remove-Item rackmac/compiled/eval_rkt.*, rackmac/compiled/app_rkt.*,
+   tests/compiled/builtins_rkt.*`.)
+4. **Extensions depend on extensions through `api.rkt` only.** The resolver refuses any other file of another
+   extension and records the requirer as a dependent. The depended-on one has the lower `load-order`; if it is not
+   loaded the require raises `exn:needs-extension`, and the loader logs the dependent as left out. Dependents unload
+   and reload with it. A function an `api.rkt` makes or re-exports is under `contract-out`; a registration function it
+   exports calls `register-undo!`.
+5. **Launch work runs on launch points** (`launch-enable`, `launch-before-extensions`, `launch-documents-opened`,
+   listed in `rackmac/hook-names.rkt`). Only `main` in `rackmac/app.rkt` runs them; nothing starts itself when its
+   file loads, and tests run no launch point. A late-loaded or reloaded extension runs its functions for the points
+   already passed; a launch-only function checks `launch-finished?`.
+6. **Tests: a static require, or the loader, never both in one file.** A test requires a built-in's modules by
+   path, or `tests/builtins.rkt` (every built-in's `main.rkt`), or loads built-ins through the loader
+   (`tests/with-builtin-extensions.rkt`, `load-builtin-extensions!`), never both: that would be two instances. A test
+   or tool that loads an extension and needs one of its own functions takes it with `extension-ref`.
+   `tests/migration-test.rkt` checks this by reading every file of `tests/` and `tools/` as s-expressions: a require
+   of `rackmac/ext/` or `tests/builtins.rkt` at any depth, together with a loader call, fails.
+7. **Every registration can be undone.** Whatever a person or an extension can register calls `register-undo!`
+   (`rackmac/owner.rkt`) so it unloads with its extension.
+
+Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
+the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
+`register-tab-note!` in `rackmac/frame.rkt`), note sources (`rackmac/note-source.rkt`), smoke checks
+(`rackmac/smoke-registry.rkt`) and table formats (`rackmac/table/formats.rkt`).
+
+**Load order.** Built-ins load by `load-order` priority, lowest first, then by name: Base 10; Session and file changes
+20; Library and Code languages 30; Markdown, Find, Spelling, Tables, Docling, Word, Comments, Text tools and Clipboard
+history 40; Templates, Export and Publishing 50; Matters and Tags the default, 100. A person's files come after every
+built-in. At launch, `main` (`rackmac/app.rkt`) loads the built-ins, runs `launch-enable`, makes the window, runs
+`launch-before-extensions`, loads the person's `init.rkt` and `ext/`, opens the files named on the command line, then
+runs `launch-documents-opened` (crash recovery's offer first, as core, then Session's restore, then Library's
+start-screen skip).
+
+**A missing Language.** Under `RACKMAC_TEST`, `new-buffer!` with a mode no Language registered raises, naming it:
+a test that opens a tab in a Language must load that Language's extension, or it would pass on a plain-text tab. The
+app keeps the fallback. Where a feature opens a tab in another extension's Language (crash recovery, a Comments
+review, the Scratch Pad), it asks `known-mode?` (`rackmac/editor.rkt`) and opens plain text when that Language is
+left out, on purpose: a backup is never lost because an extension is missing
+(`tests/recovery-missing-language-test.rkt`, `tests/fallback-modes-test.rkt`, `tests/new-buffer-unknown-mode-test.rkt`).
+
+**Moving a module into an extension.** `racket tools/move-feature.rkt [--priority N] <name> <file>[:<dest>] ...`
+(`<file>` relative to `rackmac/`, `<dest>` to `rackmac/ext/<name>/`, default the file's base name) does the `git mv`,
+rewrites every module path naming a moved file in `rackmac/`, `tests/`, `tools/` and `main.rkt`, deletes `app.rkt`'s
+requires, writes `main.rkt` with its `load-order` if there is none, deletes the stale compiled files above, and ends
+with an old-path check (exit 1 when code still names an old path). It is safe to run twice. A move was three commits:
+the cut by hand (break every require into the feature from the core, its launch calls onto launch points), the
+generated commit (the tool alone, so a restack drops and reruns it), and a hand commit (rule-6 fixes, the
+platform-lint entry, anything the tool lists). A module moves only when no module outside `ext/` still requires it.
+
+**The checks in `tests/migration-test.rkt`.** Each is a ratchet: it may only fall, and a change that lowers one
+lowers its number in the same commit.
+
+| # | Check | Value |
+|---|---|---|
+| F1 | Modules the map gives a feature that are still outside `ext/` | 0 |
+| F2 | Requires from a core module into a feature or into `ext/` | 0 |
+| F3 | `app.rkt`'s requires of features, and its direct launch calls | 0 and 0 |
+| F4 | The core alone (`RACKMAC_BUILTINS=none`) passes the app's smoke | passes |
+| F5 | The smoke passes with each built-in (and its dependents) left out | passes; exception list empty |
+| F6 | Each built-in loads, runs its launch functions, unloads to the registries' counts, loads again | passes; exception list empty |
+| F7 | An extension requires public core modules, its own folder and another's `api.rkt` only, and loads after it | 0 |
+| F8 | Every module outside `ext/` is named in `tools/extension-map.rkt`; the core's size | 127 modules and 20,914 lines (final at Closing, decisions §10) |
+| F9 | Requires from outside `ext/` into a format library or a format's module | 0 |
+| F10 | Places a core module names a feature's command, setting, Language or hook | a recorded list, each entry tied to a hardening item |
+| rule 6 | Tests and tools that require an `ext/` module statically and call the loader | 0 |
+
+The layer lint's ratchets (R2 layers, R4 prompting commands, R5 untimed extension time) still hold; R3 (bare exports)
+is suspended until hardening. F10 falls to zero in hardening, with the document-kind registry and the hook table.
+
+**Startup.** Loading the built-ins at launch has a 50 ms budget. It is not met yet; the owner accepted the miss until
+hardening.
+
+**The bundle.** Inside `Rackmac.app` modules are embedded: a built-in's declaration reaches the extensions' registry
+through `namespace-attach-module-declaration`. Never build a path to a sibling module at runtime; use
+`define-runtime-path`. `racket tools/build-mac-app.rkt --smoke` checks the bundle, F4 included. It is the macOS
+package; the Windows and Linux packages are not built yet.
+
 ## Tests
 
-- Run everything: `raco make rackmac/*.rkt rackmac/ui/*.rkt rackmac/lang/*.rkt rackmac/library/*.rkt rackmac/docling/*.rkt rackmac/table/*.rkt tests/*.rkt main.rkt && raco test tests`
+- Compile: `raco make -j 2 rackmac-text/*.rkt rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/*/*/*/*.rkt tools/*.rkt tests/*.rkt main.rkt`
+  (the deeper levels reach folders such as `rackmac/ext/library/ui/`). After a change that adds or removes an `ext/`
+  folder or file, delete the three stale built-in lists first (Architecture, rule 3).
+- **Green means an exit code.** One file: `raco test tests/<file>.rkt`, never `racket tests/<file>.rkt`, which prints a
+  failure and still exits 0. Several: `racket tools/sweep.rkt --log <folder> <files>`; everything:
+  `racket tools/sweep.rkt` (`--jobs N` runs N files side by side). The sweep's exit code counts: a file whose log
+  holds "send: no such method" is LOG, and LOG is a failure. In a pipe, take the test's own status (`set -o pipefail`), never a summary line or a grep.
+- **The sweep's serial list.** Timing tests, the load-sensitive ones (`command-context-test`, `code-engine-test`,
+  `status-bar-test`, `outline-engines-test`, `docling-structure-law-test`: they pass alone and fail or time out beside
+  other files), the Scribble pair and the system-clipboard users run alone after the parallel part, one run each, no
+  retry, and that run counts in the exit code (`serial-files` in `tools/sweep.rkt`).
+- **Never the real config folder.** A test that reads a setting requires `tests/isolated-home.rkt` right after
+  `no-front.rkt` (a throwaway `RACKMAC_HOME`, and `RACKMAC_TEST`), and the sweep sets `RACKMAC_TEST` for every file;
+  under `RACKMAC_TEST` or `RACKMAC_SMOKE`, `config-dir` raises when `RACKMAC_HOME` is unset. Set a fresh one for every
+  run you start by hand: `RACKMAC_HOME=$(mktemp -d) raco test tests/<file>.rkt` on macOS and Linux;
+  `$env:RACKMAC_HOME = (New-Item -ItemType Directory (Join-Path $env:TEMP (New-Guid))).FullName` first in Windows
+  PowerShell. A plain app run is not guarded: it uses `~/.config/rackmac` (macOS, Linux) or `%APPDATA%\rackmac`
+  (Windows).
+- **A test loads the Language it opens a tab in.** Under `RACKMAC_TEST`, `new-buffer!` with an unregistered mode raises
+  (Architecture, "A missing Language").
 - Docling documents: `tests/data/docling/` holds a few of Docling's own sample files (MIT, see the README
   there). `RACKMAC_DOCLING_CORPUS=<a docling checkout> raco test tests/docling-json-test.rkt` also
   round-trips every ground-truth JSON in Docling's repository. When Python and `docling-core` are installed,
@@ -76,7 +199,8 @@ Rules for anyone (person or agent) changing this repository.
   are installed side by side, as `raco pkg install` puts them. Nothing needs installing to work from the checkout: `racket
   main.rkt` puts the checkout on the collection path itself. CI tests the uninstalled checkout,
   then installs both packages and checks `racket -l rackmac/api`.
-- CI (`.github/workflows/test.yml`, macOS, Apple-silicon Racket 9.3 CS): `build` compiles once and caches
+- CI (`.github/workflows/test.yml`; the gating jobs run on macOS, Apple-silicon Racket 9.3 CS; a `linux` job
+  compiles and runs every test file under a virtual display and reports without gating yet; no Windows job yet): `build` compiles once and caches
   every `compiled/` directory under a key of the Racket version, architecture and a hash of all
   sources; `app-tests` runs `tests/**/*.rkt` in 4 shards (sorted files dealt round-robin, so new
   tests are picked up with no list to edit); `library-tests` runs the markdown, lens and docx
@@ -84,7 +208,8 @@ Rules for anyone (person or agent) changing this repository.
   `ci-ok` needs them all and is the one check to require in a branch ruleset. Each job re-runs
   `raco make`, so a stale cache is rebuilt, never trusted. A newer push to a ref cancels its older
   run. To reproduce a shard locally: `RACKMAC_NO_FRONT=1 raco test <files>`.
-- The Mac app (#286): `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (not
+- The Mac app (#286; macOS only, the Windows and Linux packages are not built yet):
+  `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (not
   committed) from package copies in a private `PLTADDONDIR` (`dist/build/addon`): `raco exe
   --gui` on a generated launcher that requires `(submod rackmac/app main)` (giving app.rkt
   itself by path clashes with `++lib rackmac/api`), then `raco distribute`, `iconutil` and
