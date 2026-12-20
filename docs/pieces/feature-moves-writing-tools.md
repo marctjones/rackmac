@@ -102,3 +102,68 @@ Plan as written before the cut:
   `(run-hook 'launch-enable)` cannot reach it. Rerun `ext-loader-test` after the cut to confirm.
 - Tests: `spell-test`, `text-engine-spell-test`, `platform-lint-test`, `ext-loader-test`, the lints. Live-check list:
   a misspelled word is underlined in the app (the handler is now the only thing that turns on the system checker).
+
+## 4. Spelling's Markdown mask cut — done, `e80d41b` on `main` (branch commit `543fcbb`; Writing tools 2, 2026-12-20)
+
+Spelling requires nothing of Markdown. The mask code (`skip-roles`, the style-runs blanking) left `spell-checker.rkt`
+for a new Markdown module, `md-spell-mask.rkt`, which Markdown's Language names as its `spell-mask` local
+(`lang-markdown-engine.rkt`, two added lines: the require and the local). `spell-engine.rkt` reads
+`(mode-local mode 'spell-mask #f)` on the GUI thread and no longer requires `md-doc.rkt` or `rackmac-markdown/`;
+`spell-checker.rkt`'s `markdown-lib.rkt` require is deleted, not repointed (lead fp3 and the coordinator, over the
+restart brief's repoint). The local: tab and text length in, `#f` or a mask out; the mask takes text and its start
+and gives the ranges to leave unchecked (a plain contract, so Markdown's move carries it unchanged).
+`md-spell-mask.rkt` is in Markdown's map row (one added line), so F1 rose by one until Markdown's move.
+
+## 5. `find` moved — `5946a40` (generated) + `255b7d3` (hand), on `main` `9fa4014`
+
+- **Command:** `racket tools/move-feature.rkt --priority 40 find find-highlight.rkt text-engine/find-marks.rkt ui/find-bar.rkt`
+  (exit 0; 3 files to `ext/find/`, 29 files rewritten, `app.rkt`'s line deleted, `main.rkt` written at priority 40).
+- **Hand commit:** `tools/keystroke-ab-worker.rkt` looks a moved module up at its old and new path (`tree-module`;
+  neither is an error) and prints the path it loaded; `command-prompt-lint-test`'s entry names `ext/find/find-bar.rkt`.
+- **Cut edges:** none left (Find's cut was empty: §2). No core module requires Find after `app.rkt`'s line went.
+- **Rule 6:** none. The four tests that name Find's files (bar-slot, context-menu, toolbar, text-engine-spell) use
+  `owner.rkt`'s `make-extension`, not the loader.
+- **Ratchets (measured):** F1 72 → 69, F3-requires 34 → 33, F8-lines 22115 → 22114. F5/F6 pass in `migration-test`.
+- **Tests:** 35 `raco test` runs, all exit 0 (Find's tests, every test the tool rewrote, the lints, `ext-loader`,
+  `status-bar`, `migration`).
+
+## 6. `spelling` moved — `5466fd5` (generated) + `2149290` (hand), on Find's
+
+- **Command:** `racket tools/move-feature.rkt --priority 40 spelling spell-checker.rkt spell-engine.rkt spell-mac.rkt spell.rkt text-engine/spell-marks.rkt text-engine/spell-worker.rkt`
+  (exit 0; 6 files to `ext/spelling/`, 11 files rewritten, `app.rkt`'s line deleted, `main.rkt` at priority 40).
+- **Hand commit:** `spell-mac.rkt` out of `ext/spelling/main.rkt` (`spell.rkt` lazy-requires it on macOS only; nothing
+  loads it statically, so Windows and Linux never load AppKit); `platform-lint-test` `:30`, `:99` and the A/B worker's
+  `spell-engine.rkt` entry by hand.
+- **The "spelling" smoke check** (`spell.rkt`, through `smoke-registry.rkt`; lead fp3's ruling). On macOS it fails
+  unless the system checker flags the made-up word "zqxva" and, once `launch-enable` has run, unless the system checker
+  is the current one. In `Rackmac.app` main runs `launch-enable` before the smoke, so this proves the lazy
+  `spell-mac.rkt` load end to end. "teh" is not used: this machine's NSSpellChecker flags neither "teh" nor "speling".
+  With no launch point (`tests/smoke-test.rkt`) the line says the checker was not made current instead of failing.
+  Elsewhere it passes and names the checker, or says "no checker: no word is marked". Probe of four states: no launch
+  ok, after `launch-enable` ok, launch passed with the checker reset FAIL, checker back ok.
+- **Open:** a spell checker for Windows and Linux. Today only macOS has one; elsewhere no word is marked.
+- **Launch:** `enable-spell-checking!` is on `launch-enable` (§3), so F6 runs it with the extension current.
+- **Ratchets (measured):** F1 69 → 63, F3-requires 33 → 32, F8-lines 22114 → 22113. F2 1, F8-modules 137, F9 23,
+  F10 42, rule-6 0 unchanged.
+- **Tests:** all `raco test` exit 0, including `smoke-test` (it failed on the first form of the check, which required a
+  current checker with no launch point), `smoke-registry`, `spell`, `text-engine-spell`, `platform-lint`,
+  `migration`, and every test the tool rewrote. `~/.config/rackmac` unchanged throughout.
+
+### Keystroke A/B after both moves (under the sweep lock, 2026-12-20)
+
+`tools/keystroke-ab.rkt --rounds 10`, A = `main` `9fa4014` (a detached tree), B = `2149290`. Each tree, run once
+alone, loaded the same two modules at its own path: A `rackmac/find-highlight.rkt`, `rackmac/spell-engine.rkt`;
+B `rackmac/ext/find/find-highlight.rkt`, `rackmac/ext/spelling/spell-engine.rkt`.
+
+| Mode | A (ms) | B (ms) | B − A | Spread used | Rounds B slower than both A's | Verdict |
+|---|---|---|---|---|---|---|
+| plain, run 1 | 1.627 | 1.693 | +0.066 | 0.033 | 6 of 10 | tool: slower |
+| plain, run 2 | 1.696 | 1.687 | −0.009 | 0.034 | 6 of 10 | no slower |
+| formatted | 4.525 | 4.574 | +0.049 | 0.091 | 3 of 10 | no slower |
+
+By the lead's rule (real only if B leads in 8 of 10 rounds and by more than 0.2 µs) neither mode shows a slowdown.
+Plain run 1's slow rounds were 4–7, while the load average rose; run 2, at a higher load, had B 9 µs faster.
+
+### For the live check
+- A misspelled word is underlined in `Rackmac.app` (Spelling's lazy load; the smoke's "spelling" line covers it).
+- Command-F opens the find bar below the document; matches are highlighted; Escape closes it.
