@@ -9,12 +9,12 @@
 ;; Settings. The paragraph commands (Paragraph Type, Move, layers, lists, Source Page) are in a "Paragraph"
 ;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
-(require racket/class racket/string racket/gui/base (only-in "hook.rkt" add-hook!)
-         "mode.rkt" "command.rkt" "toolbar.rkt" "docling/structure.rkt" "docling/model.rkt" "docling/check.rkt" "editor.rkt" "settings.rkt" "keymap.rkt" "annotations.rkt" "headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
-         (only-in "text-engine/structure.rkt" structure-heading)
-         (only-in "lang-plain-text.rkt" register-engine-language!)
-         (only-in "backup-restorers.rkt" register-backup-restorer!)
-         (only-in "inline-format.rkt"))     ; the core's Bold, Italic, Strikethrough, Insert Link, which run `inline-format`
+(require racket/class racket/string racket/gui/base (only-in "../../hook.rkt" add-hook!)
+         "../../mode.rkt" "../../command.rkt" "../../toolbar.rkt" "model/structure.rkt" "model/model.rkt" "model/check.rkt" "../../editor.rkt" "../../settings.rkt" "../../keymap.rkt" "../../annotations.rkt" "../../headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
+         (only-in "../../text-engine/structure.rkt" structure-heading)
+         (only-in "../../lang-plain-text.rkt" register-engine-language!)
+         (only-in "../../backup-restorers.rkt" register-backup-restorer!)
+         (only-in "../../inline-format.rkt"))     ; the core's Bold, Italic, Strikethrough, Insert Link, which run `inline-format`
 (provide docling-open-source-page docling-shown?)
 
 ;; Enter is bound by name, as the Markdown Language binds its list commands, ahead of the global

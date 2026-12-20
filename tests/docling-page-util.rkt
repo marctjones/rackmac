@@ -10,16 +10,16 @@
 ;;   (page-caret b)         the caret's position
 ;;   (style-at b pos)       how the character at pos is drawn, as an object that answers:
 ;;                          get-weight, get-style, get-size, get-underlined, get-foreground
-(require racket/class racket/draw "../rackmac/docling-edit.rkt"
+(require racket/class racket/draw "../rackmac/ext/docling/docling-edit.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rackmac-text/main.rkt"
-         (only-in "../rackmac/docling-document.rkt" page-clean-text)
+         (only-in "../rackmac/ext/docling/docling-document.rkt" page-clean-text)
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
          (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)
          (only-in "../rackmac/text-engine/mark-style.rkt" mark-style? mark-style-underline)
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font engine-document-of)
          (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/buffer-api.rkt" buffer-substring buffer-length buffer-selection-start))
-(provide (all-from-out "../rackmac/docling-edit.rkt") pg page-string page-chars page-caret style-at)
+(provide (all-from-out "../rackmac/ext/docling/docling-edit.rkt") pg page-string page-chars page-caret style-at)
 
 ;; the page's document, else the tab's engine document (Show JSON, or a file that did not parse)
 (define (pg b) (or (page-document b) (engine-document-of b)))

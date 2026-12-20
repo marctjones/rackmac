@@ -12,9 +12,9 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base
          "../rackmac-lens/main.rkt"
-         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "docling-page-util.rkt" "../rackmac/docling-view.rkt"
-         "../rackmac/docling/json.rkt" "../rackmac/docling/sync.rkt" "../rackmac/docling/structure.rkt"
+         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
+         "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/sync.rkt" "../rackmac/ext/docling/model/structure.rkt"
          "../rackmac/settings.rkt" "docling-gen.rkt" "docling-structure-model.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-structure-law~a" 'directory))

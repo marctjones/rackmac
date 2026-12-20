@@ -6,8 +6,8 @@
 ;; commands (Enter, Backspace, Move Up and Down, Paragraph Type). A random document that
 ;; docling-core already rejects unedited is the generator's fault and is skipped.
 (require rackunit racket/file racket/list racket/runtime-path
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
-         "../rackmac/docling/format.rkt" "../rackmac/docling/structure.rkt" "docling-gen.rkt" "docling-oracle.rkt")
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt"
+         "../rackmac/ext/docling/model/format.rkt" "../rackmac/ext/docling/model/structure.rkt" "docling-gen.rkt" "docling-oracle.rkt")
 
 (define-runtime-path fixtures "data/docling")
 (define (blocks-of d) (docling-blocks d #:furniture? #t #:invisible? #t))

@@ -3,8 +3,8 @@
 ;; and Export…. Saving a Docling table with merges as CSV lists exactly what is lost; Save As rebases and
 ;; Export does not; the slices the writer reports make the next save of untouched rows verbatim.
 (require rackunit racket/list racket/file racket/string racket/runtime-path
-         "../rackmac/docling/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
-         "../rackmac/table/delimited.rkt" "../rackmac/table/docling.rkt" "../rackmac/table/formats.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
+         "../rackmac/table/delimited.rkt" "../rackmac/ext/docling/model/table.rkt" "../rackmac/table/formats.rkt"
          "../rackmac/owner.rkt")
 
 (define-runtime-path fixtures "data/docling")

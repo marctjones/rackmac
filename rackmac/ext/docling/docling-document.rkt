@@ -5,9 +5,9 @@
 ;; is "\n" and a table's rows are lines. Paste puts text in as one paragraph's words (Enter splits
 ;; items; the guard refuses a line break typed or pasted into a paragraph).
 (require racket/class racket/string
-         "text-lib.rkt" "text-engine/document.rkt" "docling-page.rkt"
-         (only-in "text-engine/view.rkt" view-clipboard-writer view-clipboard-reader)
-         (only-in "hook.rkt" run-hook))
+         "../../text-lib.rkt" "../../text-engine/document.rkt" "docling-page.rkt"
+         (only-in "../../text-engine/view.rkt" view-clipboard-writer view-clipboard-reader)
+         (only-in "../../hook.rkt" run-hook))
 (provide docling-document% page-clean-text)
 
 ;; The words of [from, to) of state s, as Copy gives them.

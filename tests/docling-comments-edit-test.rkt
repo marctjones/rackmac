@@ -10,8 +10,8 @@
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/panels.rkt" "../rackmac/panel.rkt"
          "../rackmac/frame.rkt" "../rackmac/insert-date.rkt" "../rackmac/settings.rkt" "../rackmac/document.rkt"
-         "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt" "docling-page-util.rkt"
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
+         "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt"
          "docling-oracle.rkt")
 
 (setting-set! 'author-name "Pat Lee")

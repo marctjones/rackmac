@@ -29,8 +29,8 @@
 ;; Requiring this module registers the Docling format with table/formats.rkt's registry (Save As…, Export…,
 ;; reading a .docling.json as a table); loaded by an extension, its unload takes the format out again.
 (require racket/list racket/string
-         "model.rkt" "../docling/json.rkt"
-         (only-in "formats.rkt" capabilities table-format register-table-format!))
+         "../../../table/model.rkt" "json.rkt"
+         (only-in "../../../table/formats.rkt" capabilities table-format register-table-format!))
 (provide (struct-out dextra)
          docling-table-count docling-table-item docling-table-caption
          read-docling-table read-docling-item

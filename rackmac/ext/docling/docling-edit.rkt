@@ -25,10 +25,10 @@
 ;; Paragraphs are numbered from 0, as text%'s were: paragraph p is the state's line p + 1. The page's
 ;; text ends with a line break, so its last paragraph is the empty one after it, with no head.
 (require racket/class racket/list racket/string
-         "text-lib.rkt" "docling/model.rkt" "docling/structure.rkt" "docling/floats.rkt"
+         "../../text-lib.rkt" "model/model.rkt" "model/structure.rkt" "model/floats.rkt"
          "docling-page.rkt" "docling-kinds.rkt" "docling-document.rkt"
-         (only-in "text-engine/view.rkt" doc-dispatch! shared-doc-state)
-         (only-in "text-engine/document.rkt" engine-document-of))
+         (only-in "../../text-engine/view.rkt" doc-dispatch! shared-doc-state)
+         (only-in "../../text-engine/document.rkt" engine-document-of))
 (provide (struct-out hd) head-glyph marker-text
          paragraph-info paragraph-runs paragraph-has-head?
          editor-blocks editor-entries page-entries docling-shown-in?

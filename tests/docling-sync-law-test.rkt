@@ -11,8 +11,8 @@
 ;; The edits are the ones the editor's snips can express: a run's text, a formatting flag or a
 ;; link, a run split in two, two runs merged, a run added, a run dropped.
 (require rackunit racket/list racket/string
-         "../rackmac-lens/main.rkt" "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         "../rackmac/docling/sync.rkt" "docling-gen.rkt")
+         "../rackmac-lens/main.rkt" "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
+         "../rackmac/ext/docling/model/sync.rkt" "docling-gen.rkt")
 
 (define (blocks-of d) (docling-blocks d #:furniture? #t #:invisible? #t))
 (define (run-view r) (list (run-text r) (run-bold r) (run-italic r) (run-underline r) (run-strike r) (run-script r) (run-link r)))

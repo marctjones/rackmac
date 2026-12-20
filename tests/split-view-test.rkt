@@ -15,7 +15,7 @@
 (require rackunit racket/class racket/gui/base racket/file racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/md-view.rkt" "../rackmac/md-view-commands.rkt"
-         "../rackmac/lang-docling.rkt"
+         "../rackmac/ext/docling/lang-docling.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end insert-text
                   buffer-length buffer-substring)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"

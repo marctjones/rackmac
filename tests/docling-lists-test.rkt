@@ -5,10 +5,10 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
-         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "../rackmac/docling-view.rkt" "docling-page-util.rkt"
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt"
-         "../rackmac/docling/markers.rkt" "../rackmac/docling/structure.rkt")
+         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt"
+         "../rackmac/ext/docling/model/markers.rkt" "../rackmac/ext/docling/model/structure.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-lists~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

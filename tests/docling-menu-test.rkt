@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
-         "../rackmac/toolbar.rkt" "../rackmac/lang-docling.rkt"
+         "../rackmac/toolbar.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/app.rkt")   ; every feature module, so the other documents' menus are the real ones
 
 (define dir (make-temporary-file "rackmac-docling-menu~a" 'directory))

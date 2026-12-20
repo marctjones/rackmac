@@ -9,7 +9,7 @@
          "../rackmac/read-only-status.rkt" "../rackmac/status.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt"
          racket/runtime-path
-         (only-in "../rackmac/lang-docling.rkt")           ; a newer Docling schema opens read-only
+         (only-in "../rackmac/ext/docling/lang-docling.rkt")           ; a newer Docling schema opens read-only
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define (segment) (findf (lambda (s) (eq? (status-segment-name s) 'read-only)) (status-segments)))

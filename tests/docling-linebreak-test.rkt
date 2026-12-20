@@ -5,11 +5,11 @@
 ;; and the breaks can be added (Shift-Enter; Enter in a code block), deleted, split and joined across.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
+(require (only-in "../rackmac/ext/docling/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
          rackunit racket/file racket/class racket/list racket/string racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt" "../rackmac/command.rkt"
-         "docling-page-util.rkt" "../rackmac/docling-view.rkt" "../rackmac/md-format.rkt"
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt" "../rackmac/docling/sync.rkt")
+         "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
+         "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt" "../rackmac/md-format.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt")
 
 (define dir (make-temporary-file "rackmac-docling-breaks~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

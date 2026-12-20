@@ -9,12 +9,12 @@
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
 (require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
-         "../rackmac/recovery.rkt" "../rackmac/lang-docling.rkt" "../rackmac/docling-view.rkt"
+         "../rackmac/recovery.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-page-util.rkt" "../rackmac/command.rkt"
          (only-in "../rackmac/keymap.rkt" lookup-key) (only-in "../rackmac/input.rkt" event->key)
-         (only-in "../rackmac/docling-page.rkt" dl-join)
-         "../rackmac/docling/json.rkt" "../rackmac/docling/model.rkt"
-         (only-in "../rackmac/docling/sync.rkt" [tree-problems tree-problems*]))
+         (only-in "../rackmac/ext/docling/docling-page.rkt" dl-join)
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
+         (only-in "../rackmac/ext/docling/model/sync.rkt" [tree-problems tree-problems*]))
 
 (define dir (make-temporary-file "rackmac-docling-edit~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

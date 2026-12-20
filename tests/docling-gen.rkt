@@ -5,7 +5,7 @@
 ;; inline groups of formatted runs, lists whose items are plain or absorb an inline group, items
 ;; with provenance (floats written as lexemes) and an `orig` that is not always the `text`, and
 ;; text with non-ASCII characters. Written the way Python writes them (indent 2, \uXXXX).
-(require racket/list racket/string "../rackmac/docling/json.rkt")
+(require racket/list racket/string "../rackmac/ext/docling/model/json.rkt")
 (provide random-docling-string random-words)
 
 (define words '("the" "contract" "shall" "be" "governed" "by" "law" "party" "clause" "naïve" "café"

@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/string racket/runtime-path
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) "../rackmac/docx-view.rkt"
-         "../rackmac/lang-docx.rkt" "../rackmac/docx-review.rkt" "../rackmac/lang-docling.rkt"
+         "../rackmac/lang-docx.rkt" "../rackmac/docx-review.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/headings.rkt"
          "../rackmac/panels.rkt" "../rackmac/panel.rkt" (only-in "../rackmac/ui/panel-view.rkt" panel-list%)
          (only-in "../rackmac/docx-lib.rkt" open-docx [document-text docx-text]))

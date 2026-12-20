@@ -5,13 +5,13 @@
 ;; When docling-core is installed (tests/docling-oracle.rkt) every file written here is loaded by it too,
 ;; and the two open questions of §3.4 are probed against it; without it they are skipped, once, in words.
 (require rackunit racket/list racket/file racket/string racket/system racket/port racket/runtime-path
-         "../rackmac/docling/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
-         "../rackmac/table/docling.rkt" "docling-oracle.rkt"
+         "../rackmac/ext/docling/model/json.rkt" "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt"
+         "../rackmac/ext/docling/model/table.rkt" "docling-oracle.rkt"
          (only-in "../rackmac/table/formats.rkt" find-format table-format-name)
          "../rackmac/owner.rkt")
 
 (define-runtime-path fixtures "data/docling")
-(define-runtime-path docling-table-module "../rackmac/table/docling.rkt")
+(define-runtime-path docling-table-module "../rackmac/ext/docling/model/table.rkt")
 (define-runtime-path formats-module "../rackmac/table/formats.rkt")
 (define-runtime-path owner-module "../rackmac/owner.rkt")
 (define (fixture name) (file->string (build-path fixtures name)))
