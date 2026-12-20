@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/list racket/string racket/file racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/settings.rkt"
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/toolbar.rkt" "../rackmac/status.rkt"
-         "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/commands.rkt"
+         "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/word/docx-review.rkt" "../rackmac/ext/word/docx-format.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-body all-paragraphs para-id [document-text docx-text] projection-suggestions)
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)

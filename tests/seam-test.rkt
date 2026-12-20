@@ -17,7 +17,7 @@
          (only-in "../rackmac/ext/markdown/md-engine-folds.rkt" state-front-matter)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         "../rackmac/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
+         "../rackmac/ext/base/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
          "../rackmac/ext/tables/lang-table.rkt" "../rackmac/ext/word/lang-docx.rkt")   ; the model-owned tabs below
 
 (define-runtime-path core-dir "../rackmac")

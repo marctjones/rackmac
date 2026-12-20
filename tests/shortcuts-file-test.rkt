@@ -7,7 +7,7 @@
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
-         "../rackmac/shortcuts-file.rkt" "../rackmac/settings/grammar.rkt" "../rackmac/keymap/shape.rkt"
+         "../rackmac/ext/base/shortcuts-file.rkt" "../rackmac/settings/grammar.rkt" "../rackmac/keymap/shape.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt" "../rackmac/patch.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac-lens/main.rkt"
          (prefix-in api: "../rackmac/api.rkt")

@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/gui/base racket/path racket/list racket/date
          "../rackmac/ext/templates/templates.rkt" "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
-         "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/ext/templates/insert-date.rkt" "../rackmac/ext/markdown/md-view.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection-start)

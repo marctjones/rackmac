@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/path racket/list racket/gui/base racket/os
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/commands.rkt"
+         "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/command.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? insert-text replace-range! set-buffer-selection! buffer-selection-start
                   buffer-length buffer-substring))

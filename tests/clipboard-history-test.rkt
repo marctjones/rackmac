@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/gui/base
          "../rackmac/ext/clipboard-history/clipboard-history.rkt" "../rackmac/settings.rkt" "../rackmac/hook.rkt"
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection!))

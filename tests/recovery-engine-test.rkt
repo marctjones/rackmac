@@ -11,7 +11,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/settings.rkt"
-         "../rackmac/commands.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/hook.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! restore-session!)
          "../rackmac/text-engine/document.rkt"

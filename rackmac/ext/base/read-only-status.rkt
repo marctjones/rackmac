@@ -5,7 +5,7 @@
 ;; state), the reason itself as its hint on hover, and a click puts the reason in the message
 ;; area. open-file! no longer says it on opening as well (rackmac/editor.rkt), so a binary or
 ;; Docling file's reason is shown once, here.
-(require racket/class "status.rkt" "editor.rkt" "hook.rkt" "command.rkt")
+(require racket/class "../../status.rkt" "../../editor.rkt" "../../hook.rkt" "../../command.rkt")
 (provide current-read-only-reason)
 
 ;; The current document's reason, or #f (also #f with no document open: the start screen).

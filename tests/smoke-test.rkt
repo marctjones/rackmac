@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name)
-         "../rackmac/commands.rkt")
+         "../rackmac/ext/base/commands.rkt")
 ;; Markdown's Language registers the smoke's "markdown" check when the loader loads Markdown (below), as in the app
 
 (define-runtime-path root "..")

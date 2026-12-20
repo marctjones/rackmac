@@ -12,10 +12,10 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
          racket/runtime-path
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
-         "../rackmac/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/base/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
          "../rackmac/modes.rkt" "../rackmac/ext/markdown/md-view.rkt"           ; markdown-mode, for Save As .md
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! load-session restore-session!)

@@ -8,7 +8,7 @@
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")   ; second: Save writes a file, and settings must not be the person's
 (require rackunit racket/class racket/gui/base racket/file racket/list
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/input.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-tables.rkt"

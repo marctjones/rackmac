@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/draw racket/list racket/string
-         "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt")
+         "../rackmac/ui/icons.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt")
 
 (define (pixels bm)
   (define w (send bm get-width)) (define h (send bm get-height))

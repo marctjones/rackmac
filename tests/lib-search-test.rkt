@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/date
          "timing.rkt"
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/search.rkt" "../rackmac/ext/library/search-ui.rkt"
-         "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/keymap.rkt" "../rackmac/command.rkt" "../rackmac/ext/library/saved-searches.rkt")
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))

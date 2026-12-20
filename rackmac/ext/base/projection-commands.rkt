@@ -6,8 +6,8 @@
 ;; command). Routing Copy, Select All, Find and Save to it belongs in those commands, which are
 ;; in commands.rkt (Track 1, at rd-surface); this module gives them the pieces.
 (require racket/class racket/gui/base
-         "projection.rkt" "command.rkt" "editor.rkt" "context-menu.rkt"
-         (only-in "buffer-api.rkt" replace-range! set-buffer-selection!))
+         "../../projection.rkt" "../../command.rkt" "../../editor.rkt" "../../context-menu.rkt"
+         (only-in "../../buffer-api.rkt" replace-range! set-buffer-selection!))
 (provide focused-text-projection current-projection open-as-document!)
 
 ;; The focused control when it is a text projection, else #f.

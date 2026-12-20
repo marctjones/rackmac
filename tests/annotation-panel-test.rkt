@@ -12,7 +12,7 @@
          "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/annotations.rkt" "../rackmac/panels.rkt"
          "../rackmac/panel.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/mode.rkt" "../rackmac/projection.rkt"
-         "../rackmac/commands.rkt" "../rackmac/document.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/document.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! buffer-length buffer-substring
                   set-buffer-selection! buffer-selection-start buffer-selection-end))
 

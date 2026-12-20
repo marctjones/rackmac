@@ -12,7 +12,7 @@
          "../rackmac/buffer-api.rkt"
          (only-in "../rackmac/editor.rkt" current-document current-buffer set-current-buffer! kill-buffer!
                   open-file! buffer-modified?)
-         (only-in "../rackmac/commands.rkt")
+         (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
                   (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/command.rkt" run-command find-command command-enabled? command-checked?)

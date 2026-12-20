@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/commands.rkt" "../rackmac/ui/layout.rkt"
+         "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")

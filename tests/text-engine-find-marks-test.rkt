@@ -11,7 +11,7 @@
 (require rackunit racket/class racket/file racket/gui/base racket/list
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-selection buffer-substring buffer-length call-with-edit-group)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
-         (only-in "../rackmac/commands.rkt")
+         (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! main-find-bar)

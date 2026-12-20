@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/string
          "../rackmac/ext/export/office.rkt" "../rackmac/ext/export/pandoc.rkt" "../rackmac/command.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 

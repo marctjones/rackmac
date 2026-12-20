@@ -7,7 +7,7 @@
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/wiki.rkt" "../rackmac/ext/library/wiki-ui.rkt"
-         "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-links-open.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)

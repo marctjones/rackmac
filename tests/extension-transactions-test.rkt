@@ -8,7 +8,7 @@
          "../rackmac/api.rkt"
          (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/text-engine/document.rkt"

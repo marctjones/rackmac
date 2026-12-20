@@ -9,7 +9,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/settings.rkt"
+         "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt" "../rackmac/command.rkt"
          (only-in "../rackmac/ext/markdown/md-fold.rkt")
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)   ; the View menu's commands, which fold in the engine too

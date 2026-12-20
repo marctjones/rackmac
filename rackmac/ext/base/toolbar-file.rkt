@@ -13,12 +13,12 @@
 ;; (set-toolbar-layout!), so it never disturbs the buttons extensions add. app.rkt loads the file
 ;; at launch; saving its tab, or a change from Rackmac, loads it again.
 (require racket/class racket/file racket/list racket/string
-         "settings/grammar.rkt" "toolbar/shape.rkt" "toolbar.rkt" "command.rkt" "hook.rkt"
-         "platform.rkt" "editor.rkt" "text-first.rkt" "patch.rkt" "picker.rkt")
+         "../../settings/grammar.rkt" "../../toolbar/shape.rkt" "../../toolbar.rkt" "../../command.rkt" "../../hook.rkt"
+         "../../platform.rkt" "../../editor.rkt" "../../text-first.rkt" "../../patch.rkt" "../../picker.rkt")
 (provide toolbar-file-path toolbar-file-header load-toolbar-layout! parse-toolbar-layout
          toolbar-layout-set! toolbar-layout-forget!)
 
-(define (toolbar-file-path) (build-path (config-dir) "toolbar.rkt"))
+(define (toolbar-file-path) (build-path (config-dir) "../../toolbar.rkt"))
 
 (define toolbar-file-header
   (string-append toolbar-lang-line "\n"

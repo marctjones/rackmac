@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
-         "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/appearance.rkt"
+         "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
 
 ;; Isolated config dir, like settings-test.rkt/appearance-test.rkt: writes from setting-set!

@@ -13,7 +13,7 @@
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/runtime-path
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
+         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt"
          "../rackmac/ext/docling/lang-docling.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end insert-text

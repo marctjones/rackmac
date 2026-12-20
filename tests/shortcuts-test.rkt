@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list racket/string
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/platform.rkt" "../rackmac/cheatsheet.rkt"
          "../rackmac/app.rkt"   ; every feature module, so their shortcuts are checked and listed too
          "builtins.rkt"         ; and every built-in extension's, since the moved features left app.rkt

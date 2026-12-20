@@ -8,9 +8,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/hook.rkt"
-         "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
+         "../rackmac/status.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/ext/publishing/pollen-detect.rkt" "../rackmac/ext/publishing/scribble-build.rkt"
          "../rackmac/ext/publishing/lang-pollen.rkt" "../rackmac/ext/publishing/lang-scribble.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring

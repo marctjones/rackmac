@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
-         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt"
+         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/command.rkt" "../rackmac/document-kind.rkt" "../rackmac/ext/markdown/md-view.rkt"
          "../rackmac/ext/markdown/md-view-commands.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)

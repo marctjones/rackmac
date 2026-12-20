@@ -8,9 +8,9 @@
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/list racket/draw racket/file racket/string
          "../rackmac/ui/status-bar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/layout.rkt"
-         "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
+         "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length insert-text set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language

@@ -18,7 +18,7 @@
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file! kill-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame main-document-view))
 
 (define (key code #:cmd [cmd #f] #:shift [shift #f])

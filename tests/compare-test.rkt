@@ -4,7 +4,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string
          "../rackmac/ext/session-and-file-changes/compare.rkt" "../rackmac/editor.rkt" "../rackmac/ext/session-and-file-changes/external-change.rkt"
-         "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! text-engine-buffer? buffer-length buffer-substring))
 
 (test-case "line-diff marks lines only in yours, only on disk, and shared"

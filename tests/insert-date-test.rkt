@@ -4,7 +4,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/date "../rackmac/ext/templates/insert-date.rkt" "../rackmac/command.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/keymap.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/keymap.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))

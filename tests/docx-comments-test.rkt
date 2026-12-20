@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path racket/date
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/document.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-comments.rkt"
          "../rackmac-docx/tests/build.rkt")

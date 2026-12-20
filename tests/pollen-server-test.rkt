@@ -15,7 +15,7 @@
          racket/gui/base
          "../rackmac/ext/publishing/pollen-server.rkt" "../rackmac/ext/publishing/pollen-detect.rkt" "../rackmac/ext/publishing/lang-pollen.rkt"
          "../rackmac/ext/publishing/scribble-build.rkt" "../rackmac/ext/library/folders.rkt" "../rackmac/settings.rkt"
-         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/publishing/publish-settings.rkt")
 
 (define home (make-temporary-directory "rackmac-pollen-server-~a"))

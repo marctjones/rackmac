@@ -9,7 +9,7 @@
 (require rackunit racket/class racket/file
          "../rackmac/app.rkt" "builtins.rkt"     ; the core in the app's order, then the built-ins (Library) after it
          (only-in "../rackmac/command.rkt" find-command command-doc command-title)
-         (only-in "../rackmac/commands.rkt" builtin-command-names)
+         (only-in "../rackmac/ext/base/commands.rkt" builtin-command-names)
          (only-in "../rackmac/editor.rkt" open-file! set-current-buffer! kill-buffer!)
          "../rackmac/quick-open.rkt")
 

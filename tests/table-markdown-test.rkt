@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/list racket/gui/base
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/ext/markdown/md-tables.rkt"
          "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt" "../rackmac/table/markdown.rkt"
          (only-in "../rackmac/ext/markdown/md-table-model.rkt" sort-by-column insert-row-below delete-column insert-column-right

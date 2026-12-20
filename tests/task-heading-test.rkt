@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "ui-harness.rkt"
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-heading-state.rkt"
          (only-in "../rackmac-markdown/main.rkt" set-heading-keywords! heading-keywords)

@@ -7,7 +7,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string racket/path
-         "../rackmac/editor.rkt" "../rackmac/commands.rkt" "../rackmac/recovery.rkt" "../rackmac/mode.rkt"
+         "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/recovery.rkt" "../rackmac/mode.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-document.rkt" "../rackmac/hook.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-body docx-comments [insert-text core:insert-text] [add-comment core:add-comment] [document-text docx-text])
          "../rackmac-docx/tests/build.rkt")

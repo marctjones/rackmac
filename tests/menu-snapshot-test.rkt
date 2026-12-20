@@ -8,7 +8,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/string racket/file
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/command.rkt"
          "../rackmac/app.rkt"   ; every feature module, so their menu items are in the snapshot
          "builtins.rkt")        ; every built-in extension (Publishing, Export, Text tools, Tables, Comments…): no longer in app.rkt

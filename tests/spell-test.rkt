@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/lazy-require
          "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
-         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"

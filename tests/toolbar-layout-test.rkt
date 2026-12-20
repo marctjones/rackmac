@@ -6,10 +6,10 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/runtime-path
-         "../rackmac/toolbar-file.rkt" "../rackmac/toolbar.rkt" "../rackmac/settings/grammar.rkt"
+         "../rackmac/ext/base/toolbar-file.rkt" "../rackmac/toolbar.rkt" "../rackmac/settings/grammar.rkt"
          "../rackmac/toolbar/shape.rkt" "../rackmac/owner.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt"
-         "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt"
          "../rackmac/ext/markdown/md-toolbar.rkt" (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))

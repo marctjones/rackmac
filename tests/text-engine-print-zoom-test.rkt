@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/string racket/port racket/list racket/gui/base file/gunzip
          (only-in "../rackmac/editor.rkt" current-buffer set-current-buffer! kill-buffer! open-file! message)
-         (only-in "../rackmac/commands.rkt")
+         (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/document-view.rkt" buffer-document)

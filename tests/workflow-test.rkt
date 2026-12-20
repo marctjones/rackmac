@@ -18,8 +18,8 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/list racket/path
          "timing.rkt"
-         "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/status-defaults.rkt"
-         "../rackmac/context-defaults.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ext/base/status-defaults.rkt"
+         "../rackmac/ext/base/context-defaults.rkt"
          "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/library/recents.rkt" "../rackmac/ext/library/open-recent.rkt"

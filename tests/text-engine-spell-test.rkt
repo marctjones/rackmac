@@ -16,7 +16,7 @@
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac-markdown/tests/notes-gen.rkt"
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
-         (only-in "../rackmac/commands.rkt")
+         (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/command.rkt" find-command command-enabled? run-command)
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
@@ -24,7 +24,7 @@
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
          (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)
-         (only-in "../rackmac/context-defaults.rkt")
+         (only-in "../rackmac/ext/base/context-defaults.rkt")
          "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"

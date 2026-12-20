@@ -11,7 +11,7 @@
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/outline-structure.rkt" "../rackmac/ext/markdown/md-outline.rkt"
          "../rackmac-markdown/main.rkt"

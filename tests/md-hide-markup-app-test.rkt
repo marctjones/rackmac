@@ -8,7 +8,7 @@
 (require rackunit racket/class racket/file racket/gui/base
          (only-in "../rackmac/buffer-api.rkt" buffer-selection buffer-substring buffer-length set-buffer-selection!)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file!)
-         (only-in "../rackmac/commands.rkt")
+         (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! replace-current! main-find-bar)

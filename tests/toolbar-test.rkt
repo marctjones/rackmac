@@ -9,7 +9,7 @@
 (require "engine-test-language.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/file
          "../rackmac/toolbar.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
-         "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! insert-text))

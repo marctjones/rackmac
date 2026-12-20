@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
-         "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/mode.rkt"
+         "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/mode.rkt"
          "../rackmac/keymap.rkt" "../rackmac/editor.rkt" "../rackmac/picker.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/tools-menu.rkt"
          "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/export/pdf-export.rkt" "../rackmac/ext/spelling/spell.rkt"
@@ -25,10 +25,10 @@
 (define-runtime-path feature-preview "../rackmac/ext/publishing/scribble-preview.rkt") ; #420 (requires library/folders.rkt)
 (define-runtime-path feature-pollen "../rackmac/ext/publishing/lang-pollen.rkt")      ; #428
 (define-runtime-path feature-pollen-server "../rackmac/ext/publishing/pollen-server.rkt") ; #428 (requires scribble-preview.rkt)
-(define-runtime-path feature-status "../rackmac/status-defaults.rkt")    ; Tools > Word Count
+(define-runtime-path feature-status "../rackmac/ext/base/status-defaults.rkt")    ; Tools > Word Count
 (define-runtime-path feature-comments "../rackmac/ext/comments/annotation-panel.rkt")  ; Shared foundations item 6
 (define-runtime-path feature-table "../rackmac/ext/tables/lang-table.rkt")          ; the Table menu
-(define-runtime-path feature-projection "../rackmac/projection-commands.rkt") ; Open as Document
+(define-runtime-path feature-projection "../rackmac/ext/base/projection-commands.rkt") ; Open as Document
 
 (define golden-names
   '(about close-tab close-other-tabs close-tabs-to-right command-palette copy copy-tab-path

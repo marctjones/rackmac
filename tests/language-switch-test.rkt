@@ -8,7 +8,7 @@
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
          "../rackmac/modes.rkt" "../rackmac/ext/markdown/md-view.rkt"
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-request!

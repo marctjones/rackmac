@@ -16,8 +16,8 @@
 ;; The file's bindings are made under an extension of their own, so a reload undoes exactly them.
 ;; app.rkt loads the file before init.rkt; saving its tab, or save-shortcut!, loads it again.
 (require racket/class racket/file racket/list racket/string
-         "settings/grammar.rkt" "keymap/shape.rkt" "keymap.rkt" "mode.rkt" "owner.rkt" "hook.rkt"
-         "platform.rkt" "definition-site.rkt" "editor.rkt" "text-first.rkt" "show-definition.rkt" "patch.rkt")
+         "../../settings/grammar.rkt" "../../keymap/shape.rkt" "../../keymap.rkt" "../../mode.rkt" "../../owner.rkt" "../../hook.rkt"
+         "../../platform.rkt" "../../definition-site.rkt" "../../editor.rkt" "../../text-first.rkt" "../../show-definition.rkt" "../../patch.rkt")
 (provide shortcuts-file-path shortcuts-file-header load-shortcuts-file! shortcut-file-entries
          shortcut-code-site shortcut-locked-reason save-shortcut! remove-shortcut!
          parse-shortcuts)

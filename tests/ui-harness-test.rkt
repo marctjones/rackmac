@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/status-bar.rkt"
-         "../rackmac/ui/icons.rkt" "../rackmac/commands.rkt"
+         "../rackmac/ui/icons.rkt" "../rackmac/ext/base/commands.rkt"
          (only-in "../rackmac/editor.rkt" new-buffer! kill-buffer!)
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle?))

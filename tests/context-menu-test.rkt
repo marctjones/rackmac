@@ -7,8 +7,8 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/gui/base racket/list racket/file
-         "../rackmac/context-menu.rkt" "../rackmac/context-defaults.rkt" "../rackmac/owner.rkt"
-         "../rackmac/mode.rkt" "../rackmac/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt"
+         "../rackmac/context-menu.rkt" "../rackmac/ext/base/context-defaults.rkt" "../rackmac/owner.rkt"
+         "../rackmac/mode.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
          "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it

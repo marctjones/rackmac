@@ -4,7 +4,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/port racket/string racket/list racket/runtime-path
-         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/commands.rkt"
+         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/editor.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt"
          "../rackmac/owner.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name))
@@ -124,7 +124,7 @@
   (write-init! "#lang racket/base\n(require rackmac/smoke)\n")
   (check-regexp-match #rx"may not require smoke.rkt: it is private" (reload!))
   (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/commands rackmac/editor)\n(define-command (lt-public) (void))\n")
+  (write-init! "#lang rackmac\n(require rackmac/ext/base/commands rackmac/editor)\n(define-command (lt-public) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!) "rule 1: the rest of the core is public")
   (check-not-false (find-command 'lt-public)))
 

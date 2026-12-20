@@ -5,7 +5,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/file racket/runtime-path
          "../rackmac/app.rkt" "../rackmac/frame.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
-         "../rackmac/shortcuts-file.rkt" "../rackmac/toolbar-file.rkt" "../rackmac/toolbar.rkt"
+         "../rackmac/ext/base/shortcuts-file.rkt" "../rackmac/ext/base/toolbar-file.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/hook.rkt" (prefix-in api: "../rackmac/api.rkt"))
 
 (define-runtime-path root "..")

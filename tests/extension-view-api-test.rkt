@@ -17,7 +17,7 @@
          "../rackmac/api.rkt"
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          (only-in "../rackmac/eval.rkt" load-extension!)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)

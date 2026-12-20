@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-start buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base racket/list
-         "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/editor.rkt" "../rackmac/ui/palette.rkt")
 
 (define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))

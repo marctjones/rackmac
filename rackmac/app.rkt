@@ -2,7 +2,6 @@
 ;; Application startup.
 (require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before racket/gui loads
          racket/class racket/gui/base
-         "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt"
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
          "appearance.rkt"
          "recovery.rkt"
@@ -10,10 +9,6 @@
          ;; feature modules: one per line, so parallel work doesn't collide here
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
-         "projection-commands.rkt"       ; Open as Document, for the lists that are not documents
-         "read-only-status.rkt"          ; the status bar's Read-only indicator, with the reason
-         "shortcuts-file.rkt"            ; <config>/shortcuts.rkt, #lang rackmac/keymap
-         "toolbar-file.rkt"              ; <config>/toolbar.rkt, #lang rackmac/toolbar; Add to Toolbar…
          "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
          )
 (provide main launch-documents!)

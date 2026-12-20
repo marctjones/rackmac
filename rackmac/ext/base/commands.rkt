@@ -3,17 +3,17 @@
 ;; Bindings follow current desktop conventions, with per-platform layers where macOS
 ;; and Windows differ (#:keys/mac, #:keys/windows).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/path
-         "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "input.rkt"
-         "theme.rkt" "picker.rkt" "frame.rkt" "saving.rkt" "loader-info.rkt" "list-search.rkt" "quick-open.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
-         "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
-         "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
-         (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-language)
-         (only-in "buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
+         "../../command.rkt" "../../keymap.rkt" "../../mode.rkt" "../../hook.rkt" "../../editor.rkt" "../../input.rkt"
+         "../../theme.rkt" "../../picker.rkt" "../../frame.rkt" "../../saving.rkt" "../../loader-info.rkt" "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
+         "../../fileio.rkt" "../../ui/palette.rkt" "../../settings.rkt" "../../appearance.rkt"
+         "../../projection.rkt" "projection-commands.rkt" "../../ui/projection-copy.rkt" "../../document-view.rkt"
+         (only-in "../../document.rkt" document-supports?) (only-in "../../buffer.rkt" claimed-engine-language)
+         (only-in "../../buffer-api.rkt" call-with-edit-group replace-range! replace-selection! insert-text delete-selection!
                   move-caret! goto-line! set-buffer-text! buffer-word-wrap? set-buffer-word-wrap! buffer-line-text
                   buffer-selected-lines buffer-selection set-buffer-selection! buffer-length buffer-line-count
                   buffer-line-start buffer-line-end buffer-position->line buffer-substring text-engine-buffer?)
-         (only-in "paste-dispatch.rkt" convert-paste)
-         "definition-site.rkt" "show-definition.rkt" "document-kind.rkt" (only-in syntax/location quote-srcloc))
+         (only-in "../../paste-dispatch.rkt" convert-paste)
+         "../../definition-site.rkt" "../../show-definition.rkt" "../../document-kind.rkt" (only-in syntax/location quote-srcloc))
 (provide save-buffer! confirm-save-a-copy choose-save-path confirm-quit? palette-items palette-matches command-description
          confirm-discard-changes confirm-save-changes
          builtin-command-names)

@@ -12,7 +12,7 @@
          (except-in "../rackmac/api.rkt" buffer-document) 
          "marker-model.rkt"
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac/lang-plain-text.rkt"

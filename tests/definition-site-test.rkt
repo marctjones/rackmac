@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/list racket/string
-         "../rackmac/definition-site.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/definition-site.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/settings.rkt" "../rackmac/panel.rkt" "../rackmac/owner.rkt")
 
 ;; quote-srcloc records the source as a string; a registry may also hold a path.
@@ -15,7 +15,7 @@
 (test-case "built-in commands record where they were defined"
   (define loc (definition-site 'command 'save))
   (check-true (srcloc? loc))
-  (check-regexp-match #rx"rackmac/commands[.]rkt$" (file-of loc))
+  (check-regexp-match #rx"rackmac/ext/base/commands[.]rkt$" (file-of loc))
   (check-true (exact-positive-integer? (srcloc-line loc)))
   (for ([n (in-list builtin-command-names)]
         #:unless (regexp-match? #rx"^go-to-tab-" (symbol->string n)))   ; registered by a loop, not define-command

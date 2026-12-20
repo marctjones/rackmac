@@ -6,8 +6,8 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/appearance.rkt" "../rackmac/settings.rkt" "../rackmac/theme.rkt"
-         "../rackmac/hook.rkt" "../rackmac/frame.rkt" "../rackmac/commands.rkt" "../rackmac/command.rkt"
-         "../rackmac/toolbar-defaults.rkt")
+         "../rackmac/hook.rkt" "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/toolbar-defaults.rkt")
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-appearance~a" 'directory))))
 (define f (make-main-frame))                 ; hidden: show is never called

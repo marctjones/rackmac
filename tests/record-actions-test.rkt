@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base
-         "../rackmac/command.rkt" "../rackmac/commands.rkt" "../rackmac/editor.rkt"
+         "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/ext/text-tools/record-actions.rkt")
 

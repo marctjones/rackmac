@@ -5,9 +5,9 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/list
-         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/commands.rkt"
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt"
-         "../rackmac/status.rkt" "../rackmac/status-defaults.rkt"
+         "../rackmac/status.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/ext/publishing/lang-scribble.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans)   ; Scribble's engine child (E1)

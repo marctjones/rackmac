@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string
-         "../rackmac/read-only-status.rkt" "../rackmac/status.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/base/read-only-status.rkt" "../rackmac/status.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt"
          racket/runtime-path
          (only-in "../rackmac/ext/docling/lang-docling.rkt")           ; a newer Docling schema opens read-only

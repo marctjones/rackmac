@@ -10,7 +10,7 @@
 (require rackunit racket/class racket/gui/base racket/file racket/path racket/string
          "../rackmac/show-definition.rkt" "../rackmac/definition-site.rkt" "../rackmac/ui/definition-menu.rkt"
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
-         "../rackmac/commands.rkt" "../rackmac/toolbar-defaults.rkt" "../rackmac/status-defaults.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          (only-in "../rackmac/ui/status-bar.rkt" seg-view-name)
          "../rackmac/settings.rkt" (only-in "../rackmac/lang-plain-text.rkt")
@@ -23,7 +23,7 @@
 (define (selected b) (define-values (s e) (buffer-selection b)) (buffer-substring s e b))
 
 (test-case "labels: Rackmac's own files, the config folder, and a path from another machine"
-  (check-regexp-match #rx"^rackmac/commands[.]rkt, line [0-9]+$" (site-label (definition-site 'command 'save)))
+  (check-regexp-match #rx"^rackmac/ext/base/commands[.]rkt, line [0-9]+$" (site-label (definition-site 'command 'save)))
   (check-equal? (site-label (srcloc (build-path (config-dir) "init.rkt") 12 0 1 1)) "init.rkt, line 12")
   (check-equal? (site-label (srcloc "/build/agent/src/rackmac/ui/status-bar.rkt" 3 0 1 1)) "rackmac/ui/status-bar.rkt, line 3")
   (check-equal? (site-label (srcloc (build-path (config-dir) "ext" "deadlines.rkt") #f #f #f #f)) "ext/deadlines.rkt"))
@@ -32,7 +32,7 @@
   (define b (show-definition-of 'command 'save))
   (check-not-false b)
   (check-eq? (current-buffer) b)
-  (check-regexp-match #rx"rackmac/commands[.]rkt$" (path-of b))
+  (check-regexp-match #rx"rackmac/ext/base/commands[.]rkt$" (path-of b))
   (check-equal? (send b read-only-reason) "Part of Rackmac, shown read-only.")
   (check-regexp-match #rx"^[(]define-command [(]save[)]" (selected b)))
 

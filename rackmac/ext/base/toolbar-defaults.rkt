@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The default toolbar, registered through the same public API extensions use.
-(require "api.rkt" (only-in "toolbar.rkt" register-toolbar-group-scope!)
-         (only-in "document-kind.rkt" text-first-file?))
+(require "../../api.rkt" (only-in "../../toolbar.rkt" register-toolbar-group-scope!)
+         (only-in "../../document-kind.rkt" text-first-file?))
 
 ;; #276: the toolbar's "New" button makes a note (New Code File is Tools > New Code File…,
 ;; for the rare quick script -- see rackmac/library/new-note.rkt and rackmac/commands.rkt).

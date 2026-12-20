@@ -19,7 +19,7 @@
          (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/ext/text-tools/record-actions.rkt" last-recording replay-step!)
          (only-in "../rackmac/lang-plain-text.rkt")
-         "../rackmac/commands.rkt")
+         "../rackmac/ext/base/commands.rkt")
 
 ;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt).
 (define-runtime-path root "..")

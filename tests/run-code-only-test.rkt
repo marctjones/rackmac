@@ -10,7 +10,7 @@
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "engine-test-language.rkt")
 (require rackunit racket/class
-         "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt"
          "../rackmac/frame.rkt")
 

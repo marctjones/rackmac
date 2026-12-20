@@ -10,7 +10,7 @@
 (require rackunit racket/class racket/file racket/list racket/string racket/gui/base
          (except-in "../rackmac/api.rkt" add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!)   ; view.rkt's forms (view pos) below
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          (only-in "../rackmac/frame.rkt" make-main-frame)

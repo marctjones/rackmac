@@ -17,7 +17,7 @@
          (only-in racket/contract/combinator exn:fail:contract:blame?) ; a plain exn:fail:contract? would pass without the contracts
          (prefix-in raw: (only-in "../rackmac/ext/library/new-note.rkt" confirm-add-folder-first?)) ; behind the door
          (only-in "../rackmac/owner.rkt" unload-extension!)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          (only-in "../rackmac/command.rkt" command-checked?)
          (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
          (only-in "../rackmac/hook.rkt" error-reporter)

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The default status-bar segments: position, word/selection count, encoding, line ending,
 ;; Language and zoom. (A Markdown note's view segment is Markdown's own: md-view-commands.rkt.) Registered through the same registry extensions use (rackmac/status.rkt).
-(require racket/class "buffer-caret.rkt" racket/string "status.rkt" "editor.rkt" "mode.rkt" "hook.rkt" "theme.rkt" "fileio.rkt"
-         "command.rkt" "document-kind.rkt")       ; Tools > Word Count
+(require racket/class "../../buffer-caret.rkt" racket/string "../../status.rkt" "../../editor.rkt" "../../mode.rkt" "../../hook.rkt" "../../theme.rkt" "../../fileio.rkt"
+         "../../command.rkt" "../../document-kind.rkt")       ; Tools > Word Count
 (provide word-count word-count-scans reset-word-count-scans! word-count-text)   ; test instrumentation
 
 ;; ---- word count: cached per buffer, invalidated on edits ------------------

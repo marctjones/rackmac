@@ -13,7 +13,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt"
-         "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
          "../rackmac/settings.rkt" "../rackmac/recovery.rkt"
          "../rackmac/ext/library/folders.rkt"
          "../rackmac/ui/controls/main.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/ext/session-and-file-changes/ui/change-banner.rkt"

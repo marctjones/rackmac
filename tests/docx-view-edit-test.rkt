@@ -14,7 +14,7 @@
 (require rackunit racket/class racket/list racket/string racket/file racket/gui/base
          ffi/unsafe ffi/unsafe/objc
          "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
-         "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/status-defaults.rkt" word-count) "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt"
+         "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/ext/base/status-defaults.rkt" word-count) "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx projection-suggestions)
          "../rackmac-docx/tests/build.rkt")
 

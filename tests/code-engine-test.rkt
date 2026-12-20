@@ -14,7 +14,7 @@
          "../rackmac/api.rkt"   ; open-file!, the buffer functions, run-command, setting-ref
          (only-in "../rackmac/mode.rkt" mode-display-name mode-chain mode-name)
          (only-in "../rackmac/frame.rkt" make-main-frame)
-         "../rackmac/commands.rkt"
+         "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/code-languages/lang-code-engine.rkt"
          (only-in "../rackmac/ext/code-languages/highlight.rkt" racket-token-key)
          (only-in "../rackmac/buffer.rkt" claimed-engine-language large-file-threshold)
