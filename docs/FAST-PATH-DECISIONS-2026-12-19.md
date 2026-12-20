@@ -205,3 +205,9 @@ sessions and the charter for the code still to write. `docs/HANDOFF-2026-12-19-F
 | Generated moves | **Coordinator:** none until the Loader session's wide edits are on main |
 | F8 | **Coordinator:** the module target and the line target are set together, after the formats have left |
 | `table/markdown.rkt`, `table/delimited.rkt` | **Coordinator:** by the core rule they go to Markdown and Tables, each registering its format; done when F8's final numbers are set (not on the critical path) |
+| Restart sessions (2026-12-20) | One lead (lead 3) and six builders: Loader and checks, Markdown, Document kinds 3, Library 2, Writing tools 2 (Opus), Base 2 (Sonnet). Briefs are `restart-*-prompt.md` in the coordinator's notes folder, with a seven-line correction header and Fable's review fixes (`fable-restart-briefs-review.md`) |
+| Builder cap | **Owner:** five work at a time; Base 2 stays parked until the first slot frees (expected when Writing tools parks after Spelling) |
+| Machine load from other projects | **Owner:** nothing CPU-heavy (compiles, sweeps, app runs) while the excise project's performance benchmarks run; the coordinator asks excise's coordinator and relays the go to the lead |
+| Pushes | **Owner:** the coordinator pushes each verified merge to origin without asking; other pushes still need the owner's word |
+| The `repeat-test` A/B rule | **Coordinator:** if the newest tree leads in 8 of 10 paired rounds and by more than 0.2 µs, it is real and its cause is found before Closing; otherwise it is closed here with the numbers |
+| Cross-platform | **Owner:** Rackmac is fully cross-platform, not macOS first (`docs/PRODUCT.md`, commit `3b80982`); line 6 of the correction header |
