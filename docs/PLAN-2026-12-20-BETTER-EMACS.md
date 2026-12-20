@@ -112,6 +112,9 @@ that no design can replace. The claim "better than Emacs" is fair once principle
 
 ## 7. The order of work (proposal, the working order unless the owner changes it)
 
+The owner has approved one part of this order: hardening items 2, 8, 9 and 10 come before items 3 to 7 (developer-tools plan,
+decision 2, 2026-12-20). A1 and A2 put them there.
+
 The architecture comes first. Each stage ends with its checks green on all CI systems.
 
 | Stage | Work | Hardening items | Proves |
