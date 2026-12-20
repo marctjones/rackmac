@@ -6,7 +6,7 @@
 (require rackunit racket/file racket/class
          "../rackmac/library/recents.rkt" "../rackmac/library/watch.rkt" "../rackmac/library/index.rkt"
          "../rackmac/library/folders.rkt"                   ; defines the library-folders setting
-         "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt")
+         "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/owner.rkt")
 
 (define dir (make-temporary-directory "rackmac-lib-launch~a"))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
@@ -36,5 +36,23 @@
   (library-index-wait!)
   (check-true (library-index-ready?) "the index's first pass finished"))
 
-(disable-library-index!)
-(disable-library-watching!)
+(test-case "run as an extension's launch functions, unloading it stops tracking, the watchers and the index (4c)"
+  ;; As hook.rkt's run-launch-entry runs an extension's launch functions: with its extension current. Until Library's
+  ;; move its entries are the core's (a launch point runs each entry as its own extension, here #f), so the three
+  ;; enables are called directly. The index's worker must be stopped by an undo, not killed by the custodian (a killed
+  ;; worker can leave the database locked).
+  (disable-library-index!)
+  (disable-library-watching!)
+  (define e (make-extension "library-launch-test"))
+  (parameterize ([current-extension e])
+    (enable-recent-tracking!)
+    (enable-library-watching!)
+    (enable-library-index!))
+  (check-not-false (current-library-index) "enabled again under the extension")
+  (check-not-false (pair? (library-watched-folders)) "watching again under the extension")
+  (unload-extension! e)
+  (check-false (current-library-index) "unloading closed the index")
+  (check-equal? (library-watched-folders) '() "unloading stopped every watcher")
+  (define p (note "unloaded.md"))
+  (open-and-close! p)
+  (check-false (find-recent p) "unloading took recents tracking off"))

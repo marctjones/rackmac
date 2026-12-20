@@ -260,3 +260,24 @@ against its ratchet 140** (the two new core modules; F8-lines still passes, sinc
 - **Checks, `raco test` exit 0:** `lib-launch`, `migration` (F3-launch-calls 4), `session-launch`, `ext-loader`,
   `launch-extensions`, `launch-missing-folder`, `lib-start-screen`, `lib-index`, `lib-watch`. The full `launch-*`/`lib-*` sweep
   follows under the lock.
+
+## Library's cut, part 3: registry joins with owner undo (4c)
+
+Every registration and hook in `rackmac/library/`, by when it is made (undo records only while an extension is current,
+`owner.rkt:20-24`; until the move every one is the core's, so this commit changes nothing a person sees):
+
+| When | Joins | Undo after the move |
+|---|---|---|
+| Module load | `register-note-source!` (index), `register-note-view-memory!` (recents), `register-link-opener!` and `'text-changed` (wiki-ui), `register-submenu!` (open-recent), `'after-save` (new-note), `register-sidebar!`, `register-start-screen!` | Each registry's own `register-undo!` (checked: all six call it); `add-hook!` records its own |
+| Launch functions (`'launch-enable`, 4a) | recents' three hooks; the watchers' two hooks, threads and exit flush; the index's three hooks, worker and exit flush | Hooks: `add-hook!`'s own. **New:** enabling the watchers records `disable-library-watching!`, enabling the index records `disable-library-index!`. Undos run before the custodian is shut down, so the index's worker stops between files instead of being killed (which can leave the database locked) |
+| When the frame builds the window | The sidebar builder's 14 hooks and each section's refresh hooks (`sidebar.rkt`); the start screen builder's two hooks | **New:** the frame runs builders with no extension current, so these record nothing. Each module keeps them in a list (`add-panel-hook!`, `add-view-hook!`) and registers, at load, one undo that removes them. The built panel stays in the window until the frame's slots can drop it (hardening item 3) |
+
+- **No join from a command** was found (the shared rule: callers join only while loading or from a launch function).
+- **Test:** `tests/lib-launch-test.rkt`'s third case enables the three with an extension record current (as
+  `run-launch-entry` will after the move), unloads it, and checks that the index is closed, every watcher stopped and
+  recents no longer tracks. Fails (exit 1, "unloading closed the index") without the index's undo. A launch point
+  runs each entry as its own extension, so until the move the test calls the enables directly.
+- **Owed at the move (F6):** the sidebar's and start screen's hook undos can only be tested once Library is an extension
+  (unload Library with the window built; no hook left that calls into its panel or view).
+- **Checks, `raco test` exit 0:** `lib-launch`, `lib-sidebar`, `lib-start-screen`, `lib-index`, `lib-watch`,
+  `frame-slots`, `ext-loader`, `layer-lint`, `migration`, `launch-missing-folder`.

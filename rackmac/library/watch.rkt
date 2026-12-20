@@ -36,17 +36,17 @@
 ;; `library-watch-poll-interval` seconds instead, so it still converges and notices the folder
 ;; coming back.
 ;;
-;; Lifecycle. This is core plumbing tied to the `library-folders` setting, not something an
-;; extension registers, so it follows that setting instead of `register-undo!`: each watcher
+;; Lifecycle. This is plumbing tied to the `library-folders` setting: each watcher
 ;; runs in its own custodian (thread and evts alike); `sync-library-watches!` starts one per
 ;; folder and stops the watchers of folders no longer in the Library (Remove Folder…); stopping
 ;; asks the thread to finish, then shuts the custodian down, which kills the thread and closes
 ;; its descriptors whatever state it was in. A batch already queued for the GUI thread from a
 ;; stopped watcher is dropped. `enable-library-watching!` (app startup) follows the setting and
-;; window activation and stops everything at exit; `disable-library-watching!` undoes it.
+;; window activation and stops everything at exit; `disable-library-watching!` undoes it, and enabling records it as
+;; an undo, so unloading the Library (whose launch function enables it) stops every watcher.
 ;; The manager functions are called from the GUI thread only.
 (require racket/list racket/gui/base
-         "../hook.rkt" "folders.rkt")
+         "../hook.rkt" "folders.rkt" (only-in "../owner.rkt" register-undo!))
 (provide enable-library-watching! disable-library-watching!
          sync-library-watches! stop-all-library-watches! rescan-library-watches!
          library-watched-folders library-watcher-for
@@ -252,7 +252,8 @@
   (add-hook! 'window-activated on-window-activated)
   (unless exit-flush
     (set! exit-flush (plumber-add-flush! (current-plumber) (lambda (h) (stop-all-library-watches!)))))
-  (sync-library-watches!))
+  (sync-library-watches!)
+  (register-undo! 'library-watch disable-library-watching!))   ; a no-op unless an extension is current
 ;; A launch function (fast path rule 5), not a direct call in app.rkt: tests run no launch point, so no watcher starts.
 (add-hook! 'launch-enable enable-library-watching!)
 

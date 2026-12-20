@@ -97,14 +97,16 @@
 ;; on the read side are not detected: a query that fails answers empty. If even a fresh file cannot be made, the index lives in
 ;; memory for this session and the error goes to Activity.
 ;;
-;; Lifecycle mirrors watch.rkt: core plumbing tied to settings, not an extension, so no
-;; `register-undo!`. `enable-library-index!` (app startup) opens it, adds the hooks and starts
-;; the first pass; `disable-library-index!` (also run at exit) stops the worker and closes it.
+;; Lifecycle mirrors watch.rkt: tied to settings. `enable-library-index!` (a 'launch-enable function) opens it, adds the
+;; hooks and starts the first pass; `disable-library-index!` (also run at exit) stops the worker and closes it. Run as
+;; the Library's launch function, enabling records `disable-library-index!` as an undo, so unloading the Library stops
+;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
          db/base db/sqlite3
          "../hook.rkt" "../platform.rkt" "../fileio.rkt" "../md-heading-state.rkt"
          "folders.rkt" "watch.rkt" "index-facts.rkt"
-         (only-in "../note-source.rkt" register-note-source!))
+         (only-in "../note-source.rkt" register-note-source!)
+         (only-in "../owner.rkt" register-undo!))
 (provide (struct-out index-note) (struct-out index-heading) (struct-out index-link)
          (struct-out index-task) (struct-out index-date) (struct-out index-hit)
          library-index-note library-index-notes library-index-headings
@@ -760,7 +762,8 @@
     (set! worker (thread (lambda ()
                            (with-handlers ([exn:fail? report!]) (connect! idx report!))
                            (worker-loop idx))))
-    (send-job! (remember (reconcile-job)))))
+    (send-job! (remember (reconcile-job)))
+    (register-undo! 'library-index disable-library-index!)))   ; a no-op unless an extension is current
 
 (define (disable-library-index!)
   (remove-hook! 'library-file-changed on-file-changed)
