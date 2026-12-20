@@ -1,7 +1,7 @@
 #lang racket/base
 ;; How long the GUI thread waits while an engine tab's automatic backup is written
 ;; (docs/TEXT-ENGINE-DESIGN.md §8 Phase 3 item 4, whose write-up records the numbers; S5, large files,
-;; reuses it). No window: an engine tab opened headless, as rackmac/recovery-worker.rkt does.
+;; reuses it). No window: an engine tab opened headless, as tests/recovery-worker.rkt does.
 ;;
 ;;   racket tools/autosave-measure.rkt [MB] [RUNS]        (default 100 MB, 3 runs)
 ;;

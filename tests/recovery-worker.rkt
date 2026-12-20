@@ -3,29 +3,27 @@
 ;; app.rkt's make-main-frame -- just the editor model plus recovery.rkt's hooks. This is the
 ;; "headless core entry point" DEVELOPMENT.md asks for, so an automated agent never has to
 ;; launch the real GUI (even backgrounded) to prove a crash recovers unsaved text. Driven only
-;; from tests/crash-test.rkt, as a subprocess with RACKMAC_HOME already set in its environment:
+;; from tests/crash-test.rkt, as a subprocess with RACKMAC_HOME already set in its environment. A test driver, so it
+;; lives in tests/, not in the core (fast path decisions §7, §10):
 ;;
-;;   racket rackmac/recovery-worker.rkt edit <path> <text> <interval-seconds>
+;;   racket tests/recovery-worker.rkt edit <path> <text> <interval-seconds>
 ;;     Opens <path> (creating it if it doesn't exist yet), inserts <text>, waits for the
 ;;     autosave timer to write a snapshot, prints "autosaved <kind>" and blocks -- so the test can
 ;;     send SIGKILL to this very process mid-block, exactly like a real crash. <kind> is "engine"
 ;;     for a tab whose document is text in the engine, else "text".
-;;   racket rackmac/recovery-worker.rkt recover
+;;   racket tests/recovery-worker.rkt recover
 ;;     Restores every snapshot found under RACKMAC_HOME's recovery/ directory (as the real
 ;;     launch dialog would with every document checked) and prints each restored document's
 ;;     text, framed by markers that survive an embedded newline, after a line naming its kind.
 ;;
 ;; The engine's Language (lang-plain-text.rkt) is loaded, as app.rkt loads it, so a plain-text file
 ;; opens in the engine here too; text goes in and comes out through the document.
-(require "no-front.rkt")
-;; `void`d because a script run directly by `racket file.rkt` (unlike a required module)
-;; prints every non-void top-level result, and register-process-global returns one.
-(void (enable-no-front!))   ; belt and braces: this process must never take keyboard focus either
+(require "no-front.rkt")   ; first: this process must never take keyboard focus either
 
 (module+ main
-  (require racket/class racket/gui/base "editor.rkt" "recovery.rkt" "settings.rkt"
-           "lang-plain-text.rkt"
-           (only-in "buffer-caret.rkt" buffer-text text-model-document))
+  (require racket/class racket/gui/base "../rackmac/editor.rkt" "../rackmac/recovery.rkt" "../rackmac/settings.rkt"
+           "../rackmac/lang-plain-text.rkt"
+           (only-in "../rackmac/buffer-caret.rkt" buffer-text text-model-document))
   (define (kind b) (if (text-model-document b) "engine" "text"))
 
   (define (recover-all snaps) (for/list ([s snaps]) (cons (snapshot-id s) 'restore)))

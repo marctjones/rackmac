@@ -118,7 +118,6 @@
     "platform.rkt"
     "projection.rkt"
     "quick-open.rkt"
-    "recovery-worker.rkt"
     "recovery.rkt"
     "search.rkt"
     "services-api.rkt"

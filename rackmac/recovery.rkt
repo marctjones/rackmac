@@ -81,7 +81,7 @@
 ;; id does not keep it alive), so repeated autosaves overwrite one file instead of piling up.
 (define ids (make-weak-hasheq))
 ;; A document has an id only once a snapshot of it has actually been written, so the id is
-;; also the proof that a backup exists on disk (recovery-worker.rkt waits on it).
+;; also the proof that a backup exists on disk (tests/recovery-worker.rkt waits on it).
 (define (buffer-recovery-id b) (hash-ref ids b #f))
 
 ;; Snapshots hold whatever the user typed, so the store is private to them: the folder is 0700
