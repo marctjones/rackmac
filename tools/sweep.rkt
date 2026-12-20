@@ -6,9 +6,11 @@
 ;;                          [--affected] [--list] [FILE ...]
 ;;
 ;; --jobs N     run N files side by side (default 1: serial, as before). The files on `serial-files`
-;;              below (timing tests, the Scribble pair, pasteboard users) run alone, one at a time,
-;;              after the parallel part. Output lines and the tally are the same as a serial run's;
-;;              only their order differs (a line prints when its file finishes).
+;;              below (timing tests, load-sensitive tests, the Scribble pair, pasteboard users) run
+;;              alone, one at a time, after the parallel part: one run each, no retry, and that run's
+;;              result counts in the exit code like any other (decisions §11). Output lines and the
+;;              tally are the same as a serial run's; only their order differs (a line prints when its
+;;              file finishes).
 ;; --times FILE write each file's wall time, slowest first, then the total of the file times.
 ;; --affected   the FILEs are source files that changed: run only the tests whose compiled
 ;;              dependency closure (compiled/*_rkt.dep) includes one of them, or is one of them.
@@ -18,6 +20,10 @@
 ;; longer drive text%). Files run one at a time, so the two Scribble files never overlap (their worker
 ;; check scans the whole machine). Each file's output goes to DIR/<name>.log; a summary line per file
 ;; and a final tally are printed. Compile first: this tool does not run `raco make`.
+;;
+;; Every file runs with RACKMAC_TEST=1 (and RACKMAC_NO_FRONT=1). platform.rkt's config-dir then raises
+;; when RACKMAC_HOME is unset, so a test that forgot tests/isolated-home.rkt fails instead of reading
+;; or writing the person's real config folder.
 ;;
 ;; The log gate: a file whose exit status is 0 still fails when its log holds Racket's
 ;; "send: no such method" error. Hooks (hook.rkt's run-hook) and the event loop print an exception
@@ -51,6 +57,12 @@
     ("pandoc-test.rkt"             . "time budget (a subprocess)")
     ("pdf-export-test.rkt"         . "time budget (a subprocess)")
     ("recovery-test.rkt"           . "time budget")
+    ;; load-sensitive: they passed alone and failed or timed out beside other files (restart plan 2.1)
+    ("command-context-test.rkt"    . "load-sensitive: a 1 µs budget for the command context")
+    ("code-engine-test.rkt"        . "load-sensitive: timing on a 5 MB file")
+    ("status-bar-test.rkt"         . "load-sensitive: times out at 240 s under load")
+    ("outline-engines-test.rkt"    . "load-sensitive: times out at 240 s under load")
+    ("docling-structure-law-test.rkt" . "load-sensitive: times out at 240 s under load")
     ;; the Scribble pair: the worker check scans the whole machine's processes (/bin/ps)
     ("scribble-build-test.rkt"     . "scans every process for build workers")
     ("scribble-preview-test.rkt"   . "scans every process for build workers")
@@ -97,6 +109,7 @@
   (define log (build-path (log-dir) (string-append name ".log")))
   (define env (environment-variables-copy (current-environment-variables)))
   (environment-variables-set! env #"RACKMAC_NO_FRONT" #"1")
+  (environment-variables-set! env #"RACKMAC_TEST" #"1")   ; config-dir refuses the real home without RACKMAC_HOME
   (define raco (find-executable-path "raco"))
   (define start (current-inexact-milliseconds))
   (define-values (proc out in err)
