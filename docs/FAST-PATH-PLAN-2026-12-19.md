@@ -264,7 +264,10 @@ launch work on its launch point (rule 5), its `main.rkt`, its `load-order`, and 
   count), the remaining single slots, `commands.rkt` split by theme, loading Word, Docling and Publishing on first
   use if launch needs it, then CURSORS and MULTI-REPARSE. Item 11 (decisions §11, 2026-12-20): feature bindings and
   checks the core still holds move to their owners (Markdown registers its keys; each owner's smoke-registry check
-  replaces `smoke.rkt`'s named ones).
+  replaces `smoke.rkt`'s named ones). Item 12 (decisions §11, 2026-12-20): Windows and Linux CI jobs that build, run
+  the sweep and the bundle smoke, gating merges like macOS; then the four macOS-only gaps (the .docx view on
+  NSTextView, Pages via osascript, the rich pasteboard, Keychain) each get a cross-platform path or a recorded
+  per-system fallback.
 
 ## 7. Risks, and the owner's two decisions
 

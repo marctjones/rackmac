@@ -18,7 +18,8 @@ Rules for anyone (person or agent) changing this repository.
   three. A call that exists on one system only lives in a module `tests/platform-lint-test.rkt` lists, behind one
   interface with an implementation or a working fallback on the other two. Prefer drawing with `racket/draw` to a
   native view. An issue that breaks one system is a bug, not later work (label `platform:windows` / `platform:linux`
-  only to sort, never to defer).
+  only to sort, never to defer). Today Rackmac is built and tested on macOS; Linux has a non-gating CI run and
+  Windows is untested, until hardening item 12 (decisions §11).
 - **Pre-release.** Versions are v0.x. Do not create, plan or mention a v1.0.
 
 ## Workflow

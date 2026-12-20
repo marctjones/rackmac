@@ -2,8 +2,8 @@
 
 [![test](https://github.com/marctjones/rackmac/actions/workflows/test.yml/badge.svg)](https://github.com/marctjones/rackmac/actions/workflows/test.yml)
 
-A modern, programmable editor and platform for office-worker apps, fully cross-platform (macOS,
-Windows and Linux as equal targets), that you can program in Racket. Native shortcuts (Cmd on macOS, Ctrl on Windows and Linux), a command
+A modern, programmable editor and platform for office-worker apps that you can program in Racket. macOS,
+Windows and Linux are equal targets; today Rackmac is built and tested on macOS only (see Platforms). Native shortcuts (Cmd on macOS, Ctrl on Windows and Linux), a command
 palette, tabs, and a live, redefinable core: extend or reshape the app with ordinary Racket
 code, no plugin API to learn beyond `#lang rackmac`. See [DESIGN.md](DESIGN.md) for the full
 design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
@@ -524,13 +524,13 @@ legal-workspace section (PDF/Word/Outlook integrations).
 Startup: the owner's budget for loading the built-in extensions at launch is 50 ms. It is not met yet; the owner
 accepted the miss until the hardening work that follows the move to extensions.
 
-**Platforms.** Rackmac is written for macOS, Windows and Linux as equal targets. Today it is tested on macOS; on
-Linux, CI runs the tests under a virtual display and reports without gating; nothing runs it on Windows yet, so the
-Linux CI run is the only evidence beyond macOS. The code switches no built-in off by system; the table below says what
-the ones that use a macOS service do elsewhere, as read from the code and its tests, not as seen on those systems.
+**Platforms.** The goal: macOS, Windows and Linux are equal targets. The fact: today Rackmac is built and tested
+on macOS. Linux has a non-gating CI run (the tests under a virtual display; it reports and does not block a merge).
+Windows is untested. Hardening item 12 adds gating Windows and Linux jobs. The code switches no built-in off by
+system; the table below says what the ones that use a macOS service do elsewhere, as read from the code and its tests, not as seen on those systems.
 Packages: only the macOS one (`Rackmac.app`, `tools/build-mac-app.rkt`) is built; the Windows and Linux packages are
 not built yet, so on those two run Rackmac from a checkout (`racket main.rkt`). Each module that uses a macOS service
-is listed in `tests/platform-lint-test.rkt` with its fallback; opening a link works on all three and is not listed:
+is listed in `tests/platform-lint-test.rkt` with its fallback; opening a link has a path on all three in the code and is not listed:
 
 | What | On macOS | On Windows and Linux today |
 |---|---|---|
