@@ -168,33 +168,36 @@ Plain run 1's slow rounds were 4–7, while the load average rose; run 2, at a h
 - A misspelled word is underlined in `Rackmac.app` (Spelling's lazy load; the smoke's "spelling" line covers it).
 - Command-F opens the find bar below the document; matches are highlighted; Escape closes it.
 
-## 7. Code languages — cut `3e6eb35`, moved `8713247` (generated) + `c49f621` (hand), for train f, on `main` `9fa4014`
+## 7. Code languages — cut `3fdd323`, moved `7dfd659` (generated) + `1b41957` (hand), for train f, on `main` `fd4bebd`
 
-**Cut (`3e6eb35`).**
+First made on `9fa4014` (`3e6eb35`, `8713247`, `c49f621`). It was rebased onto train e's `main`, and the generated move was run again with the same command and gave the same output.
+
+**Cut (`3fdd323`).**
 - The door is `rackmac/code-languages-api.rkt`. It re-exports `register-code-colorer!`, `lexer-colorer`, `whole-text-colorer` and `token-type-key` with the contracts `rackmac/api` gave them.
 - It sits outside `code/` because the layer lint refuses a `code/` (formats) module that requires `lang-code-engine.rkt` (features).
-- `rackmac/api.rkt` dropped the colorer, which closes F2's last edge (1 → 0).
+- `rackmac/api.rkt` dropped the colorer, which closes F2's last edge (1 → 0). On `fd4bebd`, F8-lines went 22073 → 22046 (−27).
 - `racket-mode`'s `define-mode` moved from `modes.rkt` to `lang-code-engine.rkt`. F10 went 42 → 41 after `modes.rkt` stopped naming prog-mode.
-- Publishing's two Languages require the door. F1 went +1 for the door; the lead said yes, and it falls in the move.
+- Publishing's two Languages require the door. F1 went 30 → 31 for the door; the lead said yes, and it falls in the move.
 
 **Move.**
 - The command: `racket tools/move-feature.rkt --priority 30 code-languages code/colorers.rkt code/colors.rkt code/worker.rkt highlight.rkt lang-code-engine.rkt code-languages-api.rkt:api.rkt`. The door becomes `rackmac/ext/code-languages/api`.
 
 **The hand commit.**
-- **F6:** a built-in that requires another built-in's `api.rkt` has its owners loaded first and unloaded after its turn. `owners-of` is F7's scan, made into a helper. Publishing → Code languages is the first such pair; without this, "publishing loads alone" was refused.
+- **F6:** Publishing → Code languages is the first dependency between two built-ins. It passes under Library's `owners-of` (train e), unchanged. The F6 change in this commit's first version was dropped at the rebase.
 - **Rule 6:** `lang-test` and `settings-provenance-test` lost their static require of the engine, since `load-init!` loads it.
 - **The split:** `code-engine-test`'s four extension cases (#584) are now `tests/code-language-extensions-test.rkt`. That file uses the loader only and reads the colors through `extension-ref`, and `ext/code-languages/main.rkt` provides those readers. An extension gets the door from the loaded instance, so the static instance never saw its colorer.
 - **Docs:** README's "Coloring a code Language" now says to require `rackmac/ext/code-languages/api` beside `rackmac/api`. Its public-API list names a built-in's `api.rkt`, and the docs example requires the door. Of the other `docs/` mentions, `PLAN-2026-12-13` rows and `FEATURE-INVENTORY` are dated records and were left alone.
 - **Ratchets,** from a real run after a whole-tree make:
-  - F1 64 → 58 (the five modules and the door)
-  - F3-requires 32 → 31 (`app.rkt`'s `lang-code-engine.rkt`)
-  - F8-lines 22086 → 22085 (that require's line)
+  - F1 31 → 25 (the five modules and the door)
+  - F3-requires 19 → 18 (`app.rkt`'s `lang-code-engine.rkt`)
+  - F8-lines 22046 → 22045 (that require's line)
+  - rule-6 is 0, now counting `tools/` too
 
-**Tests.** `raco test`, every test that names a Code languages module (36), all exit 0, plus layer-lint, api-contract-lint, ext-loader, smoke, lang and settings-provenance, all 0. The home listing was unchanged.
+**Tests,** on `fd4bebd`. `raco test` exits 0 for all 73: every test that names a Code languages module, Spelling or the loader (`eval.rkt`, `with-builtin-extensions`), and the layer, API-contract, platform and command-prompt lints, smoke, ext-loader, menu-kinds and vocab. The home listing was unchanged.
 
 **Known false positive (fix at Closing).** Rule 6's scan in `migration-test` reads `(require ...)` forms as text, so it also matches string literals. A test that writes an extension requiring the door is counted as a static require. `code-language-extensions-test` builds the door name as a separate string to get past it; the lead accepts this for now.
 
-**At the rebase onto train e.** Library's hand commit makes the same F6 change (owners first, through a shared `owners-of`) and adds an assertion: after the target unloads, its owners stay loaded with their command counts unchanged. Train e's version wins. This branch's F6 and `owners-of` edit is dropped, and Publishing → Code languages is checked under Library's version.
+**At the rebase onto train e (done).** Library's F6 and `owners-of` are kept. Its assertion holds for Publishing: after the target unloads, its owners stay loaded with their command counts unchanged.
 
 **For the release notes.** A person's extension that colored a code Language through `rackmac/api` must now also require `rackmac/ext/code-languages/api`.
 
