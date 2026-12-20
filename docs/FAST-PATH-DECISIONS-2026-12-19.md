@@ -282,5 +282,8 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
 - **Item 8, done.** `tests/unload-leak-test.rkt` loads an extension that registers through the main doors (a command,
   a hook, a wrap, a Language, and a hook added by a command after load), unloads it, and asks the garbage collector:
   its record and its own values must be gone. They are.
+- **Item 9, done.** `tools/door-names.rktd` records each door's names (rackmac/api, the core's other `*-api` modules,
+  `#lang rackmac` less racket/base, and each built-in's `api.rkt`), read from compiled code. `tests/door-names-test.rkt`
+  fails on a name added or gone; `racket tools/door-names.rkt write` records a change made on purpose.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.

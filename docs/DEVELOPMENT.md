@@ -103,6 +103,10 @@ in `tools/extension-map.rkt`.
    extension that added them, so what they register, and the threads and subprocesses they start, go at its unload.
    A timer or a GUI callback the extension sets up runs outside all of these: wrap its body in
    `(call-as-extension me thunk)`, with `me` read from `(current-extension)` while the extension loads.
+10. **A door's names change on purpose** (hardening item 9). `tests/door-names-test.rkt` compares what rackmac/api,
+   the core's other `*-api` modules, `#lang rackmac` and each built-in's `api.rkt` provide with
+   `tools/door-names.rktd`. After adding or removing a name, run `racket tools/door-names.rkt write` and say in the
+   commit message what changed; a removed name breaks the extensions that use it.
 
 Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
 the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
