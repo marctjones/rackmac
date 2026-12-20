@@ -139,7 +139,8 @@
   (check-false (edge-rule "rackmac/ext/tags.rkt" "rackmac/api.rkt"))
   (check-false (edge-rule "rackmac/ext/tags.rkt" "rackmac/lang/rackmac.rkt"))
   (check-false (edge-rule "rackmac/text-engine/view.rkt" "rackmac/text-lib.rkt"))
-  (check-false (edge-rule "rackmac/text-engine/view.rkt" "rackmac/ui/gfx.rkt"))
+  (check-false (edge-rule "rackmac/text-engine/view.rkt" "rally/gfx.rkt"))
+  (check-not-false (edge-rule "rally/look.rkt" "rackmac/ui/tokens.rkt") "Rally requires nothing of the app")
   (check-false (edge-rule "rackmac/md-lists.rkt" "rackmac/editor.rkt") "a format may use the shell")
   (check-false (edge-rule "rackmac/app.rkt" "rackmac/md-lists.rkt") "a feature may use a format"))
 

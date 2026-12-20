@@ -7,7 +7,7 @@
 ;;   racket tools/controls-sheet.rkt OUT.png [SCALE]      SCALE 1 or 2 (default 2)
 (require racket/class racket/draw racket/list
          "../rackmac/ui/controls/main.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
-         "../canopy/gfx.rkt")
+         "../rally/gfx.rkt")
 
 (current-print void)          ; drawing calls answer #t; print none of them
 (define args (current-command-line-arguments))

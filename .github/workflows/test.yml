@@ -32,7 +32,7 @@ env:
   # under rackmac/ is covered without editing this list, down to two levels.
   COMPILE_GLOBS: >-
     rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/app.rkt
-    canopy/*.rkt tests/*.rkt main.rkt tools/*.rkt
+    rally/*.rkt rally/*/*.rkt rally/*/*/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
   build:
@@ -151,7 +151,7 @@ jobs:
         env:
           RACKMAC_NO_FRONT: '1'
         run: |
-          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./canopy ./rackmac
+          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac
           racket -e '(require rackmac-markdown)'
           racket -l rackmac/api
           racket -e "(unless (module-declared? '(submod rackmac/app main) #t) (exit 1))"
@@ -210,7 +210,7 @@ jobs:
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt canopy/*.rkt
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rally/*.rkt rally/*/*.rkt rally/*/*/*.rkt
       - name: Library tests
         run: |
           raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx

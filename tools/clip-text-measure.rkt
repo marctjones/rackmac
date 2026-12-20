@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Measures whether an active clip that cuts no glyph changes how racket/draw (Cairo and Pango) rasterises
 ;; text, at 1x and 2x, against the same line drawn with no clip; then a clip that cuts the line, counted
-;; inside and outside the cut. For the widget toolkit design (canopy/, its §9): run it on each platform,
+;; inside and outside the cut. For the widget toolkit design (rally/, its §9): run it on each platform,
 ;; macOS in particular, where Pango draws through CoreText. `racket tools/clip-text-measure.rkt`
 (require racket/class racket/draw)
 (define (render scale clip)

@@ -159,7 +159,7 @@
     "ui/bench-table.rkt"                  ; the painted table
     "ui/context-menu.rkt"                 ; builds right-click menus
     "ui/controls/bar.rkt"                 ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/main.rkt"                ; Rackmac's theme over canopy's controls (canopy/, 2026-12-20)
+    "ui/controls/main.rkt"                ; Rackmac's theme over rally's controls (rally/, 2026-12-20)
     "ui/controls/toolbar-button.rkt"      ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/definition-menu.rkt"              ; the Show Definition item
     "ui/icons.rkt"                        ; the line icons

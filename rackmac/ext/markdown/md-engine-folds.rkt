@@ -24,7 +24,7 @@
 (require racket/class racket/list racket/string
          "../../text-lib.rkt" "../../text-engine/layout.rkt" "../../text-engine/view-kinds.rkt" (only-in "../../text-engine/view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
          "../../text-engine/engine-extensions.rkt" "../../text-engine/structure.rkt"
-         "../../../canopy/gfx.rkt" "../../ui/tokens.rkt"
+         "../../../rally/gfx.rkt" "../../ui/tokens.rkt"
          (prefix-in md: "../../../rackmac-markdown/main.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
          (only-in "../../hook.rkt" add-hook!))

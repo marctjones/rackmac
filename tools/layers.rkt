@@ -19,7 +19,7 @@
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
 ;;   engine    rackmac/text-engine/ without its format modules, plus ui/tokens.rkt, theme.rkt (the faces and
-;;             size), ui/icons.rkt, ui/controls/ (Rackmac's theme over canopy's controls), and canopy/ (the widget
+;;             size), ui/icons.rkt, ui/controls/ (Rackmac's theme over rally's controls), and rally/ (the widget
 ;;             toolkit and its drawing layer, gfx.rkt: a library that requires nothing of the app).
 ;;             The canvas, layout, marks and structure: may use text, libs, pure; nothing of the app.
 ;;   shell     the editor's own state and registries that formats and features register into
@@ -57,7 +57,7 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "canopy"))
+(define lib-roots '("rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "rally"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
@@ -177,7 +177,7 @@
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
         (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   3 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, canopy/")
+        (layer 'engine   3 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/")
         (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
@@ -213,7 +213,7 @@
        "file-format code in text-engine/ (the engine holds no format)"))
 
 ;; The editor's faces and size (theme.rkt) and the icons the controls draw (ui/icons.rkt) sit in the engine
-;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, canopy/gfx.rkt and
+;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, rally/gfx.rkt and
 ;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/,
 ;; docs/TEXT-ENGINE-DESIGN.md §8) read the faces and the icons; a format's banner may use the controls
 ;; (SEAMS, wave 5).
@@ -231,7 +231,7 @@
     [(member rel engine-chrome) 'engine]
     [(regexp-match? #rx"^rackmac/ui/controls/" rel) 'engine]
     ;; the widget toolkit, a library of its own that requires nothing of the app: drawn controls, with the engine
-    [(regexp-match? #rx"^canopy/" rel) 'engine]
+    [(regexp-match? #rx"^rally/" rel) 'engine]
     [(or (member rel pure-support) (member rel (labelled-set))) 'pure]
     [(member rel shell-modules) 'shell]
     [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|code|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]
@@ -255,7 +255,7 @@
     "rackmac/builtin-extensions.rkt"))
 (define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|canopy)/" rel)
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rally)/" rel)
        (not (regexp-match? #rx"^rackmac/ext/" rel))
        (not (private-module? rel))))
 ;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
@@ -289,8 +289,8 @@
      (format "~a (layer ~a) requires ~a (layer ~a), which is higher" from lf to lt)]
     [(and (eq? lf 'text) (not (eq? lt 'text)))
      "rackmac-text requires nothing of the app"]
-    [(and (regexp-match? #rx"^canopy/" from) (not (regexp-match? #rx"^(canopy|rackmac-text)/" to)))
-     "canopy, the widget toolkit, requires nothing of the app (only itself and rackmac-text)"]
+    [(and (regexp-match? #rx"^rally/" from) (not (regexp-match? #rx"^(rally|rackmac-text)/" to)))
+     "rally, the widget toolkit, requires nothing of the app (only itself and rackmac-text)"]
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))

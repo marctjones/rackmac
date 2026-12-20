@@ -8,7 +8,7 @@
 (require "no-front.rkt")
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base
-         "../canopy/gui/input-method.rkt"
+         "../rally/host/gui/input-method.rkt"
          "../rackmac/ui/controls/main.rkt"
          "../rackmac/text-engine/view.rkt"
          "../rackmac-text/main.rkt")

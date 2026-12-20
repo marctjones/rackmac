@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt"
-         (only-in "../canopy/gfx.rkt" measure-gfx))
+         (only-in "../rally/gfx.rkt" measure-gfx))
 
 ;; ---- events --------------------------------------------------------------------------------------
 

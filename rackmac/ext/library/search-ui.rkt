@@ -12,8 +12,8 @@
 (require racket/class "../../buffer-api.rkt"
          racket/gui/base racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
-         "../../../canopy/gui/list.rkt" "../../../canopy/gui/text-field.rkt" "../../../canopy/gui/simple.rkt"
-         (only-in "../../../canopy/look.rkt" focus-margin) (only-in "../../ui/layout.rkt" list-inset)
+         "../../../rally/host/gui/list.rkt" "../../../rally/host/gui/text-field.rkt" "../../../rally/host/gui/simple.rkt"
+         (only-in "../../../rally/look.rkt" focus-margin) (only-in "../../ui/layout.rkt" list-inset)
          "../../command.rkt" "../../editor.rkt" "../../owner.rkt" "../../document-view.rkt")
 (provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
 

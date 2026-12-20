@@ -12,8 +12,8 @@
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/runtime-path
          "ui-harness.rkt"
          "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/hook.rkt"
-         "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt" "../canopy/gui/text-block.rkt"
-         (only-in "../canopy/gfx.rkt" call-with-translation ->gfx)
+         "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt" "../rally/host/gui/text-block.rkt"
+         (only-in "../rally/gfx.rkt" call-with-translation ->gfx)
          (only-in "../rackmac/ui/bench-table.rkt" bench-table%)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file! kill-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension!)

@@ -5,7 +5,7 @@
 ;; display's backing scale so they are crisp on Retina and 200% Windows displays.
 ;; docs/UI-DESIGN.md section 1.5.
 (require racket/class racket/draw racket/math racket/list racket/runtime-path "layout.rkt"
-         (prefix-in gfx: "../../canopy/gfx.rkt"))
+         (prefix-in gfx: "../../rally/gfx.rkt"))
 (provide icon-bitmap letter-tile-bitmap icon-names icon-name? icon-source path->dc-path icon-dc-path
          icon-path)
 

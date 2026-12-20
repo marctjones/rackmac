@@ -18,8 +18,8 @@
 (require racket/class racket/gui/base racket/list racket/string "fuzzy.rkt" "editor.rkt"
          (only-in "command.rkt" current-answers take-answer!)
          "platform.rkt" "projection.rkt" "ui/projection-copy.rkt"
-         "../canopy/gui/list.rkt" "../canopy/gui/text-field.rkt" "../canopy/gui/simple.rkt"
-         (only-in "../canopy/look.rkt" focus-margin) (only-in "ui/layout.rkt" list-inset))
+         "../rally/host/gui/list.rkt" "../rally/host/gui/text-field.rkt" "../rally/host/gui/simple.rkt"
+         (only-in "../rally/look.rkt" focus-margin) (only-in "ui/layout.rkt" list-inset))
 (provide pick pick-item-fields picker-list% pick-stages make-stage stage?)
 
 ;; The picker's rows as a list-projection<%> (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): each row's

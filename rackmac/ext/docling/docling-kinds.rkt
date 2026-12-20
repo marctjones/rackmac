@@ -14,7 +14,7 @@
 ;;                                       a key-value region or form as a list, its summary line first;
 ;;                                       a click on it opens or closes the list
 (require racket/class racket/draw racket/list racket/string racket/math racket/vector
-         "../../../canopy/gfx.rkt" "../../ui/tokens.rkt" "../../text-lib.rkt"
+         "../../../rally/gfx.rkt" "../../ui/tokens.rkt" "../../text-lib.rkt"
          "../../text-engine/view-kinds.rkt" "docling-page.rkt"
          (only-in "docling-table.rkt" table-box draw-table!)
          (only-in "docling-picture.rkt" picture-source max-picture-width)

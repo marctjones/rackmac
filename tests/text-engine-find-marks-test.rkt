@@ -18,7 +18,7 @@
                   (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ext/find/find-highlight.rkt" find-highlight-ranges set-find-highlights!)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex)
-         (only-in "../canopy/gfx.rkt" make-image)
+         (only-in "../rally/gfx.rkt" make-image)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/ext/find/find-marks.rkt"

@@ -46,7 +46,7 @@
          (only-in "text-engine/view.rkt" [add-view-command-click-handler! v:add-command-click!]
                   [remove-view-command-click-handler! v:remove-command-click!]
                   [add-view-hover-handler! v:add-hover!] [remove-view-hover-handler! v:remove-hover!])
-         (prefix-in g: "../canopy/gfx.rkt")
+         (prefix-in g: "../rally/gfx.rkt")
          (only-in "ui/tokens.rkt" [token tk:token])
          (prefix-in t: (only-in "text-lib.rkt" state-field decoration-provider decoration-set? empty-decoration-set transaction-doc-changed?
                                                transaction-selection))
