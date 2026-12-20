@@ -40,9 +40,8 @@
 ;; longer one, is this module's judgment call.
 (define (heading-state-keyword-list) (string-split (setting-ref 'heading-state-keywords)))
 
-;; Applies the setting to rackmac-markdown's shared keyword list (`set-heading-keywords!`, a box
-;; every thread reads, so the engine's colorers see it); no parse call site needs to know about
-;; the setting itself. Exported so md-format.rkt's own 'setting-changed hook (which
+;; Applies the setting to rackmac-markdown's keyword box (`set-heading-keywords!`; every thread,
+;; colorers included, reads it). Exported so md-format.rkt's own 'setting-changed hook (which
 ;; rehighlights every open document) can call it explicitly, first, before rehighlighting:
 ;; `run-hook` (hook.rkt) runs same-priority hooks most-recently-added first, so relying on this
 ;; hook alone racing that one would rehighlight with the *old* parameter value on some load
