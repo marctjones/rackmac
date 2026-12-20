@@ -37,7 +37,7 @@
         'F8-lines          22060  ; their lines (target: at most 23,000); train 2026-12-19 measured (+66 over the lanes' sum: GATE p2's core growth after bfe5f0f — launch re-run, one-shot owner records, the real-home guard); + 20 ENGINE-CUT part 2 (commits 5, 5b, 5c); base v2 with ENGINE-CUT commit 6; + the Library lane's two approved modules (76 lines) and frame.rkt's slot undo, smoke.rkt's registry run; + 25, text-engine/dirty-regions.rkt; + recovery.rkt and recovery-worker.rkt; + inline-format.rkt, measured at the first merge (2026-12-20); - 3, Library's cut moved its three enables out of app.rkt; + loader-info.rkt (Base cut 1) and saving.rkt (quit without commands.rkt): the one F8 raise allowed (coordinator, 2026-12-20), back down at Base's move; - 54, recovery-worker.rkt to tests/; + 11, eval.rkt's test-builtin-root for the three-extension test (inside a net fall); - 245, Markdown out of the core part 1; train c measured 24691 (lead fp3, 2026-12-20); - 2,560, Docling's nine libraries leave the list (its cut); - 19, docx-lib.rkt (Word's cut); - 1, app.rkt's lang-docling.rkt line (Docling moved); - 2, Templates' move (app.rkt's two requires); + 6, eval.rkt's submodule check (Loader (d)); train d measured; - 1, Find's move (app.rkt's find-bar line); - 1, Spelling's move (app.rkt's spell.rkt line); - 1, app.rkt's lang-docx.rkt line (Word moved); - 2, Word's page setting out of doc-style.rkt (a page registry in its place; hardening item 5); Markdown part 2 measured 24655; - 2, eval.rkt's markdown-api pre-attach (Markdown's cut); - 12, Library's move: app.rkt - 13 (its Library requires and the skip call), smoke.rkt + 1 (Getting Started only when Library is wanted; the lead's +2, measured +1); train e measured 22060
         'F9-requires          17  ; requires from outside ext/ into a format library: rackmac-markdown/, rackmac-docx/, docling/*, table/docling.rkt, the two gateways (markdown-lib.rkt, docx-lib.rkt) or a module the map gives Markdown, Word, Docling or Tables (target 0; decisions §10); train c measured 26: + library/heading-keywords.rkt and library/index.rkt -> rackmac-markdown/ast.rkt (the Library pushes the keyword list into the library; both leave at Library's move); - 2, Docling's cut: table/formats.rkt no longer requires table/docling.rkt or docling/json.rkt; - 1, Docling moved: app.rkt -> lang-docling.rkt; - 1, Word moved: app.rkt -> lang-docx.rkt; Markdown part 2: 26 -> 25 (smoke.rkt's check, the document-headings forwarder; index-facts.rkt takes the library's main.rkt and headings.rkt by path, one line, lead fp3's yes); - 3, Library's move: library/heading-keywords.rkt and library/index.rkt -> rackmac-markdown/ast.rkt, library/index-facts.rkt -> markdown-lib.rkt (all three now ext/library's); train e measured 17
         'F10-names            42  ; places a core module names a feature's command, setting, Language or hook, as 'name or "name" (target at Closing: the recorded count, each name tied to a hardening item; zero is hardening items 1 and 2: decisions §11); train c measured 42
-        'rule-6                0)) ; test files that require an ext/ module statically and also call the loader (target 0)
+        'rule-6                0)) ; test and tool files that require an ext/ module statically and also call the loader (target 0)
 
 ;; F5 and F6: extensions that do not pass yet, each with the reason. Target: both empty.
 (define f5-exceptions '())
@@ -225,7 +225,9 @@
     (printf "migration: F10 ~a names ~a (~a)\n" (car h) (cadr h) (count (lambda (x) (equal? x h)) hits)))
   (check-ratchet 'F10-names (length hits)))
 
-;; ---- rule 6: a test requires an ext/ module statically, or loads it through the loader, never both ----------------
+;; ---- rule 6: a test or tool requires an ext/ module statically, or loads it through the loader, never both --------
+;; tools/ too (lead fp3, 2026-12-20): tools/window-render.rkt required ext/library/index.rkt and called load-init!, two
+;; Library instances that only a render caught.
 ;; The calls that load built-ins (load-extension! of a person's file loads none, so it is not one).
 (define loader-call-rx
   #px"[(](load-builtin-extensions!|with-builtin-extensions|call-with-builtin-extensions|load-init!|reload-extension!)[\\s)]")
@@ -233,14 +235,15 @@
 (define (static-ext-require? text)
   (for/or ([form (in-list (regexp-match* #px"[(]require\\s(?:[^()]|[(][^()]*[)])*[)]" text))])
     (regexp-match? #px"\"[^\"]*rackmac/ext/[^\"]*\"|rackmac/ext/|\"builtins[.]rkt\"" form)))
-(test-case "rule 6: no test both requires an ext/ module statically and calls the loader"
+(test-case "rule 6: no test or tool both requires an ext/ module statically and calls the loader"
   (define both
-    (for/list ([p (in-list (directory-list (build-path root "tests") #:build? #t))]
-               #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-               #:unless (member (path->string (file-name-from-path p)) '("migration-test.rkt" "with-builtin-extensions.rkt"))
-               [text (in-value (file->string p))]
-               #:when (and (static-ext-require? text) (regexp-match? loader-call-rx text)))
-      (path->string (file-name-from-path p))))
+    (for*/list ([dir (in-list '("tests" "tools"))]
+                [p (in-list (directory-list (build-path root dir) #:build? #t))]
+                #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+                #:unless (member (path->string (file-name-from-path p)) '("migration-test.rkt" "with-builtin-extensions.rkt"))
+                [text (in-value (file->string p))]
+                #:when (and (static-ext-require? text) (regexp-match? loader-call-rx text)))
+      (string-append dir "/" (path->string (file-name-from-path p)))))
   (for ([f (in-list both)]) (printf "migration: rule 6 ~a\n" f))
   (check-ratchet 'rule-6 (length both)))
 
