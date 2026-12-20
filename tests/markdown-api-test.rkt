@@ -255,17 +255,25 @@
                       "the extension's `document?` is the app's, so it accepts the app's own parse")
   (clean!) (void (reload!)))
 
-(test-case "the same instance: the extension namespace holds the app's markdown-api and md-doc, not second copies"
-  ;; api.rkt's own closure already attaches ast.rkt, markdown-lib, md-links and md-heading-state; md-doc.rkt and
-  ;; markdown-api.rkt itself are what eval.rkt's attached list adds (without it each is loaded again in the extension's
-  ;; namespace: a second instance of the door).
+(test-case "the same instance: an extension gets the app's markdown-api and md-doc, not second copies"
+  ;; Through a real extension load: eval.rkt's resolver attaches the app's instance on first use (rule 2), so the
+  ;; door needs no place in eval.rkt's pre-attached list (Markdown's own module from its move on).
   (define md-doc-file (build-path root "rackmac" "md-doc.rkt"))
-  (define (loaded-ref file name)
-    (parameterize ([current-namespace (eval-namespace)]) (dynamic-require file name)))
-  (check-eq? (loaded-ref md-doc-file 'current-md-document) (dynamic-require md-doc-file 'current-md-document))
-  (check-eq? (loaded-ref api-file 'document?) md:document?)
-  (check-true ((loaded-ref api-file 'document?) doc) "a document parsed in the app's instance passes the extension's `document?`")
-  (check-true ((loaded-ref api-file 'heading?) (cadr (md:document-blocks doc)))))
+  (clean!)
+  (write-init! "#lang rackmac\n(require rackmac/markdown-api (prefix-in doc: (file \"" (path->string md-doc-file) "\")))\n"
+               "(add-hook! 'mda-same (lambda (k) (k current-md-document doc:current-md-document document? heading?)))\n")
+  (void (reload!))
+  (define got #f)
+  (run-hook 'mda-same (lambda vs (set! got vs)))
+  (check-not-false got "the extension loaded and added its hook")
+  (when got
+    (define app-current (dynamic-require md-doc-file 'current-md-document))
+    ;; (first got) is markdown-api's contracted export: a contract wraps it per requiring module, so not eq?-comparable
+    (check-true (procedure? (first got)))
+    (check-eq? (second got) app-current "md-doc.rkt by its own path is the app's instance")
+    (check-eq? (third got) md:document?)
+    (check-true ((fourth got) (cadr (md:document-blocks doc))) "the extension's `heading?` accepts the app's parse"))
+  (clean!) (void (reload!)))
 
 (define private-app (path->string (build-path root "rackmac" "app.rkt")))
 (define library-main (path->string (build-path root "rackmac-markdown" "main.rkt")))
