@@ -11,7 +11,7 @@
 (require (only-in "../rackmac/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/list
          "ui-harness.rkt"
-         "../rackmac/headings.rkt" "../rackmac/markdown-lib.rkt"
+         "../rackmac/headings.rkt" "../rackmac-markdown/main.rkt"
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
                                  doc-heading-start doc-heading-end doc-heading-text))
          "../rackmac/library/outline.rkt" "../rackmac/library/sidebar.rkt"

@@ -11,7 +11,7 @@
 (require racket/class racket/list racket/string racket/file
          "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt"
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
-         "markdown-lib.rkt" (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
+         (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document)
          (only-in "panel.rkt" find-panel panel-view view-rows) (only-in "panels.rkt" panel-shown?))
 (provide smoke-requested? smoke-checks run-smoke!)
 
@@ -182,13 +182,6 @@
               (list (list "pandoc" #f "no pandoc check registered: the export extension did not load"))
               '())))
 
-;; The Markdown library is present and parses.
-(define (check-markdown)
-  (define ok? (with-handlers ([exn:fail? (lambda (e) #f)])
-                (define d (parse-document "# Heading\n\nSome *text*.\n"))
-                (and (= 2 (length (document-blocks d))) (pair? (style-runs d)))))
-  (list "markdown" (and ok? #t) (if ok? "rackmac-markdown parsed a note" "rackmac-markdown failed to parse")))
-
 ;; The bundled Getting Started note opens (its text lives in the app, not in a file beside it).
 (define (check-getting-started)
   (with-handlers ([exn:fail? (lambda (e) (list "getting-started" #f (exn-message e)))])
@@ -250,8 +243,7 @@
 (define (smoke-checks frame files)
   (define none? (eq? (builtins-wanted) 'none))
   (append
-   (list (check-window frame) (check-files files) (check-init) (check-extensions)
-         (check-markdown))
+   (list (check-window frame) (check-files files) (check-init) (check-extensions))
    (if none? '() (list (check-getting-started) (check-builtins) (check-folder-builtin)))
    (if (or none? (member "text-tools" (let ([w (builtins-wanted)]) (if (pair? w) (cdr w) '())))) '() (list (check-text-tools)))
    (check-registered)

@@ -68,7 +68,22 @@ Both stay on `tools/extension-map.rkt`'s core list until deleted.
 
 ## Part 2 (item 15)
 
-Waits on Writing tools' Spelling cut and Library 2's repoint of `index.rkt`, `index-facts.rkt`, `wiki-ui.rkt`.
+On `main` `305ea44` (train c: part 1 and Library's keyword half). One commit:
+
+- `text-engine/md-engine-{edit,folds,inline,styles}.rkt`, `md-heading-state.rkt` and `markdown-api.rkt` take
+  `rackmac-markdown/main.rkt` by relative path. `markdown-lib.rkt` (the sibling-or-collection gateway) is deleted:
+  the bundle and CI install the four packages side by side, so the relative path holds there (part 1's bundle smoke).
+  `tools/layers.rkt`, migration's format list, the map's core list and `docs/DEVELOPMENT.md` stop naming it.
+- `heading-state-keyword-list` is gone (Library reads its own list); `md-heading-state.rkt` reads `heading-keywords`.
+- The smoke's "markdown" line: `lang-markdown-engine.rkt` registers it in `smoke-registry.rkt`; `smoke.rkt` no
+  longer requires the library. `tests/smoke-test.rkt` requires that Language (app.rkt does in the app).
+- `ext/text-tools/selection-tools.rkt`: its `md-doc.rkt` require was unused; dropped (no Language local needed).
+- `library/index-facts.rkt:17` takes `rackmac-markdown/main.rkt` and `headings.rkt` (Library's repoint, one line,
+  lead fp3's yes); the `document-headings.rkt` forwarder is deleted.
+- **Still standing:** the `md-links.rkt` forwarder, for `library/wiki-ui.rkt:12` (Library's file; it leaves when
+  wiki-ui is repointed, at Library's move or train e).
+
+Counts: F8-modules 147 -> 145, F8-lines 24691 -> 24655, F9 26 -> 25, F1 84 (unchanged; falls at the move), F2 1.
 
 ## Markdown's move (item 19)
 

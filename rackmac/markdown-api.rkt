@@ -26,8 +26,8 @@
 ;; it with `current-md-document`), layout and role tables, every constructor but `edit` and `run`.
 (require racket/contract/base
          (only-in "buffer-caret.rkt" text-buffer?)
-         (rename-in (only-in "markdown-lib.rkt" edit run) [edit ast:edit] [run ast:run])
-         (except-in "markdown-lib.rkt" edit run)
+         (rename-in (only-in "../rackmac-markdown/main.rkt" edit run) [edit ast:edit] [run ast:run])
+         (except-in "../rackmac-markdown/main.rkt" edit run)
          ;; the style words (STYLE-WORDS): the role stacks folded into what the text looks like
          (only-in "text-engine/role-styles.rkt" fx? fx-size fx-bold? fx-italic? fx-face fx-fg fx-bg fx-underline
                   plain-fx apply-role stack->fx fx->text-style fx->mark-style)

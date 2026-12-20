@@ -34,7 +34,9 @@
          (only-in "text-engine/md-engine-edit.rkt")
          (only-in "text-engine/md-engine-view.rkt")
          (only-in "modes.rkt" markdown-key-pairs)
-         (only-in "text-engine/structure.rkt"))           ; registers markdown-mode's structure provider
+         (only-in "smoke-registry.rkt" register-smoke-check!)
+         (only-in "../rackmac-markdown/main.rkt" parse-document document-blocks style-runs)
+         (only-in "text-engine/structure.rkt"))           ; the structure-provider registry md-structure.rkt fills
 (provide markdown-mode-name)
 
 (define markdown-mode-name 'markdown-mode)
@@ -62,6 +64,14 @@
 ;; its first tab.
 (define (new-tab! b text) (engine-new-tab! b text #:kind 'markdown) (markdown-engine-view-open! b))
 (register-tab-engine! markdown-mode-name markdown-mode-name new-tab!)
+
+;; The startup smoke's Markdown line (smoke.rkt runs the registered checks): the library is in the app and parses.
+(define (check-markdown)
+  (define ok? (with-handlers ([exn:fail? (lambda (e) #f)])
+                (define d (parse-document "# Heading\n\nSome *text*.\n"))
+                (and (= 2 (length (document-blocks d))) (pair? (style-runs d)))))
+  (list (and ok? #t) (if ok? "rackmac-markdown parsed a note" "rackmac-markdown failed to parse")))
+(register-smoke-check! "markdown" check-markdown)
 
 (define-mode markdown-mode
   #:label "Markdown"

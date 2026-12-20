@@ -12,7 +12,7 @@
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-heading-state.rkt"
-         (only-in "../rackmac-markdown/main.rkt" set-heading-keywords!)
+         (only-in "../rackmac-markdown/main.rkt" set-heading-keywords! heading-keywords)
          "../rackmac/ui/tokens.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
@@ -61,7 +61,7 @@
 ;; ---- recognition and coloring (pure: no buffer, no setting change) ------------------------------
 
 (test-case "the default list is TODO WAITING DONE, first = open, last = done"
-  (check-equal? (heading-state-keyword-list) '("TODO" "WAITING" "DONE")))
+  (check-equal? (heading-keywords) '("TODO" "WAITING" "DONE")))
 
 (define (color-count bm hex) (hash-ref (bitmap-colors bm) hex 0))
 
@@ -110,7 +110,7 @@
 (test-case "changing the setting changes which words are recognized and how they cycle"
   (with-keywords "NEXT DONE"
     (lambda ()
-      (check-equal? (heading-state-keyword-list) '("NEXT" "DONE"))
+      (check-equal? (heading-keywords) '("NEXT" "DONE"))
       (define b (note "# Ship it\n"))
       (pos! b 3)
       (run-command 'mark-done)
@@ -138,7 +138,7 @@
 (test-case "an empty keyword list makes cycling a no-op on a heading"
   (with-keywords ""
     (lambda ()
-      (check-equal? (heading-state-keyword-list) '())
+      (check-equal? (heading-keywords) '())
       (define b (note "# Ship it\n"))
       (pos! b 3)
       (run-command 'mark-done)
