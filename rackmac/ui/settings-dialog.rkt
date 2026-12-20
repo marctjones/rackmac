@@ -123,7 +123,7 @@
   (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]
                        [border (- dialog-border focus-margin)] [spacing (- dialog-spacing (* 2 focus-margin))]))
   (new button-control% [label "Edit as Code"] [parent buttons]
-       [callback (lambda (b e) (send dlg show #f) (run-command/safe 'customize-with-code))])
+       [callback (lambda (b e) (send dlg show #f) (when (find-command 'customize-with-code) (run-command/safe 'customize-with-code)))])
   (new button-control% [label "Close"] [parent buttons] [default? #t]
        [callback (lambda (b e) (send dlg show #f))])
   (values dlg (lambda (name) (hash-ref controls name #f))))

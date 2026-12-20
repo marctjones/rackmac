@@ -3,7 +3,7 @@
 (require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before racket/gui loads
          racket/class racket/gui/base
          "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt"
-         "command.rkt" "editor.rkt" "frame.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
+         "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
          "library/recents.rkt"
          "library/open-recent.rkt"
          "library/folders.rkt"
@@ -59,12 +59,12 @@
   (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   (enable-markdown-view-memory!)     ; #269: each note's view, remembered in recents.rktd
   ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
-  (application-quit-handler (lambda () (run-command/safe 'quit)))
+  (application-quit-handler (lambda () (quit-app!)))
   (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))
   ;; The application menu's About Rackmac and Settings… (⌘,; macOS shows racket/gui's
   ;; "Preferences..." under that name): racket/gui greys both out until a handler is set.
-  (application-about-handler (lambda () (run-command/safe 'about)))
-  (application-preferences-handler (lambda () (run-command/safe 'open-settings)))
+  (application-about-handler (lambda () (when (find-command 'about) (run-command/safe 'about))))
+  (application-preferences-handler (lambda () (when (find-command 'open-settings) (run-command/safe 'open-settings))))
   (define f (make-main-frame))
   (launch-documents! args #:launch-points? #t)
   (when (smoke-requested?) (exit (if (run-smoke! f args) 0 1)))
@@ -79,8 +79,6 @@
 ;; launch, recovered or restored from the last session; before, those opened as plain text.
 (define (launch-documents! args #:launch-points? [launch-points? #f])
   (when launch-points? (run-launch-point! 'launch-before-extensions))
-  (load-shortcuts-file!)             ; the person's shortcuts, before init.rkt's bind-key! (code wins)
-  (load-toolbar-layout!)             ; the person's toolbar: buttons added and hidden
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
   ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (session.rkt, an

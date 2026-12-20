@@ -192,6 +192,7 @@
 ;; The bundled Getting Started note opens (its text lives in the app, not in a file beside it).
 (define (check-getting-started)
   (with-handlers ([exn:fail? (lambda (e) (list "getting-started" #f (exn-message e)))])
+    (unless (find-command 'open-getting-started) (error "Open Getting Started is not in the app's commands"))
     (run-command 'open-getting-started)
     (define b (current-buffer))
     (define ok? (string-prefix? (buffer-text b) "# Getting Started with Rackmac"))

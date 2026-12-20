@@ -4,7 +4,7 @@
 ;; and Windows differ (#:keys/mac, #:keys/windows).
 (require racket/class racket/gui/base racket/list racket/string racket/file racket/path
          "command.rkt" "keymap.rkt" "mode.rkt" "hook.rkt" "editor.rkt" "input.rkt"
-         "theme.rkt" "picker.rkt" "frame.rkt" "eval.rkt" "list-search.rkt" "quick-open.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
+         "theme.rkt" "picker.rkt" "frame.rkt" "saving.rkt" "loader-info.rkt" "list-search.rkt" "quick-open.rkt" "platform.rkt" "modes.rkt" "owner.rkt" "fuzzy.rkt"
          "fileio.rkt" "ui/palette.rkt" "settings.rkt" "appearance.rkt"
          "projection.rkt" "projection-commands.rkt" "ui/projection-copy.rkt" "document-view.rkt"
          (only-in "document.rkt" document-supports?) (only-in "buffer.rkt" claimed-engine-language)
@@ -73,104 +73,6 @@
 (define (delete-range! b start end) (replace-range! start end "" b))
 
 ;; ---- files ---------------------------------------------------------------
-
-;; "Save changes to X?" -> 'save, 'discard or 'cancel. A parameter so tests and scripts
-;; can answer without the native dialog.
-(define confirm-save-changes
-  (make-parameter
-   (lambda (b)
-     (case (message-box/custom "Rackmac" (format "Save changes to ~a?" (send b get-name))
-                               "Save" "Don't Save" "Cancel" (ui-parent) '(caution default=1) 3)
-       [(1) 'save] [(2) 'discard] [else 'cancel]))))
-(define (ask-save b) ((confirm-save-changes) b))
-
-;; The name to save under, or #f: the native dialog. A parameter so tests and scripts can answer without it.
-(define choose-save-path
-  (make-parameter (lambda (b dir) (put-file "Save as" (ui-parent) dir (send b get-name)))))
-
-(define (save-buffer-as! b)
-  (define dir (and (send b get-path) (let-values ([(base n d?) (split-path (send b get-path))]) base)))
-  (define p ((choose-save-path) b dir))
-  (and p
-       (begin (send b save-to! p)
-              (send b set-mode! (save-as-mode b p))
-              (message "Saved ~a" p)
-              #t)))
-
-;; The Language a tab takes on after Save As to p: the one for p's name, as a file of it would open. In
-;; the new engine, a code Language is a child of its text% one (lang-code-engine.rkt), which `mode-for-path`
-;; names: a tab already in that child, or one that the claimers send there, goes to the child, which
-;; brings its document along; any other Language as before (Markdown's engine Language, a sibling, does
-;; not take over a plain-text document on a mode change, so it is not asked here).
-(define (save-as-mode b p)
-  (define cur (send b get-mode))
-  (define m (mode-for-path p))
-  (define (child-of-m? n) (and n (memq m (map mode-name (mode-chain n))) #t))
-  (cond [(not m) cur]
-        [(child-of-m? cur) cur]
-        [else (let ([claimed (claimed-engine-language p m)]) (if (child-of-m? claimed) claimed m))]))
-
-;; rd-save (docs/RICH-DOCUMENTS-DESIGN.md §0): a document that owns its state (a .docx) may refuse to write
-;; its file: read-only, open in Word, or changed on disk since it was read. "Save a Copy" then asks for
-;; another name and moves the tab to it, so the person keeps working and the original is untouched.
-;; -> 'copy or 'cancel. A parameter so tests and scripts can answer without the native dialog.
-(define confirm-save-a-copy
-  (make-parameter
-   (lambda (b reason)
-     (case (message-box/custom "Rackmac" (format "~a was not saved: ~a" (send b get-name) reason)
-                               "Save a Copy…" "Cancel" #f (ui-parent) '(caution default=1) 2)
-       [(1) 'copy] [else 'cancel]))))
-
-;; The reason the document behind tab `b` refuses to write its file, or #f (every note, text or code file).
-(define (save-refusal b)
-  (define doc (buffer-document b))
-  (and (not (eq? doc b))
-       (object-method-arity-includes? doc 'save-refusal 0)
-       (send doc save-refusal)))
-
-(define (save-buffer! b)
-  (cond [(send b get-path)
-         (define why (save-refusal b))
-         (cond
-           [why
-            (message "~a was not saved: ~a" (send b get-name) why)
-            (and (eq? ((confirm-save-a-copy) b why) 'copy) (save-buffer-as! b))]
-           [else
-            (send b save-to! (send b get-path))
-            (message "Saved ~a" (path->string (send b get-path)))
-            #t])]
-        [else (save-buffer-as! b)]))
-
-;; 'ok (nothing to lose, or saved), 'discard (Don't Save) or #f (Cancel, or the save failed).
-(define (ask-close b)
-  (cond [(not (send b is-modified?)) 'ok]
-        [else (case (ask-save b)
-                [(save) (and (save-buffer! b) 'ok)]
-                [(discard) 'discard]
-                [else #f])]))
-
-;; #t when it is fine to discard/close `b` (saving first if the user asks).
-;; Don't Save means discard, as in Word and Pages: recovery drops its snapshot too
-;; (recovery.rkt); only a crash or a kill leaves one behind.
-(define (confirm-close-buffer? b)
-  (case (ask-close b)
-    [(ok) #t]
-    [(discard) (run-hook 'changes-discarded b) #t]
-    [else #f]))
-
-;; Don't Save answers are only acted on once the whole quit is confirmed: a Cancel on a later
-;; document keeps every document open, and those must keep their recovery snapshots (#76).
-(define (confirm-quit?)
-  (define discarded '())
-  (define ok?
-    (for/and ([b (in-list (unsaved-buffers))])
-      (set-current-buffer! b)
-      (case (ask-close b)
-        [(ok) #t]
-        [(discard) (set! discarded (cons b discarded)) #t]
-        [else #f])))
-  (when ok? (for ([b (in-list (reverse discarded))]) (run-hook 'changes-discarded b)))
-  ok?)
 
 ;; #276 lib-new-note: Cmd+N now makes a note (rackmac/library/new-note.rkt); this keeps its
 ;; old behavior (an empty, mode-less tab, useful for a quick Racket or Python script) reachable
@@ -440,7 +342,7 @@ TEMPLATE
   #:aliases ("reload init" "reload init file" "reload config")
   #:help "Run your customization files again, replacing what they registered before."
   #:title "Reload Extensions" #:category "Extensions" #:menu #f
-  (load-init!))
+  (reload-extensions!))
 
 (define-command (list-extensions)
   #:icon "extensions"
@@ -448,7 +350,7 @@ TEMPLATE
   #:help "Show which customization files are loaded and what each one added."
   #:title "List Extensions" #:category "Extensions" #:menu #f
   #:doc "Show the loaded extension files and what each registered."
-  (define exts (loaded-extensions))
+  (define exts (extension-infos))
   (show-text-buffer!
    "Extensions"
    (if (null? exts)
@@ -457,13 +359,13 @@ TEMPLATE
        (string-append
         (string-join
          (for/list ([e (in-list exts)])
-           (define info (extension-meta e))
+           (define info (hash-ref e 'meta))
            (format "~a~a\n  file: ~a\n  requires API: ~a\n  registered: ~a\n~a"
-                   (or (hash-ref info 'name #f) (extension-name e))
+                   (or (hash-ref info 'name #f) (hash-ref e 'name))
                    (let ([v (hash-ref info 'version #f)]) (if v (format " ~a" v) ""))
-                   (extension-path e)
+                   (hash-ref e 'path)
                    (or (hash-ref info 'requires-api #f) "unspecified")
-                   (let ([c (extension-counts e)])
+                   (let ([c (hash-ref e 'counts)])
                      (format "~a command(s), ~a key binding(s), ~a hook(s), ~a mode(s)~a"
                              (hash-ref c 'command 0) (hash-ref c 'key 0)
                              (hash-ref c 'hook 0) (hash-ref c 'mode 0)
@@ -478,7 +380,7 @@ TEMPLATE
   #:aliases ("exit" "close app" "quit application")
   #:help "Close Rackmac, asking to save unsaved changes first."
   #:title "Quit" #:menu "File" #:menu-order 50 #:keys/mac ("Mod-q") #:keys/windows ("Alt-F4")
-  (when (confirm-quit?) (run-hook 'before-quit) (exit 0)))
+  (quit-app!))
 
 ;; ---- editing -------------------------------------------------------------
 

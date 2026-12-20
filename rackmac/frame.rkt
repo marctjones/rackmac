@@ -8,6 +8,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
+         (only-in "saving.rkt" confirm-close-buffer? quit-app!)
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt")
 (provide make-main-frame set-file-drop-handler!
          focus-editor! main-frame main-canvas main-tabs
@@ -246,8 +247,10 @@
     (define/override (on-close-request i)
       (when (< i (length tab-buffers))
         (set-current-buffer! (list-ref tab-buffers i))
-        (run-command/safe 'close-tab)))
-    (define/override (on-new-request) (run-command/safe 'new-note))   ; #276: "+" makes a note
+        ;; Core: closing a tab asks to save whatever Base's commands are present.
+        (let ([b (current-buffer)]) (when (confirm-close-buffer? b) (kill-buffer! b)))))
+    (define/override (on-new-request)   ; #276: "+" makes a note (nothing, with the command absent)
+      (when (find-command 'new-note) (run-command/safe 'new-note)))
     ;; A click on tab i (the strip's callback): the person's focus move. It arrives through the event
     ;; loop, so it is outside any command that waits (install-event-dispatcher!).
     (define/public (select-tab! i)
@@ -326,10 +329,10 @@
   (class frame%
     (super-new)
     (send this accept-drop-files #t)
-    ;; Closing the last window goes through the `quit` command so unsaved buffers are handled in one
+    ;; Closing the last window goes through `quit-app!` (saving.rkt) so unsaved buffers are handled in one
     ;; place; closing one of several closes that window alone (the tabs stay open in the others).
     (define/augment (can-close?)
-      (if (pair? (remq (window-of this) windows)) (close-main-frame! this) (run-command/safe 'quit))
+      (if (pair? (remq (window-of this) windows)) (close-main-frame! this) (quit-app!))
       #f)
     ;; #411: a file dropped on the open note's editor canvas may become a link there instead (the
     ;; handler, registered by rackmac/library/drop-link.rkt, returns #t when it inserted one);
