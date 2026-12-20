@@ -37,7 +37,8 @@
          (only-in "note-view.rkt" note-view-effect note-view-transaction state-source-view?)
          (prefix-in md: "../markdown-lib.rkt")
          "role-styles.rkt"
-         (only-in "../md-heading-state.rkt" heading-keyword-style-role sync-heading-keywords!)
+         (only-in "../md-heading-state.rkt" heading-keyword-style-role)
+         (only-in "../owner.rkt" register-undo!)
          (only-in "live-docs.rkt" each-live-doc!)
          (only-in "../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
@@ -375,9 +376,8 @@
 (add-hook! 'theme-changed (lambda _ (hash-clear! build-memo)))
 ;; Every open note follows a change of the style sheet (a heading's size: its marks are made again)
 ;; or of the heading keywords (its text is parsed again: a word becomes a keyword, or stops being
-;; one, with no edit). Neither is an edit: no undo step, the note stays unmodified. One hook does
-;; it all in order, since same-priority hooks run newest first (md-heading-state.rkt): the parser's
-;; keywords, then the caches, then the notes.
+;; one, with no edit). Neither is an edit: no undo step, the note stays unmodified. The keywords are
+;; the Markdown library's list: its listener runs after the list has changed, never before.
 (define md-restyle-effect (effect-type 'md-restyle))
 ;; Through live-docs.rkt: a note inside an edit group is restyled when the group ends.
 (define (each-open-note! make-transaction)
@@ -389,12 +389,13 @@
            (lambda _
              (hash-clear! spec-cache) (hash-clear! hidden-cache) (hash-clear! build-memo)
              (each-open-note! (lambda (s) (make-transaction s #:effects (list (effect md-restyle-effect #t)))))))
-(add-hook! 'setting-changed
-           (lambda (name . _)
-             (hash-clear! build-memo)
-             (when (eq? name 'heading-state-keywords)
-               (sync-heading-keywords!)
-               (each-open-note! structure-reparse-transaction))))
+(add-hook! 'setting-changed (lambda _ (hash-clear! build-memo)))
+(define (reparse-on-heading-keywords _)
+  (hash-clear! build-memo)
+  (each-open-note! structure-reparse-transaction))
+(md:add-heading-keywords-listener! reparse-on-heading-keywords)
+(register-undo! 'heading-keywords-listener
+                (lambda () (md:remove-heading-keywords-listener! reparse-on-heading-keywords)))
 (define (build* doc view t)
   (set! builds (add1 builds))
   (styles (cond

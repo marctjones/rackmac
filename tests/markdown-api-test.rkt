@@ -37,7 +37,9 @@
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
-          'heading-keywords "the library's parameter: `sync-heading-keywords!` owns it, and the setting `heading-state-keywords` is the knob"
+          'heading-keywords "the library's list: the Library's setting `heading-state-keywords` pushes it in with set-heading-keywords!"
+          'add-heading-keywords-listener! "Markdown's own reparse on a keyword change (md-engine-styles.rkt), with its undo"
+          'remove-heading-keywords-listener! "Markdown's own reparse on a keyword change (md-engine-styles.rkt), with its undo"
           'selection-range "an alias of `buffer-selection`, which rackmac/api has"
           ;; Markdown's structure provider (md-structure.rkt) owns the engine's incremental parse
           'make-parse-memo "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
@@ -133,8 +135,7 @@
   (check-true (and (memq (md:heading-keyword-style-role (car (md:block-inlines h)))
                          '(keyword keyword-open keyword-waiting keyword-done))
                    #t))
-  (check-exn exn:fail:contract? (lambda () (md:heading-keyword-style-role)))
-  (md:sync-heading-keywords!))
+  (check-exn exn:fail:contract? (lambda () (md:heading-keyword-style-role))))
 
 (test-case "links: the target under a position as written, and where a target points"
   (define para (caddr (md:document-blocks doc)))

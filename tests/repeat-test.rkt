@@ -15,7 +15,8 @@
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ui/palette.rkt"
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rackmac-markdown/main.rkt" set-heading-keywords! default-heading-keywords))
 
 (define f (make-main-frame))   ; hidden: show is never called
 
@@ -225,7 +226,7 @@
   (run-command 'toggle-bold)
   (check-true (repeat-on?))
   (run-hook 'document-styles-changed)
-  (run-hook 'setting-changed 'heading-state-keywords)
+  (set-heading-keywords! default-heading-keywords)   ; every open note reparsed (the library's listener)
   (check-true (repeat-on?) "neither moved the note's version"))
 
 ;; ---- recording ----------------------------------------------------------------------------------

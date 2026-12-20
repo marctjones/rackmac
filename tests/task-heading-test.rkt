@@ -7,11 +7,12 @@
 ;; list), the per-Library keyword-list setting, and that save/export round-trips the word intact.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file
+(require rackunit racket/class racket/gui/base racket/file racket/string
          "ui-harness.rkt"
          "../rackmac/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/md-view.rkt" "../rackmac/md-format.rkt"
          "../rackmac/md-heading-state.rkt"
+         (only-in "../rackmac-markdown/main.rkt" set-heading-keywords!)
          "../rackmac/ui/tokens.rkt"
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
@@ -51,14 +52,11 @@
   (begin0 (send v render-frame w h 1.0) (send v detach!)))
 (define (render-text str #:width [w 520] #:height [h 260])
   (render-doc (md-doc str) #:width w #:height h))
-;; Reset the setting (and the shared rackmac-markdown parameter it drives) around a test that
-;; changes it, so later tests -- in this file or, since settings are process-global, a file run
-;; after it -- always see the default list.
+;; The list is the Markdown library's (the Library's setting pushes it in with the same setter, so
+;; this is what a change of the setting does to Markdown). Reset around a test that changes it.
+(define (keywords! str) (set-heading-keywords! (string-split str)))
 (define (with-keywords str thunk)
-  (dynamic-wind
-   (lambda () (setting-set! 'heading-state-keywords str))
-   thunk
-   (lambda () (setting-set! 'heading-state-keywords "TODO WAITING DONE"))))
+  (dynamic-wind (lambda () (keywords! str)) thunk (lambda () (keywords! "TODO WAITING DONE"))))
 
 ;; ---- recognition and coloring (pure: no buffer, no setting change) ------------------------------
 
@@ -126,7 +124,7 @@
   (with-keywords "TODO WAITING DONE"
     (lambda ()
       (define b (note "# TODO Ship it\n"))
-      (setting-set! 'heading-state-keywords "NEXT LATER")     ; rehighlights; TODO is no longer a keyword
+      (keywords! "NEXT LATER")     ; rehighlights; TODO is no longer a keyword
       (check-equal? (text b) "# TODO Ship it\n" "the word itself is untouched by the setting change")
       ;; b keeps the parse it was made with (the engine gap below: an open note is not reparsed when
       ;; the list changes), so cycling is checked on a note opened under the new list
@@ -135,7 +133,7 @@
       (run-command 'mark-done)
       (check-equal? (text c) "# NEXT TODO Ship it\n"
                     "TODO is ordinary text now; cycling adds the new first word before it, like any other heading")
-      (setting-set! 'heading-state-keywords "TODO WAITING DONE"))))
+      (keywords! "TODO WAITING DONE"))))
 
 (test-case "an empty keyword list makes cycling a no-op on a heading"
   (with-keywords ""
@@ -158,7 +156,7 @@
 ;; word already recognized as a keyword always reads the live setting directly and would pass
 ;; here even with the parser left stale (heading-keyword-style-role calls setting-ref, not the
 ;; rackmac-markdown parameter) -- the parser's *recognition* is the part that depends on
-;; `sync-heading-keywords!` running before the rehighlight, so this test uses a word that is not
+;; the list having changed before the rehighlight, so this test uses a word that is not
 ;; in the starting list at all, and would stay plain text if the parser reparsed too early.
 ;; hook.rkt runs same-priority 'setting-changed hooks most-recently-added first, so this only
 ;; passes if md-format.rkt's rehighlight hook resyncs the rackmac-markdown parameter itself
