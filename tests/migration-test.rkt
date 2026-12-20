@@ -228,21 +228,42 @@
 ;; ---- rule 6: a test or tool requires an ext/ module statically, or loads it through the loader, never both --------
 ;; tools/ too (lead fp3, 2026-12-20): tools/window-render.rkt required ext/library/index.rkt and called load-init!, two
 ;; Library instances that only a render caught.
+;; Read as s-expressions, not matched as text (lead fp3, 2026-12-20): a require nested in (only-in (submod ...)) is seen
+;; (tests/text-api-test.rkt had one the old regex missed), and a string or comment that spells a require or a loader
+;; call is not (WT2's and Library's probes built their require text with `format` to dodge the old regex).
 ;; The calls that load built-ins (load-extension! of a person's file loads none, so it is not one).
-(define loader-call-rx
-  #px"[(](load-builtin-extensions!|with-builtin-extensions|call-with-builtin-extensions|load-init!|reload-extension!)[\\s)]")
-;; A require form's strings that name ext/ (by path or as rackmac/ext/...), or tests/builtins.rkt.
-(define (static-ext-require? text)
-  (for/or ([form (in-list (regexp-match* #px"[(]require\\s(?:[^()]|[(][^()]*[)])*[)]" text))])
-    (regexp-match? #px"\"[^\"]*rackmac/ext/[^\"]*\"|rackmac/ext/|\"builtins[.]rkt\"" form)))
+(define loader-calls '(load-builtin-extensions! with-builtin-extensions call-with-builtin-extensions load-init! reload-extension!))
+;; The file's forms, as data (its #lang read as a module form). Quoted data is skipped by the walks below.
+(define (file-forms p)
+  (parameterize ([read-accept-reader #t] [read-accept-lang #t] [port-count-lines-enabled #t])
+    (call-with-input-file p (lambda (in) (for/list ([f (in-port read in)]) f)))))
+(define (walk-forms forms visit)
+  (let loop ([x forms])
+    (when (pair? x)
+      (unless (memq (car x) '(quote quasiquote))
+        (visit x)
+        (let each ([y x]) (cond [(pair? y) (loop (car y)) (each (cdr y))]))))))
+;; A require form naming ext/ (by path or as rackmac/ext/...), or tests/builtins.rkt, at any depth inside it.
+(define (ext-spec? v)
+  (cond [(string? v) (or (regexp-match? #rx"rackmac/ext/" v) (regexp-match? #rx"(^|/)builtins[.]rkt$" v))]
+        [(symbol? v) (regexp-match? #rx"^rackmac/ext/" (symbol->string v))]
+        [(pair? v) (or (ext-spec? (car v)) (ext-spec? (cdr v)))]
+        [else #f]))
+(define (rule-6-file? p)
+  (define forms (file-forms p))
+  (define static? #f)
+  (define loads? #f)
+  (walk-forms forms (lambda (x)
+                      (when (and (eq? (car x) 'require) (ext-spec? (cdr x))) (set! static? #t))
+                      (when (memq (car x) loader-calls) (set! loads? #t))))
+  (and static? loads?))
 (test-case "rule 6: no test or tool both requires an ext/ module statically and calls the loader"
   (define both
     (for*/list ([dir (in-list '("tests" "tools"))]
                 [p (in-list (directory-list (build-path root dir) #:build? #t))]
                 #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                 #:unless (member (path->string (file-name-from-path p)) '("migration-test.rkt" "with-builtin-extensions.rkt"))
-                [text (in-value (file->string p))]
-                #:when (and (static-ext-require? text) (regexp-match? loader-call-rx text)))
+                #:when (rule-6-file? p))
       (string-append dir "/" (path->string (file-name-from-path p)))))
   (for ([f (in-list both)]) (printf "migration: rule 6 ~a\n" f))
   (check-ratchet 'rule-6 (length both)))
