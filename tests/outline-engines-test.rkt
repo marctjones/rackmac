@@ -123,6 +123,7 @@
   (check-equal? (buffer-headings b) '())
   (check-equal? (map outline-row-label (outline-rows-for b)) (list empty-outline-text))
   (close! b)
+  (set! md-ext (make-extension "md-structure-on-engine"))   ; records are one-shot since GATE part 2: a new one
   (parameterize ([current-extension md-ext])
     (register-structure-provider! 'text-mode markdown-structure-provider)))
 
