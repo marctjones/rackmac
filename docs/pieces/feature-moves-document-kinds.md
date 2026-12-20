@@ -219,3 +219,18 @@ the base at lower load) and passes alone with `--timeout 900` (load ~47). So the
 - **F5/F6:** pass with `word` built in (migration-test, 12 passed). Rule 6: 0.
 - **Owed:** the full sweep and the bundle smoke (ffi `docx-view.rkt`) ride train e (lead fp3). Live check: open a
   `.docx` in `Rackmac.app`, ⌘B on a selection.
+
+## Word's page setting out of the core (hardening item 5, done early; Document kinds 3, 2026-12-20)
+
+- `doc-style.rkt` no longer defines `docx-page-follows-theme` or `docx-page-appearance` and no longer names the
+  `docx` kind. `page-paper` asks a small registry, `register-page-paper!` (owner undo), with a plain default:
+  the editor surface. `doc-style.rkt` drops its `settings.rkt` require.
+- `ext/word/docx-theme.rkt` defines the setting (same name, label, category and default; settings list by name,
+  so the Settings dialog's order is unchanged; its stored value is read again when it registers) and
+  `docx-page-appearance`, and registers Word's page rule. A person sees nothing change while Word is loaded.
+- Tests: `docx-theme-test` and `surface-themes-test` (which now requires `docx-theme.rkt`) show the `.docx` page as
+  before with Word loaded; `doc-style-test` checks Word left out (no Word module loaded; a `.docx` kind gets the
+  plain default, no error) and that a page rule registered under an extension leaves on its unload.
+- `migration-test`: F8-lines 22,114 -> 22,112; F8-modules 137 and F10 42 unchanged (the setting's own
+  definition was not counted). `appearance.rkt`'s help text still mentions the Word setting by its label (words a
+  person reads, unchanged).

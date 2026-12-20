@@ -120,16 +120,26 @@
          (only-in "../rackmac/theme.rkt" current-theme-name canvas-background)
          (only-in "../rackmac/ui/tokens.rkt" token-hex color->hex))
 
-(test-case "rule C: notes and Docling pages follow the appearance; a .docx page is white unless Dark Word Pages is on"
-  (for ([app '(light dark)] [docx? '(#f #t)])
-    (check-eq? (page-paper 'markdown app docx?) 'appearance)
-    (check-eq? (page-paper 'docling app docx?) 'appearance))
+(require (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!) racket/runtime-path)
+(define-runtime-path word-theme "../rackmac/ext/word/docx-theme.rkt")
+
+;; Word's page rule (white unless Dark Word Pages is on) is Word's: ext/word/docx-theme.rkt registers it, and
+;; docx-theme-test and surface-themes-test check it with Word loaded. This file loads no Word module.
+(test-case "rule C with Word left out: every page follows the appearance, a .docx kind included, and nothing raises"
+  (check-false (module-declared? word-theme #f)
+               "no Word module is loaded in this file")
   (for ([app '(light dark)])
-    (check-eq? (page-paper 'docx app #f) 'white (format "default: white in ~a" app)))
-  (check-eq? (page-paper 'docx 'light #t) 'white "on, but a light appearance is light")
-  (check-eq? (page-paper 'docx 'dark #t) 'appearance "on, in dark: the surface")
-  (check-eq? (docx-page-appearance 'dark #f) 'light)
-  (check-eq? (docx-page-appearance 'dark #t) 'dark))
+    (check-eq? (page-paper 'markdown app) 'appearance)
+    (check-eq? (page-paper 'docling app) 'appearance)
+    (check-eq? (page-paper 'docx app) 'appearance "the plain default: no kind registered a rule")))
+
+(test-case "a page rule registered while an extension loads leaves on its unload"
+  (define ext (make-extension "page-test"))
+  (parameterize ([current-extension ext])
+    (register-page-paper! 'page-test (lambda (app) 'white)))
+  (check-eq? (page-paper 'page-test 'dark) 'white)
+  (unload-extension! ext)
+  (check-eq? (page-paper 'page-test 'dark) 'appearance "back to the plain default"))
 
 (test-case "Always Use a Light Page keeps a Docling page light in Dark Mode; switching keeps its text and undo"
   (parameterize ([appearance-detector (lambda () 'dark)])

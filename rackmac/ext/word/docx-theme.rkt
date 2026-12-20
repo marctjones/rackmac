@@ -6,8 +6,32 @@
 ;; is readable and moved just far enough toward light (or dark) when it is not. Pure data over
 ;; ui/tokens.rkt, so docx-view.rkt only translates it into NSColor and every rule here is tested without
 ;; a window. Light is exactly what the view always drew: a white page and black text.
-(require racket/list racket/string "../../ui/tokens.rkt")
-(provide docx-palette readable-on adapt-run-colors docx-comment-fill table-palette)
+(require racket/list racket/string "../../ui/tokens.rkt" "../../settings.rkt"
+         (only-in "../../doc-style.rkt" register-page-paper!))
+(provide docx-palette readable-on adapt-run-colors docx-comment-fill table-palette docx-page-appearance)
+
+;; ---- the page in Dark Mode (docs/DOCLING-MODE-DESIGN.md §11.7, decision R5, rule C; the opt-in added 2026-10-20) ----
+;;
+;; A .docx file carries its author's text colors, highlights and shading, chosen for white paper, so by rule C
+;; its page stays white in every appearance. The owner chose (2026-10-20) to make a dark Word page an opt-in:
+;; with "Dark Word pages in Dark Mode" on, a dark appearance gives the .docx page the dark surface, the file's
+;; colors kept when readable and lightened when not (below, as Word's own dark page does). Word registers this
+;; rule with the core's page registry (doc-style.rkt `page-paper`); with Word left out nothing names it.
+(define-setting docx-page-follows-theme
+  #:contract boolean?
+  #:default #f
+  #:category "Appearance"
+  #:label "Dark Word pages in Dark Mode"
+  #:doc "Give a Word document a dark page in Dark Mode, as Word's own dark page does. It recolours the author's text, highlights and shading to stay readable, so the page may then look different from Word. Off: a Word page is white in every theme.")
+
+;; The palette the .docx page is drawn in: 'dark only when the setting is on and the appearance is dark.
+(define (docx-page-appearance [appearance current-appearance] [follows? (setting-ref 'docx-page-follows-theme)])
+  (if (and follows? (eq? appearance 'dark)) 'dark 'light))
+
+;; Word's page: white paper, or the editor surface when its palette is dark.
+(register-page-paper! 'docx
+                      (lambda (appearance [follows? (setting-ref 'docx-page-follows-theme)])
+                        (if (eq? (docx-page-appearance appearance follows?) 'dark) 'appearance 'white)))
 
 (define (bare hex) (substring hex 1))
 (define (->hex s) (string-append "#" s))
