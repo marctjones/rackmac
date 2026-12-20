@@ -6,6 +6,8 @@
 ;; product's default is checked here and in tests/no-emacs-test.rkt.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/buffer-api.rkt" insert-text) (only-in "engine-test-language.rkt" gap-test-case))
 (require rackunit racket/class racket/list racket/string
          "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/mode.rkt"
@@ -120,6 +122,7 @@
 (define (top q) (let ([m (palette-matches q)]) (and (pair? m) (car m))))
 
 (test-case "the palette finds commands by office words (the default has no Emacs names)"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   (set-current-buffer! (new-buffer! "vocab.md" #:mode 'markdown-mode))   ; Paste and Cut apply to a document
   (check-eq? (top "paste") 'paste)
   (check-eq? (top "cut selection") 'cut)
@@ -166,6 +169,7 @@
   (check-regexp-match #rx"help key" (string-join (command-aliases (find-command 'describe-key)) " ")))
 
 (test-case "modes have display labels"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   (check-equal? (mode-display-name 'racket-mode) "Racket")
   (check-equal? (mode-display-name 'text-mode) "Plain Text")
   (check-equal? (mode-display-name 'markdown-mode) "Markdown")

@@ -5,6 +5,8 @@
 ;; Racket) and dimming from #:when. Driven through the real (hidden) window.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt" (only-in "../rackmac/ui/controls/main.rkt" toolbar-button-control%)
@@ -22,6 +24,7 @@
 ;; ---- registry ----------------------------------------------------------------------
 
 (test-case "the Format group is registered for markdown-mode only, in the design's order"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (check-not-false (member expected-format (names (toolbar-items-for 'markdown-mode))))
   (check-false (member expected-format (names (toolbar-items-for 'racket-mode)))))
 
@@ -63,6 +66,7 @@
 (define (enabled? name) (send (send tb button-for name) is-enabled?))
 
 (test-case "the Format group shows for a Markdown document, not for Racket"
+  (check-not-false (find-mode 'racket-mode) "racket-mode is registered: its Language is required above")
   (doc "hello" 'markdown-mode)
   (check-equal? (filter (lambda (n) (memq n expected-format)) (send tb button-commands)) expected-format)
   (doc "" 'racket-mode)

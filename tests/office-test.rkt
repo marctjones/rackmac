@@ -5,6 +5,8 @@
 ;; Tests that need pandoc skip cleanly when it is not installed (docs/UI-DESIGN.md §5.4).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/file racket/class racket/string
          "../rackmac/ext/export/office.rkt" "../rackmac/ext/export/pandoc.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"

@@ -4,6 +4,8 @@
 ;; the Edit menu (or, for Change Case, its own submenu) and the palette.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/string racket/file
          "../rackmac/ext/text-tools/selection-tools.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt"

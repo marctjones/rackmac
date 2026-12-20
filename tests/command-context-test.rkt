@@ -6,6 +6,8 @@
 ;; it runs) carries it. Hidden windows; the one modal dialog is closed by a timer.
 (require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: nothing here may touch the person's settings
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt"

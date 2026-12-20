@@ -4,6 +4,8 @@
 ;; RACKMAC_TOUR_DIR=<dir> to also write the renderings as PNGs.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/status-bar.rkt"
          "../rackmac/ui/icons.rkt" "../rackmac/ext/base/commands.rkt"

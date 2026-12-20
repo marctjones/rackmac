@@ -113,6 +113,8 @@
 
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])
+  ;; RACKMAC_TEST: an unregistered mode raises (a test would pass on a plain-text tab); the app keeps the fallback.
+  (when (and (getenv "RACKMAC_TEST") (not (eq? mode 'text-mode)) (not (find-mode mode)) (not (hash-ref tab-engines mode #f))) (error 'new-buffer! "unknown mode ~a: no Language registered it" mode))
   (define b (make-tab! name))
   (define engine (tab-engine-for mode))
   ;; an old name becomes its engine Language; another (an extension's) keeps itself on its parent's engine

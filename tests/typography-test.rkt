@@ -4,6 +4,8 @@
 ;; never counts as an edit; zoom scales both; prose sits centered at its measure.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
+(require (only-in "../rackmac/mode.rkt" find-mode))
 (require rackunit racket/class racket/gui/base
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/frame.rkt" "../rackmac/settings.rkt"
@@ -47,6 +49,7 @@
 (define racket-engine 'racket-mode)
 
 (test-case "a note is set in the prose face; code in the mono face"
+  (check-not-false (find-mode 'markdown-mode) "markdown-mode is registered: its Language is required above")
   (check-equal? (face-of (fresh 'markdown-mode "Plain words.\n")) prose-face)
   (check-equal? (face-of (fresh text-mode-name "Plain words.\n")) prose-face)
   (check-equal? (face-of (fresh racket-engine "(define x 1)\n")) mono-face))
