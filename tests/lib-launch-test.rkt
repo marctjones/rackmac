@@ -3,13 +3,13 @@
 ;; app.rkt's main: recents tracking, the folder watchers and the index start when the real launch runs
 ;; 'launch-enable, and not before. Tests run no launch point, so this runs it by hand.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; before any rackmac module: settings are read while they load
 (require rackunit racket/file racket/class
          "../rackmac/library/recents.rkt" "../rackmac/library/watch.rkt" "../rackmac/library/index.rkt"
          "../rackmac/library/folders.rkt"                   ; defines the library-folders setting
          "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/owner.rkt")
 
 (define dir (make-temporary-directory "rackmac-lib-launch~a"))
-(void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
 (define lib (build-path dir "notes"))
 (make-directory* lib)
 (define (note name)
