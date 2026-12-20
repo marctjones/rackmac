@@ -92,7 +92,9 @@ instance through the resolver on first use. F8-lines - 2.
 
 ## Markdown's move (item 19)
 
-On `main` `fd4bebd` (train e: Library's move, part 2, the eval.rkt cut). Two commits (rule 7):
+Built on `main` `fd4bebd` (train e) as `d792cab` + `d607d3f`, then restacked on train f's tip `f41719c` (Code
+languages, and rule 6 reading files as s-expressions) as `0a7f5de` (the tool re-run) + `d3c1aab` (the hand commit;
+README and migration's ratchet lines merged with Code languages'). Two commits (rule 7):
 
 - **Generated** (`racket tools/move-feature.rkt --priority 40 markdown ...`): 22 files into `rackmac/ext/markdown/`:
   the map row's 17 (the five `text-engine/md-engine-*` drop their folder), plus `md-doc`, `md-outline`,
@@ -110,7 +112,8 @@ On `main` `fd4bebd` (train e: Library's move, part 2, the eval.rkt cut). Two com
     Markdown is an extension (its view test failed on the field `md-styles`). Its part 2 (the view a state is shown
     in, three cases) is now `text-api-view-test.rkt`, static only; text-api-test is loader only. Migration's rule-6
     grep did not see it: its require pattern stops at one level of nested parentheses, and that file's require has
-    `(only-in (submod ...))`. Reported to the lead, not changed here. `ext-loader-test` loads Markdown with Matters.
+    `(only-in (submod ...))`. Reported to the lead, whose rule 6 now reads files as s-expressions (`f41719c`); under it,
+    rule 6 is 0 on this move. `ext-loader-test` loads Markdown with Matters.
     The door-fronted list (`tools/layers.rkt`, its test case) is gone: both modules are Markdown's.
   - Paths the tool lists: `platform-lint-test` (`md-links-open.rkt`), `note-view-registries-test`,
     `services-api-test`, `text-api-test`, `matters-test`, `api-backlog.rkt`, `autosave-measure.rkt`,
@@ -124,7 +127,9 @@ On `main` `fd4bebd` (train e: Library's move, part 2, the eval.rkt cut). Two com
   loader records `("matters" "markdown")` as left out, nothing fails, and the smoke passes. Library takes only
   `rackmac-markdown/` (no `ext/library` -> `ext/markdown` edge).
 
-Counts, from a whole-tree make and migration on both trees (base `fd4bebd`, then the move):
+Counts, from a whole-tree make and migration on both trees (base `fd4bebd`, then the move). On `f41719c` the same
+falls, measured: F1 25 -> 8, F3-requires 18 -> 8, F3-launch-calls 1 -> 0, F8-modules 135 -> 129, F8-lines 22045 ->
+21477, F9 17 -> 0; F2 0, F10 41, rule 6 0 unchanged.
 
 | Ratchet | Before | After | Why |
 |---|---|---|---|
@@ -135,3 +140,11 @@ Counts, from a whole-tree make and migration on both trees (base `fd4bebd`, then
 | F8-lines | 22073 | 21505 | - 568: those six (557) and app.rkt (11) |
 | F9 | 17 | 0 | - 17: app.rkt -> ten Markdown modules; markdown-api -> main, links; md-doc, md-heading-state, md-outline, md-table-model -> main; md-links -> links |
 | F2 | 1 | 1 | unchanged |
+
+Keystroke A/B (formatted, 10 rounds, `fd4bebd` against `d607d3f`, under the sweep lock; exit 0): A 3.540 ms, B 3.547
+ms a keystroke, A/A spread 0.071 ms. A leads 6 rounds, B 4: neither leads 8 of 10, so no change (the lead's rule).
+
+Bundle smoke on `d3c1aab` (`racket tools/build-mac-app.rkt --smoke`; exit 0, `ok`): 15 folder built-ins, markdown 107
+registered, matters 6 ("Show Matters ran, ... a reload loaded both again"), the markdown check "rackmac-markdown parsed
+a note"; the real `~/.config/rackmac` unchanged. Test set on `d3c1aab`: 167 test files and the rackmac-markdown and
+rackmac-text test folders, each `raco test` exit 0.
