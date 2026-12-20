@@ -11,7 +11,7 @@
 (provide current-buffer set-current-buffer! call-with-current-buffer current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
-         new-buffer! register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
+         new-buffer! known-mode? register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
          message log-message messages-buffer show-messages!
          ui-parent set-ui-parent!
          buffer-string selection-string buffer-modified?
@@ -111,10 +111,16 @@
                (define target (car (tab-engine-for mode)))
                (unless (eq? target mode) (send b set-mode! target)))))
 
+;; A mode some Language registered (or the plain-text root): what a tab can open in. The test guard below and recovery's
+;; fallback to plain text both ask it.
+(define (known-mode? mode)
+  (and (or (eq? mode 'text-mode) (find-mode mode) (hash-ref tab-engines mode #f)) #t))
+
 ;; text: what the tab holds when it opens, unmodified, the caret at the start (no undo step).
 (define (new-buffer! [name "untitled"] #:mode [mode 'text-mode] #:shown? [shown? #t] #:text [text ""])
   ;; RACKMAC_TEST: an unregistered mode raises (a test would pass on a plain-text tab); the app keeps the fallback.
-  (when (and (getenv "RACKMAC_TEST") (not (eq? mode 'text-mode)) (not (find-mode mode)) (not (hash-ref tab-engines mode #f))) (error 'new-buffer! "unknown mode ~a: no Language registered it" mode))
+  (when (and (getenv "RACKMAC_TEST") (not (known-mode? mode)))
+    (error 'new-buffer! "unknown mode ~a: no Language registered it" mode))
   (define b (make-tab! name))
   (define engine (tab-engine-for mode))
   ;; an old name becomes its engine Language; another (an extension's) keeps itself on its parent's engine

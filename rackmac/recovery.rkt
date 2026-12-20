@@ -454,8 +454,8 @@
   (define fmt (snapshot-format s))
   (define restorer (and fmt (restorer-for (snapshot-mode s))))
   (define engine? (and restorer #t))
-  ;; a backup whose Language is gone comes back as plain text
-  (define lang (if (and fmt (not engine?)) 'text-mode (snapshot-language s)))
+  ;; a backup whose Language is gone comes back as plain text (decisions §10: never lost because an extension is missing)
+  (define lang (let ([l (if (and fmt (not engine?)) 'text-mode (snapshot-language s))]) (if (known-mode? l) l 'text-mode)))
   ;; open-file! gives #f for a file Rackmac can't open any more (it became binary): no file, then
   (define b (or (and p (not why) (open-file! p))
                 (new-buffer! (snapshot-display-name s) #:mode lang)))
