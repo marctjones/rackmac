@@ -253,6 +253,8 @@
   (unless exit-flush
     (set! exit-flush (plumber-add-flush! (current-plumber) (lambda (h) (stop-all-library-watches!)))))
   (sync-library-watches!))
+;; A launch function (fast path rule 5), not a direct call in app.rkt: tests run no launch point, so no watcher starts.
+(add-hook! 'launch-enable enable-library-watching!)
 
 (define (disable-library-watching!)
   (remove-hook! 'setting-changed on-setting-changed)

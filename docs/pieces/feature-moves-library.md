@@ -240,3 +240,23 @@ against its ratchet 140** (the two new core modules; F8-lines still passes, sinc
   `api-contract-lint-test`, `platform-lint-test`, `migration-test` all 0; the ratchets do not move (Templates is still outside `ext/`).
 - **Next for Templates:** the move, `racket tools/move-feature.rkt --priority 50 templates templates.rkt insert-date.rkt`,
   after the gate (the Loader session's items 3 and 4 on `main`).
+
+## Library's cut, part 2: the three enables onto `launch-enable` (4a)
+
+- `enable-recent-tracking!` (`library/recents.rkt`), `enable-library-watching!` (`library/watch.rkt`) and
+  `enable-library-index!` (`library/index.rkt`, called with no arguments) are added to `'launch-enable` at module level, and
+  `app.rkt`'s `main` no longer calls them. F3-launch-calls 7 → 4 (ratchet lowered). `enable-markdown-view-memory!` stays a
+  direct call: it is Markdown's to move.
+- **Order (lead's ruling):** `hook.rkt`'s `launch-order` runs a point's core functions first, in the order added, then each
+  extension's by rank. Until Library's move the three run at the start of `'launch-enable`, before Session and file
+  changes' (20), clipboard history's and Spelling's enables; after the move they run at Library's rank (30). Before, they ran
+  after every launch-enable function. None depends on another: they only add hooks, a watcher thread and the index's worker.
+- **Not in this cut: the start-screen skip (4b).** As a launch function it would run before Session's restore while
+  `start-screen.rkt` is still core, so a saved session would open on top of the most recent note. It moves in Library's move
+  hand commit, with its `launch-finished?` guard, `app.rkt`'s direct call and a recover → restore → skip test (lead's ruling).
+- **New test** `tests/lib-launch-test.rkt`: before `'launch-enable` nothing is tracked, watched or indexed; after it, an
+  opened file is a recent, the Library folder is watched and the index finishes its first pass. Checked that it fails
+  (exit 1, "an opened file is a recent") with recents' launch line removed.
+- **Checks, `raco test` exit 0:** `lib-launch`, `migration` (F3-launch-calls 4), `session-launch`, `ext-loader`,
+  `launch-extensions`, `launch-missing-folder`, `lib-start-screen`, `lib-index`, `lib-watch`. The full `launch-*`/`lib-*` sweep
+  follows under the lock.

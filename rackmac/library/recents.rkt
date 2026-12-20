@@ -136,3 +136,6 @@
   (add-hook! 'after-open-file on-file-opened)
   (add-hook! 'after-save on-file-saved)
   (add-hook! 'before-close-buffer on-buffer-closing))
+;; A launch function (fast path rule 5), not a direct call in app.rkt: the real launch turns tracking on; tests run no
+;; launch point, so they never read or write the real recents store.
+(add-hook! 'launch-enable enable-recent-tracking!)

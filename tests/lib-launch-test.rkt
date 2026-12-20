@@ -1,0 +1,40 @@
+#lang racket/base
+;; The Library's three enables are launch functions (fast path rule 5, Library's cut 4a), not direct calls in
+;; app.rkt's main: recents tracking, the folder watchers and the index start when the real launch runs
+;; 'launch-enable, and not before. Tests run no launch point, so this runs it by hand.
+(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require rackunit racket/file racket/class
+         "../rackmac/library/recents.rkt" "../rackmac/library/watch.rkt" "../rackmac/library/index.rkt"
+         "../rackmac/library/folders.rkt"                   ; defines the library-folders setting
+         "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/settings.rkt")
+
+(define dir (make-temporary-directory "rackmac-lib-launch~a"))
+(void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
+(define lib (build-path dir "notes"))
+(make-directory* lib)
+(define (note name)
+  (define p (build-path lib name))
+  (display-to-file "# Title\n\nwords\n" p #:exists 'truncate)
+  p)
+(define (open-and-close! p) (define b (open-file! p)) (send b set-modified #f) (kill-buffer! b))
+(setting-set! 'library-folders (list (path->string lib)))
+
+(test-case "before the launch, nothing is tracked, watched or indexed"
+  (define p (note "before.md"))
+  (open-and-close! p)
+  (check-false (find-recent p) "no recents tracking before 'launch-enable")
+  (check-equal? (library-watched-folders) '() "no watcher before 'launch-enable")
+  (check-false (current-library-index) "no index before 'launch-enable"))
+
+(test-case "'launch-enable turns on recents tracking, the folder watchers and the index"
+  (run-hook 'launch-enable)
+  (define p (note "after.md"))
+  (open-and-close! p)
+  (check-not-false (find-recent p) "an opened file is a recent")
+  (check-equal? (library-watched-folders) (list (path->string (simplify-path lib))) "the Library folder is watched")
+  (check-not-false (current-library-index) "the index is open")
+  (library-index-wait!)
+  (check-true (library-index-ready?) "the index's first pass finished"))
+
+(disable-library-index!)
+(disable-library-watching!)

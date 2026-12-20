@@ -776,6 +776,10 @@
     (set! worker #f))
   (when the-index (close-library-index the-index) (set! the-index #f)))
 
+;; A launch function (fast path rule 5), not a direct call in app.rkt: the real launch opens the index; tests run no
+;; launch point and call enable-library-index! with their own #:file.
+(add-hook! 'launch-enable (lambda () (enable-library-index!)))
+
 ;; The notes a command's ask-note lists in the palette (note-source.rkt): every note of the index.
 (register-note-source!
  (lambda () (for/list ([n (in-list (library-index-notes))]) (cons (index-note-path n) (index-note-title n)))))
