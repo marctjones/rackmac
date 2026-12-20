@@ -134,11 +134,14 @@ a slot is free.
 
 ## 8. Decisions for the owner
 
-1. **Capabilities (A6):** is the extra friction for third-party extension authors worth it? Recommended: yes, with
-   built-ins trusted and a person able to grant more in Settings.
-2. **Disable a slow extension for the session (A3):** automatic, or only offered? Recommended: offered in the
+1. **Capabilities (A6): decided (owner, 2026-12-20): yes, with a grant in Settings.** Third-party extensions declare
+   the files, network and programs they use and are held to it. Built-ins stay trusted, and a person can grant more in
+   Settings.
+2. **Disable a slow extension for the session (A3):** automatic, or only offered? (Taken as recommended unless the
+   owner says otherwise.) Recommended: offered in the
    information bar, automatic only after it has blocked typing three times.
-3. **Places for the index, parsers and spelling (A3):** this costs memory and start-up time per place. Recommended:
+3. **Places for the index, parsers and spelling (A3):** this costs memory and start-up time per place. (Taken as
+   recommended unless the owner says otherwise.) Recommended:
    one shared worker place, measured before adding more.
 
 ## 9. Sources
