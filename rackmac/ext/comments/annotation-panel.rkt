@@ -14,7 +14,7 @@
 (require racket/class racket/gui/base racket/list racket/string racket/path racket/file
          "../../annotations.rkt" "../../panel.rkt" "../../panels.rkt" "../../command.rkt" "../../editor.rkt" "../../hook.rkt"
          "../../fileio.rkt" (only-in "../../date-text.rkt" date-time-string) "../../document-kind.rkt"
-         (only-in "../../buffer-api.rkt" replace-range! set-buffer-selection!) (only-in "../../mode.rkt" find-mode))
+         (only-in "../../buffer-api.rkt" replace-range! set-buffer-selection!))
 (provide ask-reply-text ask-edit-text panel-document save-review-as-note!
          annotation-summary annotation-detail-text)
 
@@ -225,7 +225,7 @@
      ;; a Markdown tab where Markdown files open (G2), a plain one when the Markdown extension is out; the review typed
      ;; into it, so it is unsaved
      ;; and one Undo away
-     (define b (new-buffer! (review-note-name title) #:mode (if (find-mode 'markdown-mode) 'markdown-mode 'text-mode)))   ; plain text when Markdown is out
+     (define b (new-buffer! (review-note-name title) #:mode (if (known-mode? 'markdown-mode) 'markdown-mode 'text-mode)))   ; plain text when Markdown is out
      (replace-range! 0 0 md b)
      (set-buffer-selection! 0 0 b)
      (set-current-buffer! b)

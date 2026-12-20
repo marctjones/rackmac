@@ -6,7 +6,7 @@
 ;; (docs/REPLAN.md §8), rebuilt from the command registry every time it opens like every other
 ;; submenu here (rackmac/library/open-recent.rkt is the existing example).
 (require racket/class racket/gui/base
-         "../../command.rkt" "../../editor.rkt" "../../frame.rkt" (only-in "../../mode.rkt" find-mode))
+         "../../command.rkt" "../../editor.rkt" "../../frame.rkt")
 
 (define (find-scratch-pad)
   (for/first ([b (in-list (all-buffers))] #:when (equal? (send b get-name) "Scratch Pad")) b))
@@ -19,7 +19,7 @@
   #:doc "Switch to the Scratch Pad, creating it (with its usual starter comment) if it is not open."
   (define b (or (find-scratch-pad)
                 ;; #:text: the tab is born holding the starter text, unmodified
-                (new-buffer! "Scratch Pad" #:mode (if (find-mode 'racket-mode) 'racket-mode 'text-mode)   ; plain text when Code languages is out
+                (new-buffer! "Scratch Pad" #:mode (if (known-mode? 'racket-mode) 'racket-mode 'text-mode)   ; plain text when Code languages is out
                              #:text ";; Scratch Pad: a place to try Racket code.\n;; Select some code and press Mod-Enter to run it.\n\n")))
   (send b set-shown! #t)
   (set-current-buffer! b))
