@@ -2,6 +2,7 @@
 ;; EXT-LOADER (docs/EXT-LOADER-DESIGN.md): an extension may be a folder; the built-in list writes itself (and
 ;; `raco make` of the app compiles every built-in); tests load built-ins through the real loader.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in compiler/cm managed-compile-zo) rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?

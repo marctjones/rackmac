@@ -6,6 +6,7 @@
 ;; (a table) moves it to the window that shows it. Nothing leaks: a released view no longer follows the
 ;; document, and no window's panel keeps it. Both windows are built but never shown.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file
          "../rackmac/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)

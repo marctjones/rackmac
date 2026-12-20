@@ -1,6 +1,7 @@
 #lang racket/base
 ;; The edit planners and clipboard filters, keyed by document kind (text-engine/edit-planners.rkt; ENGINE-CUT 4, rule 8).
 (require "no-front.rkt")
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit
          (only-in "../rackmac/text-engine/md-engine-edit.rkt")   ; Markdown's planner and filters for 'markdown
          "../rackmac/text-engine/edit-planners.rkt"

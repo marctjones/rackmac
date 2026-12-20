@@ -5,6 +5,7 @@
 ;; find-bar-test itself lives in window-test.rkt (the real find bar, wired to a hidden window);
 ;; this file covers find-highlight.rkt directly: its state and its pure drawing.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base
          "../rackmac/find-highlight.rkt" "../rackmac/ui/tokens.rkt"
          "ui-harness.rkt")
