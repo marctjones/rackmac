@@ -45,16 +45,15 @@
 ;;   (state-structure s) -> structure: structure-provider, -tree, -last-report, -text (what it describes).
 ;;   Queries (S3 wraps these with contracts): structure-root, structure-node-kind/-range/-children,
 ;;   structure-at (the innermost node holding a position, then its parents), structure-outline.
-(require racket/list racket/string
+(require racket/list
          "../text-lib.rkt" "engine-extensions.rkt"
          (only-in "../mode.rkt" mode-chain mode-name mode-structure)
-         (only-in "../owner.rkt" register-undo!)
-         (prefix-in md: "../markdown-lib.rkt"))
+         (only-in "../owner.rkt" register-undo!))
 (provide make-structure-provider structure-provider? structure-provider-name
          (struct-out structure-report) (struct-out structure-heading) (struct-out para-node)
          full-structure-report
          register-structure-provider! structure-provider-for
-         paragraph-structure-provider markdown-structure-provider
+         paragraph-structure-provider
          structure-field structure-extension structure-provider-effect structure-provider-transaction
          structure-reparse-effect structure-reparse-transaction
          state-structure state-has-structure?
@@ -203,113 +202,6 @@
                            #:root values #:kind para-node-kind
                            #:range (lambda (n) (cons (para-node-from n) (para-node-to n)))
                            #:children para-node-children))
-
-;; ---- Markdown: rackmac-markdown's pure reparse (S1) --------------------------------------------------
-;; The tree is the parse and its outline. One memo per document (§4.5 item 3): content-keyed, so a hit
-;; is right whichever state asks. The outline is made here, on the thread applying the transaction,
-;; because a heading's plain text forces its lazy inline parse, which writes to the memo; a worker then
-;; reads only immutable block-level fields and the outline.
-
-(struct md-tree (doc outline))
-
-(define (md-outline doc)
-  ;; Top-level headings only, as headings.rkt and the Outline commands see them (#413).
-  (for/list ([b (in-list (md:document-children doc))] #:when (md:heading? b))
-    (structure-heading (md:heading-level b) (md:block-start b) (md:block-end b)
-                       (string-trim (md-inlines->text (md:block-inlines b))))))
-
-;; The visible text of inlines (headings.rkt's inlines->text).
-(define (md-inlines->text xs) (apply string-append (map md-inline->text xs)))
-(define (md-inline->text x)
-  (cond
-    [(md:text? x) (md:text-value x)]
-    [(md:code-span? x) (md:code-span-value x)]
-    [(or (md:soft-break? x) (md:hard-break? x)) " "]
-    [(md:emph? x) (md-inlines->text (md:emph-children x))]
-    [(md:strong? x) (md-inlines->text (md:strong-children x))]
-    [(md:strike? x) (md-inlines->text (md:strike-children x))]
-    [(md:link? x) (md-inlines->text (md:link-children x))]
-    [(md:image? x) (md-inlines->text (md:image-children x))]
-    [(md:wiki-link? x) (or (md:wiki-link-alias x) (md:wiki-link-target x))]
-    [(md:tag? x) (string-append "#" (md:tag-name x))]
-    ;; a date's span includes its keyword ("due 2026-09-30"), so both are its visible text
-    [(md:date-ref? x) (if (md:date-ref-keyword x)
-                          (string-append (md:date-ref-keyword x) " " (md:date-ref-date x))
-                          (md:date-ref-date x))]
-    [else ""]))
-
-(define (md-parse memo t)
-  (define s (text->string t))
-  (define-values (doc rep) (md:reparse #f "" s (md:edit 0 0 s) memo))
-  (md-tree doc (md-outline doc)))
-
-(define (md-update memo old-tree old-text new-text cs)
-  (define old-doc (md-tree-doc old-tree))
-  (define old-s (md:document-text old-doc))
-  (define reps (changes-replacements cs))
-  ;; the new string from the old one and the replacements: one copy into a string made at its
-  ;; size, much cheaper than reading the rope (F1: half the cost of building it with substring and
-  ;; string-append, which copy everything twice)
-  (define new-s
-    (let ([new-s (make-string (text-length new-text))])
-      (let loop ([rs reps] [at 0] [to 0])
-        (cond
-          [(null? rs) (string-copy! new-s to old-s at) new-s]
-          [else
-           (define r (car rs))
-           (string-copy! new-s to old-s at (car r))
-           (define to* (+ to (- (car r) at)))
-           (string-copy! new-s to* (caddr r))
-           (loop (cdr rs) (cadr r) (+ to* (string-length (caddr r))))]))))
-  (define e (md:covering-edit (for/list ([r (in-list reps)]) (md:edit (car r) (cadr r) (caddr r))) new-s))
-  (define-values (doc rep) (md:reparse old-doc old-s new-s e memo))
-  (values (md-tree doc (md-outline-after (md-tree-outline old-tree) doc rep cs (md:edit-start e) (md:edit-end e)))
-          (structure-report (md:change-report-ranges rep) (md:change-report-structure-changed? rep) rep)))
-
-;; The old outline, shifted, when no top-level heading can have changed: the block sequence is the
-;; old one, the reference definitions too, no heading's inlines changed, and the change [es, ee]
-;; touches no heading. Otherwise made again (a heading's inline parse is a memo hit when unchanged).
-(define (md-outline-after old doc rep cs es ee)
-  (if (and (not (md:change-report-structure-changed? rep))
-           (not (md:change-report-refmap-changed? rep))
-           (not (ormap md:heading? (md:change-report-inline-changed rep)))
-           (for/and ([h (in-list old)]) (or (< (structure-heading-to h) es) (> (structure-heading-from h) ee))))
-      (for/list ([h (in-list old)])
-        (if (< (structure-heading-to h) es)
-            h
-            (struct-copy structure-heading h
-                         [from (changes-map-pos cs (structure-heading-from h) #:side 'after)]
-                         [to (changes-map-pos cs (structure-heading-to h) #:side 'after)])))
-      (md-outline doc)))
-
-(define (md-kind b)
-  (cond
-    [(md:document? b) 'document] [(md:heading? b) 'heading] [(md:paragraph? b) 'paragraph]
-    [(md:list-block? b) 'list] [(md:list-item? b) 'list-item] [(md:block-quote? b) 'block-quote]
-    [(md:code-block? b) 'code-block] [(md:html-block? b) 'html-block]
-    [(md:thematic-break? b) 'thematic-break] [(md:link-ref-def? b) 'link-reference-definition]
-    [(md:table? b) 'table] [(md:table-cell? b) 'table-cell] [(md:front-matter? b) 'front-matter]
-    [else 'block]))
-
-(define (md-children b)
-  (cond
-    [(md:document? b) (md:document-children b)]
-    [(md:block-quote? b) (md:block-quote-children b)]
-    [(md:list-block? b) (md:list-block-children b)]
-    [(md:list-item? b) (md:list-item-children b)]
-    [(md:table? b) (append (md:table-head b) (apply append (md:table-rows b)))]
-    [else '()]))
-
-(define markdown-structure-provider
-  (make-structure-provider 'markdown
-                           #:parse md-parse #:update md-update
-                           #:root md-tree-doc #:kind md-kind
-                           #:range (lambda (b) (cons (md:block-start b) (md:block-end b)))
-                           #:children md-children
-                           #:outline md-tree-outline
-                           #:make-memo (lambda () (md:make-parse-memo #:extensions md:all-extensions))))
-
-(register-structure-provider! 'markdown-mode markdown-structure-provider)
 
 ;; ---- the field ------------------------------------------------------------------------------------
 

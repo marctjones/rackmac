@@ -17,7 +17,8 @@
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/document.rkt"
-         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
+         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
+         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          "../rackmac-text/main.rkt")
 
 ;; Isolated config dir (like settings-test.rkt/settings-dialog-test.rkt): setting-set! below

@@ -441,7 +441,7 @@
 (test-case "the outline of one Markdown note: a Markdown tab and a plain-text tab given Markdown's provider agree"
   ;; an extension gives the plain-text Language Markdown's provider, so a plain-text tab holds the
   ;; note's Markdown structure field, as a Markdown note does
-  (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'text-mode markdown-structure-provider)\n"))
+  (define md-ext (load-ext! "md-on-engine.rkt" "(register-structure-provider! 'text-mode (structure-provider-for 'markdown-mode))\n"))
   (check-not-false md-ext)
   (define e (tab note))
   (define m (open-file! (write-file! "brief-engine.md" note)))
@@ -520,7 +520,7 @@ EOS
   (check-exn exn:fail:contract? (lambda () (register-structure-provider! 'text-mode 'not-a-provider)))
   (check-exn exn:fail:contract? (lambda () (structure-heading 0 0 1 "level 0")))
   (check-true (structure-provider? paragraph-structure-provider))
-  (check-equal? (structure-provider-name markdown-structure-provider) 'markdown))
+  (check-equal? (structure-provider-name (structure-provider-for 'markdown-mode)) 'markdown))
 
 ;; ---- document kinds and the outline of any tab (D5a, #560) ------------------------------------------
 ;; An extension's Language names its kind with define-mode #:kind; active-kind answers it, and so the

@@ -10,7 +10,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
-         "../rackmac/buffer-api.rkt"
+         "../rackmac/buffer-api.rkt" (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
          (only-in "../rackmac/lang-markdown-engine.rkt")
          (only-in "../rackmac/editor.rkt" open-file! new-buffer! set-current-buffer! kill-buffer! current-buffer)

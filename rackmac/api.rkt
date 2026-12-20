@@ -86,7 +86,7 @@
          structure-heading structure-heading? structure-heading-level structure-heading-from
          structure-heading-to structure-heading-text
          structure-provider? make-structure-provider register-structure-provider! structure-provider-for
-         paragraph-structure-provider markdown-structure-provider
+         paragraph-structure-provider
          ;; regions (buffer-api.rkt; docs/REGION-KEYMAP-DESIGN.md): behaviour on ranges of text. A region is a
          ;; name; its ranges come from a provider asked at the caret from the tab's structure, or from a
          ;; decoration set whose style names it (decoration-style #:region, with #:click, #:command-click

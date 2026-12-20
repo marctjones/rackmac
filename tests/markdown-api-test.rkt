@@ -38,7 +38,12 @@
 (define left-out
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
           'heading-keywords "the library's parameter: `sync-heading-keywords!` owns it, and the setting `heading-state-keywords` is the knob"
-          'selection-range "an alias of `buffer-selection`, which rackmac/api has"))
+          'selection-range "an alias of `buffer-selection`, which rackmac/api has"
+          ;; Markdown's structure provider (md-structure.rkt) owns the engine's incremental parse
+          'make-parse-memo "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
+          'reparse "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
+          'covering-edit "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
+          'change-report-inline-changed "the incremental parser's report: read by md-structure.rkt's outline reuse"))
 ;; taken under one name and exported under another, so that rackmac/text-api's `text?` (the immutable text) is free
 (define renamed (hasheq 'text? 'md-text?))
 (define (wanted rel)

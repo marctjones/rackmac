@@ -21,6 +21,7 @@
          (only-in "md-format.rkt" md-inline-format)        ; Markdown's Bold, Italic, Strikethrough, Insert Link
          (only-in "inline-format.rkt")                     ; the core's commands that run `inline-format`
          (only-in "../rackmac-markdown/links.rkt" link-target-at)
+         (only-in "md-structure.rkt")                      ; Markdown's structure provider, registered for markdown-mode
          (only-in "md-view.rkt" markdown-engine-view-open!)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers)

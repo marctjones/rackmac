@@ -5,6 +5,7 @@
 ;; with the cases real text rarely has (empty children, gaps, children that overlap and so fall back).
 (require rackunit racket/list racket/string
          "../rackmac/text-engine/structure.rkt"
+         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          (only-in "../rackmac/ext/tables/csv-structure.rkt" csv-structure-provider)
          "../rackmac-text/main.rkt")
 

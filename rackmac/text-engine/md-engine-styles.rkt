@@ -352,7 +352,7 @@
 (define (markdown-doc s)
   (and (state-has-structure? s)
        (let ([st (state-structure s)])
-         (and (eq? (structure-provider st) markdown-structure-provider) (structure-root st)))))
+         (and (eq? (structure-provider-name (structure-provider st)) 'markdown) (structure-root st)))))
 
 (define (build doc view t)
   (define e (and doc (hash-ref build-memo view #f)))

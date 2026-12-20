@@ -14,7 +14,8 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/text-engine/md-engine-folds.rkt" "../rackmac/text-engine/md-engine-styles.rkt"
-         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
+         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
+         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")
