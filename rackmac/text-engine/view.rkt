@@ -34,6 +34,7 @@
 ;; so the view never names a command.
 (require racket/class racket/gui/base racket/list racket/file racket/string
          "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../ui/gfx.rkt" "../ui/tokens.rkt"
+         "../../canopy/input-method.rkt"
          "caret-stops.rkt"
          (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
          (only-in "state-kind.rkt" state-kind)
@@ -555,6 +556,23 @@
            (stroke-line! g color 1 xa ya xb yb))
          (gfx-set-smoothing! g 'aligned)]))))
 
+;; An input method's composition (ui/input-method.rkt), drawn at the caret x on the row whose text
+;; band starts at y: on the ground, so it covers what follows the caret on that row until it is
+;; committed (the row is not laid out again for it), underlined, the clause being converted more
+;; heavily, with the caret where the input method puts it. Its text, clause start and length: cm.
+(define (paint-composition! g cm x y lh ink font dy)
+  (define text (vector-ref cm 0))
+  (define c0 (min (vector-ref cm 1) (string-length text)))
+  (define c1 (min (string-length text) (+ c0 (vector-ref cm 2))))
+  (define (x-at i) (+ x (text-width g (substring text 0 i) font)))
+  (define tw (- (x-at (string-length text)) x))
+  (fill-rect! g (token 'surface) x y (+ tw 2) lh)
+  (draw-text! g text x (+ y dy) font ink)
+  (define uy (+ y lh -2))
+  (fill-rect! g ink x uy tw 1)
+  (when (< c0 c1) (fill-rect! g ink (x-at c0) (sub1 uy) (- (x-at c1) (x-at c0)) 2))
+  (fill-rect! g ink (x-at c0) y 2 lh))
+
 ;; ---- the view ---------------------------------------------------------------------------------
 
 ;; What a row in a frame draws: its y, its parts, its selection span (x0 . x1) or #f, its caret's x
@@ -564,7 +582,9 @@
 ;; alone included). F0: h, the row's height; th, its text band's (the caret's, the selection's and
 ;; the marks' height); ul, where its underlines go, from its top. F0b: above, how far below y the
 ;; text band starts (a line-style's space above; the band's things are drawn from there).
-(struct spec (y parts sel caret marks h th ul above) #:transparent)
+;; comp: on the caret's row while an input method composes, (vector text clause-start clause-len),
+;; else #f.
+(struct spec (y parts sel caret marks h th ul above comp) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
 ;; Line spacing in px (UI-DESIGN §1.3, as text%'s Prose and Standard styles had it): prose rows get
@@ -857,6 +877,18 @@
     (define/public (get-selection) (let ([m (main-range)]) (values (sel-range-from m) (sel-range-to m))))
     (define (text-len) (editor-state-length (shared-doc-state doc)))
 
+    ;; ---- an input method's composition (ui/input-method.rkt): drawn at the caret, not in the text ----
+    (define comp "") (define comp-sel (cons 0 0))
+    (define/public (composition-changed! text start len)
+      (set! comp text) (set! comp-sel (cons start len))
+      (damage!) (unless fixed-size (refresh)))
+    (define/public (get-composition) comp)
+    (define (end-composition!)
+      (when (positive? (string-length comp))
+        (discard-composition! this)
+        (composition-changed! "" 0 0)))
+    (unless fixed-size (attach-input-method! this this))
+
     ;; ---- painting ----
     (define (row-parts L r) (layout-row-parts L r font gutter-w))
     (define (draw-row-parts! g parts x y lh ink quiet [dy (lay-text-dy (current-layout))])
@@ -888,7 +920,9 @@
         ;; the caret: on this row when it is between the row's start and the next row's
         (define cx (and (>= c (row-start r)) (or (not (row-next r)) (< c (row-next r)))
                         (row-x-of L r c)))
-        (values (cons (spec y (row-parts L r) sel cx (mark-spans L r r-end marks sf st) (row-h r) (row-text-h r) (row-ul L r font) (row-above r)) acc)
+        (define cm (and cx (positive? (string-length comp)) (vector comp (car comp-sel) (cdr comp-sel))))
+        (when cx (input-method-caret! this (+ (- x-inset left) cx) (+ y (row-above r)) 2 (row-text-h r)))
+        (values (cons (spec y (row-parts L r) (and (not cm) sel) cx (mark-spans L r r-end marks sf st) (row-h r) (row-text-h r) (row-ul L r font) (row-above r) cm) acc)
                 (+ y (row-h r)))))
     (define (visible-marks* L rows) (visible-marks (view-state) L rows))
     (define (paint-rows g w specs y0 y1)
@@ -911,7 +945,9 @@
         (when sel (fill-rect! g (token 'selection) (+ x0 (car sel)) y (- (cdr sel) (car sel)) lh))
         (draw-row-parts! g over x0 y lh ink quiet)
         (paint-underlines! g (spec-marks sp) x0 y (spec-ul sp) (spec-th sp))
-        (when (spec-caret sp) (fill-rect! g ink (+ x0 (spec-caret sp)) y 2 lh)))
+        (cond
+          [(spec-comp sp) (paint-composition! g (spec-comp sp) (+ x0 (spec-caret sp)) y lh ink font (lay-text-dy (current-layout)))]
+          [(spec-caret sp) (fill-rect! g ink (+ x0 (spec-caret sp)) y 2 lh)]))
       ;; the top inset stays the ground: rows scroll under it; so does the left one when scrolled
       (fill-rect! g (token 'surface) 0 0 w pad-y)
       (when (> left 0) (fill-rect! g (token 'surface) 0 0 (min x-inset w) (max y1 pad-y))))
@@ -1321,6 +1357,7 @@
       (when (and hover-xy (not (equal? (event-mods e) hover-mods))) (hover! hover-xy (event-mods e))))
 
     (define/override (on-focus on?)
+      (unless on? (end-composition!))
       (when on? (activate-for-input!))
       (when focus-callback (focus-callback on?)))
 
@@ -1491,6 +1528,7 @@
     (define (on-mouse-event e w h)
       (case (send e get-event-type)
         [(left-down)
+         (end-composition!)
          (send this focus)
          (define now (current-inexact-milliseconds))
          (define xy (cons (send e get-x) (send e get-y)))

@@ -56,7 +56,7 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens"))
+(define lib-roots '("rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "canopy"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
@@ -176,7 +176,7 @@
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
         (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/")
+        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, canopy/")
         (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
@@ -229,6 +229,8 @@
     [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
     [(member rel engine-chrome) 'engine]
     [(regexp-match? #rx"^rackmac/ui/controls/" rel) 'engine]
+    ;; the widget toolkit, a library of its own that requires nothing of the app: drawn controls, with the engine
+    [(regexp-match? #rx"^canopy/" rel) 'engine]
     [(or (member rel pure-support) (member rel (labelled-set))) 'pure]
     [(member rel shell-modules) 'shell]
     [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|code|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]
@@ -252,7 +254,7 @@
     "rackmac/builtin-extensions.rkt"))
 (define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens)/" rel)
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|canopy)/" rel)
        (not (regexp-match? #rx"^rackmac/ext/" rel))
        (not (private-module? rel))))
 ;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
