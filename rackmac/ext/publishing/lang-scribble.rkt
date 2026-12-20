@@ -18,7 +18,7 @@
          "../../mode.rkt" "../../keymap.rkt" "../../command.rkt" "../../editor.rkt"
          (only-in "../../buffer-api.rkt" buffer-selection buffer-length buffer-substring replace-range!
                   set-buffer-selection!)
-         (only-in "../../code/colorers.rkt" register-code-colorer! whole-text-colorer))
+         (only-in "../../code-languages-api.rkt" register-code-colorer! whole-text-colorer))
 (provide scribble-spans scribble-newline-indent scribble-lang-line-rx)
 
 ;; ---- coloring ------------------------------------------------------------------------------

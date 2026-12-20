@@ -34,7 +34,7 @@
          (only-in "highlight.rkt" racket-token-key)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers log-message)
-         (only-in "modes.rkt" code-keymap)                ; racket-mode is defined there too
+         (only-in "modes.rkt" code-keymap)
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-engine/view.rkt" shared-doc-state doc-dispatch!)
          "code/colors.rkt" "code/colorers.rkt" "code/worker.rkt"
@@ -247,6 +247,14 @@
   #:keymap code-keymap
   #:locals '((wrap-lines . #f) (indent-string . "  "))
   #:codec (text-codec load! engine-save))
+
+;; Racket, a child of prog-mode (it was core modes.rkt's until Code languages' cut): adopted by the loop below.
+(define-mode racket-mode
+  #:label "Racket"
+  #:parent 'prog-mode
+  #:files '("*.rkt" "*.rktl" "*.ss")             ; *.scrbl is Scribble's (lang-scribble.rkt)
+  #:locals '((comment-start . ";"))
+  #:doc "Racket source: syntax coloring and ; comments.")
 
 (add-hook! 'mode-registered (lambda (name) (when (code-language? name) (adopt! name))))
 (for ([m (in-list (all-modes 'major))] #:when (code-language? (mode-name m))) (adopt! (mode-name m)))

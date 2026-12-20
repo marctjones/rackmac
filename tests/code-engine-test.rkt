@@ -21,7 +21,8 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/code/colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
-         ;; lexer-colorer and register-code-colorer! are rackmac/api's (#584), as an extension gets them
+         ;; lexer-colorer and register-code-colorer! are Code languages' door's (#584), as an extension gets them
+         "../rackmac/code-languages-api.rkt"
          (only-in "../rackmac/code/colorers.rkt" old-spans code-colorer-registered?)
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
@@ -243,12 +244,12 @@
 ;; Every line of the Activity log that holds s.
 (define (messages-with s)
   (filter (lambda (l) (string-contains? l s)) (string-split (buffer-string (messages-buffer)) "\n")))
-;; An extension file under dir: `#lang racket/base`, `(require rackmac/api)`, then the forms.
+;; An extension file under dir: `#lang racket/base`, `(require rackmac/api rackmac/code-languages-api)`, then the forms.
 (define (write-ext! name . forms)
   (define p (build-path dir name))
   (with-output-to-file p #:exists 'replace
     (lambda ()
-      (displayln "#lang racket/base\n(require rackmac/api)")
+      (displayln "#lang racket/base\n(require rackmac/api rackmac/code-languages-api)")
       (for ([f (in-list forms)]) (writeln f))))
   p)
 

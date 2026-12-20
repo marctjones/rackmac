@@ -22,7 +22,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/code/colors.rkt" state-code-marks state-code-dirty
                   code-colors-extension code-request-transaction code-result-transaction code-dirty->regions)
-         ;; lexer-colorer and register-code-colorer! are rackmac/api's (#584), as an extension gets them
+         ;; lexer-colorer and register-code-colorer! are Code languages' door's (#584), as an extension gets them
          (only-in "../rackmac/code/colorers.rkt" old-spans code-colorer-registered?)
                   (only-in "../rackmac/editor.rkt" messages-buffer)
          racket/runtime-path
