@@ -63,10 +63,19 @@
   (with-candidates (new) (check-equal? (find-pandoc) new))
   (putenv "PATH" saved))
 
-(test-case "the built-in candidates try Homebrew's absolute paths before PATH"
+(test-case "the built-in candidates try the system's absolute paths before PATH"
   (define ps (for/list ([c (pandoc-candidates)]) (c)))
-  (check-equal? (map path->string (take ps 2)) '("/opt/homebrew/bin/pandoc" "/usr/local/bin/pandoc")))
+  (check-equal? (length ps) 3)
+  (case (system-type 'os)
+    [(macosx) (check-equal? (map path->string (take ps 2)) '("/opt/homebrew/bin/pandoc" "/usr/local/bin/pandoc"))]
+    [(windows) (for ([p (take ps 2)] [var '("LOCALAPPDATA" "ProgramFiles")])
+                 (when (getenv var) (check-equal? p (build-path (getenv var) "Pandoc" "pandoc.exe"))))]
+    [else (check-equal? (map path->string (take ps 2)) '("/usr/bin/pandoc" "/usr/local/bin/pandoc"))]))
+
+;; The way to install it on this system (decisions §12: no Mac-only advice on Windows or Linux).
+(define install-rx
+  (case (system-type 'os) [(macosx) #rx"brew install pandoc"] [(windows) #rx"winget install"] [else #rx"apt install pandoc"]))
 
 (test-case "the install hint names pandoc 3 and how to get it"
   (check-true (regexp-match? #rx"pandoc 3" pandoc-install-hint))
-  (check-true (regexp-match? #rx"brew install pandoc" pandoc-install-hint)))
+  (check-true (regexp-match? install-rx pandoc-install-hint)))

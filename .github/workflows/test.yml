@@ -269,6 +269,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+      - name: Install pandoc (Word export/import tests and the smoke's pandoc check)
+        run: choco install pandoc -y --no-progress
       - name: Compile
         run: |
           # shellcheck disable=SC2086  # the globs are meant to expand
