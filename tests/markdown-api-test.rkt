@@ -32,13 +32,20 @@
     (for*/hasheq ([l (in-list (list vars stxs))] [ph (in-list l)] [e (in-list (cdr ph))]) (values (car e) #t))))
 
 ;; The sources a Markdown feature takes the library from, as BACKLOG names them (repo-relative paths).
-(define sources '("rackmac/markdown-lib.rkt" "rackmac/md-links.rkt" "rackmac/md-doc.rkt" "rackmac/md-heading-state.rkt"
+(define sources '("rackmac/markdown-lib.rkt" "rackmac-markdown/links.rkt" "rackmac/md-doc.rkt" "rackmac/md-heading-state.rkt"
                   "rackmac-markdown/main.rkt" "rackmac/md-outline.rkt" "rackmac/md-table-model.rkt"))
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
-          'heading-keywords "the library's parameter: `sync-heading-keywords!` owns it, and the setting `heading-state-keywords` is the knob"
-          'selection-range "an alias of `buffer-selection`, which rackmac/api has"))
+          'heading-keywords "the library's list: the Library's setting `heading-state-keywords` pushes it in with set-heading-keywords!"
+          'add-heading-keywords-listener! "Markdown's own reparse on a keyword change (md-engine-styles.rkt), with its undo"
+          'remove-heading-keywords-listener! "Markdown's own reparse on a keyword change (md-engine-styles.rkt), with its undo"
+          'selection-range "an alias of `buffer-selection`, which rackmac/api has"
+          ;; Markdown's structure provider (md-structure.rkt) owns the engine's incremental parse
+          'make-parse-memo "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
+          'reparse "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
+          'covering-edit "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
+          'change-report-inline-changed "the incremental parser's report: read by md-structure.rkt's outline reuse"))
 ;; taken under one name and exported under another, so that rackmac/text-api's `text?` (the immutable text) is free
 (define renamed (hasheq 'text? 'md-text?))
 (define (wanted rel)
@@ -128,8 +135,7 @@
   (check-true (and (memq (md:heading-keyword-style-role (car (md:block-inlines h)))
                          '(keyword keyword-open keyword-waiting keyword-done))
                    #t))
-  (check-exn exn:fail:contract? (lambda () (md:heading-keyword-style-role)))
-  (md:sync-heading-keywords!))
+  (check-exn exn:fail:contract? (lambda () (md:heading-keyword-style-role))))
 
 (test-case "links: the target under a position as written, and where a target points"
   (define para (caddr (md:document-blocks doc)))

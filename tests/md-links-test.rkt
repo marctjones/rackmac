@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string
          "../rackmac/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
-         "../rackmac/platform.rkt" "../rackmac/md-view.rkt" "../rackmac/md-links.rkt"
+         "../rackmac/platform.rkt" "../rackmac/md-view.rkt" "../rackmac-markdown/links.rkt"
          "../rackmac/md-links-open.rkt" "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
          (only-in "../rackmac/lang-markdown-engine.rkt")

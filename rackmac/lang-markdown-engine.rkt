@@ -6,7 +6,7 @@
 ;;
 ;; The only Markdown since wave 3 (K). Find's highlights and spell check work as in plain text's engine tabs (the engine's
 ;; own marks: text-engine/find-marks.rkt, spell-engine.rkt). Spell check skips web addresses, code
-;; and link targets there (spell-engine.rkt gives check-text-mask the note's parse from the structure field).
+;; and link targets there: this Language's `spell-mask` local (md-spell-mask.rkt) gives spell-engine.rkt the mask.
 ;; The [[ note picker (library/wiki-ui.rkt) reads 'text-changed on the engine.
 
 ;; The document, saving, a backup restored and leaving the Language are plain text's in the engine
@@ -20,7 +20,8 @@
          (only-in "md-spell-mask.rkt" markdown-spell-mask)  ; what spell check skips: code, link targets, ...
          (only-in "md-format.rkt" md-inline-format)        ; Markdown's Bold, Italic, Strikethrough, Insert Link
          (only-in "inline-format.rkt")                     ; the core's commands that run `inline-format`
-         (only-in "md-links.rkt" link-target-at)
+         (only-in "../rackmac-markdown/links.rkt" link-target-at)
+         (only-in "md-structure.rkt")                      ; Markdown's structure provider, registered for markdown-mode
          (only-in "md-view.rkt" markdown-engine-view-open!)
          (only-in "buffer.rkt" set-engine-claimer!)
          (only-in "editor.rkt" register-tab-engine! all-buffers)
@@ -67,7 +68,7 @@
   #:parent 'text-mode
   #:files '("*.md" "*.markdown")
   #:keymap (make-keymap/pairs 'markdown-mode markdown-key-pairs)
-  ;; (document position) -> the link's target or #f, from the structure's parse (md-links.rkt)
+  ;; (document position) -> the link's target or #f, from the structure's parse (rackmac-markdown/links.rkt)
   #:locals `((link-at . ,(lambda (b pos) (link-target-at (current-md-document b) pos)))
              (spell-mask . ,markdown-spell-mask)
              (inline-format . ,md-inline-format))

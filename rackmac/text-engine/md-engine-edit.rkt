@@ -29,7 +29,7 @@
          (only-in "view.rkt" view-clipboard-owner)
          (only-in "edit-planners.rkt" register-edit-planner! register-clipboard-filter!)
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
-                  markdown-structure-provider)
+                  structure-provider-name)
          (only-in "md-engine-styles.rkt" state-source-view? hidden-spans)
          (prefix-in md: "../markdown-lib.rkt"))
 (provide md-plan md-visible-deletion md-visible-text md-copy-text md-paste-text)
@@ -38,7 +38,7 @@
   (and (state-has-structure? s)
        (not (state-source-view? s))
        (let ([st (state-structure s)])
-         (and (eq? (structure-provider st) markdown-structure-provider) (structure-root st)))))
+         (and (eq? (structure-provider-name (structure-provider st)) 'markdown) (structure-root st)))))
 
 ;; ---- the spans the parse gives --------------------------------------------------------------------
 
@@ -875,7 +875,7 @@
 ;; text; owner is view-clipboard-owner's value once the copy is on the clipboard.
 (define last-copy #f)
 (define (markdown-state? s)
-  (and (state-has-structure? s) (eq? (structure-provider (state-structure s)) markdown-structure-provider)))
+  (and (state-has-structure? s) (eq? (structure-provider-name (structure-provider (state-structure s))) 'markdown)))
 (define (md-copy-filter s from to)
   (define c (md-copy-text s from to))
   ;; prefix?: the Markdown begins with its first line's block prefix (a copy of several lines from a

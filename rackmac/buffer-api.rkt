@@ -214,8 +214,7 @@
                                 structure-provider?)]
   [register-structure-provider! (-> symbol? structure-provider? void?)]
   [structure-provider-for (-> (or/c symbol? #f) structure-provider?)]
-  [paragraph-structure-provider structure-provider?]
-  [markdown-structure-provider structure-provider?]))
+  [paragraph-structure-provider structure-provider?]))
 
 ;; ---- which buffers ---------------------------------------------------------------------------
 ;; A buffer argument is a tab (a buffer%) or, as `(current-document)` gives it, its document. The
@@ -849,7 +848,6 @@
 (define (structure-provider? v) (s:structure-provider? v))
 (define (structure-provider-for lang) (s:structure-provider-for lang))
 (define paragraph-structure-provider s:paragraph-structure-provider)
-(define markdown-structure-provider s:markdown-structure-provider)
 
 (define (buffer-structure [b (current-buffer)])
   (state-structure (send (check-buffer 'buffer-structure b) current-state)))

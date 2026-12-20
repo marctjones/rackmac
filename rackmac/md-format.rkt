@@ -303,12 +303,3 @@
     (define np (map-position edits pos 'after))
     (set-buffer-selection! np np b)))
 
-;; The heading keywords are a setting: sync the parameter when it changes. Notes in the engine restyle
-;; themselves on 'setting-changed (md-engine-styles.rkt), so nothing is rehighlighted here. Syncs
-;; first, rather than trusting md-heading-state.rkt's own same-named hook to have run: hook.rkt's
-;; `run-hook` runs same-priority hooks in most-recently-added-first order, which depends on module
-;; load order.
-(add-hook! 'setting-changed
-           (lambda (name . _)
-             (when (eq? name 'heading-state-keywords)
-               (sync-heading-keywords!))))

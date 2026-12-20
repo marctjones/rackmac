@@ -2,11 +2,11 @@
 ;; Following a link (#338, docs/UI-DESIGN.md §2.2): buffer% runs the 'follow-link hook on ⌘-click
 ;; (Ctrl+click on Windows); this opens the target. Web and mail links go to the browser or mail
 ;; app, Markdown files open in Rackmac, other files and folders open in their default app.
-;; Relative paths resolve against the note's folder (md-links.rkt). The core's link openers
+;; Relative paths resolve against the note's folder (rackmac-markdown/links.rkt). The core's link openers
 ;; (text-engine/link-openers.rkt) are asked first: the Library's wiki opener follows "[[Title]]" by its
 ;; titles (library/wiki-ui.rkt); with none answering, "[[Title]]" opens a note of that name beside this one.
 (require racket/class racket/system racket/gui/base net/sendurl
-         "editor.rkt" "hook.rkt" "platform.rkt" "md-links.rkt"
+         "editor.rkt" "hook.rkt" "platform.rkt" "../rackmac-markdown/links.rkt"
          (only-in "text-engine/link-openers.rkt" open-link-by-openers))
 (provide open-externally follow-link!)
 

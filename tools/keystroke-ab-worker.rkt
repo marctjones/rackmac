@@ -19,6 +19,12 @@
             (string->number (vector-ref a 2))
             (if (> (vector-length a) 3) (string->number (vector-ref a 3)) 1))))
 (define (tree-ref rel name) (dynamic-require (build-path tree rel) name))
+;; A binding that moved: taken from the first of `rels` that exists in this tree (the A/B runs two trees, one
+;; from before the move). Found at none of them is an error, not a skip.
+(define (tree-ref* rels name)
+  (define rel (for/first ([r (in-list rels)] #:when (file-exists? (build-path tree r))) r))
+  (unless rel (error 'keystroke-ab-worker "~a: none of ~a in ~a" name rels tree))
+  (tree-ref rel name))
 (define note-path (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md"))
 
 (define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
@@ -56,7 +62,8 @@
             (tree-ref "rackmac/text-engine/view.rkt" 'text-view%)
             (tree-ref "rackmac/text-engine/document.rkt" 'make-engine-state)
             (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'structure-provider-transaction))
-            (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'markdown-structure-provider))))
+            (and (eq? mode 'formatted) (tree-ref* '("rackmac/md-structure.rkt" "rackmac/text-engine/structure.rkt")   ; Markdown out of the core
+                                                      'markdown-structure-provider))))
   (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
   ;; Find's matches and the misspellings are fields of every note's state in the app; since ENGINE-CUT the engine no
   ;; longer loads them itself, so both trees load the features' own modules and their states carry the same fields

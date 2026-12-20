@@ -42,3 +42,25 @@
   (check-exn exn:fail:contract? (lambda () (set-heading-keywords! "TODO DONE")))
   (check-exn exn:fail:contract? (lambda () (set-heading-keywords! '(TODO))))
   (check-equal? (heading-keywords) default-heading-keywords))
+
+(test-case "listeners run after the list has changed, in the order added, and can be removed"
+  (define seen '())
+  (define (first-l ks) (set! seen (cons (list 'first ks (heading-keywords)) seen)))
+  (define (second-l ks) (set! seen (cons (list 'second ks) seen)))
+  (add-heading-keywords-listener! first-l)
+  (add-heading-keywords-listener! second-l)
+  (dynamic-wind
+   void
+   (lambda ()
+     (set-heading-keywords! '("NEXT"))
+     (check-equal? (reverse seen) '((first ("NEXT") ("NEXT")) (second ("NEXT")))
+                   "each listener gets the new list, and the box already holds it")
+     (remove-heading-keywords-listener! first-l)
+     (set! seen '())
+     (set-heading-keywords! '("LATER"))
+     (check-equal? seen '((second ("LATER")))))
+   (lambda ()
+     (remove-heading-keywords-listener! first-l)
+     (remove-heading-keywords-listener! second-l)
+     (set-heading-keywords! default-heading-keywords)))
+  (check-exn exn:fail:contract? (lambda () (add-heading-keywords-listener! (lambda () 'no-argument)))))

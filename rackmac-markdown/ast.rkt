@@ -3,8 +3,9 @@
 ;; node, plus the token-role vocabulary and the extension-set used to switch extensions on/off.
 ;; Inline nodes (mdlib-inlines, inlines.rkt) hang off paragraphs and headings through an
 ;; inline-cell (below); `block-inlines` in main.rkt is the accessor consumers use.
-(require racket/promise)
-(provide (except-out (all-defined-out) configured-heading-keywords))
+(require racket/promise "../rackmac-text/edits.rkt")
+(provide (except-out (all-defined-out) configured-heading-keywords heading-keywords-listeners)
+         (struct-out edit))
 
 ;; --- Tokens -----------------------------------------------------------------------------------
 
@@ -105,8 +106,8 @@
 ;; --- Edits ----------------------------------------------------------------------------------
 
 ;; One text edit (design §3.1, §4.4): the characters [start, end) of the old text are replaced by
-;; `text`. `parser-reparse!` takes one; mdlib-edits' operations will return them.
-(struct edit (start end text) #:transparent)
+;; `text`. `parser-reparse!` takes one; mdlib-edits' operations return them. Defined in rackmac-text
+;; (edits.rkt), since nothing in it is Markdown's, and re-exported here unchanged.
 
 ;; --- Extensions -----------------------------------------------------------------------------
 
@@ -129,12 +130,21 @@
 ;; workers run in threads that would never see it. `set-heading-keywords!` writes the box, which
 ;; every thread reads; `parameterize` still overrides it for one extent (the Library's indexer and
 ;; tests). Whoever owns the setting (the Library) pushes it in; without one the defaults hold.
+;; After the box is set, each listener is called with the new list, in the order added (the Markdown
+;; extension reparses its open notes there), so no listener can run before the list has changed.
 (define default-heading-keywords '("TODO" "WAITING" "DONE"))
 (define configured-heading-keywords (box default-heading-keywords))
+(define heading-keywords-listeners (box '()))
 (define (set-heading-keywords! keywords)
   (unless (and (list? keywords) (andmap string? keywords))
     (raise-argument-error 'set-heading-keywords! "(listof string?)" keywords))
-  (set-box! configured-heading-keywords keywords))
+  (set-box! configured-heading-keywords keywords)
+  (for ([f (in-list (unbox heading-keywords-listeners))]) (f keywords)))
+(define (add-heading-keywords-listener! f)
+  (unless (procedure-arity-includes? f 1) (raise-argument-error 'add-heading-keywords-listener! "(-> list? any)" f))
+  (set-box! heading-keywords-listeners (append (unbox heading-keywords-listeners) (list f))))
+(define (remove-heading-keywords-listener! f)
+  (set-box! heading-keywords-listeners (remq f (unbox heading-keywords-listeners))))
 (define heading-keywords
   (make-derived-parameter (make-parameter #f)
                           values

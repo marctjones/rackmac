@@ -23,7 +23,7 @@
                 "md-view-commands.rkt" "md-view.rkt" "outline-structure.rkt" "lang-markdown-engine.rkt"
                 "text-engine/md-engine-edit.rkt" "text-engine/md-engine-folds.rkt" "text-engine/md-engine-inline.rkt"
                 "md-spell-mask.rkt"
-                "text-engine/md-engine-styles.rkt" "text-engine/md-engine-view.rkt")
+                "text-engine/md-engine-styles.rkt" "text-engine/md-engine-view.rkt" "md-structure.rkt")
     ("find" "find-highlight.rkt" "text-engine/find-marks.rkt" "ui/find-bar.rkt")
     ("spelling" "spell-checker.rkt" "spell-engine.rkt" "spell-mac.rkt" "spell.rkt" "text-engine/spell-marks.rkt"
                 "text-engine/spell-worker.rkt")

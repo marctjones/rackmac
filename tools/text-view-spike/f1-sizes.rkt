@@ -8,7 +8,7 @@
 (require "no-front-unless.rkt")
 (require racket/class racket/gui/base racket/file racket/list racket/math racket/runtime-path racket/math
          "../../rackmac/text-engine/document.rkt" "../../rackmac/text-engine/view.rkt"
-         "../../rackmac/text-engine/layout.rkt" "../../rackmac/text-engine/structure.rkt"
+         "../../rackmac/text-engine/layout.rkt" "../../rackmac/text-engine/structure.rkt" (only-in "../../rackmac/md-structure.rkt" markdown-structure-provider)
          "../../rackmac-text/main.rkt")
 (define-runtime-path fixture "../../rackmac-markdown/tests/fixtures/notes-300k.md")
 (define full (file->string fixture))

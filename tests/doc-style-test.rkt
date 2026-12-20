@@ -8,7 +8,7 @@
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/lang-docling.rkt"
          "../rackmac/doc-style.rkt" "../rackmac/docling-view.rkt"
          "docling-build.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt" (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          "../rackmac/text-engine/md-engine-styles.rkt"
          (only-in "../rackmac/text-engine/view.rkt" make-shared-doc shared-doc-state)

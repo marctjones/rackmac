@@ -29,10 +29,10 @@
          "view-kinds.rkt" "engine-extensions.rkt" "view.rkt"
          (only-in "structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-last-report structure-report-ranges structure-report-detail
-                  markdown-structure-provider)
+                  structure-provider-name)
          (prefix-in md: "../markdown-lib.rkt")
          (only-in "md-engine-styles.rkt" state-source-view?)
-         (only-in "../md-links.rkt" link-target-at)
+         (only-in "../../rackmac-markdown/links.rkt" link-target-at)
          (only-in "../hook.rkt" run-hook)
          (only-in "../platform.rkt" mac?)
          (only-in "../document-view.rkt" buffer-document))
@@ -92,7 +92,7 @@
 (define (markdown-structure s)
   (and (state-has-structure? s)
        (let ([st (state-structure s)])
-         (and (eq? (structure-provider st) markdown-structure-provider) st))))
+         (and (eq? (structure-provider-name (structure-provider st)) 'markdown) st))))
 
 (define (build st)
   (inl (if st

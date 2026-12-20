@@ -14,7 +14,8 @@
          "../rackmac/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/md-engine-inline.rkt"
-         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction markdown-structure-provider)
+         (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
+         (only-in "../rackmac/md-structure.rkt" markdown-structure-provider)
          (only-in "../rackmac/ui/tokens.rkt" token) (only-in "ui-harness.rkt" with-appearance)
          "../rackmac-text/main.rkt")
 
