@@ -1,7 +1,7 @@
 # Feature moves: Markdown out of the core, then its move (as built)
 
 Plan 4.1's items 8 (part 1), 15 (part 2) and 19 (Markdown's generated move), one session end to end
-(decisions §11). Base: `main` `c8441d6` (train a, which carries the keyword box as `9d0f552`). Three things, not two: the core; the `rackmac-markdown/` library
+(decisions §11). Base: `main` `7d9041d` (train b; train a carries the keyword box as `9d0f552`, train b Spelling's cut). Three things, not two: the core; the `rackmac-markdown/` library
 (the pure parser, no editor), shared through the resolver; and the Markdown extension (the editor feature).
 The core requires neither.
 
@@ -10,10 +10,10 @@ The core requires neither.
 | Commit | What |
 |---|---|
 | `9d0f552` (was `52f2394`) | Heading keywords: the configured list lives in a library-level box (`set-heading-keywords!`, `default-heading-keywords`, rackmac-markdown/ast.rkt). `heading-keywords` stays a parameter (default `#f` = the box) so `parameterize` still overrides it. A parameter set by calling it changes only the calling thread's value; the engine's colorers would miss it. |
-| `ef9cff0` (was `b3c4ef7`) | `edit`, `normalize-edits`, `apply-edits`, `map-position` → `rackmac-text/edits.rkt`, contracted there; the Markdown library re-exports the same bindings and lists `rackmac-text` in its deps; `patch.rkt` takes them from rackmac-text. Not in `rackmac-text/main.rkt` (rackmac/api has its own `map-position`): required by path. |
-| `3909589` (was `e52aead`) | `document-headings.rkt` → `rackmac-markdown/headings.rkt`, `md-links.rkt` → `rackmac-markdown/links.rkt` (git mv), each its own module, not in `main.rkt`. Core `headings.rkt` defines its own `doc-heading` (every format's outline entry). |
-| `02ce073` (was `4be2617`) | `markdown-structure-provider` → `rackmac/md-structure.rkt` (Markdown's row), registered for `markdown-mode`; the engine's Markdown passes know it by its name `'markdown`; `buffer-api.rkt` and `api.rkt` no longer name it. |
-| `74e9d2f` | Heading keywords, split (1) of 2: the setting, its sync and hook leave `md-heading-state.rkt`; the library calls listeners (`add-heading-keywords-listener!`) after `set-heading-keywords!` sets the box; Markdown's reparse of open notes is one (`reparse-on-heading-keywords`, owner undo `'heading-keywords-listener`). Library 2's (2) defines the setting under `library/`. |
+| `cb63e5f` (was `ef9cff0`, `b3c4ef7`) | `edit`, `normalize-edits`, `apply-edits`, `map-position` → `rackmac-text/edits.rkt`, contracted there; the Markdown library re-exports the same bindings and lists `rackmac-text` in its deps; `patch.rkt` takes them from rackmac-text. Not in `rackmac-text/main.rkt` (rackmac/api has its own `map-position`): required by path. |
+| `8b9aa0c` (was `3909589`, `e52aead`) | `document-headings.rkt` → `rackmac-markdown/headings.rkt`, `md-links.rkt` → `rackmac-markdown/links.rkt` (git mv), each its own module, not in `main.rkt`. Core `headings.rkt` defines its own `doc-heading` (every format's outline entry). |
+| `7a72966` (was `02ce073`, `4be2617`) | `markdown-structure-provider` → `rackmac/md-structure.rkt` (Markdown's row), registered for `markdown-mode`; the engine's Markdown passes know it by its name `'markdown`; `buffer-api.rkt` and `api.rkt` no longer name it. |
+| `477f425` (was `74e9d2f`) | Heading keywords, split (1) of 2: the setting, its sync and hook leave `md-heading-state.rkt`; the library calls listeners (`add-heading-keywords-listener!`) after `set-heading-keywords!` sets the box; Markdown's reparse of open notes is one (`reparse-on-heading-keywords`, owner undo `'heading-keywords-listener`). Library 2's (2) defines the setting under `library/`. |
 
 ### Rulings and decisions
 
@@ -51,9 +51,9 @@ Both stay on `tools/extension-map.rkt`'s core list until deleted.
 
 ### Counts
 
-- F1 81 → 82 (`md-structure.rkt`; 83 once Spelling's `md-spell-mask.rkt` is in the base). F2 1 (unchanged).
-  F8-lines 24833 → 24588. layer-lint R2 8 → 7.
-- Core modules requiring `markdown-lib.rkt` (grep, F9 not yet on main): 12 at the base → 9.
+- F1 82 → 83 (`md-structure.rkt`; the base's 82 already counts Spelling's `md-spell-mask.rkt`). F2 1 (unchanged).
+  F8-lines 24979 → 24734 (`9da027f`, measured on train b). layer-lint R2 8 → 7.
+- Core modules requiring `markdown-lib.rkt` (grep, F9 not yet on main): 13 at the base → 9 (`git grep -l`, comments included).
 
 ### Owed
 
