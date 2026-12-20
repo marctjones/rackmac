@@ -6,9 +6,9 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/date racket/file racket/list racket/runtime-path racket/string
          "with-builtin-extensions.rkt"
-         "../rackmac/command.rkt" "../rackmac/editor.rkt"
+         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/panel.rkt"
          (only-in "../rackmac/api.rkt" buffer-path)
-         (only-in "../rackmac/date-text.rkt" current-clock)
+         (only-in "../rackmac/date-text.rkt" current-clock date-string)
          (only-in "../rackmac/settings.rkt" setting-set!))
 
 (define-runtime-path nt-dir "../rackmac/ext/note-types")
@@ -67,7 +67,16 @@
 
   (test-case "Choose a Value does not apply to a Meeting (no field with choices)"
     (call-with-answers '("Meeting" "Standup") (lambda () (run-command 'new-note-of-kind)))
-    (check-false (command-enabled? (find-command 'choose-note-value)))))
+    (check-false (command-enabled? (find-command 'choose-note-value))))
+
+  (test-case "Notes by Kind lists each kind with its notes, a Project with its status"
+    (run-launch-handlers-of 'library 'launch-enable)
+    (define (rows) ((view-rows (panel-view (find-panel 'notes-by-kind)))))
+    (let loop ([n 0])
+      (unless (or (= 2 (length (rows))) (> n 500)) (sleep 0.02) (loop (add1 n))))
+    (check-equal? (for/list ([r (rows)]) (list (car (row-cells r)) (map row-cells (row-children r))))
+                  `(("Meeting (1)" (("Standup" ,(date-string))))
+                    ("Project (1)" (("Office move" "planned")))))))
 
 (test-case "it reads only the public API (rackmac/api, its own folder, Markdown's and the Library's doors)"
   (for ([f '("main.rkt" "types.rkt" "api.rkt")])

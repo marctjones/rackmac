@@ -5,6 +5,7 @@
 ;;   New Note of Kind...   ask the kind and a title, write the note into the kind's folder with every
 ;;                         field in its front matter and the kind's headings, and open it
 ;;   Choose a Value...     for the open note, pick "Status: Done" from the values its kind allows
+;;   Notes by Kind         a panel: each kind, with its notes and the value that matters most (Status)
 ;;
 ;; Two kinds ship as examples, Meeting and Project. A person adds more in an init file or an
 ;; extension with define-note-type! (rackmac/ext/note-types/api); a no-code form for that, writing
@@ -17,7 +18,8 @@
          "../../date-text.rkt"
          "api.rkt"
          (only-in "../markdown/api.rkt" front-matter-field-edit edit-start edit-end edit-text)
-         (only-in "../library/api.rkt" library-folder-paths sanitize-note-filename))
+         (only-in "../library/api.rkt" library-folder-paths sanitize-note-filename library-index-ready?
+                  library-index-notes-with-field library-index-note-field index-note-path index-note-title))
 
 (module load-order racket/base (provide priority) (define priority 90))
 
@@ -105,3 +107,60 @@
   (when (and b (= 2 (length parts)))
     (define e (front-matter-field-edit (buffer-string b) (car parts) (cadr parts)))
     (replace-range! (edit-start e) (edit-end e) (edit-text e) b)))
+
+;; ---- the Notes by Kind panel ---------------------------------------------------------------------------
+
+;; The field a kind's notes are listed with: its first field with choices (a Project's status), else its
+;; first field (a Meeting's date), else none.
+(define (detail-field t)
+  (define fs (note-type-fields t))
+  (define chosen (or (findf (lambda (f) (pair? (note-field-choices f))) fs) (and (pair? fs) (car fs))))
+  (and chosen (note-field-name chosen)))
+
+(define (field-text v) (cond [(string? v) v] [(list? v) (string-join v ", ")] [else ""]))
+
+(define (kind-rows)
+  (for*/list ([t (in-list (all-note-types))]
+              [notes (in-value (library-index-notes-with-field "type" (note-type-name t)))]
+              #:when (pair? notes))
+    (define df (detail-field t))
+    (panel-row (note-type-name t)
+               (list (format "~a (~a)" (note-type-name t) (length notes)) "")
+               (list 'kind)
+               #:children
+               (for/list ([n (in-list (sort notes string-ci<? #:key index-note-title))])
+                 (define p (index-note-path n))
+                 (panel-row p (list (index-note-title n) (if df (field-text (library-index-note-field p df)) ""))
+                            (list 'note p))))))
+
+(define (note-row? r) (and r (pair? (panel-row-data r)) (eq? (car (panel-row-data r)) 'note)))
+
+(define-panel notes-by-kind
+  #:title "Notes by Kind"
+  #:place 'right
+  #:view (panel-tree-view
+          #:columns '("Note" "Status")
+          #:rows kind-rows
+          #:empty "No notes of a kind yet. File > New Note of Kind\u2026 starts one."
+          #:note (lambda ()
+                   (cond [(null? (library-folder-paths)) "Add a Library folder to see its notes."]
+                         [(not (library-index-ready?)) "Still reading the Library\u2026"]
+                         [else #f]))
+          #:refresh-on '(library-index-changed library-changed))
+  #:actions (list (panel-action "Open" (lambda (r) (set-current-buffer! (open-file! (cadr (panel-row-data r)))))
+                                #:default? #t #:when note-row?)))
+
+(define-command (show-notes-by-kind)
+  #:title "Notes by Kind"
+  #:menu "View" #:menu-order 47
+  #:aliases ("meetings" "projects" "list meetings" "list projects" "project list" "kinds of note")
+  #:category "Note Types"
+  #:help "List your notes of each kind, like every Project with its status."
+  (set-panel-shown! 'notes-by-kind #t))
+
+(define-command (hide-notes-by-kind)
+  #:title "Hide Notes by Kind"
+  #:category "Note Types"
+  #:help "Close the Notes by Kind panel."
+  #:when (lambda () (panel-shown? 'notes-by-kind))
+  (set-panel-shown! 'notes-by-kind #f))
