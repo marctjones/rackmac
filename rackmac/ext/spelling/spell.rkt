@@ -14,7 +14,7 @@
 ;; fake one and no OS service. It finds nothing until the app turns on the system checker
 ;; (`enable-spell-checking!`, on the launch-enable launch point; macOS's NSSpellChecker, spell-mac.rkt).
 ;; Tests run no launch point, so they never start it.
-(require racket/class racket/gui/base racket/list racket/lazy-require
+(require racket/class racket/gui/base racket/list racket/lazy-require racket/runtime-path
          "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../settings.rkt" "../../platform.rkt"
          "../../context-menu.rkt" "../../frame.rkt" "../../document-kind.rkt"
          (only-in "../../smoke-registry.rkt" register-smoke-check!)
@@ -22,9 +22,17 @@
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
          enable-spell-checking! spell-misspellings
          misspelling-at-selection replace-misspelling! learn-spelling!
-         ignore-spelling! spell-context-groups check-text-mask paint-wavy-line! spelling-menu-items)
+         ignore-spelling! spell-context-groups check-text-mask paint-wavy-line! spelling-menu-items
+         spell-mac-loaded?)
 
 (lazy-require ["spell-mac.rkt" (mac-spell-available? mac-misspellings mac-guesses mac-learn-word!)])
+;; Whether the lazy require above has loaded spell-mac.rkt in this instance's namespace (declared there only by that
+;; load): tests/spell-fallback-test.rkt checks Windows and Linux never do.
+(define-runtime-module-path-index spell-mac-mpi "spell-mac.rkt")
+(define this-namespace (variable-reference->namespace (#%variable-reference)))
+(define (spell-mac-loaded?)
+  (parameterize ([current-namespace this-namespace])
+    (module-declared? (module-path-index-resolve spell-mac-mpi) #f)))
 
 ;; ---- the checker ----------------------------------------------------------------------------
 
