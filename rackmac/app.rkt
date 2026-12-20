@@ -3,7 +3,7 @@
 (require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before racket/gui loads
          racket/class racket/gui/base
          "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt"
-         "command.rkt" "editor.rkt" "frame.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
+         "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
          "library/recents.rkt"
          "library/open-recent.rkt"
          "library/folders.rkt"
@@ -62,12 +62,12 @@
   (enable-library-watching!)         ; #303: a watcher thread per Library folder, following the setting
   (enable-library-index!)            ; #302: opens (or rebuilds) the index, then a startup pass in a thread
   ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
-  (application-quit-handler (lambda () (run-command/safe 'quit)))
+  (application-quit-handler (lambda () (quit-app!)))
   (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))
   ;; The application menu's About Rackmac and Settings… (⌘,; macOS shows racket/gui's
   ;; "Preferences..." under that name): racket/gui greys both out until a handler is set.
-  (application-about-handler (lambda () (run-command/safe 'about)))
-  (application-preferences-handler (lambda () (run-command/safe 'open-settings)))
+  (application-about-handler (lambda () (when (find-command 'about) (run-command/safe 'about))))
+  (application-preferences-handler (lambda () (when (find-command 'open-settings) (run-command/safe 'open-settings))))
   (define f (make-main-frame))
   (launch-documents! args #:launch-points? #t)
   (when (smoke-requested?) (exit (if (run-smoke! f args) 0 1)))

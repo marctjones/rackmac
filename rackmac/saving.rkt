@@ -4,7 +4,8 @@
 ;; still quits, asking about unsaved changes and running `before-quit` (Safety's session save), with Base left out.
 (require racket/class racket/gui/base
          "editor.rkt" "hook.rkt" "mode.rkt" "theme.rkt"
-         (only-in "buffer.rkt" claimed-engine-language))
+         (only-in "buffer.rkt" claimed-engine-language)
+         (only-in "document-view.rkt" buffer-document))
 (provide confirm-save-changes ask-save choose-save-path save-buffer-as! confirm-save-a-copy save-buffer! ask-close
          confirm-close-buffer? confirm-quit? quit-app!)
 
