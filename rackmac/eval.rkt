@@ -53,12 +53,10 @@
 ;; Attached when a namespace is made (not only on first use): the doors Run Selection's namespace starts with, so
 ;; `eval-string` and the tests that read through `eval-namespace` see the app's instances. Everything else an
 ;; extension requires is attached on first use by `extension-resolver`. Found as api.rkt is, so raco exe embeds them.
-(define-runtime-module-path-index markdown-api-mpi "markdown-api.rkt")
 (define-runtime-module-path-index services-api-mpi "services-api.rkt")
 (define-runtime-module-path-index text-api-mpi "text-api.rkt")
 (define attached-core-modules
   (list api-mpi
-        markdown-api-mpi
         services-api-mpi
         text-api-mpi))
 
