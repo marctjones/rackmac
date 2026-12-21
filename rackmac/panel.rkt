@@ -1,15 +1,15 @@
 #lang racket/base
 ;; Panel descriptions (docs/TEXT-FIRST-SURFACES-DESIGN.md §6; DESIGN.md §1, Shared foundations
 ;; item 6): an extension or a Language describes a panel as data -- a title, where it goes, a view
-;; of rows, and actions on the selected row -- and rackmac/ui/panel-view.rkt draws it with native
-;; controls. rackmac/ui/* stays private: the description is the API, not the widgets.
+;; of rows, and actions on the selected row -- and the window shell draws it (panels.rkt; none on
+;; Rally yet, rackmac#774). The description is the API, not the widgets.
 ;;
 ;; Pure (no GUI), so a description can be built and checked headless. Registrations go through
 ;; register-undo!, so a panel unloads with the extension that added it. Panels go in the window's
 ;; right-hand slot ('right), a dialog of their own ('dialog), or the Library sidebar ('sidebar),
 ;; hosted there by library/sidebar.rkt: a list view becomes a section between Folders and the Outline
 ;; (PLATFORM-DESIGN §3, G2's smallest host). Other views register and are listed but are not drawn
-;; yet; rackmac/panels.rkt's make-sidebar-panel-view (the bench-table.rkt drawing) is not used by it.
+;; yet.
 ;;
 ;; Views: a list, a table or a tree of rows; a form of fields (check boxes, choices, text and
 ;; number fields); or a document view, the text-first loop offered to extensions: the rows are
@@ -180,7 +180,7 @@
 (define (find-panel name) (hash-ref registry name #f))
 
 ;; A panel that is not registered: a document provider's view (basic-document.rkt), drawn by
-;; panel-view% in the canvas's place, not in a slot of the window.
+;; the window shell in the document's place, not in a slot of the window.
 (define (make-document-panel name title v actions)
   (unless (view? v) (raise-argument-error 'make-document-panel "a view (list-view, table-view, tree-view, form-view)" v))
   (unless (and (list? actions) (andmap panel-action? actions))

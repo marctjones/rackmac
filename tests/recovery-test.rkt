@@ -4,9 +4,9 @@
 ;; rackmac/recovery.rkt -- list-snapshots always re-reads recovery/*.rktd from disk, never a
 ;; cache, so a struct-serialization bug cannot hide behind an in-memory assertion. #78's
 ;; crash-and-kill test lives in crash-test.rkt, which drives a real subprocess.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/path racket/list racket/gui/base racket/os
+(require rackunit racket/file racket/class racket/path racket/list  racket/os
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/command.rkt"
@@ -14,7 +14,7 @@
                   buffer-length buffer-substring))
 
 ;; Edits and reads through the seam: every tab is an engine tab (G2).
-(require (only-in "../rackmac/gui-host.rkt"))   ; the autosave timer runs on racket/gui's loop, which sleep/yield turns
+(require )   ; the autosave timer runs on racket/gui's loop, which pump-for! turns
 (require (only-in "../rackmac/lang-plain-text.rkt"))   ; its setting, set by a test below
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 ;; An engine tab's autosave runs on a worker: wait for it, as recovery-engine-test does.
@@ -23,7 +23,7 @@
   (define deadline (+ (current-inexact-milliseconds) 20000))
   (let loop ()
     (when (and (autosave-in-flight? b) (< (current-inexact-milliseconds) deadline))
-      (sleep/yield 0.01) (loop))))
+      (pump-for! 0.01) (loop))))
 (define (append! b str) (replace-range! (buffer-length b) (buffer-length b) str b))
 (define (text-of b) (buffer-substring 0 (buffer-length b) b))
 
@@ -128,7 +128,7 @@
   (define b (new-buffer! "untitled"))
   (check-false (buffer-recovery-id b) "nothing snapshotted yet")
   (insert-text "autosave me" b)
-  (sleep/yield (t 0.4))
+  (pump-for! (t 0.4))
   (define id (buffer-recovery-id b))
   (check-not-false id "the debounce timer fired and wrote a snapshot")
   (check-equal? (snapshot-text (snapshot-for id)) "autosave me"))
@@ -138,26 +138,26 @@
   (define p (doc-path 2))
   (display-to-file "saved already" p #:exists 'truncate)
   (define b (open-file! p))              ; load-path! leaves it unmodified
-  (sleep/yield (t 0.35))
+  (pump-for! (t 0.35))
   (check-false (buffer-recovery-id b) "no snapshot: is-modified? was #f the whole time"))
 
 (test-case "autosave is off when the interval setting is #f"
   (setting-set! 'autosave-interval #f)
   (define b (new-buffer! "untitled"))
   (insert-text "should not be saved" b)
-  (sleep/yield (t 0.3))
+  (pump-for! (t 0.3))
   (check-false (buffer-recovery-id b)))
 
 (test-case "the autosave timer is debounced: a fresh edit restarts the wait instead of firing on schedule"
   (setting-set! 'autosave-interval (t 0.6))
   (define b (new-buffer! "untitled"))
   (insert-text "a" b)                     ; t=0: would fire at t=0.6 if NOT debounced
-  (sleep/yield (t 0.3))
+  (pump-for! (t 0.3))
   (insert-text "b" b)                     ; t=0.3: restarts the timer to fire at t=0.9
-  (sleep/yield (t 0.45))                      ; now at t=0.75: past the un-debounced deadline (0.6),
+  (pump-for! (t 0.45))                      ; now at t=0.75: past the un-debounced deadline (0.6),
   (check-false (buffer-recovery-id b)     ; still before the debounced one (0.9)
               "no snapshot yet: the second edit reset the debounce window")
-  (sleep/yield (t 0.35))                            ; now at t=1.10: past the debounced deadline
+  (pump-for! (t 0.35))                            ; now at t=1.10: past the debounced deadline
   (define id (buffer-recovery-id b))
   (check-not-false id)
   (check-equal? (snapshot-text (snapshot-for id)) "ab" "one write, with the final text"))

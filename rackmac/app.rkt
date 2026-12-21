@@ -1,60 +1,50 @@
 #lang racket/base
-;; Application startup.
-(require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before racket/gui loads
-         racket/class racket/gui/base
-         "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
-         "appearance.rkt" "ui/appearance-menu.rkt"
-         "recovery.rkt"
-         "stop.rkt"                      ; the Stop window for a command that runs too long (A3, #615)
-         "ui/settings-dialog.rkt"
-         "ui/panels-gui.rkt"             ; the right-hand slot and panel dialogs, on racket/gui
+;; Application startup, on Rally: the built-in extensions, the launch points, the window (rally-app.rkt),
+;; the person's init.rkt and ext/, and the files named on the command line. Nothing here or below reaches
+;; racket/gui (tests/gui-free-test.rkt).
+;;
+;;   racket main.rkt [file ...]            from a checkout (RALLY_HOST picks the host: cocoa on macOS,
+;;   racket -l- rackmac/app [file ...]     gtk on Linux, headless in tests)
+(require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before Rally's host loads
+         racket/contract/base
+         "rally-app.rkt"                 ; the window shell; its first require installs the Rally host's services
+         "editor.rkt" "eval.rkt" "hook.rkt" (only-in "host.rkt" call-after)
+         "saving.rkt"                    ; Save, Close and Quit
+         "recovery.rkt"                  ; crash recovery's offer, first on launch-documents-opened
+         "stop.rkt"                      ; a stopped command's document goes back as it was (A3, #615)
+         "ui/settings-dialog.rkt"        ; File > Settings…
+         "ui/appearance-menu.rkt"        ; View > Editor Theme
          ;; feature modules: one per line, so parallel work doesn't collide here
-         "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
+         "lang-plain-text.rkt"           ; plain text in the text engine
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
-         "smoke.rkt"                     ; #286: RACKMAC_SMOKE=1 checks startup and exits, window unshown
-         )
-(provide main launch-documents!)
+         "smoke.rkt")                    ; #286: RACKMAC_SMOKE=1 checks startup and exits
+(provide (contract-out
+          [main (-> (listof path-string?) any)]
+          [launch-documents! (->* ((listof path-string?)) (#:launch-points? boolean?) any)]))
 
-;; Every built-in extension (rackmac/ext/), required here only so `raco make` of the app compiles them; never
-;; instantiated (the loader loads them, eval.rkt). Generated: a new ext/x.rkt or ext/x/main.rkt needs no edit here.
-(require (only-in "builtin-extensions.rkt" builtin-compile-deps))
-(builtin-compile-deps)
-
+;; Built-ins first: their launch functions and the Languages their files open in. Then the launch points,
+;; the window on the first file, the person's customizations and the other files (launch-documents!).
 (define (main args)
-  ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and file-drop chains they fill.
-  ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
   ;; Word, Docling and Publishing wait (#618): they load when one of their files opens, or once the window is up.
   (defer-builtins!)
-  (load-builtin-extensions!)
-  (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
-  ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
-  (application-quit-handler (lambda () (quit-app!)))
-  (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))
-  ;; The application menu's About Rackmac and Settings… (⌘,; macOS shows racket/gui's
-  ;; "Preferences..." under that name): racket/gui greys both out until a handler is set.
-  (application-about-handler (lambda () (run-role-command! 'app-about)))
-  (application-preferences-handler (lambda () (when (find-command 'open-settings) (run-command/safe 'open-settings))))
-  (define f (make-main-frame))
-  (launch-documents! args #:launch-points? #t)
+  (load-app-extensions!)              ; and the launch-enable point
+  (define win (open-rally-app (and (pair? args) (car args))))
+  (launch-documents! (if (pair? args) (cdr args) '()) #:launch-points? #t)
   (when (smoke-requested?)
     (load-deferred-builtins!)        ; smoke checks every built-in's commands
-    (exit (if (run-smoke! f args) 0 1)))
-  (send f show #t)
-  (queue-callback load-deferred-builtins! #f)   ; after the first paint: low priority
-  (focus-editor!)                    ; focus set while the window was hidden does not stick
-  (refresh-appearance!)              ; #254: the system appearance is only reliable once the app is up
-  (yield 'wait))
+    (exit (if (run-smoke! win args) 0 1)))
+  (void (call-after 0 load-deferred-builtins!))   ; after the first frame
+  (run-rally-app!))
 
 ;; The person's customizations, then the documents (#:launch-points? #t from main only: tests run no launch point,
-;; so no timer, watcher or spell checker starts in a test). Extensions load first, so a file whose Language
-;; an extension defines (a document provider's, PLATFORM-DESIGN §10.3) opens in it when named at
-;; launch, recovered or restored from the last session; before, those opened as plain text.
+;; so no timer, watcher or spell checker starts in a test). Extensions load first, so a file whose Language an
+;; extension defines opens in it when named at launch, recovered or restored from the last session.
 (define (launch-documents! args #:launch-points? [launch-points? #f])
   (when launch-points? (run-launch-point! 'launch-before-extensions))
   (load-init!)                       ; built-in extensions, init.rkt and ext/*.rkt
   (for ([a (in-list args)]) (set-current-buffer! (open-file! a)))
-  ;; Crash recovery's offer (recovery.rkt, core: first on this point), the session's restore (session.rkt, an
-  ;; extension, priority 20) and Library's skip-the-start-screen (start-screen.rkt, priority 30) are functions on it.
+  ;; Crash recovery's offer (recovery.rkt, core: first on this point) and the session's restore (an extension)
+  ;; are functions on it.
   (when launch-points?
     (run-launch-point! 'launch-documents-opened args)
     (set-launch-finished!)))         ; hook.rkt: the real launch is over; a reload's re-run sees it set

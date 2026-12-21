@@ -15,9 +15,12 @@
 ;; `typing-refusal` says why, and `can-do-edit-operation?` turns Cut, Paste and the rest off while Undo,
 ;; Redo and Copy stay. The operations that do change the document today -- accepting and
 ;; rejecting tracked changes, and undoing them (docx-review.rkt) -- go through `apply-op!`, which takes
-;; the core's new state and projects the document again (all of it: per paragraph is #448's job). The view is made by docx-view.rkt
-;; through `docx-view-maker`, so this module needs no Cocoa and tests run anywhere.
-(require racket/class racket/list racket/string racket/gui/base
+;; the core's new state and projects the document again (all of it: per paragraph is #448's job). The view is
+;; made through `docx-view-maker`; there is none until the Word view is on Rally (rackmac#678), and the
+;; document shows a sentence saying so. Tests run anywhere.
+(require racket/class racket/list racket/string
+         (only-in "../../host.rkt" call-soon clipboard-text set-clipboard-text!)
+         (only-in "../../../rally/elements/text.rkt" text)
          "../../document.rkt" (only-in "../../settings.rkt" setting-ref) "../../document-view.rkt" "../../hook.rkt" (only-in "../../editor.rkt" message)
          (only-in "docx-lib.rkt" open-docx docx->bytes docx-projection docx-report report-warnings
                   make-projection-cache make-edit-state edit-state-docx edit-state-version edit-state-track exn:fail:docx-op exn:fail:docx-op?
@@ -37,13 +40,14 @@
 ;; 0 in document order; else #f. island: the island-view, or #f.
 (struct line (id kind start text pv cell island) #:transparent)
 
-;; (document parent) -> the view, a panel%; set by docx-view.rkt.
+;; (document parent) -> the view: an object with get-element, get-focus-element, show-selection!,
+;; focus-text!, release! and print!; #f for the placeholder.
 (define docx-view-maker (make-parameter #f))
 ;; Writing the clipboard, a parameter so tests never touch the real one.
 (define docx-clipboard-writer
-  (make-parameter (lambda (s time) (send the-clipboard set-clipboard-string s time))))
+  (make-parameter (lambda (s time) (set-clipboard-text! s))))
 (define docx-clipboard-reader
-  (make-parameter (lambda () (send the-clipboard get-clipboard-string 0))))
+  (make-parameter (lambda () (clipboard-text))))
 
 ;; (document) -> #f, or why Save must not write this document's file (read-only, Word has it open, the
 ;; file changed on disk); set by lang-docx.rkt, which knows the file. commands.rkt asks through the
@@ -109,7 +113,7 @@
     ;; callbacks run where nothing may wait (atomic mode), so what is not the model or the native view
     ;; (hooks, messages) is queued, in order.
     (define/public (apply-op! op #:caret [caret #f] #:defer? [defer? #f])
-      (define (later thunk) (if defer? (queue-callback thunk) (thunk)))
+      (define (later thunk) (if defer? (call-soon thunk) (thunk)))
       (define-values (st ch)
         (with-handlers ([exn:fail:docx-op? (lambda (e) (let ([m (exn-message e)]) (later (lambda () (message m)))) (values state #f))])
           (op state)))
@@ -212,7 +216,7 @@
     (define/public (replace-text! start len str [sel (cons sel-start sel-end)] #:defer? [defer? #f])
       (define why (typing-refusal))
       (cond
-        [why (if defer? (queue-callback (lambda () (message why))) (message why)) #f]
+        [why (if defer? (call-soon (lambda () (message why))) (message why)) #f]
         [(or (< start 0) (< len 0) (> (+ start len) (string-length text))) #f]
         [(and (zero? len) (string=? str "")) #f]
         [else
@@ -220,7 +224,7 @@
          (define e (position->locator (+ start len)))
          (cond
            [(not (and s e))
-            (if defer? (queue-callback (lambda () (message "That part of the document cannot be edited."))) (message "That part of the document cannot be edited."))
+            (if defer? (call-soon (lambda () (message "That part of the document cannot be edited."))) (message "That part of the document cannot be edited."))
             #f]
            [else (replace-locs! start len str s e sel defer?)])]))
     (define (replace-locs! start len str s e sel defer?)
@@ -335,7 +339,7 @@
     ;; ---- document-view<%> ----
     (define/public (make-view parent)
       (define maker (docx-view-maker))
-      (set! view (if maker (maker this parent) (new no-view% [parent parent])))
+      (set! view (if maker (maker this parent) (new no-view%)))
       view)
     (define/public (current-view) view)
     (define/public (release-view!)
@@ -355,13 +359,18 @@
         (structure-heading (min 6 (add1 lvl)) (line-start l) (+ (line-start l) (string-length (line-text l)))
                            (string-trim (line-text l)))))))
 
-;; Without the native view (another platform, or docx-view.rkt not loaded): a sentence.
+;; Until the Word view is on Rally (rackmac#678): a sentence, as a Rally element.
 (define no-view%
-  (class vertical-panel%
-    (super-new [alignment '(center center)])
-    (new message% [parent this] [label "Word documents can be shown on macOS only for now."])
+  (class object%
+    (super-new)
+    (define el (text "Word documents can't be shown yet: the Word view is being rebuilt (rackmac#678)."))
+    (define/public (get-element) el)
+    (define/public (get-focus-element) el)
+    ;; the document sends what a view hears (reproject!, refresh-typing!): nothing here shows it
+    (define/public (refill! projection) (void))
+    (define/public (refresh-editable!) (void))
     (define/public (show-selection! s e) (void))
-    (define/public (focus-text!) (send this focus))
+    (define/public (focus-text!) (void))
     (define/public (release!) (void))
     (define/public (print!) (void))))
 

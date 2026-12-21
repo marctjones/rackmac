@@ -5,14 +5,13 @@
 ;; editor commands outside a list item (and outside Markdown), and work inside a block quote.
 ;; In a list the keys reach them through the list-item region (md-lists.rkt).
 ;; Driven through the real (hidden) window and the real keymaps.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/md-lists.rkt"
          "../rackmac/ext/markdown/md-tables.rkt"   ; markdown-mode's keymap binds table-tab/-enter first, falling through to md-lists
@@ -24,8 +23,8 @@
          (only-in "../rackmac/buffer.rkt" call-with-region-key)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
-(define f (make-main-frame))
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 
 ;; A note opens in the engine; the test drives it through rackmac/api, and sends undo, the modified flag and keys
 ;; to the engine's document and view.
@@ -44,7 +43,7 @@
   (if d (send (send d current-view) on-char ev) (dispatch-key-event b ev))
   (pump))
 (define (kev code #:shift [shift #f])
-  (new key-event% [key-code code] [shift-down shift]))
+  (new fake-key-event% [key-code code] [shift-down shift]))
 
 ;; ---- Enter --------------------------------------------------------------------------------
 
@@ -367,7 +366,7 @@
     (for ([path (in-list key-paths)])
       (define b (note "- one\n- two"))
       (sel! b 8)                                      ; in "two"
-      (define steps (record (lambda () ((cdr path) b (new key-event% [key-code #\a] [meta-down (mod-meta? #t)] [control-down (mod-control? #t)])))))
+      (define steps (record (lambda () ((cdr path) b (new fake-key-event% [key-code #\a] [mod-down #t])))))
       (check-equal? steps '(select-all) (format "Command-A by ~a" (car path)))))
   (define b (note "- one\n- two"))
   (sel! b 8)

@@ -18,10 +18,10 @@
 ;;
 ;; The engine's Language (lang-plain-text.rkt) is loaded, as app.rkt loads it, so a plain-text file
 ;; opens in the engine here too; text goes in and comes out through the document.
-(require "no-front.rkt")   ; first: this process must never take keyboard focus either
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 
 (module+ main
-  (require racket/class racket/gui/base "../rackmac/gui-host.rkt"   ; racket/gui's loop runs the autosave timer
+  (require racket/class    ; racket/gui's loop runs the autosave timer
            "../rackmac/editor.rkt" "../rackmac/recovery.rkt" "../rackmac/settings.rkt"
            "../rackmac/lang-plain-text.rkt"
            (only-in "../rackmac/buffer-caret.rkt" buffer-text text-model-document))
@@ -41,10 +41,10 @@
      (define d (text-model-document b))
      (send d insert text)
      (let wait-for-autosave ()
-       (unless (buffer-recovery-id b) (sleep/yield 0.05) (wait-for-autosave)))
+       (unless (buffer-recovery-id b) (pump-for! 0.05) (wait-for-autosave)))
      (printf "autosaved ~a\n" (kind b))
      (flush-output)
-     (let block-until-killed () (sleep/yield 1) (block-until-killed))]
+     (let block-until-killed () (pump-for! 1) (block-until-killed))]
     [("recover")
      (parameterize ([recovery-decide! recover-all]) (recover-on-launch!))
      (for ([b (in-list (all-buffers))] #:when (send b is-modified?))

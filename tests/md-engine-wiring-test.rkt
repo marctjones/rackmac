@@ -3,10 +3,10 @@
 ;; its kind is 'markdown, so the menus and toolbar are a note's; View > Show Markdown Source switches
 ;; the engine's view field, with no edit and no undo step; the status segment names the view; a note
 ;; opens in the view the setting names; a file dropped on it inserts a link.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
-         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt"
+         "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/command.rkt" "../rackmac/document-kind.rkt" "../rackmac/ext/markdown/md-view.rkt"
          "../rackmac/ext/markdown/md-view-commands.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
@@ -16,8 +16,8 @@
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac/ext/markdown/md-engine-view.rkt")
 
-(define f (make-main-frame))
-(send f reflow-container)                             ; geometry only; the frame is never shown
+(define f (open-test-window!))
+(pump!)                                               ; the window lays out its first frame
 
 (define dir (make-temporary-file "rackmac-mdwire~a" 'directory))
 (define (open-note! name text)

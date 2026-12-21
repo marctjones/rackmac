@@ -3,12 +3,12 @@
 ;; from Template listing them as a submenu rebuilt every time it opens, Tools > Edit Templates
 ;; revealing the folder, and {{date}}/{{time}}/{{title}}/{{cursor}} substitution with a fixed
 ;; clock (the same current-clock parameter tests/insert-date-test.rkt uses).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/gui/base racket/path racket/list racket/date
+(require rackunit racket/file racket/class  racket/path racket/list racket/date
          "../rackmac/ext/templates/templates.rkt" "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
-         "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/ext/templates/insert-date.rkt" "../rackmac/ext/markdown/md-view.rkt"
+         "../rackmac/platform.rkt" "../rackmac/ext/templates/insert-date.rkt" "../rackmac/ext/markdown/md-view.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection-start)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
@@ -171,7 +171,7 @@
 
 ;; ---- File > New from Template: the submenu -------------------------------------------------
 
-(define f (make-main-frame))          ; hidden: show is never called
+(define f (open-test-window!))          ; hidden: show is never called
 (define (labels m) (for/list ([i (send m get-items)]) (send i get-label)))
 
 (test-case "the submenu exists under File, right after New Note"
@@ -193,7 +193,7 @@
   (define memo-item (findf (lambda (i) (equal? (send i get-label) "Memo")) (send m get-items)))
   (parameterize ([current-clock (lambda () fixed)])
     (call-with-answers '("Clicked")
-                       (lambda () (send memo-item command (new control-event% [event-type 'menu])))))
+                       (lambda () (send memo-item command))))
   (check-equal? (send (current-buffer) get-name) "Clicked.md"))
 
 (test-case "the menu updates when a template is added or removed: rescanned on open, not cached"

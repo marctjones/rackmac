@@ -6,9 +6,9 @@
 ;; file, which opens in Rackmac's text engine.
 ;; Also the Library's door, rackmac/library/api (PLATFORM-DESIGN §3 G3; rackmac/api exported it until the
 ;; fast path's Library cut): the read-only index queries over a small Library, their contracts, and new-note!.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
+(require rackunit racket/class racket/file racket/list racket/runtime-path
          ;; VIEW-API-A's handler names: this test uses view.rkt's own (view pos) forms, required below
          (except-in "../rackmac/api.rkt" setting-set! add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!) (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
@@ -22,15 +22,13 @@
          (only-in "../rackmac/status.rkt" status-segments status-segment-thunk status-segment-name)
          (only-in "../rackmac/hook.rkt" error-reporter)
          (only-in "../rackmac/ext/library/index.rkt" enable-library-index! disable-library-index! library-index-wait!)
-         (only-in "../rackmac/frame.rkt" make-main-frame main-document-view main-frame menu-item-for)
          (only-in "../rackmac/mode.rkt" mode-document-kind)
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown notes in the engine
-         (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
-         "../rackmac/ui/panels-gui.rkt"   ; the window's panel shell, which app.rkt loads in the app
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
+         (only-in "../rally/element.rkt" element?)
          "../rackmac/lang-plain-text.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt" "../rackmac/text-engine/ext-marks.rkt"
          (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
          (only-in "../rackmac/headings.rkt" buffer-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
          "ui-harness.rkt")
@@ -45,8 +43,8 @@
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
 (define-runtime-path docling-fixtures "data/docling")
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "ext-api-~a" 'directory))
 (define counter 0)
 
@@ -250,9 +248,9 @@
   buf)
 
 (test-case "in the engine a set is `mark` decorations in the state, and the view draws them"
-  (define frame (new frame% [label "ext-marks"]))
+  (define frame #f)
   (define d (make-shared-doc (make-engine-state "The cat sat on the mat.\n")))
-  (define v (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 120)]))
+  (define v (new text-view-rally% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 120)]))
   (define plain (pixels (send v render-frame 500 120 1.0)))
   (define style (decoration-style #:background 'line-highlight))
   (doc-dispatch! d (make-transaction (shared-doc-state d) #:effects (list (ext-marks-set-effect 'e '((4 . 7)) style))))
@@ -267,9 +265,9 @@
 (test-case "in the engine an extension's underline is drawn in its colour, with no Find wash"
   (with-appearance 'light
     (lambda ()
-      (define frame (new frame% [label "ext-marks-underline"]))
+      (define frame #f)
       (define d (make-shared-doc (make-engine-state "The cat sat on the mat.\n")))
-      (define v (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 120)]))
+      (define v (new text-view-rally% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 120)]))
       (define (colors) (bitmap-colors (send v render-frame 500 120 1.0)))
       (check-false (hash-has-key? (colors) (token-hex 'error)) "nothing set: no underline colour")
       (doc-dispatch! d (make-transaction (shared-doc-state d)
@@ -289,7 +287,7 @@
 
 ;; ---- document providers ---------------------------------------------------------------------------
 
-(test-case "a provider written only against rackmac/api: opens, shows its view, saves byte for byte"
+(test-case "a provider written only against rackmac/api: opens, says its view does not open here yet, saves byte for byte"
   (define p (write-file! "settings.kv" "name = Rackmac\n  # not a pair\ncolour=green\n"))
   (define b (open-file! p))
   (set-current-buffer! b)
@@ -301,9 +299,9 @@
   (check-eq? (send b get-mode) 'kv-mode)
   (check-equal? (send d document-text) "name\tRackmac\ncolour\tgreen" "the rows, as text")
   (check-false (text-buffer? b) "the tab holds no text of its own")
-  (check-true (is-a? (main-document-view) panel-view%) "the window shows its described view")
-  (check-eq? (send d current-view) (main-document-view))
-  (check-equal? (send (send (main-document-view) get-list) row-count) 2)
+  ;; a described panel view has no drawing on Rally yet (rackmac#774): the window says so
+  (check-false (send d current-view))
+  (check-true (element? (shown-element)) "the window shows something for the tab, and nothing raised")
   (check-false (send b is-modified?))
   (check-false (send d can-do-edit-operation? 'paste))
   (check-true (send d can-do-edit-operation? 'copy))
@@ -323,7 +321,7 @@
   (check-true (save-buffer! b))
   (check-equal? (file->string p) "name = Rackmac\n  # not a pair\ncolour=green\n")
   ;; its action changes the model: modified, the view redrawn, and Save writes the model
-  (send (main-document-view) run-action-named! "Sort by Key")
+  (run-command 'kv-sort-by-key)
   (check-true (send b is-modified?))
   (check-equal? (send d edit-version) 1)
   (check-equal? (send d document-text) "colour\tgreen\nname\tRackmac")
@@ -336,11 +334,9 @@
   (pump)
   (set-current-buffer! b)
   (pump)
-  (check-eq? (main-document-view) (send d current-view))
   (close! other)
   (kill-buffer! b)
-  (pump)
-  (check-false (send d current-view) "released when the tab closed"))
+  (pump))
 
 (test-case "a provider's tab that leaves its Language keeps the file's text"
   (define p (write-file! "leave.kv" "b = 2\na = 1\n"))
@@ -527,7 +523,7 @@ EOS
 ;; An extension's Language names its kind with define-mode #:kind; active-kind answers it, and so the
 ;; commands' #:when and the menus follow, through the real command registry and the real menu bar.
 
-(define (menu-titles) (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m get-label)))
+(define (menu-titles) (for/list ([m (in-list (test-menu-bar))]) (send m get-label)))
 (define (on-bar? title) (and (member title (menu-titles)) #t))
 (define (outline-of b)
   (for/list ([h (in-list (buffer-outline b))])
@@ -764,7 +760,7 @@ EOS
   (check-equal? (library-index-tasks #:due-to "2026-12-01") '())
   (check-equal? (map index-date-date (library-index-dates #:from "2026-12-01" #:to "2026-12-31")) '("2026-12-01" "2026-12-20"))
   (check-equal? (map index-hit-path (library-index-search "retainer")) (list smith))
-  (check-true (regexp-match? #rx"<Retainer> signed" (index-hit-snippet (car (library-index-search "retainer" #:open "<" #:close ">"))))) 
+  (check-true (regexp-match? #rx"<Retainer> signed" (index-hit-snippet (car (library-index-search "retainer" #:open "<" #:close ">")))))
   (check-equal? (library-index-search-paths "act in" #:phrase? #t) (list letter))
   (check-true (hook-public? 'library-index-changed) "the hook to refresh on is in the public table"))
 

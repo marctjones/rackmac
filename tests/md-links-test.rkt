@@ -3,10 +3,10 @@
 ;; a plain click only places the caret, hover names the target in the status message. Web links
 ;; go to the browser, Markdown files open in Rackmac, other files in their default app; relative
 ;; paths resolve against the note's folder. Opening is a parameter, so nothing is launched.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file racket/string
-         "../rackmac/ext/base/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+(require rackunit racket/class  racket/file racket/string
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac-markdown/links.rkt"
          "../rackmac/ext/markdown/md-links-open.rkt" "../rackmac-markdown/main.rkt"
          (only-in "../rackmac/settings.rkt" setting-ref setting-set!)
@@ -16,8 +16,8 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!))
 
-(define f (make-main-frame))
-(send f reflow-container)                             ; geometry only; the frame is never shown
+(define f (open-test-window!))
+(pump!)                                               ; the window lays out its first frame
 
 (define dir (make-temporary-file "rackmac-links~a" 'directory))
 (make-directory (build-path dir "docs"))
@@ -93,7 +93,7 @@
   (set-markdown-view! b view)
   (set-buffer-selection! 0 0 b)
   (set-current-buffer! b)
-  (send f reflow-container)
+  (pump!)
   b)
 
 (test-case "⌘-click on a relative .md link opens that note in Rackmac"

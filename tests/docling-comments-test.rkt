@@ -3,9 +3,9 @@
 ;; docs/DOCLING-MODE-DESIGN.md §0, §2): read from the notes layer with the page, anchored on the
 ;; commented paragraph's text, carried across edits by Track 3's session store, shown with their
 ;; author and time, and never written unless they are changed: the file's notes layer is as it was.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class racket/list racket/string  racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/document.rkt"
          "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"

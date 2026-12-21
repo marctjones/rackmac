@@ -2,15 +2,14 @@
 ;; Explain (rackmac/ext/explain.rkt): Explain a Setting, a Language and This Spot, answered in the Help tab.
 ;; Loaded through the loader with Base and Code languages (rule 6: no extension module is required here);
 ;; the commands' questions are answered through call-with-answers.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/string
          "../rackmac/api.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          "with-builtin-extensions.rkt")
 
-(define f (make-main-frame))
-(send f reflow-container)                             ; geometry only; the frame is never shown
+(define f (open-test-window!))
+(pump!)                                               ; the window lays out its first frame
 
 (define dir (make-temporary-directory "rackmac-explain~a"))
 (define (help-text) (buffer-substring 0 (buffer-length (current-buffer)) (current-buffer)))

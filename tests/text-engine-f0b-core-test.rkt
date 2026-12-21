@@ -5,10 +5,10 @@
 ;; of the text and routes clicks to (F2's fold disclosure); a replace kind's or a gutter kind's click
 ;; returning effects, not only edits; and the text-style runs kept by mapping them through each edit,
 ;; equal to a sweep of every mark after random edits. Headless: views of a fixed size in a hidden frame.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+(require rackunit racket/class racket/draw racket/list racket/string
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/ext/markdown/md-engine-styles.rkt"
          "../rally/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
@@ -16,7 +16,7 @@
          (only-in "../rackmac/ext/find/find-marks.rkt")   ; Find's 'match mark kind (not printed)
          "../rackmac-text/main.rkt")
 
-(define hidden (new frame% [label "f0b"]))
+(define hidden #f)
 (define font (engine-view-font #:size 15))
 
 ;; A field of line decorations for the tests, mapped through edits: line-add-effect adds one
@@ -41,12 +41,12 @@
       s
       (apply-transaction s (make-transaction s #:effects (for/list ([l (in-list lines)]) (effect line-add-effect l))))))
 (define (view-of s #:w [w 600] #:h [h 400] #:prose? [prose? #f])
-  (new text-view% [parent hidden] [doc (make-shared-doc s)] [font font] [decorated? #t]
+  (new text-view-rally% [parent hidden] [doc (make-shared-doc s)] [font font] [decorated? #t]
        [prose? prose?] [wrap? #t] [fixed-size (cons w h)]))
 (define (rows v) (send v visible-rows 400))
 (define (click! v x y)
-  (send v on-event (new mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x x] [y y])))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x x] [y y])))
 (define (state v) (shared-doc-state (send v get-doc)))
 (define (text-of v) (text->string (editor-state-text (state v))))
 (define (pixels img)
@@ -229,7 +229,7 @@
   (for ([seed (in-range 6)])
     (random-seed (+ 17 seed))
     (define d (make-shared-doc (make-engine-state "# Title\n\nBody text.\n\n## Part\nmore\n" #:kind 'markdown)))
-    (define v (new text-view% [parent hidden] [doc d] [font font] [decorated? #t] [fixed-size (cons 600 400)]))
+    (define v (new text-view-rally% [parent hidden] [doc d] [font font] [decorated? #t] [fixed-size (cons 600 400)]))
     (send v current-layout)
     (for ([i (in-range 120)])
       (define s (shared-doc-state d))
@@ -242,7 +242,7 @@
                     (format "seed ~a, edit ~a" seed i))
       ;; and the rows its kept row index gives are a fresh view's
       (when (zero? (modulo i 10))
-        (define fresh (new text-view% [parent hidden] [doc (make-shared-doc (shared-doc-state d))] [font font]
+        (define fresh (new text-view-rally% [parent hidden] [doc (make-shared-doc (shared-doc-state d))] [font font]
                            [decorated? #t] [fixed-size (cons 600 400)]))
         ;; both scrolled the same way: to the top, then to the end (the rows found back from it)
         (for ([w (list v fresh)])
@@ -283,7 +283,7 @@
 
 (test-case "typing in prose keeps the row index: nothing is swept but the line typed in"
   (define d (make-shared-doc (make-engine-state (string-append "# Title\n\n" (string-join (for/list ([i 40]) (format "Paragraph ~a." i)) "\n\n")) #:kind 'markdown)))
-  (define v (new text-view% [parent hidden] [doc d] [font font] [decorated? #t] [fixed-size (cons 600 400)]))
+  (define v (new text-view-rally% [parent hidden] [doc d] [font font] [decorated? #t] [fixed-size (cons 600 400)]))
   (send v current-layout)
   (define s (shared-doc-state d))
   (define-values (r where) (text-style-runs-update (state-text-styles s) s
@@ -303,7 +303,7 @@
 
 ;; ---- the hover route and the pointer's cursor (F3) ----
 (define (move! v x y #:meta? [meta? #f])
-  (send v on-event (new mouse-event% [event-type 'motion] [x x] [y y] [meta-down meta?])))
+  (send v on-event (new fake-mouse-event% [event-type 'motion] [x x] [y y] [meta-down meta?])))
 
 (test-case "the hover handler hears the position under the pointer and the keys held, and sets the cursor"
   (define heard '())
@@ -325,20 +325,20 @@
   (check-equal? (cdar heard) '(command))
   (check-eq? (send v get-pointer-cursor) 'hand)
   ;; Command released with the pointer still: asked again, with no keys
-  (send v on-char (new key-event% [key-code 'release]))
+  (send v on-char (new fake-key-event% [key-code 'release]))
   (check-equal? (cdar heard) '())
   (check-eq? (send v get-pointer-cursor) 'ibeam)
   ;; not while dragging a selection
   (define n (length heard))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x (+ xi 1)] [y 20] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'motion] [x (+ xi 40)] [y 20] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x (+ xi 1)] [y 20] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'motion] [x (+ xi 40)] [y 20] [left-down #t]))
   (check-equal? (length heard) n "a drag is not a hover")
-  (send v on-event (new mouse-event% [event-type 'left-up] [x (+ xi 40)] [y 20]))
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x (+ xi 40)] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))
   (check-equal? (car heard) '(#f) "left the view: #f")
   (check-eq? (send v get-pointer-cursor) 'ibeam)
   ;; a plain view never asks
-  (define p (new text-view% [parent hidden] [doc (make-shared-doc (state-of text3))] [font font] [fixed-size (cons 600 400)]))
+  (define p (new text-view-rally% [parent hidden] [doc (make-shared-doc (state-of text3))] [font font] [fixed-size (cons 600 400)]))
   (define m (length heard))
   (move! p 40 20)
   (check-equal? (length heard) m "only decorated views")
@@ -353,7 +353,7 @@
   (check-eq? (send v get-pointer-cursor) 'ibeam)
   ;; F3's and F2's hover handlers stay added (#571), so the view polls Command while the pointer is in
   ;; it: leave, or the poll keeps Racket from exiting
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1])))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1])))
 
 (test-case "a provider declared marks-only is not gathered for replaces, widgets or lines; others are, once per set"
   (define e (effect-type 'test-kinds-add))

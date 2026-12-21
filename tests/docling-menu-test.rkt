@@ -2,10 +2,10 @@
 ;; What a Docling page adds to the menu bar and the toolbar (rackmac/lang-docling.rkt): a Paragraph menu
 ;; that frame.rkt shows only while one of its commands applies, and a toolbar group scoped to
 ;; 'docling-mode. Other documents see neither (tests/menu-snapshot-test.rkt pins their menus).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string  racket/runtime-path
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/mode.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
@@ -14,7 +14,7 @@
 (define dir (make-temporary-file "rackmac-docling-menu~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
 (define-runtime-path fixtures "data/docling")
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 (define (open name)
   (define p (make-temporary-file (string-append "~a-" name) #f dir))
@@ -28,8 +28,8 @@
   (define m (menu-for-title title))
   (and m (begin (send m on-demand)
                 (for/list ([i (in-list (send m get-items))])
-                  (if (is-a? i separator-menu-item%) "---" (send i get-label))))))
-(define (top-menu-titles) (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m get-label)))
+                  (if (not i) "---" (send i get-label))))))
+(define (top-menu-titles) (for/list ([m (in-list (test-menu-bar))]) (send m get-label)))
 
 (define paragraph-menu
   '("Title" "Heading 1" "Heading 2" "Heading 3" "Heading 4" "Heading 5" "Heading 6" "Text" "List Item" "---"

@@ -1,16 +1,16 @@
 #lang racket/base
 ;; The startup smoke test (#286). With RACKMAC_SMOKE=1 the app starts exactly as usual -- file
-;; arguments opened, the main window built, init.rkt and ext/*.rkt loaded -- but instead of
-;; showing the window it checks what a double-clicked Rackmac.app needs at runtime, prints one
-;; line per check and exits 0 (all passed) or 1. The window is never shown. This is how the
-;; built app bundle is verified headless (tools/build-mac-app.rkt --smoke, CI), including on a
-;; PATH without Racket or pandoc.
+;; arguments opened, the main window built, init.rkt and ext/*.rkt loaded -- and then checks what a
+;; double-clicked Rackmac.app needs at runtime, prints one line per check and exits 0 (all passed)
+;; or 1. main.rkt runs it on Rally's headless host unless RALLY_HOST says otherwise, so the window
+;; is never on screen. This is how the built app bundle is verified (tools/build-mac-app.rkt
+;; --smoke), including on a PATH without Racket or pandoc.
 ;;
 ;; Run it with a throwaway RACKMAC_HOME: Library's Getting Started check writes that note into the
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does. Each feature's own
 ;; check is registered by the feature (smoke-registry.rkt; hardening item 11) and runs after the core's.
 (require racket/class racket/list racket/string racket/file ffi/unsafe
-         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" mode-for-path) (only-in "ui/context-menu.rkt" build-popup-menu editor-menu-groups) (only-in "ui/controls/popup-pool.rkt" popup-closed!)
+         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" mode-for-path) (only-in "../rally/host/window.rkt" window-closed?)
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document))
 (provide smoke-requested? smoke-checks run-smoke!)
@@ -179,10 +179,10 @@
   (list "files" (null? missing)
         (if (null? missing) (format "~a opened" (length files)) (format "not open: ~a" missing))))
 
-;; The window was built and is still hidden.
-(define (check-window frame)
-  (define hidden? (not (send frame is-shown?)))
-  (list "window" hidden? (if hidden? "built, not shown" "shown")))
+;; The window was built and is open.
+(define (check-window win)
+  (define open? (and win (not (window-closed? win))))
+  (list "window" open? (if open? "built and open" "not open")))
 
 ;; F4, the core alone (fast-path §1): with RACKMAC_BUILTINS=none a .txt opens and text is inserted, undone and saved
 ;; through the buffer API, running no command (the commands move to ext/base/). Run in every mode.
@@ -210,9 +210,9 @@
 
 ;; Windows handles stay flat (#286's smoke, run in CI's windows job). Windows gives a process at most 10,000 USER and
 ;; 10,000 GDI handles; racket/gui never frees a native menu it removes, so a bar rebuilt per change once leaked until a
-;; reload of every built-in crashed the app. The bar is now updated in place (frame.rkt, menu-model.rkt). Counted after
-;; startup, after the reload of each built-in (check-builtins), and around 100 tab switches, each with its right-click
-;; menu (popups are used again, #725): the switches must add none, and the reload only a few. Elsewhere there is no such limit and no line is printed.
+;; reload of every built-in crashed the app (#704, #725, #756). That was racket/gui's; the check stays for Rally's
+;; Windows host. Counted after startup, after the reload of each built-in (check-builtins), and around 100 tab
+;; switches, each rebuilding the menu bar: the switches must add none, and the reload only a few. Elsewhere there is no such limit and no line is printed.
 (define (gui-handle-counts)                  ; (cons gdi user), or #f off Windows
   (and (eq? (system-type) 'windows)
        (let ([process ((get-ffi-obj "GetCurrentProcess" (ffi-lib "kernel32") (_fun -> _pointer)))]
@@ -226,10 +226,9 @@
   (define kinds (remove-duplicates (filter values (list (mode-for-path "handles.md") 'text-mode))))
   (define tabs (for/list ([k (in-list kinds)] [i (in-naturals)])
                  (new-buffer! (format "handles-~a" i) #:mode k)))
-  (define (switch!)                          ; each tab, and its right-click menu built and closed as the GUI does
+  (define (switch!)                          ; each tab in turn, as the person switching tabs does
     (for ([b (in-list tabs)])
-      (set-current-buffer! b)
-      (popup-closed! (build-popup-menu (editor-menu-groups (send b get-mode))))))
+      (set-current-buffer! b)))
   (switch!)                                  ; warm up
   (define before (gui-handle-counts))
   (for ([_ (in-range 100)]) (switch!))
@@ -256,10 +255,10 @@
       (list "launch-handlers" #f (string-join (for/list ([f (in-list failed)]) (format "~a on ~a: ~a" (first f) (second f) (third f)))
                                               "; "))))
 
-(define (smoke-checks frame files)
+(define (smoke-checks win files)
   (define none? (eq? (builtins-wanted) 'none))
   (define at-start (gui-handle-counts))
-  (define first-checks (list (check-window frame) (check-files files) (check-init) (check-extensions)))
+  (define first-checks (list (check-window win) (check-files files) (check-init) (check-extensions)))
   (define builtin-checks (if none? '() (list (check-builtins) (check-folder-builtin))))
   (define after-reload (gui-handle-counts))
   (append
@@ -270,8 +269,8 @@
    (list (check-core-alone) (check-instances) (check-tiers) (check-boundary) (check-launch-handlers))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
-(define (run-smoke! frame files [out (current-output-port)])
-  (define results (smoke-checks frame files))
+(define (run-smoke! win files [out (current-output-port)])
+  (define results (smoke-checks win files))
   (for ([r (in-list results)])
     (fprintf out "smoke: ~a ~a ~a\n" (first r) (if (second r) "ok" "FAIL") (third r)))
   (define ok? (andmap second results))

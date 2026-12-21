@@ -3,10 +3,10 @@
 ;; code blocks, poems and Word's soft returns have "\n" in their text): the item stays one paragraph of
 ;; the page, the break is one position that reads as the character, the file comes back byte for byte,
 ;; and the breaks can be added (Shift-Enter; Enter in a code block), deleted, split and joined across.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/docling/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
-         rackunit racket/file racket/class racket/list racket/string racket/gui/base
+         rackunit racket/file racket/class racket/list racket/string
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt")

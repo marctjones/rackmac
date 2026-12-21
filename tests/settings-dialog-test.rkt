@@ -1,141 +1,170 @@
 #lang racket/base
-;; Settings dialog (#291, settings-dialog-min): a dialog% built (never shown) from every
-;; registered setting (rackmac/settings.rkt), one row each, grouped by category; checkbox,
-;; choice, number and text rows apply live through setting-set!, and a value that cannot be
-;; parsed or fails the contract is reported (rackmac/hook.rkt) and left unapplied. "Edit as
-;; Code" closes the dialog and runs the existing `customize-with-code` command.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+;; The Settings window (rackmac/ui/settings-dialog.rkt, #291, #666), headless (no window), by keys and clicks
+;; on one Rally tree.
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/file
+(require rackunit racket/class racket/list
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/appearance.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
+         "../rackmac/ui/settings-dialog.rkt"
+         "../rally/element.rkt" "../rally/root.rkt" "../rally/geom.rkt" "../rally/accessibility.rkt"
+         "../rally/controls/simple.rkt" "../rally/elements/text-field.rkt" "../rally/controls/choice.rkt"
+         "../rally/elements/scroll-area.rkt" "../rally/controls/menu.rkt" (only-in "../rally/elements/button.rkt" button-text)
+         "../rally/theme/default.rkt" "../rally/host/headless.rkt"
+         (only-in "../rackmac/definition-site.rkt" definition-opener first-definition-site set-site! restore-site!))
 
-;; Isolated config dir, like settings-test.rkt/appearance-test.rkt: writes from setting-set!
-;; below never touch the real settings.rktd.
-(void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-settings-dialog~a" 'directory))))
+(define-setting st-rally-bool #:contract boolean? #:default #f #:category "Dialog Test" #:doc "A checkbox row.")
+(define-setting st-rally-choice #:contract (lambda (v) (and (memq v '(a b c)) #t)) #:default 'a
+  #:category "Dialog Test" #:choices '((a . "Alpha") (b . "Beta") (c . "Gamma")) #:doc "A choice row.")
+(define-setting st-rally-number #:contract exact-nonnegative-integer? #:default 3 #:category "Dialog Test"
+  #:doc "A number row.")
+(define-setting st-rally-string #:contract string? #:default "hi" #:category "Dialog Test" #:doc "A text row.")
 
-(define-setting st-dialog-bool #:contract boolean? #:default #f #:category "Dialog Test"
-  #:doc "A checkbox row.")
-(define-setting st-dialog-choice #:contract (lambda (v) (and (memq v '(a b c)) #t)) #:default 'a
-  #:category "Dialog Test" #:choices '((a . "Alpha") (b . "Beta") (c . "Gamma"))
-  #:doc "A choice row.")
-(define-setting st-dialog-number #:contract exact-nonnegative-integer? #:default 3
-  #:category "Dialog Test" #:doc "A number row.")
-(define-setting st-dialog-string #:contract string? #:default "hi" #:category "Dialog Test"
-  #:doc "A text row.")
+(define (open #:close [close void] #:edit [edit void] #:height [h 600])
+  (define tree (settings-view #:close close #:edit-as-code edit))
+  (values tree (make-headless tree #:width 520 #:height h #:theme light-theme)))
+(define (row tree name) (findf (lambda (e) (eq? (element-key e) name)) (element-descendants tree)))
+(define (click! hl el)
+  (define b (element-absolute-bounds el))
+  (scroll-into-view! hl el)
+  (let ([b (element-absolute-bounds el)]) (headless-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))))
+(define (scroll-into-view! hl el)
+  (define sv (findf scroll-area? (element-ancestors el)))
+  (when sv
+    (scroll-area-scroll-to! sv (- (rect-y (element-absolute-bounds el)) (rect-y (element-absolute-bounds sv))
+                                  (- (scroll-area-offset sv))))
+    (headless-frame! hl)))
+(define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
+(define (type! hl s) (for ([c s]) (headless-key! hl c)))
+(define (select-all-and-type! hl el s)
+  (focus! hl el) (headless-key! hl #\a #:mods (list (if (eq? (system-type 'os) 'macosx) 'meta 'control))) (type! hl s))
 
-;; Depth-first search of the dialog's widget tree (dialog%/panel%s implement area-container<%>;
-;; leaf controls like button-control%/checkbox-control% do not, so recursion stops there on its own).
-;; Since #536 the rows are Rackmac's own controls (rackmac/ui/controls/), not racket/gui's native
-;; ones: the classes named below changed, the behaviour checked did not.
-(define (find-by-label root cls label)
-  (for/or ([c (in-list (send root get-children))])
-    (cond [(and (is-a? c cls) (equal? (send c get-label) label)) c]
-          [(is-a? c area-container<%>) (find-by-label c cls label)]
-          [else #f])))
-
-(define (fire! control type)
-  (send control command (new control-event% [event-type type])))
-
-(test-case "the dialog is constructible unshown, for tests"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (check-false (send dlg is-shown?)))
-
-(test-case "every registered setting has a row, of the right control class"
-  (define-values (dlg control-for) (make-settings-dialog))
+(test-case "every registered setting has a row, of the right control"
+  (define-values (tree hl) (open))
   (for ([s (in-list (all-settings))])
-    (check-not-false (control-for (setting-name s)) (format "~a has a row" (setting-name s))))
-  (check-true (is-a? (control-for 'st-dialog-bool) checkbox-control%))
-  (check-true (is-a? (control-for 'st-dialog-choice) chooser-control%))
-  (check-true (is-a? (control-for 'st-dialog-number) text-field-control%))
-  (check-true (is-a? (control-for 'st-dialog-string) text-field-control%))
-  (check-true (is-a? (control-for 'editor-theme) chooser-control%) "a #:choices setting is a chooser, not a text field"))
+    (check-not-false (row tree (setting-name s)) (format "~a has a row" (setting-name s))))
+  (check-true (checkbox? (row tree 'st-rally-bool)))
+  (check-true (choice? (row tree 'st-rally-choice)))
+  (check-true (text-field? (row tree 'st-rally-number)))
+  (check-true (text-field? (row tree 'st-rally-string)))
+  (check-true (choice? (row tree 'editor-theme)) "a #:choices setting is a chooser"))
 
-(test-case "rows are grouped by category (a group-panel% per category)"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (check-not-false (find-by-label dlg group-panel% "Dialog Test"))
-  (check-not-false (find-by-label dlg group-panel% "Appearance")))
+(define (flatten-groups n)
+  (append (if (eq? (car n) 'group) (list n) '()) (append-map flatten-groups (fifth n))))
+
+(test-case "rows are grouped by category, each a named group in the accessibility tree"
+  (define-values (tree hl) (open))
+  (check-not-false (member "Dialog Test" (map second (flatten-groups (accessibility-tree tree)))))
+  (check-not-false (member "Appearance" (map second (flatten-groups (accessibility-tree tree))))))
 
 (test-case "a checkbox applies its setting live"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define cb (control-for 'st-dialog-bool))
-  (send cb set-value #t)
-  (fire! cb 'check-box)
-  (check-true (setting-ref 'st-dialog-bool)))
+  (define-values (tree hl) (open))
+  (click! hl (row tree 'st-rally-bool))
+  (check-true (setting-ref 'st-rally-bool))
+  (headless-key! hl #\space)
+  (check-false (setting-ref 'st-rally-bool)))
 
-(test-case "a choice applies its setting live, by value not by label"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define ch (control-for 'st-dialog-choice))
-  (check-equal? (send ch get-string-selection) "Alpha" "starts on the default's label")
-  (send ch set-selection 1)
-  (fire! ch 'choice)
-  (check-eq? (setting-ref 'st-dialog-choice) 'b))
+(test-case "a chooser applies its setting live, by value not by label"
+  (define-values (tree hl) (open))
+  (define c (row tree 'st-rally-choice))
+  (click! hl c)
+  (headless-key! hl 'down) (headless-key! hl 'enter)
+  (check-eq? (setting-ref 'st-rally-choice) 'b))
 
-(test-case "a text field applies a valid value on Enter, live"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define tf (control-for 'st-dialog-string))
-  (send tf set-value "bye")
-  (fire! tf 'text-field-enter)
-  (check-equal? (setting-ref 'st-dialog-string) "bye"))
+(test-case "a text field applies on Enter, not on every keystroke"
+  (define-values (tree hl) (open))
+  (define tf (row tree 'st-rally-string))
+  (scroll-into-view! hl tf)
+  (select-all-and-type! hl tf "bye")
+  (check-equal? (setting-ref 'st-rally-string) "hi" "not yet")
+  (headless-key! hl 'enter)
+  (check-equal? (setting-ref 'st-rally-string) "bye"))
 
-(test-case "a text field does not apply on every keystroke, only on Enter"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define tf (control-for 'st-dialog-string))
-  (send tf set-value "typing…")
-  (fire! tf 'text-field)
-  (check-equal? (setting-ref 'st-dialog-string) "bye" "unchanged: the earlier test's committed value"))
-
-(test-case "a number field parses and applies on Enter"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define tf (control-for 'st-dialog-number))
-  (send tf set-value "7")
-  (fire! tf 'text-field-enter)
-  (check-equal? (setting-ref 'st-dialog-number) 7))
-
-(test-case "text that will not parse as a number is reported and not applied; the field reverts"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define tf (control-for 'st-dialog-number))
+(test-case "a number field parses on Enter; a bad or refused value is reported and the field put back"
+  (define-values (tree hl) (open))
+  (define tf (row tree 'st-rally-number))
+  (scroll-into-view! hl tf)
+  (select-all-and-type! hl tf "7") (headless-key! hl 'enter)
+  (check-equal? (setting-ref 'st-rally-number) 7)
   (define seen #f)
-  (send tf set-value "not a number")
   (parameterize ([error-reporter (lambda (who e) (set! seen (list who e)))])
-    (fire! tf 'text-field-enter))
-  (check-equal? (setting-ref 'st-dialog-number) 7 "unchanged")
+    (select-all-and-type! hl tf "seven") (headless-key! hl 'enter))
+  (check-equal? (setting-ref 'st-rally-number) 7)
   (check-regexp-match #rx"is not a number" (cadr seen))
-  (check-equal? (send tf get-value) "7" "the field snaps back to the applied value"))
-
-(test-case "a value that fails the contract is reported (by setting-set!) and not applied"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define tf (control-for 'st-dialog-number))
-  (define seen #f)
-  (send tf set-value "-5")
+  (check-equal? (text-field-value tf) "7" "the field snaps back")
   (parameterize ([error-reporter (lambda (who e) (set! seen (list who e)))])
-    (fire! tf 'text-field-enter))
-  (check-equal? (setting-ref 'st-dialog-number) 7 "unchanged")
+    (select-all-and-type! hl tf "-5") (headless-key! hl 'enter))
+  (check-equal? (setting-ref 'st-rally-number) 7)
   (check-regexp-match #rx"does not satisfy its contract" (cadr seen))
-  (check-equal? (send tf get-value) "7"))
+  (check-equal? (text-field-value tf) "7"))
 
-(test-case "Edit as Code closes the dialog and runs Customize with Code"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (send dlg show #f)                    ; never actually opened in tests; simulate the click directly
-  (define ran #f)
-  (define (spy n) (when (eq? n 'customize-with-code) (set! ran #t)))
-  (add-hook! 'before-command spy)
-  (define btn (find-by-label dlg button-control% "Edit as Code"))
-  (check-not-false btn)
-  (fire! btn 'button)
-  (remove-hook! 'before-command spy)
-  (check-true ran)
-  (check-false (send dlg is-shown?)))
+(test-case "Edit as Code and Close; Return and Escape close when nothing else takes them"
+  (define closed 0) (define edited 0)
+  (define-values (tree hl) (open #:close (lambda () (set! closed (add1 closed))) #:edit (lambda () (set! edited (add1 edited)))))
+  (define (button-named s) (findf (lambda (e) (and (button? e) (equal? (button-text e) s))) (element-descendants tree)))
+  (click! hl (button-named "Edit as Code"))
+  (check-equal? edited 1)
+  (click! hl (button-named "Close"))
+  (check-equal? closed 1)
+  (focus! hl (row tree 'st-rally-bool))
+  (headless-key! hl 'escape)
+  (check-equal? closed 2)
+  (headless-key! hl 'enter)
+  (check-equal? closed 3))
 
-(test-case "the dialog fits the display: requested height under the cap, buttons outside the scroller (#430)"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (define-values (dw dh) (get-display-size))
-  (define mh (apply + (for/list ([c (in-list (send dlg get-children))])
-                        (let-values ([(w h) (send c get-graphical-min-size)]) h))))
-  (check-true (<= (settings-dialog-height-cap) (* 0.8 dh)) "cap is below the display height")
-  (check-true (<= mh (settings-dialog-height-cap)) (format "min height ~a within cap" mh))
-  (define body (car (send dlg get-children)))
-  (check-true (is-a? body vertical-panel%) "categories live in one scrolling vertical panel")
-  (check-not-false (find-by-label dlg button-control% "Close"))
-  (check-false (find-by-label body button-control% "Close") "Close is outside the scroller"))
+(test-case "the body scrolls and the buttons stay below it, in a short window"
+  (define-values (tree hl) (open #:height 260))
+  (define sv (findf scroll-area? (element-descendants tree)))
+  (define close (findf (lambda (e) (and (button? e) (equal? (button-text e) "Close"))) (element-descendants tree)))
+  (check-true (<= (rect-bottom (element-absolute-bounds close)) 260) "Close is on screen")
+  (check-false (memq sv (element-ancestors close)) "Close is outside the scroller")
+  ;; Tab through every control: each one the focus reaches is shown
+  (for ([i 40])
+    (headless-key! hl 'tab)
+    (define f (root-focused (headless-root hl)))
+    (when (memq sv (element-ancestors f))
+      (define fb (element-absolute-bounds f)) (define vb (element-absolute-bounds sv))
+      (check-true (and (>= (rect-y fb) (- (rect-y vb) 1)) (<= (rect-bottom fb) (+ (rect-bottom vb) 1)))
+                  (format "tab ~a: the focused control is in view" i)))))
+
+(test-case "light and dark, 1x and 2x: it lays out and paints"
+  (for* ([t (list light-theme dark-theme)] [scale '(1 2)])
+    (define tree (settings-view #:close void #:edit-as-code void))
+    (define hl (make-headless tree #:width 520 #:height 600 #:theme t #:scale scale))
+    (check-true (> (headless-frames hl) 0))))
+
+(test-case "a right-click on a row offers Show Definition, which opens the setting's definition"
+  (define-values (tree hl) (open))
+  (define r (headless-root hl))
+  (define field (row tree 'st-rally-string))
+  (define loc (first-definition-site (list (cons 'setting 'st-rally-string))))
+  (check-not-false loc "define-setting records where the setting is defined")
+  (define opened #f)
+  (scroll-into-view! hl field)
+  (define b (element-absolute-bounds field))
+  (parameterize ([definition-opener (lambda (l) (set! opened l))])
+    (headless-right-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))
+    (define m (car (root-overlays r)))
+    (check-true (menu? m))
+    (check-equal? (map menu-item-label (menu-entries m)) '("Show Definition"))
+    (headless-key! hl 'down) (headless-key! hl 'enter))
+  (check-equal? opened loc)
+  (check-equal? (root-overlays r) '()))
+
+(test-case "the row's label offers the same menu; a setting with no recorded definition offers none"
+  (define-values (tree hl) (open))
+  (define r (headless-root hl))
+  (define lbl (findf (lambda (e) (and (text? e) (equal? (property e 'text) "St Rally String"))) (element-descendants tree)))
+  (check-not-false lbl)
+  (scroll-into-view! hl lbl)
+  (let ([b (element-absolute-bounds lbl)])
+    (headless-right-click! hl (+ (rect-x b) 4) (+ (rect-y b) (/ (rect-h b) 2))))
+  (check-true (menu? (car (root-overlays r))))
+  (headless-key! hl 'escape)
+  (define old (set-site! 'setting 'st-rally-number #f))
+  (define field (row tree 'st-rally-number))
+  (scroll-into-view! hl field)
+  (define b (element-absolute-bounds field))
+  (headless-right-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))
+  (check-equal? (root-overlays r) '() "nothing to show: no menu")
+  (restore-site! 'setting 'st-rally-number old))

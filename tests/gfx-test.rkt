@@ -3,7 +3,7 @@
 ;; bitmap and for measuring; fills, strokes and paths land where they say; clipping and translation
 ;; are undone after their thunk, even on an escape; text measures the same on every surface, and
 ;; text-index-at inverts text-x-at.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/draw "ui-harness.rkt" "../rally/gfx.rkt")
 

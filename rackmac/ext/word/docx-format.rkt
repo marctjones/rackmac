@@ -16,7 +16,7 @@
 ;;   Decrease Indent. They are not in the shortcut table; ⌘E, ⌘R, ⌘J and ⌘U are.
 ;; - The Format menu's Markdown groups (headings, lists, Mark Done, table rows) are hidden on a .docx;
 ;;   this module's groups (70 and up) are hidden everywhere else.
-(require racket/class racket/list racket/string racket/gui/base
+(require racket/class racket/list racket/string
          "../../command.rkt" "../../editor.rkt" "../../toolbar.rkt" "../../menu-registry.rkt" "../../keymap.rkt"
          (only-in "../../document-kind.rkt" docx-document?)
          "docx-document.rkt"
@@ -86,7 +86,7 @@
 ;; Asks for an address: the current one (or "") is offered; a string, "" for none, or #f to leave it.
 ;; A parameter so tests answer it.
 (define docx-link-prompt
-  (make-parameter (lambda (current) (get-text-from-user "Insert Link" "Address:" #f (or current "")))))
+  (make-parameter (lambda (current) (text-prompt "Insert Link" "Address:" (or current "")))))
 
 (define (set-link!)
   (define d (the-docx))

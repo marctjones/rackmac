@@ -4,7 +4,7 @@
 ;; asks for it (its own View command, usually), and the slot is shown exactly while at least one of
 ;; its panels is; one registered with #:place 'dialog opens in a dialog of its own
 ;; (show-panel-dialog!). This module keeps that state and no window: the window shell draws it, and
-;; installs itself with set-panel-shell! (ui/panels-gui.rkt on racket/gui), so the API and the
+;; installs itself with set-panel-shell! (none does yet on Rally: rackmac#774), so the API and the
 ;; extensions that show panels never load a window system.
 (require racket/contract/base racket/list "panel.rkt")
 (provide
@@ -14,7 +14,7 @@
   [shown-panel-names (-> (listof symbol?))]
   [panel-view-for (-> symbol? any/c)]
   [show-panel-dialog! (-> symbol? any)]
-  [make-panel-view (-> any/c panel? any/c)]
+  [make-panel-view (-> any/c panel? any/c)]   ; #f with no shell that draws panels
   [set-panel-shell! (->* ()
                          (#:rebuild (-> any)
                           #:view-for (-> symbol? any/c)
@@ -24,14 +24,15 @@
                          void?)]))
 
 ;; What the window shell does with the state. With none installed (no window yet, or a test with
-;; none), nothing is drawn: no panel has a view, and a dialog panel cannot open.
+;; none, and the Rally window until rackmac#774), nothing is drawn: no panel has a view (make-panel-view
+;; answers #f, and a document with a described view shows that it does not open here), and a dialog panel
+;; cannot open.
 (define shell-rebuild void)
 (define shell-view-for (lambda (name) #f))
 (define shell-show-dialog
   (lambda (name) (raise-arguments-error 'show-panel-dialog! "no window shell is installed" "panel" name)))
 (define shell-sidebar-drawn? (lambda (name) #f))
-(define shell-make-view
-  (lambda (parent p) (raise-arguments-error 'make-panel-view "no window shell is installed" "panel" (panel-name p))))
+(define shell-make-view (lambda (parent p) #f))
 (define (set-panel-shell! #:rebuild [rebuild shell-rebuild] #:view-for [view-for shell-view-for]
                           #:show-dialog [show-dialog shell-show-dialog]
                           #:sidebar-drawn? [sidebar-drawn? shell-sidebar-drawn?]

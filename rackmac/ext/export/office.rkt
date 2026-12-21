@@ -3,7 +3,7 @@
 ;; through pandoc (rackmac/pandoc.rkt). Notes stay Markdown; these convert copies. The
 ;; conversions are plain functions so they can be tested without dialogs; the commands add the
 ;; dialogs (parameters, so tests answer them) and report pandoc's own error text plainly.
-(require racket/class racket/gui/base racket/port racket/path racket/string racket/file racket/system (only-in "../../buffer-caret.rkt" buffer-text)
+(require racket/class (only-in "../../host.rkt" choose-file/modal) racket/port racket/path racket/string racket/file racket/system (only-in "../../buffer-caret.rkt" buffer-text)
          "../../command.rkt" "../../editor.rkt" "../../document-kind.rkt" "pandoc.rkt" "../../settings.rkt" "../../platform.rkt"
          (only-in "../library/api.rkt" wiki-export-text))
 (provide export-docx! import-docx! ask-export-path reveal-after-export
@@ -73,7 +73,10 @@
 
 ;; Dialogs are parameters so tests can answer them (docs/DEVELOPMENT.md).
 (define ask-export-path
-  (make-parameter (lambda (suggested dir) (put-file "Export to Word" (ui-parent) dir (path->string suggested) "docx"))))
+  (make-parameter (lambda (suggested dir)
+                    (define ps (choose-file/modal 'save #:title "Export to Word" #:directory dir #:name (path->string suggested)
+                                                  #:filters (list (list "Word document" (list "*.docx")))))
+                    (and ps (car ps)))))
 (define reveal-after-export
   (make-parameter (lambda (p) (when (mac?) (void (process* "/usr/bin/open" "-R" (path->string p)))))))
 

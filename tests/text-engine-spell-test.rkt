@@ -8,26 +8,24 @@
 ;; that blocks, or spins, while the GUI thread types). Every test runs a fake checker (what is never
 ;; checked, and the setting and menu: tests/spell-test.rkt). In the real, hidden main window; no keystroke
 ;; is sent to it, and the context menu is built, never popped up.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "timing.rkt" budget))   ; CI runners are slower: a budget stretches there
-(require rackunit racket/class racket/file racket/gui/base racket/list racket/string racket/lazy-require
+(require rackunit racket/class racket/file  racket/list racket/string racket/lazy-require
          (only-in "../rackmac/platform.rkt" mac?)
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac-markdown/tests/notes-gen.rkt"
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
          (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/command.rkt" find-command command-enabled? run-command)
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/settings.rkt" setting-set! setting-ref)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
-         (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)
          (only-in "../rackmac/ext/base/context-defaults.rkt")
          "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
          "../rackmac/lang-plain-text.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/ext/find/find-marks.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
@@ -254,7 +252,7 @@
 
 ;; ---- engine tabs ------------------------------------------------------------------------------------
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "te-spell-~a" 'directory))
 (define counter 0)
 (define (tab s)
@@ -274,7 +272,7 @@
   (define t0 (current-inexact-milliseconds))
   (let loop ()
     (engine-spell-request! b)
-    (sleep/yield 0.01)
+    (pump-for! 0.01)
     (unless (or (engine-spell-idle? b) (> (- (current-inexact-milliseconds) t0) (* 1000 timeout)))
       (loop)))
   (check-true (engine-spell-idle? b) "the check settled"))
@@ -373,31 +371,6 @@
   (check-equal? (flagged b) '("speling") "undo is an edit like any other")
   (close! b))
 
-(test-case "the right-click menu on an engine tab: suggestions replace in one undo step"
-  (define b (tab "Fix the wrng word.\n"))
-  (define d (engine-document-of b))
-  (define v (send d current-view))
-  (settle! b)
-  (send v set-caret! 0)
-  (send v context-click-at! 10)                        ; inside "wrng"
-  (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(8 . 12) "the word under the pointer selected")
-  (define groups (engine-view-menu-groups v))
-  (check-equal? (map car (first groups)) '("wrong" "wing") "the guesses first")
-  (check-equal? (second groups) '(learn-spelling ignore-spelling))
-  (check-not-false (memq 'copy (append* (cddr groups))) "then the editor's own items")
-  ((cdr (first (first groups))))
-  (check-equal? (text-of b) "Fix the wrong word.\n")
-  (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(13 . 13) "the caret after the word")
-  (check-equal? (flagged b) '() "the replaced word's mark went with it")
-  (send d undo)
-  (check-equal? (text-of b) "Fix the wrng word.\n" "one undo step")
-  (check-false (send d can-undo?))
-  ;; a right-click inside a selection keeps it
-  (send v set-selection! 0 12)
-  (send v context-click-at! 5)
-  (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(0 . 12))
-  (close! b))
-
 (test-case "a right-click pops the menu up after its event is handled, never inside it"
   ;; Popped up from inside the right-click's own on-event, macOS tracked the menu but never showed
   ;; it (found live 2026-12-13); queued, it showed. The handler is replaced, so nothing pops up here.
@@ -406,13 +379,13 @@
   (define calls '())
   (define was (view-context-handler))
   (set-view-context-handler! (lambda (view x y) (set! calls (cons (list view x y) calls))))
-  (for ([e (list (new mouse-event% [event-type 'right-down] [right-down #t] [x 3] [y 4])
-                 (new mouse-event% [event-type 'right-down] [right-down #t] [control-down #t] [x 3] [y 4]))])
+  (for ([e (list (new fake-mouse-event% [event-type 'right-down] [right-down #t] [x 3] [y 4])
+                 (new fake-mouse-event% [event-type 'right-down] [right-down #t] [control-down #t] [x 3] [y 4]))])
     (set! calls '())
     (send v on-event e)
     (check-equal? calls '() "not called while the click is being handled")
     ;; Pump events until the queued call runs: up to 2 s, since a loaded machine can be slow.
-    (for ([i 200] #:break (pair? calls)) (sleep/yield 0.01))
+    (for ([i 200] #:break (pair? calls)) (pump-for! 0.01))
     (check-equal? calls (list (list v 3 4)) "called once the event has been handled"))
   (set-view-context-handler! was)
   (close! b))
@@ -485,7 +458,7 @@
   (setting-set! 'check-spelling-while-typing #f #:save? #f)
   (check-equal? (flagged b) '())
   (check-false (engine-spell-request! b) "nothing is checked while it is off")
-  (sleep/yield 0.05)
+  (pump-for! 0.05)
   (check-equal? (flagged b) '())
   (setting-set! 'check-spelling-while-typing #t #:save? #f)
   (settle! b)
@@ -548,7 +521,7 @@
        (let loop ([last t0] [gap 0.0] [n 0])
          (cond
            [(or (spell-job-done? job) (> (- last t0) 120000)) (values gap n)]
-           [else (sleep/yield 0.002)
+           [else (pump-for! 0.002)
                  (define now (current-inexact-milliseconds))
                  (loop now (max gap (- now last 2.0)) (add1 n))])))
      (define total (- (current-inexact-milliseconds) t0))
@@ -585,10 +558,10 @@
               #:when (and (= (bytes-ref buf (+ i 1)) r) (= (bytes-ref buf (+ i 2)) g) (= (bytes-ref buf (+ i 3)) bl)))
      (quotient (quotient i 4) w))))
 
-(define frame (new frame% [label "spelling"]))
+(define frame #f)
 (define (marks-view text #:blit? [blit? #t])
   (define d (make-shared-doc (make-engine-state text)))
-  (values d (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? blit?])))
+  (values d (new text-view-rally% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? blit?])))
 (define (check-view! d)
   (define s (shared-doc-state d))
   (define regions (dirty->regions (editor-state-text s) (state-spell-dirty s)))
@@ -638,7 +611,7 @@
   (define text (apply string-append (for/list ([i 12]) (format "Clause ~a: the wrng fees.\n" i))))
   (for ([scale '(1.0 2.0)])
     (define-values (d a) (marks-view text))
-    (define b (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? #f]))
+    (define b (new text-view-rally% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? #f]))
     (send a render-frame 500 200 scale)
     (define (same! why)
       (define pa (pixels (send a render-frame 500 200 scale)))

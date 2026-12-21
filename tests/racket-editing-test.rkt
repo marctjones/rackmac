@@ -2,18 +2,17 @@
 ;; Editing Racket (rackmac/ext/code-languages/racket-editing.rkt): Tab and Enter indent by Racket's rules in a
 ;; Racket tab only, the caret moves and selects by expression, and the bracket at the caret is marked. Code
 ;; languages is loaded through the loader (rule 6: no static require of ext/ here).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
          "../rackmac/api.rkt"   ; open-file!, the buffer functions
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/eval.rkt" load-builtin-extensions!)
          (only-in "../rackmac/keymap.rkt" parse-key-sequence)
          (only-in "../rackmac/mode.rkt" mode-keymaps)
          (only-in "../rackmac/keymap.rkt" lookup-key))
 
-(define f (make-main-frame))
-(send f reflow-container)                             ; geometry only; the frame is never shown
+(define f (open-test-window!))
+(pump!)                                               ; the window lays out its first frame
 (void (load-builtin-extensions! #:only '("base" "code-languages")))   ; Base: Undo
 
 (define dir (make-temporary-directory "rackmac-racket-edit~a"))

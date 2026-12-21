@@ -7,11 +7,12 @@
 ;; Covers recognition and coloring, cycling (including a word the workflow lacks), a note's own
 ;; workflow, an open note following an edit of its workflow line, and that save/export round-trips
 ;; the word intact.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require (only-in "../rackmac/host.rkt" clipboard-text set-clipboard-text!))   ; the headless host's clipboard, in memory
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file racket/string
+(require rackunit racket/class  racket/file racket/string
          "ui-harness.rkt"
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-heading-state.rkt"
          (only-in "../rackmac-markdown/main.rkt" heading-keywords)
@@ -19,7 +20,7 @@
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection! replace-range!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
-         "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/document.rkt"
+         "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt" "../rackmac/text-engine/document.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rackmac-text/main.rkt")
@@ -28,14 +29,14 @@
 ;; never touches the real settings.rktd.
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-task-heading~a" 'directory))))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 
 ;; A note holding text, in the engine: the cycling, saving and copying below run through the editor-neutral
 ;; API and the tab's document.
 (define (note text)
   (define b (new-buffer! "headings.md" #:mode 'markdown-mode #:text text))
   (set-current-buffer! b)
-  (for ([i 5]) (sleep/yield 0.01))
+  (for ([i 5]) (pump-for! 0.01))
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (pos! b s [e s]) (set-buffer-selection! s e b))
@@ -43,13 +44,13 @@
 
 ;; The coloring is read from a decorated view of a Markdown state, drawn at a fixed size (a tab's own view is
 ;; never shown here, so it has none).
-(define hidden (new frame% [label "task-heading"]))
+(define hidden #f)
 (define (md-state str)
   (define s0 (make-engine-state str #:kind 'markdown))
   (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider)))
 (define (md-doc str) (make-shared-doc (md-state str)))
 (define (render-doc d #:width [w 520] #:height [h 260])
-  (define v (new text-view% [parent hidden] [doc d] [font (engine-view-font)] [decorated? #t]
+  (define v (new text-view-rally% [parent hidden] [doc d] [font (engine-view-font)] [decorated? #t]
                  [fixed-size (cons w h)]))
   (begin0 (send v render-frame w h 1.0) (send v detach!)))
 (define (render-text str #:width [w 520] #:height [h 260])
@@ -171,9 +172,7 @@
   (check-equal? (send (buffer-document b) document-text) source "back to the original word, unchanged"))
 
 (test-case "the keyword is never a snip: it is plain colored text, so copy yields the word too (what shows: Formatted hides the `# `)"
-  (define saved (send the-clipboard get-clipboard-string 0))
-  (define b (note source))
+    (define b (note source))
   (pos! b 0 (string-length "# TODO Renew the lease"))
   (run-command 'copy)
-  (check-equal? (send the-clipboard get-clipboard-string 0) "TODO Renew the lease")
-  (send the-clipboard set-clipboard-string saved 0))
+  (check-equal? (clipboard-text) "TODO Renew the lease"))

@@ -2,7 +2,7 @@
 ;; Transaction filters, listeners and state fields in rackmac/api (docs/TEXT-ENGINE-DESIGN.md §4.4 and
 ;; §7; #547, Wave D's D1). The example extension docs/examples/protected-passages.rkt is loaded as
 ;; Rackmac loads any extension, and checked on plain-text tabs, which open in the text engine.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/string
          "../rackmac/api.rkt"
@@ -10,7 +10,6 @@
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          "../rackmac/ext/base/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/text-engine/document.rkt"
          (prefix-in x: "../rackmac/text-engine/ext-transactions.rkt")
          (only-in "../rackmac/text-engine/engine-extensions.rkt" engine-extension-names)
@@ -20,7 +19,7 @@
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path example "../docs/examples/protected-passages.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "ext-tr-~a" 'directory))
 (define counter 0)
 (define (tab s)

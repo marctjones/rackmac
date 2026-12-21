@@ -15,7 +15,7 @@
 ;; the editor stays usable; the result is opened when it finishes. The converted file is written to
 ;; a folder of its own first and moved beside the source under a name that is not taken, so an
 ;; existing file is never overwritten.
-(require racket/class racket/gui/base racket/path racket/file racket/port racket/string racket/list
+(require racket/class (only-in "../../host.rkt" call-soon choose-file/modal) racket/path racket/file racket/port racket/string racket/list
          "../../command.rkt" "../../editor.rkt")
 (provide docling-candidates docling-executable docling-flags-ok? reset-docling!
          docling-target docling-convert! register-open-with!
@@ -98,7 +98,12 @@
 
 ;; Dialogs and threads are parameters so tests can answer them (docs/DEVELOPMENT.md).
 (define ask-docling-source
-  (make-parameter (lambda () (get-file "Open with Docling" (ui-parent) #f #f #f '() '(("Documents" "*.pdf;*.docx;*.pptx;*.xlsx;*.html;*.htm;*.md;*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp"))))))
+  (make-parameter
+   (lambda ()
+     (define ps (choose-file/modal 'open #:title "Open with Docling"
+                                   #:filters (list (list "Documents" (for/list ([e (in-list source-extensions)])
+                                                                       (string-append "*." e))))))
+     (and ps (car ps)))))
 (define docling-async? (make-parameter #t))
 
 (define (finish! in target err)
@@ -115,7 +120,7 @@
       [(docling-async?)
        (thread (lambda ()
                  (define-values (target err) (docling-convert! in))
-                 (queue-callback (lambda () (finish! in target err)))))]
+                 (call-soon (lambda () (finish! in target err)))))]
       [else
        (define-values (target err) (docling-convert! in))
        (finish! in target err)])))

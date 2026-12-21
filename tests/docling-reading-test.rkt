@@ -3,9 +3,9 @@
 ;; small built documents (tests/docling-build.rkt) and, when RACKMAC_DOCLING_SAMPLES names the folder
 ;; of the ten real samples (§11.1), from those. Every check that changes the look also checks that an
 ;; unedited file still saves byte for byte.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/math
+(require rackunit racket/file racket/class racket/list racket/string racket/draw racket/math
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt" "../rackmac/ext/docling/docling-table.rkt"
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt"
@@ -175,7 +175,7 @@
 (define own-views (make-weak-hasheq))
 (define (own-view b)
   (or (send (pg b) current-view)
-      (hash-ref! own-views b (lambda () (send (pg b) make-view (new frame% [label "own"] [width W] [height 600]))))))
+      (hash-ref! own-views b (lambda () (send (pg b) make-view #f)))))
 (define (click! b sg) (send (own-view b) click-replace! sg))
 
 (test-case "a document opens in Reading: no gutter, no lead"

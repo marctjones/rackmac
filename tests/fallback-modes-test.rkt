@@ -2,10 +2,10 @@
 ;; Two extensions that open a tab in another extension's Language fall back to plain text when that one is left out,
 ;; as recovery does (a Comments review and the Scratch Pad are never lost for want of Markdown or Code languages).
 ;; Under RACKMAC_TEST new-buffer! raises for an unregistered mode, so these also pin that the callers name a known one.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt"
+(require rackunit racket/class
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/mode.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/ext/text-tools/tools-menu.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length buffer-substring))
@@ -14,7 +14,7 @@
 (check-false (find-mode 'markdown-mode) "Markdown is left out of this test")
 (check-false (find-mode 'racket-mode) "Code languages is left out of this test")
 (setting-set! 'author-name "Pat Lee")
-(define f (make-main-frame))
+(define f (open-test-window!))
 (define (text-of b) (buffer-substring 0 (buffer-length b) b))
 
 (test-case "Save Review as Note, Markdown out: the review opens as a plain-text note, text intact"

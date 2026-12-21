@@ -6,6 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file
+         (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt" markdown-mode-name)
@@ -77,3 +78,28 @@
   (check-false (send mb is-modified?))
   (check-false (send (text-model-document mb) can-undo?))
   (check-false (replace-range! 0 0 "typed" mb) "a person cannot type into it"))
+
+;; Its flag never changes, so a line runs no 'buffer-modified-changed: the window rebuilt its menu bar on
+;; that hook, and a menu check that failed logged its failure, a line, a rebuild, in a loop
+(test-case "a line in the Activity log is no change of a modified flag"
+  (log-message "first")
+  (define seen 0)
+  (define (count! b) (set! seen (add1 seen)))
+  (add-hook! 'buffer-modified-changed count!)
+  (log-message "second")
+  (remove-hook! 'buffer-modified-changed count!)
+  (check-equal? seen 0))
+
+(test-case "typing into a modified tab runs the flag's hook once, when it became modified"
+  (define b (new-buffer! "typed"))
+  (define seen 0)
+  (define (count! x) (when (eq? x b) (set! seen (add1 seen))))
+  (add-hook! 'buffer-modified-changed count!)
+  (insert-text "a" b)
+  (insert-text "b" b)
+  (insert-text "c" b)
+  (check-equal? seen 1 "unmodified to modified, once")
+  (send b set-modified #f)
+  (check-equal? seen 2 "and back, once")
+  (remove-hook! 'buffer-modified-changed count!)
+  (kill-buffer! b))

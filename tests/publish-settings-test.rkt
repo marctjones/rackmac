@@ -2,14 +2,19 @@
 ;; Per-Language publishing settings (#424, rackmac/publish-settings.rkt): the four settings,
 ;; their defaults, resolution document -> Language -> global, and how the Settings dialog
 ;; shows them (plain-word labels, choice controls, help text).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
+(require rackunit racket/class  racket/file racket/list racket/string
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/publishing/lang-scribble.rkt" "../rackmac/ext/publishing/publish-settings.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")
+         "../rackmac/ui/settings-dialog.rkt"
+         (only-in "../rally/element.rkt" element-key element-descendants)
+         (only-in "../rally/accessibility.rkt" accessibility-tree)
+         (only-in "../rally/controls/simple.rkt" checkbox?) (only-in "../rally/elements/text-field.rkt" text-field?)
+         (only-in "../rally/controls/choice.rkt" choice? choice-selection)
+         (only-in "../rally/theme/default.rkt" light-theme) (only-in "../rally/host/headless.rkt" make-headless))
 
 ;; Isolated config dir, as in settings-test.rkt: writes never touch the real settings.rktd.
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-publish~a" 'directory))))
@@ -53,27 +58,26 @@
   (define b (new-buffer! "r.rkt" #:mode 'racket-mode))
   (check-eq? (publish-setting 'publish-preview-target b) 'browser))
 
-(define (labels-under root)              ; every label and control label in the dialog, depth first
-  (append*
-   (for/list ([c (in-list (send root get-children))])
-     (define here (if (or (is-a? c label-control%) (is-a? c checkbox-control%) (is-a? c chooser-control%) (is-a? c text-field-control%))
-                      (list (send c get-label)) '()))
-     (append here (if (is-a? c area-container<%>) (labels-under c) '())))))
+(define (row tree name) (findf (lambda (e) (eq? (element-key e) name)) (element-descendants tree)))
+(define (names-in n) (cons (cadr n) (append-map names-in (list-ref n 4))))   ; every name in the accessibility tree
+;; the label a chooser shows: its setting's choice at the chooser's selection
+(define (shown-choice tree name)
+  (cdr (list-ref (setting-choices (find-setting name)) (choice-selection (row tree name)))))
 
-(test-case "the Settings dialog shows them under Publishing with plain labels"
-  (define-values (dlg control-for) (make-settings-dialog))
-  (check-true (is-a? (control-for 'publish-output-folder) text-field-control%))
-  (check-true (is-a? (control-for 'publish-preview-target) chooser-control%))
-  (check-true (is-a? (control-for 'publish-refresh-on-save) checkbox-control%))
-  (check-true (is-a? (control-for 'publish-outside-library) chooser-control%))
-  (define labels (labels-under dlg))
+(test-case "the Settings window shows them under Publishing with plain labels"
+  (define tree (settings-view #:close void #:edit-as-code void))
+  (void (make-headless tree #:width 520 #:height 600 #:theme light-theme))
+  (check-true (text-field? (row tree 'publish-output-folder)))
+  (check-true (choice? (row tree 'publish-preview-target)))
+  (check-true (checkbox? (row tree 'publish-refresh-on-save)))
+  (check-true (choice? (row tree 'publish-outside-library)))
+  (define labels (names-in (accessibility-tree tree)))
   (for ([l '("Output folder" "Show the preview in" "Refresh the preview when I save"
              "Build files outside the Library")])
     (check-not-false (member l labels) l))
-  (check-equal? (send (control-for 'publish-preview-target) get-string-selection) "My web browser")
-  (check-equal? (send (control-for 'publish-outside-library) get-string-selection) "Ask me first")
-  ;; The help text is not drawn under each control: the dialog is already taller than a laptop
-  ;; screen without it (it needs a scroll area first). It must still exist, for Describe and docs.
+  (check-equal? (shown-choice tree 'publish-preview-target) "My web browser")
+  (check-equal? (shown-choice tree 'publish-outside-library) "Ask me first")
+  ;; The help text is not drawn under each control, but must exist, for Describe and docs.
   (for ([n names])
     (check-not-equal? (setting-doc (find-setting n)) "" (format "~a has help text" n))))
 

@@ -9,7 +9,7 @@
 ;; Settings. The paragraph commands (Paragraph Type, Move, layers, lists, Source Page) are in a "Paragraph"
 ;; menu that frame.rkt shows only while one of them applies, that is, on a Docling page, and in a toolbar
 ;; group for this Language only (toolbar.rkt `#:mode`), so no other document sees them.
-(require racket/class racket/string racket/gui/base (only-in "../../hook.rkt" add-hook!)
+(require racket/class racket/string (only-in "../../hook.rkt" add-hook!)
          "../../mode.rkt" "../../command.rkt" "../../toolbar.rkt" "model/structure.rkt" "model/model.rkt" "model/check.rkt" "../../editor.rkt" "../../settings.rkt" "../../keymap.rkt" "../../annotations.rkt" "../../headings.rkt" "docling-view.rkt" "docling-edit.rkt" "docling-source-page.rkt" "docling-open.rkt"
          (only-in "../../document-kind.rkt" register-kind-view!)
          (only-in "../../text-engine/structure.rkt" structure-heading)

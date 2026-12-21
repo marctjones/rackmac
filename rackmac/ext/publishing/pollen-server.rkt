@@ -29,7 +29,7 @@
 ;; Not verified against a real Pollen (none is installed on the development machine): the wording
 ;; of Pollen's start-up line, and that `racket -l- raco pollen start` reaches it. Tests use a
 ;; stand-in launcher and prove the process handling, not Pollen.
-(require racket/class racket/gui/base racket/list racket/path racket/string
+(require racket/class (only-in "../../host.rkt" call-soon) racket/list racket/path racket/string
          "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../owner.rkt"
          "pollen-detect.rkt" "publish-settings.rkt"
          (only-in "scribble-build.rkt" find-scribble-racket racket-install-hint)
@@ -76,9 +76,7 @@
 (define confirm-run-untrusted-pollen
   (make-parameter
    (lambda (project)
-     (eq? 1 (message-box/custom
-             "Rackmac" (confirm-run-pollen-text project)
-             "Start Server" "Cancel" #f (ui-parent) '(caution default=2) 2)))))
+     (confirm-prompt "Rackmac" (confirm-run-pollen-text project) "Start Server" "Cancel"))))
 
 ;; ---- the project folder --------------------------------------------------------------------
 
@@ -170,7 +168,7 @@
          (define url (and (not (server-url s)) (pollen-server-url-in line)))
          (when url
            (set-server-url! s url)
-           (queue-callback
+           (call-soon
             (lambda ()
               (when (eq? (server-state s) 'running)
                 (message "The Pollen server for ~a is running at ~a. Choose Stop Pollen Server to stop it."
@@ -245,7 +243,7 @@
       (lambda ()
         (subprocess-wait sp)
         (for ([t (in-list readers)]) (sync/timeout 2 t))
-        (queue-callback
+        (call-soon
          (lambda ()
            (define ours? (eq? (hash-ref servers key #f) s))
            (when ours? (hash-remove! servers key))
@@ -262,7 +260,7 @@
      (thread
       (lambda ()
         (sleep (pollen-url-wait))
-        (queue-callback
+        (call-soon
          (lambda ()
            (when (and (eq? (server-state s) 'running) (not (server-url s))
                       (eq? (subprocess-status sp) 'running))

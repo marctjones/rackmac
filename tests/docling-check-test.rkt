@@ -2,7 +2,7 @@
 ;; Check Conversion (docs/DOCLING-MODE-DESIGN.md §11.5): the checks (docling/check.rkt, pure, #517) on
 ;; small documents and, with RACKMAC_DOCLING_SAMPLES, on the real samples; the marks and fixes in the
 ;; editor (#517, #518), each fix one undo step that writes only what Docling can say.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/class racket/list racket/string
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"

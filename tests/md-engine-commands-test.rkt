@@ -6,11 +6,10 @@
 ;; the selection, the engine document's undo, and keys sent to the engine's view.
 ;;
 ;; Left out: the "outside Markdown" cases (a Racket tab is not a note). The pure table-model checks stay in md-tables-test.rkt.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
-(require rackunit racket/class racket/gui/base racket/file racket/string
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/file racket/string
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac/settings.rkt"
          "../rackmac/buffer-api.rkt"
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
@@ -20,9 +19,9 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "md-engine-~a" 'directory))
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 
 
 ;; A note holding `text`, opened from a file as a person opens one: in the engine, unmodified,
@@ -53,7 +52,7 @@
 ;; Keys go to the engine's view, which hands Return, Tab and the shortcuts to the tab's keymaps; the
 ;; command runs once the key's callback returns (text-engine/document.rkt's route-key), so pump.
 (define (kev code #:cmd [cmd #f] #:shift [shift #f] #:alt [alt #f])
-  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [alt-down alt] [shift-down shift]))
+  (new fake-key-event% [key-code code] [mod-down cmd] [alt-down alt] [shift-down shift]))
 (define (key! b ev) (send (send (doc b) current-view) on-char ev) (pump))
 
 ;; ==== lists (md-lists-test.rkt) ===================================================================
@@ -554,14 +553,16 @@
               "the engine has Show Markdown Source too (md-view.rkt's set-markdown-view!)"))
 
 (test-case "format: shortcuts dispatch through the keymaps from the engine's view"
-  (parameterize ([current-platform 'mac])
+  (let ()   ; Mod is Command on the Mac, Ctrl elsewhere: the keys below are the same on every system
     (define b (note "hello world"))
     (sel! b 6 11)
     (key! b (kev #\b #:cmd #t))
     (check-equal? (text b) "hello **world**" "Cmd+B")
     (sel! b 0)
-    (key! b (kev #\1 #:cmd #t #:alt #t))
-    (check-equal? (text b) "# hello **world**" "Cmd+Option+1")
+    ;; Heading 1's key is the Mac's alone (Ctrl+Alt+1 is AltGr+1 on Windows and Linux)
+    (when (mac?)
+      (key! b (kev #\1 #:cmd #t #:alt #t))
+      (check-equal? (text b) "# hello **world**" "Cmd+Option+1"))
     (define b2 (note "x"))
     (sel! b2 0 1)
     (key! b2 (kev #\l #:cmd #t #:shift #t))

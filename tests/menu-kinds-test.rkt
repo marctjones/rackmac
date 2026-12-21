@@ -3,7 +3,7 @@
 ;; are on the bar and which items are lit, for each kind of tab -- the start screen, a Markdown note
 ;; (Formatted and Source), plain text, code, a Docling page (Reading and JSON), a .docx, the
 ;; text-first files, a read-only file, and a list that has the keyboard. Everything goes through the
-;; real, hidden main window (tests/no-front.rkt): the menu bar built by frame.rkt, opened the way the
+;; app's window on Rally's headless host (tests/rally-window.rkt): the menu bar built from menu-model.rkt, opened the way the
 ;; GUI opens it (`on-demand`), and the key dispatcher. Nothing takes focus.
 ;;
 ;; Two parts. A table (`varying`) says, for every File/Edit/View/Tools/Help command whose state
@@ -11,12 +11,14 @@
 ;; or `environment` fails the completeness test, so a new menu command forces a decision about its
 ;; kinds. And a golden per kind: the titles on the bar and the dimmed items of the always-present
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require "engine-test-language.rkt")
-(require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
+(require rackunit racket/class racket/file racket/list racket/runtime-path
+         (only-in "../rackmac/start-slot.rkt" show-start-screen!)
+         (only-in "../rackmac/menu-registry.rkt" register-menu-group-scope! register-menu-scope! register-submenu!)
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
          "../rackmac/app.rkt"   ; every feature module, so every menu item that exists is on the bar
@@ -28,7 +30,7 @@
 (void (putenv "RACKMAC_HOME" (path->string home)))
 (define-runtime-path docling-fixtures "data/docling")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 ;; ---- the kinds, as real tabs -----------------------------------------------------------------
 
@@ -72,9 +74,9 @@
 
 ;; ---- reading the real menus ------------------------------------------------------------------
 
-(define (top-titles) (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m get-label)))
+(define (top-titles) (for/list ([m (in-list (test-menu-bar))]) (send m get-label)))
 ;; Opens every top menu the way the GUI does, then asks the item of `name`.
-(define (open-menus!) (for ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m on-demand)))
+(define (open-menus!) (for ([m (in-list (test-menu-bar))]) (send m on-demand)))
 (define (lit? name #:open? [open? #t])
   (when open? (open-menus!))
   (define item (menu-item-for name))
@@ -84,7 +86,7 @@
   (define m (menu-for-title title))
   (send m on-demand)
   (for/list ([i (in-list (send m get-items))]
-             #:when (and (not (is-a? i separator-menu-item%)) (not (is-a? i menu%)) (not (send i is-enabled?))
+             #:when (and (not (not i)) (not #f) (not (send i is-enabled?))
                          (not (regexp-match? #rx"^Open with Docling" (send i get-label)))))
     (strip-shortcut (send i get-label))))
 
@@ -109,6 +111,7 @@
   `((close-tab ,documents) (save-as ,documents) (print-document ,documents)
     (reload-from-disk ,on-disk)
     (export-pdf ,text-documents)
+    (export-slides-pdf ()) (show-slides ()) (present-slides ())   ; a note whose front matter makes it a deck: none here
     (paste ,(append editable-documents '(docx))) (select-all ,documents)
     (select-line ,text-documents)
     (find ,documents) (find-next ,documents) (find-previous ,documents)
@@ -136,7 +139,7 @@
 
 (define always-on
   '(new-note open-file quick-open library-search add-library-folder open-settings quit
-    toggle-toolbar toggle-library toggle-full-screen show-activity-log command-palette
+    toggle-library toggle-full-screen show-activity-log command-palette
     edit-templates new-document open-scratch-pad
     describe-key show-cheat-sheet describe-command list-keybindings about
     quick-capture new-note-of-kind show-notes-by-kind show-note-fields show-today   ; Library features: no tab needed
@@ -145,11 +148,12 @@
 ;; Lit or dimmed by something other than the tab: pandoc on this machine, the Library's folders, the
 ;; unsaved tabs, the closed ones, a recording, the last command that changed a document (Repeat), the
 ;; number of tabs, the selection, the caret, a docx's Review state or a Docling page's own commands (the
-;; Word/Docling work owns those conditions), or whether the tab is split (View > Split and Close Pane, E2: tests/split-view-test.rkt).
+;; Word/Docling work owns those conditions), or whether the window has a toolbar row (View > Show Toolbar: the
+;; Rally window's is #836).
 (define environment
   '(import-word export-word remove-library-folder save save-all reopen-closed-tab next-tab previous-tab
     cut copy undo redo repeat new-comment start-recording stop-recording show-start-screen get-pollen
-    toggle-docling-labels split-view close-pane open-recent clear-recent-files-command))
+    toggle-docling-labels toggle-toolbar open-recent clear-recent-files-command))
 
 (test-case "every File, Edit, View, Tools and Help command is decided: in the table, always on, or environmental"
   (define decided (append (map car varying) always-on environment))
@@ -247,7 +251,8 @@
   '("Import Word Document…" "Export to Word…" "Remove Folder…" "Save" "Save All" "Reopen Closed Tab"
     "Next Tab" "Previous Tab" "Undo" "Redo" "Repeat" "New Comment…" "Start Recording" "Stop Recording" "Start Screen"
     "Get Pollen" "Show Structure" "Reload from Disk" "Cut" "Copy" "Paste" "Split" "Close Pane"
-    "Open Recent…" "Clear Recent Files"))
+    "Open Recent…" "Clear Recent Files"
+    "Show Toolbar"))   ; lit when the window has a toolbar row (the Rally window's is #836)
 (define (golden/stable k)
   (define g (golden k))
   (list (car g)
@@ -274,9 +279,11 @@
   (define g (golden/stable 'start))
   (check-equal? (car g) fixed)
   (check-equal? (cdr (assoc "File" (cadr g))) (append '("Close Tab" "Save As…" "Export as PDF…" "Print…") slides-file))
+  ;; Edit's Spelling and Change Case submenus stand inline on Rally's bar until it nests them (rally#79)
   (check-equal? (cdr (assoc "Edit" (cadr g)))
-                (append (take edit-document-items 6) '("Go to Line…") (drop edit-document-items 6)
-                        (remove "Go to Line…" edit-code-only)))
+                (append (take edit-document-items 6) '("Go to Line…" "Check Document Now") (drop edit-document-items 6)
+                        (take (remove "Go to Line…" edit-code-only) 4) '("UPPERCASE" "lowercase" "Title Case")
+                        (drop (remove "Go to Line…" edit-code-only) 4)))
   (check-equal? (cdr (assoc "View" (cadr g)))
                 (append '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections")
                         slides-view '("Set Language…")))
@@ -303,7 +310,7 @@
   (check-equal? (cdr (assoc "Tools" (cadr text))) '("Run Selection" "Run Document" "Start Timer on This Note"))
   (define code (golden/stable 'code))
   (check-equal? (car code) fixed)
-  (check-equal? (cdr (assoc "Edit" (cadr code))) '())
+  (check-equal? (cdr (assoc "Edit" (cadr code))) '("Check Document Now") "code is not spell-checked")
   (check-equal? (cdr (assoc "View" (cadr code))) (append '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections") slides-view))
   (check-equal? (cdr (assoc "Tools" (cadr code))) '("Start Timer on This Note")))
 
@@ -314,7 +321,7 @@
 (test-case "golden: the text-first files edit like code but are not programs to run"
   (define g (golden/stable 'text-first))
   (check-equal? (car g) fixed)
-  (check-equal? (cdr (assoc "Edit" (cadr g))) '())
+  (check-equal? (cdr (assoc "Edit" (cadr g))) '("Check Document Now") "nor are they spell-checked")
   (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document")))
 
 (test-case "golden: a Docling page, Reading and JSON"
@@ -369,8 +376,9 @@
 
 ;; ---- keys follow the menus (#398) ---------------------------------------------------------------
 
-(define (key-event key-code #:meta? [meta? #f] #:shift? [shift? #f] #:alt? [alt? #f] #:control? [control? #f])
-  (new key-event% [key-code key-code] [meta-down meta?] [shift-down shift?] [alt-down alt?] [control-down control?]))
+;; #:mod? holds the host's Mod key: Command on the Mac, Ctrl elsewhere
+(define (key-event key-code #:mod? [mod? #f] #:shift? [shift? #f] #:alt? [alt? #f])
+  (new fake-key-event% [key-code key-code] [mod-down mod?] [shift-down shift?] [alt-down alt?]))
 
 (test-case "a key bound to a command that does not apply does nothing: ⌘S, ⌘W and ⌘P on the start screen"
   (close-all!)
@@ -379,7 +387,7 @@
   (add-hook! 'before-command record)
   (define buf (current-buffer))
   (for ([c '(#\s #\w #\p)])
-    (check-true (dispatch-key-event buf (key-event c #:meta? #t)) "a ⌘ key that does nothing is still swallowed"))
+    (check-true (dispatch-key-event buf (key-event c #:mod? #t)) "a ⌘ key that does nothing is still swallowed"))
   (check-equal? ran '() "none of Save, Close Tab or Print ran")
   (remove-hook! 'before-command record))
 
@@ -388,14 +396,14 @@
   (define (record name) (set! ran (cons name ran)))
   (add-hook! 'before-command record)
   (define n (note!))
-  (dispatch-key-event n (key-event #\/ #:meta? #t))
+  (dispatch-key-event n (key-event #\/ #:mod? #t))
   (check-equal? ran '() "⌘/ is Toggle Comment, dimmed in a note")
   (define c (code!))
-  (dispatch-key-event c (key-event #\/ #:meta? #t))
+  (dispatch-key-event c (key-event #\/ #:mod? #t))
   (check-equal? ran '(toggle-comment) "and runs in a code file")
   (set! ran '())
   (define ro (read-only!))
-  (dispatch-key-event ro (key-event #\v #:meta? #t))
+  (dispatch-key-event ro (key-event #\v #:mod? #t))
   (check-equal? ran '() "⌘V does not paste into a read-only file")
   (remove-hook! 'before-command record))
 
@@ -446,7 +454,7 @@
 
 (define (snapshot-edit)
   (define m (menu-for-title "Edit"))
-  (for/list ([i (in-list (send m get-items))]) (if (is-a? i separator-menu-item%) "---" (send i get-label))))
+  (for/list ([i (in-list (send m get-items))]) (if (not i) "---" (send i get-label))))
 
 (test-case "a group scoped to a kind is hidden elsewhere, separator and all"
   (text!)

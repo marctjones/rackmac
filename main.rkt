@@ -4,8 +4,11 @@
 ;; `#lang rackmac` resolves. This is the fallback for an uninstalled checkout; the installed app
 ;; (`raco pkg install ./rackmac-markdown ./rackmac`, #285) needs no patch and is launched with
 ;; `racket -l- rackmac/app`. The checkout goes first, ahead of any installed copy.
-;; RACKMAC_NO_FRONT=1 opens the window without taking keyboard focus.
+;; RACKMAC_NO_FRONT=1 opens the window without taking keyboard focus. RACKMAC_SMOKE=1 (rackmac/smoke.rkt) runs
+;; on Rally's headless host unless RALLY_HOST names one, so the smoke's window is never on screen.
 (require "rackmac/no-front.rkt")
+(when (and (getenv "RACKMAC_SMOKE") (not (getenv "RALLY_HOST")))
+  (void (putenv "RALLY_HOST" "headless")))
 (define here
   (let-values ([(base name dir?)
                 (split-path (resolved-module-path-name

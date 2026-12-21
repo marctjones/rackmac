@@ -425,7 +425,7 @@ TEMPLATE
   #:help "Show or hide the row of buttons above the tabs."
   #:icon "more"
   #:title "Show Toolbar" #:menu "View" #:menu-order 20
-  #:when has-window-shell?
+  #:when has-toolbar?   ; a window with a toolbar row (Rally's: #836)
   #:checked toolbar-shown?
   (set-toolbar-shown! (not (toolbar-shown?))))
 

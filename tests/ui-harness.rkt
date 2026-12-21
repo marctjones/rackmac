@@ -4,9 +4,9 @@
 ;; ink, contrast). No window is ever shown. Set RACKMAC_TOUR_DIR to also write each rendering
 ;; as a PNG for a person to look at (the "scripted tour"); tests never compare against
 ;; golden images, because font rasterization differs between machines.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require racket/class racket/gui/base racket/list
-         "../rackmac/gui-host.rkt"   ; the racket/gui host: its canvas view, loop and clipboard
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require racket/class racket/draw racket/list
+           ; the racket/gui host: its canvas view, loop and clipboard
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle?))
@@ -63,7 +63,7 @@
 (define (render-tab text mode #:width [w 640] #:height [h 240] #:scale [scale 1.0])
   (define b (new-buffer! "harness" #:mode mode #:text text))
   (define d (text-model-document b))
-  (define v (send d make-view (new frame% [label "harness"])))   ; never shown
+  (define v (send d make-view #f))   ; never shown
   (dynamic-wind
    void
    (lambda ()
@@ -71,7 +71,7 @@
        (unless (code-colors-idle? b)
          ;; a highlighter that never settles is a failure, not a picture of unfinished colours
          (when (> n 4000) (error 'render-tab "the code colors were not ready after 20 s"))
-         (sleep/yield 0.005) (loop (add1 n))))
+         (pump-for! 0.005) (loop (add1 n))))
      (send v render-frame w h scale))
    (lambda () (kill-buffer! b))))
 

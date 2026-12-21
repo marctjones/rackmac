@@ -14,10 +14,10 @@
 ;;
 ;; A stand-in Language keeps its file as "UPPER:" and the text upper-cased; another claims a
 ;; "ZIPX" file full of null bytes, as the .docx Language will claim a zip.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/file racket/class racket/string racket/list racket/gui/base
+(require rackunit racket/file racket/class racket/string racket/list
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt" "../rackmac/recovery.rkt"
          "../rackmac/document.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/publishing/lang-scribble.rkt"
@@ -26,7 +26,7 @@
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! register-decoration-set! set-buffer-decorations!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/document-view.rkt" buffer-document detach-document!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/view.rkt" text-view%)
+         (only-in "../rackmac/text-engine/view-rally.rkt" text-view-rally%)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ui/tokens.rkt" token))
 
 (define dir (make-temporary-file "rackmac-codec~a" 'directory))
@@ -246,8 +246,8 @@
   (display-to-file text p #:exists 'truncate)
   (define b (open-file! p))
   (set-current-buffer! b)
-  (define fr (new frame% [label "strike"]))
-  (define v (new text-view% [parent fr] [doc (send (engine-document-of b) get-shared-doc)] [prose? #t]
+  (define fr #f)
+  (define v (new text-view-rally% [parent fr] [doc (send (engine-document-of b) get-shared-doc)] [prose? #t]
                  [decorated? #t] [fixed-size (cons 320 400)]))
   (send v set-caret! (string-length (buffer-text b)))      ; the caret away from the first row, so the range is not revealed
   (define img (send v render-frame 320 400 1.0))

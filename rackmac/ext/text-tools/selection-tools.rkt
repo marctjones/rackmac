@@ -4,19 +4,19 @@
 ;; Whitespace. Unlike md-format.rkt's commands these are plain text transforms with no
 ;; Markdown-tree awareness -- they read and rewrite characters and lines the same way in a note
 ;; or a code file -- so they live in the Edit menu (not Format, which only prose documents show,
-;; frame.rkt) and carry no `#:when markdown-document?` guard. They edit through the seam
+;; menu-registry.rkt) and carry no `#:when markdown-document?` guard. They edit through the seam
 ;; (buffer-api.rkt: `apply-edits!` below, md-doc.rkt's edit list applied in one edit group), so each
 ;; is one undo step, plays well with the incremental restyler, and works on a tab in the new text
 ;; engine as on a text% one (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3, step 2).
 ;;
 ;; Menu-order 70+ is a fresh tens-decade after Insert Date (50, insert-date.rkt) so the group
-;; gets its own separator (frame.rkt: a new tens digit adds one). Change Case has three
+;; gets its own separator (rally-app.rkt: a new tens digit adds one). Change Case has three
 ;; variants, so it is its own submenu (the same register-submenu! shape as "Spelling"); its
 ;; items carry no #:menu of their own, so they are exempt from icons-test.rkt's "every menu
 ;; command needs an icon" rule the same way Check Spelling While Typing/Check Document Now are.
 (require racket/class "../../buffer-api.rkt"
-         racket/gui/base racket/list racket/string
-         "../../command.rkt" "../../editor.rkt" "../../frame.rkt" "../../document-kind.rkt" (only-in "../../document-view.rkt" buffer-document) "../../settings.rkt" "../../mode.rkt" "../../../rackmac-markdown/main.rkt")
+         racket/list racket/string
+         "../../command.rkt" "../../editor.rkt" "../../menu-registry.rkt" "../../document-kind.rkt" (only-in "../../document-view.rkt" buffer-document) "../../settings.rkt" "../../mode.rkt" "../../../rackmac-markdown/main.rkt")
 
 ;; Sort Lines and Change Case are for anyone (Word has both); Wrap to Width, Trim Trailing
 ;; Whitespace and Swap Words/Lines are code-editor habits with no office-app counterpart, so they
@@ -97,13 +97,8 @@
   (change-case! string-titlecase))
 
 (define (change-case-menu-items) '(change-case-upper change-case-lower change-case-title))
-(define (populate-change-case! m)
-  (for ([name (in-list (change-case-menu-items))])
-    (define c (find-command name))
-    (define item (new menu-item% [label (command-menu-label name)] [parent m]
-                      [callback (lambda (i e) (run-command/safe name))]))
-    (send item enable (command-enabled? c))))
-(register-submenu! "Change Case" #:menu "Edit" #:menu-order 75 populate-change-case!)
+(define (change-case-entries) (filter values (map command-menu-entry (change-case-menu-items))))
+(register-submenu! "Change Case" #:menu "Edit" #:menu-order 75 #:eager? #t change-case-entries)
 
 ;; ---- Sort Lines (#126) --------------------------------------------------------------------------
 

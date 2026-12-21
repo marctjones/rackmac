@@ -1,14 +1,25 @@
 #lang racket/base
 ;; The menu bar's registries (no GUI): which groups of a menu belong to one kind of document, and the
-;; submenus a feature adds. A format or a feature registers here; frame.rkt, which draws the bar,
-;; reads them (and re-exports the two `register-` forms, so every caller keeps working). They sit
+;; submenus a feature adds. A format or a feature registers here; rally-app.rkt, which draws the bar,
+;; reads them. They sit
 ;; in the shell, beside the command registry and the toolbar's, so that a format (docx-format,
 ;; docx-review) can register a menu group without requiring the window (docs/PLAN-2026-12-18-BEYOND-EMACS.md,
 ;; SEAMS). Undoable like every registry here: an extension's group or submenu leaves with it.
-(require "owner.rkt")
+(require racket/contract/base "owner.rkt"
+         (only-in "command.rkt" find-command command-title command-checked command-checked-title
+                  command-checked? command-enabled? run-command/safe))
 (provide register-menu-scope! menu-scope menu-scope-titles
          register-menu-group-scope! group-applies? group-scope-keys
          register-submenu! (struct-out submenu-spec) submenu-specs
+         (contract-out
+          [menu-entry (->* (string? (-> any)) (#:enabled? any/c #:checked? any/c) menu-entry?)]
+          [menu-entry? (-> any/c boolean?)]
+          [menu-entry-label (-> menu-entry? string?)]
+          [menu-entry-action (-> menu-entry? (-> any))]
+          [menu-entry-enabled? (-> menu-entry? boolean?)]
+          [menu-entry-checked? (-> menu-entry? boolean?)]
+          [command-menu-entry (-> symbol? (or/c #f menu-entry?))]
+          [menu-entries/c contract?])
          set-menus-changed-handler! call-with-menus-held menus-held? defer-menus-rebuild!)
 
 ;; The window sets this to its menu-bar rebuild; until it does (a test with no window, a format loaded
@@ -69,22 +80,45 @@
 ;; Every (cons title group) that has a scope.
 (define (group-scope-keys) (hash-keys group-scopes))
 
-;; A submenu (File > Open Recent, #275) is a menu item that opens a nested menu% instead of
-;; running a command. `populate!` is called with that menu% right before it opens (its own
-;; demand-callback, same mechanism as the top-level menus) and is expected to add its
-;; items fresh each time -- "rebuilt from the store on demand" -- so it is never built once and
-;; left stale. Registered once by the feature that owns it (e.g. rackmac/library/open-recent.rkt)
-;; and, like every other registry here, undoable so an extension's own submenu unloads with it.
-(struct submenu-spec (title parent order populate! eager?))
+;; One row of a submenu, as data: whatever draws the menu bar (rally-app.rkt) makes the item. checked? is
+;; #t for a check item that is on; the label carries no shortcut (the bar shows it from the keymap).
+(struct menu-entry* (label action enabled? checked?))
+(define (menu-entry label action #:enabled? [enabled? #t] #:checked? [checked? #f])
+  (menu-entry* label action (and enabled? #t) (and checked? #t)))
+(define (menu-entry? v) (menu-entry*? v))
+(define menu-entry-label menu-entry*-label)
+(define menu-entry-action menu-entry*-action)
+(define menu-entry-enabled? menu-entry*-enabled?)
+(define menu-entry-checked? menu-entry*-checked?)
+;; What a submenu's entries thunk returns: entries, with 'separator between groups.
+(define menu-entries/c (listof (or/c menu-entry? 'separator)))
+
+;; A command as a submenu row: its title (the checked title while it is on), run through
+;; run-command/safe; #f when no command has that name (an extension that is not loaded).
+(define (command-menu-entry name)
+  (define c (find-command name))
+  (and c
+       (let ([on? (and (command-checked c) (command-checked? c))])
+         (menu-entry (if (and on? (command-checked-title c)) (command-checked-title c) (command-title c))
+                     (lambda () (run-command/safe name))
+                     #:enabled? (command-enabled? c)
+                     #:checked? on?))))
+
+;; A submenu (File > Open Recent, #275) is a menu item that opens a nested menu instead of running a
+;; command. `entries` (a thunk answering menu-entries/c) is called each time the bar is built, so it is
+;; never stale. Registered once by the feature that owns it and, like every other registry here,
+;; undoable so an extension's own submenu unloads with it.
+(struct submenu-spec (title parent order entries eager?))
 (define submenus (make-hash))         ; title -> submenu-spec
 (define (submenu-specs) (hash-values submenus))
 
-;; eager?: also fill it when the menu bar is built, so it is never empty when reached without its demand
-;; callback (Accessibility, VoiceOver, a script), as View > Editor Theme was. Only for a populate! that is
-;; quick and has no side effects: New from Template's seeds the templates folder, so it stays on demand.
-(define (register-submenu! title #:menu parent #:menu-order order #:eager? [eager? #f] populate!)
+;; eager?: its entries are quick and have no side effects, so the bar may ask for them whenever it is
+;; built. Rally's menu bar has no submenus yet (rally#79): until it does, the app shows an eager
+;; submenu's entries as a group of their parent menu, and a submenu that is not eager (New from
+;; Template seeds the templates folder) only through its commands in the palette (rackmac#820).
+(define (register-submenu! title #:menu parent #:menu-order order #:eager? [eager? #f] entries)
   (define old (hash-ref submenus title #f))
-  (hash-set! submenus title (submenu-spec title parent order populate! eager?))
+  (hash-set! submenus title (submenu-spec title parent order entries eager?))
   (register-undo! 'submenu
                   (lambda ()
                     (if old (hash-set! submenus title old) (hash-remove! submenus title))

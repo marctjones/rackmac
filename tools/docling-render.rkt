@@ -14,13 +14,14 @@
 (module no-front racket/base
   (require "../rackmac/no-front.rkt")
   (void (enable-no-front!)))
+(require "../tests/rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require 'no-front)
 
-(require racket/class racket/gui/base racket/path racket/list racket/file racket/cmdline
+(require racket/class racket/draw racket/path racket/list racket/file racket/cmdline
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/theme.rkt" "../rackmac/modes.rkt"
          "../rackmac/ext/docling/lang-docling.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
-         (only-in "../rackmac/text-engine/view.rkt" text-view%)
+         (only-in "../rackmac/text-engine/view-rally.rkt" text-view-rally%)
          (rename-in "../rackmac/ui/tokens.rkt" [token color-token]))
 (provide render-docling-tiles tile-width tile-height)
 
@@ -36,8 +37,8 @@
   (setting-set! 'docling-show-labels (eq? view 'structure))
   (define b (open-file! path))
   (define d (engine-document-of b))
-  (define hidden (new frame% [label "docling-render"]))
-  (define v (new text-view% [parent hidden] [doc (send d get-shared-doc)] [font (engine-view-font)]
+  (define hidden #f)
+  (define v (new text-view-rally% [parent hidden] [doc (send d get-shared-doc)] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons tile-width tile-height)]))
   (begin0
     (let loop ([k 0] [acc '()])

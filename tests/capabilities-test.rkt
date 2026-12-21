@@ -5,7 +5,6 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/file racket/string racket/tcp racket/system racket/runtime-path
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/eval.rkt" load-extension! extension-ref)
          (only-in "../rackmac/owner.rkt" unload-extension! call-as-extension)
          (only-in "../rackmac/command.rkt" run-command find-command)
@@ -16,7 +15,6 @@
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
-(define f (make-main-frame))
 
 ;; Data outside every folder an extension may read on its own (not temp, not the config folder)
 (define data (make-temporary-directory "rackmac-cap-data~a" #:base-dir (find-system-path 'home-dir)))

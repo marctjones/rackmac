@@ -2,13 +2,13 @@
 ;; Typography (docs/UI-DESIGN.md 1.3, 1.4): notes are set in the prose face, code in the mono
 ;; face, both from the Skeptical Engineering type system with installed fallbacks; restyling
 ;; never counts as an edit; zoom scales both; prose sits centered at its measure.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base
+(require rackunit racket/class racket/draw
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ui/layout.rkt"
-         "../rackmac/frame.rkt" "../rackmac/settings.rkt"
+         "../rackmac/settings.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
@@ -17,8 +17,8 @@
 
 
 ;; A tab's face and size are its engine view's font (the marks' faces: tests/text-engine-f1-styles-test.rkt).
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
-(define f (make-main-frame))                  ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
+(define f (open-test-window!))                  ; hidden: show is never called
 (define (fresh mode text)
   (define b (new-buffer! "typo" #:mode mode #:text text))
   (set-current-buffer! b)
@@ -39,12 +39,13 @@
   (check-not-false (member mono-face mono-faces)))
 
 (test-case "chrome text uses the ui face at the control font's size, or the control font itself"
-  (check-eq? (ui-font normal-control-font #f) normal-control-font "no Plex Sans: the control font")
+  (define control (make-font #:family 'system #:size 11 #:size-in-pixels? #t))   ; a host's control font
+  (check-eq? (ui-font control #f) control "no Plex Sans: the control font")
   (define installed (car (get-face-list)))      ; stands in for IBM Plex Sans
-  (define f (ui-font small-control-font installed))
+  (define f (ui-font control installed))
   (check-equal? (send f get-face) installed)
-  (check-equal? (send f get-size) (send small-control-font get-size))
-  (check-equal? (send f get-size-in-pixels) (send small-control-font get-size-in-pixels)))
+  (check-equal? (send f get-size) (send control get-size))
+  (check-equal? (send f get-size-in-pixels) (send control get-size-in-pixels)))
 
 (define racket-engine 'racket-mode)
 

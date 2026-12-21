@@ -6,14 +6,13 @@
 ;; a 5 MB file does not wait on the lexer (measured, printed). Scribble and Pollen (the publishing extension's)
 ;; are in tests/code-engine-publishing-test.rkt; extensions' code Languages, which need Code languages loaded
 ;; through the loader, in tests/code-language-extensions-test.rkt.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "timing.rkt" budget))   ; CI runners are slower: a budget stretches there
-(require rackunit racket/class racket/file racket/list racket/string (only-in racket/gui/base sleep/yield)
+(require rackunit racket/class racket/file racket/list racket/string 
          syntax-color/racket-lexer
          "../rackmac/api.rkt"   ; open-file!, the buffer functions, run-command, setting-ref
          (only-in "../rackmac/mode.rkt" mode-display-name mode-chain mode-name)
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/code-languages/lang-code-engine.rkt"
          (only-in "../rackmac/ext/code-languages/highlight.rkt" racket-token-key)
@@ -37,8 +36,8 @@
 ;; This file colors a 600 KB line and a 5 MB file, to measure the engine at large sizes; the app leaves
 ;; files over the threshold uncolored (tests/files-test.rkt).
 (large-file-threshold 100000000)
-(define f (make-main-frame))
-(send f reflow-container)                             ; geometry only; the frame is never shown
+(define f (open-test-window!))
+(pump!)                                               ; the window lays out its first frame
 
 (define dir (make-temporary-file "rackmac-code~a" 'directory))
 (define (open! name text)
@@ -55,7 +54,7 @@
   (let loop ()
     (unless (code-colors-idle? b)
       (when (> (current-inexact-milliseconds) deadline) (error 'wait-colored! "still coloring"))
-      (sleep/yield 0.005)
+      (pump-for! 0.005)
       (loop))))
 
 ;; What lexing the whole text from its start gives: the truth an incremental coloring must equal.
@@ -253,7 +252,7 @@
     (let loop ([last (current-inexact-milliseconds)] [worst 0.0])
       (cond
         [(or (> last end) (done?)) worst]
-        [else (sleep/yield 0.002)
+        [else (pump-for! 0.002)
               (define now (current-inexact-milliseconds))
               (loop now (max worst (- now last 2.0)))])))
   (define (keystroke! i)

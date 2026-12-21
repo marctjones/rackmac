@@ -165,13 +165,10 @@
 (define (make-editor-namespace)
   (define src (namespace-anchor->empty-namespace anchor))
   (define ns (make-empty-namespace))
+  (hash-set! editor-registries (namespace-module-registry ns) #t)
   ;; #f (instantiate), not (void) (visit only): attaching an uninstantiated module leaves
   ;; the extension with a second, empty copy of the registries.
-  ;; racket/gui/base only when the host loaded it: the app on Rally never does (rally-app.rkt).
-  (define gui (if (parameterize ([current-namespace src]) (module-declared? 'racket/gui/base #f))
-                  '(racket/gui/base)
-                  '()))
-  (for ([m (append (list 'racket/base 'racket/class) gui (list 'racket/list 'racket/string)
+  (for ([m (append (list 'racket/base 'racket/class 'racket/list 'racket/string)
                    (map mpi->module-spec attached-core-modules))])
     (parameterize ([current-namespace src]) (dynamic-require m #f))
     (namespace-attach-module src m ns))
@@ -401,7 +398,11 @@
 (define (share-from-app! r)
   (define spec (resolved->module-path r))
   (cond
-    [(module-declared? r #f) #t]
+    ;; Declared here is not enough: attaching a module brings the declarations of what it requires for syntax, with
+    ;; no instance, and an extension that then required one at run time got an instance of its own. A module that
+    ;; required the app's instance later could not be attached ("a different instance is already in the
+    ;; destination namespace"): code-languages, Docling and Markdown loaded together hit it on racket/vector. So
+    ;; the app's instance is attached whenever the app has the module; attaching one already here does nothing.
     ;; by module path: given a resolved name, (module-declared? r #t) declares nothing and answers #f, so a module the
     ;; app had not loaded yet was loaded a second time, the extension's (GATE part 2 found it)
     [(parameterize ([current-namespace app-namespace] [current-module-name-resolver app-resolver])
@@ -479,6 +480,22 @@
 ;; The app's own resolver: a module loaded as the app's (share-from-app!) loads with it, not with an extension's, which
 ;; would send the module's own requires, and the module itself while it is being declared, back to share-from-app!.
 (define app-resolver (current-module-name-resolver))
+
+;; The registries of the load batches and Run Selection's namespace (make-editor-namespace).
+(define editor-registries (make-weak-hasheq))
+;; A module an extension requires after its load (a lazy require on its worker thread, as the Library's db-lazy.rkt
+;; does) is shared from the app like one it requires while loading: without this, the default resolver loaded a
+;; second copy of racket/vector into the extension's registry, and every later module of that batch that the app
+;; shares failed to attach ("a different declaration is already in the destination namespace"). The loader's own
+;; parameterize (load-extension!) still adds the API checks.
+(let ([sharing (extension-resolver app-resolver #:check? #f)])
+  (current-module-name-resolver
+   (case-lambda
+     [(r ns) (app-resolver r ns)]
+     [(mp rel stx load?)
+      (if (hash-ref editor-registries (namespace-module-registry (current-namespace)) #f)
+          (sharing mp rel stx load?)
+          (app-resolver mp rel stx load?))])))
 
 ;; ---- extensions ----------------------------------------------------------
 
@@ -684,6 +701,7 @@
 (define (left-out-builtin-extensions) left-out-dependents)
 (define last-failure #f)
 
+
 ;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
 ;; failed one is reported, recorded and left out). Called by app.rkt's main before the window is made, and by
 ;; load-init! for any not loaded. #:only, a list of names (strings or symbols: "matters", 'text-tools), loads just
@@ -715,7 +733,7 @@
 (set-open-preparer! ensure-builtin-for-path!)   ; a file a deferred built-in opens loads it first
 
 (define (load-builtins! only defer?)
-  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+  (call-with-menus-held   ; one menu rebuild for the whole load
    (lambda ()
      (define wanted (builtins-wanted))
      (define (wanted? name)

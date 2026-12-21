@@ -5,26 +5,25 @@
 ;; (the engine view's route-key, and input.rkt's dispatcher); the innermost range wins; clicks,
 ;; Command-clicks and hovers on ranges run the extension's actions; two extensions' handlers both run;
 ;; unloading one takes its keys, providers and actions away and leaves the other's.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/list racket/string racket/gui/base
+(require rackunit racket/class racket/file racket/list racket/string
          (except-in "../rackmac/api.rkt" add-view-command-click-handler! remove-view-command-click-handler! add-view-hover-handler! remove-view-hover-handler!)   ; view.rkt's forms (view pos) below
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          "../rackmac/ext/base/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/input.rkt" dispatch-key-event)
          (only-in "../rackmac/keymap.rkt" lookup-key parse-key)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/view.rkt" add-view-hover-handler! remove-view-hover-handler!
+         (only-in "../rackmac/text-engine/view-core.rkt" add-view-hover-handler! remove-view-hover-handler!
                   add-view-command-click-handler! remove-view-command-click-handler!)
          (only-in "../rackmac/context-menu.rkt" context-provider-groups)
          (prefix-in x: "../rackmac/text-engine/ext-transactions.rkt"))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "regions-~a" 'directory))
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 (define counter 0)
 (define (tab s #:ext [ext "txt"])
   (set! counter (add1 counter))
@@ -57,7 +56,7 @@
 ;; Keys: through the engine view (route-key runs the command after the key's callback returns), and
 ;; through input.rkt's dispatcher (the frame's path for a tab with no view of its own).
 (define (kev code #:cmd [cmd #f] #:shift [shift #f])
-  (new key-event% [key-code code] [meta-down cmd] [shift-down shift]))
+  (new fake-key-event% [key-code code] [meta-down cmd] [shift-down shift]))
 (define (view-key! b ev) (send (view b) on-char ev) (pump))
 (define (input-key! b ev) (dispatch-key-event b ev) (pump))
 (define (enter-binding b)
@@ -202,18 +201,18 @@
   (define p (spot v))
   (set-buffer-decorations! 'clickable (list (cons (max 0 (- p 3)) (+ p 3))) b)
   (sel! b 0)
-  (send v on-event (new mouse-event% [event-type 'left-down] [x 60] [y 20] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x 60] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x 60] [y 20] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x 60] [y 20]))
   (check-equal? clicked (list (list b p)) "the action got the tab and the position")
   (check-equal? (buffer-selection-start b) 0 "the caret stays")
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))
   (unload-extension! ext)
   (check-equal? (buffer-decorations 'clickable b) '() "unloading clears the set")
-  (send v on-event (new mouse-event% [event-type 'left-down] [x 60] [y 20] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x 60] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x 60] [y 20] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x 60] [y 20]))
   (check-equal? (length clicked) 1 "and its action")
   (check-equal? (buffer-selection-start b) p "the click places the caret again")
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))
   (close! b))
 
 (test-case "two extensions' Command-click actions both run: innermost first, until one takes it; unloading one leaves the other"
@@ -234,8 +233,8 @@
   (set-buffer-decorations! 'outer (list (cons 0 (+ p 10))) b)
   (sel! b 0)
   (define (cmd-click!)
-    (send v on-event (new mouse-event% [event-type 'left-down] [x 60] [y 20] [left-down #t] [meta-down #t]))
-    (send v on-event (new mouse-event% [event-type 'left-up] [x 60] [y 20])))
+    (send v on-event (new fake-mouse-event% [event-type 'left-down] [x 60] [y 20] [left-down #t] [meta-down #t]))
+    (send v on-event (new fake-mouse-event% [event-type 'left-up] [x 60] [y 20])))
   (cmd-click!)
   (check-equal? (reverse log) '(inner) "the innermost took it: one action per click")
   (check-equal? (buffer-selection-start b) 0 "taken: the caret stays")
@@ -251,7 +250,7 @@
   (cmd-click!)
   (check-equal? log '())
   (check-equal? (buffer-selection-start b) p "nothing took it: the caret is placed")
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))
   (close! b))
 
 (test-case "an action that fails is reported and skipped, and the next runs; a slow one is named"
@@ -289,17 +288,17 @@
   (set-buffer-decorations! 'hovering (list (cons (max 0 (- p 2)) (+ p 2))) b)
   (define view-heard '())
   (loading ext (lambda () (add-view-hover-handler! (lambda (view pos mods) (set! view-heard (cons pos view-heard)) 'arrow))))
-  (send v on-event (new mouse-event% [event-type 'motion] [x 60] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'motion] [x 60] [y 20]))
   (check-equal? heard (list p))
   (check-eq? (send v get-pointer-cursor) 'hand "the range's cursor, first, wins")
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))
   (check-equal? (car heard) #f "the range heard the pointer leave")
   (check-eq? (send v get-pointer-cursor) 'ibeam)
   (check-equal? view-heard '() "a plain view asks no view-wide handler (as before)")
   (unload-extension! ext)
-  (send v on-event (new mouse-event% [event-type 'motion] [x 60] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'motion] [x 60] [y 20]))
   (check-eq? (send v get-pointer-cursor) 'ibeam "unloaded: no hand")
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))
   (close! b))
 
 (test-case "the view's handlers are a list: two hover handlers are both called; unload removes one (#571)"
@@ -310,16 +309,16 @@
   (define ext2 (make-extension "hover-two"))
   (loading ext1 (lambda () (add-view-hover-handler! (lambda (view pos mods) (set! one (cons pos one)) #f))))
   (loading ext2 (lambda () (add-view-hover-handler! (lambda (view pos mods) (set! two (cons pos two)) 'arrow))))
-  (send v on-event (new mouse-event% [event-type 'motion] [x 60] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'motion] [x 60] [y 20]))
   (check-equal? (length one) 1)
   (check-equal? (length two) 1)
   (check-eq? (send v get-pointer-cursor) 'arrow "the first cursor that is not #f")
   (unload-extension! ext2)
-  (send v on-event (new mouse-event% [event-type 'motion] [x 61] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'motion] [x 61] [y 20]))
   (check-equal? (length one) 2 "the other is still called")
   (check-equal? (length two) 1 "the unloaded one is gone")
   (check-eq? (send v get-pointer-cursor) 'ibeam)
-  (send v on-event (new mouse-event% [event-type 'leave] [x -1] [y -1]))   ; before the tab goes: stops the view's poll
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x -1] [y -1]))   ; before the tab goes: stops the view's poll
   (unload-extension! ext1)
   (close! b))
 

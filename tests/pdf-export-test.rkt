@@ -6,15 +6,15 @@
 ;; number, the 40-page time budget, and the command's dialog and message.
 ;; The file opens in Preview: checked by hand with `qlmanage -t` (not here: CI has no window
 ;; server), docs/UI-DESIGN.md §5.4.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/file racket/string racket/port racket/list racket/gui/base
+(require rackunit racket/class racket/file racket/string racket/port racket/list racket/draw
          file/gunzip
          "ui-harness.rkt"
          "../rackmac/ext/export/pdf-export.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/theme.rkt"
          "../rackmac/settings.rkt" "../rackmac/ext/export/office.rkt" "../rackmac/ui/tokens.rkt"
-         "../rackmac/frame.rkt" "engine-test-language.rkt"
+         "engine-test-language.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/buffer-api.rkt" text-engine-buffer?))
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-pdf~a" 'directory))))
@@ -250,7 +250,7 @@
   (check-equal? (pdf-page-count out) pages))
 
 (test-case "Export as PDF asks where, writes the file, says so and reveals it"
-  (make-main-frame)                           ; hidden: its hooks hear the private copy too
+  (open-test-window!)                           ; hidden: its hooks hear the private copy too
   (define errors '())
   (define b (new-buffer! "Exported note.md" #:mode 'markdown-mode #:text (note-of 2)))
   (set-current-buffer! b)

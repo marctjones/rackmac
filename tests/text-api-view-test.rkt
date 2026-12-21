@@ -3,10 +3,10 @@
 ;; through the door, and Markdown's own reads agreeing with it. Split from tests/text-api-test.rkt at Markdown's move:
 ;; this file requires Markdown's modules statically and never calls the loader (rule 6); that the extension's
 ;; text-api is the app's one instance is text-api-test's (loader) case.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class
-         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/command.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text call-with-edit-group)
          (prefix-in t: "../rackmac/text-api.rkt")
          (only-in "../rackmac/text-engine/engine-extensions.rkt" engine-extensions)
@@ -15,7 +15,7 @@
          (only-in "../rackmac/ext/markdown/md-view.rkt" markdown-view) (only-in "../rackmac/ext/markdown/md-view-commands.rkt")
          (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-view))
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 ;; ---- 5. part 2: the view a state is shown in ---------------------------------------------------------------------
 (test-case "the view is a core state field set by the transaction alone; no character, no undo step"

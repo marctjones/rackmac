@@ -23,7 +23,7 @@
 ;; read-only, with a reason (buffer% `set-read-only!`).
 ;; Switching to another Language puts the JSON back in the tab. Positions here are offsets in
 ;; the rendering, not in the file (docs/DOCLING-MODE-DESIGN.md §2).
-(require racket/class racket/gui/base racket/list racket/string racket/path racket/date
+(require racket/class racket/list (only-in "../../host.rkt" call-after) (only-in "../../command.rkt" text-prompt) racket/string racket/path racket/date
          "model/json.rkt" "model/model.rkt" "model/sync.rkt" "model/structure.rkt" "model/floats.rkt" "model/check.rkt" "model/format.rkt"
          "docling-edit.rkt" "docling-table.rkt" "docling-picture.rkt" "docling-kv.rkt"
          "../../hook.rkt" "../../settings.rkt" "../../editor.rkt" "../../annotations.rkt" "../../document.rkt" "../../headings.rkt" "../../document-view.rkt"
@@ -753,7 +753,7 @@
 (define docling-link-prompt
   (make-parameter
    (lambda (current)
-     (get-text-from-user "Insert Link" "Address:" #f (or current "")))))
+     (text-prompt "Insert Link" "Address:" (or current "")))))
 
 (define (docling-set-link! b)
   (define selected
@@ -962,7 +962,7 @@
    (when b
      (define-values (cs ce) (page-selection b))
      (when (= cs ce (add1 head-pos))
-       (queue-callback (lambda () (docling-merge-back! b)) #f)))))
+       (void (call-after 0 (lambda () (docling-merge-back! b))))))))
 
 ;; Paragraph Type: the paragraph the caret is in gets `label` (and heading `level`).
 (define (docling-set-type! b label level)

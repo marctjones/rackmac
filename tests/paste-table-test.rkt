@@ -6,12 +6,13 @@
 ;; cell, one row, ragged lines, prose, Word text around a table, text copied inside Rackmac,
 ;; a code document) pastes exactly as before. The rich pasteboard is a parameter here, so
 ;; these run with canned Excel/Sheets fragments; plain text goes through the real clipboard.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require (only-in "../rackmac/host.rkt" clipboard-text set-clipboard-text!))   ; the headless host's clipboard, in memory
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/string racket/file
-         "../rackmac/gui-host.rkt"   ; the racket/gui host: its clipboard and loop
+(require rackunit racket/class  racket/string racket/file
+           ; the racket/gui host: its clipboard and loop
          "../rackmac/ext/tables/paste-table.rkt" "../rackmac/paste-dispatch.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac-markdown/main.rkt"
@@ -34,7 +35,7 @@
 
 ;; Pastes into `b` with `plain` as the clipboard's text and `html` (or nothing) as its HTML.
 (define (paste! b plain #:html [html #f])
-  (send the-clipboard set-clipboard-string plain 0)
+  (set-clipboard-text! plain)
   (parameterize ([current-pasteboard-reader
                   (lambda (type) (and html (equal? type "public.html") (string->bytes/utf-8 html)))])
     (run-command 'paste)))

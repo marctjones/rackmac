@@ -11,18 +11,17 @@
 ;; base yet. When the train has it, the extension below moves into a file loaded through eval.rkt that
 ;; requires only rackmac/api and rackmac/text-api (the brief's "builds its decorations from text-api
 ;; alone").
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/list racket/string racket/runtime-path racket/gui/base
+(require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
          "../rackmac/api.rkt"
          (only-in "../rackmac/owner.rkt" unload-extension! make-extension current-extension)
          (only-in "../rackmac/eval.rkt" load-extension!)
          "../rackmac/ext/base/commands.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/view.rkt" shared-doc-state)
+         (only-in "../rackmac/text-engine/view-core.rkt" shared-doc-state)
          (only-in "../rackmac/ext/markdown/md-engine-styles.rkt" state-md-view)
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/text-engine/layout.rkt" seg-from seg-to seg-kind row-segs row-containing)
@@ -38,9 +37,9 @@
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "view-api-~a" 'directory))
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 (define counter 0)
 (define (write-file! name s)
   (define p (build-path dir name))
@@ -58,7 +57,7 @@
 (define (loading ext thunk) (parameterize ([current-extension ext]) (thunk)))
 (define (state-of b) (shared-doc-state (send (engine-document-of b) get-shared-doc)))
 ;; A view of the tab's document that the document knows (as a split's pane), never shown.
-(define (view-of b) (send (engine-document-of b) make-view (new frame% [label "view-api"] [width W] [height H])))
+(define (view-of b) (send (engine-document-of b) make-view #f))
 (define W 600) (define H 200)
 (define (colors v) (bitmap-colors (send v render-frame W H 1.0)))
 (define (drawn? v role) (hash-has-key? (colors v) (token-hex role)))

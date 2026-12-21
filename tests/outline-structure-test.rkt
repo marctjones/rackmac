@@ -7,14 +7,13 @@
 ;; md-outline.rkt's pure sibling/subtree model.
 ;; Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt) and the tab's document
 ;; (the text engine's document).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/file
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/outline-structure.rkt" "../rackmac/ext/markdown/md-outline.rkt"
          "../rackmac-markdown/main.rkt"
@@ -22,9 +21,9 @@
                   insert-text)
          (only-in "../rackmac/document-view.rkt" buffer-document))
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (define dir (make-temporary-file "outline-structure-~a" 'directory))
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 
 ;; A note holding `text`, opened from a file as a person opens one: unmodified, nothing to undo.
 (define counter 0)
@@ -201,7 +200,7 @@
 ;; ---- key dispatch through markdown-mode's own keymap -------------------------------------------
 
 (define (kev code #:cmd [cmd #f] #:alt [alt #f])
-  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [alt-down alt]))
+  (new fake-key-event% [key-code code] [mod-down cmd] [alt-down alt]))
 ;; A key as a person presses it: to the engine's view (which hands shortcuts to the tab's keymaps
 ;; once the key's callback returns, so pump).
 (define (key! b ev)

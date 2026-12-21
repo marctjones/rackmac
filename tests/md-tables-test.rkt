@@ -6,11 +6,11 @@
 ;; keymaps, the same way tests/md-lists-test.rkt drives list editing -- md-lists.rkt is required
 ;; here too, the same way it requires itself, so table-tab/table-shift-tab/table-enter's fallback
 ;; commands (markdown-indent/markdown-outdent/markdown-enter) are registered.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/string
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/string
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-tables.rkt" "../rackmac/ext/markdown/md-table-model.rkt"
          "../rackmac-markdown/main.rkt"
@@ -18,9 +18,9 @@
                   set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 
 ;; A note opens in the engine; the test drives it through rackmac/api, and sends undo, the modified flag and keys
 ;; to the engine's document and view.
@@ -40,7 +40,7 @@
   (send (send (engine-document-of b) current-view) on-char ev)
   (pump))
 (define (kev code #:shift [shift #f])
-  (new key-event% [key-code code] [shift-down shift]))
+  (new fake-key-event% [key-code code] [shift-down shift]))
 (define (sel b) (selection-string b))
 
 ;; The position of `needle`'s first occurrence in `b`'s text (a plain, non-regexp search).

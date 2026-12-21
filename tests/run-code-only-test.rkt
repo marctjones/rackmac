@@ -4,7 +4,7 @@
 ;; ⌘Return really does nothing (docs/REPLAN.md S8: "⌘Return in a note does nothing"). Toggle
 ;; Comment and Indent/Outdent Lines are #:when code, and a document with nothing open shows the
 ;; start screen, never a Racket Scratch Pad.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
@@ -12,7 +12,7 @@
 (require rackunit racket/class
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/editor.rkt"
-         "../rackmac/frame.rkt")
+        )
 
 (define (lookup b seq)
   (define-values (kind name) (lookup-key (send b get-keymaps) (parse-key-sequence seq)))
@@ -60,7 +60,7 @@
 
 (test-case "opening the app with no files shows the start screen, not a Racket document"
   (for ([b (all-buffers)] #:unless (messages-buffer? b)) (kill-buffer! b))
-  (define f (or (main-frame) (make-main-frame)))
+  (define f (open-test-window!))
   (check-true (no-document-open?))
   (check-false (eq? (send (current-buffer) get-mode) 'racket-mode))
   (check-true (placeholder-buffer? (current-buffer))))

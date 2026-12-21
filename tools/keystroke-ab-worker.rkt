@@ -10,8 +10,7 @@
 ;;
 ;; Prints one line: "ok MEDIAN-MS MEAN-MS" for KEYS keystrokes after 5 unmeasured ones, or
 ;; "unsupported REASON" when the tree has no such mode (a missing module or name).
-(require "../tests/no-front.rkt")   ; first: never take keyboard focus
-(require racket/class racket/gui/base racket/file racket/list racket/path)
+(require racket/class racket/file racket/list racket/path)   ; no window system: the view draws offscreen
 
 (define-values (tree mode keys n)
   (let ([a (current-command-line-arguments)])
@@ -65,9 +64,10 @@
 (define (run-view)
   (define open-t0 (current-inexact-milliseconds))   ; reported as "open MS": read, state built, first frame drawn
   (define text (note-text))
+  ;; the view on Rally (#793); a tree from before it has only the racket/gui canvas, which needs a window: unsupported
   (define-values (make-shared-doc text-view% make-engine-state sp-tr md-provider)
-    (values (tree-ref "rackmac/text-engine/view.rkt" 'make-shared-doc)
-            (tree-ref "rackmac/text-engine/view.rkt" 'text-view%)
+    (values (tree-ref* '("rackmac/text-engine/view-core.rkt" "rackmac/text-engine/view.rkt") 'make-shared-doc)
+            (tree-ref "rackmac/text-engine/view-rally.rkt" 'text-view-rally%)
             (tree-ref "rackmac/text-engine/document.rkt" 'make-engine-state)
             (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'structure-provider-transaction))
             (and (eq? mode 'formatted) (tree-ref* '("rackmac/ext/markdown/md-structure.rkt" "rackmac/md-structure.rkt" "rackmac/text-engine/structure.rkt")   ; Markdown out of the core
@@ -91,9 +91,8 @@
     (if (eq? mode 'formatted)
         (let ([s0 (make-engine-state text #:kind 'markdown)]) (apply-transaction s0 (sp-tr s0 md-provider)))
         (make-engine-state text)))
-  (define frame (new frame% [label "keystroke-ab"]))   ; never shown
   (define dir (make-temporary-file "keystroke-ab~a" 'directory))
-  (define v (new text-view% [parent frame] [doc (make-shared-doc state)] [prose? #t] [font ((tree-ref "rackmac/text-engine/document.rkt" 'engine-view-font))]
+  (define v (new text-view% [parent #f] [doc (make-shared-doc state)] [prose? #t] [font ((tree-ref "rackmac/text-engine/document.rkt" 'engine-view-font))]
                  [decorated? (eq? mode 'formatted)] [resource-dir dir] [fixed-size (cons 1100 800)]))
   (send v render-frame 1100 800 2.0)
   (printf "open ~a\n" (real->decimal-string (- (current-inexact-milliseconds) open-t0) 1))

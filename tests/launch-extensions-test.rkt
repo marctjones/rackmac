@@ -3,10 +3,10 @@
 ;; launch-documents! loads the extensions (ext/*.rkt) before it opens the named, recovered and
 ;; restored files. Found live on 2026-12-13 (Wave C's check of #544): a .kv file named on the
 ;; command line opened as plain text, because the files opened before load-init! ran.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/runtime-path
-         "../rackmac/app.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt")
+(require rackunit racket/class  racket/file racket/runtime-path
+         "../rackmac/app.rkt" "../rackmac/editor.rkt")
 
 (define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
 (define-runtime-path root "..")             ; the checkout, so an extension's (require rackmac/api) resolves, as main.rkt does
@@ -19,9 +19,9 @@
 (display-to-file "zeta = last\nalpha = first\n" kv #:exists 'truncate)
 
 (test-case "a .kv file named at launch opens in the extension's Language, with its document"
-  (define f (make-main-frame))                ; hidden, as main builds it before showing
+  (define f (open-test-window!))                ; hidden, as main builds it before showing
   (launch-documents! (list (path->string kv)))
-  (for ([i 10]) (sleep/yield 0.01))
+  (for ([i 10]) (pump-for! 0.01))
   (define b (for/first ([b (in-list (all-buffers))]
                         #:when (equal? (send b get-path) kv))
               b))

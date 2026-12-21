@@ -6,11 +6,11 @@
 ;; holding a character Latin-1 lacks still has one; a backup made stale meanwhile (Save, Don't Save) is
 ;; never put in place; restore builds a state with the caret, attached or detached. Every check reads the backup back from disk.
 ;; The crash itself (a real SIGKILL) is crash-test.rkt's.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/settings.rkt"
+(require rackunit racket/class  racket/file racket/list racket/string
+         "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/hook.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! restore-session!)
@@ -19,8 +19,8 @@
          (only-in "../rackmac/ext/tables/lang-table.rkt")
          (only-in "../rackmac/ext/tables/table-document.rkt" table-document-of))
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "recovery-engine-~a" 'directory))
 (define (write-file! name content)
   (define p (build-path dir name))
@@ -34,7 +34,7 @@
   (define deadline (+ (current-inexact-milliseconds) (* secs 1000)))
   (let loop ()
     (when (and (autosave-in-flight? b) (< (current-inexact-milliseconds) deadline))
-      (sleep/yield 0.01) (loop)))
+      (pump-for! 0.01) (loop)))
   (pump 2))
 (define (temp-files) (filter (lambda (p) (regexp-match? #rx"[.]tmp$" (path->string p)))
                              (if (directory-exists? (recovery-dir)) (directory-list (recovery-dir)) '())))
@@ -228,7 +228,7 @@
     (let loop ([last (current-inexact-milliseconds)] [acc '()])
       (cond
         [(autosave-in-flight? b)
-         (sleep/yield 0.001)
+         (pump-for! 0.001)
          (define now (current-inexact-milliseconds))
          (loop now (cons (- now last) acc))]
         [else acc])))

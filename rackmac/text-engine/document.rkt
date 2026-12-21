@@ -341,12 +341,13 @@
       (define n (editor-state-length old))
       (define was-locked? locked?)
       (set! locked? #f)
+      ;; the line is no edit: the flag is checked once it is saved, not in between (on-change)
       (dynamic-wind
-       void
+       (lambda () (set! appending? #t))
        (lambda ()
          (doc-dispatch! sd (make-transaction old #:changes (list (list n n str))
                                              #:annotations (list (cons add-to-history-annotation #f)))))
-       (lambda () (set! locked? was-locked?)))
+       (lambda () (set! locked? was-locked?) (set! appending? #f)))
       (note-saved!)
       (note-modified!))
 
@@ -428,7 +429,7 @@
                    (eqv? (history-current (state-history old)) (history-current (state-history new))))
           (set! saved-node #f))
         (set! version (add1 version))
-        (note-modified!)
+        (unless appending? (note-modified!))
         (run-hook 'text-changed tab))
       (run-hook 'status-changed))
     (doc-watch! sd on-change)
@@ -673,8 +674,17 @@
     (define/public (note-saved!)
       (set! saved-node (history-current (state-history (st))))
       (set! forced-modified? #f))
-    ;; The document owns the flag; the tab asks it and runs 'buffer-modified-changed when told.
-    (define (note-modified!) (send tab modified-changed!))
+    ;; The document owns the flag; the tab asks it and runs 'buffer-modified-changed when told, which is
+    ;; only when the flag changed: an edit to a document already modified, or the Activity log's next line
+    ;; (always unmodified), is no change (the hook rebuilt the menu bar on every log line, and a menu
+    ;; predicate that failed logged its failure in a loop).
+    (define reported-modified? #f)
+    (define appending? #f)   ; append-text! is dispatching the Activity log's next line
+    (define (note-modified!)
+      (define m (is-modified?))
+      (unless (eq? m reported-modified?)
+        (set! reported-modified? m)
+        (send tab modified-changed!)))
     (define/public (edit-version) version)
     (define/public (read-only-reason) (send tab read-only-reason))
     (define/public (typing-refusal) (read-only-reason))

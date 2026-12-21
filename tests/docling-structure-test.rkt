@@ -4,9 +4,9 @@
 ;; Type changes the label, Move Up and Down swap siblings with what is under them, Move to Furniture and
 ;; Body change the layer. Each is one undo step, the file written has a sound tree, and what is
 ;; saved reads back as the page that was edited.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class racket/list racket/string  racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/command.rkt" "../rackmac/annotations.rkt" "../rackmac/input.rkt"
@@ -233,7 +233,7 @@
 
 ;; The key itself, through the dispatcher: mid-paragraph the event is not consumed, so the view deletes
 ;; the character as always; at a paragraph's start the command takes it.
-(define (backspace) (new key-event% [key-code #\backspace]))
+(define (backspace) (new fake-key-event% [key-code #\backspace]))
 (test-case "the Backspace key falls through in a paragraph and is the command at its start"
   (define b (open comments))
   (send (pg b) set-position (+ (pos-of b first-par) 4))

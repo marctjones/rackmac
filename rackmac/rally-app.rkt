@@ -1,23 +1,24 @@
 #lang racket/base
-;; Rackmac on Rally, with racket/gui never loaded (rally#20's proof of concept, rackmac#703): one
-;; window holding the current document's view (the engine view, text-engine/view-rally.rkt, for text, or a
-;; document-view<%>'s own Rally element, a table's grid), the Library's sidebar beside it (sidebar-slot.rkt)
-;; and a status line, the menu bar built from the command registry, and the core, Markdown, slide decks,
-;; Tables and the Library loaded without the window system. The document
-;; area follows the current document, and shows the start screen (start-slot.rkt) when nothing is
-;; open. Only what is GUI-free comes along: tests/gui-free-test.rkt checks this module.
+;; The app's window shell, on Rally: one window holding the current document's view (the engine view,
+;; text-engine/view-rally.rkt, for text, or a document-view<%>'s own Rally element, a table's grid), the
+;; Library's sidebar beside it (sidebar-slot.rkt) and a status line, and the menu bar built from the command
+;; and submenu registries. The document area follows the current document, and shows the start screen
+;; (start-slot.rkt) when nothing is open. app.rkt's main loads the built-ins and the person's files and
+;; opens it. No module it requires reaches racket/gui (tests/gui-free-test.rkt).
 ;;
-;;   RALLY_HOST=cocoa racket rackmac/rally-app.rkt [FILE]      on macOS (gtk on Linux, headless in tests)
+;;   RALLY_HOST=cocoa racket rackmac/rally-app.rkt [FILE]      the window alone, for the Mac's GUI checks
+;;   racket main.rkt [FILE ...]                                 the app
 ;;
 ;; RACKMAC_CHECK_DUMP=path: after every command and when the window closes, the document's text and
 ;; its Markdown view (formatted or source) are written there, for checks that drive the app from
 ;; outside (the Mac's GUI checks).
 (require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
-         (only-in "host.rkt" set-host-window!)
+         (only-in "host.rkt" set-host-window! call-soon)
          "rally-bars.rkt" (only-in "window-bars.rkt" set-current-bars-window! tab-note)
          racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar! set-window-title!
-                  wait-for-windows system-appearance set-app-name!)
+                  wait-for-windows system-appearance set-app-name! window-set-fullscreen!)
+         (only-in "window-shell.rkt" window-shell set-window-shell!)
          "../rally/menu-bar.rkt"
          (only-in "../rally/layout.rkt" column row)
          (only-in "../rally/elements/split-pane.rkt" split-pane)
@@ -32,41 +33,43 @@
          "text-engine/view-core.rkt" "text-engine/view-rally.rkt"
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "document-view.rkt" document-view<%> buffer-document)
-         (only-in "menu-registry.rkt" menu-scope)
+         "menu-model.rkt"
+         (only-in "menu-registry.rkt" menu-scope group-applies? submenu-specs submenu-spec-title submenu-spec-parent
+                  submenu-spec-order submenu-spec-entries submenu-spec-eager? menu-entry-label
+                  menu-entry-action menu-entry-enabled? menu-entry-checked?)
          (only-in "text-lib.rkt" editor-state-text text->string)
+         (only-in "appearance.rkt" refresh-appearance! appearance-detector)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
          (only-in "builtin-extensions.rkt" builtin-compile-deps)
-         (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions builtin-extension-names))
+         (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions))
 (provide (contract-out
-          [open-rally-app (->* ((or/c #f path-string?)) (#:width real? #:height real? #:launch-points? boolean?) any)]
+          [open-rally-app (->* ((or/c #f path-string?)) (#:width real? #:height real? #:launch-points? boolean?
+                                                          #:load-extensions? boolean?) any)]
           [rally-app-menu-bar (-> menu-bar*?)]
+          [current-menu-model (-> (listof menu-node?))]
           [rally-app-dump (-> string?)]
+          [load-app-extensions! (-> any)]
+          [run-rally-app! (-> any)]
           [main (-> (or/c #f path-string?) any)]))
 
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
-;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
-;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), Find, the
-;; file-changed banner, and the Library.
-(define app-extensions '("base" "markdown" "slides" "tables" "find" "session-and-file-changes" "library"))
-;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown" "slides" "tables" "find" "session-and-file-changes" "library")
+;; Every built-in extension, through the loader (RACKMAC_BUILTINS still applies).
+;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them all (the loader loads them
+;; dynamically). Generated: a new ext/x.rkt or ext/x/main.rkt needs no edit here.
+(builtin-compile-deps)
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
     (set! loaded? #t)
-    (load-builtin-extensions! #:only app-extensions)
-    ;; the features' launch point, as app.rkt runs it: file-change detection, autosave recovery
+    (load-builtin-extensions!)
+    ;; the features' launch point: file-change detection, autosave recovery
     (run-launch-point! 'launch-enable)
-    ;; a failure leaves the app without menus or Markdown: say so where the person launching it looks
+    ;; a failure leaves the app without that extension's commands: say so where the person launching it looks
     (for ([f (in-list (failed-builtin-extensions))])
-      (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))
-    (for ([name (in-list app-extensions)] #:unless (member name (builtin-extension-names)))
-      (eprintf "rackmac: no built-in extension named ~a\n" name))))
+      (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))))
 
 ;; ---- the menu bar, from the command registry ------------------------------------------------------
-
-(define menu-order '("File" "Edit" "Format" "Table" "View" "Tools" "Help"))
 
 ;; A command's first single-key binding as a menu shortcut: '(meta #\s) for Mod-s on macOS.
 (define (shortcut-of name)
@@ -83,27 +86,51 @@
       (command-checked-title c)
       (command-title c)))
 
-;; Each menu's commands by #:menu-order, a separator where the tens digit (the group) changes.
+;; The bar is menu-model.rkt's tree, the same one the racket/gui frame applied: the menus in bar order, the
+;; scoped ones (Table) only for their kind of document, kind-scoped groups, a separator between groups. An
+;; eager submenu's entries stand inline at the submenu's place, set off by separators, until Rally's bar has
+;; submenus (rally#79, rackmac#820); a submenu that is not eager is left off.
+(define menu-titles '("File" "Edit" "Format" "Paragraph" "Table" "View" "Tools" "Help"))
+(define always-menus '("File" "Edit" "View" "Tools" "Help"))
+
+(define (current-menu-model)
+  (menu-model
+   #:commands (for/list ([c (in-list (all-commands))] #:when (command-menu c))
+                (define checkable? (and (command-checked c) #t))
+                (list (command-name c) (command-menu c) (or (command-menu-order c) 99) (label-of c)
+                      checkable? (command-enabled? c) (and checkable? (command-checked? c) #t)))
+   #:submenus (for/list ([s (in-list (submenu-specs))])
+                (list (submenu-spec-title s) (submenu-spec-parent s) (submenu-spec-order s)))
+   #:order menu-titles #:always always-menus
+   #:menu-scope (lambda (t) (let ([scope (menu-scope t)]) (if scope (and (scope) #t) 'none)))
+   #:group-applies? group-applies?))
+
+(define (command-item node)
+  (define name (item-node-id node))
+  (menu-command (item-node-label node)
+                (lambda () (run-command/safe name))
+                #:shortcut (shortcut-of name)
+                #:enabled? (item-node-enabled? node)
+                #:checked? (item-node-checked? node)))
+(define (entry-item e)
+  (if (eq? e 'separator)
+      menu-separator
+      (menu-command (menu-entry-label e) (menu-entry-action e)
+                    #:enabled? (menu-entry-enabled? e) #:checked? (menu-entry-checked? e))))
+(define (submenu-items title)
+  (define spec (for/first ([s (in-list (submenu-specs))] #:when (equal? (submenu-spec-title s) title)) s))
+  (if (and spec (submenu-spec-eager? spec)) (map entry-item ((submenu-spec-entries spec))) '()))
+
 (define (rally-app-menu-bar)
-  (define by-menu
-    (for/fold ([h (hash)]) ([c (in-list (all-commands))]
-                            #:when (member (command-menu c) menu-order)
-                            ;; a menu scoped to a kind of document (Table) is on the bar only for it
-                            #:when (let ([applies? (menu-scope (command-menu c))]) (or (not applies?) (applies?))))
-      (hash-update h (command-menu c) (lambda (l) (cons c l)) '())))
   (apply menu-bar
-         (for/list ([title (in-list menu-order)] #:when (hash-ref by-menu title #f))
-           (define cs (sort (hash-ref by-menu title) < #:key (lambda (c) (or (command-menu-order c) 99))))
-           (apply bar-menu title
-                  (for/fold ([items '()] [group #f] #:result (reverse items)) ([c (in-list cs)])
-                    (define g (quotient (or (command-menu-order c) 99) 10))
-                    (define item (menu-command (label-of c)
-                                               (let ([n (command-name c)]) (lambda () (run-command/safe n)))
-                                               #:shortcut (shortcut-of (command-name c))
-                                               #:enabled? (command-enabled? c)
-                                               #:checked? (command-checked? c)))
-                    (values (if (and group (not (= g group))) (list* item menu-separator items) (cons item items))
-                            g))))))
+         (for*/list ([m (in-list (current-menu-model))]
+                     [items (in-value (append*
+                                       (for/list ([r (in-list (menu-node-rows m))])
+                                         (cond [(item-node? r) (list (command-item r))]
+                                               [(submenu-node? r) (submenu-items (submenu-node-label r))]
+                                               [else (list menu-separator)]))))]
+                     #:when (pair? items))
+           (apply bar-menu (menu-node-label m) items))))
 
 ;; ---- the check dump --------------------------------------------------------------------------------
 
@@ -142,7 +169,7 @@
 ;; What the document area shows for a tab: the element, the one that takes the keyboard, and what to run
 ;; when the system appearance changes. The engine's view for text; a document-view<%>'s object answers
 ;; get-element and get-focus-element (a table's grid); anything else, a line saying it does not open here.
-(struct shown-view (element focus appearance-changed!))
+(struct shown-view (element focus appearance-changed! release!))
 (define (view-kind b)
   (define doc (buffer-document b))
   (cond [(engine-document-of b) 'engine]
@@ -151,26 +178,33 @@
 (define (make-shown-view b)
   (case (view-kind b)
     [(engine)
-     (define view (send (engine-document-of b) make-view #f))
+     (define doc (engine-document-of b))
+     (define view (send doc make-view #f))
      (define el (text-view-element view #:grow 1))
-     (shown-view el el (lambda () (send view appearance-changed!)))]
+     (shown-view el el (lambda () (send view appearance-changed!)) (lambda () (send doc release-one-view! view)))]
     [(document-view)
-     (define view (send (buffer-document b) make-view #f))
-     (shown-view (send view get-element) (send view get-focus-element) void)]
-    [else
-     (define el (text (format "~a does not open here yet." (send b get-name))))
-     (shown-view el el void)]))
+     (define doc (buffer-document b))
+     ;; #f: a view Rally cannot draw yet (a described panel view, an api provider's: rackmac#774)
+     (define view (send doc make-view #f))
+     (if view
+         (shown-view (send view get-element) (send view get-focus-element) void (lambda () (send doc release-view!)))
+         (not-here b))]
+    [else (not-here b)]))
+(define (not-here b)
+  (define el (text (format "~a does not open here yet." (send b get-name))))
+  (shown-view el el void void))
 
 ;; Opens file in a new window (made when missing), and returns the window. With no file, the window shows
 ;; the start screen (start-slot.rkt) until a document is opened. #:launch-points? #t (main only, as in
 ;; app.rkt: tests run no launch point, so no index, watcher or timer starts in a test) runs the launch
 ;; points around loading the extensions and opening the file: the Library's index, folder watching and
 ;; recent files start there, and its "skip the start screen" setting reads launch-documents-opened.
-(define (open-rally-app file #:width [w 760] #:height [h 560] #:launch-points? [launch-points? #f])
+(define (open-rally-app file #:width [w 760] #:height [h 560] #:launch-points? [launch-points? #f]
+                        #:load-extensions? [load-extensions? #t])
   ;; As app.rkt: the built-ins load first, then launch-enable ("the built-ins have loaded"); run before them, a
   ;; launch hook declares modules the loader then cannot attach (Markdown and Tables failed to load).
-  (load-app-extensions!)
-  (when launch-points? (run-launch-point! 'launch-enable) (run-launch-point! 'launch-before-extensions))
+  (when load-extensions? (load-app-extensions!))   ; #f: a test's window, with only what the test loaded
+  (when launch-points? (run-launch-point! 'launch-before-extensions))
   (define b
     (cond
       [file
@@ -189,13 +223,14 @@
   (when (and (not file) (eq? b (current-buffer))) (show-start-screen!))
   ;; The document area shows the current document: each document's view is made the first time it is
   ;; current and kept, with its scroll and selection, while another is shown (the Library opens others).
-  ;; Views are kept per engine document, not per tab: a reload gives the tab a new document, and the
-  ;; area then shows a view of that one.
+  ;; Views are kept per document, not per tab: a reload gives the tab a new document, and the area then
+  ;; shows a view of that one.
   (define current (signal b))
   (define views (make-hasheq))      ; the tab's document (its engine document, or the tab) -> a shown-view
   ;; tab -> the key of its view, made now if it is new
+  (define (view-key b) (or (engine-document-of b) (buffer-document b) b))
   (define (shown-of b)
-    (define key (or (engine-document-of b) b))
+    (define key (view-key b))
     (hash-ref! views key (lambda () (make-shown-view b)))
     key)
   (define current-doc (signal (shown-of b)))
@@ -206,8 +241,9 @@
   ;; the start screen (start-slot.rkt), when a feature registered one, in place of the document while shown
   (define shown (signal-map (lambda (start? d) (if (and start? (start-screen-pane)) 'start d))
                             (start-screen-signal) current-doc))
+  ;; views holds each element, so the signal-view keeps none of its own (#:keep? would hold every one for good)
   (define documents (signal-view shown (lambda (v) (if (eq? v 'start) (start-screen-pane) (shown-view-element (view-of v))))
-                                 #:keep? #t #:grow 1))
+                                 #:grow 1))
   (define status (signal (status-of b)))
   ;; the bars features register above and below the document: the file-change banner, Find
   (define-values (bars above below)
@@ -225,39 +261,77 @@
                        (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
-                           #:follow-appearance (lambda (mode) (set-theme! mode)
+                           ;; the system's appearance changed: the Editor Theme setting decides (System follows it;
+                           ;; Light and Dark do not), as on activation (appearance.rkt)
+                           #:follow-appearance (lambda (mode)
+                                                 (parameterize ([appearance-detector (lambda () mode)])
+                                                   (refresh-appearance!))
                                                  (for ([v (in-hash-values views)]) ((shown-view-appearance-changed! v)))
-                                                 (if (eq? mode 'dark) dark-theme light-theme))
+                                                 (if (eq? (current-theme-name) 'dark) dark-theme light-theme))
                            ;; back in front: a file may have changed on disk meanwhile (external-change.rkt)
                            #:on-activate (lambda (on?) (when on? (run-hook 'window-activated)))))
   (set-host-window! win)   ; the save panel and alerts attach to it
+  ;; View > Toggle Full Screen; no toolbar row yet (#836), so View > Show Toolbar stays dimmed
+  (define full-screen? #f)
+  (set-window-shell! (window-shell #f #f (lambda () full-screen?)
+                                   (lambda (on?) (set! full-screen? on?) (window-set-fullscreen! win on?))))
   (define (focus! el) (unless (window-closed? win) (root-focus! (window-root win) el)))
   (set-sidebar-shell! #:focus focus!)
   (focus! (editor))
-  (define (refresh!)
-    (define now (current-buffer))
+  ;; The document area follows the current tab at once, so the tab has its view as soon as it is current
+  ;; the person's focus, not a running command's tab (after-command runs inside the command): a tab clicked
+  ;; while the command waited stays shown
+  (define (show-current!)
+    (define now (focused-buffer))
     (when (and now (not (eq? now (signal-ref current))))
       (hide-start-screen!)          ; a document became current: show it
       (signal-set! current now)
       (set-window-title! win (send now get-name)))
     (when (and now (not (eq? (shown-of now) (signal-ref current-doc))))
       (signal-set! current-doc (shown-of now))   ; another tab, or the same tab reloaded
-      (focus! (editor)))
+      (focus! (editor))))
+  (define (refresh!)
+    (show-current!)
     (signal-set! status (status-of (signal-ref current)))
     (set-menu-bar! (rally-app-menu-bar))
     (write-dump!))
-  (add-hook! 'after-command (lambda _ (refresh!)))
-  (add-hook! 'buffer-modified-changed (lambda _ (refresh!)))
-  (add-hook! 'current-buffer-changed (lambda _ (refresh!)))
-  (add-hook! 'after-reload (lambda _ (refresh!)))
+  ;; The status line, the menu bar and the check dump: once a turn of the host's loop, however many commands
+  ;; ran in it (rebuilding the menu bar took some 2 ms, on every keystroke's command)
+  (define refresh-pending? #f)
+  (define (request-refresh!)
+    (unless refresh-pending?
+      (set! refresh-pending? #t)
+      (call-soon (lambda () (set! refresh-pending? #f) (refresh!)))))
+  (add-hook! 'after-command (lambda _ (show-current!) (request-refresh!)))
+  (add-hook! 'buffer-modified-changed (lambda _ (request-refresh!)))
+  ;; a tab made current, even the one behind a start screen brought back over it (Mod-1): the tab shows
+  (add-hook! 'current-buffer-changed (lambda (b) (when b (hide-start-screen!)) (show-current!) (request-refresh!)))
+  (add-hook! 'after-reload (lambda _ (show-current!) (request-refresh!)))
   (add-hook! 'focus-editor (lambda () (focus! (editor))))
+  ;; A view whose document no tab has now lets it go, except the one shown (the last tab closed)
+  (define (release-gone-views!)
+    (define live (map view-key (all-buffers)))
+    (for ([(key v) (in-hash (hash-copy views))]
+          #:unless (memq key live)
+          #:unless (eq? key (signal-ref current-doc)))
+      (hash-remove! views key)
+      ((shown-view-release! v))))
+  ;; the tabs changed: a document attached to a tab shows (a reload); with no tab left nothing is made current here
+  ;; (current-buffer would make the placeholder tab, itself a change of the tabs)
+  (add-hook! 'buffers-changed (lambda _ (when (pair? (visible-buffers)) (show-current!)) (release-gone-views!)))
+  (add-hook! 'after-reload (lambda _ (release-gone-views!)))
   (refresh!)
   win)
 
-(define (main file)
-  (open-rally-app file #:launch-points? #t)
+;; Runs the windows until the last one closes, then writes the check dump once more.
+(define (run-rally-app!)
   (wait-for-windows)
   (write-dump!))
+
+;; The window on one file, for the Mac's GUI checks; the app itself is app.rkt's main.
+(define (main file)
+  (open-rally-app file #:launch-points? #t)
+  (run-rally-app!))
 
 (module+ main
   (define args (current-command-line-arguments))

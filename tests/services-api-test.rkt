@@ -7,10 +7,10 @@
 ;;  3. The contracts refuse a wrong argument; the services work as the source modules do.
 ;;  4. The layer table calls the module public.
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
-         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          (only-in (submod "../rackmac/eval.rkt" for-tests) core-name)
@@ -64,7 +64,7 @@
 (define last-echo #f)
 (add-hook! 'echo (lambda (s) (set! last-echo s)))
 (define (reload!) (set! last-echo #f) (load-init!) last-echo)
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 (test-case "an extension calls mac? and find-buffer-by-path from rackmac/services-api alone, and finds the app's tab"
   (define file (build-path dir "probe-note.txt"))

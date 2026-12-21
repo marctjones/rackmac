@@ -2,10 +2,9 @@
 ;; Load on first use (#618): with deferral on, as at launch, Word, Docling and Publishing stay out of the start-up
 ;; load; opening one of their files loads that one first; the rest load together afterwards, and then every
 ;; built-in the person wants is loaded, as without deferral.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/list
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/eval.rkt" defer-builtins! load-builtin-extensions! load-deferred-builtins!
                   ensure-builtin-for-path! loaded-extensions builtins-wanted builtin-extension-names)
          (only-in "../rackmac/editor.rkt" prepare-open!)
@@ -15,7 +14,7 @@
 (define (loaded-names) (map extension-name (loaded-extensions)))
 (define (loaded? n) (and (member n (loaded-names)) #t))
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 (defer-builtins!)
 (void (load-builtin-extensions!))

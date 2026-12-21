@@ -4,11 +4,11 @@
 ;; word processor edits (md-engine-edit.rkt): typing at a styled word's edges, Backspace and Delete
 ;; next to hidden markup, deleting a selection, undo. Through the engine's view (headless, a fixed
 ;; size in a hidden frame) and its keys, as a person types.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string
+(require rackunit racket/class  racket/list racket/string
          (only-in "../rackmac/text-engine/edit-planners.rkt" edit-planners)
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/caret-stops.rkt"
          "../rackmac/ext/markdown/md-engine-styles.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown's engine parts (document.rkt loads none)
@@ -17,14 +17,14 @@
          (prefix-in md: "../rackmac-markdown/main.rkt")
          "../rackmac-text/main.rkt")
 
-(define hidden-frame (new frame% [label "hide"]))
+(define hidden-frame #f)
 (define font (engine-view-font))
 (define (md-state str)
   (define s0 (make-engine-state str #:kind 'markdown))
   (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider)))
 (define (md-view str)
   (define d (make-shared-doc (md-state str)))
-  (new text-view% [parent hidden-frame] [doc d] [font font] [decorated? #t] [fixed-size (cons 700 500)]))
+  (new text-view-rally% [parent hidden-frame] [doc d] [font font] [decorated? #t] [fixed-size (cons 700 500)]))
 (define (st v) (shared-doc-state (send v get-doc)))
 (define (text v) (text->string (editor-state-text (st v))))
 (define (caret v) (send v get-caret))

@@ -7,10 +7,10 @@
 ;; selects its place; Open in Word hands the file to Word. Both are parameters, so tests answer them.
 ;; Its label and buttons are Rackmac's own controls (ui/controls/; docs/TEXT-ENGINE-DESIGN.md §8,
 ;; "The chrome", step 2); the buttons take no keyboard focus, so a click leaves it in the document.
-(require racket/class racket/gui/base racket/list racket/string racket/system
-         "../../picker.rkt" "../../editor.rkt" "../../ui/layout.rkt" "../../ui/controls/main.rkt"
+(require racket/class racket/list racket/string racket/system
+         "../../picker.rkt" "../../editor.rkt"
          (only-in "docx-lib.rkt" content-item-message content-item-label content-item-examples))
-(provide docx-banner% banner-text banner-detail-items pick-banner-detail open-in-word)
+(provide banner-text banner-detail-items pick-banner-detail open-in-word show-banner-details! open-document-in-word!)
 
 ;; The banner's line, or #f when there is nothing to say.
 (define (banner-text reason warnings)
@@ -44,40 +44,21 @@
      (and (find-executable-path "open")
           (system* (find-executable-path "open") "-b" "com.microsoft.Word" (path->string path))))))
 
-;; document: a docx-document%. Hidden when there is nothing to say.
-(define docx-banner%
-  (class horizontal-panel%
-    (init-field document)
-    ;; Each control's canvas carries its focus ring's room on every side (focus-margin): the border
-    ;; and spacing give it back, keeping 8 px between the boxes.
-    (super-new [border (- bar-border focus-margin)] [spacing (- bar-spacing (* 2 focus-margin))]
-               [stretchable-height #f] [alignment '(left center)])
-    (define warnings (send document content-warnings))
-    (define text (banner-text (send document typing-refusal) warnings))   ; read-only, else why typing waits
-    ;; A bar label: its width is the row's, never its sentence's. A message% as wide as a long
-    ;; sentence made the window wider when the Comments panel opened (seen in the app at 1,100 pt);
-    ;; this one takes the room there is and shortens the sentence with "…" where there is less.
-    (define label (new bar-label-control% [parent this] [label (or text "")] [stretchable-width #t]))
-    (define details
-      (and (pair? warnings)
-           (new button-control% [parent this] [label "Show Details…"] [takes-focus? #f]
-                [callback (lambda (b e) (show-details!))])))
-    (define word (new button-control% [parent this] [label "Open in Word"] [takes-focus? #f]
-                      [callback (lambda (b e) (open-word!))]))
-    (define/public (banner-label) text)
-    (define/public (details-button) details)
-    (define/public (word-button) word)
-    (define/public (shown?) (and text #t))
+;; What the banner's two buttons do, for document (a docx-document%). The banner itself (a row above the
+;; Word view) comes back with the Word view on Rally, rackmac#678.
 
-    (define/public (show-details!)
-      (define loc ((pick-banner-detail) (banner-detail-items warnings)))
-      (define pos (and loc (send document locator->position loc)))
-      (when pos
-        (send document set-position pos (min (send document last-position) (add1 pos)))
-        (send document take-focus!)))
+;; Show Details…: the things not shown as editable text, picked; the document selects the chosen one.
+(define (show-banner-details! document)
+  (define loc ((pick-banner-detail) (banner-detail-items (send document content-warnings))))
+  (define pos (and loc (send document locator->position loc)))
+  (when pos
+    (send document set-position pos (min (send document last-position) (add1 pos)))
+    (send document take-focus!)))
 
-    (define/public (open-word!)
-      (define p (send (send document get-tab) get-path))
-      (cond [(not p) (message "Save the document first, so Word can open it.")]
-            [((open-in-word) p) (message "Opening ~a in Word." (send (send document get-tab) get-name))]
-            [else (message "Word did not open ~a. Is Microsoft Word installed?" (send (send document get-tab) get-name))]))))
+;; Open in Word.
+(define (open-document-in-word! document)
+  (define tab (send document get-tab))
+  (define p (send tab get-path))
+  (cond [(not p) (message "Save the document first, so Word can open it.")]
+        [((open-in-word) p) (message "Opening ~a in Word." (send tab get-name))]
+        [else (message "Word did not open ~a. Is Microsoft Word installed?" (send tab get-name))]))

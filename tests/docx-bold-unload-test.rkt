@@ -7,10 +7,10 @@
 ;; same with Word required by path and Markdown never loaded; docx-format-test the formatting itself.
 ;; The .docx is read back from its saved bytes with this file's own rackmac-docx instance: the loaded Word has
 ;; its own (rackmac-docx is not attached to an extension's namespace), so its model's structs are not ours.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file (only-in racket/gui/base sleep/yield)
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
+(require rackunit racket/class racket/file 
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "with-builtin-extensions.rkt"
          (only-in "../rackmac/eval.rkt" loaded-extensions unload-extension/dependents!)
          (only-in "../rackmac/owner.rkt" extension-name extension-unloaded?)
@@ -18,8 +18,8 @@
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)
          "../rackmac-docx/tests/build.rkt")
 
-(define f (make-main-frame))
-(define (pump [n 8]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 8]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "rackmac-docxboldunload~a" 'directory))
 
 (define (open-sample)
