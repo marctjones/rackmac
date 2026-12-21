@@ -5,7 +5,7 @@
 ;; Folders; the future Backlinks panel (#305/E16.M1) shares that lower half beside it.
 ;;
 ;; rackmac/headings.rkt gives the flat, ordered heading list (a Markdown note's from its structure);
-;; this module only turns that into outline-list% rows and moves the caret when one is activated.
+;; this module only turns that into the Outline's rows (rows.rkt) and moves the caret when one is activated.
 ;; rackmac/library/sidebar.rkt places the section (header + list) in the panel and wires the
 ;; live-update hook: 'headings-changed, which headings.rkt runs when a document's headings may have
 ;; changed (after a Formatted-view restyle, an edit in an engine tab, a Language change).

@@ -66,6 +66,8 @@
     "gui-host.rkt"                        ; what the app on racket/gui takes from the window system
     "host.rkt"                            ; Rally's host services for the core: clipboard, timers, the OS's dialogs
     "rally-host.rkt"                      ; what the app on Rally takes from Rally's host (the text view, appearance)
+    "sidebar-slot.rkt"                    ; the window's side panel: a feature registers it (the Library), the shell places it
+    "start-slot.rkt"                      ; the start screen's place in the document area, the same way
     "buffer-api.rkt"                      ; the tab/document seam the API and extensions use
     "buffer-caret.rkt"                    ; the seam's low part: text and caret of any tab
     "buffer.rkt"                          ; a tab: name, file, Language, document

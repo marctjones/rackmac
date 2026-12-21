@@ -7,7 +7,7 @@
          (only-in "../rally/signal.rkt" signal-ref)
          (only-in "../rally/element.rkt" property element-children element-visible?)
          (only-in "../rally/elements/list-view.rkt" list-view-rows list-view?)
-         (only-in "../rally/item-source.rkt" rows-count rows-ref source-label source-row-item))
+         (only-in "../rally/item-source.rkt" rows-count rows-ref source-label source-row-item source-key))
 (provide (contract-out
           [test-sidebar (-> library-sidebar?)]
           [refresh-sidebar! (-> void?)]
@@ -17,6 +17,8 @@
           [list-labels (-> symbol? (listof string?))]
           [list-items (-> symbol? list?)]
           [activate-row! (-> symbol? (-> string? any/c) void?)]
+          [select-row! (-> symbol? (-> string? any/c) void?)]
+          [selected-label (-> symbol? (or/c #f string?))]
           [shown-list-names (-> (listof string?))]
           [press-named! (-> string? void?)]))
 
@@ -54,6 +56,21 @@
   (unless it (raise-arguments-error 'activate-row! "no such row" "list" name))
   ((property l 'on-activate) it)
   (void))
+
+;; Select (a click's first half, or the arrows) the first row whose label `pick?` accepts.
+(define (select-row! name pick?)
+  (define l (the-list name))
+  (define it (for/first ([it (in-list (list-items name))] #:when (pick? (source-label (property l 'source) it))) it))
+  (unless it (raise-arguments-error 'select-row! "no such row" "list" name))
+  ((property l 'on-select) it)
+  (void))
+
+;; The label of the row the list shows selected, or #f.
+(define (selected-label name)
+  (define l (the-list name))
+  (define src (property l 'source))
+  (define sel (property l 'selected))
+  (and sel (for/first ([it (in-list (list-items name))] #:when (equal? (source-key src it) sel)) (source-label src it))))
 
 ;; Every element of the sidebar, depth first, in the order the window shows them.
 (define (elements e) (cons e (append* (map elements (element-children e)))))
