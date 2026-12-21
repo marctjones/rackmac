@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The registry of the extensions (state fields, decoration providers, filters) a new-engine document's
-;; editor-state starts with (docs/TEXT-ENGINE-DESIGN.md §4.4; PLAN-2026-12-13 §2.3, D0 #550). A feature
+;; editor-state starts with (docs/TEXT-ENGINE-DESIGN.md §4.4; the old 2026-12-13 plan §2.3, D0 #550). A feature
 ;; adds its field from its own file, by calling `register-engine-extension!` at module level, so no list
 ;; in text-engine/document.rkt is edited (two branches each adding to that list made Wave C's one code
 ;; conflict).

@@ -62,7 +62,7 @@
 ;; ---- export -------------------------------------------------------------------------------------
 ;; A Word document has no notes to open, so a wiki link is written as the words a reader sees:
 ;; `[[Title|shown text]]` -> shown text, `[[Title#Heading]]` and `[[Title]]` -> Title. With the
-;; `wiki-link-export` setting on "links" (docs/REPLAN.md `wiki-links`: "plain text or relative
+;; `wiki-link-export` setting on "links" (the old re-plan `wiki-links`: "plain text or relative
 ;; links (setting)") a link whose note is found becomes `[words](relative/path.md)`; one that is not
 ;; stays plain words. Code (fenced blocks and `code spans`) is left as written.
 (define wiki-rx #px"\\[\\[([^\\[\\]\n|#]+)(?:#([^\\[\\]\n|]*))?(?:\\|([^\\[\\]\n]*))?\\]\\]")

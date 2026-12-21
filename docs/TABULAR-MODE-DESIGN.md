@@ -138,7 +138,7 @@ and its gotchas._
 
 **Next:** `tab-codec` (S, Track 0's codec and `table-mode`), `tab-grid` (L, on `NSTableView`) and the rest of phase 1.
 `dl-table-edit` (Track 2) can start: `docling.rkt` reads and writes the table of a `jdoc` and `table-copy` plus
-`apply-op!` edits it. `tab-bench`'s edit limit and cell-cache eviction are still open. `docs/TRACKS.md` was not edited
+`apply-op!` edits it. `tab-bench`'s edit limit and cell-cache eviction are still open. The old tracks board was not edited
 (the lead's); its Track 4 row should say phase 0 is built.
 
 _Earlier status:_
@@ -243,9 +243,9 @@ and Sheets files (#467).
 - The design, in three commits on `tabular-mode-design` (229d816 first draft, superseded; 50ddf70 the revision for the
   owner's decision of one table model, formats as serializers, Docling tables as a host; e08a262 the agreements),
   merged to `main` at `d7e63d3`.
-- `tab-spike-grid`, on branch `claude/busy-haibt-e86c45` (Track 4's second session): `docs/spikes/table-grid.rkt`
+- `tab-spike-grid`, on branch `claude/busy-haibt-e86c45` (Track 4's second session): the old spike `table-grid.rkt`
   (f561da4 the painted grid A1, A2, A7, A8; 404fb47 A3–A6, A9, A10; f221e32 the `NSTableView` comparator B1–B7 and the
-  verdict line; cf9ebb4 an offscreen-bitmap variant of A1; 3caef80 the write-up `docs/spikes/table-grid.md`).
+  verdict line; cf9ebb4 an offscreen-bitmap variant of A1; 3caef80 the write-up the old spike `table-grid.md`).
   **19 PASS, 1 FAIL (A1), 8 NOT RUN. Verdict by §9's rule: GO `NSTableView`, provisional on B5's native key pass** (§9, "Result"; the
   write-up has the numbers and "What the rule does not see"). The choice between the grids is the owner's.
 - `tab-corpus`, same branch (4bdeeef): `tests/data/tabular/` with two real Numbers 14.4 exports and fourteen synthetic
@@ -283,7 +283,7 @@ have not answered (§2.7).
 - **A `text%` turns every CR into a line break.** Nothing that must keep a file's bytes may pass through one (§2.1).
 - **Numbers writes the shape §3.1's one failing row describes:** CRLF between records, a bare LF inside a quoted
   cell, no byte order mark, no final line ending, and a narrow no-break space (U+202F) before "PM" in dates.
-- **The spike's findings for the grid** (details in `docs/spikes/table-grid.md`). Painted: `[line-count 1]` makes an
+- **The spike's findings for the grid** (details in the old spike `table-grid.md`). Painted: `[line-count 1]` makes an
   `editor-canvas%` 26 pt tall at least; a panel lays out again only after `change-children`; wheel notches arrive as
   `key-event%` with `'wheel-down`/`'wheel-up`; racket/gui's views implement the older `NSTextInput` protocol; a
   painted frame costs about 10 ms whatever changed. Native: a plain `NSTableView` passes no key to racket/gui, so
@@ -307,8 +307,8 @@ calculates nothing.
 Today a `.csv` file opens as Plain Text: no Language matches `*.csv`, so `load-path!` falls back to `text-mode`
 ([rackmac/buffer.rkt](../rackmac/buffer.rkt)`:201`). That means the serif Prose style, wrapped lines, and 2.4 s to
 open a 100,000-row file (§1.3). The Library already lists `.csv` files
-([rackmac/library/sidebar.rkt](../rackmac/library/sidebar.rkt)`:50`). This proposal supersedes REPLAN's `lang-more`
-line for `.csv` ([docs/REPLAN.md](REPLAN.md)`:188`).
+([rackmac/library/sidebar.rkt](../rackmac/library/sidebar.rkt)`:50`). This proposal supersedes the old re-plan's `lang-more`
+line for `.csv` (the old re-plan, line 188).
 
 **Owner decision (2026-10-17).** A table is a generic table model, not a CSV file held in a buffer. Saving in
 another format is a serializer of that model, not a conversion. The model works with Docling tables.
@@ -758,7 +758,7 @@ racket/gui has no editable grid. Its `list-box%` cannot serve, for two independe
 
 | | **Painted `canvas%`** (like `bench-list%`) | **`NSTableView` in a `panel%`** (FFI) | **`WKWebView` grid** |
 |---|---|---|---|
-| Precedent | the sidebar, start screen and outline are painted ([rackmac/ui/sidebar.rkt](../rackmac/ui/sidebar.rkt)`:1-21`, decision #331); Track 2's table snip paints a grid with spans already; pure painters are tested on a `bitmap-dc%` | hosting proven by spike #422's technique ([docs/spikes/webview-embed.md](spikes/webview-embed.md)); `list-box.rkt` shows the data-source pattern; Track 1 hosts `NSTextView` the same way | hosting proven (#422) |
+| Precedent | the sidebar, start screen and outline are painted ([rackmac/ui/sidebar.rkt](../rackmac/ui/sidebar.rkt)`:1-21`, decision #331); Track 2's table snip paints a grid with spans already; pure painters are tested on a `bitmap-dc%` | hosting proven by spike #422's technique (the old spike `webview-embed.md`); `list-box.rkt` shows the data-source pattern; Track 1 hosts `NSTextView` the same way | hosting proven (#422) |
 | Measured paint | the first estimate: 45 × 10 cells at 2× on a bitmap, 4.3 ms with cached widths. **The spike (§9): 49 × 12 cells of a 1 M-row table on a real 2× canvas, 9.1–10.9 ms median, p95 11.7–12.2 ms (12–21 ms under load), about 10 ms for any frame**; 5.0 ms on a bitmap-dc% | **the spike: a 3-row wheel step 0.55 ms; a jump to unseen rows 8–32 ms median, p95 32–37 ms** | not measured |
 | Large files | paints only visible rows | virtual by design: the data source is asked for visible cells | virtual scrolling in JavaScript; every viewport change crosses a message channel |
 | Merged cells | ours to draw | not native: `NSTableView` has no cell spans | `colspan`, `rowspan` |
@@ -1045,13 +1045,13 @@ Docling's own layout under §1 item 8.
 
 ## 8. Work items
 
-Sizes as in REPLAN (`S` under half a day, `M` one to two days, `L` three to five).
+Sizes as in the old re-plan (`S` under half a day, `M` one to two days, `L` three to five).
 
 **Phase 0: no shared files; can start now.**
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `tab-spike-grid` | The spike of §9: painted grid (A1–A10) and `NSTableView` (B1–B7), `docs/spikes/table-grid.rkt` and a write-up with a verdict | L | every check prints PASS, FAIL or NOT RUN; exit 0 when nothing FAILs; the verdict follows §9's rule; live checks with the owner listed. **Done 2026-10-17, verdict provisional (§9, "Result")** | — |
+| `tab-spike-grid` | The spike of §9: painted grid (A1–A10) and `NSTableView` (B1–B7), the old spike `table-grid.rkt` and a write-up with a verdict | L | every check prints PASS, FAIL or NOT RUN; exit 0 when nothing FAILs; the verdict follows §9's rule; live checks with the owner listed. **Done 2026-10-17, verdict provisional (§9, "Result")** | — |
 | `tab-corpus` | Real files in `tests/data/tabular/` with a provenance README and no client data: Excel for Mac (CSV UTF-8, CSV, Tab-delimited, Unicode Text), Excel for Windows if the owner can supply one, Numbers, Google Sheets, an Outlook contacts export, a privilege-log export; plus the two Docling tables of Track 2's corpus (referenced, in `tests/data/docling/`) | S | each file's bytes and dialect are recorded; the cell line-ending question of §3.1 is answered from real files. **Done for Numbers 2026-10-17 (two real exports, fourteen labelled synthetic shapes); Excel, Sheets, Outlook and the privilege log wait on the owner's programs** | — |
 | `tab-model` | `table/model.rkt` and `table/ops.rkt`: rows with provenance and lazy cells, merges, flags, column metadata and the column map; every operation with its inverse; version and change reports (§2.2–2.4) | L | 10,000 random operations with undo and redo restore the table exactly; merges stay valid under every row and column operation (property test); IDs follow sorts and moves; a cell edit at 1 M rows under 5 ms | — |
 | `tab-delimited` | `table/delimited.rkt`: dialect sniffing, quote-aware scan with row slices and terminators, cell decode, writing by provenance and quoting rule (§2.3, §3.3) | M | every row of §3.1's table round-trips byte-exact, the Excel shape and a line-by-line mix included; random tables in every dialect survive write then read; malformed input never raises (an unclosed quote is reported with its line); 100,000-row scan under 50 ms | `tab-model` |
@@ -1102,8 +1102,8 @@ Track 1's `rd-surface`, most of it parallel with the other tracks.
 
 ## 9. The spike: `tab-spike-grid`
 
-It follows the convention of [docs/spikes/webview-embed.md](spikes/webview-embed.md):
-- one script (`docs/spikes/table-grid.rkt`, with `--visible`, `--png DIR` and `--cycles N`; the planned `--nstable`
+It follows the convention of the old spike `webview-embed.md`:
+- one script (the old spike `table-grid.rkt`, with `--visible`, `--png DIR` and `--cycles N`; the planned `--nstable`
   was not built);
 - one `PASS`, `FAIL` or `NOT RUN` line per check, and exit 0 when nothing FAILs (NOT RUN is listed and marks the
   verdict provisional);
@@ -1166,7 +1166,7 @@ runs before `tab-model`, plus the corpus's 6 × 8 Docling table for merges.
 - **The `WKWebView` grid** comes into question only if both fail, and then it is an owner decision (it needs a
   JavaScript grid, either ours or vendored, `DEVELOPMENT.md:41`).
 
-**Result (2026-10-17; `docs/spikes/table-grid.md` has the measurements).** 19 PASS, 1 FAIL, 8 NOT RUN.
+**Result (2026-10-17; the old spike `table-grid.md` has the measurements).** 19 PASS, 1 FAIL, 8 NOT RUN.
 
 | | Result |
 |---|---|

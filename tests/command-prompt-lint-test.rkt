@@ -1,5 +1,5 @@
 #lang racket/base
-;; R4 (docs/PLAN-2026-12-18-BEYOND-EMACS.md §1): commands that open a prompt from inside their body,
+;; R4 (the old 2026-12-18 plan §1): commands that open a prompt from inside their body,
 ;; instead of declaring what they ask for (docs/COMMAND-ARGS-DESIGN.md). A command counts when its
 ;; `define-command` body calls `pick`, `get-text-from-user`, `get-file` or `get-choices-from-user`,
 ;; directly or through a definition at the top level of the same module, followed transitively (a

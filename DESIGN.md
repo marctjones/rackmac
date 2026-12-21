@@ -93,7 +93,7 @@ one small change that builds items 2 to 4 and 7._
 
 3. **Names.** `document<%>` is the interface commands use to edit the current document: selection, insert,
    delete, undo, find, copy, word count, save, modified state, focus. `buffer%` implements it first and the `.docx`
-   view later; it is the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`).
+   view later; it is the interface behind the old re-plan §6's `current-document` (the old re-plan, line 223).
    `text-projection<%>` is the read-only text that a surface which is not a document (the picker, Library lists, the
    outline) gives to Copy, Select All, Find and Open as Document. "Surface" stays the name of the paper color token.
 

@@ -293,8 +293,8 @@ What the person sees is what the Docling file says, which is not always what the
 
 ## 8. Phases, checks and issues
 
-Epic **E24 Docling mode** (the number is free). Sizes as in REPLAN: `S` under half a day, `M` one to two days, `L`
-three to five. Each phase lists the checks that decide it, in the PASS/FAIL style of `docs/spikes/webview-embed.md`:
+Epic **E24 Docling mode** (the number is free). Sizes as in the old re-plan: `S` under half a day, `M` one to two days, `L`
+three to five. Each phase lists the checks that decide it, in the PASS/FAIL style of the old spike `webview-embed.md`:
 one line per check, nothing judged by looking.
 
 **Phase 1, read-only viewer** (about 2 to 3 weeks). Checks:

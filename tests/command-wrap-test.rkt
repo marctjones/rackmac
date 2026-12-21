@@ -1,5 +1,5 @@
 #lang racket/base
-;; WRAP (docs/PLAN-2026-12-18-BEYOND-EMACS.md §4, §10): a command redefined, in live code or by an extension,
+;; WRAP (the old 2026-12-18 plan §4, §10): a command redefined, in live code or by an extension,
 ;; changes what a direct caller runs; an extension can change one named command (wrap-command!), in order of
 ;; priority, reversibly (gone when it unloads) and visibly (Explain a Command, Show Definition, the Extensions
 ;; list); a wrap that fails is reported and skipped; a slow one is named (BUDGET's reporter); a direct call of a

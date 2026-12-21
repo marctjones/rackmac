@@ -3,7 +3,7 @@
 ;; document shown when nothing is open (that fallback is `run-code-only`, #101, separate future
 ;; work -- this only adds a way to reopen or refocus it), and the Extensions submenu that
 ;; gathers Customize with Code, Reload Extensions and List Extensions out of File and Help
-;; (docs/REPLAN.md §8), rebuilt from the command registry every time it opens like every other
+;; (the old re-plan §8), rebuilt from the command registry every time it opens like every other
 ;; submenu here (rackmac/library/open-recent.rkt is the existing example).
 (require racket/class
          "../../command.rkt" "../../editor.rkt" "../../menu-registry.rkt")

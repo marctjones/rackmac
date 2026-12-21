@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Promote/Demote heading and Move Section Up/Down (#299, docs/UI-DESIGN.md "Promote / Demote
-;; heading" and "Move Section Up / Down", docs/REPLAN.md E17.M2 outline-structure): reuse of
+;; heading" and "Move Section Up / Down", the old re-plan E17.M2 outline-structure): reuse of
 ;; Outdent/Indent Lines (⌘[ / ⌘]) and Move Line Up/Down (⌥↑ / ⌥↓) when the caret is on a heading
 ;; line, bound ahead of those commands in markdown-mode's own keymap (rackmac/modes.rkt), the same
 ;; way md-lists.rkt's Enter/Tab/Shift-Tab are: outside a heading line, and outside Markdown
@@ -56,7 +56,7 @@
   (values (sub1 (buffer-position->line s b)) (sub1 (buffer-position->line e* b))))
 
 ;; Every heading with a line inside the current selection -- a single heading when the caret is
-;; simply on one (docs/REPLAN.md: "the heading containing the caret, or a selection spanning
+;; simply on one (the old re-plan: "the heading containing the caret, or a selection spanning
 ;; headings").
 (define (headings-in-selection b outline)
   (define-values (p1 p2) (selected-paragraphs b))

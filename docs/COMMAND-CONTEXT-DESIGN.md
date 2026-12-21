@@ -1,7 +1,7 @@
 # A command edits the tab it started in (CONTEXT, written 2026-12-19)
 
-_Piece CONTEXT of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§4 wave 8's row, §10's brief). Read on `main` at `da839df`.
-It finishes PLAN-2026-12-13 §2.5 item 4 for commands, and it is the "later" that TEXT-ENGINE-DESIGN §5.1 point 1
+_Piece CONTEXT of the old 2026-12-18 plan (§4 wave 8's row, §10's brief). Read on `main` at `da839df`.
+It finishes the old 2026-12-13 plan §2.5 item 4 for commands, and it is the "later" that TEXT-ENGINE-DESIGN §5.1 point 1
 left for `call-with-current-view`. Nothing here changes what a person sees._
 
 **Decided (wave 6's lead, 2026-12-19): one setter, with the event dispatcher and the chrome hooks stepping out.**

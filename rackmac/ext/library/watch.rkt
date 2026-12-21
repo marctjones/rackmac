@@ -1,5 +1,5 @@
 #lang racket/base
-;; Live Library (#303 lib-watch; docs/REPLAN.md E16, docs/UI-DESIGN.md S2.1 "Refresh"): one
+;; Live Library (#303 lib-watch; the old re-plan E16, docs/UI-DESIGN.md S2.1 "Refresh"): one
 ;; thread per Library folder notices files added, renamed, deleted or rewritten from outside
 ;; Rackmac (Finder, another app, a sync client, git) and tells the rest of the app through hooks:
 ;;
@@ -26,7 +26,7 @@
 ;; modify time and size, and diffs against the previous pass. After an evt fires the thread
 ;; waits `library-watch-debounce` (a git checkout or a Finder copy is a burst), cancels every
 ;; evt and makes a fresh pass. In-place rewrites are caught by the rescan each watcher makes
-;; when the window is activated (the "fallback rescan on activate" of docs/REPLAN.md).
+;; when the window is activated (the "fallback rescan on activate" of the old re-plan).
 ;;
 ;; File descriptors are budgeted. A Mac app started from the Finder gets a soft limit of 256
 ;; open files (`launchctl limit maxfiles`) and Racket does not raise it; running out breaks

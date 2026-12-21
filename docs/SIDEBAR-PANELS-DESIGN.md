@@ -191,7 +191,7 @@ Built: panel registry, the right slot, the Comments panel, native list/table/tre
 
 ## 7. Proposed follow-up issues (append only)
 
-Issue numbers are GitHub's; docs/roadmap.rktd keeps issues filed after #329 on GitHub only (its header says adding
+Issue numbers are GitHub's; the old roadmap data file keeps issues filed after #329 on GitHub only (its header says adding
 them there would renumber RM-N), so these are proposals for the lead to file, epic E9 unless noted. The
 `sp-` prefix is this page's.
 

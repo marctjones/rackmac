@@ -1,5 +1,5 @@
 #lang racket/base
-;; The tabs the app makes (rackmac/editor.rkt's new-buffer!; PLAN-2026-12-13 G2): plain text is an engine
+;; The tabs the app makes (rackmac/editor.rkt's new-buffer!; the old 2026-12-13 plan G2): plain text is an engine
 ;; tab, born with its text unmodified; choosing Plain Text keeps it
 ;; in the engine with its undo; a Markdown tab and a code tab are engine tabs too (E1); a new file that does not exist yet
 ;; is one; the Activity log is a locked engine page whose lines are not undo steps.

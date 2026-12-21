@@ -1,5 +1,5 @@
 #lang racket/base
-;; rackmac/services-api (SERVICES; PLAN-2026-12-18-BEYOND-EMACS.md §10): the app's shared services, public.
+;; rackmac/services-api (SERVICES; the old 2026-12-18 plan §10): the app's shared services, public.
 ;;  1. Every name of the brief's list is exported, and nothing else; no name is in rackmac/api, Markdown's api.rkt or
 ;;     text-api too (a module requiring them all compiles).
 ;;  2. An extension loaded through eval.rkt calls `mac?` and `find-buffer-by-path` from this module alone, and gets

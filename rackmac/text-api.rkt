@@ -1,5 +1,5 @@
 #lang racket/base
-;; The text model's public library (TEXT-API, docs/TEXT-API-DESIGN.md; PLAN-2026-12-18-BEYOND-EMACS.md §4, wave 7):
+;; The text model's public library (TEXT-API, docs/TEXT-API-DESIGN.md; the old 2026-12-18 plan §4, wave 7):
 ;; the one door an extension uses to read a note's text and build what a view draws. Require it beside rackmac/api:
 ;;
 ;;   (require rackmac/api rackmac/text-api)

@@ -2063,7 +2063,7 @@ checkboxes become `replace` decorations with a click handler, image previews bec
 become `mark` decorations from the parser. Then `buffer%` stops being a `text%`, and the derived-text tabs of the `.docx` and
 CSV models read the state instead of a mirror. **Done when** the setting is removed.
 
-**Phase 4, F0, built 2026-12-16 on branch `claude/charming-torvalds-4ccdac` (Wave F, PLAN-2026-12-13 §2.3): the view
+**Phase 4, F0, built 2026-12-16 on branch `claude/charming-torvalds-4ccdac` (Wave F, the old 2026-12-13 plan §2.3): the view
 draws `replace` decorations, widgets and text in several sizes.** A design and a working spike, behind Settings →
 Experimental. With the setting off nothing changes: Markdown opens in `text%`, and a plain-text engine view lays out
 and draws as before (below, "Plain text unchanged").
@@ -2515,7 +2515,7 @@ that survive edits and decorations for extensions (Phase 4).
 ### Wave G map (2026-12-16): who still needs `text%`, and which piece moves it
 
 _A read-only classification by the session `claude/objective-rhodes-850f78`, on `main` at `91a6b02`, for
-PLAN-2026-12-13 §2.3 Wave G (the owner made engine adoption the priority path on 2026-12-16). Nothing was built or
+The old 2026-12-13 plan §2.3 Wave G (the owner made engine adoption the priority path on 2026-12-16). Nothing was built or
 run; every row is from reading the module, and `grep` and a regular expression for the editor methods found the
 rest. Where a row says "not checked", it was not._
 
@@ -2652,7 +2652,7 @@ folds but not as editing commands. `table-document.rkt` (CSV's tab, `erase`/`ins
 
 | Piece | What | Files | Depends on | Model |
 |---|---|---|---|---|
-| **G1** | **Print, zoom and PDF export from the engine.** The engine's view zooms (`'zoom` capability) and prints; PDF export lays the copy out from the state on a printer DC, with no hidden `editor-canvas%`. The 4 `text%-document?` gates become capability checks and `text%-document?` is deleted. Tests on and off. **Built 2026-12-16:** the as-built note is under G1 in PLAN-2026-12-13's "Priority path" table | `commands.rkt` (the 4 commands), `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt` (zoom only), `text-engine/layout.rkt` | none; **not beside E2** (`view.rkt`) | Opus (a layout on a printer DC) |
+| **G1** | **Print, zoom and PDF export from the engine.** The engine's view zooms (`'zoom` capability) and prints; PDF export lays the copy out from the state on a printer DC, with no hidden `editor-canvas%`. The 4 `text%-document?` gates become capability checks and `text%-document?` is deleted. Tests on and off. **Built 2026-12-16:** the as-built note is under G1 in the old 2026-12-13 plan's "Priority path" table | `commands.rkt` (the 4 commands), `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt` (zoom only), `text-engine/layout.rkt` | none; **not beside E2** (`view.rkt`) | Opus (a layout on a printer DC) |
 | **G2** | **Generated tabs and direct sends.** `new-buffer!` can make an engine tab (Compare, notes, Messages, templates); the direct `(send b …)` calls of `compare`, `lang-pollen` (`show-note!`), `lang-scribble` (`scribble-newline`), `templates`, `recovery`, `show-definition`, `projection-commands`, `annotation-panel`, `patch` (`apply-edits!`: it writes into the empty `text%` of an engine tab) go through the seam. Done when each runs on an engine tab in a test | `editor.rkt`, `patch.rkt`, `compare.rkt`, `lang-pollen.rkt`, `lang-scribble.rkt`, `templates.rkt`, `recovery.rkt`, `show-definition.rkt`, `projection-commands.rkt`, `annotation-panel.rkt` | none for the seam calls; the engine for `new-buffer!` waits for the owner's week (#541) | Sonnet for the seam calls, Opus for `new-buffer!` and `recovery.rkt` |
 | **G3** | **Markdown's editing commands through the seam.** `md-doc`, `md-links`, `md-lists`, `md-tables`, `md-view`'s `get-start-position`, `set-position`, `begin-edit-sequence`, `position-paragraph` become seam calls, which work on a `text%` tab and an engine tab alike. It runs *before* F0, and makes F1 to F3 smaller, since the commands no longer care which engine they touch | `md-doc.rkt`, `md-links.rkt`, `md-lists.rkt`, `md-tables.rkt`, `md-view.rkt` | none; not beside F1 to F3 (`md-view.rkt`) | Sonnet |
 | **F5b** | **The Docling Edit mode on the engine** (F5 narrowed to the Reading view). `docling-edit.rkt`'s head and source snips become widgets or `replace` decorations; `editor-blocks` reads the state, not the `text%`; `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt` and `annotations.rkt`'s Docling fill follow | `docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt` | F0, F5 | Opus |

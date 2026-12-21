@@ -28,7 +28,7 @@
 
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
-  (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
+  (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (the old extension API backlog)"
           'heading-keywords "a parse-time override for tests and the grammar: a note's own `workflow:` decides its keywords (#762)"
           'selection-range "an alias of `buffer-selection`, which rackmac/api has"
           ;; Markdown's structure provider (md-structure.rkt) owns the engine's incremental parse

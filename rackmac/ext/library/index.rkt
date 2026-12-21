@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Library index (#302 lib-index; docs/REPLAN.md E16.M1): a SQLite database (Racket's `db`
+;; The Library index (#302 lib-index; the old re-plan E16.M1): a SQLite database (Racket's `db`
 ;; library over the system libsqlite3, both in the standard distribution) holding, for every
 ;; Library file, its path, title, headings, tags, links, tasks and dates, plus its full text for
 ;; FTS5 search. It is what wiki links (#304), the Backlinks panel (#305), Search Library (#306),

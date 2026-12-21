@@ -1,8 +1,8 @@
 # Rackmac's Markdown library: design
 
-_Proposal for the owner and maintainer, 2026-09-25. It details the parser the notes product needs (REPLAN §2
+_Proposal for the owner and maintainer, 2026-09-25. It details the parser the notes product needs (the old re-plan §2
 `md-parser`, `md-restyle-region`; UI-DESIGN §2.2 and §5.3) and supersedes the "~400-line scanner" estimate in
-REPLAN §9.1. Owner decisions recorded here: our own full CommonMark implementation in Racket; no FFI, no C or
+The old re-plan §9.1. Owner decisions recorded here: our own full CommonMark implementation in Racket; no FFI, no C or
 Rust library; the `commonmark` package (ISC) only as a test oracle; GFM task lists, strikethrough, tables and
 autolinks plus our extensions ([[wiki links]], #tags, TODO/WAITING/DONE, dates, YAML front matter); pandoc stays
 the .docx converter; PDF becomes Racket-native from our tree._
@@ -29,7 +29,7 @@ for markup tokens, and pulldown-cmark's idea of a half-open offset range on ever
 | generated notes, 150 KB, 2,763 lines | 27.1 ms | 1.3 ms |
 | `docs/*.md` concatenated, 231 KB | 40.5 ms | — |
 | CommonMark `spec.txt`, 204 KB, 9,748 lines | 22.6 ms | 1.9 ms |
-| notes, 301 KB, 5,526 lines (REPLAN's 5,000-line case) | 43.2 ms | 3.2 ms |
+| notes, 301 KB, 5,526 lines (the old re-plan's 5,000-line case) | 43.2 ms | 3.2 ms |
 
 Timing the package's inline phase alone over the blank-line-separated chunks of the 150 KB document gave 26.6 ms,
 so nearly the whole cost is inline parsing (the split is approximate: the chunking fed fences and tables to the
@@ -231,7 +231,7 @@ reported ranges; `text%` styles are attached to characters, so unchanged blocks 
 (whether paragraph margins move with their paragraphs is a `text%` question for `md-render` to verify, not a parser
 concern). Positions are never shifted: every parse computes them fresh from the block pass.
 
-**Budget for one keystroke in a 300 KB, 5,500-line note** (REPLAN `md-restyle-region`: under 10 ms): block pass
+**Budget for one keystroke in a 300 KB, 5,500-line note** (the old re-plan `md-restyle-region`: under 10 ms): block pass
 ≤ 5 ms; inline parse of the edited block < 1 ms; relocation of that block's inlines negligible; the rest for
 `change-style` calls. Full parse of the 150 KB fixture ≤ 40 ms (v0.3 acceptance, ≤ 60 ms at 300 KB). The
 block/inline split above is estimated; measuring it on the real parser is part of `mdlib-bench`.
@@ -334,7 +334,7 @@ for generated documents (the Today view, imports). It is not used to save the us
   block quotes) at 10⁴–10⁵ repetitions must finish in linear-looking time (< 1 s).
 - **Benchmarks** (`bench.rkt`): the three fixtures from §0, printing block-pass, inline-pass and total; a test
   asserts the §3.1 budgets with a 3× margin so CI does not flake.
-- **Editor integration** stays in `tests/` as REPLAN plans: parse → style → `get-text` byte-identical, goldens.
+- **Editor integration** stays in `tests/` as the old re-plan plans: parse → style → `get-text` byte-identical, goldens.
 
 ## 6. Module layout, public API, phased plan
 
@@ -406,10 +406,10 @@ Contracts sit on the functions at the collection boundary; structs are exported 
 
 ### 6.3 Phased plan
 
-Sizes as in REPLAN (`S` under half a day, `M` one to two days, `L` three to five). REPLAN's `md-parser` (M) and
+Sizes as in the old re-plan (`S` under half a day, `M` one to two days, `L` three to five). The old re-plan's `md-parser` (M) and
 #220 are **replaced** by the `mdlib-*` keys below; `md-render`, `md-restyle-region`, `md-format-commands`,
 `md-lists-enter`, `md-links-click`, `task-*`, `tags`, `outline-*` now depend on them as noted. Total for v0.3:
-about three weeks of the seven in REPLAN §2, two more than the scanner estimate; the owner is asked to accept that
+about three weeks of the seven in the old re-plan §2, two more than the scanner estimate; the owner is asked to accept that
 cost for a parser the whole product stands on, or to move `mdlib-edits` and `mdlib-bench` below the cut line. The
 performance acceptance replaces `md-parser`'s "5,000-line note under 50 ms": the 5,500-line, 300 KB fixture in
 §0 is the larger document, and its budget is 60 ms for a full parse, 10 ms for a keystroke.

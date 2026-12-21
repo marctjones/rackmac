@@ -10,7 +10,7 @@
 ;; moves to another page. Structure names each block's label in the margin, so what a reader sees
 ;; and what an AI reading the file gets are visibly the same thing.
 ;;
-;; In the text engine (F5+F5b, PLAN-2026-12-13 "Finishing the engine"): the page is an engine document
+;; In the text engine (F5+F5b, the old 2026-12-13 plan "Finishing the engine"): the page is an engine document
 ;; (docling-document.rkt) whose state holds the rendering and its units (docling-edit.rkt,
 ;; docling-page.rkt), drawn by the engine's view: styles as marks, the space above each
 ;; paragraph and Structure's names as line decorations, tables, pictures and key-value regions as

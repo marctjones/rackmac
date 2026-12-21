@@ -1,5 +1,5 @@
 #lang racket/base
-;; BUDGET (docs/PLAN-2026-12-18-BEYOND-EMACS.md §4, §10): a hook function an extension added is timed, and a slow
+;; BUDGET (the old 2026-12-18 plan §4, §10): a hook function an extension added is timed, and a slow
 ;; one is named by its extension, once per extension, hook and interval, through the reporter that filters and
 ;; listeners use (rackmac/extension-budget.rkt). Built-in hook functions are not timed; nothing is stopped.
 ;; No GUI: hook.rkt, owner.rkt and the reporter only.

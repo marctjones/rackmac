@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The settings file, text first (rackmac/settings.rkt with rackmac/settings/grammar.rkt;
-;; TEXT-FIRST-SURFACES-DESIGN §3.1), against the owner's safeguards for reversing REPLAN §6's
+;; TEXT-FIRST-SURFACES-DESIGN §3.1), against the owner's safeguards for reversing the old re-plan §6's
 ;; put-preferences (2026-10-17): a one-time migration that keeps a backup, the old settings.rktd
 ;; still there to read, the file parsed and never evaluated, and the comments a person writes
 ;; surviving every change. Also: a value set to itself writes nothing, an entry nothing registers

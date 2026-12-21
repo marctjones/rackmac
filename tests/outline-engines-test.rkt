@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Outline and Move Section / Promote / Demote read the structure queries (S4, #561;
-;; docs/TEXT-ENGINE-DESIGN.md §4.5; docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md §2.3): the same
+;; docs/TEXT-ENGINE-DESIGN.md §4.5; the old 2026-12-13 plan §2.3): the same
 ;; headings and the same edits in the Source and Formatted views of a Markdown note and on an engine
 ;; tab, each equal to a fresh parse of the text, with no parse or view check of their own.
 ;;

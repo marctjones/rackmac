@@ -1,6 +1,6 @@
 #lang racket/base
 ;; A CSV or TSV file in a tab: document<%> and document-view<%> as a grid over the tab's text
-;; (TEXT-ENGINE-DESIGN §4.5 and §10, question 2, owner 2026-12-13: "View over text"; PLAN-2026-12-13 §2.3, D5b).
+;; (TEXT-ENGINE-DESIGN §4.5 and §10, question 2, owner 2026-12-13: "View over text"; the old 2026-12-13 plan §2.3, D5b).
 ;; No window here: the grid is made by table-grid.rkt (Rally's data grid) through `table-view-maker`, so
 ;; everything below (selection, every edit, undo, copy and paste, Save) runs and is tested without one.
 ;;

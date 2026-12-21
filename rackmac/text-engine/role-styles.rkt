@@ -1,5 +1,5 @@
 #lang racket/base
-;; The style words (STYLE-WORDS, docs/pieces/STYLE-WORDS.md): what a stack of Markdown roles does to the text,
+;; The style words (STYLE-WORDS, the old STYLE-WORDS work order): what a stack of Markdown roles does to the text,
 ;; folded without racket/gui. Moved out of md-engine-styles.rkt, unchanged, so Docling (docling-page.rkt) and the
 ;; Markdown extension (MD-3b) both take them from a core module; rackmac/ext/markdown/api.rkt is their public door.
 ;; md-style.rkt's apply-role and stack->fx, as the engine's view uses them. GUI-free.

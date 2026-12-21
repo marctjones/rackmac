@@ -1,5 +1,5 @@
 #lang racket/base
-;; CONTRACT-LIST (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4; ratchet R3): sort every export of
+;; CONTRACT-LIST (the old 2026-12-18 plan, wave 4; ratchet R3): sort every export of
 ;; `rackmac/api` as a macro, a function under a contract, or a bare export named on a list below with a
 ;; reason. A NEW bare export fails this test; a name on the list that is no longer a bare export of the
 ;; API (gone, renamed by wave 3's R, now contracted or a macro) is printed and ignored. It fixes nothing

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What makes a Docling page editable (docs/DOCLING-MODE-DESIGN.md §3, §4), in the text engine (F5+F5b,
-;; PLAN-2026-12-13 "Finishing the engine"): the page is an engine document whose state holds the
+;; the old 2026-12-13 plan "Finishing the engine"): the page is an engine document whose state holds the
 ;; rendering's text and, in its `docling-page` field (docling-page.rkt), the units that
 ;; text%'s snips used to be:
 ;;

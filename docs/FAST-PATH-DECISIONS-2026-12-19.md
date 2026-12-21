@@ -1,7 +1,7 @@
 # Fable (gate): two decisions, and corrections to the fast-path plan (2026-12-19)
 
 _For lead w7c and the coordinator. Read on `main` at `e6c7bc8` (stability train 2 merged). Nothing was run. The plan
-is `docs/FAST-PATH-PLAN-2026-12-19.md`; the owner answered A yes, B yes, and kept the gate per brief (`2722179`)._
+is the old fast-path plan; the owner answered A yes, B yes, and kept the gate per brief (`2722179`)._
 
 ## 1. ARGS-SWEEP batch 2: keep the work, park the branch, do not hold stage 1
 
@@ -202,7 +202,7 @@ engine's edit operations) and moved to `f10-not-feature` with their reasons.
 ## 11. Restarting after the stop (owner, Fable restart plan, coordinator, 2026-12-19 evening)
 
 The restart plan is `fable-restart-plan-2026-12-19.md` in the coordinator's notes folder: the first merge, tomorrow's
-sessions and the charter for the code still to write. `docs/HANDOFF-2026-12-19-FAST-PATH.md` has the state at the stop.
+sessions and the charter for the code still to write. The old fast-path hand-off has the state at the stop.
 
 | Question | Decision |
 |---|---|
@@ -321,7 +321,7 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   A2: every function a door exports is under a contract (R3 is 11: a value, classes and struct accessors, each with
   its reason; the lint now also checks `buffer-api`, Library's and Code languages' `api.rkt`). Rule 4 now holds between
   a person's own extensions: their files had no name, so one could require any file of another, unrecorded. The
-  bundle boundary (#642) was already done on 2026-12-18 (`docs/BUNDLE-BUILD-NOTE.md`). A3: Stop (`rackmac/stop.rkt`;
+  bundle boundary (#642) was already done on 2026-12-18 (the old bundle build note). A3: Stop (`rackmac/stop.rkt`;
   a command past a second gets a Stop window in its own event loop, and its document is rolled back) and a
   keystroke-latency CI job against main (fails only past 25% slower beyond the A/A spread). Loading Word, Docling and
   Publishing on first use is put to the owner: the three are 27% of the built-ins' load here, Library 21% and Base 12%,

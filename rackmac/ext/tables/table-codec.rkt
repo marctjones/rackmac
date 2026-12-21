@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The bytes of a delimited file, and the edits the grid makes to its text (TEXT-ENGINE-DESIGN §4.5 and §10,
-;; question 2, "View over text"; PLAN-2026-12-13 §2.3, D5b). Pure: no GUI, no tab, no state. table-document.rkt
+;; question 2, "View over text"; the old 2026-12-13 plan §2.3, D5b). Pure: no GUI, no tab, no state. table-document.rkt
 ;; and lang-table.rkt call it, and the tests do too.
 ;;
 ;; The text is the document. A CSV or TSV tab holds the file's text exactly (line endings as the file has

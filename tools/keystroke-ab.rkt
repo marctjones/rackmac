@@ -1,5 +1,5 @@
 #lang racket/base
-;; One A/B timing tool for the keystroke gates (docs/HARD-PARTS-PLAN-2026-12-19.md §3.3): "no slower than
+;; One A/B timing tool for the keystroke gates (the old hard-parts plan §3.3): "no slower than
 ;; `main` beyond the A/A spread" measured the same way every time, at the same load.
 ;;
 ;;   racket tools/keystroke-ab.rkt [--mode plain|formatted|carets N|launch] [--rounds R] [--keys K] [--floor PCT]

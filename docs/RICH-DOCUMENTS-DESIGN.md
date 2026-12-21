@@ -7,8 +7,8 @@ whether IBM's Docling could be the native format for human and AI collaboration.
 decisions, whose text stands until the owner records the decisions there (§0, §10): [PRODUCT.md](PRODUCT.md)`:83`
 ("Not a Word replacement. No page layout, styles galleries, tracked changes or comments"),
 [DESIGN.md](../DESIGN.md)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
-[REPLAN.md](REPLAN.md)`:344` (#225 "Word read, index, compare" in the icebox). Downstream it would change
-`REPLAN.md:98` (`import-docx` accepts tracked changes and drops comments) and the Assistant's rule that comments are
+The old re-plan (line 344) (#225 "Word read, index, compare" in the icebox). Downstream it would change
+The old re-plan (line 98) (`import-docx` accepts tracked changes and drops comments) and the Assistant's rule that comments are
 never written into a file ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md)`:79-80` and `:131`), which exists only because
 of PRODUCT.md:83. Owner decisions recorded here: build the `.docx` editor as Track 1, on the Shared foundations
 (both 2026-10-17); comments and tracked changes written into files wait on foundations item 8. DESIGN.md line numbers
@@ -362,12 +362,12 @@ off), `tests/menu-snapshot-test.rkt` (Edit ▸ Track Changes in both goldens), `
 
 ### The editing core (2026-10-18, third session)
 
-The brief for the session that continues Track 1: **E23.M3, `rd-view-edit` (#448), on Opus.** Read docs/TRACKS.md and
+The brief for the session that continues Track 1: **E23.M3, `rd-view-edit` (#448), on Opus.** Read the old tracks board and
 DESIGN.md §1 first. The editing core (E23.M2) is built and tested; nothing in the view edits yet.
 
 **Built and merged to main** (`09534c5`, then the app side at `91f4618`): the `rackmac-docx` core (pure Racket: reader,
 writer, numbering, revisions, comments, compare, projection, report, protection, fields, scrub), the view spike
-(`docs/spikes/docx-view.md`, GO with conditions), and the read side in the app: `rd-surface` (a tab stays a `buffer%`;
+(the old spike `docx-view.md`, GO with conditions), and the read side in the app: `rd-surface` (a tab stays a `buffer%`;
 a Language whose model owns the document attaches it, `rackmac/document-view.rkt`; `current-document`), `rd-view-read`,
 `rd-banner`, `rd-open`, `rd-comments-pane` (`docx-document.rkt`, `docx-render.rkt`, `docx-view.rkt`,
 `docx-banner.rkt`, `docx-comments.rkt`, `lang-docx.rkt`; the Mac app declares `.docx`; `docx-search-text`). Details of
@@ -516,16 +516,16 @@ after it.
 
 | Gate | What it allows | What it reverses |
 |---|---|---|
-| **A. Read and compare** | Open a `.docx` read-only with its redline, comments and numbering visible; compare two versions into a **new** redline `.docx` or PDF (§1) | Only the icebox entry for #225 (`REPLAN.md:344`). `DESIGN.md:589` and `:592` already describe both features, and `DESIGN.md:595` allows generated documents ("Generated documents are new files"). PRODUCT.md:83 is untouched: nothing is authored in an existing file. |
+| **A. Read and compare** | Open a `.docx` read-only with its redline, comments and numbering visible; compare two versions into a **new** redline `.docx` or PDF (§1) | Only the icebox entry for #225 (the old re-plan, line 344). `DESIGN.md:589` and `:592` already describe both features, and `DESIGN.md:595` allows generated documents ("Generated documents are new files"). PRODUCT.md:83 is untouched: nothing is authored in an existing file. |
 | **B. Edit the subset** | Edit and save a `.docx` in place, within the subset of §3 | `DESIGN.md:595` ("Rackmac never writes to a `.docx` you're editing") and, in part, the "Not a Word replacement" half of PRODUCT.md:83: still no page layout and no styles gallery |
-| **C. Review in the file** | Tracked changes and comments authored in Rackmac, and the Assistant's edits and comments written into the file as revisions authored "Assistant" (§6) | The "tracked changes or comments" half of PRODUCT.md:83, `ASSISTANT-DESIGN.md:79-80` and `:131`. `REPLAN.md:98` stays true for Import Word Document…, which still makes a Markdown note. |
+| **C. Review in the file** | Tracked changes and comments authored in Rackmac, and the Assistant's edits and comments written into the file as revisions authored "Assistant" (§6) | The "tracked changes or comments" half of PRODUCT.md:83, `ASSISTANT-DESIGN.md:79-80` and `:131`. the old re-plan (line 98) stays true for Import Word Document…, which still makes a Markdown note. |
 
 What does not change at any gate: notes are Markdown files and the notes experience is untouched; Word stays the
 tool for page layout, section setup, editing styles and anything outside §3; nothing talks to Microsoft 365 through
 an API (PRODUCT.md, "What it is not"). "The file is the truth" (`PRODUCT.md:65-66`) carries over, but "round-trips
 byte for byte" cannot hold for a zip that is rewritten; §2.3 proposes the equivalent the owner is asked to accept.
 Recording a gate in PRODUCT.md and DESIGN.md is the owner's (both files are the owner's under the foundations'
-table of who owns which file); REPLAN follows.
+table of who owns which file); the old re-plan follows.
 
 `DESIGN.md:595`'s reason for the rule is real and stays a requirement at gate B: Rackmac must not clobber a co-author.
 A `.docx` is written only on an explicit Save, never by autosave (which writes recovery copies elsewhere); Save
@@ -571,7 +571,7 @@ into revisions. Accept and reject are pure functions over the model and serve bo
 
 Compare needs a reader, a diff and a writer; it needs no view and no editor, which is why it can ship first. The diff
 aligns paragraphs by an LCS over their text (the same core as the pure diff module planned for `compare-view`,
-`REPLAN.md:191`), then diffs aligned pairs word by word and compares run properties to find formatting-only changes.
+The old re-plan (line 191)), then diffs aligned pairs word by word and compares run properties to find formatting-only changes.
 Moved-text detection (`w:moveFrom`/`w:moveTo`, named in `DESIGN.md:592`) comes later; until then a move is a
 deletion plus an insertion. The result is a new file whose revisions carry the shared `author-name` setting (foundations
 item 6) and the compare time. The PDF form is the read view printed. If the view spike slips, compare can
@@ -820,7 +820,7 @@ colors, double underline included; small caps through font features; superscript
 blocks. It also brings what a Mac user expects: input methods, dictation, the system spell checker (the one
 `rackmac/spell-mac.rkt` already uses), VoiceOver and printing to PDF.
 
-It is hosted the way [docs/spikes/webview-embed.md](spikes/webview-embed.md) hosted `WKWebView` (spike #422, GO):
+It is hosted the way the old spike `webview-embed.md` hosted `WKWebView` (spike #422, GO):
 the view is a subview of a `panel%`'s client handle (a `RacketPanelView`) with autoresizing mask 18; everything
 already runs on the main thread; every delegate callback takes `#:async-apply`; and the pane releases the view
 explicitly on close, because hiding frees nothing.
@@ -830,8 +830,8 @@ Its costs are real, and they are why the spike comes first:
 1. **`document<%>`.** Commands, keymaps, toolbars, the status bar, the find row and context menus all assume the
    current document is a `text%`: `current-buffer` appears 107 times in 26 files of `rackmac/` (counted on
    2026-10-17). A `.docx` tab needs the `document<%>` interface of foundations item 3: selection, insert, delete,
-   undo, find, copy, select all, word count, print, modified state, save, focus. It is the interface behind REPLAN
-   §6's `current-document` (`docs/REPLAN.md:223`). `buffer%` implements it first, by delegating to itself, and
+   undo, find, copy, select all, word count, print, modified state, save, focus. It is the interface behind the old re-plan
+   §6's `current-document` (the old re-plan, line 223). `buffer%` implements it first, by delegating to itself, and
    `docx-document%` implements it over the core. Commands that apply to both are ported to it; the rest say they do
    not apply through their existing `#:when` thunks. This is the largest change outside the core and it touches the
    app's busiest files, so it is split by area (§8).
@@ -855,7 +855,7 @@ Its costs are real, and they are why the spike comes first:
    manager, container), as the spike does, rather than relying on a fallback. Editing inside a cell, Tab between
    cells and adding rows are done by the core, not by the text system.
 
-**Spike result (`rd-spike-view`, 2026-10-17, macOS 27.0.1): GO, with conditions.** `docs/spikes/docx-view.md` has
+**Spike result (`rd-spike-view`, 2026-10-17, macOS 27.0.1): GO, with conditions.** The old spike `docx-view.md` has
 the numbers. All ten checks pass on the automated side, and real input methods plus menu shortcuts while the view has
 focus are left for a live check. Three findings bind the production view:
 - every stretch of Cocoa calls runs atomically in its own autorelease pool, which is racket/gui's own rule and the
@@ -985,7 +985,7 @@ and in Save Review as Note (`ASSISTANT-DESIGN.md:79-80`).
 
 ## 7. Spikes
 
-Both follow the convention of `docs/spikes/webview-embed.md`: a script and a write-up; one `PASS` or `FAIL` line per
+Both follow the convention of the old spike `webview-embed.md`: a script and a write-up; one `PASS` or `FAIL` line per
 check; exit 0 only when every check passes; nothing judged by looking (values are read back from the text storage,
 the layout manager, `firstResponder`, `-dealloc` counters and the parsed files); the no-front process global;
 watchdogs; and a GO or NO-GO verdict with its conditions. Checks that need a person are listed separately and done
@@ -993,7 +993,7 @@ with the owner.
 
 ### 7.1 `rd-spike-view`: `NSTextView` in a `panel%`
 
-`docs/spikes/docx-view.rkt`, on macOS 26, Apple Silicon, Racket 9.3:
+The old spike `docx-view.rkt`, on macOS 26, Apple Silicon, Racket 9.3:
 
 1. **Hosting and focus.** An `NSScrollView` holding an `NSTextView`, in a `panel%`'s client handle beside an
    `editor-canvas%`. The frame follows window and split resizes, and focus moves in and back
@@ -1024,7 +1024,7 @@ with the owner.
 
 ### 7.2 `rd-spike-core`: the core on real files
 
-`docs/spikes/docx-core.rkt`, which takes a corpus folder as an argument:
+The old spike `docx-core.rkt`, which takes a corpus folder as an argument:
 
 1. **Round trip of a corpus.** Two corpora. A public one is committed with the tests: documents made by Word, Word
    for the web, Pages, LibreOffice, Google Docs and pandoc, plus public court and agency filings. The owner's own
@@ -1051,7 +1051,7 @@ spike's write-up.
 
 ## 8. Phases, issues and size
 
-Epic **E23 Rich documents** (the number is free; the release slot is decision 8). Sizes as in REPLAN: `S` under half a
+Epic **E23 Rich documents** (the number is free; the release slot is decision 8). Sizes as in the old re-plan: `S` under half a
 day, `M` one to two days, `L` three to five.
 
 **This is larger than the Markdown library.** MARKDOWN-DESIGN §6.3 put that library at about three weeks. The rows
@@ -1075,7 +1075,7 @@ a mark survives Accept All when its paragraph is kept or inserted and Reject All
 survival of each view's segment moves onto the segment's last paragraph, and a mark surviving neither view is a join;
 500 random document pairs check that Accept All gives the revised document and Reject All the original. Not yet
 checked: Word opening our files and the numbering oracle (§7.2, checks 3 and 4), since Word is not installed on the
-development Mac. `rd-spike-view` is done: GO with conditions (§4.2, `docs/spikes/docx-view.md`). Effective
+development Mac. `rd-spike-view` is done: GO with conditions (§4.2, the old spike `docx-view.md`). Effective
 formatting for the read view (`styles.rkt`: defaults, paragraph and character style chains, numbering indents and
 direct formatting, with the toggle rule of ECMA-376 §17.7.3) is built, and §7.2's check 2 is measured
 (`rackmac-docx/tests/bench.rkt`). For a generated 10 MB `document.xml` of 17,000 paragraphs with revisions:
@@ -1107,7 +1107,7 @@ One ordering rule comes with it: a `#lang` first line still beats a Language tha
 
 | Key | Title | Size | Acceptance | Depends |
 |---|---|---|---|---|
-| `rd-spike-view` | §7.1 | L | the 10 checks PASS, or NO-GO with reasons; write-up in `docs/spikes/` with a verdict | — |
+| `rd-spike-view` | §7.1 | L | the 10 checks PASS, or NO-GO with reasons; write-up in the old spikes folder with a verdict | — |
 | `rd-spike-core` | §7.2 | L | the 4 checks PASS on the public corpus and on the owner's local corpus; numbers recorded | — |
 
 **Phase 1, read view (gate A):** redline and comments visible (about 3.5 to 6 weeks).
@@ -1120,7 +1120,7 @@ One ordering rule comes with it: a `#lang` first line still beats a Language tha
 | `rd-numbering` | Numbering engine (§3.2), with the "?" label for anything unmodelled | L | labels equal Word's PDF on the oracle set and on the corpus | `rd-read` |
 | `rd-revisions` | Revisions model: every revision kind read; accept and reject (one, all, by author) as pure functions | M | accept-all and reject-all equal Word's own accepted and rejected copies of corpus files | `rd-read` |
 | `rd-comments` | Comments: `comments.xml` and `commentsExtended.xml` (the newer parts kept consistent): threads, replies, resolved | M | threads and resolved state equal what Word shows on corpus files | `rd-read` |
-| `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when`. Selection, copy, find and insert do not assume offset ranges: Track 4's tables are a second implementer that is not a `text%`, with cell-range selections, and `frame.rkt` must show a view that is not an `editor-canvas%` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
+| `rd-surface` | `document<%>` (§4.2, cost 1; foundations item 3), the interface behind the old re-plan §6's `current-document` (the old re-plan, line 223); `buffer%` implements it; File commands, find, copy, select all, word count, print and close ported; commands that need a `text%` say so with `#:when`. Selection, copy, find and insert do not assume offset ranges: Track 4's tables are a second implementer that is not a `text%`, with cell-range selections, and `frame.rkt` must show a view that is not an `editor-canvas%` | L | every existing test passes; for a document that is not a `text%` the palette lists only commands that apply; tests through a stub document | Track 3's panel API, Track 0's codec |
 | `rd-view-read` | Read-only `.docx` pane: `NSTextView` hosting from the spike, projection of the subset, numbering labels, islands, revisions colored by author, markup choices | L | goldens of a sample document at 1× and 2×; release on close tested; the 200-page fixture opens under 2 s | `rd-spike-view`, `rd-numbering`, `rd-revisions`, `rd-surface` |
 | `rd-comments-pane` | The document's comments in the shared annotation panel (Track 3, foundations item 6), read-only: threads, state, selection in sync | M | selecting a thread selects its range, and the reverse; tests through the panel | `rd-view-read`, `rd-comments`, Track 3's panel |
 | `rd-open` | Open `.docx` in a tab (File > Open, Finder, Library) through the Track 0 codec (foundations item 2): `#:sniff` on the file's first 4 KB of bytes, the load half from bytes to the core model; its text in Library search (`DESIGN.md:589`). Since Track 0 (merged into this branch at `09e798a`) `load-path!` hands the first bytes to `#:sniff` before decoding and a Language with a codec gets the bytes themselves, so a zip is no longer locked as binary (`rackmac/buffer.rkt:234-240`; `define-mode #:sniff #:codec`, `rackmac/mode.rkt:41-42`) | M | a `.docx` opens read-only; search finds its words and skips deleted text; Import Word Document… unchanged | `rd-view-read`, Track 0's codec |

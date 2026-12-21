@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The house sweep: every tests/*.rkt file one at a time, each under an alarm, the way the lead
-;; session checks `main` before a push (docs/DEVELOPMENT.md, Tests; PLAN-2026-12-13 §1.5).
+;; session checks `main` before a push (docs/DEVELOPMENT.md, Tests; the old 2026-12-13 plan §1.5).
 ;;
 ;;   racket tools/sweep.rkt [--timeout SECS] [--log DIR] [--jobs N] [--times FILE]
 ;;                          [--affected] [--list] [FILE ...]

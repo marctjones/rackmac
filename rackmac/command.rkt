@@ -18,7 +18,7 @@
          set-command-context-capturer! current-command-context command-contexts
          add-start-capturer! started-value earlier-answer answers-so-far
          call-with-command-context call-outside-command
-         ;; changing a command (WRAP, docs/PLAN-2026-12-18-BEYOND-EMACS.md §10)
+         ;; changing a command (WRAP, the old 2026-12-18 plan §10)
          wrap-command!* command-wraps
          ;; arguments (docs/COMMAND-ARGS-DESIGN.md)
          arg-spec? arg-spec-kind arg-spec-prompt arg-spec-description arg-spec-option arg-spec-items
@@ -581,7 +581,7 @@
                                  (loop (cdr ss) as))]))
              asked)]))
 
-;; ---- changing a command (WRAP, docs/PLAN-2026-12-18-BEYOND-EMACS.md §10) ------------------------------
+;; ---- changing a command (WRAP, the old 2026-12-18 plan §10) ------------------------------
 ;; (wrap-command!* 'save (lambda (next . args) ... (apply next args) ...)): the wrap runs around the
 ;; command, with every filled argument (the-selection's included), and may call next with other ones
 ;; (not checked again, as a direct call's are not) or not at all, which stops the command. Only commands

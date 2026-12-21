@@ -1,5 +1,5 @@
 #lang racket/base
-;; A Docling page in the engine (F5+F5b, PLAN-2026-12-13 "Finishing the engine"; docs/DOCLING-MODE-DESIGN.md):
+;; A Docling page in the engine (F5+F5b, the old 2026-12-13 plan "Finishing the engine"; docs/DOCLING-MODE-DESIGN.md):
 ;; what text%'s snips held, as an editor-state field. Pure: no GUI (the drawing is docling-kinds.rkt).
 ;;
 ;; The page's text is the rendering (docling-view.rkt): one line per paragraph, each starting with a

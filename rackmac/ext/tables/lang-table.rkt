@@ -1,6 +1,6 @@
 #lang racket/base
 ;; CSV and TSV files as a Language (docs/TABULAR-MODE-DESIGN.md §3.3 and §5, tab-codec and tab-grid): a `.csv`,
-;; `.tsv` or `.tab` file opens in a grid, not as text. Since D5b (PLAN-2026-12-13 §2.3; TEXT-ENGINE-DESIGN §4.5
+;; `.tsv` or `.tab` file opens in a grid, not as text. Since D5b (the old 2026-12-13 plan §2.3; TEXT-ENGINE-DESIGN §4.5
 ;; and §10, "View over text") the grid is a view over the file's text: the codec's load half decodes the bytes,
 ;; keeping every character (table-codec.rkt), and attaches a table-document% holding them in an engine state
 ;; whose structure field is the CSV tree (table/csv-structure.rkt); the window then shows the grid

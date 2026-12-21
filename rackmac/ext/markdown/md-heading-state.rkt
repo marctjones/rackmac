@@ -1,5 +1,5 @@
 #lang racket/base
-;; Heading keyword states (#294 task-heading-states, docs/REPLAN.md E17.M1). A heading line whose
+;; Heading keyword states (#294 task-heading-states, the old re-plan E17.M1). A heading line whose
 ;; text starts with a configured keyword and a space is already parsed by rackmac-markdown as a
 ;; `state-keyword` inline (design §2.3; the `md-parser` dependency this issue names). This module
 ;; is the app-level sibling of the task checkbox (#293, drawn by text-engine/md-engine-inline.rkt): it colors that word by

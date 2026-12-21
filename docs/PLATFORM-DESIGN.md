@@ -125,7 +125,7 @@ an extension.
   from them. An extension cannot add "Export as ... for the firm".
 - **G6, hook coverage for a document's life is unchecked.** About 28 hook names fire (`text-changed`, `mode-changed`,
   `library-changed`, `external-change-changed`, ...). I did not verify that open, save, close and rename each have one.
-- **G7, no packaging, enable and disable, or docs.** Extensions load from a folder or not at all. `REPLAN.md` planned this
+- **G7, no packaging, enable and disable, or docs.** Extensions load from a folder or not at all. The old re-plan planned this
   for v0.7 (E10, E11). There is no extension manifest beyond `declare-extension!` with an API number.
 - **G8, no promise of stability.** API version 1 exists, but nothing says what changes it.
 
@@ -182,7 +182,7 @@ G5 (an export registry: Word, PDF, Markdown become entries of it), then G6, G7 a
 ### Step 6: say it in the docs
 
 Rewrite the README opening and the repository description (still "Emacs-style desktop editor"), `PRODUCT.md`'s
-"flexibility stays underneath" paragraph, and `docs/TRACKS.md` to describe two layers. Keep "nothing named after
+"flexibility stays underneath" paragraph, and the old tracks board to describe two layers. Keep "nothing named after
 Emacs" in the product text.
 
 ## 6. What a professional extension pack would hold (candidates, not commitments)
@@ -309,7 +309,7 @@ the user-extension check in `lang-test.rkt` is unchanged and passes.
 in the namespace, so a second call registers nothing. A reload is `load-init!`, which also drops the namespace.
 That is right, but nothing says it. `loaded-extensions` now includes the built-ins, so code that assumed it listed only the
 user's files had to change (`tests/lang-test.rkt` now filters with `builtin-extension-names`). Loading from inside
-`Rackmac.app` was checked in a built bundle by BUNDLE (`0273310`): before, Matters and Tags failed there ("instantiate: unknown module"), and now their declarations are attached from the app's registry and the `--smoke` "builtins" check holds it (`docs/BUNDLE-BUILD-NOTE.md`).
+`Rackmac.app` was checked in a built bundle by BUNDLE (`0273310`): before, Matters and Tags failed there ("instantiate: unknown module"), and now their declarations are attached from the app's registry and the `--smoke` "builtins" check holds it (the old bundle build note).
 
 ### 9.3 Awkward or undocumented, not blocking
 

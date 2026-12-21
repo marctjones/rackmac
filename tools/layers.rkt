@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The layers of the code base, and a walker that says what each module requires.
 ;;
-;; Two things live here so that more than one tool can share them (docs/PLAN-2026-12-18-BEYOND-EMACS.md,
+;; Two things live here so that more than one tool can share them (the old 2026-12-18 plan,
 ;; wave 4: LINT states the layers in a test; BACKLOG counts what a feature takes from the private core):
 ;;
 ;;   1. `module-requires`: from a module's file to what it requires directly, read from the COMPILED
@@ -251,7 +251,7 @@
   (unless labelled-cache (set! labelled-cache (pure-labelled)))
   labelled-cache)
 
-;; Rule 1 of the fast path (docs/FAST-PATH-PLAN-2026-12-19.md §2), public by default: an extension may require any
+;; Rule 1 of the fast path (the old fast-path plan §2), public by default: an extension may require any
 ;; module of rackmac/ outside ext/ and the sibling libraries, except these, which are private to the app (eval.rkt's
 ;; `private-modules` is the same list). One entry a line.
 (define private-modules

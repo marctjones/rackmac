@@ -1,5 +1,5 @@
 #lang racket/base
-;; tab-codec since D5b (PLAN-2026-12-13 §2.3; TEXT-ENGINE-DESIGN §4.5, "View over text"): the bytes of a
+;; tab-codec since D5b (the old 2026-12-13 plan §2.3; TEXT-ENGINE-DESIGN §4.5, "View over text"): the bytes of a
 ;; delimited file are decoded to its text, which the document holds as it is, and written back from it.
 ;; Open and Save with no edits is byte-identical for every file of the corpus (tests/data/tabular), in every
 ;; encoding and line ending it has; an edit changes only the characters of the field it touches; a file that
