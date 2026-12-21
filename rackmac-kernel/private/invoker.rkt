@@ -143,10 +143,13 @@
   (define (refuse what) (raise-refused "~a is confined and was not given access to ~a" (owner-id o) what))
   ;; Loading reads the unit's own modules and the installed collections, and nothing else.
   (define readable (if (eq? role 'load) (load-roots o) '()))
-  (define (loading? path modes)
-    (and path (pair? readable) (andmap (lambda (m) (memq m '(read exists))) modes)
-         (let ([p (path->string (simplify-path (path->complete-path path)))])
-           (for/or ([root (in-list readable)]) (string-prefix? p root)))))
+  (define (loading? path modes)   ; no path: asking for the current directory, which resolving a module does
+    (and (pair? readable) (andmap (lambda (m) (memq m '(read exists))) modes)
+         (or (not path)
+             (let ([p (path->string (simplify-path (path->complete-path path)))])
+               ;; That a folder above a root exists is asked too, and says nothing the root's own path does not.
+               (for/or ([root (in-list readable)])
+                 (or (string-prefix? p root) (and (equal? modes '(exists)) (string-prefix? root p))))))))
   (make-security-guard (current-security-guard)
                        (lambda (who path modes) (unless (loading? path modes) (refuse (or path "the file system"))))
                        (lambda (who host port mode) (refuse (or host "the network")))

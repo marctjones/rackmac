@@ -99,8 +99,11 @@
   (define folder (path->string (path->directory-path (if (directory-exists? unit) unit (path-only unit)))))
   (define p (path->string (simplify-path (path->complete-path path))))
   (define ours? (and (>= (string-length p) (string-length folder)) (string=? (substring p 0 (string-length folder)) folder)))
+  (define (from-source)
+    (define-values (base _name _dir?) (split-path path))
+    (parameterize ([current-load-relative-directory base]) ((current-load) path expected)))
   (cond [(not ours?) (default path expected)]
-        [(file-exists? path) ((current-load) path expected)]
+        [(file-exists? path) (from-source)]
         ;; No file: Racket asks for submodules this way too, and a missing file is reported by the loader itself.
         [(and (pair? expected) (not (car expected))) (void)]
-        [else ((current-load) path expected)]))
+        [else (from-source)]))

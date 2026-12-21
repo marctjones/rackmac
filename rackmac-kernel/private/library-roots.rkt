@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Where installed Racket libraries are: what a confined unit may read while it is loaded, beside its own folder.
-(require racket/list racket/match)
+(require racket/list racket/match (only-in setup/dirs find-config-dir))
 (provide library-roots)
 
 (define (library-roots)
@@ -8,6 +8,7 @@
   (for/list ([p (in-list (append (filter path? (current-library-collection-paths))
                                  (filter complete-path? (filter path? (current-compiled-file-roots)))
                                  link-files
+                                 (list (build-path (find-config-dir) "config.rktd"))   ; the resolver reads it
                                  (append-map linked-folders link-files)))])
     (simplify-path (path->complete-path p))))
 

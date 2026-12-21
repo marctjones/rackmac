@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Presentation types (docs/PRESENTATIONS.md §4): named flat contracts that type a command's arguments, and the nine
 ;; the kernel needs itself. They are registry entries, so an extension adds one and unloading takes it away.
-(require (for-syntax racket/base syntax/parse) racket/contract/base racket/match racket/treelist
+(require (for-syntax racket/base racket/syntax syntax/parse) racket/contract/base racket/match racket/treelist
          "context.rkt" "errors.rkt" "presentable.rkt" "presented.rkt" "register.rkt" "registry.rkt" "settings.rkt" "text.rkt" "value.rkt")
 (provide (struct-out presentation-type) make-presentation-type define-presentation-type
          presentation-type-accepts? presentation-type-ancestors
@@ -46,11 +46,13 @@
   #:key symbol? #:value presentation-type? #:role 'data #:prepare check-type
   #:doc "What a command's argument must be: a named contract over values.")
 
+;; Binds <name>-type, like the built-in ones: the name itself is often the struct's.
 (define-syntax (define-presentation-type stx)
   (syntax-parse stx
     [(_ name:id #:contract contract:expr (~seq kw:keyword value:expr) ...)
+     #:with type-id (format-id #'name "~a-type" #'name #:source #'name)
      (quasisyntax/loc stx
-       (define name
+       (define type-id
          (let ([t (keyword-apply/sort make-presentation-type 'name contract (list (cons 'kw value) ...))])
            ;; The binding is the registered value, whose procedures are the owner's whoever calls them.
            (registered-value (register!* 'presentation-type 'name t #:doc (presentation-type-doc t) #:site #,(site-of stx))))))]))
