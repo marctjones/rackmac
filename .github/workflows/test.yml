@@ -159,8 +159,11 @@ jobs:
       - name: Word core tests
         run: raco test rackmac-docx
       # rackcheck: property tests of rackmac-flow (test-only; owner approved rackcheck for tests, 2026-12-21)
+      # rackmac-flow is linked as the package it is: its Scribble docs name it by collection (for-label)
       - name: Install test dependencies
-        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+        run: |
+          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Flowing-text model tests (rackmac-flow, #730)
         run: raco test rackmac-flow
       # Rally (rally/, a submodule: marctjones/rally, which has its own CI on three platforms) at the pinned commit
@@ -249,8 +252,12 @@ jobs:
             || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu fonts-liberation pandoc
       # Everything, rackmac/ext and the engine included (#569: extensions load by path, so
       # compiling rackmac/*.rkt alone leaves them stale).
-      - name: Install test dependencies (rackcheck, test-only)
-        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      # rackcheck is test-only; rackmac-flow is linked as the package it is, because its Scribble docs
+      # name it by collection (for-label)
+      - name: Install test dependencies
+        run: |
+          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
@@ -317,8 +324,12 @@ jobs:
           # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
           racket -l- raco make -v $COMPILE_GLOBS \
             rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
-      - name: Install test dependencies (rackcheck, test-only)
-        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      # rackcheck is test-only; rackmac-flow is linked as the package it is, because its Scribble docs
+      # name it by collection (for-label)
+      - name: Install test dependencies
+        run: |
+          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Library tests
         run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
       - name: App smoke, with every built-in and with none (the core alone)
