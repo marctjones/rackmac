@@ -4,7 +4,7 @@
 (require racket/list racket/contract/base "change.rkt" "presentable.rkt" "text.rkt" "value.rkt")
 (provide (struct-out text-value) make-text-value text-value-string text-value-length text-value-ref text-value-field
          text-change text-change? text-change-edits text-change-effects
-         text-kind set-field-effect remove-field-effect)
+         text-kind set-field-effect remove-field-effect set-field remove-field)
 
 ;; ---- values ---------------------------------------------------------------------------------------
 
@@ -67,6 +67,8 @@
 (define (map-field f c) (list (car f) (map-field-value (cadr f) c)))
 (define set-field-effect (effect-type 'set-field #:map map-field))   ; value: (list name value)
 (define remove-field-effect (effect-type 'remove-field))             ; value: name
+(define (set-field name value) (effect set-field-effect (list name value)))
+(define (remove-field name) (effect remove-field-effect name))
 ;; A field that is a decoration set moves with the text, as any decoration does.
 (define (map-field-value v c) (if (decoration-set? v) (decoration-set-map v c) v))
 
@@ -180,7 +182,7 @@
 (define (merge-text-changes c later)
   (define reach (max (apply max 0 (map second (tchange-edits c)))
                      (- (apply max 0 (map second (tchange-edits later))) (growth (tchange-edits c)))))
-  (define first-changes (edits->changes (tchange-edits c) reach))
+  (define first-changes (edits->changes (tchange-edits c) #:length reach))
   (define second-changes (changes (+ reach (growth (tchange-edits c))) (tchange-edits later)))
   (tchange (changes-replacements (changes-compose first-changes second-changes))
            (append (map-effects (tchange-effects c) (tchange-edits later)) (tchange-effects later))))

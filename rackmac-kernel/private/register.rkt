@@ -1,13 +1,17 @@
 #lang racket/base
 ;; Registering (docs/KERNEL.md §6.2, §6.3, §6.5): the checks between an extension and the registry, and loading an owner.
-(require (for-syntax racket/base racket/syntax syntax/parse) racket/contract/base
+(require (for-syntax racket/base racket/syntax syntax/parse) racket/contract/base (only-in racket/contract/combinator contract-first-order-passes?)
          "ambient.rkt" "errors.rkt" "scope.rkt" "registry.rkt" "invoker.rkt" "service.rkt")
-(provide register! register!* unregister! define-registry-kind make-registry-kind entry-wraps wrapped-value
+(provide (for-syntax site-of) registered-value
+         register! register!* unregister! define-registry-kind make-registry-kind entry-wraps wrapped-value
          make-owner load-owner! unload-owner! loaded-owners owner-entries may-manage?)
 
 ;; ---- registering ----------------------------------------------------------------------------------
 
 (define (register!* kind key value #:scope [scope everywhere] #:doc [doc #f] #:site [site #f])
+  (unless (symbol? kind) (raise-argument-error 'register! "symbol?" kind))
+  (unless (scope? scope) (raise-argument-error 'register! "scope?" scope))
+  (unless (or (not doc) (string? doc)) (raise-argument-error 'register! "(or/c #f string?)" doc))
   (add-entry! (current-owner) kind key value scope doc site))
 
 (define (add-entry! owner kind key value scope doc site)
@@ -29,6 +33,8 @@
      (define stored (if prepare (prepare r (entry #f kind key ready scope owner site doc)) ready))
      (registry-add r kind key stored scope owner site doc))))
 
+(define (registered-value id) (entry-value (hash-ref (registry-entries (current-registry)) id)))
+
 ;; A provider sees all its service sees, so replacing one takes trust (DECISIONS.md entry 9). Owners are the loader's.
 (define trusted-only '(service service-slot))
 
@@ -38,11 +44,15 @@
 
 (define-syntax (register! stx)
   (syntax-parse stx
-    [(_ kind:expr key:expr value:expr (~alt (~optional (~seq #:scope scope:expr)) (~optional (~seq #:doc doc:expr))) ...)
-     #`(register!* kind key value #:scope (~? scope everywhere) #:doc (~? doc #f) #:site #,(site-of stx))]
+    ;; The options go anywhere, as in a call: before a long procedure they are easier to see.
+    [(_ (~alt (~optional (~seq #:scope scope:expr)) (~optional (~seq #:doc doc:expr)) argument:expr) ...)
+     #:fail-unless (= (length (syntax->list #'(argument ...))) 3) "expected a kind, a key and a value"
+     (define call #`(register!* argument ... #:scope (~? scope everywhere) #:doc (~? doc #f) #:site #,(site-of stx)))
+     ;; At the top of a module nothing takes the id, and Racket would print it.
+     (if (memq (syntax-local-context) '(module module-begin)) #`(void #,call) call)]
     [_:id #'register!*]))
 (define-for-syntax (site-of stx)
-  #`(srcloc '#,(let ([s (syntax-source stx)]) (if (path? s) (path->string s) (and (symbol? s) s)))
+  #`(srcloc '#,(let ([s (syntax-source stx)]) (if (path? s) (path->string s) (and (or (string? s) (symbol? s)) s)))
             '#,(syntax-line stx) '#,(syntax-column stx) '#,(syntax-position stx) '#,(syntax-span stx)))
 
 ;; An owner manages its own entries; the person, services and the kernel manage anyone's.
@@ -69,8 +79,8 @@
                       (~optional (~seq #:prepare prepare:expr))) ...)
      #:with kind-id (format-id #'name "~a-kind" #'name #:source #'name)
      #`(define kind-id
-         (let ([k (make-registry-kind 'name #:key key #:value value #:combine (~? combine ''resolve) #:doc doc
-                                      #:role (~? role ''callback) #:prepare (~? prepare #f))])
+         (let ([k (make-registry-kind 'name #:key key #:value value #:combine (~? combine 'resolve) #:doc doc
+                                      #:role (~? role 'callback) #:prepare (~? prepare #f))])
            (register!* 'kind 'name k #:doc doc #:site #,(site-of stx))
            k))]))
 
@@ -78,8 +88,10 @@
 
 ;; Oldest first: the order they are applied in, the oldest innermost.
 (define (entry-wraps e) (reverse (entries-for (current-registry) 'wrap (cons (entry-kind e) (entry-key e)))))
-;; A procedure of the entry with its wraps around it, as they are now.
-(define (wrapped-value e proc) (for/fold ([proc proc]) ([w (in-list (entry-wraps e))]) ((entry-value w) proc)))
+;; A procedure of the entry with its wraps around it, as they are now. What a wrap returns is its owner's code too.
+(define (wrapped-value e proc)
+  (for/fold ([proc proc]) ([w (in-list (entry-wraps e))])
+    (own ((entry-value w) proc) (entry-owner w) 'command)))
 
 ;; ---- owners (§9.1, §9.3) --------------------------------------------------------------------------
 

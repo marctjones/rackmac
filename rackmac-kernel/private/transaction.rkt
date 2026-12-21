@@ -39,6 +39,7 @@
           (close-change ref)))
 
 (define-workspace-change (close-change ref) (w)
+  (when (equal? ref settings-docref) (raise-refused "the settings document is always open"))
   (define record (need-document 'close-change w ref))
   (define shown (for/hash ([(id v) (in-hash (workspace-views w))] #:when (equal? (view-state-ref v) ref)) (values id v)))
   (define at (treelist-index-of (workspace-order w) ref))
@@ -110,8 +111,21 @@
 
 ;; ---- transactions (§4.2) --------------------------------------------------------------------------
 
-(struct origin (owner event command run) #:transparent)
-(struct transaction (root change base label undoable? origin) #:transparent)
+;; Both are opaque: struct-info on a transparent one would hand any code a constructor, and with it another's name.
+(define-syntax-rule (define-opaque name (field ...) (accessor ...))
+  (struct name (field ...)
+    #:property prop:equal+hash
+    (list (lambda (a b rec) (and (rec (accessor a) (accessor b)) ...))
+          (lambda (v rec) (+ (rec (accessor v)) ...))
+          (lambda (v rec) (+ (rec (accessor v)) ...)))
+    #:property prop:custom-write
+    (lambda (v port mode)
+      (fprintf port "#<~a" 'name)
+      (begin (write-string " " port) (print (accessor v) port)) ...
+      (write-string ">" port))))
+(define-opaque origin (owner event command run) (origin-owner origin-event origin-command origin-run))
+(define-opaque transaction (root change base label undoable? origin)
+  (transaction-root transaction-change transaction-base transaction-label transaction-undoable? transaction-origin))
 
 ;; The origin is read from the kernel's parameters, never given, so code cannot sign another's name.
 (define (current-origin)
@@ -207,10 +221,15 @@
                                        #:previous-run previous-run #:group-ms group-ms))]
     [else (set-root-history w root (history-transform h c))]))
 
-;; Stop's rollback leaves no step: each root that is still there gets the history it had in `before`.
+;; Stop's rollback leaves no step and no mark: each root that is still there gets the history it had in `before`, and a
+;; document its content's version, since its content is what it was.
 (define (restore-histories w before)
   (for/fold ([w (struct-copy workspace w [history (workspace-history before)])]) ([(ref r) (in-hash (workspace-documents before))])
-    (set-root-history w ref (document-record-history r))))
+    (define now (workspace-document w ref))
+    (if now
+        (set-record w (struct-copy document-record now
+                                   [history (document-record-history r)] [content-version (document-record-content-version r)]))
+        w)))
 
 (define ((history-transaction next verb) w root)
   (define h (root-history w root))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Values (docs/KERNEL.md §3): docrefs, gen:document, document kinds, document records and the workspace. Everything here
 ;; is an immutable value; changing one is transaction.rkt's.
-(require racket/generic racket/contract/base racket/treelist racket/path "presentable.rkt" "history.rkt")
+(require racket/generic racket/contract/base racket/treelist racket/path "presentable.rkt" "history.rkt" "ambient.rkt")
 (provide (struct-out docref) root? settings-docref
          gen:document document? document-encode document-summary
          (struct-out document-kind) make-document-kind document-kind-problem
@@ -60,11 +60,12 @@
 (struct document-record (ref kind value source version content-version saved-version modes history)
   #:transparent
   #:methods gen:presentable
-  [(define/generic text-of-value present-text)
-   (define (present-text r) (text-of-value (document-record-value r)))
+  [(define (present-text r) (text-of-value (document-record-value r)))
    (define (present-title r) (record-title r))
    (define (present-key r) (document-record-ref r))
    (define (present-cells r) (list (record-title r)))])
+;; Outside #:methods, where the name means the public function with its fallbacks.
+(define (text-of-value v) (present-text v))
 (define (record-title r)
   (define source (document-record-source r))
   (if source (path->string (file-name-from-path source)) "Untitled"))
@@ -82,7 +83,8 @@
   #:transparent
   #:methods gen:presentable
   [(define (present-text m) (message-text m))])
-(define (make-message text #:level [level 'info] #:owner [owner #f]) (message text level owner))
+;; Whose words these are is read, never given, as a transaction's origin is.
+(define (make-message text #:level [level 'info]) (message text level (current-owner)))
 (define message-limit 200)
 
 ;; next: the number the next opened document gets. It only grows, so a docref is never used twice, not even after

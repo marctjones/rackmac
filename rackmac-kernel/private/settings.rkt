@@ -7,7 +7,7 @@
 (require racket/generic racket/list racket/match racket/port "change.rkt" "presentable.rkt" "value.rkt" "scope.rkt" "data-reader.rkt")
 (provide (struct-out setting-spec) make-setting-spec
          gen:settings settings? settings-lines (struct-out setting-line)
-         (struct-out settings-value) (struct-out settings-change) settings-kind)
+         (struct-out settings-value) setting-change setting-removal settings-kind)
 
 (struct setting-spec (name contract default doc scopes) #:transparent)
 (define (make-setting-spec name contract default #:doc doc #:scopes [scopes scope-levels])
@@ -70,7 +70,7 @@
 
 ;; ---- changes --------------------------------------------------------------------------------------
 
-;; Sets `name` at `scope`, or removes the line when value is `none` (the struct's own #f would be a value).
+;; Sets `name` at `scope` to the one element of `value`, or removes the line when that is #f.
 (struct settings-change (name scope value)
   #:transparent
   #:methods gen:change
@@ -84,6 +84,8 @@
      (values (settings-value (renumber new))
              (settings-replace lines)))
    (define (change-rebase c over) c)])
+(define (setting-change name value #:scope [scope everywhere]) (settings-change name scope (list value)))
+(define (setting-removal name #:scope [scope everywhere]) (settings-change name scope #f))
 ;; The inverse puts the lines back as they were, in their order.
 (struct settings-replace (lines)
   #:transparent

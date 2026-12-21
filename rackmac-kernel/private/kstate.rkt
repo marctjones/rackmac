@@ -2,18 +2,22 @@
 ;; The store's box: the workspace, with the log of the commits that made it and of the runs (docs/KERNEL.md §4.4, §4.6,
 ;; §10.1). They are one value in one box so that a commit is one compare-and-set: a loop thread killed by Stop leaves
 ;; either all of a commit or none of it. Only store.rkt and loop.rkt write it, on the loop's thread.
-(require racket/treelist "value.rkt")
+(require racket/treelist "value.rkt" "settings.rkt")
 (provide (struct-out kstate) (struct-out commit) (struct-out run)
          current-kstate current-workspace kstate-replace! store-evt)
 
 ;; One committed transaction. before, after: the workspace on each side. time: milliseconds, from the clock service.
 (struct commit (seq transaction inverse before after time) #:transparent)
-;; One finished run of a command.
-(struct run (id invocation owner started) #:transparent)
+;; One finished run of a command. repeatable?: whether Repeat may take it (the palette itself never is).
+(struct run (id invocation owner started repeatable?) #:transparent)
 
 (struct kstate (workspace commits runs next-run changed) #:authentic)
 
-(define the-store (box (kstate empty-workspace (treelist) (treelist) 1 (make-semaphore))))
+;; The settings document is there before anything else (§3.6). It is in no list of open documents: `order` leaves it out.
+(define first-workspace
+  (struct-copy workspace empty-workspace
+               [documents (hash settings-docref (new-document-record settings-docref 'settings (settings-value '()) #f))]))
+(define the-store (box (kstate first-workspace (treelist) (treelist) 1 (make-semaphore))))
 (define (current-kstate) (unbox the-store))
 (define (current-workspace) (kstate-workspace (unbox the-store)))
 

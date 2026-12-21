@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The registry as a value, and the one box that holds it (docs/KERNEL.md §6.1; docs/DATA-IDIOMS.md §9). Registering, with
 ;; its checks and owners, is register.rkt's; here an entry is only data.
-(require racket/list "scope.rkt" "ambient.rkt")
+(require racket/list racket/contract/base "scope.rkt" "ambient.rkt")
 (provide (struct-out eid) (struct-out entry) (struct-out registry) (struct-out registry-kind)
          current-registry registry-evt registry-swap! registry-add registry-remove
          entries-of entries-for newest-entry owner-entries-in)
@@ -13,7 +13,9 @@
 ;; combine: 'resolve (one entry wins, by scope) or 'all (every entry applies).
 ;; role: how the invoker treats a procedure in a value of this kind (invoker.rkt). prepare: (registry entry) -> the
 ;; value to store, raising to refuse the entry, for a check the two contracts cannot say.
-(struct registry-kind (name key/c value/c combine doc role prepare) #:transparent)
+(struct registry-kind (name key/c value/c combine doc role prepare)
+  #:transparent
+  #:guard (struct-guard/c symbol? contract? contract? (or/c 'resolve 'all) string? (or/c 'callback 'command 'service 'data 'task) (or/c #f procedure?)))
 
 ;; entries: eid -> entry. index: kind -> (key -> entries, newest first). changed: posted when this value is replaced.
 (struct registry (entries index generation next-id changed)

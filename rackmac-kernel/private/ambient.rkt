@@ -16,7 +16,12 @@
 
 ;; The kernel's threads and places belong to this custodian, never to whoever first needed one (#866).
 (define kernel-custodian (make-custodian))
-(define (call-in-kernel thunk) (parameterize ([current-custodian kernel-custodian]) (thunk)))
+;; What a kernel thread starts with is what held when the kernel was loaded, so none inherits an extension's owner,
+;; security guard or run from the caller that happened to start it.
+(define kernel-parameterization (current-parameterization))
+(define (call-in-kernel thunk)
+  (call-with-parameterization kernel-parameterization
+                              (lambda () (parameterize ([current-custodian kernel-custodian]) (thunk)))))
 
 (define kernel-owner (owner 'kernel 'kernel #t #f kernel-custodian default-limits))
 (define person-owner (owner 'person 'trusted #f #f (make-custodian kernel-custodian) default-limits))

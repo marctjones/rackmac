@@ -5,9 +5,9 @@
 ;;
 ;; Also here, because they need each other: telling the reporter, calling a service with its fallback, and unloading an
 ;; owner (which a confined owner that keeps failing brings on itself).
-(require racket/list racket/match
-         "ambient.rkt" "errors.rkt" "log.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt" "service.rkt" "strikes.rkt")
-(provide call-as-owner (struct-out owned) own current-door door-call
+(require racket/match racket/string
+         "ambient.rkt" "errors.rkt" "log.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt" "service.rkt" "strikes.rkt" "library-roots.rkt")
+(provide kernel-setting call-as-owner (struct-out owned) own takes? current-door door-call
          report! now-ms service-ref unload! turned-off?)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
@@ -22,6 +22,9 @@
                                               #:role (owned-role self) #:subject (object-name (owned-proc self))))
    (lambda (self . args) (call-as-owner (owned-owner self) (lambda () (apply (owned-proc self) args))
                                         #:role (owned-role self) #:subject (object-name (owned-proc self))))))
+
+;; An owned procedure takes whatever it is given and passes it on, so what it accepts is asked of the one inside.
+(define (takes? p n) (procedure-arity-includes? (if (owned? p) (owned-proc p) p) n))
 
 ;; v with every procedure in it owned: v itself, or one inside a list, an immutable hash or a transparent struct. So the
 ;; registry holds no bare procedure, whatever shape a kind's values have. An owned one keeps its owner.
@@ -63,6 +66,9 @@
   (cond
     [(eq? o (current-owner)) (thunk)]
     [(custodian-shut-down? (owner-custodian o)) (raise-refused "~a is not loaded" (owner-id o))]
+    ;; Another owner's code, called from a confined one, runs where the caller waits: not under the caller's guard,
+    ;; memory limit and deadline, which are not its own.
+    [(current-door) => (lambda (door) (door-call door (lambda () (call-as-owner o thunk #:role role #:subject subject))))]
     [(eq? o kernel-owner) (parameterize ([current-owner o] [current-custodian kernel-custodian]) (thunk))]
     [else
      (define start (current-inexact-monotonic-milliseconds))
@@ -92,8 +98,9 @@
   (define cancel (make-semaphore))
   (define caller (current-thread))
   (define deadline (role-deadline o role))
+  (define run (current-run))   ; the worker's thread starts from the kernel's own parameters
   (define (work)
-    (parameterize ([current-owner o] [current-door door] [current-security-guard (confined-guard o)])
+    (parameterize ([current-owner o] [current-run run] [current-door door] [current-security-guard (confined-guard o role)])
       (define outcome (outcome-of thunk))
       (channel-put result outcome)))
   (define (guard-worker)
@@ -132,12 +139,25 @@
 
 ;; Under the restricted language and the capabilities (Core 4), confined code reaches no primitive this guard sees. It is
 ;; the second net.
-(define (confined-guard o)
+(define (confined-guard o role)
   (define (refuse what) (raise-refused "~a is confined and was not given access to ~a" (owner-id o) what))
+  ;; Loading reads the unit's own modules and the installed collections, and nothing else.
+  (define readable (if (eq? role 'load) (load-roots o) '()))
+  (define (loading? path modes)
+    (and path (pair? readable) (andmap (lambda (m) (memq m '(read exists))) modes)
+         (let ([p (path->string (simplify-path (path->complete-path path)))])
+           (for/or ([root (in-list readable)]) (string-prefix? p root)))))
   (make-security-guard (current-security-guard)
-                       (lambda (who path modes) (refuse (or path "the file system")))
+                       (lambda (who path modes) (unless (loading? path modes) (refuse (or path "the file system"))))
                        (lambda (who host port mode) (refuse (or host "the network")))
                        (lambda (who from to) (refuse from))))
+
+(define (load-roots o)
+  (define source (owner-source o))
+  (define unit
+    (and (path? source)
+         (if (directory-exists? source) source (let-values ([(base _n _d) (split-path (path->complete-path source))]) base))))
+  (append (if unit (list (path->string (path->directory-path (simplify-path unit)))) '()) (map path->string (library-roots))))
 
 (define (ended-early o subject why deadline)
   (define message

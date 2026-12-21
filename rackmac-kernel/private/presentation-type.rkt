@@ -1,15 +1,21 @@
 #lang racket/base
 ;; Presentation types (docs/PRESENTATIONS.md §4): named flat contracts that type a command's arguments, and the nine
 ;; the kernel needs itself. They are registry entries, so an extension adds one and unloading takes it away.
-(require (for-syntax racket/base syntax/parse) racket/contract/base racket/list
-         "ambient.rkt" "errors.rkt" "presentable.rkt" "presented.rkt" "register.rkt" "registry.rkt" "text.rkt" "value.rkt")
+(require (for-syntax racket/base syntax/parse) racket/contract/base racket/match racket/treelist
+         "context.rkt" "errors.rkt" "presentable.rkt" "presented.rkt" "register.rkt" "registry.rkt" "settings.rkt" "text.rkt" "value.rkt")
 (provide (struct-out presentation-type) make-presentation-type define-presentation-type
          presentation-type-accepts? presentation-type-ancestors
+         document-reference document-dereference
          value-type text-type text-range-type document-type number-type string-type boolean-type symbol-type)
 
 ;; read: string -> value or #f. candidates: context -> a sequence of values, presented or plain. default: a command's name.
-;; reference: value -> plain data, and dereference: (data workspace) -> value or #f, for a recording (KERNEL.md §7.9).
-(struct presentation-type (name contract parent noun read candidates default reference dereference examples doc) #:transparent)
+;; reference: (value workspace) -> plain data, and dereference: (data workspace) -> value or #f, for a recording
+;; (KERNEL.md §7.9), when the values are not plain data themselves.
+;; A type is tested many times for one menu, so its contract is flat.
+(struct presentation-type (name contract parent noun read candidates default reference dereference examples doc)
+  #:transparent
+  #:guard (struct-guard/c symbol? flat-contract? (or/c #f symbol?) string? (or/c #f procedure?) (or/c #f procedure?) (or/c #f symbol?)
+                          (or/c #f procedure?) (or/c #f procedure?) list? (or/c #f string?)))
 
 (define (make-presentation-type name contract #:noun noun #:parent [parent 'value] #:read [read #f] #:candidates [candidates #f]
                                 #:default [default #f] #:reference [reference #f] #:dereference [dereference #f]
@@ -43,11 +49,11 @@
 (define-syntax (define-presentation-type stx)
   (syntax-parse stx
     [(_ name:id #:contract contract:expr (~seq kw:keyword value:expr) ...)
-     (syntax/loc stx
+     (quasisyntax/loc stx
        (define name
          (let ([t (keyword-apply/sort make-presentation-type 'name contract (list (cons 'kw value) ...))])
-           (register! 'presentation-type 'name t #:doc (presentation-type-doc t))
-           t)))]))
+           ;; The binding is the registered value, whose procedures are the owner's whoever calls them.
+           (registered-value (register!* 'presentation-type 'name t #:doc (presentation-type-doc t) #:site #,(site-of stx))))))]))
 (define (keyword-apply/sort f name contract options)
   (define sorted (sort options keyword<? #:key car))
   (keyword-apply f (map car sorted) (map cdr sorted) name contract '()))
@@ -56,8 +62,26 @@
 
 (define-syntax-rule (define-builtin id name contract option ...)
   (define id (let ([t (make-presentation-type 'name contract option ...)])
-               (register! 'presentation-type 'name t #:doc (presentation-type-doc t))
-               t)))
+               (registered-value (register! 'presentation-type 'name t #:doc (presentation-type-doc t))))))
+
+(define (open-documents ctx)
+  (define w (context-workspace ctx))
+  (for/list ([ref (in-treelist (workspace-order w))]) (present-root w ref)))
+
+;; A docref does not outlive the session, so a recording names a document by its file, or by its place among those open.
+(define (document-reference record w)
+  (define ref (document-record-ref record))
+  (define source (document-record-source record))
+  (cond [(equal? ref settings-docref) '(settings)]
+        [source (list 'file (path->string source))]
+        [else (list 'open (treelist-index-of (workspace-order w) ref))]))
+(define (document-dereference datum w)
+  (define (record-where ok?) (for/first ([r (in-hash-values (workspace-documents w))] #:when (ok? r)) r))
+  (match datum
+    [(list 'settings) (workspace-document w settings-docref)]
+    [(list 'file path) (record-where (lambda (r) (equal? (document-record-source r) (string->path path))))]
+    [(list 'open n) (and (< n (treelist-length (workspace-order w))) (workspace-document w (treelist-ref (workspace-order w) n)))]
+    [_ #f]))
 
 (define-builtin value-type value presentable? #:noun "value" #:parent #f #:doc "Anything that can be shown." #:examples '("a" 1))
 (define-builtin text-type text (or/c string? text?) #:noun "text" #:read values #:doc "A string or a rope." #:examples '("" "words"))
@@ -66,10 +90,13 @@
 (define-builtin boolean-type boolean boolean? #:noun "yes or no" #:doc "Yes or no." #:examples '(#t #f)
   #:read (lambda (s) (cond [(member (string-downcase s) '("yes" "y" "on" "true")) #t] [else #f])))
 (define-builtin symbol-type symbol symbol? #:noun "name" #:read string->symbol #:doc "A name." #:examples '(a))
-(define-builtin document-type document document-value? #:noun "document" #:doc "An open document."
-  #:examples (list settings-docref)
+(define-builtin document-type document document-record? #:noun "document" #:doc "An open document: its record."
+  #:examples (list (new-document-record settings-docref 'settings (settings-value '()) #f))
   #:candidates open-documents
   #:reference document-reference
   #:dereference document-dereference)
 (define-builtin text-range-type text-range text-range? #:noun "part of a text" #:doc "A range of a document's text."
-  #:examples (list (text-range settings-docref 0 0)))
+  #:examples (list (text-range settings-docref 0 0))
+  #:reference (lambda (r w) (list (document-reference (workspace-document w (text-range-ref r)) w) (text-range-from r) (text-range-to r)))
+  #:dereference (lambda (d w) (let ([record (document-dereference (car d) w)])
+                                (and record (text-range (document-record-ref record) (cadr d) (caddr d))))))
