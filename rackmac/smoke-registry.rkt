@@ -31,7 +31,6 @@
     (define name (car c))
     (with-handlers ([exn:fail? (lambda (e) (list name #f (exn-message e)))])
       (eprintf "smoke-trace: check ~a\n" name) (flush-output (current-error-port))   ; TEMPORARY
-      (when (getenv "RACKMAC_GC_STRESS") (collect-garbage 'major) (eprintf "smoke-trace: gc done\n") (flush-output (current-error-port)))
       (define r ((cdr c)))
       (if (and (list? r) (= 2 (length r)) (string? (second r)))
           (list name (and (first r) #t) (second r))

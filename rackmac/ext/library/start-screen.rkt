@@ -162,9 +162,6 @@ TEXT
          (only-in racket/string string-prefix?))
 (register-smoke-check! "getting-started"
   (lambda ()
-    (eprintf "smoke-trace: gs run\n") (flush-output (current-error-port))   ; TEMPORARY
     (run-command 'open-getting-started)
-    (eprintf "smoke-trace: gs ran\n") (flush-output (current-error-port))
     (define b (current-buffer))
-    (eprintf "smoke-trace: gs buffer ~a\n" (send b get-path)) (flush-output (current-error-port))
     (list (string-prefix? (buffer-text b) "# Getting Started with Rackmac") (format "~a" (send b get-path)))))
