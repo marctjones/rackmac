@@ -31,10 +31,13 @@ env:
   # start from compiled files. Every folder under rackmac/ is listed by pattern (#569): rackmac/ext and
   # rackmac/text-engine were left out, because nothing in tests/ requires them statically (extensions and
   # app.rkt load through dynamic-require), so a broken or stale one was never compiled here. A new folder
-  # under rackmac/ is covered without editing this list, down to two levels.
+  # under rackmac/ is covered without editing this list, down to two levels. Of the Rally submodule only
+  # the library folders: rally/tests and rally/tools are Rally's own, tested in its repository with its
+  # own test dependencies (rackcheck).
   COMPILE_GLOBS: >-
     rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/app.rkt
-    rally/*.rkt rally/*/*.rkt rally/*/*/*.rkt tests/*.rkt main.rkt tools/*.rkt
+    rally/*.rkt rally/controls/*.rkt rally/elements/*.rkt rally/host/*.rkt rally/host/gui/*.rkt
+    rally/icons/*.rkt rally/theme/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
   build:
