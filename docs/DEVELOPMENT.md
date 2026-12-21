@@ -167,6 +167,12 @@ launch, the core's require, each built-in's load, memory, and opening and typing
 and formatted. Budgets are in `tools/bench-budgets.rktd`, for a fixed machine; CI's latency job reports them in the
 run's summary and never fails on them. Relative slowdowns gate through `tools/keystroke-ab.rkt`.
 
+**Idiomatic Racket.** CI's `idiom` job reports and never fails (owner, 2026-12-21): `raco review` over every module,
+compared with `tools/review-baseline.rktd` by `tools/idiom-report.rkt`, and Resyntax on the modules a push changed. A
+change should not add findings above the baseline in the files it touches. After fixing findings, regenerate the
+baseline with `racket tools/idiom-report.rkt --write-baseline`; never regenerate it to hide new ones. review's
+"provided but not defined" (re-exports, struct-out) and some "potentially unused require" are false positives.
+
 **The bundle.** Inside `Rackmac.app` modules are embedded: a built-in's declaration reaches the extensions' registry
 through `namespace-attach-module-declaration`. Never build a path to a sibling module at runtime; use
 `define-runtime-path`. `racket tools/build-mac-app.rkt --smoke` checks the bundle, F4 included. It is the macOS

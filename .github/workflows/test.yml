@@ -370,6 +370,39 @@ jobs:
           path: bench-linux.rktd
           if-no-files-found: ignore
 
+  # Idiomatic Racket, reported and never gating (owner, 2026-12-21): raco review over the tree against
+  # tools/review-baseline.rktd, and Resyntax on the modules this push changed (2-3 minutes a file, so at most 8).
+  idiom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install raco review and Resyntax
+        run: raco pkg install --auto --batch --skip-installed review resyntax
+      - name: raco review against the baseline
+        run: racket tools/idiom-report.rkt
+      - name: Resyntax on the changed modules
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then base=HEAD^; else base=origin/main; fi
+          files=$(git diff --name-only --diff-filter=AM "$base" -- '*.rkt' | grep -v '^tests/' | head -8)
+          { echo "### Resyntax on changed modules (reported, not gating)"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$files" ]; then echo "No changed module." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          for f in $files; do
+            echo "== $f"
+            out=$(racket -l- resyntax/cli analyze --file "$f" 2>&1) || true
+            echo "$out"
+            n=$(printf '%s\n' "$out" | grep -c . || true)
+            echo "- \`$f\`: $n lines of output (see the job log)" >> "$GITHUB_STEP_SUMMARY"
+          done
+
   # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
   # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).
   ci-ok:
