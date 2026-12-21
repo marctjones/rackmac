@@ -21,13 +21,16 @@
 (define (current-kstate) (unbox the-store))
 (define (current-workspace) (kstate-workspace (unbox the-store)))
 
-;; old must be the state that was read: another writer would be a bug, and fails loudly here.
+;; old must be the state that was read: another writer would be a bug, and fails loudly here. box-cas! may also fail for no
+;; reason (on an ARM processor, once in some millions); then the box still holds old, and it is tried again (#924).
 (define (kstate-replace! old #:workspace [workspace (kstate-workspace old)] #:commits [commits (kstate-commits old)]
                          #:runs [runs (kstate-runs old)] #:next-run [next-run (kstate-next-run old)])
   (define new (kstate workspace commits runs next-run (make-semaphore)))
   (semaphore-post (kstate-changed old))
-  (unless (box-cas! the-store old new) (error 'commit! "the store was changed from two places at once"))
-  new)
+  (let swap ()
+    (cond [(box-cas! the-store old new) new]
+          [(eq? (unbox the-store) old) (swap)]
+          [else (error 'commit! "the store was changed from two places at once")])))
 
 (define (store-evt version)
   (guard-evt
