@@ -1,6 +1,8 @@
 # The outline format: tasks, fields and workflows in Markdown
 
-Version 1, draft for the owner's review (rackmac #755, #759). Status: written 2026-12-21 from the
+Version 1, approved by the owner on 2026-12-21 as written (rackmac #755, #759), including three
+calls this spec made: `!1` is the highest priority, an estimate's day is 8 hours and its week 5 days,
+and ordinal weekdays in repeats (`every 2nd tuesday`) wait for version 2 (#815). Status: written 2026-12-21 from the
 [design](https://claude.ai/artifact/UQm59xVD1kzREDjcbyfarv) and the owner's 18 decisions on the
 [review](https://claude.ai/artifact/E8bpfRt9rmbDKJUz8hmtKP). The grammar is one Racket module,
 `rackmac-markdown/outline.rkt`; `rackmac-markdown/tests/outline-test.rkt` runs every numbered example
@@ -339,7 +341,7 @@ else `start`; a repeating task with none of them gets `due` set to the next date
   a day past the new month's end becomes its last day.
 - `every weekday` moves to the next Monday to Friday; `every monday` to the next Monday.
 - `until` ends the repeat: when the next date would pass it, the task is completed for good.
-- Ordinal weekdays (`every 2nd tuesday`) are not in version 1.
+- Ordinal weekdays (`every 2nd tuesday`) are not in version 1; they wait for version 2 (#815).
 
 ```example 25
 - [ ] Water the plants every 2 weeks from done until 2027-12-31

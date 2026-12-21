@@ -65,6 +65,8 @@ The rules below describe the old core where they name its modules; they stay in 
   `confirm-discard-changes` in `rackmac/ext/base/commands.rkt`) so tests can answer them.
 - Painted widgets keep drawing in a pure function of their inputs so they can be tested on a `bitmap-dc%`.
 - No new dependencies beyond the standard Racket distribution without asking.
+- Security rules (data files, subprocesses, documents that run nothing) are in [SECURITY.md](../SECURITY.md),
+  "Rules for anyone changing Rackmac"; extension trust is in [TRUST.md](TRUST.md).
 
 ## Architecture and extensions
 
