@@ -33,7 +33,6 @@
    "rally/host/gtk/backend.rkt"    "Rally's GTK host backend (Linux and other Unix): loaded only when RALLY_HOST is gtk; the macOS app loads host/cocoa."
    "rally/host/gtk/ffi.rkt"        "Rally's GTK host backend's libraries, each loaded with a handler that answers #f when missing."
    "rally/host/native/accesskit.rkt" "Rally's optional AccessKit bridge (rally#52): RALLY_ACCESSKIT_LIB or the bundled library; without it no accessibility adapter is attached."
-   "rally/host/pango-text.rkt"     "Rally's text shaper (rally#149): the Pango library racket/draw itself loads on every system, by the name it has on each."
    "rally/host/win32/ffi.rkt"
    "Rally's Windows host backend's libraries: each loaded only when windows? is true; other systems load host/cocoa or host/gtk."
    "rally/rally-platform/rally/platform/private/credentials-macos.rkt"
