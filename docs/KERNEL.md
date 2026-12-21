@@ -1360,3 +1360,6 @@ contracts are the exact ones.
 **Not built in Core 1:** `write-file-atomically` (§7.6.2, #865), and the services themselves (Core 2). The kernel calls
 the asker, the reporter and the clock through their slots, and with none registered it asks nobody, keeps the reports
 (`recent-reports`) and uses the system's clock.
+
+**Known gaps, for TRUST.md's stage (Core 4):** the methods of a confined extension's own structs are not entered through
+the invoker, so they run as their caller and without limits (#918); confined code can read every open document (#919).
