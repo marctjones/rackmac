@@ -902,8 +902,21 @@
            (define edits (outdent-items text (list item) path-parents-for doc))
            (values edits (map-position edits le 'before))]
           [else
-           (define edits (normalize-edits text (list (edit (token-start m) le ""))))
-           (values edits (token-start m))])]
+           ;; The list ends. What follows must not join the last item as a lazy continuation line
+           ;; ("- two\nThe end." is item two's text), so a blank line, in the item's containers
+           ;; (a quote's ">"), goes between them unless one is already there.
+           (define ls (line-start text (token-start m)))
+           (define prefix (line-prefix text m))
+           (define keep (string-trim prefix #:left? #f))
+           (define (blank-line? s) (member (string-trim s) (list "" (string-trim keep))))
+           (define blank-before?
+             (or (zero? ls) (blank-line? (substring text (line-start text (sub1 ls)) (sub1 ls)))))
+           (define-values (from insert)
+             (if blank-before?
+                 (values (token-start m) "")
+                 (values (+ ls (string-length keep)) (string-append "\n" prefix))))
+           (define edits (normalize-edits text (list (edit from le insert))))
+           (values edits (+ from (string-length insert)))])]
        [else
         (define content (item-content-pos text item))
         (define c (if (and (<= (line-start text (token-start m)) pos) (< pos content)) content pos))
