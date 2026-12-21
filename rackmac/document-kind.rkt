@@ -74,11 +74,16 @@
   (define view (hash-ref views (active-kind) #f))
   (and view (view (current-buffer))))
 
+;; Why the open tab cannot be changed, or #f. A tab with no document attached (a .docx that could not
+;; be read opens as one) answers for itself: its buffer%'s read-only reason says why.
+(define (open-read-only-reason)
+  (send (or (current-document) (current-buffer)) read-only-reason))
+
 (define (document-read-only?)
-  (and (document-open?) (send (current-document) read-only-reason) #t))
+  (and (document-open?) (open-read-only-reason) #t))
 
 ;; The document can be changed: one is open and it has no read-only reason.
-(define (editable-document?) (and (document-open?) (not (send (current-document) read-only-reason))))
+(define (editable-document?) (and (document-open?) (not (open-read-only-reason))))
 
 ;; A document edited as text by position (document.rkt's `text` capability: a buffer%; a .docx keeps its
 ;; text in a model and a view, so it is not one).

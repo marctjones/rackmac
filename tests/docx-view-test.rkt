@@ -19,7 +19,7 @@
                   page-geometry-width page-geometry-left page-geometry-right page-geometry-text-width)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! token-hex)
          (only-in "../rackmac/ext/word/docx-theme.rkt" docx-palette)
-         (only-in "../rackmac/hook.rkt" run-hook)
+         (only-in "../rackmac/hook.rkt" run-hook error-reporter)
          (only-in "../rackmac/settings.rkt" setting-set!))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
@@ -294,6 +294,12 @@
   (check-regexp-match #rx"^This Word document could not be read" (send b read-only-reason))
   (check-equal? (send (main-tabs) get-children) (list (main-canvas)))
   (check-equal? (send b file-bytes) #"PK\3\4word/ not really a zip")
+  ;; the tab has no document: commands ask the tab why it is read-only, nothing is raised (#832)
+  (define reported '())
+  (parameterize ([error-reporter (lambda (who e) (set! reported (cons who reported)))])
+    (for ([c (in-list (all-commands))]) (command-enabled? c)))
+  (check-equal? reported '() "no command's state raised")
+  (check-false (command-enabled? (find-command 'toggle-bold)) "read-only: Bold is off")
   (kill-buffer! b)
   (delete-file p))
 
