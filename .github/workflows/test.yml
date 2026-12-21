@@ -320,11 +320,50 @@ jobs:
           path: sweep-logs
           if-no-files-found: ignore
 
+  # Keystroke latency against main (A3, #617): the branch and the base it is compared with (main, or the commit
+  # before on main itself) are timed on this one machine in one job, alternating, by tools/keystroke-ab.rkt. Shared
+  # machines vary 20-50%, so it fails only when the branch is more than 25% slower than the base beyond the A/A
+  # spread. Absolute budgets stay on a fixed machine (the owner's Mac).
+  latency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install GTK and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgtk-3-0t64 fonts-dejavu \
+            || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu
+      - name: The base to compare with, in a worktree of its own
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then base=HEAD^; else base=origin/main; fi
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          git -C "$RUNNER_TEMP/base" log -1 --format='base: %h %s'
+      - name: Compile both
+        run: |
+          for t in . "$RUNNER_TEMP/base"; do
+            (cd "$t" && raco make $COMPILE_GLOBS rackmac-text/*.rkt rackmac-markdown/*.rkt)
+          done
+      - name: Plain and formatted keystrokes, base (A) against this commit (B)
+        run: |
+          export RACKMAC_HOME="$(mktemp -d)"
+          for m in plain formatted; do
+            xvfb-run -a racket tools/keystroke-ab.rkt --mode $m --rounds 7 --keys 40 --floor 25 \
+              "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"
+          done
+
   # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
   # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).
   ci-ok:
     if: always()
-    needs: [build, app-tests, library-tests, package-and-app, linux]
+    needs: [build, app-tests, library-tests, package-and-app, linux, latency]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
