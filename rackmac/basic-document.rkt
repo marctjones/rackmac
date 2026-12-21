@@ -10,7 +10,8 @@
 ;; The view is described, not drawn (owner, 2026-12-13, PLATFORM-DESIGN §10.5 question 6): the
 ;; extension overrides `describe-view` to return a panel view (panel-table-view, panel-list-view,
 ;; panel-tree-view or panel-form-view, over its model) and `view-actions` to return panel-actions;
-;; Rackmac draws it with its own controls (ui/panel-view.rkt), as it draws a registered panel.
+;; the window shell draws it (panels.rkt's make-panel-view; ui/panel-view.rkt on racket/gui), as it draws a
+;; registered panel.
 ;;
 ;; The defaults: no selection and no text editing (the selection is the view's row); no undo; the
 ;; visible text is the view's rows, one per line, cells joined by a tab (what the word count and Find
@@ -20,9 +21,9 @@
 ;; version goes up, the tab is marked modified, the view shows the new rows, and the status bar hears.
 ;;
 ;; The tab holds no copy of the document's text.
-(require racket/class racket/gui/base racket/string
+(require racket/class racket/string (only-in "host.rkt" set-clipboard-text!)
          "document.rkt" "document-view.rkt" "panel.rkt" "hook.rkt" (only-in "editor.rkt" message)
-         (only-in "ui/panel-view.rkt" panel-view%)
+         (only-in "panels.rkt" make-panel-view)
          (only-in "mode.rkt" mode-codec codec-save) (only-in "fileio.rkt" decode-file)
          (only-in "lang-plain-text.rkt" move-into-engine!))
 (provide basic-document% basic-document-of)
@@ -80,7 +81,7 @@
       (define lst (and view (send view get-list)))
       (define t (and lst (send lst projection-selected-text)))
       (when (and (string? t) (not (string=? t "")))
-        (send the-clipboard set-clipboard-string t time)
+        (set-clipboard-text! t)
         (run-hook 'text-copied this t)))
     ;; The rows as text, one per line, cells joined by a tab (panel.rkt's view-lines).
     (define/public (document-text [start 0] [end 'eof] #:keep-positions? [keep? #f])
@@ -112,8 +113,7 @@
 
     ;; ---- document-view<%> ----
     (define/public (make-view parent)
-      (set! view (new panel-view% [parent parent]
-                      [panel (make-document-panel 'document (view-title) (describe-view) (view-actions))]))
+      (set! view (make-panel-view parent (make-document-panel 'document (view-title) (describe-view) (view-actions))))
       view)
     (define/public (release-view!)
       (when view

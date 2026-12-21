@@ -16,7 +16,7 @@
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ext/tables/lang-table.rkt")
          (only-in "../rackmac/hook.rkt" run-hook) (only-in "../rackmac/theme.rkt" canvas-background)
          (only-in "../rackmac/panel.rkt" register-panel! unregister-panel! list-view)
-         (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for))
+         (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for) "../rackmac/ui/panels-gui.rkt")
 
 (define (note text)
   (define b (new-buffer! "w.md" #:mode 'markdown-mode))

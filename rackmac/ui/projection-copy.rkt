@@ -3,11 +3,11 @@
 ;; list-projection<%>'s selected rows (or all of them after Select All), a plain projection's
 ;; whole text, one line per row and a tab between columns, so a paste into Word or Excel makes a
 ;; table. Writing the clipboard is a parameter, so tests never touch the real one.
-(require racket/class racket/gui/base "../projection.rkt")
+(require racket/class "../projection.rkt" (only-in "../host.rkt" set-clipboard-text!))
 (provide copy-projection! projection-clipboard-writer projection-copy-text)
 
 (define projection-clipboard-writer
-  (make-parameter (lambda (s time) (send the-clipboard set-clipboard-string s time))))
+  (make-parameter (lambda (s time) (set-clipboard-text! s))))
 
 ;; What Copy takes from p: its selection, or its whole text when it has no selection model.
 (define (projection-copy-text p)

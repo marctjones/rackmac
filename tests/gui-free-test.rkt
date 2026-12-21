@@ -9,7 +9,9 @@
 (define gui-free-modules
   '(
     "rackmac/annotations.rkt"
+    "rackmac/api.rkt"
     "rackmac/backup-restorers.rkt"
+    "rackmac/basic-document.rkt"
     "rackmac/buffer-api.rkt"
     "rackmac/buffer-caret.rkt"
     "rackmac/buffer.rkt"
@@ -32,11 +34,13 @@
     "rackmac/headings.rkt"
     "rackmac/hook-names.rkt"
     "rackmac/hook.rkt"
+    "rackmac/host.rkt"
     "rackmac/info.rkt"
     "rackmac/inline-format.rkt"
     "rackmac/input.rkt"
     "rackmac/keymap.rkt"
     "rackmac/lang-plain-text.rkt"
+    "rackmac/list-search.rkt"
     "rackmac/loader-info.rkt"
     "rackmac/menu-registry.rkt"
     "rackmac/mode.rkt"
@@ -45,10 +49,17 @@
     "rackmac/note-source.rkt"
     "rackmac/owner.rkt"
     "rackmac/panel.rkt"
+    "rackmac/panels.rkt"
     "rackmac/paste-dispatch.rkt"
+    "rackmac/pasteboard.rkt"
     "rackmac/patch.rkt"
+    "rackmac/picker.rkt"
     "rackmac/platform.rkt"
     "rackmac/projection.rkt"
+    "rackmac/quick-open.rkt"
+    "rackmac/rally-host.rkt"
+    "rackmac/recovery.rkt"
+    "rackmac/saving.rkt"
     "rackmac/search.rkt"
     "rackmac/services-api.rkt"
     "rackmac/settings.rkt"
@@ -62,6 +73,7 @@
     "rackmac/theme.rkt"
     "rackmac/toolbar.rkt"
     "rackmac/version.rkt"
+    "rackmac/lang/rackmac.rkt"
     "rackmac/text-engine/caret-stops.rkt"
     "rackmac/text-engine/dirty-regions.rkt"
     "rackmac/text-engine/document.rkt"
@@ -83,6 +95,9 @@
     "rackmac/text-engine/view-core.rkt"
     "rackmac/text-engine/view-kinds.rkt"
     "rackmac/text-engine/view-rally.rkt"
+    "rackmac/ui/palette.rkt"
+    "rackmac/ui/projection-copy.rkt"
+    "rackmac/ui/recovery-dialog.rkt"
     "rackmac/ext/markdown/api.rkt"
     "rackmac/ext/markdown/lang-markdown-engine.rkt"
     "rackmac/ext/markdown/md-doc.rkt"
@@ -112,5 +127,5 @@
     (check-false (gui-chain (build-path root m)) m)))
 
 ;; The check itself finds a known chain, so an empty walk can't pass silently.
-(test-case "the walk finds racket/gui through theme.rkt"
-  (check-pred pair? (gui-chain (build-path root "rackmac/api.rkt"))))
+(test-case "the walk finds racket/gui through the racket/gui app"
+  (check-pred pair? (gui-chain (build-path root "rackmac/app.rkt"))))

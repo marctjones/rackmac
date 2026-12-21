@@ -5,7 +5,7 @@
 ;; closes the dialog so a regression fails instead of hanging.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/port syntax/macro-testing
+(require rackunit racket/class racket/gui/base racket/list racket/port syntax/macro-testing "picker-driver.rkt"
          "../rackmac/ui/controls/main.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/picker.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ui/palette.rkt"
@@ -218,49 +218,18 @@
 
 ;; ---- the real dialog: one dialog, one argument after another (§1, §5) --------------------------------
 
-(define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
-(define (key code) (new key-event% [key-code code]))
-(define (run-dialog thunk script)
-  (define done? #f)
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t)
-                              (send step stop)
-                              (script d)))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000 #t)
-  (dynamic-wind void thunk (lambda () (send step stop) (send watchdog stop))))
-;; Runs one script each time a dialog comes up showing a new field label: a stage outside the dialog
-;; hides it in between, too briefly for a timer to see, so the label is what tells the stages apart.
-(define (run-dialogs thunk scripts)
-  (define left scripts)
-  (define last-label (gensym))
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (send d is-shown?) (pair? left))
-                              (define label (send (car (send d get-children)) get-field-label))
-                              (unless (equal? label last-label)
-                                (set! last-label label)
-                                (define script (car left))
-                                (set! left (cdr left))
-                                (script d))))]))
-  ;; repeats, so a dialog that comes back is closed too if a regression stops the scripts
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000)
-  (dynamic-wind void thunk (lambda () (send step stop) (send watchdog stop))))
-;; The dialog holds one Rally surface (picker-surface%), which answers what it shows.
-(define (tf-of d) (car (send d get-children)))
-(define (type! d q) (send (tf-of d) type! q))
-(define (return! d) (send (tf-of d) on-char (key #\return)))
+;; The picker's session (picker-session%) answers what it shows and takes its keys (picker-driver.rkt).
+;; run-dialogs runs one script each time a picker comes up showing a new field label: a stage outside
+;; the picker closes it in between, so the label is what tells the stages apart.
+(define (dialog) (current-picker))
+(define (run-dialog thunk script) (run-picker thunk script))
+(define (run-dialogs thunk scripts) (run-picker-stages thunk scripts))
+(define (type! d q) (send d type! q))
+(define (return! d) (send d key! 'enter))
 
 (test-case "the palette asks both arguments in its own field, in one dialog"
   (define seen '())
-  (define (note! d) (set! seen (cons (list (send (tf-of d) get-field-label) (send (tf-of d) get-footer)) seen)))
+  (define (note! d) (set! seen (cons (list (send d get-field-label) (send d get-footer)) seen)))
   (run-dialog
    (lambda () (run-command 'command-palette))
    (lambda (d)
@@ -268,13 +237,13 @@
      (return! d)
      (note! d)                                         ; the matter
      (type! d "New Client")
-     (check-equal? (send (tf-of d) get-row (sub1 (send (tf-of d) get-row-count))) "New: “New Client”")
+     (check-equal? (send d get-row (sub1 (send d get-row-count))) "New: “New Client”")
      (return! d)
      (note! d)                                         ; the number
      (type! d "12")
      (return! d)                                       ; out of range: stays, says why
      (note! d)
-     (check-eq? (dialog) d "the same dialog")
+     (check-eq? (dialog) d "the same picker")
      (type! d "3")
      (return! d)))
   (check-equal? (ran!) '(("New Client" 3)))
@@ -289,11 +258,11 @@
        (run-dialog
         (lambda () (run-command 'args-file-matter))
         (lambda (d)
-          (check-equal? (send (tf-of d) get-field-label) "Matter:")
+          (check-equal? (send d get-field-label) "Matter:")
           (type! d "Acme")
           (return! d)
-          (check-equal? (send (tf-of d) get-field-label) "Copies:")
-          (send (tf-of d) on-char (key 'escape)))))))
+          (check-equal? (send d get-field-label) "Copies:")
+          (send d key! 'escape))))))
   (check-equal? (ran!) '())
   (check-equal? hooks '()))
 
@@ -303,8 +272,8 @@
    (lambda () (run-command 'command-palette))
    (lambda (d)
      (type! d "Zebra Quokka File")
-     (set! footer (send (tf-of d) get-footer))
-     (send (tf-of d) on-char (key 'escape))))
+     (set! footer (send d get-footer))
+     (send d key! 'escape)))
   (check-regexp-match #rx"Asks for: a matter, a whole number[.]" footer)
   (check-equal? (ran!) '()))
 
@@ -313,9 +282,9 @@
   (run-dialog
    (lambda () (run-command 'args-text))
    (lambda (d)
-     (check-equal? (send (tf-of d) get-field-label) "Words:")
+     (check-equal? (send d get-field-label) "Words:")
      (return! d)
-     (set! problem (send (tf-of d) get-footer))
+     (set! problem (send d get-footer))
      (type! d "hello there")
      (return! d)))
   (check-equal? problem "Type some text")
@@ -326,8 +295,8 @@
   (run-dialog
    (lambda () (run-command 'args-note))
    (lambda (d)
-     (set! label (send (tf-of d) get-field-label))
-     (send (tf-of d) on-char (key 'escape))))
+     (set! label (send d get-field-label))
+     (send d key! 'escape)))
   (check-equal? label "Note:")
   (check-equal? (ran!) '()))
 
@@ -340,8 +309,8 @@
     (run-dialog
      (lambda () (run-command 'args-note))
      (lambda (d)
-       (set! text (send (tf-of d) projection-text))
-       (send (tf-of d) on-char (key 'escape))))
+       (set! text (send d projection-text))
+       (send d key! 'escape)))
     text)
   (check-regexp-match #rx"Quokka Brief" (listed))
   (unload-extension! ext)
@@ -364,7 +333,7 @@
   (define r
     (run-dialogs (lambda () (pick-stages "Stages" (text-stage "First:") (stages "/tmp/a.txt")))
                  (list (lambda (d) (type! d "one") (return! d))
-                       (lambda (d) (check-equal? (send (tf-of d) get-field-label) "Last:") (type! d "three") (return! d)))))
+                       (lambda (d) (check-equal? (send d get-field-label) "Last:") (type! d "three") (return! d)))))
   (check-equal? r '("one" "/tmp/a.txt" "three"))
   (check-true outside-ran? "the dialog was hidden while the outside stage ran")
   (define cancelled

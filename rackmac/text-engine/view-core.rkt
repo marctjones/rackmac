@@ -39,7 +39,7 @@
 ;; so the view never names a command.
 (require racket/class racket/draw racket/list racket/file racket/string
          "layout.rkt" "mark-style.rkt" "view-kinds.rkt" "../../rally/gfx.rkt" "../ui/tokens.rkt"
-         (only-in "../../rally/host/window.rkt" call-soon call-after clipboard-text set-clipboard-text!)
+         (only-in "../host.rkt" call-soon call-after clipboard-text set-clipboard-text!)
          "caret-stops.rkt"
          (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
          (only-in "state-kind.rkt" state-kind)

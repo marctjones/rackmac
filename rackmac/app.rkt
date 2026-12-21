@@ -6,6 +6,7 @@
          "appearance.rkt"
          "recovery.rkt"
          "ui/settings-dialog.rkt"
+         "ui/panels-gui.rkt"             ; the right-hand slot and panel dialogs, on racket/gui
          ;; feature modules: one per line, so parallel work doesn't collide here
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined

@@ -14,7 +14,7 @@
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
 (require racket/class racket/draw (only-in racket/path path-only)
          "view-core.rkt" "layout.rkt" "ext-marks.rkt" "engine-extensions.rkt"
-         (only-in "../../rally/host/window.rkt" call-soon)
+         (only-in "../host.rkt" call-soon)
          (only-in "mark-style.rkt" mark-kind-of mark-kind-ranges mark-kind-set-effect)
          (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
          (only-in "state-kind.rkt" state-kind-field state-kind-effect current-state-kind)

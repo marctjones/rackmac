@@ -5,7 +5,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-end set-buffer-selection!))
-(require rackunit racket/class racket/gui/base
+(require rackunit "picker-driver.rkt" racket/class racket/gui/base
          "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/ext/text-tools/record-actions.rkt")
@@ -152,23 +152,8 @@
 
 ;; ---- the real Command Palette ----------------------------------------------------------
 
-(define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
-
-;; Polls until the modal dialog opened by `thunk` is up, runs `script` once; a watchdog
-;; closes it so a regression fails instead of hanging (as tests/palette-test.rkt does).
-(define (run-dialog thunk script)
-  (define done? #f)
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t)
-                              (send step stop)
-                              (script d)))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000 #t)
-  (begin0 (thunk) (send step stop) (send watchdog stop)))
+;; The picker is a Rally window, driven through picker-driver.rkt (as tests/palette-test.rkt does).
+(define (run-dialog thunk script) (run-picker thunk script))
 
 (test-case "a command run from the palette is recorded by itself, without the palette"
   (define b (doc "hello world"))
@@ -176,9 +161,8 @@
     (record (lambda ()
               (run-dialog
                (lambda () (run-command 'command-palette))
-               (lambda (d)
-                 (define surface (car (send d get-children)))   ; the picker's Rally surface
-                 (send surface type! "select all")
-                 (send surface on-char (new key-event% [key-code #\return])))))))
+               (lambda (picker)
+                 (send picker type! "select all")
+                 (send picker key! 'enter))))))
   (check-equal? steps '(select-all))
   (check-equal? (buffer-selection-end b) (buffer-length b) "the palette did run it"))

@@ -61,6 +61,8 @@
     "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
     "basic-document.rkt"                  ; the document provider base every kind builds on
     "gui-host.rkt"                        ; what the app on racket/gui takes from the window system
+    "host.rkt"                            ; Rally's host services for the core: clipboard, timers, the OS's dialogs
+    "rally-host.rkt"                      ; what the app on Rally takes from Rally's host (the text view, appearance)
     "buffer-api.rkt"                      ; the tab/document seam the API and extensions use
     "buffer-caret.rkt"                    ; the seam's low part: text and caret of any tab
     "buffer.rkt"                          ; a tab: name, file, Language, document
@@ -104,7 +106,7 @@
     "note-source.rkt"                     ; where the notes a command can ask for come from
     "owner.rkt"                           ; extension bookkeeping: what each one registered, for unload
     "panel.rkt"                           ; panel descriptions
-    "panels.rkt"                          ; the window's right-hand slot
+    "panels.rkt"                          ; which panels are shown (no GUI)
     "paste-dispatch.rkt"                  ; paste converters for rich clipboard contents
     "pasteboard.rkt"                      ; reads the system clipboard's rich kinds
     "patch.rkt"                           ; the one patch library
@@ -169,7 +171,9 @@
     "ui/layout.rkt"                       ; layout metrics
     "ui/palette.rkt"                      ; the command palette and cheat sheet
     "ui/panel-view.rkt"                   ; draws panel descriptions
+    "ui/panels-gui.rkt"                   ; the window's right-hand slot and panel dialogs, on racket/gui
     "ui/projection-copy.rkt"              ; Copy from a list that is not a document
+    "ui/recovery-dialog.rkt"              ; Recover Documents, on Rally
     "ui/settings-dialog.rkt"              ; the Settings dialog
     "ui/settings-rally.rkt"               ; the Settings dialog, on Rally (rally#10, rally#20)
     "ui/status-bar.rkt"                   ; the status bar
