@@ -29,7 +29,7 @@
     ("find" "find-highlight.rkt" "text-engine/find-marks.rkt" "ui/find-bar.rkt")
     ("spelling" "spell-checker.rkt" "spell-engine.rkt" "spell-mac.rkt" "spell.rkt" "text-engine/spell-marks.rkt"
                 "text-engine/spell-worker.rkt")
-    ("tables" "lang-table.rkt" "paste-table.rkt" "table-codec.rkt" "table-document.rkt" "table-view.rkt"
+    ("tables" "lang-table.rkt" "paste-table.rkt" "table-codec.rkt" "table-document.rkt" "table-grid.rkt"
               "table/csv-structure.rkt" "table/delimited.rkt")
     ("docling" "docling-document.rkt" "docling-edit.rkt" "docling-kinds.rkt" "docling-kv.rkt" "docling-open.rkt"
                "docling-page.rkt" "docling-picture.rkt" "docling-source-page.rkt" "docling-table.rkt"

@@ -16,7 +16,10 @@
          (only-in "../../rally/geom.rkt" rect rect-w rect-h size)
          "../../rally/input.rkt")
 (provide text-view-rally%
-         (contract-out [text-view-element (->* ((is-a?/c text-view-rally%)) (#:grow (>=/c 0)) any/c)]))
+         (contract-out [text-view-element (->* ((is-a?/c text-view-rally%)) (#:grow (>=/c 0)) any/c)]
+                       ;; a Rally key as the racket/gui-style key event input.rkt's dispatch-key-event reads,
+                       ;; for any Rally element that hands its unused keys to a tab's keymaps (the table grid)
+                       [rally-key->key-like (-> key-event? object?)]))
 
 ;; ---- racket/gui-style events, read by the view with send ----------------------------------------
 
@@ -69,6 +72,9 @@
     [(enter) #\return] [(tab) #\tab] [(space) #\space] [(backspace) #\backspace]
     [(page-up) 'prior] [(page-down) 'next]
     [else k]))
+
+(define (rally-key->key-like e)
+  (new key-like% [code (gui-key-code (key-event-key e))] [mods (event-mods e)]))
 
 ;; ---- the host the core view runs over -----------------------------------------------------------
 
