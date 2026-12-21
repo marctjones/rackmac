@@ -82,7 +82,8 @@
       [else
        ;; Each feature's own working check is its smoke-registry check (Matters', Tags', ...; hardening item 11)
        (define counts (string-join (for/list ([n names]) (format "~a (~a registered)" n (registered (builtin n)))) ", "))
-       (for ([n (in-list names)])   ; TEMPORARY trace for the Windows segfault bisect
+       (for ([n (in-list names)]   ; TEMPORARY trace for the Windows segfault bisect
+             #:when (let ([only (getenv "RACKMAC_SMOKE_ONLY_RELOAD")]) (or (not only) (equal? only n))))
          (eprintf "smoke-trace: reloading ~a\n" n) (flush-output (current-error-port))
          (reload-extension! n)
          (eprintf "smoke-trace: reloaded ~a\n" n) (flush-output (current-error-port)))
