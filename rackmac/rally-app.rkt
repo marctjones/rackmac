@@ -24,6 +24,7 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-lib.rkt" editor-state-text text->string)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
+         (only-in "builtin-extensions.rkt" builtin-compile-deps)
          (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions builtin-extension-names))
 (provide (contract-out
           [open-rally-app (->* (path-string?) (#:width real? #:height real?) any)]
@@ -35,6 +36,8 @@
 
 ;; What the app runs, through the loader like the app on racket/gui: the editing commands and Markdown.
 (define app-extensions '("base" "markdown"))
+;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
+(builtin-compile-deps "base" "markdown")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
@@ -107,7 +110,7 @@
 (define (write-dump!)
   (define p (getenv "RACKMAC_CHECK_DUMP"))
   (when (and p (not (string=? p "")))
-    (call-with-output-file p #:exists 'truncate (lambda (out) (write-string (rally-app-dump) out)))))
+    (call-with-output-file p #:exists 'truncate (lambda (out) (void (write-string (rally-app-dump) out))))))
 
 ;; ---- the window -------------------------------------------------------------------------------------
 
@@ -128,7 +131,7 @@
   (define status (signal (status-of b)))
   (define tree (column editor
                        ;; the status line, inset from the window's edge and rounded corners
-                       (row #:padding 6 (text status))))
+                       (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
                            #:follow-appearance (lambda (mode) (set-theme! mode) (send view appearance-changed!)
