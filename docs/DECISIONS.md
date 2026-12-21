@@ -194,6 +194,21 @@ operating systems' download tags are too unreliable to decide trust by.
 **Where.** Decision card in the thread "Write the trust and security specification", answered "Running it is the
 approval", 15:46 UTC. Specified in [TRUST.md](TRUST.md) §8.
 
+## 12. Edit as Text applies explicitly (2026-12-21)
+
+**Decision.** When a value is edited through its text presentation (Edit as Text: a file list, the settings, a task
+list), nothing changes until the person runs Apply or Save in that tab. The edit then becomes one undoable
+transaction. See [PRESENTATIONS.md](PRESENTATIONS.md) §7.5.
+
+**Reason.** Applying can rename files and rewrite settings; doing it on a pause in typing would act on half-finished
+text and fill the undo history with partial steps.
+
+**Rejected.** Applying after each pause in typing when the text reads cleanly. It may return later per kind, as a
+new decision.
+
+**Where.** Decision card in the project thread "Write the presentations specification", answered "Apply
+explicitly", 15:49 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
