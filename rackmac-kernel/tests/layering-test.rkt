@@ -4,7 +4,7 @@
 (require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
 
 (define-runtime-path package-dir "..")
-(define-runtime-path text-dir "../../rackmac-text")
+(define-runtime-path text-dir "../../rally/rally-text")
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order

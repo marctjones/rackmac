@@ -155,17 +155,17 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rally ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Markdown library tests
         run: raco test rackmac-markdown
       - name: Lens-law helper tests
         run: raco test rackmac-lens
-      # rackmac-text is the text engine's model (docs/TEXT-ENGINE-DESIGN.md §8, Phase 1); its
+      # rally-text is the text engine's model (docs/TEXT-ENGINE-DESIGN.md §8, Phase 1); its
       # benchmarks (bench/) need racket/gui and are run by hand, never here.
       - name: Text engine model, compile
-        run: raco make -v rackmac-text/*.rkt rackmac-text/tests/*.rkt
+        run: raco make -v rally/rally-text/*.rkt rally/rally-text/tests/*.rkt
       - name: Text engine model tests
-        run: raco test rackmac-text
+        run: raco test rally/rally-text/tests
       # the new core (docs/KERNEL.md): its tests build no window. The keystroke gate (bench/keystroke.rkt --gate) is
       # for the reference Mac's quick check, not for a shared runner
       - name: Kernel tests
@@ -202,7 +202,7 @@ jobs:
         env:
           RACKMAC_NO_FRONT: '1'
         run: |
-          raco pkg install --scope user --auto --copy --batch ./rackmac-flow ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac
+          raco pkg install --scope user --auto --copy --batch ./rackmac-flow ./rackmac-markdown ./rackmac-docx ./rally ./rackmac
           racket -e '(require rackmac-markdown)'
           racket -l rackmac/api
           racket -e "(unless (module-declared? '(submod rackmac/app main) #t) (exit 1))"
@@ -268,15 +268,15 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rally ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-kernel/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rally/rally-text/*.rkt rackmac-kernel/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
             rackmac-slides/*.rkt rackmac-mdslides/*.rkt
       - name: Library tests
         run: |
-          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-kernel rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
+          raco test rackmac-markdown rackmac-lens rally/rally-text/tests rackmac-kernel rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
@@ -337,16 +337,16 @@ jobs:
           # shellcheck disable=SC2086  # the globs are meant to expand
           # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
           racket -l- raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-kernel/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rally/rally-text/*.rkt rackmac-kernel/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
             rackmac-slides/*.rkt rackmac-mdslides/*.rkt
       # rackcheck is test-only; the format libraries are linked as the packages they are, because their Scribble docs
       # name them by collection (for-label); every dependency they name is linked here or in the distribution
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rally ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Library tests
-        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-kernel rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
+        run: raco test rackmac-markdown rackmac-lens rally/rally-text/tests rackmac-kernel rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
@@ -404,7 +404,7 @@ jobs:
       - name: Compile both
         run: |
           for t in . "$RUNNER_TEMP/base"; do
-            (cd "$t" && raco make $COMPILE_GLOBS rackmac-text/*.rkt rackmac-markdown/*.rkt)
+            (cd "$t" && raco make $COMPILE_GLOBS rally/rally-text/*.rkt rackmac-markdown/*.rkt)
           done
       - name: Plain and formatted keystrokes, base (A) against this commit (B)
         run: |

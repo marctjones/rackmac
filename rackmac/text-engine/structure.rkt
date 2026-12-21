@@ -9,7 +9,7 @@
 ;;
 ;;   (make-structure-provider name #:parse parse #:update update #:root root #:kind kind #:range range
 ;;                            #:children children [#:outline outline] [#:make-memo make-memo])
-;;     parse     (memo text) -> tree                    the initial parse; text is a rackmac-text text
+;;     parse     (memo text) -> tree                    the initial parse; text is a rally-text text
 ;;     update    (memo old-tree old-text new-text changes) -> (values tree structure-report)
 ;;               changes: the transaction's change set (old-text -> new-text), several ranges possible.
 ;;               old-tree is whatever tree the field held for old-text: an older state's (an undo

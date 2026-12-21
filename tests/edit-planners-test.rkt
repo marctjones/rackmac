@@ -8,7 +8,7 @@
          (only-in "../rackmac/text-engine/state-kind.rkt" state-kind)
          (only-in "../rackmac/text-engine/document.rkt" make-engine-state)
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
-         (only-in "../rackmac-text/state.rkt" make-editor-state))
+         (only-in "../rally/rally-text/state.rkt" make-editor-state))
 
 (define s (make-editor-state "hello world"))
 

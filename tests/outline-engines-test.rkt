@@ -30,7 +30,7 @@
          (prefix-in v: (only-in "../rackmac/text-engine/view-core.rkt" make-shared-doc doc-dispatch! shared-doc-state))
          (prefix-in st: (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction))
          (prefix-in eng: (only-in "../rackmac/text-engine/document.rkt" make-engine-state))
-         (prefix-in tl: "../rackmac-text/main.rkt"))
+         (prefix-in tl: "../rally/rally-text/main.rkt"))
 
 (void (test-sidebar))                      ; the Library's sidebar, never shown in a window
 (define dir (make-temporary-file "outline-engines-~a" 'directory))

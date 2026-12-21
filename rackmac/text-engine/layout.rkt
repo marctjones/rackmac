@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Phase 2 spike's layout (docs/TEXT-ENGINE-DESIGN.md §5, §6, §8): the visual rows of a
-;; rackmac-text document, wrapped at a width or not, with `replace` decorations (folds) shown as a
+;; rally-text document, wrapped at a width or not, with `replace` decorations (folds) shown as a
 ;; placeholder the caret steps over. Pure: no canvas, no racket/gui. Text is measured through the
 ;; drawing layer (rackmac/ui/gfx.rkt), so the same rows are drawn by any backend.
 ;;
@@ -36,7 +36,7 @@
          row-index-drop!
          line-layout-at row-indent)
 
-;; ---- folds as rackmac-text decorations --------------------------------------------------------
+;; ---- folds as rally-text decorations --------------------------------------------------------
 
 ;; A state field holding the folds as a decoration set of `replace` decorations, mapped through
 ;; every change (a fold survives an edit inside it; one whose text is all deleted is dropped).
@@ -131,7 +131,7 @@
   (values (list->vector (reverse units)) specs))
 
 ;; Every provider's `mark` decorations whose spec is a text-style, flattened into runs: disjoint (ent from to
-;; style) in a rangeset (rackmac-text/rangeset.rkt), where marks overlap their styles merged (text-style-merge,
+;; style) in a rangeset (rally/rally-text/rangeset.rkt), where marks overlap their styles merged (text-style-merge,
 ;; outer first: the one that starts first, the longer when two start together). A rangeset, not a vector, so
 ;; text-style-runs-update maps them through an edit in O((k + 1) log n), not a copy of every run (#698).
 (define (state-text-styles s)
@@ -300,7 +300,7 @@
 
 ;; ---- the layout's inputs ----------------------------------------------------------------------
 
-;; text: a rackmac-text text. folds: a sorted vector of (cons from to). font: a font%. wrap: the
+;; text: a rally-text text. folds: a sorted vector of (cons from to). font: a font%. wrap: the
 ;; wrap width in px, or #f for no wrap. visible: with no wrap, how far right a row is measured
 ;; (past it, the row's text is not drawn and not measured). widths: the per-character cache.
 ;; line-h: a row's height, the text's height and its leading; text-dy: where the text sits in it.

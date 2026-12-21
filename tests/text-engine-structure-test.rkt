@@ -15,7 +15,7 @@
          "../rackmac/ext/find/find-marks.rkt"
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/mode.rkt"
-         "../rackmac-text/main.rkt"
+         "../rally/rally-text/main.rkt"
          (prefix-in md: "../rackmac-markdown/main.rkt")
          (only-in "../rackmac-markdown/tests/reparse-check.rkt" snippets check-report-sound!)
          (only-in "../rackmac-markdown/tests/notes-gen.rkt" generate-notes))

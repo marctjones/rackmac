@@ -7,7 +7,7 @@
          "../rackmac/text-engine/structure.rkt"
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          (only-in "../rackmac/ext/tables/csv-structure.rkt" csv-structure-provider)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 ;; the walk structure-at made before bisection, from the public queries
 (define (linear-structure-at st pos)

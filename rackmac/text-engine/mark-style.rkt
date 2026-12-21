@@ -63,7 +63,7 @@
 (define mark-kinds (make-hasheq))   ; name -> mark-kind
 
 ;; A #:set-effect's effect type holds text positions (the kind's ranges), so it must declare #:map
-;; (rackmac-text/state.rkt), or an edit group's end carries stale ranges (document.rkt's end-group-now!).
+;; (rally/rally-text/state.rkt), or an edit group's end carries stale ranges (document.rkt's end-group-now!).
 ;; The one known exception is 'match (find-marks.rkt's find-marks-effect), tracked by #590.
 (define (register-mark-kind! name #:style style #:current? [current? #f] #:print? [print? #t]
                              #:ranges [ranges #f] #:set-effect [set-effect #f])

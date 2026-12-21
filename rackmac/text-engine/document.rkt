@@ -1,6 +1,6 @@
 #lang racket/base
 ;; A plain-text document in the new engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; PLATFORM-DESIGN
-;; §10.3): document<%> and document-view<%> over a rackmac-text editor-state, shown in the engine's
+;; §10.3): document<%> and document-view<%> over a rally-text editor-state, shown in the engine's
 ;; own view (view.rkt). The state is the one source of truth: the tab (a buffer%) holds no copy of
 ;; the text, only its path, Language, encoding, line endings and read-only reason.
 ;; What reads a tab's text reads it here, through text-model<%> (document.rkt) and buffer-caret.rkt.
@@ -281,7 +281,7 @@
     (define (code?) (eq? kind 'code))
     ;; The tab changed Language to one whose documents are of another kind (Plain Text, Markdown, code:
     ;; lang-plain-text.rkt's kind hook). The document stays: its state is reconfigured to the new kind's
-    ;; extensions (rackmac-text's state-reconfigure), which keeps every field both kinds have (the undo
+    ;; extensions (rally-text's state-reconfigure), which keeps every field both kinds have (the undo
     ;; history, the folds, Find's matches, the misspellings, extensions' decorations, the structure) and
     ;; the text and selection, and starts the new kind's own (Markdown's styles, code's colors). Not an
     ;; edit: no text changes, so no undo step, nothing modified, no 'text-changed, and the history
@@ -480,7 +480,7 @@
     ;; (the guard, a filter: Docling's page guard, an extension's), nothing changed, so they are told
     ;; each edit's inverse, newest first, and the markers and anchors go back (#558). Positions are
     ;; mapped through each change in turn, not through the composition, which merges ranges that
-    ;; touch (rackmac-text/changes.rkt). If a filter rewrote it, they are told the edits' inverses,
+    ;; touch (rally/rally-text/changes.rkt). If a filter rewrote it, they are told the edits' inverses,
     ;; then the change set that was committed. A position that was inside text an edit of the group
     ;; removed went to that text's edge and stays there: no change set can put it back.
     (define (end-group-now!)

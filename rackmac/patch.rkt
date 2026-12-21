@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The one patch library (DESIGN.md §1, Shared foundations item 5; #916, old text-first surfaces design
 ;; §2.4). A patch is a list of `edit`s, each replacing [start, end) of the OLD text by its text,
-;; sorted and non-overlapping. They come from rackmac-text (edits.rkt), which knows no format; this
+;; sorted and non-overlapping. They come from rally-text (edits.rkt), which knows no format; this
 ;; module is where the rest of the app gets them, so a text-first grammar (settings, annotations)
 ;; asks for patches here and never for a format's library.
 ;;
@@ -11,7 +11,7 @@
 ;;   map-position     where a position of the old text lands in the new one
 ;;   apply-edits!     a patch applied to a document as one undo step
 (require racket/class
-         (only-in "../rackmac-text/edits.rkt" edit edit? edit-start edit-end edit-text
+         (only-in "../rally/rally-text/edits.rkt" edit edit? edit-start edit-end edit-text
                   apply-edits map-position normalize-edits))
 (provide edit edit? edit-start edit-end edit-text apply-edits map-position normalize-edits apply-edits!
          set-patch-refused-message!)

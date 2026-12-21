@@ -241,7 +241,7 @@
   (and (string? n) (regexp-match? #rx"^rackmac/" n) (not (door-module? n))
        (not (eq? (layer-of n) 'ext))))
 
-;; A use of one of the libraries (rackmac-text/, -markdown/, -docx/, -lens/) by its own path. These are
+;; A use of one of the libraries (rackmac-markdown/, -docx/, -lens/) by its own path. These are
 ;; not "private core" by eval.rkt's rule, which refuses only rackmac/: an extension may require them today,
 ;; yet they are not on the API either. They are listed apart and counted in no headline number.
 (define (direct-library? u)

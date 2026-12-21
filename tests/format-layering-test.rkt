@@ -17,15 +17,14 @@
 ;; (package allowed-packages exceptions). exceptions: (file package issue): one module of the package that
 ;; may require one more package until the issue moves it out.
 (define packages
-  '(("rackmac-text"     ("base") ())
-    ("rackmac-flow"     ("base") ())
+  '(("rackmac-flow"     ("base") ())
     ("rackmac-slides"   ("base" "rackmac-flow") ())
     ("rackmac-lens"     ("base") ())
     ;; the new core (docs/KERNEL.md §1); rackmac-kernel/tests/layering-test.rkt holds the order of its modules
-    ("rackmac-kernel"   ("base" "rackmac-text") ())
+    ("rackmac-kernel"   ("base" "rally-text") ())
     ("rackmac-docx"     ("base") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
-    ("rackmac-markdown" ("base" "rackmac-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
+    ("rackmac-markdown" ("base" "rally-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
     ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))
 
 ;; Never, whatever the row says.
@@ -48,8 +47,11 @@
        [(for/or ([d (in-list collects-dirs)]) (string-prefix? (path->string (simple-form-path file)) (path->string d))) "base"]
        [else (format "an unknown package (~a)" file)])]))
 
-;; The package a checkout file belongs to: its top directory.
-(define (checkout-package rel) (car (string-split rel "/")))
+;; The package a checkout file belongs to: its top directory, but rally/rally-text/, the text model, is told apart
+;; from the rest of Rally: a library may use it and no more of Rally.
+(define (checkout-package rel)
+  (define parts (string-split rel "/"))
+  (if (string-prefix? rel "rally/rally-text/") (cadr parts) (car parts)))
 
 ;; Why one require of the module `rel` (in package `pkg`) breaks the row, or #f.
 (define (require-problem pkg allowed exceptions rel r)
@@ -84,7 +86,8 @@
     (define info (get-info/full (build-path repo-root pkg)))
     (define deps (for/list ([d (in-list ((or info (lambda _ '())) 'deps (lambda () '())))])
                    (if (pair? d) (car d) d)))
-    (define extra (for/list ([e (in-list exceptions)]) (second e)))
+    ;; rally-text ships inside the rally package until Rally's repository splits (rally #1)
+    (define extra (append (if (member "rally-text" allowed) '("rally") '()) (map second exceptions)))
     (check-equal? (filter (lambda (d) (not (or (member d allowed) (member d extra)))) deps) '()
                   (format "~a declares a dependency its row does not allow" pkg))))
 

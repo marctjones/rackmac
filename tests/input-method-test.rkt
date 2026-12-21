@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/draw
          "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define (pixels bm)
   (define w (send bm get-width)) (define h (send bm get-height))

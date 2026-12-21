@@ -17,7 +17,7 @@
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown's engine parts (document.rkt loads none)
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define-runtime-path pin-file "data/row-geometry-pin.rktd")
 

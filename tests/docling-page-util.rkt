@@ -12,7 +12,7 @@
 ;;                          get-weight, get-style, get-size, get-underlined, get-foreground
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require racket/class racket/draw "../rackmac/ext/docling/docling-edit.rkt"
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rackmac-text/main.rkt"
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rally/rally-text/main.rkt"
          (only-in "../rackmac/ext/docling/docling-document.rkt" page-clean-text)
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles text-style-runs->vector)
          (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)

@@ -13,7 +13,7 @@
          "../rackmac/ext/markdown/md-engine-styles.rkt"
          (only-in "../rackmac/text-engine/view-core.rkt" make-shared-doc shared-doc-state)
          (only-in "../rackmac/document-view.rkt" buffer-document)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define dir (make-temporary-file "rackmac-doc-style~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))

@@ -26,7 +26,7 @@
          (only-in "../rackmac/ext/code-languages/colorers.rkt" old-spans)
          racket/runtime-path
          (only-in "../rackmac/ext/code-languages/worker.rkt" make-code-job run-code-job)
-         (only-in "../rackmac-text/main.rkt" make-editor-state apply-transaction make-transaction
+         (only-in "../rally/rally-text/main.rkt" make-editor-state apply-transaction make-transaction
                   editor-state-text))
 
 ;; `rackmac/api` must be this very module, as it is for an extension Rackmac loads (tests/init-test.rkt)

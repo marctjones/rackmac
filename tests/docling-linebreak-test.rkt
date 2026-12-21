@@ -5,7 +5,7 @@
 ;; and the breaks can be added (Shift-Enter; Enter in a code block), deleted, split and joined across.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rackmac/ext/docling/docling-page.rkt" dl-break?) (only-in "../rackmac-text/main.rkt" decoration-spec)
+(require (only-in "../rackmac/ext/docling/docling-page.rkt" dl-break?) (only-in "../rally/rally-text/main.rkt" decoration-spec)
          rackunit racket/file racket/class racket/list racket/string
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt" "../rackmac/ext/markdown/md-format.rkt"

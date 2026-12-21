@@ -61,8 +61,8 @@ rackmac-kernel/
 
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
 `racket/treelist`, `racket/set`, `syntax/parse` (for its macros), `rackcheck` in tests, and the text package
-([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, today `rackmac-text`, moving to Rally's
-repository under a neutral name). **It never requires** Rally, `racket/gui`, `racket/draw`, `racket/class`,
+([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, `rally-text` in Rally's
+repository). **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The

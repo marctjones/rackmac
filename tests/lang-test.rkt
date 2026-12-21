@@ -215,7 +215,7 @@
     (check-equal? (cn "rackmac/lang/reader") "lang/reader.rkt")
     (check-equal? (cn "rackmac/ext/tags") "ext/tags.rkt")
     (check-equal? (cn "rackmac/text-engine/document") "text-engine/document.rkt")
-    (check-false (cn "rackmac-text/main") "another package is not the core")
+    (check-false (cn "rally/rally-text/main") "another package is not the core")
     (check-false (cn "racket/list"))
     (check-equal? (core-name (list (string->symbol (string-append prefix "api:")) 'reader)) "api.rkt"
                   "a submodule has its module's name")

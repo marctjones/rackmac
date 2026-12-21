@@ -21,7 +21,7 @@
          (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-view)
          "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
-         (only-in "../rackmac-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))
+         (only-in "../rally/rally-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))
 
 (define home (make-temporary-file "rackmac-mdview~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; settings and recents go here, not to the real ones

@@ -20,7 +20,7 @@
          "../rackmac/lang-plain-text.rkt" "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "te-print-~a" 'directory))

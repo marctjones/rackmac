@@ -4,7 +4,7 @@
 ;;  2. An extension builds a decoration set and a state field from the module's names alone, loaded through eval.rkt,
 ;;     and the APP's state passes the extension's predicates (one instance).
 ;;  3. The contracts at the door refuse wrong arguments; the layer table calls it public; no clash with rackmac/api.
-;;  4. `rackmac-text/` is refused from an extension, naming the door.
+;;  4. `rally/rally-text/` is refused from an extension, naming the door.
 ;;  5. (part 2) the view a state is shown in: tests/text-api-view-test.rkt (split at Markdown's move: it requires
 ;;     Markdown's modules, and this file loads the built-ins through the loader; rule 6).
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
@@ -164,14 +164,14 @@
        (expand `(module clash-check racket/base
                   (require racket/list racket/string racket/class (file ,api) (file ,(path->string api-file)))))))))
 
-;; ---- 4. rackmac-text/ is internal (rule 1's tiers, A6); its door is rackmac/text-api ---------------------------------------------------------------------------------------
-(define library-main (path->string (build-path root "rackmac-text" "main.rkt")))
-(define library-rope (path->string (build-path root "rackmac-text" "rope.rkt")))
+;; ---- 4. rally/rally-text/ is internal (rule 1's tiers, A6); its door is rackmac/text-api ---------------------------------------------------------------------------------------
+(define library-main (path->string (build-path root "rally" "rally-text" "main.rkt")))
+(define library-rope (path->string (build-path root "rally" "rally-text" "rope.rkt")))
 (define private-lib (path->string (build-path root "rackmac" "text-lib.rkt")))
 
-(test-case "rackmac-text/ and its shim are refused to a person's extension, naming them (rule 1's tiers, A6)"
+(test-case "rally/rally-text/ and its shim are refused to a person's extension, naming them (rule 1's tiers, A6)"
   (for ([lib (list library-main library-rope private-lib)]
-        [shown (list "rackmac-text" "rackmac-text" "rackmac/text-lib")])
+        [shown (list "rally" "rally" "rackmac/text-lib")])
     (clean!)
     (write-init! "#lang rackmac\n(require (file \"" lib "\"))\n(define-command (tapi-lib) (void))\n")
     (check-regexp-match (regexp (string-append "third-party extension may not require " (regexp-quote shown)))
@@ -187,7 +187,7 @@
   (parameterize ([embedded-prefix "#%embedded:rackmac/"])
     (define (sym s) (string->symbol (string-append "#%embedded:" s ":")))
     (check-equal? (core-name (sym "rackmac/text-api")) "text-api.rkt")
-    (check-equal? (library-of (sym "rackmac-text/rope")) "rackmac-text")
+    (check-equal? (library-of (sym "rally/rally-text/rope")) "rally")
     (check-false (library-of (sym "rackmac/text-api")))))
 
 (test-case "one module requires rackmac/api, rackmac/ext/markdown/api and rackmac/text-api: no name is in two of them"

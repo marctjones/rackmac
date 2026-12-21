@@ -204,13 +204,13 @@
 (test-case "rule 1's tiers (A6): a person's extension is refused an internal module, and the refusal names it"
   (clean!)
   (write! "ext/reach.rkt" "#lang racket/base\n(require rackmac/pasteboard)\n(provide r)\n(define r current-pasteboard-reader)\n")
-  (write! "ext/lib-reach.rkt" "#lang racket/base\n(require rackmac-text)\n")
+  (write! "ext/lib-reach.rkt" "#lang racket/base\n(require rally/rally-text/main)\n")
   (load-init!)
   (check-false (member "reach" (map extension-name (loaded-extensions))) "not loaded")
   (check-false (member "lib-reach" (map extension-name (loaded-extensions))) "a sibling library is internal too")
   (define activity (buffer-text (messages-buffer)))
   (check-regexp-match #rx"reach failed: require: a third-party extension may not require rackmac/pasteboard" activity)
-  (check-regexp-match #rx"lib-reach failed: require: a third-party extension may not require rackmac-text" activity)
+  (check-regexp-match #rx"lib-reach failed: require: a third-party extension may not require rally" activity)
   (clean!) (load-init!))
 
 (test-case "#843: the person's own extension may require rackmac/editor only with the setting on; an installed one never"

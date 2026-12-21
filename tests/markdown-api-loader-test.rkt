@@ -120,7 +120,7 @@
     (check-equal? (library-of (sym "rackmac-markdown/ast")) "rackmac-markdown")
     (check-false (library-of (sym "rackmac/ext/markdown/api")) "the door is not a library")
     (check-false (library-of (sym "rackmac/editor")))
-    (check-equal? (library-of (sym "rackmac-text/main")) "rackmac-text" "TEXT-API's library is refused the same way")
+    (check-equal? (library-of (sym "rally/rally-text/main")) "rally" "TEXT-API's library is refused the same way")
     (check-false (core-name (sym "rackmac-markdown/main")) "the library is not core: its own rule applies")
     (clean!)
     (write-init! "#lang racket/base\n(require (quote |#%embedded:rackmac-markdown/main:|))\n(define-command (mda-embedded) (void))\n")

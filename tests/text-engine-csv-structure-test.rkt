@@ -20,7 +20,7 @@
          "../rackmac/ext/tables/delimited.rkt"
          "../rackmac/table/model.rkt"
          (only-in "../rackmac/fileio.rkt" decode-text)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define-runtime-path tabular-dir "data/tabular")
 

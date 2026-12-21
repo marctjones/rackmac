@@ -2,7 +2,7 @@
 ;; Rackmac's kernel (docs/KERNEL.md, DECISIONS.md entry 15): the seven concepts of docs/ARCHITECTURE.md as code, with no GUI. It requires
 ;; the text package and racket/base's libraries only; tests/layering-test.rkt holds that for every module.
 (define collection "rackmac-kernel")
-(define deps '("base" "rackmac-text"))
+(define deps '("base" "rally"))
 ;; rackcheck-lib: property tests only (owner approved rackcheck for tests, 2026-12-21).
 (define build-deps '("rackunit-lib" "rackcheck-lib" "rackmac-lens" "scribble-lib" "at-exp-lib" "racket-doc"))
 (define scribblings '(("scribblings/rackmac-kernel.scrbl" (multi-page))))

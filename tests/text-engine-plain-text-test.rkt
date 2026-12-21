@@ -22,7 +22,7 @@
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          (only-in "../rackmac/document-kind.rkt" active-kind text-document?)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define f (open-test-window!))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))

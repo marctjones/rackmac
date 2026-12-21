@@ -12,7 +12,7 @@
          "../rackmac/ext/spelling/spell-marks.rkt" "../rackmac/text-engine/ext-marks.rkt"
          "../rackmac/text-engine/structure.rkt"     ; S2 (#555): the structure field, priority 100
          (only-in "../rackmac/text-engine/ext-transactions.rkt" ext-transactions-extension)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (test-case "the registered plain-text extensions, in the order make-engine-state used to list them"
   (check-equal? (engine-extension-names 'plain-text)

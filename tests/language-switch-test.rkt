@@ -17,7 +17,7 @@
          (only-in "../rackmac/theme.rkt" prose-face mono-face)
          (only-in "../rackmac/ext/code-languages/colors.rkt" state-has-code-colors? state-code-in-flight)
          (only-in "../rackmac/text-engine/layout.rkt" state-folds lay-font lay-styles)
-         (only-in "../rackmac-text/main.rkt" state-decorations editor-state-selection selection-main
+         (only-in "../rally/rally-text/main.rkt" state-decorations editor-state-selection selection-main
                   sel-range-from sel-range-to)
          "../rackmac/text-engine/document.rkt")
 

@@ -6,7 +6,7 @@
 ;; the field's own parts (rope -> string, the provider's update) timed alone.
 ;;   racket tools/structure-bench.rkt [N]
 (require racket/list racket/file racket/runtime-path
-         "../rackmac-text/main.rkt"
+         "../rally/rally-text/main.rkt"
          "../rackmac/text-engine/engine-extensions.rkt"
          "../rackmac/text-engine/structure.rkt"
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)

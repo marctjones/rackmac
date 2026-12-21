@@ -29,7 +29,7 @@
          (only-in "../rally/element.rkt" element?)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt" "../rackmac/text-engine/ext-marks.rkt"
-         (only-in "../rackmac-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
+         (only-in "../rally/rally-text/main.rkt" make-transaction apply-transaction make-editor-state state-decorations-in decoration-spec)
          (only-in "../rackmac/headings.rkt" buffer-headings doc-heading-level doc-heading-start doc-heading-end doc-heading-text)
          "ui-harness.rkt")
 
