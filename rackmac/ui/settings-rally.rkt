@@ -57,19 +57,21 @@
        (define vals (map car pairs))
        (chooser (map cdr pairs) #:selection (or (index-of vals (setting-ref name)) 0) #:enabled? enabled?
                 #:name label #:key name
-                #:on-change (lambda (el i) (setting-set! name (list-ref vals i))))]
+                #:on-change (lambda (i) (setting-set! name (list-ref vals i))))]
       [(eq? (setting-contract s) boolean?)
        (checkbox label #:checked? (and (setting-ref name) #t) #:enabled? enabled? #:key name
-                 #:on-change (lambda (el on?) (setting-set! name on?)))]
+                 #:on-change (lambda (on?) (setting-set! name on?)))]
       [else
        (define text (obs (format-value (setting-ref name))))
+       ;; one-way binding: the field shows `text`, so typing is stored there as it happens
        (text-input text #:enabled? enabled? #:name label #:key name #:grow 1
-                   #:on-enter (lambda (el raw) (commit-text! s text raw)))]))
+                   #:on-change (lambda (raw) (:= text raw))
+                   #:on-enter (lambda (raw) (commit-text! s text raw)))]))
   (if code-site
       (stack #:orientation 'horizontal #:gap 8 #:align 'center
              control
              (label (format "Set by ~a" (site-label code-site)) #:style-class 'secondary)
-             (button "Show" #:on-click (lambda (el e) (show-definition! code-site))))
+             (button "Show" #:on-click (lambda (e) (show-definition! code-site))))
       control))
 
 ;; The whole dialog's content. close: what Close and Escape do; edit-as-code: the other button.
@@ -93,15 +95,15 @@
              (apply grid #:columns (list auto (fr 1)) #:rows (for/list ([_ rows]) auto)
                     #:column-gap 12 #:row-gap 4 (filter values cells)))))
   (stack #:padding 16 #:gap 12
-         #:on-key (lambda (el e)
+         #:on-key (lambda (e)
                     (case (and (eq? (ev-type e) 'key-down) (ev-key e))
                       [(enter escape) (close) #t]
                       [else #f]))
          (scroll-view #:grow 1 (apply stack #:gap 16 #:padding 4 sections))
          (stack #:orientation 'horizontal #:gap 8 #:align 'center
                 (stack #:grow 1)
-                (button "Edit as Code" #:on-click (lambda (el e) (edit-as-code)))
-                (button "Close" #:style-class 'accent #:on-click (lambda (el e) (close))))))
+                (button "Edit as Code" #:on-click (lambda (e) (edit-as-code)))
+                (button "Close" #:style-class 'accent #:on-click (lambda (e) (close))))))
 
 ;; Builds the dialog, unshown, as make-settings-dialog does: (values dialog surface).
 (define (follow-appearance) (if (eq? current-appearance 'dark) dark-theme light-theme))
